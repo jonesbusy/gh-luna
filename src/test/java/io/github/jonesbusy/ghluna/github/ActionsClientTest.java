@@ -339,6 +339,24 @@ class ActionsClientTest {
     }
 
     @Test
+    void aRunningJobIsReadAloneWithItsStepsAsTheyAreNow() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/jobs/99", 200, """
+                {"id":99,"name":"build","status":"in_progress","conclusion":null,
+                 "started_at":"2026-12-16T10:00:00Z","completed_at":null,
+                 "steps":[
+                  {"number":1,"name":"Set up job","status":"completed","conclusion":"success",
+                   "started_at":"2026-12-16T10:00:00Z","completed_at":"2026-12-16T10:00:02Z"},
+                  {"number":2,"name":"Test","status":"in_progress","conclusion":null}]}""");
+
+        RunJob job = client().job(REPO, 99);
+
+        assertEquals(Check.Outcome.PENDING, job.outcome());
+        assertEquals(
+                List.of(Check.Outcome.PASSING, Check.Outcome.PENDING),
+                job.steps().stream().map(RunJob.Step::outcome).toList());
+    }
+
+    @Test
     void jobsComeWithTheirSteps() throws IOException {
         reply("GET /repos/octocat/gh-luna/actions/runs/11/jobs?filter=latest&per_page=100", 200, """
                 {"total_count":1,"jobs":[

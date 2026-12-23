@@ -684,25 +684,68 @@ public sealed interface RepoPopup {
      * that has none creates a branch, and Tab completes one.
      *
      * @param here the folder the overview shows, which is never removed
+     * @param hereReal {@code here} resolved once, when the list arrives; a worktree's real folder is in {@code real}
+     * @param real each worktree's real folder, resolved once, when the list arrives: a draw never touches the disk
+     * @param marked the folders marked with space, to remove together
+     * @param progress how many of a removal are done, once git has started it
      */
     record Worktrees(
-            ListState<io.github.jonesbusy.ghluna.git.GitWorktree> list, List<String> branches, java.nio.file.Path here)
+            ListState<io.github.jonesbusy.ghluna.git.GitWorktree> list,
+            List<String> branches,
+            java.nio.file.Path here,
+            java.nio.file.Path hereReal,
+            Map<java.nio.file.Path, java.nio.file.Path> real,
+            List<java.nio.file.Path> marked,
+            Optional<Progress> progress)
             implements RepoPopup {
 
         public Worktrees {
             branches = List.copyOf(branches);
+            real = Map.copyOf(real);
+            marked = List.copyOf(marked);
         }
 
+        /** Of a removal: {@code done} of {@code total} worktrees have ended. */
+        public record Progress(int done, int total) {}
+
         static Worktrees loading(long requestId, java.nio.file.Path here) {
-            return new Worktrees(ListState.loading(requestId), List.of(), here);
+            return new Worktrees(
+                    ListState.loading(requestId),
+                    List.of(),
+                    here,
+                    here.toAbsolutePath().normalize(),
+                    Map.of(),
+                    List.of(),
+                    Optional.empty());
         }
 
         Worktrees with(ListState<io.github.jonesbusy.ghluna.git.GitWorktree> value) {
-            return new Worktrees(value, branches, here);
+            return new Worktrees(value, branches, here, hereReal, real, marked, progress);
         }
 
         Worktrees withBranches(List<String> value) {
-            return new Worktrees(list, value, here);
+            return new Worktrees(list, value, here, hereReal, real, marked, progress);
+        }
+
+        Worktrees withMarked(List<java.nio.file.Path> value) {
+            return new Worktrees(list, branches, here, hereReal, real, value, progress);
+        }
+
+        Worktrees withProgress(Optional<Progress> value) {
+            return new Worktrees(list, branches, here, hereReal, real, marked, value);
+        }
+
+        /**
+         * The list git just gave: every folder is resolved here, once, and a mark stays only on a folder still listed.
+         */
+        Worktrees arrived(List<io.github.jonesbusy.ghluna.git.GitWorktree> items, List<String> names) {
+            Map<java.nio.file.Path, java.nio.file.Path> resolved = new HashMap<>();
+            for (io.github.jonesbusy.ghluna.git.GitWorktree worktree : items) {
+                resolved.put(worktree.path(), realOf(worktree.path()));
+            }
+            List<java.nio.file.Path> kept =
+                    marked.stream().filter(resolved::containsKey).toList();
+            return new Worktrees(list.withItems(items), names, here, realOf(here), resolved, kept, progress);
         }
 
         public int cursor() {
@@ -717,16 +760,45 @@ public sealed interface RepoPopup {
 
         /** Whether {@code worktree} is the folder on screen. */
         public boolean isHere(io.github.jonesbusy.ghluna.git.GitWorktree worktree) {
-            return same(worktree.path(), here);
+            return hereReal.equals(real.getOrDefault(
+                    worktree.path(), worktree.path().toAbsolutePath().normalize()));
         }
 
-        static boolean same(java.nio.file.Path one, java.nio.file.Path other) {
+        /** Whether space marked {@code worktree}. */
+        public boolean isMarked(io.github.jonesbusy.ghluna.git.GitWorktree worktree) {
+            return marked.contains(worktree.path());
+        }
+
+        /** The worktrees space marked, in the list's order. */
+        public List<io.github.jonesbusy.ghluna.git.GitWorktree> markedWorktrees() {
+            return list.list().stream().filter(this::isMarked).toList();
+        }
+
+        /** What Delete removes: the marked worktrees, or the one under the cursor when none is marked. */
+        public List<io.github.jonesbusy.ghluna.git.GitWorktree> targets() {
+            List<io.github.jonesbusy.ghluna.git.GitWorktree> marking = markedWorktrees();
+            return marking.isEmpty() ? selected().map(List::of).orElse(List.of()) : marking;
+        }
+
+        /** The marks with {@code worktrees} marked, or unmarked when {@code mark} is false. */
+        Worktrees withMarks(List<io.github.jonesbusy.ghluna.git.GitWorktree> worktrees, boolean mark) {
+            List<java.nio.file.Path> next = new ArrayList<>(marked);
+            List<java.nio.file.Path> paths = worktrees.stream()
+                    .map(io.github.jonesbusy.ghluna.git.GitWorktree::path)
+                    .toList();
+            next.removeAll(paths);
+            if (mark) {
+                next.addAll(paths);
+            }
+            return withMarked(next);
+        }
+
+        /** The real folder of {@code path}, or its normalised form when git's folder is gone. */
+        static java.nio.file.Path realOf(java.nio.file.Path path) {
             try {
-                return one.toRealPath().equals(other.toRealPath());
+                return path.toRealPath();
             } catch (java.io.IOException | RuntimeException unreadable) {
-                return one.toAbsolutePath()
-                        .normalize()
-                        .equals(other.toAbsolutePath().normalize());
+                return path.toAbsolutePath().normalize();
             }
         }
 

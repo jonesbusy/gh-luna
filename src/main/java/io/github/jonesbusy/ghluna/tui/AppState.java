@@ -616,6 +616,7 @@ public record AppState(
                 || repoAction().isPresent()
                 || upstream().isPresent()
                 || sortMenu().isPresent()
+                || (screen() == Screen.FEED && feed().choosing().isPresent())
                 || reader().isPresent()
                 || detailPopup().isPresent()
                 || repoPopup().isPresent()

@@ -145,22 +145,24 @@
   runs (`.../actions/runs`, or `.../actions/workflows/{id}/runs` for one workflow), one run read again
   (`.../actions/runs/{id}`), its artifacts (`.../actions/runs/{id}/artifacts`), the jobs of a run with their steps
   (`.../actions/runs/{id}/jobs?filter=latest`) and the log of a job (`.../actions/jobs/{id}/logs`), with its steps
-  (`.../actions/jobs/{id}`) when the run did not give them, as from the checks popup. The workflows and the jobs are
-  read whole, the pages after the first side by side (`GitHubHttp.every` with the list's field). One write runs a
-  workflow by hand (`POST .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch
-  form. The form comes from the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other
-  approves a run GitHub holds for a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`), from the
-  checks popup of a pull request or the actions tab, only after a confirmation built by `RunApprovalText`. The held runs
-  of a pull request are read with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in
-  `ActionsClient.approval`, silently dropped when unreadable), and with them its files (`.../pulls/{n}/files`, every
-  page side by side; GitHub lists the first 3000 only, so past them `RunApproval.allFilesRead` is false) to warn about a
-  change under `.github/`; unreadable files are unknown, never "no change". A run from a fork lists no pull request, so
-  the actions tab finds it with `GET .../pulls?head={fork owner}:{branch}`. A finished job is re-run with `POST
-  .../actions/jobs/{id}/rerun` (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull request,
-  only after a confirmation. A check run of another app is asked again with `POST .../check-runs/{id}/rerequest`
-  (`PullClient.rerequestCheck`): GitHub refuses it to OAuth apps and classic tokens, and the refusal is shown as GitHub
-  words it. There is no re-run of a whole workflow and no cancel: adding one is a write, so update the scope in
-  `docs/features.md#what-gh-luna-writes` first.
+  (`.../actions/jobs/{id}`) when the run did not give them, as from the checks popup. A job that runs has no log yet:
+  `ActionsClient.job` reads it again on a timer while its log view is open (`Effect.ReadJob`, `Effect.WaitJob`,
+  `FOLLOW_INTERVAL`), and asks the log once it has finished. The workflows and the jobs are read whole, the pages after
+  the first side by side (`GitHubHttp.every` with the list's field). One write runs a workflow by hand (`POST
+  .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch form. The form comes from
+  the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other approves a run GitHub holds for
+  a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`), from the checks popup of a pull request
+  or the actions tab, only after a confirmation built by `RunApprovalText`. The held runs of a pull request are read
+  with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in `ActionsClient.approval`, silently
+  dropped when unreadable), and with them its files (`.../pulls/{n}/files`, every page side by side; GitHub lists the
+  first 3000 only, so past them `RunApproval.allFilesRead` is false) to warn about a change under `.github/`; unreadable
+  files are unknown, never "no change". A run from a fork lists no pull request, so the actions tab finds it with `GET
+  .../pulls?head={fork owner}:{branch}`. A finished job is re-run with `POST .../actions/jobs/{id}/rerun`
+  (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull request, only after a confirmation. A
+  check run of another app is asked again with `POST .../check-runs/{id}/rerequest` (`PullClient.rerequestCheck`):
+  GitHub refuses it to OAuth apps and classic tokens, and the refusal is shown as GitHub words it. There is no re-run of
+  a whole workflow and no cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes`
+  first.
 - Subscriptions are GraphQL's `SubscriptionState` (`Subscription`: subscribed, unsubscribed, ignored), the only states
   `updateSubscription` sets: GitHub's custom watch (releases only, say) is not in its API, so never fake one. A pull
   request's or an issue's is read beside its head (`PullClient.subscription`, `issueOrPullRequest { viewerSubscription

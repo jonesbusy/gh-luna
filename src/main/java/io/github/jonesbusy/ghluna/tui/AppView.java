@@ -263,6 +263,9 @@ public final class AppView {
         if (state.sortMenu().isPresent()) {
             return stack(screen, sortDialog(state.sortMenu().get(), height));
         }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return stack(screen, sourceDialog(state.feed(), state.picker().organisations(), height));
+        }
         if (state.reader().isPresent()) {
             return stack(screen, readerDialog(state.reader().get(), state.open().textLinks(), width, height, now));
         }
@@ -2210,7 +2213,9 @@ public final class AppView {
                 boolean selected = index == cursor;
                 List<Span> spans = new ArrayList<>(List.of(
                         marker(selected),
-                        Span.styled(worktrees.isHere(worktree) ? "● " : "  ", Style.EMPTY.fg(theme.accent())),
+                        Span.styled(
+                                worktrees.isMarked(worktree) ? "✓ " : worktrees.isHere(worktree) ? "● " : "  ",
+                                Style.EMPTY.fg(theme.accent())),
                         Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference()))));
                 String tags = (worktree.main() ? " main" : "")
                         + (worktree.locked().isPresent() ? " locked" : "")
@@ -2233,7 +2238,14 @@ public final class AppView {
                         theme.label())));
             }
         });
-        listFooter(list, "Asking git to change the worktrees", rows, inner);
+        listFooter(
+                list,
+                worktrees
+                        .progress()
+                        .map(progress -> progress.done() + " of " + progress.total() + " done")
+                        .orElse("Asking git to change the worktrees"),
+                rows,
+                inner);
         return listDialog(" Worktrees ", rows, inner, width, height);
     }
 
@@ -2641,18 +2653,74 @@ public final class AppView {
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        } else if (log.live().isPresent()) {
+            followedSteps(log, width, visible, elements);
+            position = log.live().get().steps().size() > visible
+                    ? "  steps %d–%d of %d"
+                            .formatted(
+                                    Math.min(
+                                                    log.scroll(),
+                                                    Math.max(
+                                                            0,
+                                                            log.live()
+                                                                            .get()
+                                                                            .steps()
+                                                                            .size()
+                                                                    - visible))
+                                            + 1,
+                                    Math.min(log.live().get().steps().size(), log.scroll() + visible),
+                                    log.live().get().steps().size())
+                    : "";
         } else {
             elements.add(lineElement(line(" " + log.title(), theme.label())));
             elements.add(lines(List.of(log.failure()
                     .map(message -> failure("Cannot read the log: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the log")))));
         }
-        elements.add(lineElement(line(" ↑↓ scroll · ←→ step · o browser · esc back" + position, theme.label())));
+        String keys = log.live().isPresent()
+                ? " ↑↓ scroll · end follow · o browser · esc back"
+                : " ↑↓ scroll · ←→ step · o browser · esc back";
+        elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(" " + log.title() + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** The keys of a log: a job that runs shows its steps, and End follows them. */
+    private static List<KeyMap.Hint> logHints(LogView log) {
+        return log.live().isPresent() ? KeyMap.FOLLOW_HINTS : KeyMap.LOG_HINTS;
+    }
+
+    /**
+     * The steps of a job that still runs, the one running kept in view while the view tracks it. The log opens once the
+     * job has finished; a failure to read the job shows above the steps, which stay as they were last read.
+     */
+    private void followedSteps(LogView log, int width, int visible, List<Element> elements) {
+        RunJob job = log.live().get();
+        String tracking = log.tracking() ? " · following" : " · paused, end follows";
+        elements.add(lineElement(line(
+                fit(" " + job.state() + tracking + " · the log opens once the job finishes", readerTextWidth(width)),
+                theme.label())));
+        if (log.failure().isPresent()) {
+            elements.add(lines(
+                    List.of(failure("Cannot read the job: " + log.failure().get()))));
+        }
+        List<Line> rows = new ArrayList<>();
+        List<RunJob.Step> all = job.steps();
+        int start = Math.min(Math.max(0, log.scroll()), Math.max(0, all.size() - visible));
+        for (RunJob.Step step : all.subList(start, Math.min(all.size(), start + visible))) {
+            rows.add(Line.from(
+                    Span.raw(" "),
+                    Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
+                    Span.styled(step.name(), step.outcome() == Check.Outcome.FAILING ? Style.EMPTY : theme.label()),
+                    Span.styled("  " + step.took().map(AppView::took).orElse(step.state()), theme.label())));
+        }
+        if (all.isEmpty()) {
+            rows.add(pending("No step has started yet"));
+        }
+        elements.add(lines(rows));
     }
 
     private Style logStyle(LogText.Kind kind) {
@@ -5175,6 +5243,9 @@ public final class AppView {
         if (state.sortMenu().isPresent()) {
             return KeyMap.SORT_HINTS;
         }
+        if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
+            return KeyMap.SOURCE_HINTS;
+        }
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();
             if (!state.open().work().detailOpen()) {
@@ -5234,7 +5305,8 @@ public final class AppView {
                                     worktrees.selected().isPresent(),
                                     worktrees.list().list().stream()
                                             .anyMatch(worktree ->
-                                                    worktree.prunable().isPresent())));
+                                                    worktree.prunable().isPresent()),
+                                    worktrees.marked().size()));
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
@@ -5357,7 +5429,7 @@ public final class AppView {
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Run run ->
                     run.log().isPresent()
-                            ? KeyMap.LOG_HINTS
+                            ? logHints(run.log().get())
                             : run.stepsShown()
                                     ? KeyMap.RUN_STEP_HINTS
                                     : run.artifacts().cursor().isPresent()
@@ -5472,7 +5544,7 @@ public final class AppView {
                             .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
-                        yield KeyMap.LOG_HINTS;
+                        yield logHints(checks.log().get());
                     }
                     Optional<PullScreen> pull = state.open().work().pull();
                     if (pull.flatMap(PullScreen::proposed).isPresent()) {
@@ -5938,6 +6010,43 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(SORT_DIALOG_WIDTH)
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The sources {@code c} lists: the cursor is highlighted, the source shown ticked, and the list scrolls to keep the
+     * cursor in view.
+     */
+    private Element sourceDialog(Feed feed, List<String> organisations, int height) {
+        List<FeedSource> sources = Feed.choices(feed.source(), organisations);
+        int cursor = feed.choosing().orElse(0);
+        List<Element> rows = new ArrayList<>();
+        int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
+        int start = Math.max(0, Math.min(cursor - room / 2, sources.size() - room));
+        for (int index = start; index < Math.min(sources.size(), start + room); index++) {
+            boolean selected = index == cursor;
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(Span.raw(sourceLabel(sources.get(index))));
+            if (sources.get(index).equals(feed.source())) {
+                spans.add(Span.styled(" ✓", Style.EMPTY.fg(theme.accent()).bold()));
+            }
+            rows.add(lineElement(selectable(spans, selected, SORT_DIALOG_WIDTH - 4)));
+        }
+        rows.add(lineElement(line("enter show · esc close", theme.label())));
+        return dialog(" Source ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(SORT_DIALOG_WIDTH)
+                .length(rows.size() + 2);
+    }
+
+    private static String sourceLabel(FeedSource source) {
+        return switch (source) {
+            case FeedSource.Received ignored -> "What you follow";
+            case FeedSource.Mine ignored -> "Your activity";
+            case FeedSource.Repository repository -> repository.repo().fullName();
+            case FeedSource.Organisation organisation -> organisation.login();
+        };
     }
 
     /** The fork or delete popup: what will change, the choice or the name to type, then what GitHub answered. */
@@ -6555,6 +6664,7 @@ public final class AppView {
                         .flatMap(RepoPopup.ListState::proposed)
                         .orElseThrow();
                 question.add(questionLine(CloneChangeText.question(change)));
+                CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
                 CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
                 danger = CloneChangeText.dangerous(change);
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {

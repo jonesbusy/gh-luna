@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ ╭ test ────────────────────────────────────────────────────────────────────╮─╮
+│ │ in progress · following · the log opens once the job finishes            │ │
+│ │ ✓ Set up job  2s                                                         │ │
+│ │ ⋯ Run ./mvnw verify  in progress                                         │ │
+│ │ ⋯ Upload reports  queued                                                 │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · end follow · o browser · esc back                            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  end  follow  o  browser  O  copy  esc  back  q  quit      ✓ 13:00

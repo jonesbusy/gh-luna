@@ -50,7 +50,8 @@
   `openItem`, the same way back as `J`. In the comment popup, `AppState.Reader.link` is the link Tab chose among
   `CommentText.links`: `o` opens it, Enter opens it here.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
-  a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. The workflow
+  a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. A job that runs
+  shows its steps in the same view, followed by `LogView.live` (`AppModel.onJob`, `onJobDue`) until it finishes, then its log. The workflow
   runs GitHub holds for a maintainer (`PullDetail.Checks.approval`) are listed above the checks; `a` there puts them in
   `PullPopup.Checks.change` and proposes `APPROVE_RUNS`. `R` puts the check under the cursor there as
   `PullChange.RerunCheck` and proposes `RERUN_CHECK`. While either is proposed, `checksCommand` sends Enter and Esc to

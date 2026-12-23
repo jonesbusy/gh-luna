@@ -400,9 +400,16 @@ public class ActionsClient {
         }
     }
 
+    /**
+     * Blocking. One job of a run, with its steps and their state as GitHub says them now. A job that runs is read again
+     * to follow it: its log is not served until it has finished.
+     */
+    public RunJob job(RepoRef repo, long jobId) throws IOException {
+        return job(http.send("GET", "/repos/" + repo.fullName() + "/actions/jobs/" + jobId, Optional.empty()));
+    }
+
     private List<RunJob.Step> steps(RepoRef repo, long jobId) throws IOException {
-        return job(http.send("GET", "/repos/" + repo.fullName() + "/actions/jobs/" + jobId, Optional.empty()))
-                .steps();
+        return job(repo, jobId).steps();
     }
 
     private JobLog download(RepoRef repo, long jobId, List<RunJob.Step> steps) throws IOException {

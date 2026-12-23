@@ -45,6 +45,7 @@ import java.util.stream.Collectors;
  * @param interval how long GitHub asks to wait between two reads
  * @param filter the keyword typed after {@code /}, kept between runs; its stale flag and order are not used here
  * @param source whose activity the rows are
+ * @param choosing the row under the cursor of the source popup opened with {@code c}, empty while it is closed
  */
 public record Feed(
         long requestId,
@@ -62,7 +63,8 @@ public record Feed(
         long waitId,
         Duration interval,
         ListFilter filter,
-        FeedSource source) {
+        FeedSource source,
+        Optional<Integer> choosing) {
 
     /** How long to wait between two reads until GitHub names its own interval. */
     static final Duration POLL_INTERVAL = Duration.ofSeconds(60);
@@ -103,7 +105,8 @@ public record Feed(
                 0,
                 POLL_INTERVAL,
                 ListFilter.initial(),
-                FeedSource.RECEIVED);
+                FeedSource.RECEIVED,
+                Optional.empty());
     }
 
     /** Whether the feed was asked for at least once. */
@@ -218,13 +221,34 @@ public record Feed(
                 0,
                 interval,
                 filter,
-                value);
+                value,
+                Optional.empty());
+    }
+
+    /**
+     * The sources the popup of {@code c} lists, in the order {@code c} cycles them: what you follow, your own activity,
+     * the repository shown when it is not one of the organisations, then each of your organisations.
+     */
+    public static List<FeedSource> choices(FeedSource shown, List<String> organisations) {
+        List<FeedSource> sources = new ArrayList<>(List.of(FeedSource.RECEIVED, FeedSource.MINE));
+        if (shown instanceof FeedSource.Repository) {
+            sources.add(shown);
+        }
+        organisations.forEach(org -> sources.add(new FeedSource.Organisation(org)));
+        return List.copyOf(sources);
+    }
+
+    /** The source popup opened with its cursor on {@code row}, or closed with empty. */
+    Feed withChooser(Optional<Integer> value) {
+        return new Feed(
+                requestId, groups, events, titles, titled, failure, signIn, loading, cursor, note, doneAt, fresh,
+                waitId, interval, filter, source, value);
     }
 
     Feed withCursor(int value) {
         return new Feed(
                 requestId, groups, events, titles, titled, failure, signIn, loading, value, note, doneAt, fresh, waitId,
-                interval, filter, source);
+                interval, filter, source, choosing);
     }
 
     /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */
@@ -232,7 +256,7 @@ public record Feed(
         int next = value.keyword().equals(filter.keyword()) ? cursor : 0;
         return new Feed(
                 requestId, groups, events, titles, titled, failure, signIn, loading, next, note, doneAt, fresh, waitId,
-                interval, value, source);
+                interval, value, source, choosing);
     }
 
     Feed moved(int delta) {
@@ -242,7 +266,7 @@ public record Feed(
     Feed withNote(Optional<Note> value) {
         return new Feed(
                 requestId, groups, events, titles, titled, failure, signIn, loading, cursor, value, doneAt, fresh,
-                waitId, interval, filter, source);
+                waitId, interval, filter, source, choosing);
     }
 
     Feed requesting(long id) {
@@ -262,7 +286,8 @@ public record Feed(
                 waitId,
                 interval,
                 filter,
-                source);
+                source,
+                choosing);
     }
 
     /** How many of the events the keyword keeps are marked new. */
@@ -319,7 +344,8 @@ public record Feed(
                 waitId,
                 interval,
                 filter,
-                source);
+                source,
+                choosing);
     }
 
     /** GitHub answered that no event arrived since the last read: the rows stay as they are. */
@@ -340,14 +366,15 @@ public record Feed(
                 waitId,
                 interval,
                 filter,
-                source);
+                source,
+                choosing);
     }
 
     /** A wait of {@code value} before the next read has started, under {@code id}. */
     Feed waiting(long id, Duration value) {
         return new Feed(
                 requestId, groups, events, titles, titled, failure, signIn, loading, cursor, note, doneAt, fresh, id,
-                value, filter, source);
+                value, filter, source, choosing);
     }
 
     /** The wait is over, or was dropped: the next read is due. */
@@ -359,7 +386,7 @@ public record Feed(
     Feed seen() {
         return new Feed(
                 requestId, groups, events, titles, titled, failure, signIn, loading, cursor, note, doneAt, Set.of(),
-                waitId, interval, filter, source);
+                waitId, interval, filter, source, choosing);
     }
 
     Feed withTitles(Map<String, String> value) {
@@ -367,7 +394,7 @@ public record Feed(
         next.putAll(value);
         return new Feed(
                 requestId, groups, events, next, true, failure, signIn, loading, cursor, note, doneAt, fresh, waitId,
-                interval, filter, source);
+                interval, filter, source, choosing);
     }
 
     Feed withFailure(String message, Instant at) {
@@ -387,7 +414,8 @@ public record Feed(
                 waitId,
                 interval,
                 filter,
-                source);
+                source,
+                choosing);
     }
 
     Feed needingSignIn(Instant at) {
@@ -407,7 +435,8 @@ public record Feed(
                 waitId,
                 interval,
                 filter,
-                source);
+                source,
+                choosing);
     }
 
     private static int indexOf(List<FeedGroup> rows, String event) {

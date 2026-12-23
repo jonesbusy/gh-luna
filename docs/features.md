@@ -119,13 +119,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   events`). The filter is saved once you stop typing, applies to every source, and applies from the start of the next
   run (see [Feed filter](configuration.md#feed-filter)). GitHub's Events API takes no filter, so it only narrows the
   events already read: when it keeps fewer than 20, the end of the list says that GitHub lists none older.
-- **Sources:** `c` shows the next one, and the tile's title names the one shown: what you follow (*Feed*), your own
-  activity (*Your activity*, `GET /users/{username}/events`, your private events included), then each of your
+- **Sources:** `c` opens a popup listing them, in this order, with the one shown marked and the cursor on it: what you
+  follow (*What you follow*), your own activity (*Your activity*, `GET /users/{username}/events`, your private events included), then each of your
   organisations, as a member sees it with its private events (`GET /users/{username}/events/orgs/{org}`; when GitHub
-  refuses that view to the token, the organisation's public events, `GET /orgs/{org}/events`). `A` on a repository's
-  overview shows that repository's activity (`GET /repos/{owner}/{repo}/events`) over it: `Esc` comes back to the
-  overview, and `c` cycles through it too while it is shown. A source is read when it is shown, then at GitHub's poll
-  interval like the rest of the feed, and the feed keeps the last one shown.
+  refuses that view to the token, the organisation's public events, `GET /orgs/{org}/events`). `↑` `↓` choose, `Enter`
+  shows the source under the cursor and `Esc` closes the popup and keeps the feed as it was. Only the chosen source is
+  read: choosing the one already shown reads nothing. The list scrolls when there are more organisations than rows.
+  `A` on a repository's overview shows that repository's activity (`GET /repos/{owner}/{repo}/events`) over it: `Esc`
+  comes back to the overview, and the repository is listed in the popup while it is shown. A source is read when it is
+  shown, then at GitHub's poll interval like the rest of the feed, and the feed keeps the last one shown.
 - **Limits:** GitHub lists 300 events at most, from the last 30 days, and the end of the list says so. Each source has
   the same limits. It publishes events late, from 30 seconds to 6 hours after they happened, so the feed is never live:
   a new event shows on the first read after GitHub publishes it, and the status bar says when that read was (`✓ 13:04`).
@@ -502,9 +504,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `✗ gone` when the folder was deleted by hand, the path, and `●` on the one the overview shows. `Enter` opens one on
   the overview, as the same repository. `a` types a branch, which `Tab` completes, and adds a worktree for it in
   `<clone>.worktrees/<branch>` (a `/` becomes `-`), beside the clone, so the scan lists the clone once; a name no
-  branch has creates the branch from the checked-out commit. `Delete` removes a worktree (`git worktree remove`,
-  never forced): refused for the main worktree, the one on screen, a locked one, or one with changes. `P` prunes the
-  worktrees whose folder is gone (`git worktree prune`).
+  branch has creates the branch from the checked-out commit. `space` marks a worktree (or unmarks it) and `Ctrl+A` marks
+  every one that can go, or unmarks them when all are marked; a refused one says why: the main worktree, the one on
+  screen, a locked one. `Delete` removes the marked worktrees, or the one under the cursor when none is marked
+  (`git worktree remove`, never forced), after one confirmation that names them and warns that their ignored files
+  (`target/`, a `.env`) go too. Up to 4 are checked and removed at once; a worktree with changes, or one git refuses, is
+  left and the others still go, and the summary says which are left and why. The popup shows `n of m done` while git
+  works, then reads the list again: the worktrees left stay marked. A worktree whose folder is gone can be removed like the
+  others. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
@@ -854,7 +861,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
   lines off when two steps share a second. Timestamps, terminal colours and every other escape sequence are removed, a
   group starts with `▸`, an error with `✗` and a warning with `!`. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
-  last 50,000 lines. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
+  last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
 
 ## Releases
 
@@ -949,7 +956,7 @@ The full list of writes:
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
   it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
   [blocked remotes](configuration.md#blocked-remotes)), add a worktree beside the clone (with a new branch when the
-  name has none), remove a worktree without changes, prune the worktrees whose folder is gone, create a tag (annotated or lightweight) and push
+  name has none), remove worktrees without changes (several at once, after one confirmation), prune the worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote

@@ -71,42 +71,134 @@ class FeedSourcesTest {
         return model;
     }
 
-    @Test
-    void cGoesFromWhatYouFollowToYourOwnActivityAndEachOrganisation() {
-        AppModel model = dashboard("octo-org", "github");
+    /** The feed read with {@code FORKS} from the dashboard, its rows answered with {@code events}. */
+    private static AppModel feed(List<FeedEvent> events, String... organisations) {
+        AppModel model = dashboard(organisations);
         Effect.LoadFeed received = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.FORKS));
-        assertEquals(FeedSource.RECEIVED, received.source());
-        model.onFeed(received.requestId(), List.of(MERGED, STAR));
+        model.onFeed(received.requestId(), events);
+        return model;
+    }
+
+    private static Effect.LoadFeed shownFrom(Effect effect) {
+        return assertInstanceOf(Effect.LoadFeed.class, effect);
+    }
+
+    @Test
+    void cOpensAPopupListingTheSourcesWithTheShownOneMarkedAndCursorOnIt() {
+        AppModel model = feed(List.of(MERGED, STAR), "octo-org", "github");
         assertTrue(hints(model).contains(new KeyMap.Hint("c", "source")));
 
-        Effect.LoadFeed mine = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE));
-        assertEquals(FeedSource.MINE, mine.source());
-        assertTrue(model.state().feed().rows().isEmpty(), "the rows of what you follow are not yours");
-        assertTrue(frame(model, 80, 24).contains("Asking GitHub for your activity"));
-        model.onFeed(received.requestId(), List.of(MERGED, STAR));
-        assertTrue(model.state().feed().rows().isEmpty(), "an answer for the source before is dropped");
-        model.onFeed(mine.requestId(), List.of(PUSH));
-        assertTrue(frame(model, 80, 24).contains("Your activity"));
+        assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE), "c opens the popup and reads nothing");
+        assertEquals(Optional.of(0), model.state().feed().choosing());
+        assertEquals(FeedSource.RECEIVED, model.state().feed().source(), "the feed keeps the source it shows");
+        assertTrue(hints(model).contains(new KeyMap.Hint("enter", "show")));
+        String popup = frame(model, 80, 24);
+        assertTrue(popup.contains("What you follow ✓"));
+        assertTrue(popup.contains("Your activity"));
+        assertTrue(popup.contains("octo-org"));
+        assertTrue(popup.contains("github"));
+        assertTrue(popup.contains("enter show · esc close"));
+    }
 
+    @Test
+    void enterShowsTheSourceUnderTheCursorInTheOrderOfTheList() {
+        AppModel model = feed(List.of(MERGED), "octo-org", "github");
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadFeed load = shownFrom(model.update(Command.OPEN));
+        assertEquals(new FeedSource.Organisation("octo-org"), load.source());
+        assertEquals(Optional.empty(), model.state().feed().choosing(), "the popup closes");
         assertEquals(
-                new FeedSource.Organisation("octo-org"),
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source());
-        assertEquals(
-                new FeedSource.Organisation("github"),
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source());
-        assertEquals(
-                FeedSource.RECEIVED,
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source());
+                new FeedSource.Organisation("octo-org"), model.state().feed().source());
+        assertTrue(frame(model, 80, 24).contains("Asking GitHub for the activity of octo-org"));
+    }
+
+    @Test
+    void enterOnTheSourceShownReadsNothing() {
+        AppModel model = feed(List.of(MERGED), "octo-org");
+        model.update(Command.CHANGE_SCOPE);
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Optional.empty(), model.state().feed().choosing());
+        assertEquals(1, model.state().feed().events(), "the rows already read stay");
+    }
+
+    @Test
+    void escClosesThePopupAndKeepsTheFeedAsItWas() {
+        AppModel model = feed(List.of(MERGED, STAR), "octo-org");
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertEquals(Optional.empty(), model.state().feed().choosing());
+        assertEquals(FeedSource.RECEIVED, model.state().feed().source());
+        assertEquals(2, model.state().feed().events());
+        assertEquals(Screen.FEED, model.state().screen());
+    }
+
+    @Test
+    void cursorStopsAtTheEndsOfTheListAndHomeAndEndJumpThere() {
+        AppModel model = feed(List.of(MERGED), "octo-org", "github");
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_UP);
+        assertEquals(Optional.of(0), model.state().feed().choosing());
+
+        model.update(Command.END);
+        assertEquals(Optional.of(3), model.state().feed().choosing());
+        model.update(Command.MOVE_DOWN);
+        assertEquals(Optional.of(3), model.state().feed().choosing());
+        model.update(Command.HOME);
+        assertEquals(Optional.of(0), model.state().feed().choosing());
+    }
+
+    @Test
+    void cDoesNotCycleWhilePopupIsOpen() {
+        AppModel model = feed(List.of(MERGED), "octo-org");
+        model.update(Command.CHANGE_SCOPE);
+
+        assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE));
+        assertEquals(Optional.of(0), model.state().feed().choosing());
+        assertEquals(FeedSource.RECEIVED, model.state().feed().source());
+    }
+
+    @Test
+    void theListScrollsWithTheCursorWhenThereAreMoreOrganisationsThanRows() {
+        String[] orgs = new String[12];
+        for (int index = 0; index < orgs.length; index++) {
+            orgs[index] = "org-" + index;
+        }
+        AppModel model = feed(List.of(MERGED), orgs);
+        model.update(Command.CHANGE_SCOPE);
+
+        assertTrue(frame(model, 80, 16).contains("org-0"));
+        assertFalse(frame(model, 80, 16).contains("org-11"));
+
+        model.update(Command.END);
+        String bottom = frame(model, 80, 16);
+        assertTrue(bottom.contains("org-11"), bottom);
+        assertFalse(bottom.contains("What you follow"), bottom);
+    }
+
+    @Test
+    void theRepositoryShownStaysAmongTheSourcesAndIsTheOneMarked() {
+        AppModel model = activity(List.of(MERGED));
+        model.update(Command.CHANGE_SCOPE);
+        assertEquals(Optional.of(2), model.state().feed().choosing());
+        assertTrue(frame(model, 80, 24).contains("octocat/gh-luna ✓"));
+
+        model.update(Command.MOVE_UP);
+        assertEquals(FeedSource.MINE, shownFrom(model.update(Command.OPEN)).source());
     }
 
     @Test
     void refreshReadsTheSourceShownAndTheFeedKeepsItWhenShownAgain() {
         AppModel model = dashboard();
         model.update(Command.FORKS);
-        Effect.LoadFeed mine = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE));
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadFeed mine = shownFrom(model.update(Command.OPEN));
         model.onFeed(mine.requestId(), List.of(PUSH));
 
         model.update(Command.SHOW_DASHBOARD);
@@ -145,24 +237,6 @@ class FeedSourcesTest {
     }
 
     @Test
-    void theRepositoryStaysAmongTheSourcesWhileItIsShown() {
-        AppModel model = activity(List.of(MERGED));
-        assertEquals(
-                FeedSource.RECEIVED,
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source());
-        assertEquals(
-                FeedSource.MINE,
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source());
-        assertEquals(
-                FeedSource.RECEIVED,
-                assertInstanceOf(Effect.LoadFeed.class, model.update(Command.CHANGE_SCOPE))
-                        .source(),
-                "once left, the repository is one A away");
-    }
-
-    @Test
     void aKeepsWithdrawingAReviewOnAPullRequest() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_PULLS);
@@ -173,6 +247,13 @@ class FeedSourcesTest {
     @Test
     void anEmptyActivitySaysWhose() {
         assertTrue(frame(activity(List.of()), 80, 24).contains("No activity in the last 30 days in octocat/gh-luna"));
+    }
+
+    @Test
+    void sourcePopup80x24() throws IOException {
+        AppModel model = feed(List.of(MERGED, PUSH), "octo-org", "github");
+        model.update(Command.CHANGE_SCOPE);
+        ScreensGoldenTest.assertGolden("feed-sources-80x24.txt", model, 80, 24);
     }
 
     @Test

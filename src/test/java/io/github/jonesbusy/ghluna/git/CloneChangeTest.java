@@ -235,17 +235,59 @@ class CloneChangeTest {
                 IOException.class,
                 () -> git.change(
                         clone,
-                        new CloneChange.RemoveWorktree(git.worktrees(clone).get(1))));
+                        new CloneChange.RemoveWorktrees(
+                                List.of(git.worktrees(clone).get(1)))));
         assertTrue(dirty.getMessage().contains("has changes"), dirty.getMessage());
         Files.delete(folder.resolve("work.txt"));
 
-        git.change(clone, new CloneChange.RemoveWorktree(git.worktrees(clone).get(1)));
+        git.change(
+                clone,
+                new CloneChange.RemoveWorktrees(List.of(git.worktrees(clone).get(1))));
         assertEquals(1, git.worktrees(clone).size());
         assertThrows(
                 IOException.class,
                 () -> git.change(
                         clone,
-                        new CloneChange.RemoveWorktree(git.worktrees(clone).getFirst())));
+                        new CloneChange.RemoveWorktrees(
+                                List.of(git.worktrees(clone).getFirst()))));
+    }
+
+    @Test
+    void severalWorktreesGoAtOnceAndTheOneWithChangesOrALockIsLeft() throws Exception {
+        Path clone = aClone();
+        List<Path> folders = new java.util.ArrayList<>();
+        for (String name : List.of("a", "b", "c", "d", "locked")) {
+            run(clone, "branch", name);
+            Path folder = dir.resolve(name);
+            folders.add(folder);
+            git.change(clone, new CloneChange.AddWorktree(folder, name, false));
+        }
+        Files.writeString(folders.get(1).resolve("work.txt"), "unsaved\n");
+        run(clone, "worktree", "lock", folders.get(4).toString());
+        try (var files = Files.walk(folders.get(3))) {
+            files.sorted(java.util.Comparator.reverseOrder())
+                    .forEach(path -> path.toFile().delete());
+        }
+        List<GitWorktree> all = git.worktrees(clone);
+        assertEquals(6, all.size());
+        List<Integer> ended = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        IOException partial = assertThrows(
+                IOException.class,
+                () -> git.change(clone, new CloneChange.RemoveWorktrees(all.subList(1, 6)), (done, total) -> {
+                    assertEquals(5, total);
+                    ended.add(done);
+                }));
+
+        assertTrue(partial.getMessage().startsWith("removed 3 of 5 worktrees, left:"), partial.getMessage());
+        assertTrue(partial.getMessage().contains("has changes"), partial.getMessage());
+        assertTrue(partial.getMessage().contains("locked"), partial.getMessage());
+        assertEquals(5, ended.size());
+        assertEquals(5, ended.stream().max(Integer::compare).orElseThrow());
+        List<GitWorktree> left = git.worktrees(clone);
+        assertEquals(3, left.size());
+        assertEquals(folders.get(1).toRealPath(), left.get(1).path().toRealPath());
+        assertEquals(folders.get(4).toRealPath(), left.get(2).path().toRealPath());
     }
 
     @Test
