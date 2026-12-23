@@ -137,8 +137,8 @@ class SecurityClientTest {
         reply("GET " + next, 200, "[" + alert(4, "low", "minimist") + "]");
         SecurityClient.Listed listed = client().dependabotAlerts(REPO);
         assertEquals(
-                List.of(5, 4),
-                listed.alerts().stream().map(SecurityAlert::number).toList());
+                List.of("5", "4"),
+                listed.alerts().stream().map(SecurityAlert::id).toList());
         assertFalse(listed.more());
     }
 
@@ -354,7 +354,7 @@ class SecurityClientTest {
                                 + " \"help\": \"# Arbitrary file access\\n\\nCheck the path.\", \"tags\":");
         reply("GET /repos/octocat/gh-luna/code-scanning/alerts/7", 200, help);
         CodeScanningAlert alert =
-                assertInstanceOf(CodeScanningAlert.class, client().alert(REPO, SecurityKind.CODE_SCANNING, 7));
+                assertInstanceOf(CodeScanningAlert.class, client().alert(REPO, SecurityKind.CODE_SCANNING, "7"));
         assertEquals("# Arbitrary file access\n\nCheck the path.", alert.description());
     }
 
@@ -380,9 +380,9 @@ class SecurityClientTest {
                         Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
         reply("GET " + next, 200, "[" + scanning(4, "low", "note") + "]");
         assertEquals(
-                List.of(5, 4),
+                List.of("5", "4"),
                 client().codeScanningAlerts(REPO).alerts().stream()
-                        .map(SecurityAlert::number)
+                        .map(SecurityAlert::id)
                         .toList());
     }
 
@@ -430,7 +430,7 @@ class SecurityClientTest {
     @Test
     void anAlertReadAloneThatIsRefusedSaysWhy() {
         IOException refused =
-                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.CODE_SCANNING, 9));
+                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.CODE_SCANNING, "9"));
         assertTrue(refused.getMessage().startsWith("GitHub shows no code scanning alerts here (HTTP 404)"));
     }
 
@@ -474,7 +474,7 @@ class SecurityClientTest {
         reply(SECRET_ALERT, 200, SecretScanningFixtures.alert(3, "unknown", false));
         reply(SECRET_LOCATIONS, 200, SecretScanningFixtures.locations());
         SecretScanningAlert alert =
-                assertInstanceOf(SecretScanningAlert.class, client().alert(REPO, SecurityKind.SECRET_SCANNING, 3));
+                assertInstanceOf(SecretScanningAlert.class, client().alert(REPO, SecurityKind.SECRET_SCANNING, "3"));
         assertEquals(List.of(SECRET_ALERT, SECRET_LOCATIONS), requests);
         assertEquals(AlertSeverity.HIGH, alert.severity());
         assertEquals("publicly leaked", alert.summary());
@@ -597,8 +597,173 @@ class SecurityClientTest {
                 502,
                 "{\"message\":\"Bad Gateway\",\"snippet\":\"" + SecretScanningFixtures.SECRET + "\"}");
         IOException places =
-                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.SECRET_SCANNING, 3));
+                assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.SECRET_SCANNING, "3"));
         assertFalse(places.getMessage().contains(SecretScanningFixtures.SECRET_PART), places.getMessage());
         assertFalse(places.getMessage().contains(TOKEN.value()));
+    }
+
+    private static final String ADVISORIES = "GET /repos/octocat/gh-luna/security-advisories?per_page=100";
+
+    private static String advisory(String ghsa, String state, String severity) {
+        return """
+                {"ghsa_id": "%s", "cve_id": "CVE-2026-1234", "state": "%s", "severity": "%s",
+                 "html_url": "https://github.com/octocat/gh-luna/security/advisories/%s",
+                 "summary": "Path traversal in the archive reader",
+                 "description": "### Impact\\n\\nA crafted archive writes outside the folder.",
+                 "identifiers": [{"value": "%s", "type": "GHSA"}, {"value": "CVE-2026-1234", "type": "CVE"}],
+                 "author": {"login": "octocat"}, "publisher": {"login": "hubot"},
+                 "created_at": "2026-11-01T10:00:00Z", "updated_at": "2026-12-10T10:00:00Z",
+                 "published_at": "2026-12-01T10:00:00Z", "closed_at": null, "withdrawn_at": null,
+                 "vulnerabilities": [
+                   {"package": {"ecosystem": "maven", "name": "io.github.jonesbusy:gh-luna"},
+                    "vulnerable_version_range": "< 1.2.3", "patched_versions": "1.2.3",
+                    "vulnerable_functions": ["Archive.extract"]},
+                   {"package": {"ecosystem": "npm", "name": "gh-luna-web"},
+                    "vulnerable_version_range": "<= 0.4.0", "patched_versions": null, "vulnerable_functions": []}],
+                 "cvss_severities": {"cvss_v3": {"vector_string": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+                                                  "score": 9.1},
+                                     "cvss_v4": {"vector_string": null, "score": null}},
+                 "cwes": [{"cwe_id": "CWE-22", "name": "Path Traversal"}],
+                 "cwe_ids": ["CWE-22"],
+                 "credits": [{"login": "finder", "type": "finder"}],
+                 "credits_detailed": [{"user": {"login": "finder"}, "type": "finder", "state": "accepted"},
+                                      {"user": {"login": "fixer"}, "type": "remediation_developer",
+                                       "state": "pending"}]}
+                """.formatted(ghsa, state, severity, ghsa, ghsa);
+    }
+
+    @Test
+    void readsEveryAdvisoryWhateverItsStateWithItsPackagesCreditsAndCvss() throws IOException {
+        reply(
+                ADVISORIES,
+                200,
+                "[" + advisory("GHSA-abcd-efgh-ijkl", "published", "critical") + ","
+                        + advisory("GHSA-mnop-qrst-uvwx", "triage", "moderate") + "]");
+        SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.ADVISORIES);
+        assertEquals(List.of(ADVISORIES), requests);
+        assertEquals(2, listed.alerts().size());
+        SecurityAdvisory first =
+                assertInstanceOf(SecurityAdvisory.class, listed.alerts().getFirst());
+        assertEquals("GHSA-abcd-efgh-ijkl", first.id());
+        assertEquals("GHSA-abcd-efgh-ijkl", first.reference());
+        assertEquals(Optional.of("CVE-2026-1234"), first.cve());
+        assertEquals("published", first.state());
+        assertEquals(AlertSeverity.CRITICAL, first.severity());
+        assertEquals("Path traversal in the archive reader", first.summary());
+        assertTrue(first.description().startsWith("### Impact"));
+        assertEquals(
+                Optional.of(new DependabotAlert.Cvss(9.1, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N")),
+                first.cvss());
+        assertEquals(List.of(new SecurityAdvisory.Cwe("CWE-22", "Path Traversal")), first.cwes());
+        assertEquals(
+                List.of(
+                        new SecurityAdvisory.Vulnerability(
+                                "maven", "io.github.jonesbusy:gh-luna", "< 1.2.3", "1.2.3", List.of("Archive.extract")),
+                        new SecurityAdvisory.Vulnerability("npm", "gh-luna-web", "<= 0.4.0", "", List.of())),
+                first.vulnerabilities());
+        assertEquals(
+                List.of(
+                        new SecurityAdvisory.Credit("finder", "finder"),
+                        new SecurityAdvisory.Credit("fixer", "remediation_developer")),
+                first.credits());
+        assertEquals("octocat", first.author());
+        assertEquals("hubot", first.publisher());
+        assertEquals(Instant.parse("2026-11-01T10:00:00Z"), first.createdAt());
+        assertEquals(Instant.parse("2026-12-10T10:00:00Z"), first.updatedAt());
+        assertEquals(Optional.of(Instant.parse("2026-12-01T10:00:00Z")), first.published());
+        assertEquals(Optional.empty(), first.closed());
+        assertEquals("https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl", first.url());
+        assertEquals(AlertSeverity.MEDIUM, listed.alerts().get(1).severity());
+        assertEquals("triage", listed.alerts().get(1).state());
+    }
+
+    @Test
+    void anAdvisoryWithoutCveCvssOrCreditsKeepsThemEmpty() throws IOException {
+        SecurityAdvisory advisory = SecurityClient.advisory(GitHubHttp.JSON.readTree(
+                "{\"ghsa_id\": \"GHSA-aaaa-bbbb-cccc\", \"state\": \"draft\", \"severity\": null,"
+                        + " \"cwe_ids\": [\"CWE-79\"], \"credits\": [{\"login\": \"old\", \"type\": \"reporter\"}]}"));
+        assertEquals(Optional.empty(), advisory.cve());
+        assertEquals(Optional.empty(), advisory.cvss());
+        assertEquals(AlertSeverity.UNKNOWN, advisory.severity());
+        assertEquals(List.of(new SecurityAdvisory.Cwe("CWE-79", "")), advisory.cwes());
+        assertEquals(List.of(new SecurityAdvisory.Credit("old", "reporter")), advisory.credits());
+        assertEquals(Optional.empty(), advisory.published());
+        assertEquals("", advisory.publisher());
+    }
+
+    @Test
+    void advisoriesFollowTheNextPage() throws IOException {
+        String next = "/repositories/1/security-advisories?per_page=100&after=Y3Vyc29y";
+        replies.put(
+                ADVISORIES,
+                new Reply(
+                        200,
+                        "[" + advisory("GHSA-abcd-efgh-ijkl", "published", "high") + "]",
+                        Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
+        reply("GET " + next, 200, "[" + advisory("GHSA-mnop-qrst-uvwx", "closed", "low") + "]");
+        assertEquals(
+                List.of("GHSA-abcd-efgh-ijkl", "GHSA-mnop-qrst-uvwx"),
+                client().advisories(REPO).alerts().stream()
+                        .map(SecurityAlert::id)
+                        .toList());
+    }
+
+    @Test
+    void anAdvisoryIsReadAloneByItsGhsaIdentifier() throws IOException {
+        reply(
+                "GET /repos/octocat/gh-luna/security-advisories/GHSA-abcd-efgh-ijkl",
+                200,
+                advisory("GHSA-abcd-efgh-ijkl", "draft", "high"));
+        SecurityAlert read = client().alert(REPO, SecurityKind.ADVISORIES, "GHSA-abcd-efgh-ijkl");
+        assertEquals("draft", assertInstanceOf(SecurityAdvisory.class, read).state());
+    }
+
+    @Test
+    void anIdentifierThatIsNotOneNeverReachesAPath() {
+        assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.ADVISORIES, "../../user"));
+        assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.ADVISORIES, "7"));
+        assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.DEPENDABOT, "GHSA-abcd-efgh-ijkl"));
+        assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.CODE_SCANNING, "1?x=y"));
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
+    void advisoriesRefusedSayWhoAndWhichScopeOrPermissionReadsThem() {
+        replies.put(
+                ADVISORIES,
+                new Reply(
+                        403,
+                        "{\"message\":\"Resource not accessible by personal access token\"}",
+                        Map.of("X-OAuth-Scopes", "read:org, security_events")));
+        IOException classic = assertThrows(IOException.class, () -> client().advisories(REPO));
+        assertEquals(
+                "The token cannot read security advisories: it needs the repo scope (with gh: gh auth refresh -s repo)",
+                classic.getMessage());
+        reply(ADVISORIES, 403, "{\"message\":\"Must have admin rights to Repository.\"}");
+        IOException fineGrained = assertThrows(IOException.class, () -> client().advisories(REPO));
+        assertTrue(fineGrained.getMessage().contains("Must have admin rights to Repository."));
+        assertTrue(fineGrained.getMessage().contains("a classic token needs the repo scope"));
+        assertTrue(fineGrained.getMessage().contains("\"Repository security advisories\" read permission"));
+        assertTrue(fineGrained.getMessage().contains("admin access (or the security manager role)"));
+        assertFalse(fineGrained.getMessage().contains(TOKEN.value()));
+        reply(ADVISORIES, 404, "{\"message\":\"Not Found\"}");
+        IOException notFound = assertThrows(IOException.class, () -> client().advisories(REPO));
+        assertTrue(notFound.getMessage().startsWith("GitHub shows no security advisories here (HTTP 404)"));
+        assertTrue(notFound.getMessage().contains("security manager"));
+        assertFalse(notFound.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void aClassicTokenWithTheRepoScopeReadsAdvisories() {
+        replies.put(
+                ADVISORIES, new Reply(403, "{\"message\":\"Forbidden\"}", Map.of("X-OAuth-Scopes", "repo, read:org")));
+        IOException refused = assertThrows(IOException.class, () -> client().advisories(REPO));
+        assertTrue(refused.getMessage().startsWith("GitHub refused the security advisories (Forbidden)"));
+    }
+
+    @Test
+    void noAdvisoryIsAnEmptyList() throws IOException {
+        reply(ADVISORIES, 200, "[]");
+        assertEquals(List.of(), client().advisories(REPO).alerts());
     }
 }

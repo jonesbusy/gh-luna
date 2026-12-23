@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+│ Path      not cloned yet                                 ││ Fork      asking GitHub                                  │
+│ Branch    no clone                                       ││ Default                                                  │
+│ Changes                                                  ││ Topics                                                   │
+╰──────────────────────────────────────────────────────────╯│                                                          │
+╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
+│ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  4 in all                                 │         │
+│         │                                                                                                  │         │
+╰─────────│› ✗ critical GHSA-abcd-efgh-ijkl published CVE-2026-1234             Path traversal in ...  20d   │─────────╯
+╭ Files ──│  ✗ high     GHSA-hjkm-npqr-stuv draft                               Path traversal in ...   5d   │─────────╮
+│ ⋯ Readin│  ! medium   GHSA-mnop-qrst-uvwx triage                              Path traversal in ...   1d   │         │
+│         │  · low      GHSA-wxyz-2345-6789 closed    CVE-2025-0042             Path traversal in ...  3mo   │         │
+│         │                                                                                                  │         │
+│         │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · io.github.jonesbusy:gh-luna (maven) · gh-lun...│         │
+│         │ enter read · tab kind · r refresh · o browser · esc close                                        │         │
+│         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit                    ⋯ loading

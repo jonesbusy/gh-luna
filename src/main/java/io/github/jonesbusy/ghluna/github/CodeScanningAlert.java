@@ -38,7 +38,7 @@ public record CodeScanningAlert(
         Instance instance,
         Instant createdAt,
         String url)
-        implements SecurityAlert {
+        implements NumberedAlert {
 
     /**
      * The alert's most recent instance: the branch or pull request it was found on, the commit, the file and its

@@ -937,6 +937,22 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   repositories, how it was closed for a resolved one, then each place, a file with its line and commit or a link to the
   issue, pull request or comment. Enter on it opens the first place: a file of a commit in the file viewer at that
   commit, its line marked (`Esc` comes back to the alert), any other place on GitHub.
+- **Advisories:** the last tab lists the repository's security advisories, the vulnerabilities its maintainers report
+  about their own project. Unlike the alerts, they are listed in every state, since a draft or one in triage is the
+  work in progress: the column shows the state (`triage` and `draft`, still private, in the warning colour,
+  `published`, `closed`, `withdrawn`) and the count says `in all` instead of `open`. Each row has the severity, the
+  GHSA identifier, the state from 80 columns, the CVE identifier from 100 columns, the summary and when the advisory
+  last changed. They sort as the alerts do, worst first, then the newest first. The line under the list names the GHSA
+  and CVE identifiers, the state and the vulnerable packages. Enter shows the advisory from the list, which holds all of
+  it, so nothing more is asked: its severity, its state with its date, when it was created and last updated, its
+  summary, its GHSA and CVE identifiers with its CVSS score and vector, its CWEs, the first vulnerable package with
+  its vulnerable range and patched versions (`no fix yet` without one), who wrote it, who published it and how many
+  people it credits, then its description, laid out from Markdown, and under it every vulnerable package (ecosystem,
+  name, vulnerable range, patched versions, vulnerable functions), its weaknesses and each credit with its part. Enter
+  does nothing there: the packages are not files of the repository, and Enter never opens the browser. `o` opens the
+  advisory on GitHub, or the repository's advisories page when there is none. GitHub shows the advisories to the
+  repository's admins and security managers only; a draft's text is shown to them like any other and never logged.
+  Without one, the tab says `No security advisories`.
 - **The secret is never shown:** gh-luna asks GitHub to hide each secret (`hide_secret=true`) and never reads the
   field that holds it, nor the comments or metadata that may repeat it: no screen, error or log shows it, only its
   kind. `o` opens the alert on GitHub, where you can see it. Opening the file where it was found shows the
@@ -950,12 +966,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   the repository: turn them on in its security settings. A classic token without the `security_events` scope: `gh
   auth refresh -s security_events` adds it. Any other refusal names the scope, the fine-grained permission
   (`Dependabot alerts: Read-only`, `Code scanning alerts: Read-only`, `Secret scanning alerts: Read-only`) and the
-  access GitHub asks for (write access to the repository or more, admin access for secret scanning). For code scanning, a repository no tool has analysed yet (`no analysis found`) says to set
+  access GitHub asks for (write access to the repository or more, admin access for secret scanning). The advisories
+  need admin access to the repository or the security manager role, and a classic token with the `repo` scope (`gh
+  auth refresh -s repo`) or a fine-grained token with `Repository security advisories: Read-only`; their refusal, a
+  403 or a 404, names all of it. For code scanning, a repository no tool has analysed yet (`no analysis found`) says to set
   up code scanning, CodeQL's default setup say, and one without GitHub Code Security (`Advanced Security must be
   enabled`) says to turn it on. For secret scanning, GitHub answers `Secret scanning is disabled for the repository`
   both when it is off and when the user may not read it: the popup says to turn it on, or else names the access and
   the scope or permission it needs. See [Authentication](configuration.md#authentication).
-- **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert.
+- **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert, and never creates,
+  edits, publishes or closes an advisory.
 
 ## Bulk changes
 

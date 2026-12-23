@@ -31,7 +31,7 @@ public record DependabotAlert(
         Optional<Cvss> cvss,
         Instant createdAt,
         String url)
-        implements SecurityAlert {
+        implements NumberedAlert {
 
     /** A CVSS rating: its score from 0 to 10, and the vector it comes from. */
     public record Cvss(double score, String vector) {}
