@@ -8,11 +8,11 @@
 │ Fork  ╭ Branches and tags of this clone ─────────────────────────────╮       │
 │ Defaul│ ref  ▏                                                       │       │
 │ Topics│› Every branch and tag · shown                                │       │
-╰───────│  main checked out                                            │───────╯
-╭ Files │  feat/graph local                                            │───────╮
-│ ▶ src/│  origin/main remote                                          │       │
-│ README│  v1.0.0 tag                                                  │       │
-│       │ enter list its commits · esc back                            │       │
+│ Commit│  main checked out                                            │       │
+╰───────│  feat/graph local                                            │───────╯
+╭ Files │  origin/main remote                                          │───────╮
+│ ▶ src/│  v1.0.0 tag                                                  │       │
+│ README│ enter list its commits · esc back                            │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

@@ -3,14 +3,14 @@
 │ Path      /work/gh-luna                                            ││ Fork      not a fork                                               │
 │ Branch    main, up to date with origin/main                        ││ Default   main                                                     │
 │ Changes   none                                                     ││ Topics    asking GitHub                                            │
-╰────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────╯
-╭ Files 2 ─────────────────────────────────────────────╮╭ README ──────────────────────────────────────────────────────────────────────────╮
-│ ▶ src/                                               ││ ⋯ Reading the README                                                             │
-│ README.md                                            ││                                                                                  │
-│              ╭ Switch, create or delete a branch ────────────────────────────────────────────────────────────────────────╮               │
-│              │ branch  ▏  is: pr: remote:                                                                                │               │
-│              │› feat/branch-picker-cleanup  #343 ◆ merged local · origin ! gone                                          │               │
-│              │  feat/pull-closing-links     #346 ● open   origin                                                         │               │
+╰────────────────────────────────────────────────────────────────────╯│                                                                    │
+╭ Commits ───────────────────────────────────────────────────────────╮│                                                                    │
+│ asking GitHub                                                      ││                                                                    │
+│                                                                    ││                                                                    │
+╰──────────────╭ Switch, create or delete a branch ────────────────────────────────────────────────────────────────────────╮───────────────╯
+╭ Files 2 ─────│ branch  ▏  is: pr: remote:                                                                                │───────────────╮
+│ ▶ src/       │› feat/branch-picker-cleanup  #343 ◆ merged local · origin ! gone                                          │               │
+│ README.md    │  feat/pull-closing-links     #346 ● open   origin                                                         │               │
 │              │  local-only                                local                                                          │               │
 │              │  main                                      current · origin · upstream                                    │               │
 │              │  spike                       #12 ✗ closed  worktree · origin                                              │               │

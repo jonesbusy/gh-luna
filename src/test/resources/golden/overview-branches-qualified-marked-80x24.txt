@@ -8,11 +8,11 @@
 │ Fork  │ branch  -remote:upstream▏                                    │       │
 │ Defaul│› ● feature/login  local · origin ! gone                      │       │
 │ Topics│  ● fix/typo       local ! gone                               │       │
-╰───────│  ● local-only     local                                      │───────╯
-╭ Files │  ● spike          local · origin                             │───────╮
-│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
-│ README│⋯ Asking GitHub for the pull requests                         │       │
-│       │                                                              │       │
+│ Commit│  ● local-only     local                                      │       │
+╰───────│  ● spike          local · origin                             │───────╯
+╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
+│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
+│ README│                                                              │       │
 │       │ space mark · del delete 4 marked · esc close                 │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Topics    asking GitHub                                                      │
-╰───────╭ Default branch ──────────────────────────────────────────────╮───────╯
-╭ Files │› Switch from feature to main and update it                   │───────╮
-│ ▶ src/│  Update main from its upstream and stay on feature           │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Commit╭ Default branch ──────────────────────────────────────────────╮       │
+╰───────│› Switch from feature to main and update it                   │───────╯
+╭ Files │  Update main from its upstream and stay on feature           │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

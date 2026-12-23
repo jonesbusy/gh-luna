@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ ╭ Git details ─────────────────────────────────────────────────────────────╮ │
 │ │ Statistics  Config                                                       │ │
-╰─│ filter  user▏  2 of 5                                                    │─╯
-╭ │›   user.email me@work.example                                 local      │─╮
-│ │  ✗ user.email me@home.example                                 global     │ │
+│ │ filter  user▏  2 of 5                                                    │ │
+╰─│›   user.email me@work.example                                 local      │─╯
+╭ │  ✗ user.email me@home.example                                 global     │─╮
 │ │ local · .git/config                                                      │ │
 │ │ enter keep filter · esc clear                                            │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │

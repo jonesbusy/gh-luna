@@ -200,6 +200,11 @@
   `Effect.Run.remote`) or for a tag (`PushTarget.back` holds the tags, and Enter in its own confirmation puts them
   back running `Effect.PushTag`). A remote blocked against pushes (`GitStatus.blocked`, `GitRemote.BLOCKED_URL`) is
   refused by `RepoPlan.pushRefusal`, the tag push and the branch deletion, with `RepoPlan.blockedWords`.
+- The commits of the last year are `RepoWork.commits` (`YearCommits`), read by `Effect.LoadYearCommits` only when the
+  overview shows (`AppModel.withCommitsShown`), so a pull request opened from the dashboard does not ask for them. The
+  read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCommits` interrupts it once `AppModel.wantsYearCommits` says
+  no. `AppView.commitsShown` decides from the terminal's size and the facts alone, never from the answer or the note, so
+  that nothing moves when they come.
 - `L` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
   `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs

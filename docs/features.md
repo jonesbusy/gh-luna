@@ -155,6 +155,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   list, `*` unstars the marked repositories of the `starred` scope (or the one under the cursor), up to 20 at once,
   and stars them in any other scope; the list is then read again, so the unstarred ones leave it. When GitHub could not
   read the stars, `*` says so: `r` reads them again.
+- **Commits of the last year:** the overview, cloned or not, draws the commits of each week of the last year, as GitHub
+  does in its repository lists, with their total in words (`1,234 in the last year`). From 100 columns the graph has its
+  own tile under the clone's; below, it takes one row of the GitHub tile. When 52 bars do not fit, each one stands for
+  two weeks or more, then the graph goes and the total stays; on a terminal too low to leave the files three rows, both
+  go. GitHub counts the default branch only: the total says so (`, on main`) when the overview shows another one. The
+  commits are read after the overview shows, its place kept meanwhile, and are counted once per head commit of the
+  branch. GitHub can need a moment to count them: gh-luna asks again for a few seconds, then says `not ready yet`, and
+  `r` asks again. A year without a commit says `none in the last year`.
 - **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).

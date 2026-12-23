@@ -3,9 +3,9 @@
 │ Path      /work/gh-luna                                  ││ About     A read-only terminal UI for GitHub pull        │
 │ Branch    main, up to date with origin/main              ││           requests and issues, built with Quarkus,       │
 │ Changes   none                                           ││           picocli and TamboUI                            │
-│                                                          ││ Fork      not a fork                                     │
-│                                                          ││ Default   main                                           │
-│                                                          ││ Topics    java · tui                                     │
+╰──────────────────────────────────────────────────────────╯│ Fork      not a fork                                     │
+╭ Commits ─────────────────────────────────────────────────╮│ Default   main                                           │
+│ asking GitHub                                            ││ Topics    java · tui                                     │
 │                                                          ││ Licence   MIT License                                    │
 │                                                          ││ Website   gh-luna.example.org                            │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯

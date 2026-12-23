@@ -8,11 +8,11 @@
 │ Fork  ╭ Switch, create or delete a branch ───────────────────────────╮       │
 │ Defaul│ branch  ▏  is: pr: remote:origin                             │       │
 │ Topics│› side  worktree · origin                                     │       │
-╰───────│  main  current · origin                                      │───────╯
-╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
-│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
-│ README│                                                              │       │
-│       │ enter switch · space mark · del delete · esc close           │       │
+│ Commit│  main  current · origin                                      │       │
+╰───────│ ───────────────────────────────────────────────────────────  │───────╯
+╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
+│ ▶ src/│                                                              │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

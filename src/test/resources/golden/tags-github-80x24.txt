@@ -8,10 +8,10 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ Topi╭ Tags on GitHub ──────────────────────────────────────────────────╮     │
-╰─────│ tag  ▏                                                           │─────╯
-╭ File│› v1.0.0  1111111 2d                                              │─────╮
-│ ⋯ Re│  v0.9.0  2222222                                                 │     │
-│     │ New tags go on the head of the default branch                    │     │
+│ Comm│ tag  ▏                                                           │     │
+╰─────│› v1.0.0  1111111 2d                                              │─────╯
+╭ File│  v0.9.0  2222222                                                 │─────╮
+│ ⋯ Re│ New tags go on the head of the default branch                    │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │
 │                                                                              │

@@ -8,10 +8,10 @@
 │ Fork      not a fork                                                         │
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Topics│ ? Create the tag v1.3.0 in octocat/gh-luna on GitHub, on     │       │
-╰───────│ 3333333 Ship it, the head of main? It is an annotated tag:   │───────╯
-╭ Files │ “Release 1.3.0”. Anyone who can read the repository sees     │───────╮
-│ ⋯ Read│ it, and a workflow triggered by tags may start.              │       │
-│       │                                                              │       │
+│ Commit│ 3333333 Ship it, the head of main? It is an annotated tag:   │       │
+╰───────│ “Release 1.3.0”. Anyone who can read the repository sees     │───────╯
+╭ Files │ it, and a workflow triggered by tags may start.              │───────╮
+│ ⋯ Read│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

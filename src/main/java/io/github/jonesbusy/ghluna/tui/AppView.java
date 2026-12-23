@@ -5,6 +5,7 @@ import static dev.tamboui.toolkit.Toolkit.dialog;
 import static dev.tamboui.toolkit.Toolkit.panel;
 import static dev.tamboui.toolkit.Toolkit.row;
 import static dev.tamboui.toolkit.Toolkit.spacer;
+import static dev.tamboui.toolkit.Toolkit.sparkline;
 import static dev.tamboui.toolkit.Toolkit.stack;
 import static dev.tamboui.toolkit.Toolkit.text;
 
@@ -33,6 +34,7 @@ import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
@@ -81,6 +83,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.repo.Activity;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
@@ -155,6 +158,15 @@ public final class AppView {
 
     /** Lines GitHub's fact tile always has: fork, default branch and topics. The licence and the website may follow. */
     private static final int GITHUB_LINES = 3;
+
+    /** Rows of the graph of commits, from WIDE: the tile takes the room the clone's shorter tile leaves, if larger. */
+    private static final int GRAPH_ROWS = 2;
+
+    /** Rows the files keep under the facts for the commits of the year to show: on a lower terminal they go first. */
+    private static final int MIN_FILE_ROWS = 3;
+
+    /** A graph of commits with fewer bars says too little: only the total shows. */
+    private static final int MIN_BARS = 12;
 
     /** Rows the repository's description may take over the fact tiles: a longer one is cut. */
     private static final int DESCRIPTION_ROWS = 3;
@@ -999,15 +1011,24 @@ public final class AppView {
                                         .map(url -> MouseMap.clicking(referenceStyle(), new Action.OpenLink(url)))
                                         .orElse(referenceStyle()))))));
         Element facts;
-        int factRows = factRows(open, width);
+        int factRows = factRows(open, width, bodyRows);
+        boolean commits = commitsShown(open, width, bodyRows);
+        Panel cloneTile = fitted("Local clone", "", false, clone);
         if (width >= WIDE) {
+            int left = width - githubWidth(width);
+            int graphRows = factRows - CLONE_LINES - 2 * TILE_ROWS;
             facts = row(
-                            fitted("Local clone", "", false, clone).fill(),
-                            githubTile(open, github, githubWidth(width)).length(githubWidth(width)))
+                            commits
+                                    ? column(cloneTile, commitsTile(open, left - TILE_COLUMNS, graphRows))
+                                            .fill()
+                                    : cloneTile.fill(),
+                            githubTile(open, github, Optional.empty(), githubWidth(width))
+                                    .length(githubWidth(width)))
                     .length(factRows);
         } else {
-            facts = column(fitted("Local clone", "", false, clone), githubTile(open, github, width))
-                    .length(factRows);
+            Optional<Element> last =
+                    commits ? Optional.of(commitsRow(open, width - TILE_COLUMNS - LABEL_WIDTH)) : Optional.empty();
+            facts = column(cloneTile, githubTile(open, github, last, width)).length(factRows);
         }
         List<Line> activity = overviewActivity(open, plan);
         FileTree files = open.work().files();
@@ -1088,12 +1109,30 @@ public final class AppView {
      * under the files and the tile's borders. The model bounds the wheel with it.
      */
     static int readmeRows(AppState.OpenRepo open, int width, int height) {
+        int bodyRows = height - CHROME_ROWS;
         return Math.max(
-                1, height - CHROME_ROWS - factRows(open, width) - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
+                1, bodyRows - factRows(open, width, bodyRows) - activityRows(open, RepoPlan.of(open)) - TILE_ROWS);
+    }
+
+    /** Rows of everything above the files: the fact tiles, with the commits of the year when they show. */
+    private static int factRows(AppState.OpenRepo open, int width, int bodyRows) {
+        return commitsShown(open, width, bodyRows) ? withCommits(tileRows(open, width), width) : tileRows(open, width);
+    }
+
+    /** Whether the commits of the year show: they never push out a fact, nor leave the files without room. */
+    private static boolean commitsShown(AppState.OpenRepo open, int width, int bodyRows) {
+        int rows = tileRows(open, width);
+        int with = withCommits(rows, width);
+        return with == rows || bodyRows - with - TILE_ROWS >= MIN_FILE_ROWS;
+    }
+
+    /** From WIDE a tile under the clone's, which GitHub's taller tile often leaves room for; below, one more row. */
+    private static int withCommits(int rows, int width) {
+        return width >= WIDE ? Math.max(rows, CLONE_LINES + GRAPH_ROWS + 2 * TILE_ROWS) : rows + 1;
     }
 
     /** Rows the overview's two fact tiles take at {@code width}: side by side from WIDE, one over the other below. */
-    private static int factRows(AppState.OpenRepo open, int width) {
+    private static int tileRows(AppState.OpenRepo open, int width) {
         int github = GITHUB_LINES
                 + descriptionRows(open, width).size()
                 + (details(open).flatMap(RepoInfo.Details::stars).isPresent() ? 1 : 0)
@@ -1106,6 +1145,108 @@ public final class AppView {
     /** Columns of GitHub's fact tile at {@code width}: the right half from WIDE, the whole width below. */
     private static int githubWidth(int width) {
         return width >= WIDE ? width / 2 : width;
+    }
+
+    /** The commits of the last year under the clone's facts: the total in the title, the graph under it. */
+    private Panel commitsTile(AppState.OpenRepo open, int inner, int rows) {
+        Optional<Activity> year = yearWithCommits(open);
+        if (year.isEmpty()) {
+            return tile("Commits", "", false, lines(List.of(Line.from(commitsStatus(open)))))
+                    .fill();
+        }
+        return tile("Commits", yearTotal(open, year.get()), false, bars(year.get(), inner, rows))
+                .fill();
+    }
+
+    /** The same on one row of GitHub's tile: the total, then the graph in what is left, if that is enough for one. */
+    private Element commitsRow(AppState.OpenRepo open, int room) {
+        Optional<Activity> year = yearWithCommits(open);
+        if (year.isEmpty()) {
+            return lineElement(field("Commits", commitsStatus(open)));
+        }
+        String total = yearTotal(open, year.get()) + "  ";
+        int left = room - CharWidth.of(total);
+        Line text = field("Commits", total);
+        if (left < MIN_BARS) {
+            return lineElement(text);
+        }
+        return row(cut(Text.from(text)).length(LABEL_WIDTH + CharWidth.of(total)), bars(year.get(), left, 1))
+                .length(1);
+    }
+
+    private static Optional<Activity> yearWithCommits(AppState.OpenRepo open) {
+        return open.work()
+                .commits()
+                .read()
+                .filter(ActivityClient.Read.Ready.class::isInstance)
+                .map(read -> ((ActivityClient.Read.Ready) read).activity())
+                .filter(year -> commitsOf(year) > 0);
+    }
+
+    private static int commitsOf(Activity year) {
+        return year.weeks().stream().mapToInt(Activity.Week::commits).sum();
+    }
+
+    private static String yearTotal(AppState.OpenRepo open, Activity year) {
+        return grouped(commitsOf(year)) + " in the last year" + onDefaultBranch(open);
+    }
+
+    /** GitHub counts the default branch only: said when the overview shows another one. */
+    private static String onDefaultBranch(AppState.OpenRepo open) {
+        String counted = defaultBranch(open);
+        Optional<String> shown = open.path().isPresent()
+                ? open.git().map(GitStatus::branch)
+                : open.work().remote().branch();
+        return counted.isEmpty()
+                        || shown.filter(branch -> !branch.equals(counted)).isEmpty()
+                ? ""
+                : ", on " + counted;
+    }
+
+    /** What stands for the graph when there is none to draw. */
+    private List<Span> commitsStatus(AppState.OpenRepo open) {
+        YearCommits commits = open.work().commits();
+        if (commits.read().isPresent()) {
+            return switch (commits.read().get()) {
+                case ActivityClient.Read.NotReady ignored ->
+                    List.of(
+                            Span.styled("not ready yet", Style.EMPTY.fg(theme.warning())),
+                            quiet(", GitHub is counting: r asks again"));
+                case ActivityClient.Read.Ready ignored ->
+                    List.of(quiet("none in the last year" + onDefaultBranch(open)));
+            };
+        }
+        // GitHub gave no facts either, and their row says why
+        if (open.info().filter(info -> !(info instanceof RepoInfo.Details)).isPresent()) {
+            return List.of(quiet("not available"));
+        }
+        return commits.failure()
+                .map(message -> failure(message).spans())
+                .orElseGet(() -> List.of(quiet("asking GitHub")));
+    }
+
+    /** One bar per week, or per few weeks when the year does not fit in {@code columns}. */
+    private Element bars(Activity year, int columns, int rows) {
+        return sparkline(barHeights(
+                        year.weeks().stream().mapToInt(Activity.Week::commits).toArray(), columns, rows))
+                .color(theme.accent())
+                .fill();
+    }
+
+    /**
+     * The commits of each bar, oldest first. The weeks are grouped from the last one back, so only the oldest bar can
+     * hold fewer. A bar with commits gets at least the lowest mark, or a quiet week would read as an empty one.
+     */
+    static long[] barHeights(int[] weeks, int columns, int rows) {
+        int each = Math.max(1, Math.ceilDiv(weeks.length, Math.max(1, columns)));
+        long[] bars = new long[Math.ceilDiv(weeks.length, each)];
+        for (int index = 0; index < weeks.length; index++) {
+            bars[bars.length - 1 - (weeks.length - 1 - index) / each] += weeks[index];
+        }
+        long lowest = Math.ceilDiv(Arrays.stream(bars).max().orElse(0), 8L * Math.max(1, rows));
+        return Arrays.stream(bars)
+                .map(bar -> bar == 0 ? 0 : Math.max(bar, lowest))
+                .toArray();
     }
 
     /**
@@ -1152,10 +1293,15 @@ public final class AppView {
     /**
      * GitHub's fact tile, with how the user watches the repository at its top right, in words. On a tile too narrow for
      * both, the watch state follows the title.
+     *
+     * @param last a row under the lines
      */
-    private Panel githubTile(AppState.OpenRepo open, List<Line> lines, int outer) {
+    private Panel githubTile(AppState.OpenRepo open, List<Line> lines, Optional<Element> last, int outer) {
+        int rows = lines.size() + (last.isPresent() ? 1 : 0);
+        Element content = last.<Element>map(row -> column(lines(lines, lines.size()), row))
+                .orElseGet(() -> lines(lines));
         if (details(open).isEmpty()) {
-            return fitted("GitHub", "", false, lines);
+            return tile("GitHub", "", false, content).length(rows + TILE_ROWS);
         }
         RepoInfo.Watching watching = details(open).get().watching();
         String state = !watching.answered()
@@ -1165,7 +1311,7 @@ public final class AppView {
         // One border column stays before the corner, so a popup over the tile leaves the border whole
         int fill = outer - 3 - CharWidth.of(title + " ") - CharWidth.of(" watch " + state + " ");
         if (fill < 1) {
-            return fitted("GitHub", "watch " + state, false, lines);
+            return tile("GitHub", "watch " + state, false, content).length(rows + TILE_ROWS);
         }
         Line heading = Line.from(
                 Span.styled(title, Style.EMPTY.bold()),
@@ -1177,12 +1323,12 @@ public final class AppView {
                         : Span.styled(state, watching.answered() ? Style.EMPTY.fg(theme.warning()) : theme.label()),
                 Span.raw(" "),
                 Span.styled("─", Style.EMPTY.fg(theme.border())));
-        return panel(lines(lines))
+        return panel(content)
                 .title(heading)
                 .rounded()
                 .borderColor(theme.border())
                 .padding(Padding.horizontal(1))
-                .length(lines.size() + TILE_ROWS);
+                .length(rows + TILE_ROWS);
     }
 
     /**

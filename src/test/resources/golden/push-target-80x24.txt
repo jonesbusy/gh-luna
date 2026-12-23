@@ -8,11 +8,11 @@
 │ Fork      not a fork                                                         │
 │ Default   main                                                               │
 │ ╭ Push to ─────────────────────────────────────────────────────────────────╮ │
-╰─│  origin    git@github.com:octocat/gh-luna.git                            │─╯
-╭ │› upstream  ✗ blocked git@github.com:jenkins-infra/gh-luna.git            │─╮
-│ │ ✗ upstream is blocked against pushes: E, then x on it, unblocks it       │ │
+│ │  origin    git@github.com:octocat/gh-luna.git                            │ │
+╰─│› upstream  ✗ blocked git@github.com:jenkins-infra/gh-luna.git            │─╯
+╭ │ ✗ upstream is blocked against pushes: E, then x on it, unblocks it       │─╮
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

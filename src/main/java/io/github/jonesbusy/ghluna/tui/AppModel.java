@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
+import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -543,6 +544,13 @@ public final class AppModel {
          */
         record RerunJob(long requestId, RepoRef repo, long jobId, String name) implements Effect {}
 
+        /**
+         * The commits of the last year on the default branch, reported through {@link #onYearCommits} or {@link
+         * #onYearCommitsFailure}. It can wait for GitHub to count them: it stops once {@link #wantsYearCommits} says no.
+         * Read-only.
+         */
+        record LoadYearCommits(long requestId, RepoRef repo) implements Effect {}
+
         /** How the user watches a repository, reported through {@link #onWatching}. Read-only. */
         record LoadWatch(long requestId, RepoRef repo) implements Effect {}
 
@@ -1036,7 +1044,7 @@ public final class AppModel {
         if (!place().equals(before)) {
             dropBulkNote(before);
         }
-        effect = withFeedShown(before.screen(), home, effect);
+        effect = withCommitsShown(withFeedShown(before.screen(), home, effect));
         if (!recapture) {
             return effect;
         }
@@ -1063,6 +1071,56 @@ public final class AppModel {
         }
         Effect read = loadFeed();
         return effect instanceof Effect.Nothing ? read : new Effect.Batch(List.of(effect, read));
+    }
+
+    /**
+     * The commits of the last year are read when the overview shows and they are due. Leaving the repository's screens
+     * drops a read still waiting for GitHub: they are due again for the next visit.
+     */
+    private Effect withCommitsShown(Effect effect) {
+        if (state.open() == null) {
+            return effect;
+        }
+        YearCommits commits = state.open().work().commits();
+        if (state.screen() != Screen.REPOSITORY) {
+            if (commits.requestId() != 0) {
+                setCommits(commits.stale());
+            }
+            return effect;
+        }
+        if (!commits.due() || !onOverview()) {
+            return effect;
+        }
+        Effect read = loadYearCommits();
+        return effect instanceof Effect.Nothing ? read : new Effect.Batch(List.of(effect, read));
+    }
+
+    private Effect loadYearCommits() {
+        long id = nextId();
+        setCommits(state.open().work().commits().requesting(id));
+        return new Effect.LoadYearCommits(id, state.open().repo());
+    }
+
+    private void setCommits(YearCommits commits) {
+        setOpen(state.open().withWork(state.open().work().withCommits(commits)));
+    }
+
+    /** Whether the read of the commits with this id is still of use: its wait for GitHub stops when it is not. */
+    public boolean wantsYearCommits(long requestId) {
+        return state.open() != null && state.open().work().commits().waitsFor(requestId);
+    }
+
+    /** The commits of the last year, or GitHub still counting them. */
+    public void onYearCommits(long requestId, ActivityClient.Read read) {
+        if (wantsYearCommits(requestId)) {
+            setCommits(state.open().work().commits().answered(read));
+        }
+    }
+
+    public void onYearCommitsFailure(long requestId, String message) {
+        if (wantsYearCommits(requestId)) {
+            setCommits(state.open().work().commits().failed(message));
+        }
     }
 
     /**
@@ -6887,6 +6945,11 @@ public final class AppModel {
         }
         if (open.path().isEmpty()) {
             effects.add(loadRemoteFiles(open.work().remote().branch()));
+        }
+        if (onOverview()) {
+            effects.add(loadYearCommits());
+        } else {
+            setCommits(state.open().work().commits().stale());
         }
         effects.addAll(searchesAgain(true, true, true));
         return new Effect.Batch(effects);

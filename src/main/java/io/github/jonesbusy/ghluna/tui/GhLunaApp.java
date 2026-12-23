@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
+import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
@@ -150,6 +151,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final NotificationsClient notifications;
     private final FeedClient feed;
     private final ContentClient contents;
+    private final ActivityClient activity;
     private final DoctorClient doctor;
     private final AppView view;
     private final Editor editor = Editor.system();
@@ -165,6 +167,11 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Results that came back while the editor had the terminal, run once the screen is back. */
     private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
+
+    /** The read of the last year's commits, which can wait seconds for GitHub. Only the render thread uses it. */
+    private Optional<CommitsRead> commitsRead = Optional.empty();
+
+    private record CommitsRead(long requestId, Thread thread) {}
 
     private Optional<String> editorFailure = Optional.empty();
     private boolean started;
@@ -182,6 +189,7 @@ public final class GhLunaApp extends ToolkitApp {
             NotificationsClient notifications,
             FeedClient feed,
             ContentClient contents,
+            ActivityClient activity,
             DoctorClient doctor,
             AppView view) {
         this.model = model;
@@ -196,6 +204,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.notifications = notifications;
         this.feed = feed;
         this.contents = contents;
+        this.activity = activity;
         this.doctor = doctor;
         this.view = view;
     }
@@ -549,6 +558,7 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void run(AppModel.Effect effect) {
+        stopUnwantedCommits();
         switch (effect) {
             case AppModel.Effect.Quit ignored -> quit();
             case AppModel.Effect.Load load ->
@@ -763,6 +773,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-topics").start(() -> loadTopics(load));
             case AppModel.Effect.ChangeTopic change ->
                 Thread.ofVirtual().name("gh-luna-topic").start(() -> changeTopic(change));
+            case AppModel.Effect.LoadYearCommits load ->
+                commitsRead = Optional.of(new CommitsRead(
+                        load.requestId(),
+                        Thread.ofVirtual().name("gh-luna-commits").start(() -> loadYearCommits(load))));
             case AppModel.Effect.LoadWatch load ->
                 Thread.ofVirtual().name("gh-luna-watching").start(() -> loadWatch(load));
             case AppModel.Effect.Watch watch ->
@@ -2605,6 +2619,24 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onTopicRefused(change.requestId(), message));
         }
+    }
+
+    private void loadYearCommits(AppModel.Effect.LoadYearCommits load) {
+        try {
+            ActivityClient.Read read = activity.lastYear(load.repo());
+            post(() -> model.onYearCommits(load.requestId(), read));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onYearCommitsFailure(load.requestId(), message));
+        }
+    }
+
+    /** Ends the wait for GitHub's count once the user left the repository, or a newer read replaced it. */
+    private void stopUnwantedCommits() {
+        commitsRead.filter(read -> !model.wantsYearCommits(read.requestId())).ifPresent(read -> {
+            read.thread().interrupt();
+            commitsRead = Optional.empty();
+        });
     }
 
     private void loadWatch(AppModel.Effect.LoadWatch load) {

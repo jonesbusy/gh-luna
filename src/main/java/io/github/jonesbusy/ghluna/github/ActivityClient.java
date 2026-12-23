@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -54,6 +55,12 @@ public class ActivityClient {
     private final GitHubHttp http;
     private final Duration pause;
 
+    /** What GitHub counted, until the default branch or the week moves on. */
+    private final Map<Counted, Activity> counted = new ConcurrentHashMap<>();
+
+    /** The same commit in a later week is another year: its first weeks have gone. */
+    private record Counted(String path, String head, LocalDate week) {}
+
     @Inject
     public ActivityClient(TokenSource tokens) {
         this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
@@ -67,11 +74,41 @@ public class ActivityClient {
 
     /**
      * Blocking. The commits of the last year by week, from {@code stats/participation}: its 52 weekly totals, the last
-     * one the week of today. Its weeks carry no people.
+     * one the week of today. Its weeks carry no people. They are counted once per head commit of the default branch.
      */
     public Read lastYear(RepoRef repo) throws IOException {
         LocalDate today = LocalDate.now(ZoneOffset.UTC);
-        return read("/repos/" + repo.fullName() + "/stats/participation", body -> lastYearOf(body.path("all"), today));
+        return once(
+                repo,
+                "/repos/" + repo.fullName() + "/stats/participation",
+                today,
+                body -> lastYearOf(body.path("all"), today));
+    }
+
+    private Read once(RepoRef repo, String path, LocalDate today, Function<JsonNode, Activity> parse)
+            throws IOException {
+        Optional<Counted> key = head(repo).map(head -> new Counted(path, head, weekOf(today)));
+        Optional<Activity> known = key.map(counted::get);
+        if (known.isPresent()) {
+            return new Read.Ready(known.get());
+        }
+        Read read = read(path, parse);
+        if (key.isPresent() && read instanceof Read.Ready ready) {
+            counted.put(key.get(), ready.activity());
+        }
+        return read;
+    }
+
+    /** The last commit of the default branch, or empty when GitHub names none: the statistics then say why. */
+    private Optional<String> head(RepoRef repo) {
+        try {
+            GitHubHttp.Response response = http.get("/repos/" + repo.fullName() + "/commits?per_page=1");
+            return response.ok()
+                    ? Optional.of(Json.text(response.json().path(0), "sha")).filter(sha -> !sha.isEmpty())
+                    : Optional.empty();
+        } catch (IOException | RuntimeException unread) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -120,7 +157,7 @@ public class ActivityClient {
         if (!all.isArray() || all.isEmpty()) {
             return Activity.EMPTY;
         }
-        LocalDate current = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
+        LocalDate current = weekOf(today);
         List<Week> weeks = new ArrayList<>();
         int count = all.size();
         for (int index = 0; index < count; index++) {
@@ -157,6 +194,10 @@ public class ActivityClient {
                 .map(entry -> new Week(entry.getKey(), entry.getValue()))
                 .toList();
         return new Activity(weeks, people, contributors.size() >= Activity.CONTRIBUTOR_LIMIT);
+    }
+
+    private static LocalDate weekOf(LocalDate day) {
+        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.SUNDAY));
     }
 
     /** The Sunday, in UTC, of a week GitHub gives as the Unix time of its start. */
