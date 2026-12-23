@@ -24,11 +24,13 @@ import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FeedSource;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
@@ -57,6 +59,9 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SecurityAlert;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
+import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.TimelineEvent;
@@ -571,6 +576,18 @@ public final class AppModel {
 
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The open security alerts of one kind of a repository, reported through {@link #onSecurityAlerts} or {@link
+         * #onSecurityAlertsFailure}. Read-only.
+         */
+        record LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind) implements Effect {}
+
+        /**
+         * The pull request that fixes a Dependabot alert, reported through {@link #onFixingPull} or {@link
+         * #onFixingPullFailure}. Read-only.
+         */
+        record LoadFixingPull(long requestId, RepoRef repo, DependabotAlert alert) implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
         record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
@@ -1849,6 +1866,11 @@ public final class AppModel {
                 }
                 yield state.screen() == Screen.REPOSITORY && !state.helpVisible() ? openWatch() : Effect.NONE;
             }
+            // $ lists the security alerts of the repository on any of its tabs; a pull request or an issue has none
+            case SECURITY ->
+                state.screen() == Screen.REPOSITORY && !detailOpen() && !state.helpVisible()
+                        ? openSecurity(SecurityKind.DEPENDABOT)
+                        : Effect.NONE;
             case DRAFT -> draft();
             case TAGS -> onOverview() && !state.helpVisible() ? openTags(Optional.empty(), Optional.empty()) : draft();
             case BRANCHES ->
@@ -8794,6 +8816,7 @@ public final class AppModel {
                     case RepoPopup.ReleasePage ignored -> false;
                     case RepoPopup.RerunJob ignored -> false;
                     case RepoPopup.Watch watch -> watch.requestId() == requestId;
+                    case RepoPopup.Security security -> security.waitsFor(requestId);
                     case RepoPopup.History history -> history.commits().requestId() == requestId;
                     case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
                     case RepoPopup.GitDetails details -> details.requestId() == requestId;
@@ -8832,6 +8855,7 @@ public final class AppModel {
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.RerunJob rerun -> rerunJobCommand(rerun, command);
             case RepoPopup.Watch watch -> watchCommand(watch, command);
+            case RepoPopup.Security security -> securityCommand(security, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
@@ -10065,6 +10089,163 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /** The key $: the open security alerts of the repository, of {@code kind}. */
+    private Effect openSecurity(SecurityKind kind) {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Security.loading(kind, id)));
+        return new Effect.LoadSecurityAlerts(id, state.open().repo(), kind);
+    }
+
+    /**
+     * The security popup: the arrows choose an alert and Enter reads it in full, r reads the alerts again and o opens
+     * the one under the cursor on GitHub, or the repository's security tab. Esc closes.
+     */
+    private Effect securityCommand(RepoPopup.Security security, Command command) {
+        if (security.page().isPresent()) {
+            return alertCommand(security, security.page().get(), command);
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(security.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(security.moved(1)));
+            case PAGE_UP -> setRepoPopup(Optional.of(security.moved(-DEFAULT_PAGE_ROWS)));
+            case PAGE_DOWN -> setRepoPopup(Optional.of(security.moved(DEFAULT_PAGE_ROWS)));
+            case HOME -> setRepoPopup(Optional.of(security.moved(-FAR)));
+            case END -> setRepoPopup(Optional.of(security.moved(FAR)));
+            case REFRESH, REPLY -> {
+                long id = nextId();
+                setRepoPopup(Optional.of(security.rereading(id)));
+                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind());
+            }
+            case OPEN -> security.selected().map(this::openAlert).orElse(Effect.NONE);
+            case OPEN_BROWSER ->
+                browse(security.selected()
+                        .map(SecurityAlert::url)
+                        .filter(url -> !url.isBlank())
+                        .orElse(securityUrl(security.kind())));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The repository's page on GitHub that lists the alerts of {@code kind}. */
+    private String securityUrl(SecurityKind kind) {
+        String base = "https://github.com/" + state.open().repo().fullName() + "/security";
+        return switch (kind) {
+            case DEPENDABOT -> base + "/dependabot";
+        };
+    }
+
+    /** Enter on an alert: read in full from the list, and for a Dependabot alert, the pull request that fixes it. */
+    private Effect openAlert(SecurityAlert alert) {
+        RepoPopup.Security security =
+                (RepoPopup.Security) state.open().work().popup().orElseThrow();
+        if (alert instanceof DependabotAlert dependabot) {
+            long id = nextId();
+            setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id)))));
+            return new Effect.LoadFixingPull(id, state.open().repo(), dependabot);
+        }
+        setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, 0)))));
+        return Effect.NONE;
+    }
+
+    /**
+     * One alert read in full: the arrows scroll its description, Enter opens the pull request that fixes it here, as
+     * Enter on a pull request of the list does, o opens the alert on GitHub, and Esc goes back to the alerts.
+     */
+    private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
+        int visible = AppView.alertTextRows(height);
+        int last = CommentText.layout(
+                                alertDescription(page.alert()),
+                                AppView.readerTextWidth(width),
+                                state.open().textLinks())
+                        .size()
+                - visible;
+        OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
+        if (moved.isPresent()) {
+            return setRepoPopup(Optional.of(
+                    security.withPage(Optional.of(page.scrolledTo(page.scroll() + moved.getAsInt(), last)))));
+        }
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case OPEN -> openFix(security, page);
+            case OPEN_BROWSER -> browse(page.alert().url());
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The text the page lays out under the alert's facts. */
+    static String alertDescription(SecurityAlert alert) {
+        return switch (alert) {
+            case DependabotAlert dependabot -> dependabot.description();
+        };
+    }
+
+    /**
+     * Opens the fixing pull request on its own screen, the security popup kept under it: Esc on the pull request comes
+     * back to the alert. Without one, a note says why.
+     */
+    private Effect openFix(RepoPopup.Security security, RepoPopup.Security.AlertPage page) {
+        Optional<FixingPull.Pull> pull = page.fix().flatMap(FixingPull::pull);
+        if (pull.isPresent()) {
+            OpenRepo open = state.open();
+            setOpen(open.withWork(open.work()
+                    .withSection(Section.PULLS)
+                    .withPull(Optional.of(PullScreen.opening(pull.get().number(), false)))));
+            return loadPull(PullScreen.Part.all());
+        }
+        String text;
+        if (!page.fixable()) {
+            text = "This alert has no pull request to open";
+        } else if (page.lookingForFix()) {
+            text = "Still looking for the pull request that fixes it";
+        } else if (page.fixFailure().isPresent()) {
+            text = "Cannot look for the pull request that fixes it: "
+                    + page.fixFailure().get();
+        } else {
+            text = page.fix()
+                    .flatMap(FixingPull::error)
+                    .map(error -> "Dependabot opened no pull request: " + error)
+                    .orElse("Dependabot has no pull request for this alert");
+        }
+        return setRepoPopup(
+                Optional.of(security.withPage(Optional.of(page.withNote(Optional.of(new Note(false, text)))))));
+    }
+
+    /** The alerts of the security popup, for the read that asked for them. */
+    public void onSecurityAlerts(long requestId, SecurityClient.Listed listed) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.requestId() == requestId ? popup.withAlerts(listed) : popup);
+    }
+
+    /** The alerts could not be read: the reason shows, under the alerts of an earlier read when there were some. */
+    public void onSecurityAlertsFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.requestId() == requestId ? popup.withFailure(message) : popup);
+    }
+
+    /** The pull request that fixes the alert on the page, for the search that asked for it. */
+    public void onFixingPull(long requestId, FixingPull fix) {
+        updateAlertPage(requestId, page -> page.withFix(fix));
+    }
+
+    public void onFixingPullFailure(long requestId, String message) {
+        updateAlertPage(requestId, page -> page.withFixFailure(message));
+    }
+
+    private void updateAlertPage(long requestId, UnaryOperator<RepoPopup.Security.AlertPage> change) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.withPage(
+                        popup.page().map(page -> page.fixRequestId() == requestId ? change.apply(page) : page)));
     }
 
     /** The key w on the actions tab: the workflows of the repository, to narrow the runs to one. */

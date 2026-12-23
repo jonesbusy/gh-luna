@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
+│ │ Dependabot  4 open                                                       │ │
+│ │                                                                          │ │
+│ │› ✗ critical lodash        npm      Prototype pollution in lodash   1mo   │ │
+│ │  ✗ high     requests      pip      Prototype pollution in requ...   1y   │ │
+╰─│  ! medium   minimist      npm      Prototype pollution in mini...   2d   │─╯
+╭ │  · low      jackson-da... maven    Prototype pollution in jack...   1d   │─╮
+│ │                                                                          │ │
+│ │ #5 · web/package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-...│ │
+│ │ enter read · r refresh · o browser · esc close                           │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  r  refresh  esc  close  q  quit            ⋯ loading

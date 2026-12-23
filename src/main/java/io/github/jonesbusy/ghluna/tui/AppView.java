@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
+import io.github.jonesbusy.ghluna.github.AlertSeverity;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
@@ -45,10 +46,12 @@ import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FeedSource;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
@@ -73,6 +76,8 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SecurityAlert;
+import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -337,6 +342,8 @@ public final class AppView {
                         case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
+                        case RepoPopup.Security security ->
+                            securityDialog(security, state.open().textLinks(), width, height, now);
                         case RepoPopup.ReleasePage page ->
                             releaseDialog(page, state.open().textLinks(), width, height, now);
                         case RepoPopup.DefaultBranch choice -> defaultBranchDialog(choice, width);
@@ -1963,6 +1970,257 @@ public final class AppView {
             return seconds / 60 + "m " + seconds % 60 + "s";
         }
         return seconds / 3600 + "h " + seconds % 3600 / 60 + "m";
+    }
+
+    /** Rows of an alert's description in the security popup: what the popup, its facts and its key line leave. */
+    static int alertTextRows(int height) {
+        return Math.max(1, height - 2 - 2 - ALERT_FACT_ROWS - 1);
+    }
+
+    /** The facts above an alert's description, the blank line under them included. */
+    private static final int ALERT_FACT_ROWS = 7;
+
+    /**
+     * The security popup: one tab per kind of alert, then the open alerts of the kind shown, worst first, and under
+     * them the manifest and the advisory of the one under the cursor. Over them, the alert Enter opened.
+     */
+    private Element securityDialog(
+            RepoPopup.Security popup, CommentText.Links links, int width, int height, Instant now) {
+        if (popup.page().isPresent()) {
+            return alertDialog(popup.page().get(), links, width, height, now);
+        }
+        int dialogWidth = readerWidth(width);
+        int inner = dialogWidth - 4;
+        SecurityKind shown = popup.kind();
+        List<Span> tabs = new ArrayList<>();
+        tabs.add(Span.raw(" "));
+        for (SecurityKind kind : SecurityKind.values()) {
+            tabs.add(Span.styled(
+                    kind.label(), kind == shown ? Style.EMPTY.fg(theme.accent()).bold() : theme.label()));
+            tabs.add(Span.raw("  "));
+        }
+        popup.alerts()
+                .map(alerts -> alerts.size() + (popup.more() ? "+" : "") + " open")
+                .ifPresent(count -> tabs.add(Span.styled(count, theme.label())));
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(Line.from(tabs)));
+        elements.add(lineElement(Line.empty()));
+        List<Line> rows = new ArrayList<>();
+        List<SecurityAlert> alerts = popup.alerts().orElse(List.of());
+        if (popup.alerts().isEmpty()) {
+            // The reason says which scope or permission the token lacks: it is wrapped, never cut
+            popup.failure()
+                    .map(message -> wrap(failure("Cannot read the " + shown.title() + ": " + message), inner - 1))
+                    .orElseGet(() -> List.of(pending("Asking GitHub for the " + shown.title())))
+                    .forEach(row -> rows.add(padded(row)));
+        } else if (alerts.isEmpty()) {
+            rows.add(padded(Line.from(
+                    Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
+                    Span.raw("No open " + shown.title() + "."))));
+        }
+        boolean wide = inner >= 96;
+        int packageWidth = Math.min(22, Math.max(10, inner / 5));
+        int ecosystemWidth = inner >= 60 ? 9 : 0;
+        int manifestWidth = wide ? 26 : 0;
+        int ageWidth = 5;
+        int severityWidth = 11;
+        int summaryWidth =
+                Math.max(4, inner - 2 - severityWidth - packageWidth - ecosystemWidth - manifestWidth - ageWidth);
+        for (int index = 0; index < alerts.size(); index++) {
+            SecurityAlert alert = alerts.get(index);
+            boolean selected = index == popup.cursor();
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(Span.styled(
+                    pad(
+                            severitySymbol(alert.severity()) + " "
+                                    + alert.severity().label(),
+                            severityWidth),
+                    severityStyle(alert.severity())));
+            switch (alert) {
+                case DependabotAlert dependabot -> {
+                    spans.add(Span.styled(fit(dependabot.packageName(), packageWidth - 1) + " ", Style.EMPTY.bold()));
+                    if (ecosystemWidth > 0) {
+                        spans.add(Span.styled(fit(dependabot.ecosystem(), ecosystemWidth - 1) + " ", theme.label()));
+                    }
+                    if (manifestWidth > 0) {
+                        spans.add(Span.styled(fit(dependabot.manifest(), manifestWidth - 1) + " ", theme.label()));
+                    }
+                }
+            }
+            spans.add(Span.raw(fit(alert.summary(), summaryWidth - 1) + " "));
+            spans.add(Span.styled(padLeft(age(alert.createdAt(), now), ageWidth - 1), theme.label()));
+            rows.add(selectable(spans, selected, inner));
+        }
+        int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
+        window(rows, popup.cursor(), room).forEach(row -> elements.add(lineElement(row)));
+        if (!alerts.isEmpty()) {
+            popup.failure()
+                    .ifPresent(message ->
+                            elements.add(lineElement(padded(failure("Cannot read them again: " + message)))));
+        }
+        elements.add(lineElement(Line.empty()));
+        elements.add(lineElement(popup.selected()
+                .map(alert -> padded(line(
+                        alertAbout(alert, popup.more() && popup.cursor() == alerts.size() - 1), theme.label())))
+                .orElse(Line.empty())));
+        elements.add(lineElement(line(
+                alerts.isEmpty()
+                        ? " r refresh · o browser · esc close"
+                        : " enter read · r refresh · o browser · esc close",
+                theme.label())));
+        return dialog(" Security ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(Math.min(height - 2, elements.size() + 2));
+    }
+
+    /** The line under the alerts about the one under the cursor: where it is and which advisory it comes from. */
+    private static String alertAbout(SecurityAlert alert, boolean last) {
+        String about = switch (alert) {
+            case DependabotAlert dependabot ->
+                Stream.of(
+                                dependabot.manifest(),
+                                dependabot.scope(),
+                                dependabot.ghsaId(),
+                                dependabot.cveId().orElse(""))
+                        .filter(part -> !part.isBlank())
+                        .collect(Collectors.joining(" · "));
+        };
+        return "#" + alert.number() + (about.isEmpty() ? "" : " · " + about) + (last ? " · more on GitHub (o)" : "");
+    }
+
+    /** Every severity carries a symbol, so it reads without colour. */
+    private static String severitySymbol(AlertSeverity severity) {
+        return switch (severity) {
+            case CRITICAL, HIGH -> "✗";
+            case MEDIUM -> "!";
+            case LOW, UNKNOWN -> "·";
+        };
+    }
+
+    private Style severityStyle(AlertSeverity severity) {
+        return switch (severity) {
+            case CRITICAL -> Style.EMPTY.fg(theme.error()).bold();
+            case HIGH -> Style.EMPTY.fg(theme.error());
+            case MEDIUM -> Style.EMPTY.fg(theme.warning());
+            case LOW, UNKNOWN -> theme.label();
+        };
+    }
+
+    /**
+     * One alert read in full: its facts, the pull request that fixes it, then its description, which the arrows
+     * scroll.
+     */
+    private Element alertDialog(
+            RepoPopup.Security.AlertPage page, CommentText.Links links, int width, int height, Instant now) {
+        SecurityAlert alert = page.alert();
+        int inner = readerWidth(width) - 4;
+        List<Line> facts = switch (alert) {
+            case DependabotAlert dependabot -> dependabotFacts(dependabot, page, inner, now);
+        };
+        List<Element> elements = new ArrayList<>();
+        List<Line> top = new ArrayList<>(facts);
+        while (top.size() < ALERT_FACT_ROWS) {
+            top.add(Line.empty());
+        }
+        top.subList(ALERT_FACT_ROWS, top.size()).clear();
+        top.forEach(line -> elements.add(lineElement(line)));
+        List<CommentText.Row> rows =
+                CommentText.layout(AppModel.alertDescription(alert), readerTextWidth(width), links);
+        int visible = alertTextRows(height);
+        int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        List<Line> text = new ArrayList<>();
+        if (rows.isEmpty()) {
+            text.add(line(" No description.", theme.label()));
+        }
+        for (CommentText.Row row : rows.subList(start, end)) {
+            text.add(indented(rowSpans(row)));
+        }
+        elements.add(lines(text, visible));
+        String position = rows.size() > visible ? " · %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        boolean pull = page.fix().flatMap(FixingPull::pull).isPresent();
+        elements.add(lineElement(page.note()
+                .map(note -> padded(noteLine(note)))
+                .orElseGet(() -> line(
+                        (pull ? " enter pull request · " : " ") + "↑↓ scroll · o browser · esc back" + position,
+                        theme.label()))));
+        String title = alert.kind().label() + " alert #" + alert.number();
+        return dialog(" " + title + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
+    }
+
+    private List<Line> dependabotFacts(
+            DependabotAlert alert, RepoPopup.Security.AlertPage page, int inner, Instant now) {
+        List<Line> facts = new ArrayList<>();
+        Style key = theme.label();
+        String ecosystem = alert.ecosystem().isBlank() ? "" : " (" + alert.ecosystem() + ")";
+        facts.add(padded(Line.from(
+                Span.styled(
+                        severitySymbol(alert.severity()) + " "
+                                + alert.severity().label(),
+                        severityStyle(alert.severity())),
+                Span.styled(" · ", key),
+                Span.styled(alert.packageName(), Style.EMPTY.bold()),
+                Span.styled(ecosystem + " · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
+        facts.add(padded(line(fit(alert.summary(), inner).stripTrailing(), Style.EMPTY.bold())));
+        List<String> ids = new ArrayList<>(alert.ids());
+        alert.cvss()
+                .map(cvss -> "CVSS " + String.format(Locale.ROOT, "%.1f", cvss.score())
+                        + (cvss.vector().isBlank() ? "" : " " + cvss.vector()))
+                .ifPresent(ids::add);
+        facts.add(padded(line(ids.isEmpty() ? "No identifier" : String.join(" · ", ids), key)));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Vulnerable", 12), key),
+                Span.raw(alert.vulnerableRange().isBlank() ? "unknown" : alert.vulnerableRange()),
+                Span.styled("   Patched ", key),
+                alert.patchedVersion()
+                        .map(version -> Span.styled(version, Style.EMPTY.fg(theme.success())))
+                        .orElseGet(() -> Span.styled("no fix yet", Style.EMPTY.fg(theme.warning()))))));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Manifest", 12), key),
+                Span.styled(alert.manifest(), Style.EMPTY.fg(theme.reference())),
+                Span.styled(alert.scope().isBlank() ? "" : " · " + alert.scope(), key))));
+        List<Span> fix = new ArrayList<>();
+        fix.add(Span.styled(pad("Fix", 12), key));
+        fix.addAll(fixSpans(page));
+        facts.add(padded(Line.from(fix)));
+        return facts;
+    }
+
+    /** The pull request that fixes the alert, the search for it, or why there is none. */
+    private List<Span> fixSpans(RepoPopup.Security.AlertPage page) {
+        if (page.fixFailure().isPresent()) {
+            return List.of(
+                    Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
+                    Span.raw("Cannot look for it: " + page.fixFailure().get()));
+        }
+        if (page.fix().isEmpty()) {
+            return List.of(Span.styled("⋯ Looking for Dependabot's pull request", theme.label()));
+        }
+        FixingPull fix = page.fix().get();
+        if (fix.pull().isEmpty()) {
+            return List.of(Span.styled(
+                    fix.error()
+                            .map(error -> "Dependabot opened none: " + error)
+                            .orElse("Dependabot has no pull request for this alert"),
+                    theme.label()));
+        }
+        FixingPull.Pull pull = fix.pull().get();
+        Style state = switch (pull.state()) {
+            case "open" -> Style.EMPTY.fg(theme.success());
+            case "merged" -> Style.EMPTY.fg(theme.merged());
+            default -> theme.label();
+        };
+        return List.of(
+                Span.styled("#" + pull.number() + " ", Style.EMPTY.fg(theme.reference())),
+                Span.raw(pull.title()),
+                Span.styled(" · " + pull.state() + (fix.searched() ? " · found by search" : ""), state));
     }
 
     /**
@@ -5600,6 +5858,17 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
+                case RepoPopup.Security security ->
+                    security.page().isPresent()
+                            ? KeyMap.alertHints(security.page()
+                                    .flatMap(RepoPopup.Security.AlertPage::fix)
+                                    .flatMap(FixingPull::pull)
+                                    .isPresent())
+                            : security.alerts()
+                                            .filter(alerts -> !alerts.isEmpty())
+                                            .isPresent()
+                                    ? KeyMap.SECURITY_HINTS
+                                    : KeyMap.SECURITY_EMPTY_HINTS;
                 case RepoPopup.Run run ->
                     run.log().isPresent()
                             ? logHints(run.log().get())
