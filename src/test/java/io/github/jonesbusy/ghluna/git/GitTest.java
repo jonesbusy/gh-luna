@@ -599,6 +599,9 @@ class GitTest {
     @Test
     void moreRemoteBranchesThanPushesAtOnceAreAllDeletedHereAndThere() throws Exception {
         Path source = source();
+        // After each push the source runs a detached pack-refs, which can write back a loose ref another push is
+        // deleting at that moment.
+        run(source, "config", "receive.autogc", "false");
         int count = Git.PARALLEL_PUSHES * 2 + 3;
         List<BranchDeletion> deletions = new java.util.ArrayList<>();
         for (int index = 0; index < count; index++) {

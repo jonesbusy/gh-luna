@@ -707,7 +707,7 @@ public sealed interface RepoPopup {
                     .filter(io.github.jonesbusy.ghluna.git.GitWorktree::main)
                     .findFirst()
                     .map(main -> {
-                        java.nio.file.Path folder = main.path().toAbsolutePath().normalize();
+                        java.nio.file.Path folder = main.path().normalize();
                         String name = folder.getFileName() == null
                                 ? "clone"
                                 : folder.getFileName().toString();
