@@ -502,6 +502,11 @@ public sealed interface RepoPopup {
             return new ListState<>(requestId, items, value, failure, Optional.empty(), input, proposed, running);
         }
 
+        /** The cursor moved with the row it is on, which another row pushed down or up: the note stays. */
+        ListState<T> shifted(int delta) {
+            return new ListState<>(requestId, items, cursor + delta, failure, note, input, proposed, running);
+        }
+
         ListState<T> withInput(Optional<LineInput> value) {
             return new ListState<>(requestId, items, cursor, failure, Optional.empty(), value, proposed, running);
         }
@@ -559,8 +564,13 @@ public sealed interface RepoPopup {
             return new Stashes(value, changes, untracked, diff);
         }
 
+        /** The cursor stays on its stash when the first row, which stashes the changes, comes or goes. */
         Stashes withChanges(int value) {
-            return new Stashes(list, value, untracked, diff);
+            Stashes next = new Stashes(list, value, untracked, diff);
+            if (selected().isEmpty() || next.offersStash() == offersStash()) {
+                return next;
+            }
+            return next.with(list.shifted(next.offersStash() ? 1 : -1));
         }
 
         Stashes toggledUntracked() {
@@ -794,6 +804,10 @@ public sealed interface RepoPopup {
             return new History(branch, value, pages, more, reading);
         }
 
+        boolean waitsForFirstPage() {
+            return commits.commits().isEmpty() && commits.failure().isEmpty();
+        }
+
         /** Whether the next page should be asked now: the cursor is on the last commit read and GitHub has more. */
         boolean wantsMore() {
             int read = commits.commits().map(List::size).orElse(0);
@@ -844,6 +858,10 @@ public sealed interface RepoPopup {
 
         Compare with(PullPopup.Commits value) {
             return new Compare(base, head, value, comparison, reading, back);
+        }
+
+        boolean waitsForComparison() {
+            return comparison.isEmpty() && commits.failure().isEmpty();
         }
 
         /** The commits read, newest first. */
@@ -1090,16 +1108,32 @@ public sealed interface RepoPopup {
             return tagNames.contains(name.get()) ? names.size() + tagNames.indexOf(name.get()) : fallback;
         }
 
-        /** The branches read, the cursor on the history's branch, or on the comparison's ref, when the list has it. */
+        /** Whether the user neither typed nor moved yet: only then does an answer place the cursor. */
+        private boolean untouched() {
+            return filter.isEmpty() && cursor == 0;
+        }
+
+        /**
+         * The branches read, the cursor on the history's branch, or on the comparison's ref, when the list has it; or
+         * where the user put it meanwhile.
+         */
         GitHubBranches withPage(PullClient.BranchPage page) {
             List<String> names = page.branches().stream().map(Branch::name).toList();
+            // The tags may be listed already: the branches come above them
+            int at = cursor == 0
+                    ? 0
+                    : cursor
+                            + (int) names.stream()
+                                    .filter(name ->
+                                            name.toLowerCase(Locale.ROOT).contains(filter.toLowerCase(Locale.ROOT)))
+                                    .count();
             return new GitHubBranches(
                     requestId,
                     defaultBranch,
                     Optional.of(page.branches()),
                     more || page.more(),
                     filter,
-                    startRow(names, tags.orElse(List.of()), cursor),
+                    untouched() ? startRow(names, tags.orElse(List.of()), 0) : at,
                     failure,
                     back,
                     overview,
@@ -1116,7 +1150,8 @@ public sealed interface RepoPopup {
             int at = branches.map(read -> {
                         List<String> branchNames =
                                 read.stream().map(Branch::name).toList();
-                        return start().filter(branchNames::contains).isPresent()
+                        return !untouched()
+                                        || start().filter(branchNames::contains).isPresent()
                                 ? cursor
                                 : startRow(branchNames, names, cursor);
                     })
@@ -1353,7 +1388,10 @@ public sealed interface RepoPopup {
                     .map(Tag::name)
                     .filter(name -> name.toLowerCase(Locale.ROOT).contains(needle))
                     .toList();
-            int at = focus.map(names::indexOf).orElse(-1);
+            // A change says where the cursor goes; otherwise it stays on its tag, once the user moved it
+            int at = focus.or(() -> cursor > 0 ? selected().map(Tag::name) : Optional.empty())
+                    .map(names::indexOf)
+                    .orElse(-1);
             List<String> kept = marked.stream()
                     .filter(name -> value.stream().anyMatch(tag -> tag.name().equals(name)))
                     .toList();
@@ -1438,7 +1476,18 @@ public sealed interface RepoPopup {
         }
 
         Tags withFilter(String value) {
-            return with(tags, more, remote, unreachable, value, 0, failure, Optional.empty(), pushing, running, focus);
+            return with(
+                    tags,
+                    more,
+                    remote,
+                    unreachable,
+                    value,
+                    0,
+                    failure,
+                    Optional.empty(),
+                    pushing,
+                    running,
+                    Optional.empty());
         }
 
         Tags moved(int delta) {
@@ -1454,7 +1503,7 @@ public sealed interface RepoPopup {
                     note,
                     pushing,
                     running,
-                    focus);
+                    Optional.empty());
         }
 
         Tags proposing(Optional<Tag> tag) {
@@ -2218,10 +2267,19 @@ public sealed interface RepoPopup {
                     Pulls.NONE);
         }
 
-        /** The picker read again after a deletion, keeping the pull requests found so far. */
+        /**
+         * The picker read again after a deletion, keeping the pull requests found so far, and the filter while it keeps
+         * another branch: a cleanup goes on where it was.
+         */
         static Branches reloading(long requestId, String current, Optional<Branches> before) {
             Branches loading = loading(requestId, current);
-            return before.map(old -> loading.withPulls(old.pulls())).orElse(loading);
+            return before.map(old -> loading.withFilter(old.filterLeft()).withPulls(old.pulls()))
+                    .orElse(loading);
+        }
+
+        private String filterLeft() {
+            List<GitBranch> deleted = deletion.map(Deletion::branches).orElse(List.of());
+            return deleted.containsAll(shown()) ? "" : filter;
         }
 
         /**
@@ -2360,9 +2418,12 @@ public sealed interface RepoPopup {
                     requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, pulls);
         }
 
+        /** The cursor stays on its branch: a filter on the pull requests keeps others once GitHub answers. */
         Branches withPulls(Pulls value) {
-            return new Branches(
+            Branches next = new Branches(
                     requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, value);
+            int at = selected().map(next.shown()::indexOf).orElse(-1);
+            return at < 0 ? next : next.with(branches, filter, at, failure, chosen, create, marked, deletion);
         }
 
         /**
@@ -3198,7 +3259,12 @@ public sealed interface RepoPopup {
         }
 
         Search withFound(GrepMatch.Found value) {
-            return new Search(requestId, query, searched, Optional.of(value), Optional.empty(), 0);
+            return new Search(requestId, query, searched, Optional.of(value), Optional.empty(), cursor);
+        }
+
+        /** The same search asked again: its matches stay until the answer. */
+        Search rereading(long id) {
+            return new Search(id, query, searched, found, failure, cursor);
         }
 
         Search withFailure(String message) {

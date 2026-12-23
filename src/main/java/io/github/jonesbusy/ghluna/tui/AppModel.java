@@ -7671,6 +7671,13 @@ public final class AppModel {
                 ? Optional.empty()
                 : state.open().work().files().selected().map(row -> row.node().path());
         updateRepoPopup(requestId, RepoPopup.Changes.class, changes -> {
+            if (changes.diff().files().isPresent()) {
+                int rows = DiffText.layout(files, AppView.readerTextWidth(width), false)
+                        .rows()
+                        .size();
+                return new RepoPopup.Changes(
+                        changes.diff().rereadAs(files, AppView.diffRows(height, changes.diff()), rows));
+            }
             PullPopup.Diff diff = changes.diff().withFiles(files);
             int index = selected.map(
                             path -> files.stream().map(FileDiff::path).toList().indexOf(path))
@@ -8160,6 +8167,9 @@ public final class AppModel {
         branchPicker()
                 .filter(picker -> picker.pulls().requestId() == requestId)
                 .ifPresent(picker -> setRepoPopup(Optional.of(picker.withPulls(change.apply(picker.pulls())))));
+        // The picker is closed while a deletion runs: it comes back with the answer
+        deletedFrom = deletedFrom.map(picker ->
+                picker.pulls().requestId() == requestId ? picker.withPulls(change.apply(picker.pulls())) : picker);
     }
 
     public void onLostCommits(long requestId, List<Integer> lost) {
@@ -8382,6 +8392,47 @@ public final class AppModel {
         return openHistory(branch.get());
     }
 
+    /**
+     * Back to the popup a pick or a file was opened over. An answer that came meanwhile found it hidden and was dropped,
+     * so what it still waits for is asked again.
+     */
+    private Effect backTo(Optional<RepoPopup> popup) {
+        long id = nextId();
+        switch (popup.orElse(null)) {
+            case RepoPopup.History history
+            when history.waitsForFirstPage() -> {
+                return openHistory(history.branch());
+            }
+            case RepoPopup.History history
+            when history.reading().isPresent() -> {
+                setRepoPopup(Optional.of(history.reading(id)));
+                return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+            }
+            case RepoPopup.Compare compare
+            when compare.waitsForComparison() -> {
+                return openCompare(compare.base(), compare.head(), compare.back());
+            }
+            case RepoPopup.Compare compare
+            when compare.reading().isPresent() -> {
+                return readOlder(compare);
+            }
+            case RepoPopup.Changes changes
+            when changes.diff().requestId() == OUTDATED -> {
+                setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
+                return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
+            }
+            case RepoPopup.Search search
+            when search.requestId() == OUTDATED -> {
+                setRepoPopup(Optional.of(search.rereading(id)));
+                return new Effect.SearchFiles(
+                        id, state.open().path().orElseThrow(), search.searched().orElseThrow());
+            }
+            case null, default -> {
+                return setRepoPopup(popup);
+            }
+        }
+    }
+
     private Effect openHistory(String branch) {
         long id = nextId();
         setRepoPopup(Optional.of(RepoPopup.History.loading(id, branch)));
@@ -8493,7 +8544,7 @@ public final class AppModel {
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(Optional.of(branches.withFilter("")))
-                        : setRepoPopup(branches.comparing()
+                        : backTo(branches.comparing()
                                 .flatMap(RepoPopup.Comparing::compare)
                                 .<RepoPopup>map(RepoPopup.class::cast)
                                 .or(() -> branches.back().map(RepoPopup.class::cast)));
@@ -8506,7 +8557,7 @@ public final class AppModel {
                     RepoPopup.Comparing comparing = branches.comparing().get();
                     // The comparison already has that ref on the side picked: it comes back as it was
                     if (chosen.equals(comparing.current())) {
-                        yield setRepoPopup(comparing.compare());
+                        yield backTo(comparing.compare().map(RepoPopup.class::cast));
                     }
                     RepoPopup.History history = branches.back().orElseThrow();
                     yield comparing.base()
@@ -8516,7 +8567,7 @@ public final class AppModel {
                 // The history, or the overview, already shows that branch: it comes back as it was, the cursor where it
                 // was
                 if (chosen.equals(branches.current())) {
-                    yield setRepoPopup(branches.back());
+                    yield backTo(branches.back().map(RepoPopup.class::cast));
                 }
                 if (branches.overview().isPresent()) {
                     setRepoPopup(Optional.empty());
@@ -8624,7 +8675,7 @@ public final class AppModel {
                 browse(commits.chosen()
                         .map(commit -> repoUrl + "/commit/" + commit.sha())
                         .orElse(compareUrl));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(compare.back()));
+            case CLOSE_OVERLAY -> backTo(Optional.of(compare.back()));
             default -> Effect.NONE;
         };
     }
@@ -8634,15 +8685,19 @@ public final class AppModel {
         if (!moved.wantsMore()) {
             return setRepoPopup(Optional.of(moved));
         }
+        return readOlder(moved);
+    }
+
+    private Effect readOlder(RepoPopup.Compare compare) {
         long id = nextId();
-        setRepoPopup(Optional.of(moved.reading(id)));
-        Comparison comparison = moved.comparison().orElseThrow();
+        setRepoPopup(Optional.of(compare.reading(id)));
+        Comparison comparison = compare.comparison().orElseThrow();
         return new Effect.LoadCompareCommits(
                 id,
                 state.open().repo(),
                 comparison.baseSha(),
                 comparison.headSha().orElseThrow(),
-                moved.olderPage());
+                compare.olderPage());
     }
 
     /** GitHub's comparison, for the popup that asked for it. */
@@ -8719,7 +8774,9 @@ public final class AppModel {
                         ? Effect.NONE
                         : setRepoPopup(Optional.of(tags.withFilter(withoutLast(tags.filter()))));
             case CLOSE_OVERLAY ->
-                !tags.filter().isEmpty() ? setRepoPopup(Optional.of(tags.withFilter(""))) : setRepoPopup(tags.back());
+                !tags.filter().isEmpty()
+                        ? setRepoPopup(Optional.of(tags.withFilter("")))
+                        : backTo(tags.back().map(RepoPopup.class::cast));
             case OPEN -> {
                 if (tags.onNew()) {
                     yield setRepoPopup(
@@ -10594,7 +10651,7 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
             case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
-            case CLOSE_OVERLAY, OPEN -> setRepoPopup(file.back());
+            case CLOSE_OVERLAY, OPEN -> backTo(file.back());
             case EDIT_TITLE -> editFile(file.path());
             case OPEN_BROWSER ->
                 file.commit()
@@ -10717,6 +10774,18 @@ public final class AppModel {
                 .orElse(Effect.NONE);
     }
 
+    /** The request id of a popup read before the file over it was edited: Esc back to it reads it again. */
+    private static final long OUTDATED = -1;
+
+    private static RepoPopup outdated(RepoPopup back) {
+        return switch (back) {
+            case RepoPopup.Changes changes ->
+                new RepoPopup.Changes(changes.diff().rereading(OUTDATED));
+            case RepoPopup.Search search -> search.rereading(OUTDATED);
+            default -> back;
+        };
+    }
+
     private Effect editFile(String path) {
         return state.open()
                 .path()
@@ -10742,7 +10811,7 @@ public final class AppModel {
         if (open.work().popup().orElse(null) instanceof RepoPopup.File file
                 && file.path().equals(path)) {
             long id = nextId();
-            setRepoPopup(Optional.of(file.rereading(id)));
+            setRepoPopup(Optional.of(file.rereading(id).withBack(file.back().map(AppModel::outdated))));
             effects.add(new Effect.ReadFile(id, checkout, path));
         }
         // A read still running started before the edit: this one replaces it
@@ -10895,6 +10964,10 @@ public final class AppModel {
     public void onGitStatus(long requestId, GitStatus status) {
         if (isCurrent(requestId)) {
             setOpen(state.open().withGit(Optional.of(status)));
+            // The stashes are listed before the status when both are read again after a stash or a pop
+            if (state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes) {
+                setRepoPopup(Optional.of(stashes.withChanges(status.changed() + status.untracked())));
+            }
         }
     }
 
@@ -11414,7 +11487,14 @@ public final class AppModel {
     }
 
     public void onPullChecks(long requestId, int number, PullDetail.Checks checks) {
-        updatePullPart(number, pull -> pull.withChecks(requestId, checks));
+        updatePullPart(number, pull -> {
+            PullScreen next = pull.withChecks(requestId, checks);
+            if (next == pull || !(pull.popup().orElse(null) instanceof PullPopup.Checks popup)) {
+                return next;
+            }
+            List<Check> before = pull.checks().map(PullDetail.Checks::items).orElse(List.of());
+            return next.withPopup(Optional.of(popup.following(before, checks.items())));
+        });
     }
 
     public void onPullEvents(long requestId, int number, List<TimelineEvent> events) {
