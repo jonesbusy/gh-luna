@@ -34,6 +34,9 @@ key's handler, and `grep -n "record <Effect>("` to find its effect.
 - **After a write, refresh what it changed and nothing else.** Read again only the changed parts (`loadPull(EnumSet.of(...))`,
   `loadIssue`, `loadWork`, `reloadRepo`). GitHub's search lags behind a change, so the dashboard is updated locally
   (`changedOnDashboard`, `showOnDashboard`, `Dashboard.withAssigned`/`withOpened`) instead of searched again.
+- **A write reads the timeline again.** Asking for `HEAD` reads `EVENTS` with it (`AppModel.withEvents`); a write that
+  needs no `HEAD` asks for `EVENTS` itself. "The result comes later" is no reason to read nothing: the request is already
+  an event. A new `PullOperation` fails `TimelineEventsTest` until it does so, or is listed in `WITHOUT_EVENT` with why.
 - **A refresh never blanks the screen.** Keep the old content until the answer replaces it (`requesting`,
   `rereading`, `withReload`); never reset a list to a loading state that is already shown.
 - **Cursors follow their item, not their row number.** `Pane.withItems`, `FileTree.withPaths`,

@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -57,7 +58,11 @@ class RevertTest {
         Effect after = model.onPullActionDone(
                 new PullActionResult(run.requestId(), PullOperation.REVERT, 42, true, "Opened #57 to revert #42"));
 
-        assertInstanceOf(Effect.LoadWork.class, after);
+        List<Effect> effects = assertInstanceOf(Effect.Batch.class, after).effects();
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, effects.getFirst());
+        assertEquals(EnumSet.of(PullScreen.Part.EVENTS, PullScreen.Part.LINKED), reload.parts());
+        assertEquals(AppModel.DISPATCH_DELAY, reload.delay(), "GitHub adds the mention a moment later");
+        assertInstanceOf(Effect.LoadWork.class, effects.getLast());
         PullScreen pull = model.state().open().work().pull().orElseThrow();
         assertEquals(Optional.empty(), pull.running());
         assertEquals("Opened #57 to revert #42", pull.note().orElseThrow().text());

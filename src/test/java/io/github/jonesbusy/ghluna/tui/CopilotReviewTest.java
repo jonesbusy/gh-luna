@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -83,7 +84,11 @@ class CopilotReviewTest {
 
         Effect after = model.onPullActionDone(new PullActionResult(
                 run.requestId(), PullOperation.COPILOT_REVIEW, 42, true, "Asked Copilot to review #42"));
-        assertEquals(Effect.NONE, after);
+        Effect.LoadPull reload = assertInstanceOf(Effect.LoadPull.class, after);
+        assertEquals(
+                EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS),
+                reload.parts(),
+                "the request shows without r, among the reviewers and in the timeline");
         assertEquals(
                 "Asked Copilot to review #42",
                 detail(model).note().orElseThrow().text());
