@@ -464,45 +464,53 @@ public record AppState(
     }
 
     /**
-     * The mentions or references offered in the comment composer or the description editor, while one is typed. The
-     * participants come from the conversation, and the open items the tabs hold join what GitHub's search found.
+     * The editor on screen that offers mentions and references, while its Markdown text takes the keys: one over the
+     * open pull request or issue, else the new issue or pull request form.
+     */
+    public Optional<Completing> completingEditor() {
+        Optional<Completing> editor = detailPopup()
+                .filter(Completing.class::isInstance)
+                .map(Completing.class::cast)
+                .or(() -> repoPopup().filter(Completing.class::isInstance).map(Completing.class::cast));
+        return editor.filter(found -> found.completing().isPresent());
+    }
+
+    /**
+     * The mentions or references offered in the editor on screen, while one is typed. The participants come from the
+     * conversation of the open pull request or issue, and the open items the tabs hold join what GitHub's search found.
      */
     public Optional<Completion.Offer> completionOffer() {
-        Optional<DetailScreen> detail = detailPopup().isPresent() ? open.work().detail() : Optional.empty();
-        if (detail.isEmpty()) {
+        Optional<Completing> editor = completingEditor();
+        if (editor.isEmpty()) {
             return Optional.empty();
         }
-        TextEdit edit;
-        Completion completion;
-        switch (detail.get().shownPopup().orElseThrow()) {
-            // The preview is read-only: nothing is typed there, so nothing is offered
-            case PullPopup.Compose compose
-            when compose.previewing() -> {
-                return Optional.empty();
-            }
-            case PullPopup.Compose compose -> {
-                edit = compose.edit();
-                completion = compose.completion();
-            }
-            case PullPopup.Body body -> {
-                edit = body.edit();
-                completion = body.completion();
-            }
-            default -> {
-                return Optional.empty();
-            }
-        }
+        TextEdit edit = editor.get().completing().orElseThrow();
         if (Completion.wordAt(edit).isEmpty()) {
             return Optional.empty();
         }
+        // A form of the repository writes no reply: no conversation, no item to leave out
+        Optional<DetailScreen> detail =
+                editor.get() instanceof PullPopup ? open.work().detail() : Optional.empty();
+        List<WorkItem> held = heldItems();
+        return editor.get()
+                .completion()
+                .offer(
+                        edit,
+                        detail.map(screen -> Completion.participants(screen.conversation()))
+                                .orElse(List.of()),
+                        picker.login(),
+                        held,
+                        detail.map(DetailScreen::number).orElse(0));
+    }
+
+    /** The pull requests and issues the repository's tabs hold, offered after {@code #} beside what GitHub found. */
+    public List<WorkItem> heldItems() {
+        if (open == null) {
+            return List.of();
+        }
         List<WorkItem> held = new ArrayList<>(open.work().pulls().allRows());
         held.addAll(open.work().issues().allRows());
-        return completion.offer(
-                edit,
-                Completion.participants(detail.get().conversation()),
-                picker.login(),
-                held,
-                detail.get().number());
+        return held;
     }
 
     /** The bulk label picker over the dashboard or a repository's pull requests or issues tab, while it takes the keys. */

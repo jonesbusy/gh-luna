@@ -595,6 +595,40 @@ public class WorkClient {
         return itemsOf(response.json(), Optional.of(repo), Listing.SEARCH);
     }
 
+    /** Items a search for a reference reads: one page, enough to choose from while the word is typed. */
+    public static final int REFERENCES = 30;
+
+    /**
+     * Blocking. The issues and pull requests of the repository that a reference being typed may name: the one numbered
+     * {@code query} when it is all digits, none when GitHub has no such number; else those whose title holds its words,
+     * the most recently updated first, from GitHub's search. One request either way, not saved.
+     *
+     * @throws SearchLimited when the search rate limit is spent
+     */
+    public List<WorkItem> references(RepoRef repo, String query) throws IOException {
+        if (!query.isEmpty() && query.length() <= 9 && query.chars().allMatch(Character::isDigit)) {
+            String path = "/repos/" + repo.fullName() + "/issues/" + Integer.parseInt(query);
+            GitHubHttp.Response response = http.get(path);
+            // A number GitHub never gave, or an issue deleted since: nothing to offer
+            if (response.status() == 404 || response.status() == 410) {
+                return List.of();
+            }
+            if (!response.ok()) {
+                throw GitHubHttp.failure(response, path);
+            }
+            return items(GitHubHttp.JSON.createArrayNode().add(response.json()), Optional.of(repo), Listing.SEARCH);
+        }
+        String terms = "repo:" + repo.fullName() + " "
+                + query.replaceAll("[\\s_-]+", " ").strip() + " in:title";
+        String path = "/search/issues?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8)
+                + "&sort=updated&order=desc&per_page=" + REFERENCES;
+        GitHubHttp.Response response = http.get(path);
+        if (!response.ok()) {
+            throw GitHubHttp.searchFailure(response, path);
+        }
+        return itemsOf(response.json(), Optional.of(repo), Listing.SEARCH);
+    }
+
     /** Blocking. The first page of what GitHub's search finds for {@code terms}: {@code find(terms, 1, 1)}. */
     public Listed find(String terms) throws IOException {
         return find(terms, 1, 1);

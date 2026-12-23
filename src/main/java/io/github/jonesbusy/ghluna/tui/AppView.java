@@ -282,9 +282,9 @@ public final class AppView {
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.CommitCompose compose -> commitComposeDialog(compose, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
-                        case RepoPopup.NewPull pull -> newPullDialog(pull, width, height);
+                        case RepoPopup.NewPull pull -> newPullDialog(pull, state.completionOffer(), width, height);
                         case RepoPopup.NewIssue issue ->
-                            newIssueDialog(issue, state.open().repo(), width, height);
+                            newIssueDialog(issue, state.open().repo(), state.completionOffer(), width, height);
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
                         case RepoPopup.Run run ->
                             run.log().isPresent()
@@ -4787,6 +4787,10 @@ public final class AppView {
                     state.open(),
                     width);
         }
+        // While a mention or a reference offers choices, Enter, Tab, the arrows and Esc act on them, in every editor
+        if (state.completionOffer().filter(Completion.Offer::picking).isPresent()) {
+            return KeyMap.COMPLETION_HINTS;
+        }
         if (state.repoPopup().isPresent()) {
             return switch (state.repoPopup().get()) {
                 case RepoPopup.DefaultBranch ignored -> KeyMap.CHOICE_HINTS;
@@ -4979,15 +4983,9 @@ public final class AppView {
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
                 case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
-                case PullPopup.Body ignored ->
-                    state.completionOffer().filter(Completion.Offer::picking).isPresent()
-                            ? KeyMap.COMPLETION_HINTS
-                            : KeyMap.BODY_HINTS;
+                case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
                 case PullPopup.Compose compose when compose.previewing() -> KeyMap.PREVIEW_HINTS;
-                case PullPopup.Compose ignored ->
-                    state.completionOffer().filter(Completion.Offer::picking).isPresent()
-                            ? KeyMap.COMPLETION_HINTS
-                            : KeyMap.COMMENT_COMPOSE_HINTS;
+                case PullPopup.Compose ignored -> KeyMap.COMMENT_COMPOSE_HINTS;
                 case PullPopup.ReviewCompose compose -> {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -5785,8 +5783,9 @@ public final class AppView {
             case PullPopup.Body body -> bodyDialog(body, detail, offer, width, height);
             case PullPopup.Compose compose -> composeDialog(compose, detail, open.textLinks(), offer, width, height);
             // Only a pull request has a diff to comment on
-            case PullPopup.ReviewCompose compose -> reviewComposeDialog(compose, (PullScreen) detail, width, height);
-            case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, width, height);
+            case PullPopup.ReviewCompose compose ->
+                reviewComposeDialog(compose, (PullScreen) detail, offer, width, height);
+            case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, offer, width, height);
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
@@ -6632,7 +6631,9 @@ public final class AppView {
             rows.add(line(
                     offer.get().word().sign() == '@'
                             ? " Reading the assignable users…"
-                            : " Reading the issues and pull requests…",
+                            : choices.isEmpty()
+                                    ? " Reading the issues and pull requests…"
+                                    : " Looking for more on GitHub…",
                     theme.label()));
         }
         return rows;
@@ -6715,9 +6716,10 @@ public final class AppView {
      * The new issue popup: the template chooser while no template is chosen, then the editor, its title above the
      * description.
      */
-    private Element newIssueDialog(RepoPopup.NewIssue issue, RepoRef repo, int width, int height) {
+    private Element newIssueDialog(
+            RepoPopup.NewIssue issue, RepoRef repo, Optional<Completion.Offer> offer, int width, int height) {
         return issue.draft().isPresent()
-                ? draftDialog(issue, issue.draft().get(), repo, width, height)
+                ? draftDialog(issue, issue.draft().get(), repo, offer, width, height)
                 : templateDialog(issue, repo, width, height);
     }
 
@@ -6778,8 +6780,16 @@ public final class AppView {
 
     /** The editor of a new issue: the title on one line, then the description as the comment composer shows it. */
     private Element draftDialog(
-            RepoPopup.NewIssue issue, RepoPopup.NewIssue.Draft draft, RepoRef repo, int width, int height) {
+            RepoPopup.NewIssue issue,
+            RepoPopup.NewIssue.Draft draft,
+            RepoRef repo,
+            Optional<Completion.Offer> offer,
+            int width,
+            int height) {
         int room = bodyTextWidth(width);
+        List<Line> choices = draft.onTitle() ? List.of() : choiceLines(offer, draft.completion(), width);
+        // The choices take rows from the description, never all of them: the cursor's row stays in view
+        List<Line> offered = choices.subList(0, Math.min(choices.size(), Math.max(0, newIssueRows(height) - 1)));
         EditorRows body = editorRows(draft.body(), room, !draft.onTitle());
         List<String> about = new ArrayList<>();
         about.add("line " + (draft.body().row() + 1) + " of "
@@ -6804,7 +6814,10 @@ public final class AppView {
         elements.add(lineElement(line(
                 " Description · " + String.join(" · ", about),
                 draft.onTitle() ? theme.label() : Style.EMPTY.fg(theme.accent()).bold())));
-        elements.add(lines(window(body.rows(), body.cursorRow(), newIssueRows(height))));
+        elements.add(lines(window(body.rows(), body.cursorRow(), Math.max(1, newIssueRows(height) - offered.size()))));
+        if (!offered.isEmpty()) {
+            elements.add(lines(offered, offered.size()));
+        }
         elements.add(lineElement(footer));
         String name = draft.template().isBlank() ? "" : " · " + draft.template().name();
         return dialog(" " + newIssueTitle(issue, repo) + name + " ", elements.toArray(Element[]::new))
@@ -6868,7 +6881,7 @@ public final class AppView {
     }
 
     /** The new pull request form: the title, the description, where it goes and the branch it merges into. */
-    private Element newPullDialog(RepoPopup.NewPull pull, int width, int height) {
+    private Element newPullDialog(RepoPopup.NewPull pull, Optional<Completion.Offer> offer, int width, int height) {
         int room = bodyTextWidth(width);
         String heading = " New pull request from " + pull.branch() + " ";
         if (!pull.writing() && !pull.proposed() && pull.running().isEmpty()) {
@@ -6891,7 +6904,15 @@ public final class AppView {
                 " Description · line " + (message.body().row() + 1) + " of "
                         + message.body().lines().size(),
                 fieldStyle(focus == RepoPopup.Field.BODY))));
-        elements.add(lines(window(body.rows(), body.cursorRow(), Math.max(1, height - 2 - 8))));
+        List<Line> choices =
+                focus == RepoPopup.Field.BODY ? choiceLines(offer, message.completion(), width) : List.of();
+        int bodyRows = Math.max(1, height - 2 - 8);
+        // The choices take rows from the description, never all of them: the cursor's row stays in view
+        List<Line> offered = choices.subList(0, Math.min(choices.size(), Math.max(0, bodyRows - 1)));
+        elements.add(lines(window(body.rows(), body.cursorRow(), Math.max(1, bodyRows - offered.size()))));
+        if (!offered.isEmpty()) {
+            elements.add(lines(offered, offered.size()));
+        }
         List<RepoPopup.NewPull.Target> targets = pull.targets().orElse(List.of());
         String into = pull.chosen().map(target -> target.repo().fullName()).orElse("");
         String others = targets.size() > 1 ? "  ← → " + (targets.size() - 1) + " other" : "";
@@ -7855,7 +7876,8 @@ public final class AppView {
                 height);
     }
 
-    private Element reviewComposeDialog(PullPopup.ReviewCompose compose, PullScreen pull, int width, int height) {
+    private Element reviewComposeDialog(
+            PullPopup.ReviewCompose compose, PullScreen pull, Optional<Completion.Offer> offer, int width, int height) {
         TextEdit edit = compose.edit();
         String where = compose.replying()
                 .map(thread -> "Reply on " + threadPlace(thread))
@@ -7880,11 +7902,12 @@ public final class AppView {
         String title = compose.editing().isPresent() || compose.amending().isPresent()
                 ? " Edit your review comment "
                 : compose.replying().isPresent() ? " Reply " : " Review comment ";
-        return textDialog(title, header, edit, footer, width, height);
+        return textDialog(title, header, edit, choiceLines(offer, compose.completion(), width), footer, width, height);
     }
 
     /** The review popup: the event Tab picks, the comments it sends, then the summary being written. */
-    private Element reviewDialog(PullPopup.Review review, PullScreen pull, int width, int height) {
+    private Element reviewDialog(
+            PullPopup.Review review, PullScreen pull, Optional<Completion.Offer> offer, int width, int height) {
         TextEdit edit = review.edit();
         int count = pull.pending().size();
         String header = " "
@@ -7901,7 +7924,14 @@ public final class AppView {
                 review.discarding(),
                 review.note(),
                 " tab event · ctrl+s done, then enter to send · enter new line · esc back");
-        return textDialog(" Review #" + pull.number() + " ", header, edit, footer, width, height);
+        return textDialog(
+                " Review #" + pull.number() + " ",
+                header,
+                edit,
+                choiceLines(offer, review.completion(), width),
+                footer,
+                width,
+                height);
     }
 
     /** Where a review thread is, in words: its file's name and its line. */

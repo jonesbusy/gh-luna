@@ -118,7 +118,7 @@ public sealed interface PullPopup {
      * @param completion the mentions and references offered as they are typed
      */
     record Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment, Completion completion)
-            implements PullPopup {
+            implements PullPopup, Completing {
 
         Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) {
             this(original, edit, discarding, comment, Completion.NONE);
@@ -158,8 +158,19 @@ public sealed interface PullPopup {
             return new Body(original, edit, true, comment, completion);
         }
 
-        Body withCompletion(Completion value) {
+        @Override
+        public Body withCompletion(Completion value) {
             return new Body(original, edit, discarding, comment, value);
+        }
+
+        @Override
+        public Optional<TextEdit> completing() {
+            return Optional.of(edit);
+        }
+
+        @Override
+        public Body completed(TextEdit text, Completion value) {
+            return new Body(original, text, false, comment, value);
         }
 
         /** What Ctrl+S proposes: the comment's new text, or the description's. */
@@ -199,7 +210,7 @@ public sealed interface PullPopup {
             boolean discarding,
             OptionalInt preview,
             Completion completion)
-            implements PullPopup {
+            implements PullPopup, Completing {
 
         Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
             this(replyTo, start, edit, discarding, preview, Completion.NONE);
@@ -261,8 +272,20 @@ public sealed interface PullPopup {
             return new Compose(replyTo, start, edit, true, preview, completion);
         }
 
-        Compose withCompletion(Completion value) {
+        @Override
+        public Compose withCompletion(Completion value) {
             return new Compose(replyTo, start, edit, discarding, preview, value);
+        }
+
+        /** The source, not the preview: nothing is typed there. */
+        @Override
+        public Optional<TextEdit> completing() {
+            return previewing() ? Optional.empty() : Optional.of(edit);
+        }
+
+        @Override
+        public Compose completed(TextEdit text, Completion value) {
+            return new Compose(replyTo, start, text, false, OptionalInt.empty(), value);
         }
 
         /** Whether the laid-out comment is on view instead of its Markdown source. */
@@ -978,8 +1001,40 @@ public sealed interface PullPopup {
             boolean discarding,
             boolean proposed,
             Optional<Long> running,
-            Optional<String> note)
-            implements PullPopup {
+            Optional<String> note,
+            Completion completion)
+            implements PullPopup, Completing {
+
+        ReviewCompose(
+                PullPopup back,
+                String commitId,
+                Optional<DiffText.Lines> lines,
+                Optional<ReviewThread.Note> editing,
+                Optional<ReviewThread> replying,
+                Optional<PendingComment> amending,
+                boolean toReview,
+                boolean reviewable,
+                TextEdit edit,
+                boolean discarding,
+                boolean proposed,
+                Optional<Long> running,
+                Optional<String> note) {
+            this(
+                    back,
+                    commitId,
+                    lines,
+                    editing,
+                    replying,
+                    amending,
+                    toReview,
+                    reviewable,
+                    edit,
+                    discarding,
+                    proposed,
+                    running,
+                    note,
+                    Completion.NONE);
+        }
 
         /**
          * A new comment on {@code lines}.
@@ -1093,6 +1148,17 @@ public sealed interface PullPopup {
                 boolean propose,
                 Optional<Long> request,
                 Optional<String> message) {
+            return copy(review, text, discard, propose, request, message, completion);
+        }
+
+        private ReviewCompose copy(
+                boolean review,
+                TextEdit text,
+                boolean discard,
+                boolean propose,
+                Optional<Long> request,
+                Optional<String> message,
+                Completion offered) {
             return new ReviewCompose(
                     back,
                     commitId,
@@ -1106,11 +1172,28 @@ public sealed interface PullPopup {
                     discard,
                     propose,
                     request,
-                    message);
+                    message,
+                    offered);
         }
 
         ReviewCompose with(TextEdit value) {
-            return copy(toReview, value, false, false, running, Optional.empty());
+            return copy(toReview, value, false, false, running, Optional.empty(), completion.edited());
+        }
+
+        /** The text, while the editor takes the keys. */
+        @Override
+        public Optional<TextEdit> completing() {
+            return writing() ? Optional.of(edit) : Optional.empty();
+        }
+
+        @Override
+        public ReviewCompose withCompletion(Completion value) {
+            return copy(toReview, edit, discarding, proposed, running, note, value);
+        }
+
+        @Override
+        public ReviewCompose completed(TextEdit text, Completion value) {
+            return copy(toReview, text, false, false, running, Optional.empty(), value);
         }
 
         /** Tab: the new comment goes to the review, or is posted on its own. */
@@ -1151,12 +1234,20 @@ public sealed interface PullPopup {
             boolean discarding,
             boolean proposed,
             Optional<Long> running,
-            Optional<String> note)
-            implements PullPopup {
+            Optional<String> note,
+            Completion completion)
+            implements PullPopup, Completing {
 
         static Review of(Optional<PullPopup> back) {
             return new Review(
-                    back, TextEdit.of(""), ReviewEvent.COMMENT, false, false, Optional.empty(), Optional.empty());
+                    back,
+                    TextEdit.of(""),
+                    ReviewEvent.COMMENT,
+                    false,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Completion.NONE);
         }
 
         public boolean writing() {
@@ -1170,29 +1261,45 @@ public sealed interface PullPopup {
         }
 
         Review with(TextEdit value) {
-            return new Review(back, value, event, false, false, running, Optional.empty());
+            return new Review(back, value, event, false, false, running, Optional.empty(), completion.edited());
         }
 
         /** Tab: the next event. */
         Review toggled() {
-            return new Review(back, edit, event.next(), false, false, running, Optional.empty());
+            return new Review(back, edit, event.next(), false, false, running, Optional.empty(), completion);
         }
 
         Review askingToDiscard() {
-            return new Review(back, edit, event, true, proposed, running, note);
+            return new Review(back, edit, event, true, proposed, running, note, completion);
         }
 
         Review withProposed(boolean value) {
-            return new Review(back, edit, event, false, value, running, Optional.empty());
+            return new Review(back, edit, event, false, value, running, Optional.empty(), completion);
         }
 
         Review started(long id) {
-            return new Review(back, edit, event, false, false, Optional.of(id), Optional.empty());
+            return new Review(back, edit, event, false, false, Optional.of(id), Optional.empty(), completion);
         }
 
         /** Why nothing was sent: the popup takes the keys again, its text kept. */
         Review withNote(String value) {
-            return new Review(back, edit, event, false, false, Optional.empty(), Optional.of(value));
+            return new Review(back, edit, event, false, false, Optional.empty(), Optional.of(value), completion);
+        }
+
+        /** The summary, while the popup takes the keys. */
+        @Override
+        public Optional<TextEdit> completing() {
+            return writing() ? Optional.of(edit) : Optional.empty();
+        }
+
+        @Override
+        public Review withCompletion(Completion value) {
+            return new Review(back, edit, event, discarding, proposed, running, note, value);
+        }
+
+        @Override
+        public Review completed(TextEdit text, Completion value) {
+            return new Review(back, text, event, false, false, running, Optional.empty(), value);
         }
     }
 

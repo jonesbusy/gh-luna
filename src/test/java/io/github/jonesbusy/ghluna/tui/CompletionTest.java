@@ -263,6 +263,96 @@ class CompletionTest {
                         .text());
     }
 
+    /** {@code #} typed in the composer, and the first read answered with #7 and #71. */
+    private static AppModel referencesRead() {
+        AppModel model = composing();
+        long id = ((Effect.LoadReferences) type(model, "#")).requestId();
+        model.onReferences(id, List.of(issue(7, "Crash on start"), issue(71, "Slow list")));
+        return model;
+    }
+
+    @Test
+    void aNumberNoItemHasIsReadAfterAPauseAndOnlyTheLastOneTypedGoes() {
+        AppModel model = composing();
+        long id = ((Effect.LoadReferences) type(model, "#")).requestId();
+        assertEquals(Effect.NONE, type(model, "1"), "nothing is looked up before the first read is in");
+        Effect.SearchReferences one = assertInstanceOf(
+                Effect.SearchReferences.class,
+                model.onReferences(id, List.of(issue(7, "Crash on start"), issue(71, "Slow list"))));
+        assertEquals("1", one.query());
+        assertEquals(Completion.PAUSE, one.delay());
+        Effect.SearchReferences last = assertInstanceOf(Effect.SearchReferences.class, type(model, "23"));
+        assertEquals("123", last.query());
+        assertEquals(GH_LUNA, last.repo());
+        assertFalse(model.startReferenceSearch(one.requestId()), "a later number replaced it");
+        assertTrue(model.state().completionOffer().orElseThrow().reading());
+        assertTrue(model.startReferenceSearch(last.requestId()));
+
+        model.onReferenceSearch(last.requestId(), List.of(issue(123, "Old bug")));
+        assertEquals(List.of("#123"), labels(model));
+        assertFalse(model.state().completionOffer().orElseThrow().reading());
+
+        model.update(Command.OPEN);
+        // On the way to #123, #1 and #12 wait for a pause that never comes: the number found needs no lookup
+        Effect.SearchReferences passed = assertInstanceOf(Effect.SearchReferences.class, type(model, "#123"));
+        assertEquals("12", passed.query());
+        assertFalse(model.startReferenceSearch(passed.requestId()), "a number already found is not read again");
+        assertEquals(List.of("#123"), labels(model));
+    }
+
+    @Test
+    void aNumberAnItemHasNeedsNoLookup() {
+        AppModel model = referencesRead();
+        assertEquals(Effect.NONE, type(model, "71"));
+        assertEquals(List.of("#71"), labels(model));
+    }
+
+    @Test
+    void theReadFirstAnsweredLateLooksUpTheWordTypedMeanwhile() {
+        AppModel model = composing();
+        long id = ((Effect.LoadReferences) type(model, "#")).requestId();
+        type(model, "parser");
+        Effect.SearchReferences search = assertInstanceOf(
+                Effect.SearchReferences.class, model.onReferences(id, List.of(issue(7, "Crash on start"))));
+        assertEquals("parser", search.query());
+    }
+
+    @Test
+    void wordsSearchTheTitlesAndTheFoundItemsJoinTheList() {
+        AppModel model = referencesRead();
+        Effect.SearchReferences search = assertInstanceOf(Effect.SearchReferences.class, type(model, "crash"));
+        assertEquals("crash", search.query());
+        assertEquals(List.of("#7"), labels(model), "the items read first show while GitHub is asked");
+        assertTrue(model.startReferenceSearch(search.requestId()));
+        model.onReferenceSearch(search.requestId(), List.of(issue(5, "Crash in the parser")));
+        assertEquals(List.of("#7", "#5"), labels(model));
+        String frame = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+        assertTrue(frame.contains("#5  Crash in the parser"), frame);
+    }
+
+    @Test
+    void aSpentSearchLimitKeepsTheListAndStopsTheSearches() {
+        AppModel model = referencesRead();
+        Effect.SearchReferences search = (Effect.SearchReferences) type(model, "slow");
+        model.startReferenceSearch(search.requestId());
+        model.onReferenceSearchFailure(search.requestId(), "GitHub's search limit is spent until 10:15");
+        Completion.Offer offer = model.state().completionOffer().orElseThrow();
+        assertEquals(List.of("#71"), labels(model));
+        assertEquals(Optional.of("GitHub's search limit is spent until 10:15"), offer.failure());
+        assertEquals(Effect.NONE, type(model, "er"), "no search once the limit is spent");
+    }
+
+    @Test
+    void anAnswerForAClosedEditorIsDropped() {
+        AppModel model = referencesRead();
+        Effect.SearchReferences search = (Effect.SearchReferences) type(model, "crash");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.startReferenceSearch(search.requestId()), "nothing is sent for a closed editor");
+    }
+
     private static TextEdit atEnd(String text) {
         return new TextEdit(List.of(text), 0, text.length());
     }

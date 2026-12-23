@@ -588,6 +588,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
             case AppModel.Effect.LoadReferences load ->
                 Thread.ofVirtual().name("gh-luna-references").start(() -> loadReferences(load));
+            case AppModel.Effect.SearchReferences search ->
+                Thread.ofVirtual().name("gh-luna-reference-pause").start(() -> pauseReferenceSearch(search));
             case AppModel.Effect.LoadReactions load ->
                 Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
             case AppModel.Effect.ResolveReference resolve ->
@@ -1661,10 +1663,41 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadReferences(AppModel.Effect.LoadReferences load) {
         try {
             List<WorkItem> items = work.references(load.repo());
-            post(() -> model.onReferences(load.requestId(), items));
+            post(() -> run(model.onReferences(load.requestId(), items)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onReferencesFailure(load.requestId(), message));
+        }
+    }
+
+    /**
+     * Waits for the pause in the typing, then asks the model, on its thread, whether the lookup still goes: only the
+     * last word typed is sent to GitHub.
+     */
+    private void pauseReferenceSearch(AppModel.Effect.SearchReferences search) {
+        try {
+            Thread.sleep(search.delay());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> {
+            if (model.startReferenceSearch(search.requestId())) {
+                Thread.ofVirtual().name("gh-luna-reference-search").start(() -> searchReferences(search));
+            }
+        });
+    }
+
+    private void searchReferences(AppModel.Effect.SearchReferences search) {
+        try {
+            List<WorkItem> items = work.references(search.repo(), search.query());
+            post(() -> model.onReferenceSearch(search.requestId(), items));
+        } catch (SearchLimited limited) {
+            String message = "GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt());
+            post(() -> model.onReferenceSearchFailure(search.requestId(), message));
+        } catch (IOException | RuntimeException failure) {
+            String message = "Cannot search the issues and pull requests: " + messageOf(failure);
+            post(() -> model.onReferenceSearchFailure(search.requestId(), message));
         }
     }
 

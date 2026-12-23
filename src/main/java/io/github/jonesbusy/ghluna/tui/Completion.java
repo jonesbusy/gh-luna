@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.WorkItem;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +13,9 @@ import java.util.Optional;
 /**
  * The mentions and references offered while a comment or a description is written: {@code @} lists the conversation's
  * participants, then the repository's assignable users; {@code #} lists the repository's issues and pull requests.
- * Each list is read once per editor, the first time its sign is typed, and filtered as the word grows.
+ * Each list is read once per editor, the first time its sign is typed, and filtered as the word grows. Past that first
+ * read, what follows {@code #} is looked up on GitHub after a pause in the typing: a number no item held has, or words
+ * of a title, so an item older than the first read is still offered.
  *
  * @param people the assignable users, once read
  * @param peopleId the request that reads them, or 0 before the first {@code @}
@@ -21,6 +24,7 @@ import java.util.Optional;
  * @param failure why a list could not be read
  * @param cursor the choice under the cursor
  * @param dismissed the word Esc closed the choices of: they stay closed while it is typed
+ * @param search the lookups of what follows {@code #}, past the first read
  */
 public record Completion(
         Optional<List<String>> people,
@@ -29,19 +33,98 @@ public record Completion(
         long itemsId,
         Optional<String> failure,
         int cursor,
-        Optional<Word> dismissed) {
+        Optional<Word> dismissed,
+        Search search) {
 
     /** Choices shown at once: the list scrolls past them. */
     public static final int ROWS = 5;
 
+    /** The pause in the typing before a reference is looked up, so a word typed fast costs one search. */
+    public static final Duration PAUSE = Duration.ofMillis(300);
+
     /** Nothing read yet. */
-    public static final Completion NONE =
-            new Completion(Optional.empty(), 0, Optional.empty(), 0, Optional.empty(), 0, Optional.empty());
+    public static final Completion NONE = new Completion(
+            Optional.empty(), 0, Optional.empty(), 0, Optional.empty(), 0, Optional.empty(), Search.NONE);
 
     public Completion {
         people = people.map(List::copyOf);
         items = items.map(List::copyOf);
         cursor = Math.max(0, cursor);
+    }
+
+    /**
+     * What GitHub was asked for past the first read, each query once for the life of the editor. GitHub's search allows
+     * 30 searches a minute: a lookup waits for a pause in the typing, and once the limit is spent none is sent again.
+     *
+     * @param found the items each query found, by query
+     * @param asked the request sent for each query
+     * @param waiting the lookup waiting for the pause to end, 0 when none
+     * @param waitingFor its query
+     * @param failure why a lookup failed: the search limit spent, or GitHub's answer
+     */
+    public record Search(
+            Map<String, List<WorkItem>> found,
+            Map<String, Long> asked,
+            long waiting,
+            String waitingFor,
+            Optional<String> failure) {
+
+        static final Search NONE = new Search(Map.of(), Map.of(), 0, "", Optional.empty());
+
+        public Search {
+            found = Map.copyOf(found);
+            asked = Map.copyOf(asked);
+        }
+
+        /** Whether {@code query} waits for the pause or for GitHub's answer. */
+        boolean looking(String query) {
+            return waiting != 0 && waitingFor.equals(query) || asked.containsKey(query) && !found.containsKey(query);
+        }
+
+        Search scheduled(long requestId, String query) {
+            return new Search(found, asked, requestId, query, failure);
+        }
+
+        /** The word typed now needs no lookup: the one waiting for the pause is not sent. */
+        Search cancelled() {
+            return new Search(found, asked, 0, "", failure);
+        }
+
+        /** The pause ended: the lookup goes to GitHub, unless a later one replaced it. */
+        Search sent(long requestId) {
+            if (requestId != waiting) {
+                return this;
+            }
+            Map<String, Long> now = new LinkedHashMap<>(asked);
+            now.put(waitingFor, requestId);
+            return new Search(found, now, 0, "", failure);
+        }
+
+        /** The query {@code requestId} was sent for, if it is one of this editor's. */
+        Optional<String> queryOf(long requestId) {
+            return asked.entrySet().stream()
+                    .filter(entry -> entry.getValue() == requestId)
+                    .map(Map.Entry::getKey)
+                    .findFirst();
+        }
+
+        Search answered(String query, List<WorkItem> items) {
+            Map<String, List<WorkItem>> now = new LinkedHashMap<>(found);
+            now.put(query, List.copyOf(items));
+            return new Search(now, asked, waiting, waitingFor, failure);
+        }
+
+        /** A failed lookup is not sent again: the local list stays, with the reason under it. */
+        Search failed(String query, String message) {
+            Map<String, List<WorkItem>> now = new LinkedHashMap<>(found);
+            now.put(query, List.of());
+            return new Search(now, asked, waiting, waitingFor, Optional.of(message));
+        }
+
+        /** Every item a lookup found, each once. */
+        List<WorkItem> items() {
+            return found.values().stream().flatMap(List::stream).toList();
+        }
     }
 
     /**
@@ -113,8 +196,8 @@ public record Completion(
     /**
      * The choices on screen for the word being typed.
      *
-     * @param reading whether the list the word needs is still being read
-     * @param failure why it could not be read
+     * @param reading whether the list the word needs is still being read, or GitHub looked up for the word
+     * @param failure why it could not be read, or why the lookup failed
      */
     public record Offer(Word word, List<Choice> choices, boolean reading, Optional<String> failure) {
 
@@ -136,10 +219,10 @@ public record Completion(
             TextEdit edit, List<String> participants, Optional<String> login, List<WorkItem> held, int number) {
         return active(edit).flatMap(word -> {
             List<Choice> found = choices(word, participants, login, held, number);
-            boolean wait = reading(word);
+            boolean wait = reading(word) || !word.mention() && search.looking(searchKey(word));
             Optional<String> why = word.mention()
                     ? failure.filter(ignored -> people.isEmpty())
-                    : failure.filter(ignored -> items.isEmpty());
+                    : failure.filter(ignored -> items.isEmpty()).or(search::failure);
             return found.isEmpty() && !wait && why.isEmpty()
                     ? Optional.empty()
                     : Optional.of(new Offer(word, found, wait, why));
@@ -187,10 +270,42 @@ public record Completion(
         for (WorkItem item : held) {
             reference(found, item, number);
         }
+        for (WorkItem item : search.items()) {
+            reference(found, item, number);
+        }
         return ranked(
                 found.values(),
                 choice -> choice.label().substring(1) + " " + choice.detail().toLowerCase(Locale.ROOT),
                 query);
+    }
+
+    /** The query a reference is looked up by: what follows {@code #}, in lower case. */
+    static String searchKey(Word word) {
+        return word.query().strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * What to look up on GitHub for the word, once the first read is in: a number when no item read or held has it, or
+     * words of a title, two letters at least. Empty when the word needs nothing more: a mention, a query already asked,
+     * a number already offered, or a search limit spent.
+     */
+    public Optional<String> lookup(Word word, List<WorkItem> held) {
+        if (word.mention() || items.isEmpty()) {
+            return Optional.empty();
+        }
+        String query = searchKey(word);
+        if (query.isEmpty() || search.found().containsKey(query) || search.looking(query)) {
+            return Optional.empty();
+        }
+        if (query.chars().allMatch(Character::isDigit)) {
+            boolean offered = query.length() > 9
+                    || java.util.stream.Stream.of(items.get(), held, search.items())
+                            .flatMap(List::stream)
+                            .anyMatch(item -> String.valueOf(item.number()).equals(query));
+            return offered ? Optional.empty() : Optional.of(query);
+        }
+        // Once the search limit is spent, the list read first is all there is
+        return query.length() < 2 || search.failure().isPresent() ? Optional.empty() : Optional.of(query);
     }
 
     private static void person(Map<String, Choice> found, String name, String detail, Optional<String> login) {
@@ -252,7 +367,7 @@ public record Completion(
     }
 
     Completion withCursor(int value) {
-        return new Completion(people, peopleId, items, itemsId, failure, value, dismissed);
+        return new Completion(people, peopleId, items, itemsId, failure, value, dismissed, search);
     }
 
     /** After an edit: the cursor goes back to the first choice, as the list has changed. */
@@ -261,27 +376,31 @@ public record Completion(
     }
 
     Completion dismissing(Word word) {
-        return new Completion(people, peopleId, items, itemsId, failure, 0, Optional.of(word));
+        return new Completion(people, peopleId, items, itemsId, failure, 0, Optional.of(word), search);
     }
 
     Completion askingPeople(long requestId) {
-        return new Completion(people, requestId, items, itemsId, failure, cursor, dismissed);
+        return new Completion(people, requestId, items, itemsId, failure, cursor, dismissed, search);
     }
 
     Completion askingItems(long requestId) {
-        return new Completion(people, peopleId, items, requestId, failure, cursor, dismissed);
+        return new Completion(people, peopleId, items, requestId, failure, cursor, dismissed, search);
     }
 
     Completion withPeople(List<String> value) {
-        return new Completion(Optional.of(value), peopleId, items, itemsId, failure, cursor, dismissed);
+        return new Completion(Optional.of(value), peopleId, items, itemsId, failure, cursor, dismissed, search);
     }
 
     Completion withItems(List<WorkItem> value) {
-        return new Completion(people, peopleId, Optional.of(value), itemsId, failure, cursor, dismissed);
+        return new Completion(people, peopleId, Optional.of(value), itemsId, failure, cursor, dismissed, search);
     }
 
     Completion withFailure(String message) {
-        return new Completion(people, peopleId, items, itemsId, Optional.of(message), cursor, dismissed);
+        return new Completion(people, peopleId, items, itemsId, Optional.of(message), cursor, dismissed, search);
+    }
+
+    Completion withSearch(Search value) {
+        return new Completion(people, peopleId, items, itemsId, failure, cursor, dismissed, value);
     }
 
     /**
