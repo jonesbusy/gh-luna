@@ -618,8 +618,8 @@ the background.
 - **Copilot review:** `g` opens a popup that says whether Copilot has reviewed the pull request already, then lists
   the review efforts: the repository's default, lite, balanced, max or adaptive. Each review uses Copilot credits, so
   the confirmation names the effort and the earlier reviews. GitHub refuses an effort your plan or the repository does
-  not allow, and a new request while Copilot is still on the last one. Copilot takes a few minutes: `r` shows its
-  review once it is there.
+  not allow, and a new request while Copilot is still on the last one. The request shows at once
+  in the timeline. Copilot takes a few minutes: `r` shows its review once it is there.
 - **Edit:** `e` edits the title in place, `e` in the description popup edits the description (Enter breaks the line,
   `Ctrl+S` finishes), and `l` ticks and unticks labels among every label of the repository. A label change adds and
   removes only the labels you changed, so a label someone else added meanwhile stays.

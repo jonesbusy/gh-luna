@@ -50,6 +50,13 @@ Then check each is read again or updated locally. Look also for:
   dashboard rows of the same repository keep the old value until `r`.
 - A write from a screen opened over a list (star from the overview) that the list behind it depends on (the starred
   scope of the repository list), when `Esc` goes back to that list without reading it again.
+- **The timeline of the open item.** Almost every change adds a line to it (a review asked of Copilot, a lock, a revert
+  that mentions the original), even one whose result takes minutes or lives in another item. For each `PullOperation`,
+  compare the event GitHub adds with the words in `Timeline`: an operation answered with `Effect.NONE`, or with a
+  `loadPull`/`loadIssue` without `HEAD` or `EVENTS`, is suspect. `TimelineEventsTest` checks them all: read the reasons
+  in its `WITHOUT_EVENT` again. Check the other `on*` handlers by hand, since that test does not reach them.
+- **An event GitHub adds after it answers** (a mention from another item): read at once, it is missed. Read it with
+  `loadPullLater`.
 - A result dropped because another screen or repository replaced the one holding its request id while it ran.
 - A guard that skips a refresh because an older read is still running, when that read started before the change.
 

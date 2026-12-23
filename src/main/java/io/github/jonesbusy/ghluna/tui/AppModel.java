@@ -6776,9 +6776,12 @@ public final class AppModel {
 
     /** Reads the checks again once GitHub has had time to start the runs just approved or asked for. */
     private Effect loadChecksLater() {
-        return state.open().work().pull().isPresent()
-                ? loadPull(EnumSet.of(PullScreen.Part.CHECKS), nextId(), DISPATCH_DELAY)
-                : Effect.NONE;
+        return loadPullLater(EnumSet.of(PullScreen.Part.CHECKS));
+    }
+
+    /** Reads parts of the open pull request that GitHub only changes a moment after it answers. */
+    private Effect loadPullLater(Set<PullScreen.Part> parts) {
+        return state.open().work().pull().isPresent() ? loadPull(parts, nextId(), DISPATCH_DELAY) : Effect.NONE;
     }
 
     /** The pull requests and issues of the repository, read again after a merge or a close changed them. */
@@ -11785,10 +11788,13 @@ public final class AppModel {
             // user's tile now rather than when GitHub's search catches up
             case REVERT -> {
                 result.reverted().ifPresent(this::showReverted);
-                yield loadWork();
+                // GitHub adds the new pull request's mention to the timeline a moment after it opens it
+                yield new Effect.Batch(
+                        List.of(loadPullLater(EnumSet.of(PullScreen.Part.EVENTS, PullScreen.Part.LINKED)), loadWork()));
             }
-            // Copilot takes minutes to review: r reads its review once it is there
-            case COPILOT_REVIEW -> Effect.NONE;
+            // The request shows at once, among the reviewers and in the timeline. Copilot takes minutes to review: r
+            // reads its review once it is there
+            case COPILOT_REVIEW -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The reactions show under the description and under each comment
             case REACT -> loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.COMMENTS));
             // The approved runs leave the list of runs waiting; their checks show once GitHub starts them
