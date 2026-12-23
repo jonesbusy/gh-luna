@@ -165,7 +165,7 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too, its saved copy and
   first page at once (each tab on its
   own); `c` again goes back to open ones only.
-- **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
+- **Commit history:** `l` on the overview lists the commits of the default branch, newest first, with their short
   hash, [checks](#commit-checks), signature (as in a pull request's commits), headline, how many comments GitHub has on it (`✎ 2`, a column
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
@@ -181,7 +181,7 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   `git log --graph --all` does. Each commit names the branches and tags on it (`HEAD→main`, `origin/main`,
   `tag:v1.0.0`; `+2` counts the ones that do not fit). `b` lists one branch or tag only (type to filter), `Enter`
   shows the commit's diff read with git (a merge against its first parent), `y` copies its hash, `o` opens it on
-  GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `L` opens
+  GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `l` opens
   it directly when GitHub cannot be reached. Stashes and git's internal refs are left out. A shallow clone marks the
   commits where its history stops with `! cut`.
 - <a id="git-details"></a>**Git details:** `i` on the overview, cloned or not, shows the figures of the repository: how
@@ -242,7 +242,7 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
 - **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
   repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
   behind the default branch. Type to filter. In the history, Enter lists the commits of the branch under the cursor;
-  on the overview, it shows that branch's files and README, and `L` then lists its commits. GitHub sends the 100
+  on the overview, it shows that branch's files and README, and `l` then lists its commits. GitHub sends the 100
   latest branches: a full name typed that none of them has, another branch or a tag, is used as it is. A clone keeps
   its own `b`, the picker of its local branches.
 - **Tags:** `T` on the overview lists the repository's tags, newest first, each with the commit it points to and its
@@ -266,7 +266,7 @@ the first time you open it, and again with `r`; nothing is polled in the backgro
   remote turns its release into a draft. With several tags, one that fails does not stop the others. GitHub's
   read-only tags, without a clone, cannot be deleted.
 - **Topics:** the overview's GitHub tile lists the repository's topics, as its page on GitHub shows them (`none` when
-  it has none). `l` on the overview opens them in a popup, read again from GitHub, with how many of GitHub's 20 the
+  it has none). `L` on the overview opens them in a popup, read again from GitHub, with how many of GitHub's 20 the
   repository uses. Type to filter: a name the repository does not have is offered as a new topic, lowercased, and
   Enter proposes adding it; `Delete` proposes removing the topic under the cursor. Each change waits for `Enter` in a
   confirmation that names the topic, then the popup and the overview show the topics GitHub has. A name GitHub would

@@ -186,7 +186,7 @@ class TopicsTest {
 
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().repoPopup().isEmpty());
-        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("l", "topics")));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "pull requests")));
 
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.DASHBOARD, model.state().screen());
@@ -203,7 +203,7 @@ class TopicsTest {
     }
 
     @Test
-    void lOnTheListsStillEditsLabels() {
+    void theTopicsKeyOnTheListsStillEditsLabels() {
         AppModel model = overview("java");
         model.update(Command.TAB_PULLS);
         assertFalse(model.update(Command.EDIT_LABELS) instanceof Effect.LoadTopics);

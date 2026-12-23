@@ -8632,7 +8632,7 @@ public final class AppModel {
     // Commit history
 
     /**
-     * The key L on the overview: the commits of the default branch, newest first, read from GitHub. A repository that is
+     * The key l on the overview: the commits of the default branch, newest first, read from GitHub. A repository that is
      * not cloned lists the branch whose files the overview shows. A clone shows its own commits when GitHub did not
      * answer.
      */
@@ -8866,7 +8866,7 @@ public final class AppModel {
         updateRepoPopup(requestId, RepoPopup.GitDetails.class, details -> details.withFailure(message));
     }
 
-    /** Tab in the history of a clone, or L without GitHub: the commits git has, of {@code only} or of every ref. */
+    /** Tab in the history of a clone, or l without GitHub: the commits git has, of {@code only} or of every ref. */
     private Effect openCloneGraph(Optional<GitLog.Ref> only, Optional<RepoPopup.History> back) {
         long id = nextId();
         setOpen(state.open().withNote(Optional.empty()));
@@ -9612,7 +9612,7 @@ public final class AppModel {
 
     // Topics
 
-    /** l on the overview: the repository's topics, read again from GitHub. */
+    /** L on the overview: the repository's topics, read again from GitHub. */
     private Effect openTopics() {
         OpenRepo open = state.open();
         long id = nextId();

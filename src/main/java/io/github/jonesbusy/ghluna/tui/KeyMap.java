@@ -1112,7 +1112,7 @@ public final class KeyMap {
                 false);
     }
 
-    /** As above. {@code history} is whether L would list the commits of the default branch. */
+    /** As above. {@code history} is whether l would list the commits of the default branch. */
     public static List<Hint> repositoryTabHints(
             Section section,
             Optional<RepoOperation> update,
@@ -1175,14 +1175,13 @@ public final class KeyMap {
             }
             hints.add(new Hint("tab", section.next().label().toLowerCase()));
             if (history) {
-                hints.add(new Hint("L", "history"));
+                hints.add(new Hint("l", "history"));
             }
             hints.add(new Hint("T", "tags"));
-            // Changes are what a stash takes: E and Y, the remotes and worktrees, are in the help
+            // Changes are what a stash takes: E and Y, the remotes and worktrees, and L, the topics, are in the help
             if (git.commit() && files) {
                 hints.add(new Hint("z", "stash"));
             }
-            hints.add(new Hint("l", "topics"));
         }
         // The actions and releases tabs' own keys go before refresh: the bar is cut from its end
         if (section == Section.ACTIONS) {
@@ -1723,7 +1722,8 @@ public final class KeyMap {
                     "Open and change",
                     List.of(
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-                            new Hint("o O L T V", "GitHub, copy its link, history, tags, select"),
+                            new Hint("o O l T V", "GitHub, copy its link, history, tags, select"),
+                            new Hint("L", "Overview: the repository's topics"),
                             new Hint("y", "Copy the full hash of a commit"),
                             new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
@@ -1749,7 +1749,7 @@ public final class KeyMap {
                     List.of(
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
-                            new Hint("v e l g C b", "Diff, title, labels or topics, Copilot, checks"))),
+                            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks"))),
             new HelpSection("Inbox", List.of(new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"))));
 
     /** The number of shortcuts in {@code sections}. */
@@ -2037,13 +2037,13 @@ public final class KeyMap {
         if (event.isChar('Y')) {
             return Command.WORKTREES;
         }
-        // l edits the topics on the overview, and the labels elsewhere: the model tells them apart
+        // l lists the commits of the default branch on the overview; the model edits labels with it elsewhere
         if (event.isChar('l')) {
-            return Command.EDIT_LABELS;
-        }
-        // L lists the commits of the default branch on the overview; the model edits labels with it elsewhere
-        if (event.isChar('L')) {
             return Command.HISTORY;
+        }
+        // L edits the topics on the overview, and the labels elsewhere: the model tells them apart
+        if (event.isChar('L')) {
+            return Command.EDIT_LABELS;
         }
         if (event.isChar('v')) {
             return Command.VIEW_DIFF;

@@ -11,14 +11,14 @@
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
 │   ● #8  │Open and change                                           │      1d │
 │   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
-│   … 1 mo│o O L T V   GitHub, copy its link, history, tags, select  │         │
-╰─────────│y           Copy the full hash of a commit                │─────────╯
-╭ Reviewed│i           Overview: git details; assign yourself        │─────────╮
-│   ● #100│u U b w P   Pull; default branch; branch, reset, push     │s     3h │
-╰─────────│z E Y       Stashes, remotes, worktrees of a clone        │─────────╯
-╭ Selected│c           Comment; scope, clone, or show closed         │─────────╮
-│ #42  Cha│r R H +     Refresh; reply, manage, react; README         │         │
-│ open · p│s f F       Sync fork or check out a PR; upstream; a fork │go       │
-│ https://│n x         Fork, new issue or PR; delete forks or clones │         │
-╰─────────│a v         List: archive, or change visibility           │─────────╯
+│   … 1 mo│o O l T V   GitHub, copy its link, history, tags, select  │         │
+╰─────────│L           Overview: the repository's topics             │─────────╯
+╭ Reviewed│y           Copy the full hash of a commit                │─────────╮
+│   ● #100│i           Overview: git details; assign yourself        │s     3h │
+╰─────────│u U b w P   Pull; default branch; branch, reset, push     │─────────╯
+╭ Selected│z E Y       Stashes, remotes, worktrees of a clone        │─────────╮
+│ #42  Cha│c           Comment; scope, clone, or show closed         │         │
+│ open · p│r R H +     Refresh; reply, manage, react; README         │go       │
+│ https://│s f F       Sync fork or check out a PR; upstream; a fork │         │
+╰─────────│n x         Fork, new issue or PR; delete forks or clones │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

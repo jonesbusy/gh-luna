@@ -86,7 +86,7 @@
   `AppModel.deletedFrom` for the picker that comes back), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
   the theme's colours), the local diff (`v`, `RepoPopup.Changes`; Enter on a line opens `RepoPopup.File` at `DiffText.Layout.fileLineAt`, with the diff in `File.back`), the file finder (`/`, `RepoPopup.FindFile`, ranked by `FileFinder` over `FileTree.paths`, on a GitHub tree too), the text search (`g`, `RepoPopup.Search`, `Effect.SearchFiles` running `Git.grep`, which stops git past its limit through `Processes.head`; a match opens `File` at its line with the search in `back`, and `FileTree.revealed` leaves the tree on the file), the commit form (`C`, `RepoPopup.Commit`, of the
   files `space` marked in `FileTree.marked`) and the new pull request form (`n`, `RepoPopup.NewPull`, also on the pull
-  requests tab). `L` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
+  requests tab). `l` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
   overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last
   commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `CommitGraph`
   works out the lanes, a pure fold over the commits: a new page extends it and never changes a row drawn. `g`
@@ -106,7 +106,7 @@
   base or the head, `s` swaps them. Opened on the
   overview of a repository that is not cloned, it carries `GitHubBranches.overview` instead of `back`, and Enter
   sets the branch of `RemoteFiles` (`RepoWork.remote`): `Effect.LoadRemoteFiles` reads that branch's tree into
-  `RepoWork.files`, the same `FileTree` a clone fills, then its README. `L` there lists that branch. Enter on a file
+  `RepoWork.files`, the same `FileTree` a clone fills, then its README. `l` there lists that branch. Enter on a file
   opens `RepoPopup.File` with its `commit` (`Effect.ReadRemoteFile`, at the tree's commit), and with `markdown` for
   any Markdown file (`Readmes.markdown`, whatever its folder and case), laid out by `CommentText`; `o` opens it on GitHub and `e` does nothing. `b` in any `RepoPopup.File`
   sets `File.blaming` (`RepoPopup.Blaming`, `Effect.LoadBlame`): a cursor on a line, a gutter drawn by
@@ -185,7 +185,7 @@
   `Effect.Run.remote`) or for a tag (`PushTarget.back` holds the tags, and Enter in its own confirmation puts them
   back running `Effect.PushTag`). A remote blocked against pushes (`GitStatus.blocked`, `GitRemote.BLOCKED_URL`) is
   refused by `RepoPlan.pushRefusal`, the tag push and the branch deletion, with `RepoPlan.blockedWords`.
-- `l` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
+- `L` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
   `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs
   `Effect.ChangeTopic`. `onTopicChanged` puts GitHub's answer in the popup and in `RepoInfo.Details.topics`, which the
