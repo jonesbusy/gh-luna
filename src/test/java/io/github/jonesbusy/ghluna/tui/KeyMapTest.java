@@ -424,12 +424,16 @@ class KeyMapTest {
     }
 
     @Test
-    void lEditsTheTopicsOnTheOverviewOnly() {
-        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
-        assertTrue(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.empty(), false, false, "repos")
-                .contains(new KeyMap.Hint("l", "topics")));
-        assertFalse(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "repos")
-                .contains(new KeyMap.Hint("l", "topics")));
+    void theTopicsKeyIsInTheHelpAndNotInTheBar() {
+        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('L'), KeyMap.Mode.BROWSE));
+        assertTrue(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.empty(), false, false, "repos").stream()
+                .noneMatch(hint -> hint.key().equals("L") || hint.label().equals("topics")));
+        assertEquals(
+                List.of("L"),
+                KeyMap.matching("topics").stream()
+                        .flatMap(section -> section.hints().stream())
+                        .map(KeyMap.Hint::key)
+                        .toList());
         assertEquals(
                 List.of(
                         new KeyMap.Hint("enter", "add"),
@@ -524,8 +528,9 @@ class KeyMapTest {
     @Test
     void eLAndVEditTheTitleOrTheLabelsOrShowTheDiff() {
         assertEquals(Command.EDIT_TITLE, KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
-        assertEquals(Command.HISTORY, KeyMap.actionFor(KeyEvent.ofChar('L'), KeyMap.Mode.BROWSE));
+        // Off the overview, the model edits the labels with either
+        assertEquals(Command.HISTORY, KeyMap.actionFor(KeyEvent.ofChar('l'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('L'), KeyMap.Mode.BROWSE));
         assertEquals(Command.VIEW_DIFF, KeyMap.actionFor(KeyEvent.ofChar('v'), KeyMap.Mode.BROWSE));
         assertEquals(Command.SELECT_TEXT, KeyMap.actionFor(KeyEvent.ofChar('V'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('e'), KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.FILTER));

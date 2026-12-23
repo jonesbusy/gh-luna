@@ -2080,7 +2080,7 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The repository's topics, opened with l on the overview and read again each time. Typing filters them, and a typed
+     * The repository's topics, opened with L on the overview and read again each time. Typing filters them, and a typed
      * name the repository lacks is offered as a new topic: Enter proposes adding it, Delete proposes removing the topic
      * under the cursor, and the confirmation waits for Enter. Once GitHub has the change, the popup shows the topics it
      * then has.

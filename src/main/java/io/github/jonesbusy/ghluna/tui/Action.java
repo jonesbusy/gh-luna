@@ -61,8 +61,9 @@ public sealed interface Action {
         /** Ctrl+P: in the comment composer, switches between the Markdown source and the laid-out comment. */
         PREVIEW,
         EDIT_TITLE,
+        /** L: on the overview, the topics; elsewhere, the labels. */
         EDIT_LABELS,
-        /** L: on the overview, the commits of the default branch; elsewhere, as l. */
+        /** l: on the overview, the commits of the default branch; elsewhere, the labels. */
         HISTORY,
         /** R: reply to the comment under the cursor on a pull request or an issue; the README on the overview. */
         REPLY,
