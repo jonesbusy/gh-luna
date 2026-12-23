@@ -41,6 +41,7 @@ class PullClientTest {
     private HttpServer server;
     private final Map<String, Reply> replies = new HashMap<>();
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> bodies = Collections.synchronizedList(new ArrayList<>());
     private String lastBody;
     private String lastQuery;
     private final Map<String, String> links = new HashMap<>();
@@ -57,6 +58,7 @@ class PullClientTest {
             lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             lastQuery = exchange.getRequestURI().getRawQuery();
             String body = lastBody;
+            bodies.add(body);
             Reply reply = graphqlWhen.stream()
                     .filter(when -> key.equals("POST /graphql")
                             && when.getKey().stream().allMatch(body::contains))
@@ -1560,7 +1562,63 @@ class PullClientTest {
         assertEquals(List.of(), client(Optional.of(TOKEN)).branchPulls(List.of(REPO), branches, Set.of()));
 
         assertEquals(2, requests.size());
-        assertTrue(lastBody.contains("p0:") && !lastBody.contains("p1:"), lastBody);
+        assertEquals(
+                1, bodies.stream().filter(body -> !body.contains("p1:")).count(), "the last branch is asked alone");
+    }
+
+    @Test
+    void branchPullsAskEveryRepositoryAndChunkSideBySide() throws Exception {
+        java.util.concurrent.CountDownLatch together = new java.util.concurrent.CountDownLatch(4);
+        java.util.concurrent.atomic.AtomicBoolean alone = new java.util.concurrent.atomic.AtomicBoolean();
+        byte[] answer = "{\"data\":{\"repository\":{}}}".getBytes(StandardCharsets.UTF_8);
+        HttpServer slow = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        try (java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            slow.setExecutor(pool);
+            slow.createContext("/", exchange -> {
+                exchange.getRequestBody().readAllBytes();
+                together.countDown();
+                try {
+                    // No query is answered before all four are asked
+                    if (!together.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        alone.set(true);
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                exchange.sendResponseHeaders(200, answer.length);
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write(answer);
+                }
+            });
+            slow.start();
+            List<String> branches = java.util.stream.IntStream.range(0, PullClient.BRANCH_PULLS_CHUNK + 1)
+                    .mapToObj(index -> "b" + index)
+                    .toList();
+
+            new PullClient(
+                            () -> Optional.of(TOKEN),
+                            "http://127.0.0.1:" + slow.getAddress().getPort())
+                    .branchPulls(List.of(REPO, new RepoRef("acme", "gh-luna")), branches, Set.of());
+
+            assertFalse(alone.get(), "a query waited for the one before it");
+        } finally {
+            slow.stop(0);
+        }
+    }
+
+    @Test
+    void aPullRequestReadAloneAsksNothingAboutBypassingTheProtection() throws IOException {
+        replyWithAFullPull();
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","mergeable":true,"mergeable_state":"blocked",
+                 "node_id":"PR_1","user":{"login":"alice"},"head":{"ref":"feature","sha":"abc123"},
+                 "base":{"ref":"main"},"html_url":"https://github.com/octocat/gh-luna/pull/42"}""");
+
+        PullRequest pull = client(Optional.of(TOKEN)).pullAlone(REPO, 42);
+
+        assertEquals("blocked", pull.mergeState());
+        assertEquals(List.of("GET " + PULL), requests);
     }
 
     @Test

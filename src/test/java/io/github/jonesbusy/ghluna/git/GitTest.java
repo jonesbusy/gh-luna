@@ -625,6 +625,49 @@ class GitTest {
     }
 
     @Test
+    void moreRemoteTagsThanPushesAtOnceAreAllDeletedHereAndThere() throws Exception {
+        Path source = source();
+        run(source, "config", "receive.autogc", "false");
+        int count = Git.PARALLEL_PUSHES * 2 + 3;
+        List<TagDeletion> deletions = new java.util.ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            run(source, "tag", "v" + index);
+            deletions.add(new TagDeletion("v" + index, true, Optional.of("origin")));
+        }
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "tag", "kept");
+        deletions.add(new TagDeletion("kept", true, Optional.of("nowhere")));
+
+        IOException partly = assertThrows(IOException.class, () -> git.deleteTags(clone, List.copyOf(deletions)));
+
+        assertTrue(
+                partly.getMessage().startsWith("deleted " + count + " of " + (count + 1) + " tags, kept left"),
+                partly.getMessage());
+        assertEquals(List.of("kept"), tagNames(clone), "a tag its remote refused stays here");
+        assertEquals(List.of(), tagNames(source));
+    }
+
+    @Test
+    void eachWayToDeleteIsCountedInItsOrder() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "-c", "work");
+        Files.writeString(clone.resolve("work.txt"), "work\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "work");
+        run(clone, "switch", "--quiet", "main");
+        run(clone, "branch", "same");
+        List<List<BranchDeletion>> choices = List.of(
+                List.of(new BranchDeletion("same", true, Optional.empty())),
+                List.of(new BranchDeletion("work", true, Optional.empty())),
+                List.of(new BranchDeletion("missing", true, Optional.empty())));
+
+        assertEquals(List.of(0, 1, 0), git.lostByEach(clone, choices));
+    }
+
+    @Test
     void moreRemoteBranchesThanPushesAtOnceAreAllDeletedHereAndThere() throws Exception {
         Path source = source();
         // After each push the source runs a detached pack-refs, which can write back a loose ref another push is

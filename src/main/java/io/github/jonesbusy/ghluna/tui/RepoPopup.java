@@ -1302,10 +1302,31 @@ public sealed interface RepoPopup {
 
         /** The tags whose name contains the filter, ignoring case. */
         public List<Tag> shown() {
-            String needle = filter.toLowerCase(Locale.ROOT);
-            return tags.orElse(List.of()).stream()
-                    .filter(tag -> tag.name().toLowerCase(Locale.ROOT).contains(needle))
-                    .toList();
+            return Rows.of(tags.orElse(List.of()), filter);
+        }
+
+        /** The last rows worked out, by the identity of the tags and the filter: one frame asks for them many times. */
+        private static final class Rows {
+
+            private record Entry(List<Tag> tags, String filter, List<Tag> rows) {}
+
+            private static Entry last;
+
+            static synchronized List<Tag> of(List<Tag> tags, String filter) {
+                Entry entry = last;
+                if (entry == null || entry.tags() != tags || !entry.filter().equals(filter)) {
+                    String needle = filter.toLowerCase(Locale.ROOT);
+                    entry = new Entry(
+                            tags,
+                            filter,
+                            tags.stream()
+                                    .filter(tag ->
+                                            tag.name().toLowerCase(Locale.ROOT).contains(needle))
+                                    .toList());
+                    last = entry;
+                }
+                return entry.rows();
+            }
         }
 
         /**
@@ -1549,6 +1570,10 @@ public sealed interface RepoPopup {
 
         /** The marked tags, in the list's order, whether the filter shows them or not. */
         public List<Tag> markedTags() {
+            if (marked.isEmpty()) {
+                return List.of();
+            }
+            Set<String> marked = Set.copyOf(this.marked);
             return tags.orElse(List.of()).stream()
                     .filter(tag -> marked.contains(tag.name()))
                     .toList();
@@ -2290,10 +2315,38 @@ public sealed interface RepoPopup {
          * branches only here too: upstream does not have them.
          */
         public List<GitBranch> shown() {
+            return Rows.of(this);
+        }
+
+        private List<GitBranch> filtered() {
             FilterQuery query = FilterQuery.parse(filter);
             return branches.orElse(List.of()).stream()
                     .filter(branch -> query.matches(branch, Branches::named, this::qualifies))
                     .toList();
+        }
+
+        /**
+         * The last rows worked out, by the identity of the branches and of their pull requests, and the filter: one
+         * frame asks for them many times.
+         */
+        private static final class Rows {
+
+            private record Entry(List<GitBranch> branches, Pulls pulls, String filter, List<GitBranch> rows) {}
+
+            private static Entry last;
+
+            static synchronized List<GitBranch> of(Branches picker) {
+                List<GitBranch> all = picker.branches.orElse(List.of());
+                Entry entry = last;
+                if (entry == null
+                        || entry.branches() != all
+                        || entry.pulls() != picker.pulls
+                        || !entry.filter().equals(picker.filter)) {
+                    entry = new Entry(all, picker.pulls, picker.filter, picker.filtered());
+                    last = entry;
+                }
+                return entry.rows();
+            }
         }
 
         private static boolean named(GitBranch branch, FilterQuery.Term term) {
@@ -2394,6 +2447,10 @@ public sealed interface RepoPopup {
 
         /** The marked branches, in the list's order, whether the filter shows them or not. */
         public List<GitBranch> markedBranches() {
+            if (marked.isEmpty()) {
+                return List.of();
+            }
+            Set<String> marked = Set.copyOf(this.marked);
             return branches.orElse(List.of()).stream()
                     .filter(branch -> marked.contains(branch.name()))
                     .toList();

@@ -675,8 +675,8 @@ public record PullScreen(
     /** The texts of the reviews, newest first: GitHub lists reviews oldest first. */
     private List<Comment> reviewTexts() {
         List<Comment> texts = new ArrayList<>();
-        reviews.orElse(List.of()).forEach(review -> review.text().ifPresent(text -> texts.add(0, text)));
-        return texts;
+        reviews.orElse(List.of()).forEach(review -> review.text().ifPresent(texts::add));
+        return texts.reversed();
     }
 
     /** Whether the row is the description rather than a comment. */

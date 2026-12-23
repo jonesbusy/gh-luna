@@ -1,7 +1,9 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitBranch;
@@ -40,6 +42,12 @@ class BranchPullsTest {
                 "abc",
                 "octocat",
                 Instant.EPOCH);
+    }
+
+    private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
+
+    private static String frame(AppModel model) {
+        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), 80, 24), 80, 24));
     }
 
     private static RepoPopup.Branches branches(AppModel model) {
@@ -111,6 +119,47 @@ class BranchPullsTest {
         assertEquals(List.of("solo"), shown(model, "pr:none"), "the default branch was not asked");
         assertEquals(List.of("done"), shown(model, "pr:merged remote:origin"));
         assertEquals(List.of("main", "solo", "wip"), shown(model, "-pr:merged"));
+    }
+
+    @Test
+    void theRowsAreWorkedOutOnceUntilTheFilterOrTheAnswerChanges() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        Effect.LoadBranchPulls ask =
+                (Effect.LoadBranchPulls) model.onBranches(load.requestId(), List.of(DONE, MAIN, SOLO));
+        RepoPopup.Branches picker = branches(model).withFilter("pr:merged");
+
+        assertSame(picker.shown(), picker.moved(1).shown());
+        assertEquals(List.of(), picker.shown());
+
+        RepoPopup.Branches answered = picker.withPulls(
+                picker.pulls().answered(List.of(pull("done", 7, WorkItem.State.MERGED)), ask.branches()));
+        assertEquals(List.of(DONE), answered.shown());
+        assertEquals(3, answered.withFilter("").shown().size());
+    }
+
+    @Test
+    void aLongListDrawsTheRowsAroundTheCursorAndTheNewBranchAtItsEnd() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.LoadBranches load = (Effect.LoadBranches) model.update(Command.BRANCHES);
+        model.onBranches(
+                load.requestId(),
+                java.util.stream.IntStream.range(100, 300)
+                        .mapToObj(index -> GitBranch.local("topic-" + index))
+                        .toList());
+        for (int row = 0; row < 150; row++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        String middle = frame(model);
+        assertTrue(middle.contains("topic-250"), middle);
+        assertFalse(middle.contains("topic-100"), middle);
+
+        "topic".codePoints().forEach(point -> model.update(new Action.Type(point)));
+        assertFalse(frame(model).contains("+ new branch"), "past the rows that fit");
+        model.update(Command.END);
+        String end = frame(model);
+        assertTrue(end.contains("+ new branch topic"), end);
+        assertTrue(end.contains("topic-299"), end);
     }
 
     @Test
