@@ -204,7 +204,11 @@ class CommitViewTest {
         Buffer buffer =
                 Frames.render(new AppView(theme, "1.2.3", TestClock.FIXED).render(model.state(), 80, 40), 80, 40);
 
-        assertEquals(theme.label(), styleAt(buffer, "Checks     ✗ build", 0), "the fact's name is a label");
+        assertEquals(theme.label(), styleAt(buffer, "Checks     ✗ 1/2 passed", 0), "the fact's name is a label");
+        assertEquals(
+                Optional.of(theme.error()),
+                styleAt(buffer, "✗ 1/2 passed", 0).fg(),
+                "one failing check fails the commit, as in the commit lists");
         assertEquals(theme.label(), styleAt(buffer, "Signature  !", 0));
         assertEquals(theme.label(), styleAt(buffer, "Author     Alice", 0), "as every other fact's name");
         assertEquals(Optional.of(theme.error()), styleAt(buffer, "✗ build", 0).fg());

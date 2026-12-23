@@ -131,7 +131,7 @@ the background.
   first page at once (each tab on its
   own); `c` again goes back to open ones only.
 - **Commit history:** `L` on the overview lists the commits of the default branch, newest first, with their short
-  hash, signature (as in a pull request's commits), headline, how many comments GitHub has on it (`✎ 2`, a column
+  hash, [checks](#commit-checks), signature (as in a pull request's commits), headline, how many comments GitHub has on it (`✎ 2`, a column
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
   `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
@@ -139,8 +139,9 @@ the background.
   blame without a clone) opens under what GitHub's commit page says about it: the whole message, the author, the
   committer when someone else committed it (GitHub's `web-flow` for a commit made on the web, say), the co-authors
   the message credits with `Co-authored-by`, the full hash, the parents (two or more for a merge) and the signature,
-  *Verified* or *Unverified* with GitHub's reason, or not signed. Below them, read beside the files, every check of
-  the commit, failing first, and the pull requests that contain it with their state. Each is read on its own: a token
+  *Verified* or *Unverified* with GitHub's reason, or not signed. Below them, read beside the files, how many checks
+  passed (`✗ 1/2 passed`, counted as in the [commit lists](#commit-checks)), every check of the commit, failing
+  first, and the pull requests that contain it with their state. Each is read on its own: a token
   that cannot read the checks or the pull requests says so on that line, and the rest still shows. `y` copies the
   commit's full hash, there and in the lists of commits (a pull request's, the history, a comparison). A commit
   read with git in a clone shows its diff only.
@@ -159,11 +160,21 @@ the background.
   then its tags, the 100 latest of each; type to filter, and a full name none of them has (another branch, a tag, a
   commit's hash) is compared as it is. The cursor starts on the default branch. The comparison lists the commits the
   head has that the base lacks, newest first, under how the head stands (ahead, behind, diverged or identical) and
-  how many commits the base has that it lacks. GitHub sends the 250 newest with the comparison: once the cursor
-  reaches the oldest one read, the older ones are asked 100 at a time. Enter shows a commit's diff, `v` the diff of
+  how many commits the base has that it lacks, each with its [checks](#commit-checks). GitHub sends the 250 newest
+  with the comparison: once the cursor reaches the oldest one read, the older ones are asked 100 at a time. Enter shows a commit's diff, `v` the diff of
   the whole comparison (GitHub lists up to 300 files, and says so when it stops there), and `o` opens the commit, or
   the comparison, on GitHub. `c` picks the base again, `b` the head, `s` swaps them. `Esc` closes a diff, then goes
   back to the history. The comparison is GitHub's, so in a clone a branch not pushed yet cannot be compared.
+- <a id="commit-checks"></a>**Commit checks:** the lists of commits read from GitHub (a pull request's commits, the
+  history of a branch and a comparison) show each commit's checks after its hash, as GitHub's lists do: `✓` (green)
+  when they passed, `✗` (red) when one failed, `⋯` (yellow) while one still runs or a required check has not reported,
+  then how many passed out of all of them, check runs and commit statuses together (`✓ 4/4`). A neutral, skipped or
+  stale check counts as passed: it is no failure, and GitHub's mark stays a tick with it. The mark is GitHub's own
+  rollup of the commit. A commit with no check shows nothing, and the column shows only when some commit has checks.
+  The commits show at once; their checks are one read-only GraphQL query per 100 commits (`statusCheckRollup`),
+  asked for each page as it arrives, and fill the column when GitHub answers. When they cannot be read (a token
+  without access to the checks, say), the column stays empty and the list works as before. A commit read with git
+  in a clone has none.
 - **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
   repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
   behind the default branch. Type to filter. In the history, Enter lists the commits of the branch under the cursor;
@@ -531,7 +542,7 @@ the background.
   that names nothing you can see is left out. An item already linked is listed once, under its link. With mentions the
   list names the relation of each row, as on an issue.
 - **Commits:** `Tab` in the diff lists the commits of the pull request, newest first (the newest 100), with their short
-  hash, signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
+  hash, [checks](#commit-checks), signature, headline, how many review comments the threads started on it hold (`✎ 2`, a column shown only
   when some commit has any), author and age. Enter on a commit shows its own diff, laid out as the whole diff is;
   `Esc` goes back to the commits, and `Tab` back to the whole diff. `o` opens the commit on GitHub.
 - **Signatures:** each commit, in a pull request's commits and in a branch's history, is marked as GitHub marks it:

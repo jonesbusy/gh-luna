@@ -1007,6 +1007,86 @@ public class PullClient {
         return commits;
     }
 
+    /** Commits whose checks {@link #checkRollups} asks in one GraphQL query. */
+    static final int ROLLUP_CHUNK = 100;
+
+    /**
+     * Blocking. Where the checks of each commit stand, by its hash: one aliased GraphQL query per
+     * {@link #ROLLUP_CHUNK} commits, side by side. REST would need two requests per commit. A commit with no check, or
+     * one GitHub does not know, is {@link CheckRollup#NONE}. Read-only.
+     */
+    public Map<String, CheckRollup> checkRollups(RepoRef repo, List<String> shas) throws IOException {
+        List<String> asked = shas.stream().distinct().toList();
+        Map<String, CheckRollup> rollups = new LinkedHashMap<>();
+        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Map<String, CheckRollup>>> reads = new ArrayList<>();
+            for (int from = 0; from < asked.size(); from += ROLLUP_CHUNK) {
+                List<String> chunk = asked.subList(from, Math.min(asked.size(), from + ROLLUP_CHUNK));
+                reads.add(pool.submit(() -> GitHubHttp.limited(slots, () -> checkRollupsOf(repo, chunk))));
+            }
+            for (Future<Map<String, CheckRollup>> read : reads) {
+                rollups.putAll(GitHubHttp.join(read));
+            }
+        }
+        return rollups;
+    }
+
+    private Map<String, CheckRollup> checkRollupsOf(RepoRef repo, List<String> shas) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
+        StringBuilder fields = new StringBuilder();
+        for (int index = 0; index < shas.size(); index++) {
+            variables.put("c" + index, shas.get(index));
+            parameters.append(", $c").append(index).append(": GitObjectID!");
+            fields.append(" c")
+                    .append(index)
+                    .append(": object(oid: $c")
+                    .append(index)
+                    .append(") { ... on Commit { statusCheckRollup { state contexts { totalCount"
+                            + " checkRunCountsByState { state count }"
+                            + " statusContextCountsByState { state count } } } } }");
+        }
+        JsonNode repository = graphql(
+                        "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
+                        variables)
+                .path("data")
+                .path("repository");
+        Map<String, CheckRollup> rollups = new LinkedHashMap<>();
+        for (int index = 0; index < shas.size(); index++) {
+            rollups.put(shas.get(index), rollup(repository.path("c" + index).path("statusCheckRollup")));
+        }
+        return rollups;
+    }
+
+    /** Check run states that finished without failing: the same as {@link Check.Outcome#passed()}. */
+    private static final Set<String> PASSED_RUNS = Set.of("SUCCESS", "NEUTRAL", "SKIPPED", "STALE");
+
+    private static CheckRollup rollup(JsonNode node) {
+        if (!node.isObject()) {
+            return CheckRollup.NONE;
+        }
+        JsonNode contexts = node.path("contexts");
+        int passed = 0;
+        for (JsonNode count : contexts.path("checkRunCountsByState")) {
+            if (PASSED_RUNS.contains(text(count, "state"))) {
+                passed += count.path("count").asInt(0);
+            }
+        }
+        for (JsonNode count : contexts.path("statusContextCountsByState")) {
+            if ("SUCCESS".equals(text(count, "state"))) {
+                passed += count.path("count").asInt(0);
+            }
+        }
+        int total = Math.max(0, contexts.path("totalCount").asInt(0));
+        if (total == 0) {
+            return CheckRollup.NONE;
+        }
+        return new CheckRollup(CheckRollup.State.of(text(node, "state")), Math.min(passed, total), total);
+    }
+
     /**
      * The branches of a repository, the most recently committed first.
      *

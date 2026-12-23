@@ -36,6 +36,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
@@ -8897,10 +8898,19 @@ public final class AppView {
             boolean signatures =
                     commits.stream().anyMatch(commit -> commit.signature().isPresent());
             int signWidth = signatures ? 2 : 0;
+            // A column only when some commit has checks, as signatures and comments
+            Map<String, CheckRollup> rollups = popup.rollups().read();
+            int checksWidth = commits.stream()
+                    .map(commit -> rollups.get(commit.sha()))
+                    .filter(rollup -> rollup != null && rollup.any())
+                    .mapToInt(rollup -> rollup.count().length() + 5)
+                    .max()
+                    .orElse(0);
             // A column only when some commit has comments: the way to find the ones to read, edit or delete
             int mostComments = commits.stream().mapToInt(Commit::comments).max().orElse(0);
             int commentWidth = mostComments > 0 ? String.valueOf(mostComments).length() + 3 : 0;
-            int headlineWidth = Math.max(8, inner - 2 - 8 - signWidth - commentWidth - authorWidth - 1 - AGE_WIDTH - 1);
+            int headlineWidth = Math.max(
+                    8, inner - 2 - 8 - checksWidth - signWidth - commentWidth - authorWidth - 1 - AGE_WIDTH - 1);
             for (int index = 0; index < commits.size(); index++) {
                 Commit commit = commits.get(index);
                 boolean selected = index == popup.cursor();
@@ -8908,6 +8918,7 @@ public final class AppView {
                         List.of(
                                 marker(selected),
                                 Span.styled(pad(commit.shortSha(), 8), referenceStyle()),
+                                checksMark(rollups.get(commit.sha()), checksWidth),
                                 signatures ? signMark(commit) : Span.raw(""),
                                 Span.raw(pad(fit(commit.headline(), headlineWidth - 1), headlineWidth)),
                                 commentWidth == 0
@@ -8947,6 +8958,37 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /**
+     * A commit's checks, as GitHub's commit lists show them: the mark of the rollup and how many passed, padded to the
+     * column; nothing for a commit with none or whose checks are not read.
+     */
+    private Span checksMark(CheckRollup rollup, int width) {
+        if (width == 0) {
+            return Span.raw("");
+        }
+        if (rollup == null || !rollup.any()) {
+            return Span.raw(" ".repeat(width));
+        }
+        return Span.styled(
+                pad(" " + rollupSymbol(rollup.state()) + " " + rollup.count(), width), rollupStyle(rollup.state()));
+    }
+
+    static String rollupSymbol(CheckRollup.State state) {
+        return switch (state) {
+            case SUCCESS -> "✓";
+            case FAILURE -> "✗";
+            case PENDING -> "⋯";
+        };
+    }
+
+    private Style rollupStyle(CheckRollup.State state) {
+        return switch (state) {
+            case SUCCESS -> Style.EMPTY.fg(theme.success());
+            case FAILURE -> Style.EMPTY.fg(theme.error());
+            case PENDING -> Style.EMPTY.fg(theme.warning());
+        };
     }
 
     /** A commit's mark, as GitHub's badge: verified, unverified, or nothing when unsigned. */

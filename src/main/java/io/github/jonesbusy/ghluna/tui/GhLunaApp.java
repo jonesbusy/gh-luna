@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
+import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -685,6 +686,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-compare").start(() -> loadCompare(load));
             case AppModel.Effect.LoadCompareCommits load ->
                 Thread.ofVirtual().name("gh-luna-compare-commits").start(() -> loadCompareCommits(load));
+            case AppModel.Effect.LoadCheckRollups load ->
+                Thread.ofVirtual().name("gh-luna-check-rollups").start(() -> loadCheckRollups(load));
             case AppModel.Effect.LoadTags load ->
                 Thread.ofVirtual().name("gh-luna-tags").start(() -> loadTags(load));
             case AppModel.Effect.CreateTag create ->
@@ -1818,7 +1821,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadCommits(AppModel.Effect.LoadCommits load) {
         try {
             List<Commit> commits = pulls.commits(load.repo(), load.number());
-            post(() -> model.onCommits(load.requestId(), commits));
+            post(() -> run(model.onCommits(load.requestId(), commits)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onCommitsFailure(load.requestId(), message));
@@ -1987,7 +1990,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadHistory(AppModel.Effect.LoadHistory load) {
         try {
             PullClient.CommitPage page = pulls.branchCommits(load.repo(), load.branch(), load.page());
-            post(() -> model.onHistory(load.requestId(), page));
+            post(() -> run(model.onHistory(load.requestId(), page)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onHistoryFailure(load.requestId(), message));
@@ -1997,17 +2000,26 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadCompare(AppModel.Effect.LoadCompare load) {
         try {
             Comparison comparison = pulls.compare(load.repo(), load.base(), load.head());
-            post(() -> model.onComparison(load.requestId(), comparison));
+            post(() -> run(model.onComparison(load.requestId(), comparison)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onComparisonFailure(load.requestId(), message));
         }
     }
 
+    private void loadCheckRollups(AppModel.Effect.LoadCheckRollups load) {
+        try {
+            Map<String, CheckRollup> rollups = pulls.checkRollups(load.repo(), load.shas());
+            post(() -> model.onCheckRollups(load.requestId(), rollups));
+        } catch (IOException | RuntimeException failure) {
+            // A token without access to the checks, or a refused query, leaves the column empty: the list still works
+        }
+    }
+
     private void loadCompareCommits(AppModel.Effect.LoadCompareCommits load) {
         try {
             List<Commit> page = pulls.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page());
-            post(() -> model.onCompareCommits(load.requestId(), page));
+            post(() -> run(model.onCompareCommits(load.requestId(), page)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onCompareCommitsFailure(load.requestId(), message));

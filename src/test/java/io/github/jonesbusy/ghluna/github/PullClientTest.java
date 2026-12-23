@@ -3026,4 +3026,60 @@ class PullClientTest {
                         .createIssue(REPO, new IssueDraft("Crash", "", List.of(), List.of(), Optional.empty())));
         assertEquals("Issues are disabled for this repo", failure.getMessage());
     }
+
+    @Test
+    void checkRollupsAskEveryCommitOfAPageInOneQueryAndCountSkippedChecksAsPassed() throws IOException {
+        // #338's head: GitHub's rollup is a success with one of three check runs skipped
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{
+                  "c0":{"statusCheckRollup":{"state":"SUCCESS","contexts":{"totalCount":3,
+                    "checkRunCountsByState":[{"state":"SUCCESS","count":2},{"state":"SKIPPED","count":1}],
+                    "statusContextCountsByState":[]}}},
+                  "c1":{"statusCheckRollup":{"state":"FAILURE","contexts":{"totalCount":4,
+                    "checkRunCountsByState":[{"state":"SUCCESS","count":2},{"state":"FAILURE","count":1}],
+                    "statusContextCountsByState":[{"state":"SUCCESS","count":1}]}}},
+                  "c2":{"statusCheckRollup":{"state":"EXPECTED","contexts":{"totalCount":2,
+                    "checkRunCountsByState":[{"state":"IN_PROGRESS","count":1}],
+                    "statusContextCountsByState":[{"state":"SUCCESS","count":1}]}}},
+                  "c3":{"statusCheckRollup":null},
+                  "c4":null}}}""");
+
+        Map<String, CheckRollup> rollups =
+                client(Optional.of(TOKEN)).checkRollups(REPO, List.of("aaa", "bbb", "ccc", "ddd", "eee"));
+
+        assertEquals(1, requests.stream().filter("POST /graphql"::equals).count(), requests.toString());
+        assertTrue(lastBody.contains("c4: object(oid: $c4)"), lastBody);
+        assertTrue(lastBody.contains("\"c0\":\"aaa\""), "each hash is a variable, never spliced into the query");
+        assertEquals(new CheckRollup(CheckRollup.State.SUCCESS, 3, 3), rollups.get("aaa"));
+        assertEquals(new CheckRollup(CheckRollup.State.FAILURE, 3, 4), rollups.get("bbb"));
+        assertEquals(
+                new CheckRollup(CheckRollup.State.PENDING, 1, 2),
+                rollups.get("ccc"),
+                "a required check not reported yet keeps the commit pending");
+        assertEquals(CheckRollup.NONE, rollups.get("ddd"), "a commit with no check");
+        assertEquals(CheckRollup.NONE, rollups.get("eee"), "a commit GitHub does not know");
+    }
+
+    @Test
+    void checkRollupsOfMoreThanAQueryHoldsAreAskedInSeveralQueries() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{}}}");
+        List<String> shas = java.util.stream.IntStream.range(0, PullClient.ROLLUP_CHUNK + 1)
+                .mapToObj(index -> "sha" + index)
+                .toList();
+
+        Map<String, CheckRollup> rollups = client(Optional.of(TOKEN)).checkRollups(REPO, shas);
+
+        assertEquals(2, requests.stream().filter("POST /graphql"::equals).count(), requests.toString());
+        assertEquals(shas.size(), rollups.size());
+    }
+
+    @Test
+    void aRefusedCheckRollupQueryIsAFailure() {
+        reply("POST", "/graphql", 200, "{\"errors\":[{\"message\":\"Resource not accessible by integration\"}]}");
+
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).checkRollups(REPO, List.of("aaa")));
+
+        assertEquals("Resource not accessible by integration", failure.getMessage());
+    }
 }

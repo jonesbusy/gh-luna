@@ -13,12 +13,12 @@
 │ │ Co-author  Bob <bob@example.com>                                         │ │
 │ │ Parents    aaaaaaa bbbbbbb                                               │ │
 │ │ Signature  ! Unverified: the key is on no GitHub account                 │ │
-│ │ Checks     ✗ build · failure                                             │ │
+│ │ Checks     ✗ 1/2 passed                                                  │ │
+│ │            ✗ build · failure                                             │ │
 │ │            ✓ lint · success                                              │ │
 │ │ Pulls      #12 Fix the parser on empty input · merged                    │ │
 │ │                                                                          │ │
 │ │ ⋯ Reading the commit's comments                                          │ │
-│ │                                                                          │ │
-╰─│ ↑↓ line · space range · c comment · esc back  lines 1–18 of 24           │─╯
+╰─│ ↑↓ line · space range · c comment · esc back  lines 1–18 of 25           │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  line  space  range  c  comment  o  browser  esc  back  q  quit    ✓ 13:00
