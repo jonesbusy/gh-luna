@@ -26,7 +26,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** The graph of the last year's commits on the rows of the repository list: which rows are read, when, and drawn. */
+/** The trend of the last year's commits on the rows of the repository list: which rows are read, when, and drawn. */
 class RowCommitsTest {
 
     private static final AppView VIEW =
@@ -83,7 +83,7 @@ class RowCommitsTest {
 
     /** What drawing a frame asks for, as the app does. */
     private static List<Effect.LoadRowCommits> drawn(AppModel model, int width, int height) {
-        return flat(model.onRowsShown(VIEW.graphedRows(model.state(), width, height)))
+        return flat(model.onRowsShown(VIEW.rowsWithTrend(model.state(), width, height)))
                 .map(Effect.LoadRowCommits.class::cast)
                 .toList();
     }
@@ -117,21 +117,18 @@ class RowCommitsTest {
         list(model, listing(6, flags, PUSHED));
         List<Effect.LoadRowCommits> loads = drawn(model, 120, 24);
         assertEquals(6, loads.size());
-        for (int index = 0; index < 4; index++) {
+        List<IntUnaryOperator> years =
+                List.of(week -> week / 4, week -> (51 - week) / 4, week -> 3, week -> week == 51 ? 5 : 0);
+        for (int index = 0; index < years.size(); index++) {
             Effect.LoadRowCommits load = loads.get(index);
-            int step = index + 3;
-            model.onRowCommits(
-                    load.repo(),
-                    load.requestId(),
-                    new Read.Ready(year(week -> week % (step * 2) == 0 ? 0 : 1 + week * week * step % 47)));
+            model.onRowCommits(load.repo(), load.requestId(), new Read.Ready(year(years.get(index))));
         }
         model.onRowCommits(loads.get(4).repo(), loads.get(4).requestId(), new Read.NotReady());
         model.onRowCommitsFailure(loads.get(5).repo(), loads.get(5).requestId());
         model.update(Command.MOVE_DOWN);
 
-        ScreensGoldenTest.assertGolden("picker-commits-140x24.txt", model, 140, 24);
         ScreensGoldenTest.assertGolden("picker-commits-120x24.txt", model, 120, 24);
-        ScreensGoldenTest.assertGolden("picker-commits-100x24.txt", model, 100, 24);
+        ScreensGoldenTest.assertGolden("picker-commits-60x24.txt", model, 60, 24);
         ScreensGoldenTest.assertGolden("picker-commits-80x24.txt", model, 80, 24);
     }
 
@@ -203,7 +200,7 @@ class RowCommitsTest {
 
     @Test
     void nothingIsReadOnANarrowTerminalNorWithoutGitHubsList() {
-        assertEquals(List.of(), drawn(listed(3), 80, 24));
+        assertEquals(List.of(), drawn(listed(3), 79, 24));
         AppModel local = loading();
         list(local, new RepoListing.Skipped());
         assertEquals(List.of(), drawn(local, 140, 24));
@@ -242,7 +239,7 @@ class RowCommitsTest {
 
         assertEquals(before.size(), after.size());
         for (int row = 0; row < before.size(); row++) {
-            assertEquals(before.get(row), after.get(row).replaceAll("[▁▂▃▄▅▆▇█]", " "));
+            assertEquals(before.get(row), after.get(row).replaceAll("[▁▂▃▄▅▆▇█↑↓→]", " "));
         }
         assertFalse(before.equals(after));
     }
@@ -278,5 +275,26 @@ class RowCommitsTest {
         model.update(Command.REFRESH);
         list(model, listing(60, Map.of(), PUSHED));
         assertFalse(drawn(model, 120, 24).isEmpty());
+    }
+
+    @Test
+    void theArrowComparesTheLastQuarterWithTheOneBefore() {
+        assertEquals("↑", arrow(10, 13));
+        assertEquals("→", arrow(12, 15));
+        assertEquals("→", arrow(12, 9));
+        assertEquals("↓", arrow(12, 8));
+        assertEquals("↑", arrow(0, 1));
+        assertEquals("↓", arrow(1, 0));
+        assertEquals(" ", arrow(0, 0));
+        assertEquals(" ", AppView.arrow(new int[0]));
+    }
+
+    /** The arrow of a year whose last two quarters have these commits, each in its first week. */
+    private static String arrow(int before, int last) {
+        int[] weeks = new int[52];
+        weeks[25] = 100;
+        weeks[26] = before;
+        weeks[39] = last;
+        return AppView.arrow(weeks);
     }
 }

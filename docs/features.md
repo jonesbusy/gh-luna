@@ -145,14 +145,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   organisation of thousands of repositories is in within seconds, and it is saved: the next time, the saved list shows
   at once while GitHub confirms it, which an unchanged list does without counting against your rate limit. When GitHub
   cannot answer, the saved list stays and says how old it is.
-- **Commits of each repository in the list:** from 88 columns, a row of the repository list ends with a small graph of
-  the repository's commits per week over the last year, each against its own busiest week. It has 52 bars from 128
-  columns; below, each one stands for two weeks or more, and a row whose flags need the room goes without. Only the rows
-  on screen are read, once GitHub's list is whole, four at once, and a read stops when its row leaves the screen. Each
-  costs one call, or a few when GitHub must count the commits first, then none until the repository's next push; a
-  repository not pushed to for a year costs none. One that GitHub has not counted yet, or without a commit in the year,
-  leaves its place empty; `r` asks again. The graphs stop when fewer than 500 requests of your rate limit are left, and
-  the `local` scope shows none, as it asks GitHub for nothing.
+- **Commits of each repository in the list:** from 80 columns, each row of the repository list shows the trend of the
+  repository's commits before its labels (`▂▄█▃ ↓`): one bar per quarter of the last year, each against the busiest one,
+  then an arrow for the last quarter against the one before, `↑` or `↓` past a difference of 25 %, `→` under it, none
+  when neither has a commit. The overview has the graph week by week. Only the rows on screen are read, once GitHub's
+  list is whole, four at once, and a read stops when its row leaves the screen. Each costs one call, or a few when
+  GitHub must count the commits first, then none until the repository's next push; a repository not pushed to for a year
+  costs none. One that GitHub has not counted yet, or without a commit in the year, leaves its place empty; `r` asks
+  again. The reads stop when fewer than 500 requests of your rate limit are left, and the `local` scope shows none, as
+  it asks GitHub for nothing.
 - **Starred repositories:** the `starred` scope (`c`, then the line after `personal`) lists the repositories you
   starred on GitHub, of any owner, read and saved as the other scopes are. The clones of starred repositories show in
   `Cloned locally`; your other clones stay out of it.

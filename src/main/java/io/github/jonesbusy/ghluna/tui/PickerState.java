@@ -43,7 +43,7 @@ import java.util.Set;
  * @param marked repositories marked with space for a change on several at once, at most {@link #MAX_MARKS}
  * @param search what GitHub's repository search found for the filter, shown beside the list while the filter is the
  *     keyword searched
- * @param commits the commits of the last year of the repositories shown so far, for the graph of their row
+ * @param commits the commits of the last year of the repositories shown so far, for the trend on their row
  */
 public record PickerState(
         Path root,

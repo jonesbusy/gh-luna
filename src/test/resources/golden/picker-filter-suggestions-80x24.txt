@@ -7,9 +7,9 @@
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │ / is:▏  is:fork is:archived is:private is:public is:cloned is:gone           │
 │ › ▾ Personal (3)                                                             │
-│   ○ octocat/fork                                     fork                    │
+│   ○ octocat/fork                                         fork                │
 │   ○ octocat/gh-luna                                                          │
-│   ○ octocat/old                                      archived                │
+│   ○ octocat/old                                          archived            │
 │                                                                              │
 │                                                                              │
 │                                                                              │

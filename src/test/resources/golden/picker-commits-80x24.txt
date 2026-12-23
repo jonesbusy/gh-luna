@@ -6,10 +6,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 6 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (6)                                                             │
-│ › ○ octocat/repo-00                                                          │
-│   ○ octocat/repo-01                                  fork                    │
-│   ○ octocat/repo-02                                  archived                │
-│   ○ octocat/repo-03                                                          │
+│ › ○ octocat/repo-00                               ▁▃▅█ ↑                     │
+│   ○ octocat/repo-01                               █▅▃▁ ↓ fork                │
+│   ○ octocat/repo-02                               ████ → archived            │
+│   ○ octocat/repo-03                                  █ ↑                     │
 │   ○ octocat/repo-04                                                          │
 │   ○ octocat/repo-05                                                          │
 │                                                                              │

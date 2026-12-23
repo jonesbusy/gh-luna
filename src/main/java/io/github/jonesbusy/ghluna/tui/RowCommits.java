@@ -11,8 +11,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The commits of the last year of the repositories in the list, one read per repository, for the rows on screen only.
- * What was read is kept as long as gh-luna runs, so a row that comes back on screen shows its graph at once.
+ * The commits of the last year of the repositories in the list, one read per repository, for the trend on the rows on screen only.
+ * What was read is kept as long as gh-luna runs, so a row that comes back on screen shows its trend at once.
  *
  * @param answers what GitHub answered, by repository
  * @param reading the reads still running
@@ -92,7 +92,7 @@ public record RowCommits(Map<RepoRef, Answer> answers, Map<RepoRef, Reading> rea
         return ended(repo, Optional.empty());
     }
 
-    /** The end of the read of {@code repo}: without commits, the graph it had stays. */
+    /** The end of the read of {@code repo}: without commits, the trend it had stays. */
     private RowCommits ended(RepoRef repo, Optional<Activity> year) {
         Map<RepoRef, Reading> left = new HashMap<>(reading);
         Reading read = left.remove(repo);

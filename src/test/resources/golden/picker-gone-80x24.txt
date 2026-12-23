@@ -6,10 +6,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │ › ▾ Cloned locally (2)                                                       │
-│   ○ octocat/deleted                                  ✗ not on GitHub         │
+│   ○ octocat/deleted                                      ✗ not on GitHub     │
 │   ○ octocat/gh-luna                                                          │
 │   ▾ Personal (1)                                                             │
-│   ○ octocat/old-fork                                 fork · archived         │
+│   ○ octocat/old-fork                                     fork · archived     │
 │                                                                              │
 │                                                                              │
 │                                                                              │

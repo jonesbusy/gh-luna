@@ -1134,7 +1134,7 @@ public final class AppModel {
     }
 
     /**
-     * The repositories whose row has room for a graph on the frame about to be drawn, none away from the list: those not
+     * The repositories whose row shows a trend on the frame about to be drawn, none away from the list: those not
      * read yet are, and the reads of those that left the screen stop. Nothing is asked before GitHub's list is whole, as
      * the rows still move, nor when GitHub gave no list, nor for a repository not pushed to for a year: it has no commit
      * to show.
@@ -1187,7 +1187,7 @@ public final class AppModel {
         }
     }
 
-    /** GitHub's rate limit is spent or nearly: the graphs leave what remains to the rest of gh-luna. */
+    /** GitHub's rate limit is spent or nearly: the trends leave what remains to the rest of gh-luna. */
     public void onRowCommitsLimited(RepoRef repo, long requestId) {
         if (wantsRowCommits(repo, requestId)) {
             setPicker(state.picker().withCommits(state.picker().commits().stopped()));

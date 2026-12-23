@@ -6,9 +6,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     fork                    │
+│ › ○ octocat/fork                                         fork                │
 │   ○ octocat/gh-luna                                                          │
-│   ○ octocat/old                                      archived                │
+│   ○ octocat/old                                          archived            │
 │                                                                              │
 │                                                                              │
 │                                                                              │

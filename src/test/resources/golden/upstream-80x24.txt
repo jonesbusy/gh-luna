@@ -6,7 +6,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork                                     fork                    │
+│ › ○ octocat/fork                                         fork                │
 │   ○ octoca╭ Upstream ────────────────────────────────────────────╮           │
 │   ○ octoca│Fork octocat/fork                                     │           │
 │           │› parent  someone/fork                                │           │

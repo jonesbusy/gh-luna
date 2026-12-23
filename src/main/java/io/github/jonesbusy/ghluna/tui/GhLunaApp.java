@@ -306,7 +306,7 @@ public final class GhLunaApp extends ToolkitApp {
     protected Element render() {
         Size size = runner().tuiRunner().terminal().size();
         // Here rather than after a key: a resize and an answer change the rows on screen too
-        run(model.onRowsShown(view.graphedRows(model.state(), size.width(), size.height())));
+        run(model.onRowsShown(view.rowsWithTrend(model.state(), size.width(), size.height())));
         return view.render(model.state(), size.width(), size.height());
     }
 

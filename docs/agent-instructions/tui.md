@@ -205,11 +205,11 @@
   read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCommits` interrupts it once `AppModel.wantsYearCommits` says
   no. `AppView.commitsShown` decides from the terminal's size and the facts alone, never from the answer or the note, so
   that nothing moves when they come.
-- The graphs of the repository list are `PickerState.commits` (`RowCommits`), one read per repository. The rows on screen
-  depend on the terminal, the answers and the keys, so `GhLunaApp.render` hands `AppView.graphedRows` to
+- The trends of the repository list are `PickerState.commits` (`RowCommits`), one read per repository. The rows on screen
+  depend on the terminal, the answers and the keys, so `GhLunaApp.render` hands `AppView.rowsWithTrend` to
   `AppModel.onRowsShown` before each frame: it asks for the rows that are due (`Effect.LoadRowCommits`) and drops the
-  reads of the others, which `GhLunaApp.stopUnwantedRows` interrupts. `AppView.rowBars` and `graphFits` decide from the
-  width, the scope and the flags, never from the answer, so that no row moves.
+  reads of the others, which `GhLunaApp.stopUnwantedRows` interrupts. `AppView.trend` takes the same columns before and
+  after the answer, and `trendShown` decides from the width and the scope alone, so that no row moves.
 - `L` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
   `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs

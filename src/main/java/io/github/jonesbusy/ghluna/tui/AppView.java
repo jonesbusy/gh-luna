@@ -168,9 +168,6 @@ public final class AppView {
     /** A graph of commits with fewer bars says too little: only the total shows. */
     private static final int MIN_BARS = 12;
 
-    /** Weeks of the last year, as GitHub counts it. */
-    private static final int WEEKS = 52;
-
     /** The marks of a graph written as text, lowest first. */
     private static final String MARKS = "▁▂▃▄▅▆▇█";
 
@@ -180,8 +177,20 @@ public final class AppView {
     /** Columns of a repository's name in the list: a longer one is cut. */
     private static final int NAME_COLUMNS = 48;
 
-    /** Columns left to the flags of a row before its graph: enough for "private · archived". */
+    /** Columns kept for the flags of a row beside its trend: enough for "private · archived". */
     private static final int FLAG_COLUMNS = 18;
+
+    /** Bars of the trend of a repository in the list: one per quarter of the year. */
+    private static final int TREND_BARS = 4;
+
+    /** Weeks of a quarter: the arrow of the trend compares the last one with the one before. */
+    private static final int QUARTER = 13;
+
+    /** Columns of the trend: its bars, its arrow, and a space after each. */
+    private static final int TREND_COLUMNS = TREND_BARS + 3;
+
+    /** On a narrower terminal, the trend goes before a name or a flag is cut for it. */
+    private static final int TREND_WIDTH = 80;
 
     /** Rows the repository's description may take over the fact tiles: a longer one is cut. */
     private static final int DESCRIPTION_ROWS = 3;
@@ -648,46 +657,23 @@ public final class AppView {
         return Math.min(Math.max(picker.cursor(), 0), rows.size() - 1);
     }
 
-    /**
-     * The repositories whose row, at this size, has room for the graph of their commits: what the model reads. None away
-     * from the list, or when it shows no graph.
-     */
-    List<Entry> graphedRows(AppState state, int width, int height) {
-        if (state.screen() != Screen.PICKER || width < MIN_WIDTH || height < MIN_HEIGHT) {
-            return List.of();
-        }
+    /** The repositories on screen whose row shows the trend of their commits: what the model reads. */
+    List<Entry> rowsWithTrend(AppState state, int width, int height) {
         PickerState picker = state.picker();
-        int inner = width - TILE_COLUMNS;
-        int bars = rowBars(picker, inner);
-        if (bars == 0) {
+        if (state.screen() != Screen.PICKER || height < MIN_HEIGHT || !trendShown(picker, width - TILE_COLUMNS)) {
             return List.of();
         }
         PickerLayout layout = layout(picker, height - CHROME_ROWS);
         return layout.rows().subList(layout.start(), layout.end()).stream()
                 .filter(PickerState.Row.Item.class::isInstance)
                 .map(row -> ((PickerState.Row.Item) row).entry())
-                .filter(entry -> graphFits(widthOf(entryFlags(entry, starsOf(picker, entry))), bars, inner))
                 .toList();
     }
 
-    /**
-     * Bars of the graph at the end of each row of the repository list: one per week, or per few weeks, in what is left
-     * beside a whole name and the usual flags. 0 when that is too little, or when GitHub is not asked or gave no list.
-     */
-    private static int rowBars(PickerState picker, int inner) {
-        if (picker.remote().isPresent() && picker.found().isEmpty()) {
-            return 0;
-        }
-        int room = inner - ROW_LEAD - NAME_COLUMNS - 1 - FLAG_COLUMNS - 1;
-        if (room < MIN_BARS) {
-            return 0;
-        }
-        return Math.ceilDiv(WEEKS, Math.ceilDiv(WEEKS, room));
-    }
-
-    /** A row whose flags need the room of the graph goes without one: nothing it says is cut for it. */
-    private static boolean graphFits(int flagWidth, int bars, int inner) {
-        return bars > 0 && ROW_LEAD + NAME_COLUMNS + 1 + flagWidth + 1 + bars <= inner;
+    /** Whether the rows keep a place for the trend: not on a narrow terminal, nor when GitHub gives no list. */
+    private static boolean trendShown(PickerState picker, int inner) {
+        return inner + TILE_COLUMNS >= TREND_WIDTH
+                && (picker.remote().isEmpty() || picker.found().isPresent());
     }
 
     private Column picker(PickerState picker, int bodyRows, int inner) {
@@ -763,7 +749,7 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         List<PickerState.Row> rows = layout.rows();
         int cursor = cursorOf(picker, rows);
-        int bars = rowBars(picker, inner);
+        boolean trend = trendShown(picker, inner);
         for (int index = layout.start(); index < layout.end(); index++) {
             boolean selected = index == cursor;
             Line row = switch (rows.get(index)) {
@@ -774,8 +760,10 @@ public final class AppView {
                             selected,
                             picker.isMarked(item.entry().repo()),
                             starsOf(picker, item.entry()),
-                            picker.commits().year(item.entry().repo()),
-                            bars,
+                            trend
+                                    ? Optional.of(trend(
+                                            picker.commits().year(item.entry().repo())))
+                                    : Optional.empty(),
                             inner);
             };
             lines.add(MouseMap.picking(row, Optional.empty(), index));
@@ -1010,21 +998,21 @@ public final class AppView {
     }
 
     /**
-     * A repository of the list: its name, then what GitHub says about it, each in its colour, then the graph of its
-     * commits of the last year once they are read. Where it was found goes without saying: the group it sits under says
-     * it.
+     * A repository of the list: its name, the trend of its commits, then what GitHub says about it, each in its colour.
+     * Where it was found goes without saying: the group it sits under says it.
+     *
+     * @param trend the spans of {@link #trend}, or empty when the rows keep no place for them
      */
     private Line entryRow(
             Entry entry,
             boolean selected,
             boolean marked,
             Optional<Integer> stars,
-            Optional<Activity> year,
-            int bars,
+            Optional<List<Span>> trend,
             int inner) {
         List<Span> flags = entryFlags(entry, stars);
-        int flagWidth = widthOf(flags);
-        int nameWidth = Math.max(20, Math.min(NAME_COLUMNS, inner - ROW_LEAD - flagWidth - 2));
+        int beside = trend.isPresent() ? TREND_COLUMNS + Math.max(FLAG_COLUMNS, widthOf(flags)) : widthOf(flags);
+        int nameWidth = Math.max(20, Math.min(NAME_COLUMNS, inner - ROW_LEAD - beside - 2));
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(
                         (selected ? "›" : " ") + (marked ? "+" : " "),
@@ -1033,17 +1021,53 @@ public final class AppView {
                         entry.current() ? "● " : "○ ",
                         entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
                 Span.styled(fit(entry.repo().fullName(), nameWidth) + " ", Style.EMPTY)));
+        trend.ifPresent(spans::addAll);
         spans.addAll(flags);
-        if (year.isPresent() && graphFits(flagWidth, bars, inner)) {
-            spans.add(Span.raw(" ".repeat(inner - bars - widthOf(spans))));
-            spans.add(Span.styled(graph(year.get(), bars), Style.EMPTY.fg(theme.accent())));
-        }
         return selectable(spans, selected, inner);
     }
 
-    /** The commits of the last year as text, one mark per bar, against the busiest one. A bar without commits is blank. */
-    private static String graph(Activity year, int columns) {
-        long[] bars = barHeights(weekly(year), columns, 1);
+    /**
+     * The trend of a repository's commits, {@link #TREND_COLUMNS} wide even while they are not read: a bar per quarter of
+     * the last year, then an arrow for the last quarter against the one before.
+     */
+    private List<Span> trend(Optional<Activity> year) {
+        int[] weeks = year.map(AppView::weekly).orElse(new int[0]);
+        String bars = graph(weeks, TREND_BARS);
+        String arrow = arrow(weeks);
+        Style style = switch (arrow) {
+            case "↑" -> Style.EMPTY.fg(theme.success());
+            case "↓" -> Style.EMPTY.fg(theme.warning());
+            default -> theme.label();
+        };
+        return List.of(
+                Span.styled(bars + " ".repeat(TREND_BARS - bars.length()), Style.EMPTY.fg(theme.accent())),
+                Span.raw(" "),
+                Span.styled(arrow, style),
+                Span.raw(" "));
+    }
+
+    /**
+     * Where the commits go: up or down once the last quarter differs from the one before by more than a quarter of it,
+     * level under that, and blank when neither has any.
+     */
+    static String arrow(int[] weeks) {
+        int last = commitsOf(weeks, 0);
+        int before = commitsOf(weeks, 1);
+        if (last == 0 && before == 0) {
+            return " ";
+        }
+        return last * 4L > before * 5L ? "↑" : last * 4L < before * 3L ? "↓" : "→";
+    }
+
+    /** The commits of one quarter, counted back from the last week. */
+    private static int commitsOf(int[] weeks, int quartersAgo) {
+        int end = Math.max(0, weeks.length - quartersAgo * QUARTER);
+        return Arrays.stream(weeks, Math.max(0, end - QUARTER), end).sum();
+    }
+
+    /** Commits by week as text, one mark per bar, against the busiest one. A bar without commits is blank. */
+    private static String graph(int[] weeks, int columns) {
+        long[] bars = barHeights(weeks, columns, 1);
         long most = Arrays.stream(bars).max().orElse(0);
         StringBuilder marks = new StringBuilder();
         for (long bar : bars) {

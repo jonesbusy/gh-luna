@@ -6,9 +6,9 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Repositories 3 ──────────────────────────────────────────────────────────────╮
 │   ▾ Personal (3)                                                             │
-│ › ○ octocat/fork  ╭ Forks ───────────────────────────────╮                   │
+│ › ○ octocat/fork  ╭ Forks ───────────────────────────────╮ork                │
 │   ○ octocat/gh-lun│Forks of octocat/fork · 4             │                   │
-│   ○ octocat/old   │› octocat/gh-luna-fork                │ved                │
+│   ○ octocat/old   │› octocat/gh-luna-fork                │rchived            │
 │                   │  OctoCat/gh-luna-2                   │                   │
 │                   │  my-org/gh-luna                      │                   │
 │                   │  stranger/gh-luna                    │                   │
