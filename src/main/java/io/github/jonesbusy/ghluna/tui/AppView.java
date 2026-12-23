@@ -2490,18 +2490,74 @@ public final class AppView {
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        } else if (log.live().isPresent()) {
+            followedSteps(log, width, visible, elements);
+            position = log.live().get().steps().size() > visible
+                    ? "  steps %d–%d of %d"
+                            .formatted(
+                                    Math.min(
+                                                    log.scroll(),
+                                                    Math.max(
+                                                            0,
+                                                            log.live()
+                                                                            .get()
+                                                                            .steps()
+                                                                            .size()
+                                                                    - visible))
+                                            + 1,
+                                    Math.min(log.live().get().steps().size(), log.scroll() + visible),
+                                    log.live().get().steps().size())
+                    : "";
         } else {
             elements.add(lineElement(line(" " + log.title(), theme.label())));
             elements.add(lines(List.of(log.failure()
                     .map(message -> failure("Cannot read the log: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the log")))));
         }
-        elements.add(lineElement(line(" ↑↓ scroll · ←→ step · o browser · esc back" + position, theme.label())));
+        String keys = log.live().isPresent()
+                ? " ↑↓ scroll · end follow · o browser · esc back"
+                : " ↑↓ scroll · ←→ step · o browser · esc back";
+        elements.add(lineElement(line(keys + position, theme.label())));
         return dialog(" " + log.title() + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    /** The keys of a log: a job that runs shows its steps, and End follows them. */
+    private static List<KeyMap.Hint> logHints(LogView log) {
+        return log.live().isPresent() ? KeyMap.FOLLOW_HINTS : KeyMap.LOG_HINTS;
+    }
+
+    /**
+     * The steps of a job that still runs, the one running kept in view while the view tracks it. The log opens once the
+     * job has finished; a failure to read the job shows above the steps, which stay as they were last read.
+     */
+    private void followedSteps(LogView log, int width, int visible, List<Element> elements) {
+        RunJob job = log.live().get();
+        String tracking = log.tracking() ? " · following" : " · paused, end follows";
+        elements.add(lineElement(line(
+                fit(" " + job.state() + tracking + " · the log opens once the job finishes", readerTextWidth(width)),
+                theme.label())));
+        if (log.failure().isPresent()) {
+            elements.add(lines(
+                    List.of(failure("Cannot read the job: " + log.failure().get()))));
+        }
+        List<Line> rows = new ArrayList<>();
+        List<RunJob.Step> all = job.steps();
+        int start = Math.min(Math.max(0, log.scroll()), Math.max(0, all.size() - visible));
+        for (RunJob.Step step : all.subList(start, Math.min(all.size(), start + visible))) {
+            rows.add(Line.from(
+                    Span.raw(" "),
+                    Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
+                    Span.styled(step.name(), step.outcome() == Check.Outcome.FAILING ? Style.EMPTY : theme.label()),
+                    Span.styled("  " + step.took().map(AppView::took).orElse(step.state()), theme.label())));
+        }
+        if (all.isEmpty()) {
+            rows.add(pending("No step has started yet"));
+        }
+        elements.add(lines(rows));
     }
 
     private Style logStyle(LogText.Kind kind) {
@@ -5207,7 +5263,7 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
-                case RepoPopup.Run run -> run.log().isPresent() ? KeyMap.LOG_HINTS : KeyMap.RUN_HINTS;
+                case RepoPopup.Run run -> run.log().map(AppView::logHints).orElse(KeyMap.RUN_HINTS);
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Watch watch -> {
                     if (watch.proposed()) {
@@ -5317,7 +5373,7 @@ public final class AppView {
                             .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
-                        yield KeyMap.LOG_HINTS;
+                        yield logHints(checks.log().get());
                     }
                     Optional<PullScreen> pull = state.open().work().pull();
                     if (pull.flatMap(PullScreen::proposed).isPresent()) {
