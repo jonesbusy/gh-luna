@@ -573,8 +573,8 @@ public class PullClient {
                 String next = pages + page;
                 rest.add(pool.submit(() -> send("GET", next, null)));
             }
-            for (Future<JsonNode> page : rest) {
-                GitHubHttp.join(page).path(field).forEach(all::add);
+            for (JsonNode page : GitHubHttp.joinAll(pool, rest)) {
+                page.path(field).forEach(all::add);
             }
         }
         return all;
@@ -1032,9 +1032,7 @@ public class PullClient {
                 List<String> chunk = asked.subList(from, Math.min(asked.size(), from + ROLLUP_CHUNK));
                 reads.add(pool.submit(() -> GitHubHttp.limited(slots, () -> checkRollupsOf(repo, chunk))));
             }
-            for (Future<Map<String, CheckRollup>> read : reads) {
-                rollups.putAll(GitHubHttp.join(read));
-            }
+            GitHubHttp.joinAll(pool, reads).forEach(rollups::putAll);
         }
         return rollups;
     }
@@ -1389,8 +1387,8 @@ public class PullClient {
                 }
             }
             // Merged in the order they were asked, whichever answered first
-            for (Future<List<BranchPull>> read : reads) {
-                for (BranchPull pull : GitHubHttp.join(read)) {
+            for (List<BranchPull> read : GitHubHttp.joinAll(pool, reads)) {
+                for (BranchPull pull : read) {
                     latest.merge(pull.branch(), pull, (one, other) -> newer(one, other));
                 }
             }

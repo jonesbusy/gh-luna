@@ -290,17 +290,7 @@ public class ContentClient {
             List<Future<Listing>> asked = folders.stream()
                     .map(folder -> pool.submit(() -> GitHubHttp.limited(slots, () -> listing(repo, folder, recursive))))
                     .toList();
-            List<Listing> read = new ArrayList<>();
-            try {
-                for (Future<Listing> one : asked) {
-                    read.add(GitHubHttp.join(one));
-                }
-            } catch (IOException | RuntimeException failure) {
-                // A refusal, such as a rate limit, would only be repeated by the calls still waiting
-                pool.shutdownNow();
-                throw failure;
-            }
-            return read;
+            return GitHubHttp.joinAll(pool, asked);
         }
     }
 
