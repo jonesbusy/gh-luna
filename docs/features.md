@@ -1049,6 +1049,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `Dismissed #5: …`. A refusal leaves the alert as it was and says why: writing needs the same `security_events` (or
   `repo`) scope of a classic token, or the fine-grained permission set to `Read and write`, and the access above. An
   advisory is never dismissed (GitHub closes one through an edit, which gh-luna does not make).
+- **Dismiss several:** `space` marks or unmarks the alert under the cursor (an open one: an advisory cannot be
+  marked), and `Ctrl+A` marks every open alert the filter shows, or unmarks them all, as on the pull requests tab and
+  in the branch picker. The count says how many are marked (`· 3 marked`), and each marked row carries a `+`. `x` with
+  marks dismisses the marked alerts together: one reason among the kind's (marks are of one kind, since each tab is
+  one kind), one optional comment, then one confirmation that names the count and the first few numbers (`Dismiss 12
+  Dependabot alerts of owner/repo as "Risk is tolerable to this project", with no comment? #5, #6, #7, #8, #9 and 7
+  more`). The calls run four at a time and the popup counts them (`5 of 12 done`); a refusal leaves the others
+  dismissed and is listed with GitHub's reason until `Esc`. Afterwards the list is read again and the marks cleared.
+  `Tab` to another kind drops the marks; a filter change keeps them.
 - **Reopen one:** `x` on a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert (listed
   with `c`), in the list or on its page, proposes reopening it. The confirmation names the kind, the number, the
   repository and how it was closed (`Reopen the Dependabot alert #8 in owner/repo, dismissed as "Risk is tolerable to
@@ -1185,7 +1194,8 @@ The full list of writes:
   `dismissed`, `dismissed_reason` and `dismissed_comment`), a code scanning alert (`PATCH
   /repos/{repo}/code-scanning/alerts/{number}`, the same fields) or a secret scanning alert (`PATCH
   /repos/{repo}/secret-scanning/alerts/{number}?hide_secret=true` with `state` `resolved`, `resolution` and
-  `resolution_comment`). Reopen a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert
+  `resolution_comment`). Several marked alerts of one kind can be dismissed after one confirmation, with the same
+  reason and comment: the same `PATCH` on each, four at a time. Reopen a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert
   (`x` on it, once `c` lists it): `PATCH` on the same paths with `state` `open` only, the secret's with
   `hide_secret=true`. Never a fixed or auto-dismissed alert, which GitHub reopens itself, and never a repository
   security advisory.

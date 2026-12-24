@@ -22,6 +22,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -1099,6 +1103,68 @@ class SecurityClientTest {
         assertTrue(refused.getMessage().contains("security_events (or repo)"));
         assertTrue(refused.getMessage().contains("Read and write"));
         assertFalse(refused.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void severalAlertsAreDismissedAFewAtATimeEachReportedAndARefusalLeavesTheOthers() throws Exception {
+        AtomicInteger running = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        List<String> asked = Collections.synchronizedList(new ArrayList<>());
+        // A server of its own that answers side by side, as GitHub does
+        HttpServer parallel = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        ExecutorService threads = Executors.newCachedThreadPool();
+        parallel.setExecutor(threads);
+        parallel.createContext("/", exchange -> {
+            most.accumulateAndGet(running.incrementAndGet(), Math::max);
+            try {
+                Thread.sleep(40);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+            String path = exchange.getRequestURI().getPath();
+            asked.add(exchange.getRequestMethod() + " " + path);
+            int number = Integer.parseInt(path.substring(path.lastIndexOf('/') + 1));
+            byte[] bytes = (number == 3
+                            ? "{\"message\":\"Validation Failed\"}"
+                            : alert(number, "high", "p" + number)
+                                    .replace("\"state\": \"open\"", "\"state\": \"dismissed\""))
+                    .getBytes(StandardCharsets.UTF_8);
+            running.decrementAndGet();
+            exchange.sendResponseHeaders(number == 3 ? 422 : 200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        parallel.start();
+        try {
+            List<NumberedAlert> alerts = new ArrayList<>();
+            for (int number = 1; number <= 12; number++) {
+                alerts.add(SecurityClient.dependabotAlert(json(alert(number, "high", "p" + number))));
+            }
+            Map<Integer, SecurityClient.Result> results = new ConcurrentHashMap<>();
+            new SecurityClient(
+                            () -> Optional.of(TOKEN),
+                            "http://127.0.0.1:" + parallel.getAddress().getPort())
+                    .dismissAll(
+                            REPO,
+                            alerts,
+                            DismissReason.DEPENDABOT_NOT_USED,
+                            Optional.empty(),
+                            (alert, result) -> results.put(alert.number(), result));
+            assertEquals(12, results.size());
+            assertEquals(12, asked.size());
+            assertTrue(most.get() <= SecurityClient.DISMISS_PARALLEL, "at most a few at once: " + most.get());
+            assertTrue(most.get() > 1, "side by side");
+            assertTrue(results.get(3).failure().orElseThrow().contains("Validation Failed"));
+            assertEquals(
+                    11,
+                    results.values().stream()
+                            .filter(result -> result.alert().isPresent())
+                            .count());
+        } finally {
+            parallel.stop(0);
+            threads.shutdownNow();
+        }
     }
 
     @Test

@@ -44,7 +44,8 @@ confirm it.
   Enter reads one with its description, CVSS score, CWEs, vulnerable and patched packages and credits. `/` filters each
   kind with its own qualifiers (`severity:`, `package:`, `has:fix`, `rule:`, `validity:`, `state:`…) and `S` sorts it
   (newest, package, rule, provider…); `c` lists the dismissed, fixed and resolved alerts too. `x` dismisses an open
-  alert with GitHub's reason for its kind and an optional comment, or reopens a dismissed or resolved one, each after a
+  alert (or every alert marked with `space` or `Ctrl+A`) with GitHub's reason for its kind and an optional comment, or
+  reopens a dismissed or resolved one, each after a
   confirmation that names it; the only changes the popup makes.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).

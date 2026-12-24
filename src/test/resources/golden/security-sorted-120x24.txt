@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  S  sort  c  closed  esc  close  q  quit          ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  S  sort  space  mark  esc  close  q  quit        ⋯ loading

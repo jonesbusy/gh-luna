@@ -20,6 +20,8 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -286,6 +288,41 @@ class SecretNeverShownTest {
         assertHidden("the reopening's answer", reopened.toString());
         model.onAlertReopened(reopen.requestId(), (SecretScanningAlert) reopened);
         assertNoFrameShowsIt("the reopened alert", model);
+    }
+
+    /** Both alerts resolved together: every step drawn, GitHub's answers and its refusal never show the secret. */
+    @Test
+    void theSecretReachesNoScreenOfABulkResolution() throws Exception {
+        SecurityClient client = client();
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.update(Command.MARK_ALL);
+        model.update(Command.CLOSE);
+        assertNoFrameShowsIt("the reasons of several", model);
+        model.update(Command.OPEN);
+        "rotated".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        model.update(Command.OPEN);
+        assertNoFrameShowsIt("the confirmation of several", model);
+        Effect.DismissAlerts dismiss = assertInstanceOf(Effect.DismissAlerts.class, model.update(Command.OPEN));
+        // The answers come from the client's threads side by side
+        List<Runnable> answers = Collections.synchronizedList(new ArrayList<>());
+        client.dismissAll(
+                PullFixtures.GH_LUNA, dismiss.alerts(), dismiss.reason(), dismiss.comment(), (alert, result) -> {
+                    assertHidden("an answer of several", result.toString());
+                    answers.add(() -> model.onAlertDismissStep(dismiss.requestId(), alert, result));
+                });
+        answers.getFirst().run();
+        assertNoFrameShowsIt("the progress", model);
+        answers.subList(1, answers.size()).forEach(Runnable::run);
+        model.onAlertsDismissed(dismiss.requestId());
+        assertTrue(
+                ((RepoPopup.Security) model.state().repoPopup().orElseThrow())
+                        .dismissal()
+                        .orElseThrow()
+                        .finishedWithFailures(),
+                "the refusal is listed");
+        assertNoFrameShowsIt("the refusals listed", model);
     }
 
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */
