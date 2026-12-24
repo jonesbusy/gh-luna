@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * width. Headings, lists, quotes and fenced code keep their shape; links read as their text and address; HTML comments,
  * which bots use to hide metadata, are dropped. Fenced code in a language the highlighter knows carries its tokens, and a
  * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
- * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}).
+ * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}), HTML ones too ({@link HtmlTables}).
  * A README's {@code <p>}, {@code <div>} and HTML headings read without their tags, aligned as their {@code align}
  * attribute says, its HTML lists and {@code <pre>} blocks read as Markdown lists and fenced code ({@link HtmlBlocks}),
  * and its inline HTML and character references as the Markdown they stand for ({@link HtmlInline}). Nothing of the visible text is lost: a word or a code line wider than the width
@@ -211,7 +211,7 @@ public final class CommentText {
     }
 
     private static final Pattern HTML_COMMENT = Pattern.compile("<!--.*?-->", Pattern.DOTALL);
-    private static final Pattern HEADING = Pattern.compile("^#{1,6}\\s+(.*?)\\s*#*\\s*$");
+    static final Pattern HEADING = Pattern.compile("^#{1,6}\\s+(.*?)\\s*#*\\s*$");
     private static final Pattern BULLET = Pattern.compile("^(\\s*)[-*+]\\s+(.*)$");
     private static final Pattern FENCE = Pattern.compile("^\\s*(`{3,}|~{3,})(.*)$");
     private static final Pattern NUMBERED = Pattern.compile("^(\\s*)(\\d+[.)])\\s+(.*)$");
@@ -240,11 +240,10 @@ public final class CommentText {
             "<a\\s[^<>]{0,2000}?href\\s*=\\s*[\"']([^\"'<>]{1,2000})[\"'][^<>]{0,2000}>\\s*(<img\\s[^<>]{0,2000}>)\\s*</a>",
             Pattern.CASE_INSENSITIVE);
     // Bounded and stopped by the next tag, so a line full of unclosed tags stays linear
-    private static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
+    static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_SRC =
             Pattern.compile("\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HTML_ALT =
-            Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
+    static final Pattern HTML_ALT = Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
     /** An issue or a pull request page, an anchor or a query after it: a comment of its conversation still names it. */
     private static final Pattern ISSUE_PAGE = Pattern.compile(
             "https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull)/([1-9][0-9]{0,8})/?(?:[?#]\\S*)?");
@@ -342,7 +341,8 @@ public final class CommentText {
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index).replace("\t", "    ");
             Matcher broken = BREAK.matcher(line);
-            if (fence.isEmpty() && !MarkdownTable.starts(line, lines, index) && broken.find()) {
+            boolean table = fence.isEmpty() && MarkdownTable.starts(line, lines, index);
+            if (fence.isEmpty() && !table && broken.find()) {
                 // A line break goes on as the next line, so a list item's text stays under its item
                 String after = line.substring(broken.end());
                 line = line.substring(0, broken.start());
@@ -359,7 +359,7 @@ public final class CommentText {
                 if (shown.isEmpty()) {
                     continue;
                 }
-                line = html.inside(shown.get());
+                line = table ? line : html.inside(shown.get());
             }
             if (fence.isEmpty() && !(alert.isPresent() && line.stripLeading().startsWith(">"))) {
                 Optional<String> rest = nesting.read(line, rows);
@@ -736,9 +736,9 @@ public final class CommentText {
      * @param first what starts its first row
      * @param rest what starts the rows it wraps onto, so they hang under its text
      */
-    private record Item(String first, String rest, String text) {}
+    record Item(String first, String rest, String text) {}
 
-    private static Optional<Item> item(String line) {
+    static Optional<Item> item(String line) {
         Matcher matcher;
         String indent;
         String mark;

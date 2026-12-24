@@ -9,8 +9,9 @@ import java.util.regex.Pattern;
 
 /**
  * The inline HTML a line of {@link CommentText} may hold, written as the Markdown it stands for: {@code <a href>} as a
- * link, {@code <code>} as a code span, {@code <b>}, {@code <strong>}, {@code <em>} and {@code <i>} as their text (the
- * layout drops emphasis marks too), and its character references decoded once. What a decode gives is never read again:
+ * link, {@code <code>} as a code span, {@code <b>}, {@code <em>}, {@code <kbd>}, {@code <sub>} and the like as their text
+ * (the layout drops emphasis marks too), a number raised or lowered after a word in the characters Unicode has for it
+ * ({@code 10²}, {@code H₂O}), and its character references decoded once. What a decode gives is never read again:
  * each character the layout would take for a mark comes out as a stand-in, a Unicode noncharacter of the same width,
  * that {@link #restore} turns back once the line is laid out. Markdown code spans keep their tags and references as
  * typed, as on GitHub.
@@ -24,8 +25,17 @@ final class HtmlInline {
     private static final String MARKS = "<>*_`[]()~#!&|\\@:/";
 
     /** An opening or closing tag this class lays out; the bound keeps a line full of {@code <} linear. */
-    private static final Pattern TAG =
-            Pattern.compile("<(/?)(a|code|b|strong|em|i)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TAG = Pattern.compile(
+            "<(/?)(a|code|b|strong|em|i|sub|sup|kbd|samp|var|tt|small|big|span|font|u|ins|s|del|strike|mark"
+                    + "|picture|source|center|g-emoji)(?![\\w-])([^<>]{0,2000})>",
+            Pattern.CASE_INSENSITIVE);
+
+    /** What {@code <sup>} or {@code <sub>} holds when Unicode has a raised and a lowered form of it. */
+    private static final Pattern SHIFTED = Pattern.compile("([0-9+=()-]{1,20})</su[bp]\\s*>", Pattern.CASE_INSENSITIVE);
+
+    private static final String LEVEL = "0123456789+-=()";
+    private static final String RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾";
+    private static final String LOWERED = "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎";
 
     private static final Pattern ANY_TAG = Pattern.compile("</?[A-Za-z][\\w-]*(?:\\s[^<>]{0,2000})?/?>");
 
@@ -258,6 +268,9 @@ final class HtmlInline {
             String name = tag.group(2).toLowerCase(Locale.ROOT);
             String attributes = tag.group(3);
             int end = tag.end();
+            if (!closing && name.startsWith("su")) {
+                return shifted(name.equals("sup") ? RAISED : LOWERED, end, to, out);
+            }
             if (closing || !(name.equals("a") || name.equals("code"))) {
                 return end;
             }
@@ -285,7 +298,11 @@ final class HtmlInline {
                     out.append('`').append(text).append('`');
                 }
             } else {
-                String text = run(end, close.start()).replace("[", protect("[")).replace("]", protect("]"));
+                Optional<String> worded = worded(inside);
+                String text = worded.map(words -> new Scan(words, links).run(0, words.length()))
+                        .orElseGet(() -> run(end, close.start()))
+                        .replace("[", protect("["))
+                        .replace("]", protect("]"));
                 Optional<String> href = href(attributes);
                 if (href.isPresent() && !text.isBlank()) {
                     out.append('[').append(text).append("](").append(href.get()).append(')');
@@ -294,6 +311,41 @@ final class HtmlInline {
                 }
             }
             return close.end();
+        }
+
+        /** A raised or lowered number right after a word, which would read as part of it: {@code 10<sup>2</sup>}. */
+        private int shifted(String shapes, int from, int to, StringBuilder out) {
+            Matcher number = SHIFTED.matcher(line).region(from, to);
+            if (out.isEmpty() || Character.isWhitespace(out.charAt(out.length() - 1)) || !number.lookingAt()) {
+                return from;
+            }
+            number.group(1).chars().forEach(c -> out.append(shapes.charAt(LEVEL.indexOf(c))));
+            return number.end();
+        }
+
+        /**
+         * A link's content with its images as their words, when it holds more than one image: a Markdown link cannot hold
+         * both. An image that says what the text beside it does, as a contributor's picture over their name, goes.
+         */
+        private static Optional<String> worded(String inside) {
+            Matcher image = CommentText.HTML_IMAGE.matcher(inside);
+            if (!image.find()) {
+                return Optional.empty();
+            }
+            String beside = words(CommentText.HTML_IMAGE.matcher(inside).replaceAll(" "));
+            if (beside.isEmpty() && !image.find()) {
+                return Optional.empty();
+            }
+            String worded = CommentText.HTML_IMAGE.matcher(inside).replaceAll(match -> {
+                Matcher alt = CommentText.HTML_ALT.matcher(match.group());
+                String words = alt.find() ? words(alt.group(1)) : "";
+                return words.equalsIgnoreCase(beside) ? " " : Matcher.quoteReplacement(" " + protect(words) + " ");
+            });
+            return Optional.of(words(worded).isEmpty() ? "image" : worded.strip());
+        }
+
+        private static String words(String text) {
+            return decode(untagged(text)).strip().replaceAll("\\s+", " ");
         }
 
         /**

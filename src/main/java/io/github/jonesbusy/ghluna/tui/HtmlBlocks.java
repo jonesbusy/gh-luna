@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * by a blank row, a heading reads as a Markdown one, and the rows inside an {@code align="center"} or {@code "right"}
  * block are padded to the middle or the right of the width, which reads the same without colour. Its {@code <ul>},
  * {@code <ol>} and {@code <li>} read as the Markdown lists they stand for ({@link #lists}), and its {@code <pre>} blocks as
- * fenced code ({@link #pres}).
+ * fenced code ({@link #pres}). Its tables are read by {@link HtmlTables}.
  */
 final class HtmlBlocks {
 
@@ -76,9 +76,17 @@ final class HtmlBlocks {
     static List<String> split(List<String> lines) {
         List<String> out = new ArrayList<>(lines.size());
         Fences fences = new Fences();
-        for (String line : lines) {
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
             if (fences.takes(line)) {
                 out.add(line);
+                continue;
+            }
+            if (MarkdownTable.starts(line, lines, index)) {
+                // A table's line holds its cells: cut, it would be no table any more
+                int end = index + MarkdownTable.length(lines, index);
+                out.addAll(lines.subList(index, end));
+                index = end - 1;
                 continue;
             }
             // A quote's line stays whole, so its text stays behind its bar
@@ -91,13 +99,13 @@ final class HtmlBlocks {
         return out;
     }
 
-    /** The lines of a text as {@link CommentText} reads them: {@link #pres}, then {@link #links}, {@link #split}, {@link #lists}. */
+    /** The lines of a text as {@link CommentText} reads them: {@link #pres}, {@link #links}, {@link HtmlTables}, {@link #split}, {@link #lists}. */
     static List<String> prepared(List<String> lines) {
-        return lists(split(links(pres(lines))));
+        return lists(split(HtmlTables.markdown(links(pres(lines)))));
     }
 
     /** Which fenced code a line is in, line after line. */
-    private static final class Fences {
+    static final class Fences {
 
         private Optional<String> fence = Optional.empty();
 
@@ -136,6 +144,12 @@ final class HtmlBlocks {
             String line = lines.get(index);
             if (fences.takes(line) || line.stripLeading().startsWith(">")) {
                 out.add(line);
+                continue;
+            }
+            if (MarkdownTable.starts(line, lines, index)) {
+                int end = index + MarkdownTable.length(lines, index);
+                out.addAll(lines.subList(index, end));
+                index = end - 1;
                 continue;
             }
             boolean cut = false;
@@ -209,15 +223,20 @@ final class HtmlBlocks {
 
     /**
      * The lines with a link whose tag opens on one line and closes on one of the next few joined into one line, so its
-     * text and its address read as one link.
+     * text and its address read as one link. A {@code <br>} inside a link reads as a space, as a break would cut it in
+     * two.
      */
     static List<String> links(List<String> lines) {
         List<String> out = new ArrayList<>(lines.size());
         Fences fences = new Fences();
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
-            if (fences.takes(line) || line.stripLeading().startsWith(">") || !opensLink(line)) {
+            if (fences.takes(line) || line.stripLeading().startsWith(">")) {
                 out.add(line);
+                continue;
+            }
+            if (!opensLink(line)) {
+                out.add(unbroken(line));
                 continue;
             }
             int last = -1;
@@ -232,17 +251,38 @@ final class HtmlBlocks {
                 }
             }
             if (last < 0) {
-                out.add(line);
+                out.add(unbroken(line));
                 continue;
             }
             StringBuilder joined = new StringBuilder(line);
             for (int next = index + 1; next <= last; next++) {
                 joined.append(' ').append(lines.get(next).strip());
             }
-            out.add(joined.toString());
+            out.add(unbroken(joined.toString()));
             index = last;
         }
         return out;
+    }
+
+    /** The line with each {@code <br>} between a link's tags read as a space. */
+    private static String unbroken(String line) {
+        if (!line.contains("<") || !CommentText.BREAK.matcher(line).find()) {
+            return line;
+        }
+        StringBuilder out = new StringBuilder(line.length());
+        Matcher open = LINK_OPEN.matcher(line);
+        Matcher close = LINK_CLOSE.matcher(line);
+        Ticks ticks = new Ticks(line);
+        int from = 0;
+        while (open.find(from) && close.find(open.end())) {
+            boolean link = ticks.outside(open.start());
+            int end = link ? close.end() : open.end();
+            String text = line.substring(open.start(), end);
+            out.append(line, from, open.start())
+                    .append(link ? CommentText.BREAK.matcher(text).replaceAll(" ") : text);
+            from = end;
+        }
+        return out.append(line, from, line.length()).toString();
     }
 
     /** Whether a link's tag opens on the line, outside its code spans, and does not close there. */
@@ -361,6 +401,18 @@ final class HtmlBlocks {
                 out.add(fenceHang + line);
                 continue;
             }
+            if (!open.isEmpty() && MarkdownTable.starts(line, lines, index)) {
+                if (mark.isPresent()) {
+                    // Its mark in front would make another cell of it
+                    out.add(mark.get());
+                    mark = Optional.empty();
+                }
+                int end = index + MarkdownTable.length(lines, index);
+                out.addAll(lines.subList(index, end));
+                out.add("");
+                index = end - 1;
+                continue;
+            }
             Matcher tag = LIST_TAG.matcher(line.strip());
             if (!tag.matches()) {
                 if (!open.isEmpty() && ends(lines, index) && endUnclosed(open, out)) {
@@ -469,7 +521,7 @@ final class HtmlBlocks {
     }
 
     /** Sets what comes next apart from the text above it by a blank line. */
-    private static void apart(List<String> out) {
+    static void apart(List<String> out) {
         if (!out.isEmpty() && !out.getLast().isBlank()) {
             out.add("");
         }
@@ -502,7 +554,7 @@ final class HtmlBlocks {
     }
 
     /** The first match of a pattern in a text outside its code spans. */
-    private static Optional<Matcher> outsideCode(Pattern pattern, String text) {
+    static Optional<Matcher> outsideCode(Pattern pattern, String text) {
         Matcher matcher = pattern.matcher(text);
         Ticks ticks = new Ticks(text);
         while (matcher.find()) {
@@ -514,7 +566,7 @@ final class HtmlBlocks {
     }
 
     /** The code spans of a text, asked about places that only move forward, so a line full of tags stays linear. */
-    private static final class Ticks {
+    static final class Ticks {
 
         private final List<int[]> spans = new ArrayList<>();
         private int span;
@@ -570,14 +622,24 @@ final class HtmlBlocks {
             if (name.equals("p") && !open.isEmpty() && open.getLast().name().equals("p")) {
                 open.removeLast();
             }
-            Matcher align = ALIGN.matcher(attributes);
-            open.add(new Open(name, align.find() ? Optional.of(align(align.group(1))) : Optional.empty()));
+            open.add(new Open(name, alignment(attributes).map(HtmlBlocks::align)));
         }
         return name.equals("p") ? Optional.of("") : Optional.empty();
     }
 
+    /** The {@code align} attribute among a tag's, in lower case. */
+    static Optional<String> alignment(String attributes) {
+        Matcher align = ALIGN.matcher(attributes);
+        return align.find() ? Optional.of(align.group(1).toLowerCase(Locale.ROOT)) : Optional.empty();
+    }
+
+    /** Whether the line is one tag of a paragraph, a division or a heading. */
+    static boolean block(String line) {
+        return TAG.matcher(line.strip()).matches();
+    }
+
     private static Align align(String value) {
-        return switch (value.toLowerCase(Locale.ROOT)) {
+        return switch (value) {
             case "center" -> Align.CENTER;
             case "right" -> Align.RIGHT;
             default -> Align.LEFT;

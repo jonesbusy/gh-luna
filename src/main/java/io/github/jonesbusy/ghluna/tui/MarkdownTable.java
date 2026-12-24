@@ -22,6 +22,9 @@ import java.util.stream.IntStream;
  * <p>A table wider than the room shrinks its widest columns first and wraps their cells, with a rule between the body's
  * rows so the wrapped lines read as one row. When even three columns of text per cell do not fit, each body row reads as
  * a record instead: one {@code header: value} line per cell, records apart by a rule. Nothing of the text is lost.
+ *
+ * <p>A table whose header is empty, as {@link HtmlTables} writes a grid of pictures or names, draws no header. With
+ * several columns, it reads as its cells one under the other as soon as one would cut a word.
  */
 final class MarkdownTable {
 
@@ -35,6 +38,8 @@ final class MarkdownTable {
     private static final int NARROWEST = 3;
 
     private static final Pattern DELIMITER = Pattern.compile(":?-+:?");
+
+    private static final Pattern WORD = Pattern.compile("\\s+");
 
     private MarkdownTable() {}
 
@@ -123,6 +128,25 @@ final class MarkdownTable {
                     .orElse(0);
         }
 
+        /** The columns its longest word takes. */
+        int word() {
+            return pieces.stream()
+                    .flatMap(piece -> WORD.splitAsStream(piece.text()))
+                    .mapToInt(CharWidth::of)
+                    .max()
+                    .orElse(0);
+        }
+
+        boolean blank() {
+            return pieces.stream().allMatch(piece -> piece.text().isBlank());
+        }
+
+        /** Whether it holds lines of code, which never join into one. */
+        boolean code() {
+            return pieces.size() > 1
+                    && CommentText.BREAK.splitAsStream(source).anyMatch(piece -> piece.startsWith("<code>"));
+        }
+
         List<Line> lines(int width) {
             List<Line> lines = new ArrayList<>();
             for (CommentText.Marked piece : pieces) {
@@ -159,14 +183,20 @@ final class MarkdownTable {
             return records(head, body, room, links);
         }
         int[] widths = wanted <= free ? natural : shrunk(natural, free);
+        boolean headless = !body.isEmpty() && head.stream().allMatch(Cell::blank);
+        if (headless && columns > 1 && wanted > free && cutsAWord(body, widths)) {
+            return records(head, body, room, links);
+        }
         List<List<Line>> headLines = lines(head, widths);
         List<List<List<Line>>> bodyLines =
                 body.stream().map(cells -> lines(cells, widths)).toList();
         boolean wrapped = bodyLines.stream().anyMatch(cells -> height(cells) > 1);
         List<Row> rows = new ArrayList<>();
         rows.add(rule(widths, "┌", "─", "┬", "┐"));
-        rows.addAll(grid(headLines, widths, aligns, Kind.TABLE_HEAD));
-        rows.add(rule(widths, "╞", "═", "╪", "╡"));
+        if (!headless) {
+            rows.addAll(grid(headLines, widths, aligns, Kind.TABLE_HEAD));
+            rows.add(rule(widths, "╞", "═", "╪", "╡"));
+        }
         for (int index = 0; index < bodyLines.size(); index++) {
             if (index > 0 && wrapped) {
                 rows.add(rule(widths, "├", "─", "┼", "┤"));
@@ -179,6 +209,12 @@ final class MarkdownTable {
             rows.add(rule(widths, "└", "─", "┴", "┘"));
         }
         return rows;
+    }
+
+    private static boolean cutsAWord(List<List<Cell>> body, int[] widths) {
+        return body.stream()
+                .anyMatch(cells -> IntStream.range(0, widths.length)
+                        .anyMatch(column -> cells.get(column).word() > widths[column]));
     }
 
     private static Align align(String mark) {
@@ -280,7 +316,8 @@ final class MarkdownTable {
 
     /**
      * The table as records, for a room too narrow for its columns: each body row as one {@code header: value} line per
-     * cell, a rule between rows. A table with no body reads as its header.
+     * cell, a rule between rows. A cell under no header reads alone, and an empty one not at all. A table with no body
+     * reads as its header.
      */
     private static List<Row> records(List<Cell> head, List<List<Cell>> body, int room, Links links) {
         List<Row> rows = new ArrayList<>();
@@ -295,11 +332,31 @@ final class MarkdownTable {
                 rows.add(border("─".repeat(Math.min(room, 40))));
             }
             for (int column = 0; column < head.size(); column++) {
-                String record =
-                        source(head.get(column)) + ": " + source(body.get(index).get(column));
-                rows.addAll(flowed(record, "  ", Kind.TABLE, room, links));
+                Cell header = head.get(column);
+                Cell cell = body.get(index).get(column);
+                if (header.blank() && cell.blank()) {
+                    continue;
+                }
+                rows.addAll(record(header.blank() ? "" : source(header) + ": ", cell, room, links));
             }
         }
+        return rows;
+    }
+
+    /** One cell of a record: on one line after its header, or as its own lines when they would not read as one. */
+    private static List<Row> record(String header, Cell cell, int room, Links links) {
+        List<Row> joined = flowed(header + source(cell), "  ", Kind.TABLE, room, links);
+        if (!cell.code() && (!header.isEmpty() || joined.size() == 1)) {
+            return joined;
+        }
+        List<Row> rows = new ArrayList<>();
+        if (!header.isEmpty()) {
+            rows.addAll(flowed(header, "  ", Kind.TABLE, room, links));
+        }
+        CommentText.BREAK
+                .splitAsStream(cell.source())
+                .forEach(piece -> rows.addAll(CommentText.flow(
+                        piece.strip(), rows.isEmpty() ? "" : "  ", "  ", room, Kind.TABLE, Optional.empty(), links)));
         return rows;
     }
 
