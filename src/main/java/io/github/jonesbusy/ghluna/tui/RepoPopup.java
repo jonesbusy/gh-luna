@@ -57,6 +57,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -68,6 +69,37 @@ import java.util.stream.Stream;
  * and the text search over the overview, or the security alerts over any tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /** The popup a commit comment, a new tag or a push is asked over, or {@code popup} itself. */
+    static RepoPopup behind(RepoPopup popup) {
+        return switch (popup) {
+            case CommitCompose compose -> behind(compose.back());
+            case NewTag tag -> tag.back();
+            case PushTarget target
+            when target.back().isPresent() -> target.back().get();
+            default -> popup;
+        };
+    }
+
+    /** {@code popup} with {@code change} made to {@link #behind} it: the same object when it changes nothing. */
+    static RepoPopup behind(RepoPopup popup, UnaryOperator<RepoPopup> change) {
+        RepoPopup before = behind(popup);
+        if (before == popup) {
+            return change.apply(popup);
+        }
+        RepoPopup after = change.apply(before);
+        return after == before ? popup : over(popup, after);
+    }
+
+    /** {@code popup} with {@code value} {@link #behind} it. */
+    private static RepoPopup over(RepoPopup popup, RepoPopup value) {
+        return switch (popup) {
+            case CommitCompose compose -> compose.withBack(over(compose.back(), value));
+            case NewTag tag when value instanceof Tags tags -> tag.withBack(tags);
+            case PushTarget target when value instanceof Tags tags -> target.withBack(tags);
+            default -> value;
+        };
+    }
 
     /**
      * A comment on a commit being written, over the diff it was opened from ({@code back}, kept as it was): on the line
@@ -159,6 +191,12 @@ public sealed interface RepoPopup {
                         .orElse("the whole commit");
             }
             return line.map(at -> at.path() + " " + at.words()).orElse("the whole commit");
+        }
+
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        CommitCompose withBack(RepoPopup value) {
+            return new CommitCompose(
+                    value, commit, line, editing, fromRange, edit, discarding, proposed, running, note);
         }
 
         CommitCompose with(TextEdit value) {
@@ -302,7 +340,7 @@ public sealed interface RepoPopup {
                     requestId,
                     read,
                     current,
-                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    Optional.of(AppState.OpenRepo.Note.refused(message)),
                     cursor,
                     false,
                     Optional.empty());
@@ -348,7 +386,7 @@ public sealed interface RepoPopup {
         public LineInput {
             labels = List.copyOf(labels);
             values = List.copyOf(values);
-            field = Math.min(Math.max(field, 0), Math.max(0, values.size() - 1));
+            field = Clamp.index(field, values.size());
         }
 
         static LineInput of(String label) {
@@ -361,10 +399,6 @@ public sealed interface RepoPopup {
 
         LineInput typed(int codePoint) {
             return withValue(values.get(field) + Character.toString(codePoint));
-        }
-
-        LineInput typed(String text) {
-            return withValue(values.get(field) + text.replaceAll("[\\r\\n\\t]", ""));
         }
 
         LineInput erased() {
@@ -394,7 +428,7 @@ public sealed interface RepoPopup {
 
         public DefaultBranch {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         DefaultBranch moved(int delta) {
@@ -430,7 +464,12 @@ public sealed interface RepoPopup {
         public PushTarget {
             remotes = List.copyOf(remotes);
             blocked = Set.copyOf(blocked);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, remotes.size() - 1));
+            cursor = Clamp.index(cursor, remotes.size());
+        }
+
+        /** Over {@code value}: the tags, changed by an answer that came meanwhile. */
+        PushTarget withBack(Tags value) {
+            return new PushTarget(remotes, blocked, cursor, tag, Optional.of(value), chosen, note);
         }
 
         /** The remotes with {@code first} on top, where the cursor starts. */
@@ -561,11 +600,6 @@ public sealed interface RepoPopup {
         public Optional<LineInput> typed() {
             return proposed.isPresent() ? Optional.empty() : input;
         }
-
-        /** Whether the keys are commands: nothing typed, proposed or running. */
-        public boolean browsing() {
-            return input.isEmpty() && proposed.isEmpty() && running.isEmpty();
-        }
     }
 
     /**
@@ -613,7 +647,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+            return Clamp.index(list.cursor(), rows());
         }
 
         public boolean onNew() {
@@ -675,7 +709,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+            return Clamp.index(list.cursor(), rows());
         }
 
         public Optional<GitRemote> selected() {
@@ -733,10 +767,6 @@ public sealed interface RepoPopup {
             return new Worktrees(value, branches, here, hereReal, real, marked, progress);
         }
 
-        Worktrees withBranches(List<String> value) {
-            return new Worktrees(list, value, here, hereReal, real, marked, progress);
-        }
-
         Worktrees withMarked(List<Path> value) {
             return new Worktrees(list, branches, here, hereReal, real, value, progress);
         }
@@ -758,7 +788,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, list.list().size() - 1));
+            return Clamp.index(list.cursor(), list.list().size());
         }
 
         public Optional<GitWorktree> selected() {
@@ -830,20 +860,23 @@ public sealed interface RepoPopup {
 
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
-        return this instanceof File
-                || this instanceof FindFile
-                || this instanceof Search
-                || this instanceof Changes
-                || this instanceof History
-                || this instanceof CloneGraph
-                || this instanceof GitDetails
-                || this instanceof Compare
-                || this instanceof GitHubBranches
-                || this instanceof Workflows
-                || this instanceof Run
-                || this instanceof ReleasePage
-                || this instanceof Stacks
-                || this instanceof Security security && security.dismissal().isEmpty();
+        return switch (this) {
+            case File _,
+                    FindFile _,
+                    Search _,
+                    Changes _,
+                    History _,
+                    CloneGraph _,
+                    GitDetails _,
+                    Compare _,
+                    GitHubBranches _,
+                    Workflows _,
+                    Run _,
+                    ReleasePage _,
+                    Stacks _ -> true;
+            case Security security -> security.dismissal().isEmpty();
+            default -> false;
+        };
     }
 
     /**
@@ -908,21 +941,22 @@ public sealed interface RepoPopup {
 
         Stacks moved(int delta) {
             int size = shown().size();
-            return new Stacks(
-                    requestId,
-                    stacks,
-                    failure,
-                    more,
-                    Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)),
-                    closed);
+            return new Stacks(requestId, stacks, failure, more, Clamp.index(cursor + delta, size), closed);
         }
 
         Stacks withClosed(boolean value) {
             return new Stacks(requestId, stacks, failure, more, 0, value);
         }
 
+        /** GitHub's stacks, the cursor on the stack it was on when it is still listed. */
         Stacks answered(StackClient.Listed listed) {
-            return new Stacks(requestId, Optional.of(listed.stacks()), Optional.empty(), listed.more(), cursor, closed);
+            Optional<Integer> chosen = selected().map(entry -> entry.stack().number());
+            Stacks next = new Stacks(
+                    requestId, Optional.of(listed.stacks()), Optional.empty(), listed.more(), cursor, closed);
+            List<Integer> numbers =
+                    next.shown().stream().map(entry -> entry.stack().number()).toList();
+            int row = chosen.map(numbers::indexOf).orElse(-1);
+            return row < 0 ? next : next.moved(row - cursor);
         }
 
         Stacks failed(String message) {
@@ -973,18 +1007,22 @@ public sealed interface RepoPopup {
                     graphShown);
         }
 
-        /** The commits of the next page after the ones read, the cursor where it was. */
+        /**
+         * The commits of the next page after the ones read, the cursor where it was. A push between two pages shifts them:
+         * the commits read already are not listed twice.
+         */
         History withPage(PullClient.CommitPage page) {
+            List<io.github.jonesbusy.ghluna.github.Commit> next = graph.unseen(page.commits());
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
-            all.addAll(page.commits());
+            all.addAll(next);
             return new History(
                     branch,
                     commits.withCommits(all),
                     pages + 1,
                     page.more(),
                     Optional.empty(),
-                    graph.with(page.commits()),
+                    graph.with(next),
                     graphShown);
         }
 
@@ -1064,9 +1102,7 @@ public sealed interface RepoPopup {
 
         /** The next page after the ones read. A ref moved since shifts the pages: a commit is listed once. */
         CloneGraph withPage(GitLog page) {
-            List<io.github.jonesbusy.ghluna.github.Commit> next = page.commits().stream()
-                    .filter(commit -> !graph.seen().contains(commit.sha()))
-                    .toList();
+            List<io.github.jonesbusy.ghluna.github.Commit> next = graph.unseen(page.commits());
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
             all.addAll(next);
@@ -1232,7 +1268,7 @@ public sealed interface RepoPopup {
 
         /** The configuration, while its tab is on view. */
         Optional<Config> shownConfig() {
-            return config.filter(ignored -> onConfig);
+            return config.filter(_ -> onConfig);
         }
 
         boolean typing() {
@@ -1433,7 +1469,7 @@ public sealed interface RepoPopup {
      * @param requestId id of the branch read, and of the tag read: an answer with another id is dropped
      * @param defaultBranch the branch the others are counted against
      * @param branches the branches read, the most recently committed first; empty while GitHub is asked
-     * @param more whether GitHub has branches, or tags, after the ones read
+     * @param cut whether GitHub has branches, or tags, that are not listed
      * @param back the commit history the picker was opened from, shown again by Esc
      * @param overview the branch whose files the overview shows, when the picker was opened from there: Enter then
      *     shows the files of the branch chosen instead of its commits
@@ -1445,7 +1481,7 @@ public sealed interface RepoPopup {
             long requestId,
             String defaultBranch,
             Optional<List<Branch>> branches,
-            boolean more,
+            PullClient.BranchPage.Cut cut,
             String filter,
             int cursor,
             Optional<String> failure,
@@ -1465,7 +1501,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1481,7 +1517,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1497,7 +1533,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1520,7 +1556,7 @@ public sealed interface RepoPopup {
 
         /** Where the cursor starts: on the current ref, or on the default branch for a new comparison's base. */
         Optional<String> start() {
-            return current().or(() -> comparing.filter(Comparing::base).map(ignored -> defaultBranch));
+            return current().or(() -> comparing.filter(Comparing::base).map(_ -> defaultBranch));
         }
 
         /** The branches whose name contains the filter, ignoring case. */
@@ -1545,7 +1581,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** The branch under the cursor, empty when the cursor is on a tag. */
@@ -1617,7 +1653,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.of(page.branches()),
-                    more || page.more(),
+                    cut == PullClient.BranchPage.Cut.NOTHING ? page.cut() : cut,
                     filter,
                     untouched() ? startRow(names, tags.orElse(List.of()), 0) : at,
                     failure,
@@ -1646,7 +1682,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more || page.more(),
+                    page.more() && cut == PullClient.BranchPage.Cut.NOTHING ? PullClient.BranchPage.Cut.OLDER : cut,
                     filter,
                     at,
                     failure,
@@ -1661,7 +1697,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     cursor,
                     Optional.of(message),
@@ -1677,7 +1713,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     cursor,
                     Optional.of(message),
@@ -1689,7 +1725,7 @@ public sealed interface RepoPopup {
 
         GitHubBranches withFilter(String value) {
             return new GitHubBranches(
-                    requestId, defaultBranch, branches, more, value, 0, failure, back, overview, comparing, tags);
+                    requestId, defaultBranch, branches, cut, value, 0, failure, back, overview, comparing, tags);
         }
 
         GitHubBranches moved(int delta) {
@@ -1698,7 +1734,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,
@@ -1833,7 +1869,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new tag row. */
@@ -2204,7 +2240,7 @@ public sealed interface RepoPopup {
             }
 
             public int clampedCursor() {
-                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+                return Clamp.index(cursor, choices.size());
             }
 
             /** The choice under the cursor, once GitHub has said which tags a release uses when it goes to the remote. */
@@ -2228,7 +2264,7 @@ public sealed interface RepoPopup {
             }
 
             Deletion moved(int delta) {
-                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                int next = Clamp.index(clampedCursor() + delta, choices.size());
                 return new Deletion(requestId, tags, choices, released, unchecked, next, false);
             }
 
@@ -2329,7 +2365,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new topic row. */
@@ -2409,7 +2445,7 @@ public sealed interface RepoPopup {
                     filter,
                     cursor,
                     failure,
-                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    Optional.of(AppState.OpenRepo.Note.refused(message)),
                     Optional.empty(),
                     Optional.empty());
         }
@@ -2436,6 +2472,11 @@ public sealed interface RepoPopup {
             Optional<String> note,
             Optional<io.github.jonesbusy.ghluna.github.Commit> commit)
             implements RepoPopup {
+
+        /** Over {@code value}: the tags, changed by an answer that came meanwhile. */
+        NewTag withBack(Tags value) {
+            return new NewTag(value, name, message, focus, proposed, running, note, commit);
+        }
 
         static NewTag of(Tags back, String name) {
             return new NewTag(
@@ -2531,7 +2572,7 @@ public sealed interface RepoPopup {
         }
 
         ReleasePage scrolledTo(int row, int last) {
-            return new ReleasePage(release, onFiles, Math.min(Math.max(row, 0), Math.max(0, last)), cursor, note);
+            return new ReleasePage(release, onFiles, Clamp.to(row, last), cursor, note);
         }
 
         /** A move clears the note: it was about the file the cursor left. */
@@ -2764,29 +2805,45 @@ public sealed interface RepoPopup {
          * GitHub's list does not say.
          *
          * @param known whether each alert looked up, by its id, has one
+         * @param outdated whether the alerts were read again since: what is known filters them until it is asked again
          * @param requestId id of the lookup while it runs, 0 otherwise
          * @param failure why the lookup failed; it is not asked again until {@code r}
          */
-        record Fixes(Map<String, Boolean> known, long requestId, Optional<String> failure) {
+        record Fixes(Map<String, Boolean> known, boolean outdated, long requestId, Optional<String> failure) {
 
-            static final Fixes NONE = new Fixes(Map.of(), 0, Optional.empty());
+            static final Fixes NONE = new Fixes(Map.of(), false, 0, Optional.empty());
 
             public Fixes {
                 known = Map.copyOf(known);
             }
 
             Fixes asking(long id) {
-                return new Fixes(known, id, Optional.empty());
+                return new Fixes(known, outdated, id, Optional.empty());
+            }
+
+            /** The alerts are read again: what is known is asked again too, and stays until the answer. */
+            Fixes rereading() {
+                return new Fixes(known, true, 0, Optional.empty());
+            }
+
+            /** The lookup under way lost its answer: it may be asked again. */
+            Fixes interrupted() {
+                return new Fixes(known, outdated, 0, failure);
+            }
+
+            /** Whether the alert {@code id} was looked up since the alerts were read. */
+            boolean knows(String id) {
+                return !outdated && known.containsKey(id);
             }
 
             Fixes answered(Map<String, Boolean> found) {
-                Map<String, Boolean> next = new HashMap<>(known);
+                Map<String, Boolean> next = outdated ? new HashMap<>() : new HashMap<>(known);
                 next.putAll(found);
-                return new Fixes(next, 0, Optional.empty());
+                return new Fixes(next, false, 0, Optional.empty());
             }
 
             Fixes failed(String message) {
-                return new Fixes(known, 0, Optional.of(message));
+                return new Fixes(known, outdated, 0, Optional.of(message));
             }
         }
 
@@ -2795,10 +2852,6 @@ public sealed interface RepoPopup {
             paging = paging == null ? Paging.NONE : paging;
             choices = choices == null ? Choices.NONE : choices;
             fixes = fixes == null ? Fixes.NONE : fixes;
-        }
-
-        static Security loading(SecurityKind kind, long requestId) {
-            return loading(kind, requestId, Choices.NONE);
         }
 
         static Security loading(SecurityKind kind, long requestId, Choices choices) {
@@ -2970,7 +3023,7 @@ public sealed interface RepoPopup {
 
         /**
          * A new read of the first page of the alerts: the ones read stay on screen until it answers, and no later page
-         * is added to them meanwhile. What the fixes lookup said is asked again.
+         * is added to them meanwhile. What the fixes lookup said is asked again once it does.
          */
         Security rereading(long id) {
             return new Security(
@@ -2984,7 +3037,7 @@ public sealed interface RepoPopup {
                     dismissal,
                     note,
                     choices,
-                    Fixes.NONE);
+                    fixes.rereading());
         }
 
         /** The first page GitHub listed, sorted; the cursor stays on the alert it was on, when it is still listed. */
@@ -3181,7 +3234,7 @@ public sealed interface RepoPopup {
                 return Optional.empty();
             }
             List<Integer> numbers = allRows().stream()
-                    .filter(alert -> !fixes.known().containsKey(alert.id()))
+                    .filter(alert -> !fixes.knows(alert.id()))
                     .filter(NumberedAlert.class::isInstance)
                     .map(alert -> ((NumberedAlert) alert).number())
                     .toList();
@@ -3282,9 +3335,7 @@ public sealed interface RepoPopup {
             public Dismissal {
                 more = List.copyOf(more);
                 failures = List.copyOf(failures);
-                cursor = Math.min(
-                        Math.max(cursor, 0),
-                        Math.max(0, DismissReason.of(alert.kind()).size() - 1));
+                cursor = Clamp.index(cursor, DismissReason.of(alert.kind()).size());
             }
 
             static Dismissal of(NumberedAlert alert) {
@@ -3460,6 +3511,11 @@ public sealed interface RepoPopup {
                 return new AlertPage(alert, scroll, fixRequestId, id, fix, fixFailure, note);
             }
 
+            /** The search of the fixing pull request asked again under {@code id}, for the same reason. */
+            AlertPage lookingAgain(long id) {
+                return new AlertPage(alert, scroll, id, readRequestId, fix, fixFailure, note);
+            }
+
             /** Whether the read of the alert alone has not answered yet. */
             boolean reading() {
                 return readRequestId != 0;
@@ -3479,7 +3535,7 @@ public sealed interface RepoPopup {
                         0,
                         fix,
                         fixFailure,
-                        Optional.of(new AppState.OpenRepo.Note(false, "Cannot read the whole alert: " + message)));
+                        Optional.of(AppState.OpenRepo.Note.refused("Cannot read the whole alert: " + message)));
             }
 
             /** Whether a fixing pull request is looked for: only Dependabot opens one. */
@@ -3493,14 +3549,7 @@ public sealed interface RepoPopup {
             }
 
             AlertPage scrolledTo(int row, int last) {
-                return new AlertPage(
-                        alert,
-                        Math.min(Math.max(row, 0), Math.max(0, last)),
-                        fixRequestId,
-                        readRequestId,
-                        fix,
-                        fixFailure,
-                        note);
+                return new AlertPage(alert, Clamp.to(row, last), fixRequestId, readRequestId, fix, fixFailure, note);
             }
 
             AlertPage withFix(FixingPull value) {
@@ -3932,21 +3981,6 @@ public sealed interface RepoPopup {
             pulls = pulls == null ? Pulls.NONE : pulls;
         }
 
-        /** A picker with no pull request asked yet. */
-        public Branches(
-                long requestId,
-                Optional<List<GitBranch>> branches,
-                String current,
-                String filter,
-                int cursor,
-                Optional<String> failure,
-                Optional<String> chosen,
-                boolean create,
-                List<String> marked,
-                Optional<Deletion> deletion) {
-            this(requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, Pulls.NONE);
-        }
-
         /**
          * The pull requests GitHub has from the branches, by branch: a branch asked with none has no entry. A refresh
          * keeps what was found until the new answer replaces it.
@@ -4154,7 +4188,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new branch row. */
@@ -4378,7 +4412,7 @@ public sealed interface RepoPopup {
             }
 
             public int clampedCursor() {
-                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+                return Clamp.index(cursor, choices.size());
             }
 
             /** The choice under the cursor, once git has counted what it loses. */
@@ -4394,7 +4428,7 @@ public sealed interface RepoPopup {
             }
 
             Deletion moved(int delta) {
-                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                int next = Clamp.index(clampedCursor() + delta, choices.size());
                 return new Deletion(requestId, branches, choices, lost, next, failure);
             }
 
@@ -4859,10 +4893,6 @@ public sealed interface RepoPopup {
                     Optional.empty());
         }
 
-        static File loading(long requestId, String path) {
-            return loading(requestId, path, false);
-        }
-
         /** A file of the clone, laid out from Markdown when {@code markdown}. */
         static File loading(long requestId, String path, boolean markdown) {
             return new File(
@@ -4959,17 +4989,7 @@ public sealed interface RepoPopup {
 
         File scrolledTo(int row, int last) {
             return new File(
-                    requestId,
-                    path,
-                    text,
-                    failure,
-                    Math.min(Math.max(row, 0), Math.max(0, last)),
-                    column,
-                    commit,
-                    markdown,
-                    blaming,
-                    line,
-                    back);
+                    requestId, path, text, failure, Clamp.to(row, last), column, commit, markdown, blaming, line, back);
         }
 
         File shifted(int delta) {
@@ -5031,7 +5051,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, found.matches().size() - 1));
+            return Clamp.index(cursor, found.matches().size());
         }
 
         FindFile moved(int delta) {
@@ -5081,7 +5101,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, matches().size() - 1));
+            return Clamp.index(cursor, matches().size());
         }
 
         public Optional<GrepMatch> selected() {
@@ -5234,7 +5254,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the editor is open and takes the keys as text: not while the confirmation or the call waits. */
@@ -5464,7 +5484,7 @@ public sealed interface RepoPopup {
 
         public Dispatch {
             fields = List.copyOf(fields);
-            focus = Math.min(Math.max(focus, 0), Math.max(0, fields.size() - 1));
+            focus = Clamp.index(focus, fields.size());
         }
 
         /**

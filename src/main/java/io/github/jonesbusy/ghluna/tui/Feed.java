@@ -178,7 +178,7 @@ public record Feed(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<FeedGroup> selected() {
@@ -389,11 +389,23 @@ public record Feed(
                 waitId, interval, filter, source, choosing);
     }
 
+    /** With the titles of the rows on screen, or as many as could be read. */
     Feed withTitles(Map<String, String> value) {
         Map<String, String> next = new HashMap<>(titles);
         next.putAll(value);
+        return withTitles(next, true);
+    }
+
+    /** With the titles an older read asked for, which never replace a newer one. */
+    Feed withOlderTitles(Map<String, String> value) {
+        Map<String, String> next = new HashMap<>(value);
+        next.putAll(titles);
+        return withTitles(next, titled);
+    }
+
+    private Feed withTitles(Map<String, String> all, boolean read) {
         return new Feed(
-                requestId, groups, events, next, true, failure, signIn, loading, cursor, note, doneAt, fresh, waitId,
+                requestId, groups, events, all, read, failure, signIn, loading, cursor, note, doneAt, fresh, waitId,
                 interval, filter, source, choosing);
     }
 

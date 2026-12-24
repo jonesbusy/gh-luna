@@ -88,7 +88,7 @@ final class DoctorText {
     private static void account(Diagnosis.Account account, List<Row> rows) {
         rows.add(Row.heading("Account"));
         switch (account) {
-            case Diagnosis.Account.NoToken ignored -> {
+            case Diagnosis.Account.NoToken _ -> {
                 rows.add(Row.of("Token", Status.FAILED, "none found in GH_TOKEN or gh auth token"));
                 rows.add(Row.of("", Status.MUTED, "Run gh auth login, or set GH_TOKEN."));
             }

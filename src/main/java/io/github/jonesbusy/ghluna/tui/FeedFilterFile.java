@@ -1,12 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.TrustedFolders;
+import io.github.jonesbusy.ghluna.process.WholeFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 
 /**
  * The feed's filter kept between runs: the keyword typed after {@code /} on the feed, one line in {@code feed-filter}
@@ -53,18 +52,7 @@ public final class FeedFilterFile {
             Files.deleteIfExists(file);
             return;
         }
-        Path folder = file.toAbsolutePath().getParent();
-        Files.createDirectories(folder);
-        Path temporary = Files.createTempFile(folder, ".feed-filter", ".tmp");
-        try {
-            Files.writeString(temporary, line + "\n", StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException notAtomic) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        WholeFile.write(file, ".feed-filter", (line + "\n").getBytes(StandardCharsets.UTF_8));
     }
 }

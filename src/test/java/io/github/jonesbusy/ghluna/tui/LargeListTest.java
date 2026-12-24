@@ -313,4 +313,16 @@ class LargeListTest {
         assertTrue(screen.contains("Nothing matches \"nowhere\" in the 300 newest."), screen);
         assertTrue(screen.contains("↓ reads older issues"), screen);
     }
+
+    @Test
+    void aClickNearTheEndReadsTheNextPagesToo() {
+        AppModel model = onALargeIssueList();
+        int last = issuePane(model).rows().size() - 1;
+
+        Effect opened = model.update(new Action.Pick(Optional.empty(), last));
+
+        assertFalse(Effects.find(opened, Effect.LoadMoreWork.class).pullRequests());
+        Effects.find(opened, Effect.LoadIssue.class);
+        assertTrue(model.state().open().work().issue().isPresent());
+    }
 }

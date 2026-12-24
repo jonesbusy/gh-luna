@@ -46,6 +46,11 @@ public record Commit(
 
     /** The first seven characters of the hash, as GitHub shows it. */
     public String shortSha() {
-        return sha.length() > 7 ? sha.substring(0, 7) : sha;
+        return shortSha(sha);
+    }
+
+    /** {@code sha} as GitHub abbreviates it. */
+    public static String shortSha(String sha) {
+        return sha.substring(0, Math.min(7, sha.length()));
     }
 }

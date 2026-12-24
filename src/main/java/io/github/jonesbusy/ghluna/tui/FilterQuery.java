@@ -82,7 +82,7 @@ public record FilterQuery(List<Term> terms) {
             Map<String, List<String>> byKey = new LinkedHashMap<>();
             for (String qualifier : vocabulary) {
                 String key = qualifier.substring(0, qualifier.indexOf(':') + 1);
-                byKey.computeIfAbsent(key, ignored -> new ArrayList<>()).add(qualifier);
+                byKey.computeIfAbsent(key, _ -> new ArrayList<>()).add(qualifier);
             }
             return byKey.entrySet().stream()
                     .map(entry -> entry.getValue().size() > 1

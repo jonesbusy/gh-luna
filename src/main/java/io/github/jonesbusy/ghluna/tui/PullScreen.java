@@ -202,7 +202,7 @@ public record PullScreen(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rowCount() - 1));
+        return Clamp.index(cursor, rowCount());
     }
 
     private int rowCount() {
@@ -440,7 +440,6 @@ public record PullScreen(
                 stack);
     }
 
-    @Override
     public PullScreen withBack(Optional<DetailScreen> value) {
         return new PullScreen(
                 number,
@@ -623,15 +622,18 @@ public record PullScreen(
     }
 
     /**
-     * The popup the keys go to: the diff, the commits or the checks, or an editor that has not been turned into a proposal yet. While a rename or
-     * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back. A comment's
-     * composer also waits while the comment is posted, so a refused comment comes back with its text.
+     * The popup the keys go to: the diff, the commits or the checks, or an editor that has not been turned into a
+     * proposal yet. While a rename or a label change waits for Enter, its editor stays behind the confirm line, and Esc
+     * brings it back. A comment's composer also waits while the comment is posted, so a refused comment comes back with
+     * its text, and so does the relations list while it changes. A popup opened while another change runs shows.
      */
     public Optional<PullPopup> shownPopup() {
         return popup.filter(value -> value instanceof PullPopup.Diff
                 || value instanceof PullPopup.Commits
                 || value instanceof PullPopup.Checks
-                || (proposed.isEmpty() && running.isEmpty()));
+                || (proposed.isEmpty()
+                        && (running.isEmpty()
+                                || !(value instanceof PullPopup.Compose || value instanceof PullPopup.Relations))));
     }
 
     @Override
@@ -646,27 +648,7 @@ public record PullScreen(
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
     public Optional<PullChange> change() {
-        return popup.flatMap(value -> switch (value) {
-            case PullPopup.Title title -> title.change();
-            case PullPopup.Labels labels -> labels.change();
-            case PullPopup.Body body -> body.change();
-            case PullPopup.Compose compose -> compose.change();
-            case PullPopup.Diff ignored -> Optional.<PullChange>empty();
-            case PullPopup.ReviewCompose ignored -> Optional.<PullChange>empty();
-            case PullPopup.Review ignored -> Optional.<PullChange>empty();
-            case PullPopup.Commits ignored -> Optional.<PullChange>empty();
-            case PullPopup.Links ignored -> Optional.<PullChange>empty();
-            case PullPopup.Stack ignored -> Optional.<PullChange>empty();
-            case PullPopup.StackMerge ignored -> Optional.<PullChange>empty();
-            case PullPopup.Checks checks -> checks.change();
-            case PullPopup.Merge ignored -> Optional.<PullChange>empty();
-            case PullPopup.Moderate moderate -> moderate.change();
-            case PullPopup.React react -> react.change();
-            case PullPopup.Copilot copilot -> copilot.change();
-            case PullPopup.Update update -> update.change();
-            case PullPopup.Lock lock -> lock.change();
-            case PullPopup.Relations relations -> relations.change();
-        });
+        return popup.flatMap(PullPopup::change);
     }
 
     /**
@@ -740,7 +722,6 @@ public record PullScreen(
                 && !loading.containsKey(Part.REVIEWS);
     }
 
-    @Override
     public PullScreen withLeft(Optional<AppState.OpenRepo> value) {
         return new PullScreen(
                 number,

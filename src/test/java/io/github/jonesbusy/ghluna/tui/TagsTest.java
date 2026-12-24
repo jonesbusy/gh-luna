@@ -738,4 +738,46 @@ class TagsTest {
         model.update(Command.OPEN);
         ScreensGoldenTest.assertGolden("tag-delete-confirm-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void aTagPushedOrDeletedReadsTheRunsAndTheReleasesAlreadyShown() {
+        AppModel model = withTags();
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.TAB_ACTIONS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.TAB_OVERVIEW);
+        Effect.LoadTags load = Effects.find(model.update(Command.TAGS), Effect.LoadTags.class);
+        model.onLocalTags(load.requestId(), LOCAL);
+        model.update(Command.OPEN);
+        Effect.PushTag push = assertInstanceOf(Effect.PushTag.class, model.update(Command.OPEN));
+
+        Effect pushed = model.onTagPushed(push.requestId(), "v1.2.0", "Pushed the tag v1.2.0.");
+
+        Effects.find(pushed, Effect.LoadRuns.class);
+        model.onLocalTags(Effects.find(pushed, Effect.LoadTags.class).requestId(), LOCAL);
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        Effect.DeleteTags delete = Effects.find(model.update(Command.OPEN), Effect.DeleteTags.class);
+        Effects.find(model.onTagsDeleted(delete.requestId(), "Deleted v1.2.0."), Effect.LoadReleases.class);
+    }
+
+    @Test
+    void theTagsReadWhileANewOneIsNamedAreThereOnceTheFormCloses() {
+        AppModel model = withTags();
+        model.update(Command.OPEN);
+        Effect.PushTag push = assertInstanceOf(Effect.PushTag.class, model.update(Command.OPEN));
+        Effect.LoadTags load = assertInstanceOf(
+                Effect.LoadTags.class, model.onTagPushed(push.requestId(), "v1.2.0", "Pushed the tag v1.2.0."));
+        type(model, "v9.9.9");
+        model.update(Command.OPEN);
+        assertInstanceOf(RepoPopup.NewTag.class, popup(model));
+
+        model.onLocalTags(
+                load.requestId(),
+                new Tag.Local(List.of(tag("v1.2.0", SHA_1, 1, true, Tag.Remote.PUSHED)), "origin", Optional.empty()));
+        assertInstanceOf(RepoPopup.NewTag.class, popup(model), "the form stays");
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(1, tags(model).tags().orElseThrow().size());
+    }
 }

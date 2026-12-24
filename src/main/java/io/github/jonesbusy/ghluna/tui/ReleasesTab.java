@@ -148,7 +148,7 @@ public record ReleasesTab(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<Release> selected() {
@@ -196,11 +196,6 @@ public record ReleasesTab(
                 paging.reading(true));
     }
 
-    /** New releases keep the cursor on the release it was on, when it is still listed. */
-    ReleasesTab withReleases(List<Release> value) {
-        return withReleases(value, Optional.empty(), Paging.NONE);
-    }
-
     /**
      * One report of a read: the releases, a notice when they are a saved copy GitHub could not replace, and how far back
      * they reach. The tab is loading until the last report of the read. The cursor stays on its release.
@@ -217,7 +212,7 @@ public record ReleasesTab(
                 cursor,
                 filter,
                 sort,
-                saved.map(text -> new AppState.OpenRepo.Note(false, text)).or(() -> notice),
+                saved.map(text -> AppState.OpenRepo.Note.refused(text)).or(() -> notice),
                 target,
                 kept);
         int index = before.map(release -> indexOf(tab.rows(), release.id())).orElse(-1);

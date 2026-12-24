@@ -45,42 +45,6 @@ public record WorkflowRun(
         path = path == null ? "" : path;
     }
 
-    /** A run whose code comes from the repository itself, or from a repository GitHub did not name. */
-    public WorkflowRun(
-            long id,
-            long workflowId,
-            String workflow,
-            String title,
-            int number,
-            int attempt,
-            String branch,
-            String event,
-            String actor,
-            Check.Outcome outcome,
-            String state,
-            Instant startedAt,
-            Instant updatedAt,
-            String url) {
-        this(
-                id,
-                workflowId,
-                workflow,
-                title,
-                number,
-                attempt,
-                branch,
-                event,
-                actor,
-                outcome,
-                state,
-                startedAt,
-                updatedAt,
-                url,
-                "",
-                "",
-                "");
-    }
-
     /**
      * Whether the run waits for a maintainer to approve it, as GitHub holds a run from a fork whose author is new to
      * the repository. It has no job and no check run until then.
@@ -94,7 +58,7 @@ public record WorkflowRun(
 
     /** The commit as GitHub abbreviates it. */
     public String shortSha() {
-        return sha.substring(0, Math.min(7, sha.length()));
+        return Commit.shortSha(sha);
     }
 
     /** How long it took, once it finished. */

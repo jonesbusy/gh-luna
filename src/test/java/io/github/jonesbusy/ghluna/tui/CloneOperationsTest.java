@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -224,5 +225,45 @@ class CloneOperationsTest {
         assertEquals(
                 Optional.of("A binary file: nothing to show"),
                 ((RepoPopup.File) model.state().repoPopup().orElseThrow()).failure());
+    }
+
+    @Test
+    void theDiffOnScreenIsReadAgainOnceAnOperationEnds() {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 2, 0, 3, 1));
+        model.update(Command.RESET);
+        Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
+        Effect.LoadLocalDiff before = assertInstanceOf(Effect.LoadLocalDiff.class, model.update(Command.VIEW_DIFF));
+
+        Effect after = model.onOperationDone(
+                new OperationResult(run.requestId(), RepoOperation.RESET, true, "Reset.", Optional.empty()));
+
+        assertTrue(Effects.find(after, Effect.LoadLocalDiff.class).requestId() > before.requestId());
+    }
+
+    @Test
+    void aPushKeepsTheBlameOnScreenAndReadsTheRunsOnceLater() {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 2, 0, 0, 0));
+        model.update(Command.TAB_ACTIONS);
+        model.update(Command.TAB_OVERVIEW);
+        model.update(Command.PUSH);
+        Effect.Run run = Effects.find(model.update(Command.OPEN), Effect.Run.class);
+        model.update(Command.OPEN);
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = Effects.find(model.update(Command.OPEN), Effect.ReadFile.class);
+        model.onFile(read.requestId(), "class App {}\n");
+        assertInstanceOf(Effect.LoadBlame.class, model.update(Command.BRANCHES));
+
+        Effect after = model.onOperationDone(
+                new OperationResult(run.requestId(), RepoOperation.PUSH, true, "Pushed.", Optional.empty()));
+
+        RepoPopup.File file =
+                assertInstanceOf(RepoPopup.File.class, model.state().repoPopup().orElseThrow());
+        assertTrue(file.blaming().isPresent());
+        List<Effect.LoadRuns> runs = Effects.flatten(after).stream()
+                .filter(Effect.LoadRuns.class::isInstance)
+                .map(Effect.LoadRuns.class::cast)
+                .toList();
+        assertEquals(1, runs.size());
+        assertFalse(runs.getFirst().delay().isZero(), "GitHub needs a moment to start them");
     }
 }

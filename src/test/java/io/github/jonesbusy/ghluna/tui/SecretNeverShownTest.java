@@ -182,12 +182,10 @@ class SecretNeverShownTest {
         // The other alert, whose places GitHub fails to give with the secret in its body
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert failing = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        IOException refused =
-                assertThrows(IOException.class, () -> client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.id()));
-        assertHidden("the error", refused.getMessage());
-        assertHidden("the error's text", refused.toString());
-        model.onSecurityAlertFailure(failing.requestId(), refused.getMessage());
-        assertNoFrameShowsIt("the failed alert", model);
+        SecurityAlert unplaced = client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.id());
+        assertHidden("the alert without its places", unplaced.toString());
+        model.onSecurityAlert(failing.requestId(), unplaced);
+        assertNoFrameShowsIt("the alert without its places", model);
         model.update(Command.CLOSE_OVERLAY);
 
         // The generic secret, read alone with its places

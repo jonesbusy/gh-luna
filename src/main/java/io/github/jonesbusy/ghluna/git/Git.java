@@ -33,6 +33,7 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -49,6 +50,9 @@ public class Git {
 
     /** A clone, a fetch or a pull reads the network, and a large repository takes a while. */
     static final Duration NETWORK_TIMEOUT = Duration.ofMinutes(15);
+
+    /** A commit runs the user's hooks, a checkout their filters (Git LFS downloads): both may take a while too. */
+    static final Duration HOOKS_TIMEOUT = Duration.ofMinutes(15).plusSeconds(1);
 
     /** Remote branches a bulk deletion pushes away at once at most. */
     static final int PARALLEL_PUSHES = 8;
@@ -227,9 +231,7 @@ public class Git {
         List<String> command = new ArrayList<>(arguments.length + 1);
         command.add(executable);
         command.addAll(List.of(arguments));
-        Map<String, String> environment = new HashMap<>(this.environment);
-        environment.put("GIT_TERMINAL_PROMPT", "0");
-        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Map<String, String> environment = quiet();
         Processes.Result result;
         try {
             result = Processes.run(command, Optional.of(folder), environment, false, TIMEOUT);
@@ -284,6 +286,7 @@ public class Git {
                 "--no-ext-diff",
                 "--no-textconv",
                 "--find-renames"));
+        arguments.addAll(LocalDiff.PREFIXES);
         // Older git has no --include-untracked for show: the tracked changes are still worth showing
         try {
             List<String> withUntracked = new ArrayList<>(arguments);
@@ -350,7 +353,7 @@ public class Git {
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
             case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
-            case CloneChange.PruneWorktrees ignored -> {
+            case CloneChange.PruneWorktrees _ -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
             }
@@ -423,24 +426,42 @@ public class Git {
         String push = "remote." + name + ".pushurl";
         String saved = "remote." + name + "." + GitRemote.SAVED_PUSH_URL;
         if (block.block()) {
-            String current = config(repository, push);
-            if (current.equals(GitRemote.BLOCKED_URL)) {
+            List<String> current = values(repository, push);
+            if (current.contains(GitRemote.BLOCKED_URL)) {
                 return name + " is already blocked against pushes.";
             }
             if (!current.isEmpty()) {
-                run(repository, List.of("config", "--replace-all", saved, current));
+                unset(repository, saved);
+                addAll(repository, saved, current);
             }
             unset(repository, push);
             run(repository, List.of("config", "--add", push, GitRemote.BLOCKED_URL));
             return "Blocked pushes to " + name + ": a push there, from here or a terminal, is refused.";
         }
-        String previous = config(repository, saved);
+        List<String> previous = values(repository, saved);
         unset(repository, push);
         if (!previous.isEmpty()) {
-            run(repository, List.of("config", "--add", push, previous));
+            addAll(repository, push, previous);
             unset(repository, saved);
         }
         return "Unblocked " + name + ": pushes go there again.";
+    }
+
+    /** Every value of a key of the clone's git configuration: a remote may push to several addresses. */
+    private List<String> values(Path repository, String key) {
+        try {
+            return run(repository, List.of("config", "--get-all", key)).stream()
+                    .filter(value -> !value.isBlank())
+                    .toList();
+        } catch (IOException unset) {
+            return List.of();
+        }
+    }
+
+    private void addAll(Path repository, String key, List<String> values) throws IOException {
+        for (String value : values) {
+            run(repository, List.of("config", "--add", key, value));
+        }
     }
 
     private void unset(Path repository, String key) {
@@ -461,9 +482,9 @@ public class Git {
         String folder = add.path().toAbsolutePath().normalize().toString();
         if (add.create()) {
             run(repository, List.of("check-ref-format", "--branch", add.branch()));
-            run(repository, List.of("worktree", "add", "--quiet", "-b", add.branch(), "--", folder));
+            run(repository, List.of("worktree", "add", "--quiet", "-b", add.branch(), "--", folder), HOOKS_TIMEOUT);
         } else {
-            run(repository, List.of("worktree", "add", "--quiet", "--", folder, add.branch()));
+            run(repository, List.of("worktree", "add", "--quiet", "--", folder, add.branch()), HOOKS_TIMEOUT);
         }
         return "Added a worktree for " + add.branch() + " in " + folder + ".";
     }
@@ -530,9 +551,7 @@ public class Git {
      * branch is pulled instead.
      */
     public String updateBranch(Path repository, String branch) throws IOException {
-        if (branch.isBlank() || branch.startsWith("-")) {
-            throw new IOException("Not a branch name: " + branch);
-        }
+        requireBranch(branch);
         if (branch.equals(status(repository).branch())) {
             return pull(repository);
         }
@@ -573,11 +592,9 @@ public class Git {
 
     /** Checks out {@code branch}. Git creates a local branch from the remote one when only the remote has it. */
     public String switchTo(Path repository, String branch) throws IOException {
-        if (branch.isBlank() || branch.startsWith("-")) {
-            throw new IOException("Not a branch name: " + branch);
-        }
+        requireBranch(branch);
         // Quiet: the changes git lists after a switch would have it look inside each submodule
-        run(repository, List.of("switch", "--quiet", "--", branch));
+        run(repository, List.of("switch", "--quiet", "--", branch), HOOKS_TIMEOUT);
         return "Switched to " + branch + ".";
     }
 
@@ -600,7 +617,7 @@ public class Git {
             return Optional.empty();
         }
         int number = Integer.parseInt(matcher.group(1));
-        return commit(repository, pullRef(number)).map(ignored -> number);
+        return commit(repository, pullRef(number)).map(_ -> number);
     }
 
     /** The commit {@code ref} points to, empty when the clone has no such ref. */
@@ -627,9 +644,7 @@ public class Git {
      * longer follows the pull request, is checked out as it is.
      */
     public String checkOut(Path repository, PullCheckout pull) throws IOException {
-        if (pull.remote().isBlank() || pull.remote().startsWith("-")) {
-            throw new IOException("Not a remote: " + pull.remote());
-        }
+        requireRemote(pull.remote());
         return pull.branch().isPresent()
                 ? checkOutBranch(repository, pull.remote(), pull.branch().get())
                 : checkOutPull(repository, pull.remote(), pull.number());
@@ -657,7 +672,7 @@ public class Git {
                 NETWORK_TIMEOUT);
         if (here.isEmpty()) {
             // The remote is named: git refuses a bare branch name that two remotes have
-            run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked));
+            run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked), HOOKS_TIMEOUT);
             return "On " + branch + ", a new branch that tracks " + upstream + ".";
         }
         switchTo(repository, branch);
@@ -667,7 +682,7 @@ public class Git {
         if (!ancestor(repository, local, tracked)) {
             return "On " + branch + ", not updated: it and " + upstream + " each have commits the other lacks.";
         }
-        run(repository, List.of("merge", "--quiet", "--ff-only", tracked));
+        run(repository, List.of("merge", "--quiet", "--ff-only", tracked), HOOKS_TIMEOUT);
         return "On " + branch + ", updated from " + upstream + ".";
     }
 
@@ -700,7 +715,7 @@ public class Git {
         run(repository, List.of("update-ref", "-d", fetched));
         String message;
         if (here.isEmpty()) {
-            run(repository, List.of("switch", "--quiet", "--no-track", "--create", branch, head));
+            run(repository, List.of("switch", "--quiet", "--no-track", "--create", branch, head), HOOKS_TIMEOUT);
             message = "On " + branch + ", a new branch with the commits of #" + number + ".";
         } else {
             // First as it is: git refuses here when another worktree has the branch
@@ -709,7 +724,10 @@ public class Git {
                 message = "On " + branch + ", up to date with #" + number + ".";
             } else if (here.equals(before) || ancestor(repository, here.get(), head)) {
                 // Nothing of the user's is on it, so it follows a force-push too
-                run(repository, List.of("switch", "--quiet", "--no-track", "--force-create", branch, head));
+                run(
+                        repository,
+                        List.of("switch", "--quiet", "--no-track", "--force-create", branch, head),
+                        HOOKS_TIMEOUT);
                 message = "On " + branch + ", updated to the latest commits of #" + number + ".";
             } else {
                 return "On " + branch + ", not updated: it has commits of its own, and #" + number + " has moved on.";
@@ -726,6 +744,17 @@ public class Git {
      * upstream.
      */
     public String reset(Path repository) throws IOException {
+        return reset(repository, Optional.empty());
+    }
+
+    /**
+     * As {@link #reset(Path)}, for what the user confirmed: refused when the clone is no longer as {@code confirmed}
+     * shows it, since a file changed or a branch checked out since would be dropped without having been named.
+     */
+    public String reset(Path repository, Optional<GitStatus> confirmed) throws IOException {
+        if (confirmed.isPresent() && !confirmed.get().sameWork(status(repository))) {
+            throw new IOException("The clone changed since it was read, nothing was reset: press r to see it as it is");
+        }
         List<String> inTheWay = resetWouldOverwrite(repository);
         if (!inTheWay.isEmpty()) {
             int shown = Math.min(3, inTheWay.size());
@@ -734,7 +763,8 @@ public class Git {
             throw new IOException("The upstream tracks untracked files here, which the reset would overwrite: " + names
                     + ". Move or remove them first");
         }
-        return lastLine(run(repository, List.of("reset", "--hard", "@{upstream}")), "Reset to the upstream.");
+        return lastLine(
+                run(repository, List.of("reset", "--hard", "@{upstream}"), HOOKS_TIMEOUT), "Reset to the upstream.");
     }
 
     /**
@@ -837,7 +867,7 @@ public class Git {
                 int slash = rest.indexOf('/');
                 String name = slash < 0 ? "" : rest.substring(slash + 1);
                 if (offered(name)) {
-                    remotes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(rest.substring(0, slash));
+                    remotes.computeIfAbsent(name, _ -> new ArrayList<>()).add(rest.substring(0, slash));
                     // Refs come sorted: a branch only on remotes reads the tip of the first remote that has it
                     if (!tip.isEmpty()) {
                         remoteTips.putIfAbsent(name, tip);
@@ -871,6 +901,19 @@ public class Git {
             return Path.of(one).toRealPath().equals(Path.of(other).toRealPath());
         } catch (IOException | RuntimeException unreadable) {
             return Path.of(one).normalize().equals(Path.of(other).normalize());
+        }
+    }
+
+    /** A name git could read as an option never reaches it. */
+    private static void requireRemote(String remote) throws IOException {
+        if (remote.isBlank() || remote.startsWith("-")) {
+            throw new IOException("Not a remote: " + remote);
+        }
+    }
+
+    private static void requireBranch(String branch) throws IOException {
+        if (branch.isBlank() || branch.startsWith("-")) {
+            throw new IOException("Not a branch name: " + branch);
         }
     }
 
@@ -926,14 +969,14 @@ public class Git {
         if (going.isEmpty()) {
             return 0;
         }
+        // The refs that stay are named by what is left out: naming each one overflows Windows' command line
         List<String> arguments = new ArrayList<>(List.of("rev-list", "--count"));
         arguments.addAll(going);
         arguments.add("--not");
-        for (String ref : present) {
-            if (!ref.isEmpty() && !deleted.contains(ref) && !ref.endsWith("/HEAD")) {
-                arguments.add(ref);
-            }
-        }
+        exclude(arguments, going, "refs/heads/", "--branches");
+        // A remote's HEAD is another name of one of its branches, which may be going
+        arguments.add("--exclude=*/HEAD");
+        exclude(arguments, going, "refs/remotes/", "--remotes");
         arguments.addAll(List.of("--tags", "HEAD"));
         String count = lastLine(run(repository, arguments), "0");
         try {
@@ -941,6 +984,15 @@ public class Git {
         } catch (NumberFormatException unexpected) {
             throw new IOException("git rev-list gave no count: " + count, unexpected);
         }
+    }
+
+    /** Every ref under {@code prefix} but the {@code going} ones: git takes no ref name that holds a pattern. */
+    private static void exclude(List<String> arguments, List<String> going, String prefix, String all) {
+        going.stream()
+                .filter(ref -> ref.startsWith(prefix))
+                .map(ref -> "--exclude=" + ref.substring(prefix.length()))
+                .forEach(arguments::add);
+        arguments.add(all);
     }
 
     /**
@@ -954,45 +1006,50 @@ public class Git {
         if (deletions.size() == 1) {
             return deleteBranch(repository, deletions.getFirst());
         }
-        List<Optional<IOException>> pushed = pushAll(deletions, deletion -> deleteRemote(repository, deletion));
-        int deleted = 0;
+        return deleteAll(
+                deletions,
+                deletion -> deleteRemote(repository, deletion),
+                deletion -> deleteLocal(repository, deletion),
+                BranchDeletion::branch,
+                "branches");
+    }
+
+    /**
+     * Runs the pushes that delete on the remote side by side, then deletes here, one after another, what each one let go.
+     */
+    private static <T> String deleteAll(
+            List<T> deletions, Job<T> remote, Job<T> local, Function<T, String> name, String noun) throws IOException {
+        List<Optional<IOException>> pushed = runAll(deletions, PARALLEL_PUSHES, remote, _ -> {});
         List<String> failed = new ArrayList<>();
         String reason = "";
         for (int index = 0; index < deletions.size(); index++) {
-            BranchDeletion deletion = deletions.get(index);
+            T deletion = deletions.get(index);
             Optional<IOException> failure = pushed.get(index);
             if (failure.isEmpty()) {
                 try {
-                    deleteLocal(repository, deletion);
-                } catch (IOException local) {
-                    failure = Optional.of(local);
+                    local.run(deletion);
+                } catch (IOException kept) {
+                    failure = Optional.of(kept);
                 }
             }
             if (failure.isPresent()) {
-                failed.add(deletion.branch());
+                failed.add(name.apply(deletion));
                 if (reason.isEmpty()) {
-                    reason = deletion.branch() + ": " + failure.get().getMessage();
+                    reason = name.apply(deletion) + ": " + failure.get().getMessage();
                 }
-            } else {
-                deleted++;
             }
         }
         if (!failed.isEmpty()) {
-            throw new IOException("deleted " + deleted + " of " + deletions.size() + " branches, "
-                    + String.join(", ", failed) + " left (" + reason + ")");
+            throw new IOException("deleted " + (deletions.size() - failed.size()) + " of " + deletions.size() + " "
+                    + noun + ", " + String.join(", ", failed) + " left (" + reason + ")");
         }
-        return "Deleted " + deleted + " branches.";
+        return "Deleted " + deletions.size() + " " + noun + ".";
     }
 
     /** One unit of a bulk operation: it fails with the reason it could not be done. */
     @FunctionalInterface
     private interface Job<T> {
         void run(T item) throws IOException;
-    }
-
-    /** Runs the pushes, at most {@link #PARALLEL_PUSHES} at once: how each one ended, in the order of {@code deletions}. */
-    private static <T> List<Optional<IOException>> pushAll(List<T> deletions, Job<T> push) throws IOException {
-        return runAll(deletions, PARALLEL_PUSHES, push, done -> {});
     }
 
     /**
@@ -1043,23 +1100,68 @@ public class Git {
     }
 
     /**
-     * Pushes the deletion of the branch to its remote, if it has one. The push also drops the remote branch's ref
-     * here: pushes run side by side wait longer than git's default second for the packed refs lock.
+     * Pushes the deletion of the branch to its remote, if it has one. The remote refuses when the branch moved since the
+     * last fetch: its new commits were never counted among the ones lost. A branch the remote no longer has, as GitHub
+     * deletes some once merged, is one deleted. Its ref here goes with it.
      */
     private void deleteRemote(Path repository, BranchDeletion deletion) throws IOException {
-        if (deletion.remote().isPresent()) {
+        if (deletion.remote().isEmpty()) {
+            return;
+        }
+        String remote = deletion.remote().get();
+        String branch = "refs/heads/" + deletion.branch();
+        String tracking = "refs/remotes/" + remote + "/" + deletion.branch();
+        // The commit is named: git finds none by itself in a clone of one branch, whose remote does not track the
+        // others
+        Optional<String> seen = commit(repository, tracking);
+        try {
             run(
                     repository,
                     List.of(
                             "-c",
-                            "core.packedRefsTimeout=" + PACKED_REFS_TIMEOUT.toMillis(),
+                            REFS_LOCK,
                             "push",
                             "--quiet",
                             "--no-recurse-submodules",
+                            "--force-with-lease=" + branch
+                                    + seen.map(sha -> ":" + sha).orElse(""),
                             "--delete",
-                            deletion.remote().get(),
-                            "refs/heads/" + deletion.branch()),
+                            remote,
+                            branch),
                     NETWORK_TIMEOUT);
+        } catch (UntrustedFolderException untrusted) {
+            throw untrusted;
+        } catch (IOException refused) {
+            Optional<String> there = remoteCommit(repository, remote, branch, refused);
+            if (there.isPresent() && !there.equals(seen)) {
+                throw new IOException(
+                        deletion.branch() + " has other commits on " + remote + " now: fetch, then delete it again",
+                        refused);
+            }
+            if (there.isPresent()) {
+                throw refused;
+            }
+        }
+        if (commit(repository, tracking).isPresent()) {
+            run(repository, List.of("-c", REFS_LOCK, "update-ref", "-d", tracking));
+        }
+    }
+
+    /** Refs are deleted side by side: each waits longer than git's default second for the packed refs lock. */
+    private static final String REFS_LOCK = "core.packedRefsTimeout=" + PACKED_REFS_TIMEOUT.toMillis();
+
+    /** The commit of {@code branch} on the remote now, or empty when it has none. Fails with {@code refused} unread. */
+    private Optional<String> remoteCommit(Path repository, String remote, String branch, IOException refused)
+            throws IOException {
+        try {
+            return run(repository, List.of("ls-remote", "--quiet", remote, branch), NETWORK_TIMEOUT).stream()
+                    .map(line -> line.split("\t", 2))
+                    .filter(parts -> parts.length == 2 && parts[1].strip().equals(branch))
+                    .map(parts -> parts[0].strip())
+                    .findFirst();
+        } catch (IOException unread) {
+            refused.addSuppressed(unread);
+            throw refused;
         }
     }
 
@@ -1132,15 +1234,15 @@ public class Git {
                 "--no-color",
                 "-I",
                 "-n",
+                // A user's grep.column would put another number before each line
+                "--no-column",
                 "-z",
                 "-F"));
         if (text.equals(text.toLowerCase(Locale.ROOT))) {
             command.add("-i");
         }
         command.addAll(List.of("-e", text, "--"));
-        Map<String, String> environment = new HashMap<>(this.environment);
-        environment.put("GIT_TERMINAL_PROMPT", "0");
-        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Map<String, String> environment = quiet();
         Processes.Head head;
         try {
             head = Processes.head(command, Optional.of(repository), environment, limit, TIMEOUT);
@@ -1178,9 +1280,7 @@ public class Git {
      * refuses a name it would not take, or one a branch already has.
      */
     public String createBranch(Path repository, String branch) throws IOException {
-        if (branch.isBlank() || branch.startsWith("-")) {
-            throw new IOException("Not a branch name: " + branch);
-        }
+        requireBranch(branch);
         run(repository, List.of("check-ref-format", "--branch", branch));
         run(repository, List.of("switch", "--quiet", "--create", branch));
         return "Created " + branch + " and switched to it.";
@@ -1225,7 +1325,7 @@ public class Git {
             commit.addAll(List.of("--only", "--"));
             commit.addAll(pathspecs);
         }
-        run(repository, commit);
+        run(repository, commit, HOOKS_TIMEOUT);
         return lastLine(run(repository, List.of("rev-parse", "--short", "HEAD")), "");
     }
 
@@ -1259,9 +1359,7 @@ public class Git {
             String branch = status(repository).branch();
             String tracked = config(repository, "branch." + branch + ".remote");
             if (!tracked.equals(remote)) {
-                if (remote.isBlank() || remote.startsWith("-")) {
-                    throw new IOException("Not a remote: " + remote);
-                }
+                requireRemote(remote);
                 run(
                         repository,
                         List.of("push", "--quiet", "--no-recurse-submodules", remote, "HEAD:refs/heads/" + branch),
@@ -1270,12 +1368,19 @@ public class Git {
             }
         }
         if (hasUpstream(repository)) {
-            run(repository, List.of("push", "--quiet", "--no-recurse-submodules"), NETWORK_TIMEOUT);
+            List<String> push = new ArrayList<>(List.of("push", "--quiet", "--no-recurse-submodules"));
+            String branch = checkedOut(repository).orElse("");
+            String tracked = config(repository, "branch." + branch + ".remote");
+            String merge = config(repository, "branch." + branch + ".merge");
+            // Named: a user's push.default or remote.pushDefault would push other branches, or to another remote than
+            // the one confirmed. An upstream of another name is left to git, which refuses it unless told otherwise
+            if (merge.equals("refs/heads/" + branch) && !tracked.isEmpty() && !tracked.startsWith("-")) {
+                push.addAll(List.of(tracked, "HEAD:" + merge));
+            }
+            run(repository, push, NETWORK_TIMEOUT);
             return "Pushed.";
         }
-        if (remote.isBlank() || remote.startsWith("-")) {
-            throw new IOException("Not a remote: " + remote);
-        }
+        requireRemote(remote);
         GitStatus status = status(repository);
         if (status.pull().isPresent()) {
             throw new IOException(noPush(status.branch(), status.pull().get()));
@@ -1384,8 +1489,10 @@ public class Git {
         }
         run(repository, List.of("check-ref-format", "refs/tags/" + name));
         List<String> arguments = new ArrayList<>(List.of("tag"));
-        message.filter(text -> !text.isBlank())
-                .ifPresent(text -> arguments.addAll(List.of("--annotate", "--cleanup=whitespace", "--message", text)));
+        // A user's tag.gpgSign would make a lightweight tag a signed one, and open an editor for its message
+        arguments.addAll(message.filter(text -> !text.isBlank())
+                .map(text -> List.of("--annotate", "--cleanup=whitespace", "--message", text))
+                .orElse(List.of("--no-sign")));
         arguments.add("--");
         arguments.add(name);
         arguments.add(commit.orElse("HEAD"));
@@ -1396,9 +1503,7 @@ public class Git {
 
     /** Pushes the tag {@code name} to {@code remote}, and nothing else: no branch, no other tag. */
     public String pushTag(Path repository, String remote, String name) throws IOException {
-        if (remote.isBlank() || remote.startsWith("-")) {
-            throw new IOException("Not a remote: " + remote);
-        }
+        requireRemote(remote);
         if (!offered(name)) {
             throw new IOException("Not a tag name: " + name);
         }
@@ -1419,34 +1524,12 @@ public class Git {
         if (deletions.size() == 1) {
             return deleteTag(repository, deletions.getFirst());
         }
-        List<Optional<IOException>> pushed = pushAll(deletions, deletion -> deleteRemoteTag(repository, deletion));
-        int deleted = 0;
-        List<String> failed = new ArrayList<>();
-        String reason = "";
-        for (int index = 0; index < deletions.size(); index++) {
-            TagDeletion deletion = deletions.get(index);
-            Optional<IOException> failure = pushed.get(index);
-            if (failure.isEmpty()) {
-                try {
-                    deleteLocalTag(repository, deletion);
-                } catch (IOException local) {
-                    failure = Optional.of(local);
-                }
-            }
-            if (failure.isPresent()) {
-                failed.add(deletion.tag());
-                if (reason.isEmpty()) {
-                    reason = deletion.tag() + ": " + failure.get().getMessage();
-                }
-            } else {
-                deleted++;
-            }
-        }
-        if (!failed.isEmpty()) {
-            throw new IOException("deleted " + deleted + " of " + deletions.size() + " tags, "
-                    + String.join(", ", failed) + " left (" + reason + ")");
-        }
-        return "Deleted " + deleted + " tags.";
+        return deleteAll(
+                deletions,
+                deletion -> deleteRemoteTag(repository, deletion),
+                deletion -> deleteLocalTag(repository, deletion),
+                TagDeletion::tag,
+                "tags");
     }
 
     /** Deletes the tag on its remote first, then here: when the remote refuses, the clone keeps its tag. */
@@ -1479,7 +1562,8 @@ public class Git {
     /** The message of the checked-out commit, empty in a repository without a commit. */
     public Optional<String> lastMessage(Path repository) {
         try {
-            String message = String.join("\n", run(repository, List.of("log", "-1", "--format=%B")))
+            String message = String.join(
+                            "\n", run(repository, List.of("log", "-1", "--no-show-signature", "--format=%B")))
                     .strip();
             return message.isEmpty() ? Optional.empty() : Optional.of(message);
         } catch (IOException noCommit) {
@@ -1492,19 +1576,19 @@ public class Git {
      * only: nothing is staged. An untracked file too large or not text has no patch.
      */
     public List<FileDiff> diff(Path repository) throws IOException {
-        List<FileDiff> files = new ArrayList<>(LocalDiff.parse(run(
-                repository,
-                List.of(
-                        "-c",
-                        "core.quotePath=false",
-                        "diff",
-                        "HEAD",
-                        "--ignore-submodules=dirty",
-                        "--submodule=short",
-                        "--no-color",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--find-renames"))));
+        List<String> arguments = new ArrayList<>(List.of(
+                "-c",
+                "core.quotePath=false",
+                "diff",
+                "HEAD",
+                "--ignore-submodules=dirty",
+                "--submodule=short",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames"));
+        arguments.addAll(LocalDiff.PREFIXES);
+        List<FileDiff> files = new ArrayList<>(LocalDiff.parse(run(repository, arguments)));
         List<String> untracked =
                 records(repository, List.of("ls-files", "--others", "--exclude-standard", "-z")).stream()
                         .sorted()
@@ -1706,21 +1790,21 @@ public class Git {
         if (!SHA.matcher(sha).matches()) {
             throw new IOException("Not a commit: " + sha);
         }
-        return LocalDiff.parse(run(
-                repository,
-                List.of(
-                        "-c",
-                        "core.quotePath=false",
-                        "show",
-                        "--format=",
-                        "--first-parent",
-                        "-m",
-                        "--submodule=short",
-                        "--no-color",
-                        "--no-ext-diff",
-                        "--no-textconv",
-                        "--find-renames",
-                        sha)));
+        List<String> arguments = new ArrayList<>(List.of(
+                "-c",
+                "core.quotePath=false",
+                "show",
+                "--format=",
+                "--first-parent",
+                "-m",
+                "--submodule=short",
+                "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--find-renames"));
+        arguments.addAll(LocalDiff.PREFIXES);
+        arguments.add(sha);
+        return LocalDiff.parse(run(repository, arguments));
     }
 
     /** A full commit hash, SHA-1 or SHA-256: anything else, such as a name starting with "-", never reaches git. */
@@ -1812,7 +1896,7 @@ public class Git {
         Processes.Result result = execute(directory, arguments, timeout, true);
         List<String> lines = result.lines();
         if (!result.ok()) {
-            throw new IOException(lastLine(lines, "git " + name(arguments) + " failed"));
+            throw new IOException(reason(lines, "git " + name(arguments) + " failed"));
         }
         return lines;
     }
@@ -1852,6 +1936,14 @@ public class Git {
                 .orElse("");
     }
 
+    /** Git never prompts, and takes no lock it can do without. */
+    private Map<String, String> quiet() {
+        Map<String, String> quiet = new HashMap<>(environment);
+        quiet.put("GIT_TERMINAL_PROMPT", "0");
+        quiet.put("GIT_OPTIONAL_LOCKS", "0");
+        return quiet;
+    }
+
     private Processes.Result execute(Path directory, List<String> arguments, Duration timeout, boolean mergeErrors)
             throws IOException {
         List<String> command = new ArrayList<>(arguments.size() + 3);
@@ -1860,9 +1952,7 @@ public class Git {
         // own configuration, which nobody checked
         command.addAll(List.of("-c", "submodule.recurse=false"));
         command.addAll(arguments);
-        Map<String, String> environment = new HashMap<>(this.environment);
-        environment.put("GIT_TERMINAL_PROMPT", "0");
-        environment.put("GIT_OPTIONAL_LOCKS", "0");
+        Map<String, String> environment = quiet();
         if (timeout.equals(NETWORK_TIMEOUT) && sshUnconfigured(directory)) {
             environment.put("GIT_SSH_COMMAND", "ssh -o BatchMode=yes");
         }
@@ -1894,7 +1984,34 @@ public class Git {
         }
     }
 
-    /** The last non-blank line: git puts the reason of a failure there. */
+    /**
+     * Why git failed: the refused ref of a push, else its last {@code fatal:} or {@code error:} line, without the hints
+     * and the advice it prints after them, else its last line. Git only says that it could not read a remote: the line
+     * before, from ssh, says why.
+     */
+    static String reason(List<String> lines, String fallback) {
+        List<String> said = lines.stream()
+                .map(String::strip)
+                .filter(line -> !line.isEmpty() && !line.startsWith("hint:"))
+                .toList();
+        for (String line : said) {
+            if (line.startsWith("! [")) {
+                return line.substring(2);
+            }
+        }
+        for (int index = said.size() - 1; index >= 0; index--) {
+            String line = said.get(index);
+            if (line.startsWith("fatal: Could not read from remote repository") && index > 0) {
+                return said.get(index - 1);
+            }
+            if (line.startsWith("fatal:") || line.startsWith("error:")) {
+                return line;
+            }
+        }
+        return lastLine(said, fallback);
+    }
+
+    /** The last non-blank line: git puts there what it did. */
     static String lastLine(List<String> lines, String fallback) {
         for (int index = lines.size() - 1; index >= 0; index--) {
             if (!lines.get(index).isBlank()) {

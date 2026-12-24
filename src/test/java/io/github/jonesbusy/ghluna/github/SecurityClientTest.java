@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -151,13 +152,13 @@ class SecurityClientTest {
             client().alerts(REPO, kind, true);
         }
         assertEquals(
-                List.of(
+                Set.of(
                         "GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true",
                         "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true" + GENERIC,
                         ADVISORIES),
-                requests);
+                Set.copyOf(requests));
     }
 
     @Test
@@ -621,7 +622,7 @@ class SecurityClientTest {
         reply(SECRET_SCANNING, 200, "[" + SecretScanningFixtures.alert(3, "active", true) + "]");
         reply(SECRET_GENERIC, 200, "[]");
         SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
-        assertEquals(List.of(SECRET_SCANNING, SECRET_GENERIC), requests);
+        assertEquals(Set.of(SECRET_SCANNING, SECRET_GENERIC), Set.copyOf(requests));
         SecretScanningAlert alert =
                 assertInstanceOf(SecretScanningAlert.class, listed.alerts().getFirst());
         assertEquals(3, alert.number());
@@ -651,7 +652,7 @@ class SecurityClientTest {
         reply(SECRET_SCANNING, 200, "[" + SecretScanningFixtures.alert(3, "active", true) + "]");
         reply(SECRET_GENERIC, 200, "[" + SecretScanningFixtures.generic(6) + "]");
         SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
-        assertEquals(List.of(SECRET_SCANNING, SECRET_GENERIC), requests);
+        assertEquals(Set.of(SECRET_SCANNING, SECRET_GENERIC), Set.copyOf(requests));
         assertEquals(
                 List.of("3", "6"),
                 listed.alerts().stream().map(SecurityAlert::id).toList());
@@ -673,7 +674,7 @@ class SecurityClientTest {
         reply(all, 200, "[]");
         reply(all + GENERIC, 200, "[" + SecretScanningFixtures.generic(6).replace("\"open\"", "\"resolved\"") + "]");
         SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING, true);
-        assertEquals(List.of(all, all + GENERIC), requests);
+        assertEquals(Set.of(all, all + GENERIC), Set.copyOf(requests));
         assertEquals("resolved", listed.alerts().getFirst().state());
     }
 
@@ -716,8 +717,9 @@ class SecurityClientTest {
                 List.of("5"), third.alerts().stream().map(SecurityAlert::id).toList());
         assertFalse(third.more());
         assertEquals(
-                List.of(SECRET_SCANNING, SECRET_GENERIC, "GET " + defaults, "GET " + generic, "GET " + lastGeneric),
-                requests);
+                Set.of(SECRET_SCANNING, SECRET_GENERIC, "GET " + defaults, "GET " + generic, "GET " + lastGeneric),
+                Set.copyOf(requests));
+        assertEquals(5, requests.size(), "each page is asked once");
     }
 
     @Test
@@ -856,7 +858,7 @@ class SecurityClientTest {
     }
 
     @Test
-    void aFailureNeverCarriesTheSecret() {
+    void aFailureNeverCarriesTheSecret() throws IOException {
         // A body that holds the secret beside GitHub's message: only the message and the path reach the error
         reply(
                 SECRET_SCANNING,
@@ -869,10 +871,13 @@ class SecurityClientTest {
                 SECRET_LOCATIONS,
                 502,
                 "{\"message\":\"Bad Gateway\",\"snippet\":\"" + SecretScanningFixtures.SECRET + "\"}");
-        IOException places =
+        SecurityAlert unplaced = client().alert(REPO, SecurityKind.SECRET_SCANNING, "3");
+        assertFalse(unplaced.toString().contains(SecretScanningFixtures.SECRET_PART), "the record holds the secret");
+        reply(SECRET_ALERT, 502, "{\"message\":\"Bad Gateway\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}");
+        IOException alone =
                 assertThrows(IOException.class, () -> client().alert(REPO, SecurityKind.SECRET_SCANNING, "3"));
-        assertFalse(places.getMessage().contains(SecretScanningFixtures.SECRET_PART), places.getMessage());
-        assertFalse(places.getMessage().contains(TOKEN.value()));
+        assertFalse(alone.getMessage().contains(SecretScanningFixtures.SECRET_PART), alone.getMessage());
+        assertFalse(alone.getMessage().contains(TOKEN.value()));
     }
 
     private static final String ADVISORIES = "GET /repos/octocat/gh-luna/security-advisories?per_page=100";
@@ -1356,5 +1361,27 @@ class SecurityClientTest {
                 () -> client().dismiss(REPO, open, DismissReason.SECRET_SCANNING_FALSE_POSITIVE, Optional.empty()));
         assertFalse(refused.getMessage().contains(SecretScanningFixtures.SECRET_PART), refused.getMessage());
         assertFalse(refused.getMessage().contains(TOKEN.value()));
+    }
+
+    @Test
+    void aSecretAlertStaysWhenItsPlacesCannotBeRead() throws IOException {
+        reply(SECRET_ALERT, 200, SecretScanningFixtures.alert(3, "unknown", false));
+        reply(SECRET_LOCATIONS, 502, "{\"message\":\"Bad Gateway\"}");
+
+        SecretScanningAlert alert =
+                assertInstanceOf(SecretScanningAlert.class, client().alert(REPO, SecurityKind.SECRET_SCANNING, "3"));
+
+        assertEquals(3, alert.number());
+        assertTrue(alert.moreLocations(), "there may be more than the alert names");
+    }
+
+    @Test
+    void aRepositoryGraphqlRefusesSaysWhy() {
+        reply(
+                "POST /graphql",
+                200,
+                "{\"data\": {\"repository\": null}, \"errors\": [{\"message\": \"Protected by SAML\"}]}");
+        IOException refused = assertThrows(IOException.class, () -> client().fixes(REPO, List.of(1)));
+        assertEquals("Protected by SAML", refused.getMessage());
     }
 }

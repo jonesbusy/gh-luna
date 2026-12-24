@@ -45,7 +45,7 @@ class RepositoryDetailsTest {
     private static AppModel read(Subscription watching) {
         AppModel model = overview();
         long id = model.state().open().requestId();
-        model.onRepoTopics(id, List.of("java", "tui"));
+        CloneFixtures.answerTopics(model, List.of("java", "tui"));
         model.onRepoLicenceAndWatch(
                 id, new RepoInfoClient.LicenceAndWatch(Optional.of("MIT License"), Optional.of(watching)));
         return model;

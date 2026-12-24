@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
@@ -403,5 +404,85 @@ class SecurityFilterTest {
         model.update(Command.START_FILTER);
         type(model, "severity:critical -lodash");
         ScreensGoldenTest.assertGolden("security-filter-none-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void aPastedKeywordLooksTheFixesUpToo() {
+        AppModel model = listed();
+        model.update(Command.START_FILTER);
+
+        Effect pasted = model.update(new Action.Paste("has:fix"));
+
+        assertEquals(
+                List.of(5, 6, 3, 4),
+                Effects.find(pasted, Effect.LoadAlertFixes.class).numbers());
+    }
+
+    @Test
+    void theFixesKnownKeepFilteringWhileTheyAreReadAgain() {
+        AppModel model = listed();
+        model.update(Command.START_FILTER);
+        Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
+        model.onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadSecurityAlerts again =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
+        assertEquals(List.of("5", "3"), ids(model));
+        Effect.LoadAlertFixes fresh = Effects.find(
+                model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)),
+                Effect.LoadAlertFixes.class);
+        assertEquals(List.of("5", "3"), ids(model), "nothing blinks while GitHub is asked again");
+        assertEquals(List.of(5, 6, 3, 4), fresh.numbers());
+
+        model.onAlertFixes(fresh.requestId(), Map.of(5, false, 6, true, 3, true, 4, false));
+        assertEquals(List.of("6", "3"), ids(model));
+    }
+
+    @Test
+    void theFixesOfAlertsReadAgainOnTheWayBackAreLookedUpOnceTheyAreThere() {
+        DependabotAlert base = dependabot(5, AlertSeverity.CRITICAL, "lodash", "npm", "runtime", true);
+        DependabotAlert linking = new DependabotAlert(
+                base.number(),
+                base.state(),
+                base.severity(),
+                base.packageName(),
+                base.ecosystem(),
+                base.manifest(),
+                base.scope(),
+                base.summary(),
+                "See #7.",
+                base.ids(),
+                base.vulnerableRange(),
+                base.patchedVersion(),
+                base.cvss(),
+                base.createdAt(),
+                base.url());
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(linking)));
+        model.update(Command.START_FILTER);
+        Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
+        model.onAlertFixes(lookup.requestId(), Map.of(5, true));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.REFRESH);
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference reference = Effects.find(model.update(Command.OPEN), Effect.ResolveReference.class);
+        model.onReference(reference.requestId(), WorkItem.Kind.ISSUE);
+
+        Effect back = model.update(Command.CLOSE_OVERLAY);
+
+        assertTrue(
+                Effects.flatten(back).stream().noneMatch(Effect.LoadAlertFixes.class::isInstance),
+                "a lookup of the old rows would stand in for the one of the new rows");
+        Effect.LoadSecurityAlerts alerts = Effects.find(back, Effect.LoadSecurityAlerts.class);
+        assertEquals(
+                List.of(5, 6, 3, 4),
+                Effects.find(
+                                model.onSecurityAlerts(alerts.requestId(), new SecurityClient.Listed(ALERTS)),
+                                Effect.LoadAlertFixes.class)
+                        .numbers());
     }
 }

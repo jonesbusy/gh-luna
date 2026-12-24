@@ -275,4 +275,14 @@ class BranchHistoryTest {
                 List.of(new FileDiff("README.md", "", "modified", 1, 1, Optional.of("@@ -1 +1 @@\n-old\n+new"))));
         ScreensGoldenTest.assertGolden("history-diff-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void aPushBetweenTwoPagesListsNoCommitTwice() {
+        AppModel model = withHistory(commits(0, 3), true);
+        Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.END));
+
+        model.onHistory(next.requestId(), new PullClient.CommitPage(commits(2, 3), false));
+
+        assertEquals(commits(0, 5), history(model).commits().commits().orElseThrow());
+    }
 }

@@ -35,8 +35,8 @@ public sealed interface FeedSource {
     /** The source in a few words, as the feed's title says it. */
     default String label() {
         return switch (this) {
-            case Received ignored -> "Feed";
-            case Mine ignored -> "Your activity";
+            case Received _ -> "Feed";
+            case Mine _ -> "Your activity";
             case Repository repository -> repository.repo().fullName();
             case Organisation organisation -> organisation.login();
         };

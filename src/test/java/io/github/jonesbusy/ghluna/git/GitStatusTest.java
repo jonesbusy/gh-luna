@@ -105,4 +105,12 @@ class GitStatusTest {
         assertEquals(2, status.changed());
         assertEquals(1, status.untracked());
     }
+
+    @Test
+    void anUpstreamDeletedOnTheRemoteCountsAsNone() {
+        // Git still names it, but gives no "# branch.ab" line
+        GitStatus status = GitStatus.parse(
+                List.of("# branch.oid 1f2e3d", "# branch.head feat/x", "# branch.upstream origin/feat/x"));
+        assertEquals(Optional.empty(), status.upstream());
+    }
 }

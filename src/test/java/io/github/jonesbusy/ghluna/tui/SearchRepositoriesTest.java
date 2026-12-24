@@ -274,4 +274,42 @@ class SearchRepositoriesTest {
         assertFalse(PickerSearch.searchable("is:cloned -is:gone"));
         assertTrue(PickerSearch.searchable("opencode is:cloned"));
     }
+
+    @Test
+    void aClickWhileTypingOpensTheRepositoryInsteadOfSearching() {
+        AppModel model = list();
+        type(model, "notes");
+        int row = shown(model).indexOf(OTHER.fullName());
+
+        model.update(new Action.Pick(Optional.empty(), row));
+
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(OTHER, model.state().open().repo());
+    }
+
+    @Test
+    void theFilterOpensOnTheRepositoryUnderTheCursor() {
+        AppModel model = list();
+        model.update(Command.END);
+        int cursor = model.state().picker().clampedCursor();
+        assertTrue(cursor > 1);
+
+        model.update(Command.START_FILTER);
+
+        assertEquals(cursor, model.state().picker().clampedCursor());
+    }
+
+    @Test
+    void theScopeDialogKeepsItsOptionWhenTheOrganisationsArrive() {
+        AppModel model = list();
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.END);
+        RepoScope chosen = model.state().picker().chosenOption();
+
+        model.onOwners(
+                model.state().picker().requestId(),
+                new RepoListing.Owners("octocat", "GH_TOKEN", List.of("acme", "beta")));
+
+        assertEquals(chosen, model.state().picker().chosenOption());
+    }
 }

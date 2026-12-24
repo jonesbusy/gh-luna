@@ -80,7 +80,7 @@ class RepoSearchTest {
         WorkItem pinned = issue(3, "Known crashes", READ.minusSeconds(180), true);
         ListFilter filter = new ListFilter("crash", false, true, READ);
 
-        assertEquals(List.of(1, 2, 3), numbers(filter.apply(List.of(listed), List.of(byDescription, pinned, listed))));
+        assertEquals(List.of(3, 1, 2), numbers(filter.apply(List.of(listed), List.of(byDescription, pinned, listed))));
         assertEquals(
                 List.of(3),
                 numbers(filter.withKeyword("crash is:pinned", false)

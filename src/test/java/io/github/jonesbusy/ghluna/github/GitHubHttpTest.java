@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -12,9 +13,12 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -222,5 +226,75 @@ class GitHubHttpTest {
                 GitHubHttp.lastPage("<https://api.github.com/r?per_page=30&page=2>; rel=\"next\", "
                         + "<https://api.github.com/r?per_page=30&page=34>; rel=\"last\""));
         assertEquals(1, GitHubHttp.lastPage("<https://api.github.com/r?page=1>; rel=\"prev\""));
+    }
+
+    /** Sends the first bytes of an answer at {@code path}, then nothing more until the test ends. */
+    private void stalling(String path) {
+        server.createContext(path, exchange -> {
+            exchange.sendResponseHeaders(200, 0);
+            OutputStream out = exchange.getResponseBody();
+            out.write("{\"name\":\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            try {
+                Thread.sleep(Duration.ofMinutes(1));
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
+    @Test
+    void anAnswerThatStopsInItsMiddleIsGivenUp() {
+        stalling("/stalled");
+        Token token = new Token("fake-test-token", "test");
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> assertThrows(
+                        HttpTimeoutException.class,
+                        () -> http().exchange(
+                                        token, "GET", "/stalled", Optional.empty(), Map.of(), Duration.ofMillis(200))));
+    }
+
+    @Test
+    void aLogThatStopsInItsMiddleIsGivenUp() {
+        server.createContext("/log", exchange -> {
+            exchange.getResponseHeaders()
+                    .add("Location", "http://127.0.0.1:" + server.getAddress().getPort() + "/storage");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        stalling("/storage");
+
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> assertThrows(
+                        HttpTimeoutException.class, () -> http().download("/log", 10, Duration.ofMillis(500))));
+    }
+
+    @Test
+    void aRefusedPageStopsThePagesStillWaiting() {
+        AtomicInteger asked = new AtomicInteger();
+        server.createContext("/refused", exchange -> {
+            asked.incrementAndGet();
+            boolean first = !exchange.getRequestURI().getQuery().contains("&page=");
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            exchange.getResponseHeaders().add("Link", "<http://x/refused?per_page=2&page=400>; rel=\"last\"");
+            byte[] bytes =
+                    (first ? "[]" : "{\"message\":\"API rate limit exceeded\"}").getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(first ? 200 : 403, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+
+        IOException refused = assertThrows(IOException.class, () -> http().every("/refused", 2, 400));
+
+        assertEquals("API rate limit exceeded", refused.getMessage());
+        assertTrue(asked.get() < 300, "asked " + asked.get() + " pages");
     }
 }

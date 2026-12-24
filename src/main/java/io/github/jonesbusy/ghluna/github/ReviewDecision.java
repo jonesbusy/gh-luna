@@ -20,9 +20,4 @@ public enum ReviewDecision {
             default -> NONE;
         };
     }
-
-    /** Whether GitHub gave a decision a row shows. */
-    public boolean shown() {
-        return this == APPROVED || this == CHANGES_REQUESTED || this == REQUIRED;
-    }
 }

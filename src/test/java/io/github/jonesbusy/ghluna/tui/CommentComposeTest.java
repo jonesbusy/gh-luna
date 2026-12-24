@@ -363,4 +363,22 @@ class CommentComposeTest {
         assertEquals(0, compose(model).preview().getAsInt(), "the preview opens at its top again");
         assertEquals(text, compose(model).edit().text());
     }
+
+    @Test
+    void noOtherPopupTakesThePlaceOfTheComposerWhileTheCommentIsPosted() {
+        AppModel model = pullWithAComment();
+        model.update(Command.CHANGE_SCOPE);
+        type(model, "Long thoughts");
+        model.update(Command.SAVE);
+        Effect.RunPull run = (Effect.RunPull) model.update(Command.OPEN);
+
+        for (Command key : List.of(Command.VIEW_DIFF, Command.CHECKS, Command.RESET, Command.SORT)) {
+            assertEquals(Effect.NONE, model.update(key), key.name());
+            assertTrue(detail(model).note().isPresent(), key.name());
+        }
+        model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.COMMENT, 42, false, "Comment failed: locked"));
+
+        assertEquals("Long thoughts", compose(model).edit().text());
+    }
 }

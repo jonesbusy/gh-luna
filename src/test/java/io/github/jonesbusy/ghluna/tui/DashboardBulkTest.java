@@ -450,4 +450,28 @@ class DashboardBulkTest {
         assertTrue(model.state().dashboard().bulk().proposed().isEmpty());
         assertTrue(model.state().helpVisible());
     }
+
+    @Test
+    void aMergeFromTheDashboardLeavesTheListsOfTheRepositoryKeptOpen() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onPulls(
+                model.state().open().listsId(),
+                new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42), WorkNavigationTest.pull(GH_LUNA, 43))));
+        long id = find(model.update(Command.SHOW_DASHBOARD), Effect.LoadDashboard.class)
+                .requestId();
+        model.onDashboard(id, Dashboard.Group.MINE, new Items.Ready(List.of(WorkNavigationTest.pull(GH_LUNA, 42))));
+        model.update(Command.MERGE);
+        long run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN))
+                .requestId();
+
+        Effect after = model.onBulkDone(new BulkResult(
+                run, PullOperation.MERGE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Merged #42"))));
+
+        assertEquals(
+                List.of(43),
+                model.state().open().work().pulls().allRows().stream()
+                        .map(item -> item.number())
+                        .toList());
+        Effects.find(after, Effect.LoadWork.class);
+    }
 }

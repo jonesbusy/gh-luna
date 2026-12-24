@@ -142,4 +142,12 @@ class CloneFinderTest {
                         new Remote("upstream", "https://github.com/them/project")),
                 CloneFinder.parseRemoteVerbose(output));
     }
+
+    @Test
+    void aPartialCloneNamesItsFilterAfterItsRemote() {
+        assertEquals(
+                List.of(new Remote("origin", "https://github.com/me/big.git")),
+                CloneFinder.parseRemoteVerbose("origin\thttps://github.com/me/big.git (fetch) [blob:none]\n"
+                        + "origin\thttps://github.com/me/big.git (push)\n"));
+    }
 }

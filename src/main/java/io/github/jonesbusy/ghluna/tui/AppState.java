@@ -220,7 +220,7 @@ public record AppState(
         }
 
         Reader scrolled(int delta, int last) {
-            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description, link);
+            return new Reader(comment, Clamp.to(scroll + delta, last), description, link);
         }
 
         /** The link {@code index} chosen, scrolled into the {@code visible} rows from its {@code row}. */
@@ -517,7 +517,6 @@ public record AppState(
                 stackMerge);
     }
 
-    /** The doctor popup, open over every screen, or closed. */
     /** The stack merge running on GitHub, or its result until the next key. */
     AppState withStackMerge(Optional<StackMerge> value) {
         return new AppState(
@@ -539,6 +538,7 @@ public record AppState(
                 value);
     }
 
+    /** The doctor popup, open over every screen, or closed. */
     AppState withDoctor(Optional<Doctor> value) {
         return new AppState(
                 screen,
@@ -795,6 +795,11 @@ public record AppState(
 
             public Note(boolean ok, String text) {
                 this(ok, text, false);
+            }
+
+            /** Why something was not done. */
+            public static Note refused(String text) {
+                return new Note(false, text);
             }
 
             public static Note info(String text) {

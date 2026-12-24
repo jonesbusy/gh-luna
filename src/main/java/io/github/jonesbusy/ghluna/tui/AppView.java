@@ -18,6 +18,7 @@ import dev.tamboui.text.Span;
 import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
+import dev.tamboui.toolkit.elements.DialogElement;
 import dev.tamboui.toolkit.elements.Panel;
 import dev.tamboui.widgets.syntax.SyntaxTheme;
 import dev.tamboui.widgets.syntax.TokenType;
@@ -488,9 +489,7 @@ public final class AppView {
                                 Span.styled(" browser   ", theme.keyLabel()),
                                 Span.styled(" esc ", theme.keyChip()),
                                 Span.styled(" close", theme.keyLabel())))));
-        return dialog(" Links in " + list.title() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Links in " + list.title() + " ", elements)
                 .width(dialogWidth)
                 .length(Math.min(rows.size(), room) + notes.size() + 2 + 2);
     }
@@ -608,15 +607,16 @@ public final class AppView {
         return pane == null ? "" : " " + count(pane.items());
     }
 
-    /** The unread threads after the inbox's name, once GitHub answered: none says nothing, a refusal says !. */
+    /**
+     * The unread threads after the inbox's name, once GitHub answered: none says nothing, a refusal says !, and a plus
+     * says that GitHub has threads that are not counted.
+     */
     private static String inboxCount(Inbox inbox) {
         if (inbox.threads().isEmpty()) {
             return inbox.failure().isPresent() ? " !" : "";
         }
         long unread = inbox.unread();
-        return unread == 0
-                ? ""
-                : " " + unread + (inbox.more() && unread == inbox.allRows().size() ? "+" : "");
+        return unread == 0 ? "" : " " + unread + (inbox.more() ? "+" : "");
     }
 
     /** The number of releases as the tab shows it: GitHub's count when it gave one, a plus when it has more. */
@@ -651,9 +651,9 @@ public final class AppView {
             case Items.Ready ready
             when ready.total().isPresent() -> String.valueOf(ready.total().getAsInt());
             case Items.Ready ready -> ready.items().size() + (ready.more() ? "+" : "");
-            case Items.Loading ignored -> "…";
-            case Items.NeedsSignIn ignored -> "!";
-            case Items.Failed ignored -> "!";
+            case Items.Loading _ -> "…";
+            case Items.NeedsSignIn _ -> "!";
+            case Items.Failed _ -> "!";
         };
     }
 
@@ -861,7 +861,7 @@ public final class AppView {
                         .map(text -> List.of(signedIn, warning(text)))
                         .orElse(List.of(signedIn));
             }
-            case RepoListing.NoToken ignored ->
+            case RepoListing.NoToken _ ->
                 List.of(
                         Line.from(
                                 Span.styled(
@@ -875,9 +875,8 @@ public final class AppView {
                                 Span.raw("GitHub rejected the token from " + rejected.tokenSource() + ".")),
                         line("  Showing local clones only. Run gh auth refresh.", theme.label()));
             case RepoListing.Failed failed -> List.of(failure("Could not list repositories: " + failed.message()));
-            case RepoListing.Owners ignored -> List.of(Line.empty());
-            case RepoListing.Skipped ignored ->
-                List.of(line("Local clones only: GitHub was not asked.", theme.label()));
+            case RepoListing.Owners _ -> List.of(Line.empty());
+            case RepoListing.Skipped _ -> List.of(line("Local clones only: GitHub was not asked.", theme.label()));
         };
     }
 
@@ -1207,14 +1206,12 @@ public final class AppView {
      * folder that holds one a dot. The cursor's row is kept in view.
      */
     private Panel fileTile(FileTree files, Optional<GitStatus> git, int inner, int room, String note, boolean focused) {
-        List<Line> rows = new ArrayList<>();
-        treeLines(files.root().children(), "", true, files, git, rows);
-        int cursor = files.clampedCursor();
-        List<Line> shown = new ArrayList<>();
-        for (int index = 0; index < rows.size(); index++) {
-            shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
-        }
-        return tile("Files", note, focused, lines(window(shown, cursor, room))).fill();
+        List<TreeRow> rows = new ArrayList<>();
+        treeRows(files.root().children(), "", true, files, rows);
+        int cursor = Clamp.index(files.cursor(), rows.size());
+        IntFunction<Line> row = index -> selectable(treeSpans(rows.get(index), files, git), index == cursor, inner);
+        List<Line> shown = windowed(List.of(), rows.size(), row, List.of(), cursor, room);
+        return tile("Files", note, focused, lines(shown)).fill();
     }
 
     /** Whether R gave the keys to the README tile, on an overview wide enough to show it, with nothing proposed. */
@@ -1338,12 +1335,11 @@ public final class AppView {
         YearCommits commits = open.work().commits();
         if (commits.read().isPresent()) {
             return switch (commits.read().get()) {
-                case ActivityClient.Read.NotReady ignored ->
+                case ActivityClient.Read.NotReady _ ->
                     List.of(
                             Span.styled("not ready yet", Style.EMPTY.fg(theme.warning())),
                             quiet(", GitHub is counting: r asks again"));
-                case ActivityClient.Read.Ready ignored ->
-                    List.of(quiet("none in the last year" + onDefaultBranch(open)));
+                case ActivityClient.Read.Ready _ -> List.of(quiet("none in the last year" + onDefaultBranch(open)));
             };
         }
         // GitHub gave no facts either, and their row says why
@@ -1558,7 +1554,7 @@ public final class AppView {
             // The link ] chose shows only while the tile has the keys that act on it
             Optional<CommentText.Link> chosen =
                     focused ? new LinkedText(LinkedText.readmePlace(tile), rows).chosen(link) : Optional.empty();
-            int start = Math.min(Math.max(0, tile.scroll()), Math.max(0, rows.size() - room));
+            int start = Clamp.to(tile.scroll(), rows.size() - room);
             int end = Math.min(rows.size(), start + room);
             for (int index = start; index < end; index++) {
                 shown.add(Line.from(markedSpans(rows.get(index), chosen, index)));
@@ -1590,47 +1586,50 @@ public final class AppView {
         return Style.EMPTY.fg(color).bold();
     }
 
-    /** One line per row of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
-    private void treeLines(
-            List<FileTree.Node> nodes,
-            String indent,
-            boolean top,
-            FileTree files,
-            Optional<GitStatus> git,
-            List<Line> lines) {
-        for (int index = 0; index < nodes.size(); index++) {
-            FileTree.Node node = nodes.get(index);
-            boolean last = index == nodes.size() - 1;
+    /** A row of the file tree before it is drawn: the lines that lead to the node, and whether its folder is open. */
+    private record TreeRow(FileTree.Node node, String guide, boolean open) {}
+
+    /** The rows of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
+    private static void treeRows(
+            List<FileTree.Node> nodes, String indent, boolean top, FileTree files, List<TreeRow> rows) {
+        for (FileTree.Node node : nodes) {
+            boolean last = node == nodes.getLast();
             boolean open = node.directory() && files.expanded().contains(node.path());
-            List<Span> spans = new ArrayList<>();
-            String guide = top ? "" : indent + (last ? "└─" : "├─");
-            if (!guide.isEmpty()) {
-                spans.add(Span.styled(guide, Style.EMPTY.fg(theme.border())));
-            }
-            if (node.directory()) {
-                spans.add(Span.styled(open ? "▼ " : "▶ ", Style.EMPTY.fg(open ? theme.accent() : theme.muted())));
-                spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
-                if (git.filter(status -> status.changedUnder(node.path())).isPresent()) {
-                    spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
-                }
-            } else {
-                if (files.marked().contains(node.path())
-                        && git.flatMap(status -> status.change(node.path())).isPresent()) {
-                    spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
-                }
-                spans.add(Span.styled(node.name(), treeStyle(node.name())));
-                git.flatMap(status -> status.change(node.path()))
-                        .ifPresent(change -> spans.add(Span.styled(" " + change.letter(), changeStyle(change))));
-            }
-            lines.add(Line.from(spans));
+            rows.add(new TreeRow(node, top ? "" : indent + (last ? "└─" : "├─"), open));
             if (open) {
-                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, git, lines);
+                treeRows(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, rows);
             }
         }
     }
 
-    /** The list of the tab, its selected item in full in a tile underneath. */
-    /** {@code closed} is whether the list holds closed and merged items too, not only open ones. */
+    private List<Span> treeSpans(TreeRow row, FileTree files, Optional<GitStatus> git) {
+        FileTree.Node node = row.node();
+        List<Span> spans = new ArrayList<>();
+        if (!row.guide().isEmpty()) {
+            spans.add(Span.styled(row.guide(), Style.EMPTY.fg(theme.border())));
+        }
+        if (node.directory()) {
+            spans.add(
+                    Span.styled(row.open() ? "▼ " : "▶ ", Style.EMPTY.fg(row.open() ? theme.accent() : theme.muted())));
+            spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
+            if (git.filter(status -> status.changedUnder(node.path())).isPresent()) {
+                spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
+            }
+            return spans;
+        }
+        Optional<FileChange> change = git.flatMap(status -> status.change(node.path()));
+        if (files.marked().contains(node.path()) && change.isPresent()) {
+            spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
+        }
+        spans.add(Span.styled(node.name(), treeStyle(node.name())));
+        change.ifPresent(value -> spans.add(Span.styled(" " + value.letter(), changeStyle(value))));
+        return spans;
+    }
+
+    /**
+     * The list of the tab, its selected item in full in a tile underneath. {@code closed} is whether the list holds closed
+     * and merged items too, not only open ones.
+     */
     private Column itemList(
             Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now, boolean closed) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
@@ -1698,8 +1697,8 @@ public final class AppView {
                     }
                 }
             }
-            case Items.Loading ignored -> lines.add(pending("Asking GitHub for " + noun));
-            case Items.NeedsSignIn ignored -> {
+            case Items.Loading _ -> lines.add(pending("Asking GitHub for " + noun));
+            case Items.NeedsSignIn _ -> {
                 lines.add(line(
                         "! Sign in to see " + noun,
                         Style.EMPTY.fg(theme.warning()).bold()));
@@ -1970,13 +1969,13 @@ public final class AppView {
         return release.latest() ? Style.EMPTY.fg(theme.success()) : theme.label();
     }
 
-    /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
     /** Rows the diff popup shows: a failed refresh takes one of them for its reason, under the diff. */
     static int diffRows(int height, PullPopup.Diff diff) {
         boolean failureLine = diff.failure().isPresent() && diff.files().isPresent();
         return Math.max(1, readerRows(height) - (failureLine ? 1 : 0));
     }
 
+    /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
     static int releaseNotesRows(int height, Release release) {
         return Math.max(
                 1,
@@ -2001,7 +2000,7 @@ public final class AppView {
         List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width), links);
         Optional<CommentText.Link> chosenLink = new LinkedText(LinkedText.releasePlace(release), rows).chosen(link);
         int visible = releaseNotesRows(height, release);
-        int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
+        int start = Clamp.to(page.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
         List<Line> notes = new ArrayList<>();
         if (rows.isEmpty()) {
@@ -2061,9 +2060,7 @@ public final class AppView {
                                         : " ↑↓ scroll · O copy link · tab files · o browser · esc close",
                         theme.label()))));
         String title = release.title().equals(release.tag()) ? release.tag() : release.tag() + " · " + release.title();
-        return dialog(" " + fit(title, Math.max(8, inner - 4)).strip() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + fit(title, Math.max(8, inner - 4)).strip() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -2117,7 +2114,7 @@ public final class AppView {
             case DependabotAlert dependabot -> 6 + (dependabot.closure().isPresent() ? 1 : 0);
             case CodeScanningAlert scanning -> 6 + (scanning.closure().isPresent() ? 1 : 0);
             case SecretScanningAlert secret -> 6 + (secret.resolution().isPresent() ? 1 : 0);
-            case SecurityAdvisory ignored -> 7;
+            case SecurityAdvisory _ -> 7;
         };
         return Math.max(ALERT_FACT_ROWS, facts + 1);
     }
@@ -2214,7 +2211,7 @@ public final class AppView {
                         - epssWidth
                         - stateWidth
                         - ageWidth);
-        for (int index = 0; index < alerts.size(); index++) {
+        IntFunction<Line> alertRow = index -> {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
             List<Span> spans = new ArrayList<>();
@@ -2294,14 +2291,16 @@ public final class AppView {
             // An advisory's last change: it keeps changing long after it was opened
             Instant since = alert instanceof SecurityAdvisory advisory ? advisory.updatedAt() : alert.createdAt();
             spans.add(Span.styled(padLeft(age(since, now), ageWidth - 1), theme.label()));
-            rows.add(selectable(spans, selected, inner));
-        }
+            return selectable(spans, selected, inner);
+        };
+        List<Line> after = new ArrayList<>();
         if (!popup.allRows().isEmpty()) {
-            fixesLine(popup).ifPresent(line -> rows.add(padded(line)));
-            moreAlerts(popup).ifPresent(line -> rows.add(padded(line)));
+            fixesLine(popup).ifPresent(line -> after.add(padded(line)));
+            moreAlerts(popup).ifPresent(line -> after.add(padded(line)));
         }
         int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
-        window(rows, popup.cursor(), room).forEach(row -> elements.add(lineElement(row)));
+        windowed(rows, alerts.size(), alertRow, after, popup.cursor(), room)
+                .forEach(row -> elements.add(lineElement(row)));
         if (!alerts.isEmpty()) {
             popup.failure()
                     .ifPresent(message ->
@@ -2329,11 +2328,7 @@ public final class AppView {
                 .orElse(lines.getLast());
         elements.add(lineElement(
                 popup.note().map(note -> padded(noteLine(note))).orElseGet(() -> line(keys, theme.label()))));
-        return dialog(" Security ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(Math.min(height - 2, elements.size() + 2));
+        return popup(" Security ", elements).width(dialogWidth).length(Math.min(height - 2, elements.size() + 2));
     }
 
     /**
@@ -2365,9 +2360,7 @@ public final class AppView {
             String comment = dismissal.comment();
             int room = Math.max(4, inner - 12);
             // The end of a long comment is where the cursor is, so it is the part shown
-            String shown = CharWidth.of(comment) > room
-                    ? "…" + comment.substring(Math.max(0, comment.length() - room + 1))
-                    : comment;
+            String shown = CharWidth.of(comment) > room ? "…" + end(comment, room - 1) : comment;
             boolean typing = dismissal.typing();
             rows.add(lineElement(padded(Line.from(
                     Span.styled("Comment ", theme.label()),
@@ -2403,9 +2396,7 @@ public final class AppView {
                     .forEach(refusal -> wrap(line("  " + refusal, theme.label()), inner - 1)
                             .forEach(row -> rows.add(lineElement(padded(row)))));
         }
-        return dialog(" Dismiss in " + repo.fullName() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Dismiss in " + repo.fullName() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -2685,7 +2676,7 @@ public final class AppView {
         List<CommentText.Row> rows = CommentText.layout(description, inner, links);
         Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
         int visible = alertTextRows(height, alert);
-        int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
+        int start = Clamp.to(page.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
         List<Line> text = new ArrayList<>();
         if (page.reading() && description.isBlank()) {
@@ -2712,11 +2703,7 @@ public final class AppView {
         elements.add(lineElement(
                 page.note().map(note -> padded(noteLine(note))).orElseGet(() -> line(keys, theme.label()))));
         String title = alert.kind().singular() + " " + alert.reference();
-        return dialog(" " + title + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return popup(" " + title + " ", elements).width(readerWidth(width)).length(height - 2);
     }
 
     private List<Line> dependabotFacts(
@@ -2793,7 +2780,6 @@ public final class AppView {
                                 .stripTrailing())));
     }
 
-    /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
     /** Whether x dismisses {@code alert}: an open alert of the three numbered kinds. */
     static boolean dismissable(SecurityAlert alert) {
         return alert instanceof NumberedAlert && alert.state().equals("open");
@@ -2820,12 +2806,13 @@ public final class AppView {
                 : Optional.empty();
     }
 
+    /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
     static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
         return switch (page.alert()) {
-            case DependabotAlert ignored -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
+            case DependabotAlert _ -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
             case CodeScanningAlert scanning -> scanning.location().map(at -> "file");
             case SecretScanningAlert secret -> secret.firstLocation().map(at -> at.inFile() ? "file" : "location");
-            case SecurityAdvisory ignored -> Optional.empty();
+            case SecurityAdvisory _ -> Optional.empty();
         };
     }
 
@@ -3044,7 +3031,7 @@ public final class AppView {
                 Span.raw(fit(tags.isEmpty() ? "none" : String.join(" · ", tags), Math.max(1, inner - 12))
                         .stripTrailing()))));
         CodeScanningAlert.Instance at = alert.instance();
-        String commit = at.commitSha().length() > 7 ? at.commitSha().substring(0, 7) : at.commitSha();
+        String commit = Commit.shortSha(at.commitSha());
         facts.add(padded(Line.from(
                 Span.styled(pad("Location", 12), key),
                 Span.styled(at.place().isBlank() ? "no file" : at.place(), Style.EMPTY.fg(theme.reference())),
@@ -3190,17 +3177,9 @@ public final class AppView {
                         ? " enter shows its runs · esc clears the filter"
                         : " enter shows its runs · t runs it · / filter · o browser · esc close",
                 theme.label())));
-        return dialog(" Workflows ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(Math.min(height - 2, elements.size() + 2));
+        return popup(" Workflows ", elements).width(dialogWidth).length(Math.min(height - 2, elements.size() + 2));
     }
 
-    /**
-     * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
-     * the cursor in the focused field, or a choice between arrows.
-     */
     /**
      * The approval of a held run while its pull request is read, approved or refused. Once read, the confirmation over
      * it asks the question with its warning.
@@ -3220,11 +3199,7 @@ public final class AppView {
                                 ? warning(heldCount(approve.approval().get()))
                                 : pending("Reading the pull request of this run"));
         wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        return dialog(" Approve run ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(" Approve run ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** The re-run of a job: the confirmation over it asks the question, then it says how GitHub answered. */
@@ -3241,11 +3216,7 @@ public final class AppView {
                         ? pending("Asking GitHub to run the job again")
                         : line("It runs again on the same commit, as a new attempt of the run.", theme.label()));
         wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        return dialog(" Re-run job ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(" Re-run job ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /**
@@ -3286,11 +3257,7 @@ public final class AppView {
         watch.note()
                 .ifPresent(note ->
                         wrap(noteLine(note), dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row)))));
-        return dialog(" Watch " + repo.fullName() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(" Watch " + repo.fullName() + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** The hints of the stash, remotes and worktrees popups: their own while they browse, or the typing's. */
@@ -3323,11 +3290,7 @@ public final class AppView {
                 rows.add(lineElement(selectable(spans, selected, inner)));
             }
         }
-        return dialog(" Default branch ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(" Default branch ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** The remotes a push may go to: each with its address and whether it is blocked. */
@@ -3349,15 +3312,14 @@ public final class AppView {
                 spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
             }
             spans.add(Span.styled(
-                    " " + fit(remote.url(), Math.max(4, inner - nameWidth - (blocked ? 13 : 3))), theme.label()));
+                    " " + fit(GitSetting.masked(remote.url()), Math.max(4, inner - nameWidth - (blocked ? 13 : 3))),
+                    theme.label()));
             rows.add(lineElement(selectable(spans, selected, inner)));
         }
         target.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
         String title =
                 target.tag().map(tag -> " Push the tag " + tag.name() + " to ").orElse(" Push to ");
-        return dialog(title, rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(title, rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -3371,8 +3333,7 @@ public final class AppView {
             String value = input.values().get(index);
             int room = Math.max(4, inner - labelWidth - 3);
             // The end of a long value is where the cursor is, so it is the part shown
-            String shown =
-                    CharWidth.of(value) > room ? "…" + value.substring(Math.max(0, value.length() - room + 1)) : value;
+            String shown = CharWidth.of(value) > room ? "…" + end(value, room - 1) : value;
             rows.add(lineElement(Line.from(
                     Span.styled(" " + fit(input.labels().get(index), labelWidth), theme.label()),
                     Span.styled(
@@ -3389,10 +3350,13 @@ public final class AppView {
         list.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
     }
 
+    /** A popup with the border of those that ask for no caution. */
+    private DialogElement popup(String title, List<Element> rows) {
+        return dialog(title, rows.toArray(Element[]::new)).rounded().borderColor(theme.accent());
+    }
+
     private Element listDialog(String title, List<Element> rows, int inner, int width, int height) {
-        return dialog(title, rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(title, rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -3476,11 +3440,11 @@ public final class AppView {
                     spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
                     room -= 10;
                 }
-                spans.add(Span.styled(" " + fit(remote.url(), Math.max(4, room)), theme.label()));
+                spans.add(Span.styled(" " + fit(GitSetting.masked(remote.url()), Math.max(4, room)), theme.label()));
                 lines.add(selectable(spans, selected, inner));
                 remote.pushUrl()
-                        .ifPresent(push ->
-                                lines.add(line("   push " + fit(push, Math.max(4, inner - 9)), theme.label())));
+                        .ifPresent(push -> lines.add(line(
+                                "   push " + fit(GitSetting.masked(push), Math.max(4, inner - 9)), theme.label())));
             }
             List<RepoPopup.RemoteSuggestion> offered = remotes.offered();
             for (int index = 0; index < offered.size(); index++) {
@@ -3581,6 +3545,10 @@ public final class AppView {
         return listDialog(" Worktrees ", rows, inner, width, height);
     }
 
+    /**
+     * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
+     * the cursor in the focused field, or a choice between arrows.
+     */
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
         int room = readerTextWidth(width) - 1;
         List<Line> rows = new ArrayList<>();
@@ -3624,9 +3592,7 @@ public final class AppView {
                         ? " tab next field · ←→ choose · ctrl+s done, then enter to run · esc cancel"
                         : " esc close",
                 theme.label())));
-        return dialog(" Run " + dispatch.name() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Run " + dispatch.name() + " ", elements)
                 .width(readerWidth(width))
                 .length(Math.min(height - 2, rows.size() + 4));
     }
@@ -3636,21 +3602,38 @@ public final class AppView {
         if (!focused) {
             return Line.from(Span.raw("   "), Span.raw(fit(text.text(), room - 2)));
         }
-        String before = text.text().substring(0, text.cursor());
+        return cursorLine("   ", text, room - 2);
+    }
+
+    /**
+     * Text on one line of {@code room} columns, scrolled sideways so its cursor stays in view: the start of a long text
+     * goes first, then its end.
+     */
+    private Line cursorLine(String indent, PullPopup.Title text, int room) {
+        String before = end(text.text().substring(0, text.cursor()), room - 1);
         String after = text.text().substring(text.cursor());
-        room -= 2;
-        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
-            before = before.substring(before.offsetByCodePoints(0, 1));
-        }
         String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
         String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
         int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
         rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
         return Line.from(
-                Span.raw("   "),
+                Span.raw(indent),
                 Span.styled(before, Style.EMPTY.bold()),
                 Span.styled(atCursor, theme.selected()),
                 Span.styled(rest, Style.EMPTY.bold()));
+    }
+
+    /** The longest end of {@code text} that fits in {@code room} columns, wide characters counted as two. */
+    static String end(String text, int room) {
+        int start = text.length();
+        while (start > 0) {
+            int previous = text.offsetByCodePoints(start, -1);
+            if (CharWidth.of(text.substring(previous)) > room) {
+                break;
+            }
+            start = previous;
+        }
+        return text.substring(start);
     }
 
     /** A choice between arrows, with how many options there are. */
@@ -3708,9 +3691,7 @@ public final class AppView {
                         ? " o download in the browser · r refresh · esc close"
                         : " enter steps · R re-run · o browser · r refresh · esc close",
                 theme.label())));
-        return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + run.workflow() + " #" + run.number() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -3823,9 +3804,7 @@ public final class AppView {
         elements.add(lines(runRows(popup, Math.max(1, height - 7), inner)));
         elements.add(lineElement(
                 line(" enter log · ←→ steps · R re-run · o browser · r refresh · esc back", theme.label())));
-        return dialog(" " + run.workflow() + " #" + run.number() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + run.workflow() + " #" + run.number() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -3949,9 +3928,7 @@ public final class AppView {
         elements.add(lineElement(line(
                 (job ? " enter log ·" : "") + " R re-run · o browser" + approve + " · r refresh · esc close",
                 theme.label())));
-        return dialog(" Checks of #" + pull.number() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Checks of #" + pull.number() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -3968,7 +3945,7 @@ public final class AppView {
                     ? ""
                     : " · " + plural(String.valueOf(layout.errors().size()), "error");
             String dropped = log.dropped() > 0 ? " · the first " + log.dropped() + " lines left out" : "";
-            int start = Math.min(Math.max(0, log.scroll()), Math.max(0, rows.size() - visible));
+            int start = Clamp.to(log.scroll(), rows.size() - visible);
             OptionalInt at = layout.stepAt(start);
             String step = at.isEmpty()
                     ? ""
@@ -3986,23 +3963,7 @@ public final class AppView {
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         } else if (log.live().isPresent()) {
-            followedSteps(log, width, visible, elements);
-            position = log.live().get().steps().size() > visible
-                    ? "  steps %d–%d of %d"
-                            .formatted(
-                                    Math.min(
-                                                    log.scroll(),
-                                                    Math.max(
-                                                            0,
-                                                            log.live()
-                                                                            .get()
-                                                                            .steps()
-                                                                            .size()
-                                                                    - visible))
-                                            + 1,
-                                    Math.min(log.live().get().steps().size(), log.scroll() + visible),
-                                    log.live().get().steps().size())
-                    : "";
+            position = followedSteps(log, width, visible, elements);
         } else {
             elements.add(lineElement(line(" " + log.title(), theme.label())));
             elements.add(lines(List.of(log.failure()
@@ -4013,9 +3974,7 @@ public final class AppView {
                 ? " ↑↓ scroll · end follow · o browser · esc back"
                 : " ↑↓ scroll · ←→ step · o browser · esc back";
         elements.add(lineElement(line(keys + position, theme.label())));
-        return dialog(" " + log.title() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + log.title() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -4027,22 +3986,29 @@ public final class AppView {
 
     /**
      * The steps of a job that still runs, the one running kept in view while the view tracks it. The log opens once the
-     * job has finished; a failure to read the job shows above the steps, which stay as they were last read.
+     * job has finished; a failure to read the job shows above the steps, which stay as they were last read. Gives the
+     * steps shown, for the line of keys, when they do not all fit.
      */
-    private void followedSteps(LogView log, int width, int visible, List<Element> elements) {
+    private String followedSteps(LogView log, int width, int visible, List<Element> elements) {
         RunJob job = log.live().get();
         String tracking = log.tracking() ? " · following" : " · paused, end follows";
         elements.add(lineElement(line(
                 fit(" " + job.state() + tracking + " · the log opens once the job finishes", readerTextWidth(width)),
                 theme.label())));
+        int room = visible;
+        int start = Math.max(0, log.scroll());
         if (log.failure().isPresent()) {
-            elements.add(lines(
-                    List.of(failure("Cannot read the job: " + log.failure().get()))));
+            elements.add(
+                    lineElement(failure("Cannot read the job: " + log.failure().get())));
+            // Its row is taken from the steps, at the top while the last ones are followed
+            room = Math.max(1, visible - 1);
+            start += log.tracking() ? 1 : 0;
         }
         List<Line> rows = new ArrayList<>();
         List<RunJob.Step> all = job.steps();
-        int start = Math.min(Math.max(0, log.scroll()), Math.max(0, all.size() - visible));
-        for (RunJob.Step step : all.subList(start, Math.min(all.size(), start + visible))) {
+        start = Math.min(start, Math.max(0, all.size() - room));
+        int end = Math.min(all.size(), start + room);
+        for (RunJob.Step step : all.subList(start, end)) {
             rows.add(Line.from(
                     Span.raw(" "),
                     Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
@@ -4053,6 +4019,7 @@ public final class AppView {
             rows.add(pending("No step has started yet"));
         }
         elements.add(lines(rows));
+        return all.size() > room ? "  steps %d–%d of %d".formatted(start + 1, end, all.size()) : "";
     }
 
     private Style logStyle(LogText.Kind kind) {
@@ -4328,8 +4295,8 @@ public final class AppView {
 
     private static String feedWhose(FeedSource source) {
         return switch (source) {
-            case FeedSource.Received ignored -> "the activity you follow";
-            case FeedSource.Mine ignored -> "your activity";
+            case FeedSource.Received _ -> "the activity you follow";
+            case FeedSource.Mine _ -> "your activity";
             case FeedSource.Repository repository ->
                 "the activity of " + repository.repo().fullName();
             case FeedSource.Organisation organisation -> "the activity of " + organisation.login();
@@ -4338,8 +4305,8 @@ public final class AppView {
 
     private static String feedFrom(FeedSource source) {
         return switch (source) {
-            case FeedSource.Received ignored -> "from the people and repositories you follow";
-            case FeedSource.Mine ignored -> "from you";
+            case FeedSource.Received _ -> "from the people and repositories you follow";
+            case FeedSource.Mine _ -> "from you";
             case FeedSource.Repository repository -> "in " + repository.repo().fullName();
             case FeedSource.Organisation organisation -> "in " + organisation.login();
         };
@@ -4520,10 +4487,6 @@ public final class AppView {
                 .orElseGet(() -> pending("Asking GitHub for the checks")));
     }
 
-    /**
-     * The checks of the head commit: a count by outcome, then the first ones. A failure to read them is said here, and
-     * the rest of the pull request still shows.
-     */
     /**
      * The width of the state column in the checks popup: 22, or wide enough for the longest state (such as a required
      * check still expected) as long as the names keep {@link #MIN_CHECK_NAME} columns.
@@ -5211,7 +5174,7 @@ public final class AppView {
     static List<Line> entryWindow(List<Line> lines, List<Integer> heads, int start, int end, int room) {
         int top = start - Math.max(0, room - (end - start)) / 2;
         top = Math.max(top, end - room);
-        top = Math.max(0, Math.min(top, Math.min(start, lines.size() - room)));
+        top = Clamp.to(top, Math.min(start, lines.size() - room));
         int from = top;
         int earlier = heads.stream()
                 .filter(head -> head <= from && end - head <= room)
@@ -5719,7 +5682,6 @@ public final class AppView {
                 + sortNote(dashboard.filter(group));
     }
 
-    /** The first items of a group the selection is not in, or what it shows instead of items. */
     /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
     private List<Line> peek(
             Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, PullFacts facts) {
@@ -5925,10 +5887,10 @@ public final class AppView {
     /** What a group shows instead of rows: a load still running, a sign in, a failure, or that nothing is there. */
     private Line groupNote(Items items) {
         return switch (items) {
-            case Items.Loading ignored -> pending("Asking GitHub");
-            case Items.NeedsSignIn ignored -> line("Sign in to see this list", theme.label());
+            case Items.Loading _ -> pending("Asking GitHub");
+            case Items.NeedsSignIn _ -> line("Sign in to see this list", theme.label());
             case Items.Failed failed -> failure(failed.message());
-            case Items.Ready ignored -> line("None", theme.label());
+            case Items.Ready _ -> line("None", theme.label());
         };
     }
 
@@ -6309,7 +6271,16 @@ public final class AppView {
 
     /** The first of {@code size} rows that {@link #window} shows: a long list draws only the rows from there. */
     static int windowStart(int size, int cursorLine, int room) {
-        return Math.max(0, Math.min(cursorLine - room / 2, size - room));
+        return Clamp.to(cursorLine - room / 2, size - room);
+    }
+
+    /**
+     * The first row shown of a text scrolled to {@code scroll}, moved as little as it takes to keep {@code cursor} in
+     * view: a terminal made smaller leaves the scroll as it was.
+     */
+    private static int startWith(int cursor, int scroll, int size, int visible) {
+        int start = Math.max(Math.min(scroll, cursor), cursor - visible + 1);
+        return Clamp.to(start, size - visible);
     }
 
     // Overview facts
@@ -6381,11 +6352,10 @@ public final class AppView {
                 spans.add(
                         Span.styled(details.parent().map(RepoRef::fullName).orElse("its upstream"), referenceStyle()));
             }
-            case RepoInfo.Details ignored -> spans.add(quiet("not a fork"));
+            case RepoInfo.Details _ -> spans.add(quiet("not a fork"));
             case RepoInfo.Unavailable unavailable ->
                 spans.add(Span.styled(unavailable.reason(), Style.EMPTY.fg(theme.error())));
-            case RepoInfo.Gone ignored ->
-                spans.add(Span.styled("not on GitHub any more", Style.EMPTY.fg(theme.warning())));
+            case RepoInfo.Gone _ -> spans.add(Span.styled("not on GitHub any more", Style.EMPTY.fg(theme.warning())));
         }
         if (open.info().get() instanceof RepoInfo.Details details && details.archived()) {
             spans.add(quiet(" · "));
@@ -6729,7 +6699,7 @@ public final class AppView {
         }
         if (state.repoPopup().isPresent()) {
             List<KeyMap.Hint> popupHints = switch (state.repoPopup().get()) {
-                case RepoPopup.DefaultBranch ignored -> KeyMap.CHOICE_HINTS;
+                case RepoPopup.DefaultBranch _ -> KeyMap.CHOICE_HINTS;
                 case RepoPopup.PushTarget target ->
                     target.tag().isPresent() && target.chosen().isPresent()
                             ? KeyMap.CONFIRM_HINTS
@@ -6880,7 +6850,7 @@ public final class AppView {
                             ? KeyMap.NEW_PULL_HINTS
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
-                case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
+                case RepoPopup.Workflows _ -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Security security
                 when security.dismissal().isPresent() ->
                     switch (security.dismissal().get().step()) {
@@ -6974,10 +6944,10 @@ public final class AppView {
         }
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
-                case PullPopup.Title ignored -> KeyMap.TITLE_HINTS;
-                case PullPopup.Body ignored -> KeyMap.BODY_HINTS;
+                case PullPopup.Title _ -> KeyMap.TITLE_HINTS;
+                case PullPopup.Body _ -> KeyMap.BODY_HINTS;
                 case PullPopup.Compose compose when compose.previewing() -> KeyMap.PREVIEW_HINTS;
-                case PullPopup.Compose ignored -> KeyMap.COMMENT_COMPOSE_HINTS;
+                case PullPopup.Compose _ -> KeyMap.COMMENT_COMPOSE_HINTS;
                 case PullPopup.ReviewCompose compose -> {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -7009,19 +6979,19 @@ public final class AppView {
                             : KeyMap.LABEL_HINTS;
                 }
                 case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
-                case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
-                case PullPopup.Stack ignored -> KeyMap.STACK_HINTS;
+                case PullPopup.Links _ -> KeyMap.LINKS_HINTS;
+                case PullPopup.Stack _ -> KeyMap.STACK_HINTS;
                 case PullPopup.StackMerge merge -> merge.confirming() ? KeyMap.CONFIRM_HINTS : KeyMap.STACK_MERGE_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
                             ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
                             : KeyMap.COMMITS_HINTS;
-                case PullPopup.Merge ignored -> KeyMap.MERGE_HINTS;
-                case PullPopup.Moderate ignored -> KeyMap.MODERATE_HINTS;
-                case PullPopup.React ignored -> KeyMap.REACT_HINTS;
-                case PullPopup.Copilot ignored -> KeyMap.COPILOT_HINTS;
-                case PullPopup.Update ignored -> KeyMap.UPDATE_HINTS;
-                case PullPopup.Lock ignored -> KeyMap.LOCK_HINTS;
+                case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
+                case PullPopup.Moderate _ -> KeyMap.MODERATE_HINTS;
+                case PullPopup.React _ -> KeyMap.REACT_HINTS;
+                case PullPopup.Copilot _ -> KeyMap.COPILOT_HINTS;
+                case PullPopup.Update _ -> KeyMap.UPDATE_HINTS;
+                case PullPopup.Lock _ -> KeyMap.LOCK_HINTS;
                 case PullPopup.Relations relations ->
                     relations
                             .add()
@@ -7154,7 +7124,7 @@ public final class AppView {
                             ? RepoPlan.createBranchRefusal(open).isEmpty()
                             : RepoPlan.defaultBranch(open).isPresent(),
                     RepoPlan.deleteCloneOffer(open, state.picker())
-                            .map(ignored -> "delete clone")
+                            .map(_ -> "delete clone")
                             .or(() -> RepoPlan.deleteForkRefusal(
                                                     open, state.picker().login())
                                             .isEmpty()
@@ -7302,23 +7272,23 @@ public final class AppView {
                     label = "✓ " + listed.repos().size() + " repos ";
                     style = Style.EMPTY.fg(theme.success());
                 }
-                case RepoListing.NoToken ignored -> {
+                case RepoListing.NoToken _ -> {
                     label = "! no token ";
                     style = Style.EMPTY.fg(theme.warning());
                 }
-                case RepoListing.Rejected ignored -> {
+                case RepoListing.Rejected _ -> {
                     label = "✗ token rejected ";
                     style = Style.EMPTY.fg(theme.error());
                 }
-                case RepoListing.Failed ignored -> {
+                case RepoListing.Failed _ -> {
                     label = "✗ offline or error ";
                     style = Style.EMPTY.fg(theme.error());
                 }
-                case RepoListing.Owners ignored -> {
+                case RepoListing.Owners _ -> {
                     label = "⋯ loading ";
                     style = theme.label();
                 }
-                case RepoListing.Skipped ignored -> {
+                case RepoListing.Skipped _ -> {
                     label = "local ";
                     style = theme.label();
                 }
@@ -7349,9 +7319,9 @@ public final class AppView {
     private static boolean unanswered(Items items) {
         return switch (items) {
             case Items.Ready ready -> ready.notice().isPresent();
-            case Items.Loading ignored -> false;
-            case Items.NeedsSignIn ignored -> true;
-            case Items.Failed ignored -> true;
+            case Items.Loading _ -> false;
+            case Items.NeedsSignIn _ -> true;
+            case Items.Failed _ -> true;
         };
     }
 
@@ -7376,7 +7346,7 @@ public final class AppView {
             rows.add(lineElement(Line.empty()));
             List<RepoScope> options = picker.options();
             int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
-            int start = Math.max(0, Math.min(context.cursor() - room / 2, options.size() - room));
+            int start = windowStart(options.size(), context.cursor(), room);
             for (int index = start; index < Math.min(options.size(), start + room); index++) {
                 boolean selected = index == context.cursor();
                 rows.add(lineElement(selectable(
@@ -7384,11 +7354,7 @@ public final class AppView {
             }
             rows.add(lineElement(line("enter load · esc close", theme.label())));
         }
-        return dialog(" Change scope ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(56)
-                .length(rows.size() + 2);
+        return popup(" Change scope ", rows).width(56).length(rows.size() + 2);
     }
 
     /**
@@ -7448,7 +7414,7 @@ public final class AppView {
         } else {
             List<RepoRef> options = upstream.options();
             int room = upstreamRows(height);
-            int start = Math.max(0, Math.min(upstream.cursor() - room / 2, options.size() - room));
+            int start = windowStart(options.size(), upstream.cursor(), room);
             for (int index = start; index < Math.min(options.size(), start + room); index++) {
                 boolean selected = index == upstream.cursor();
                 RepoRef option = options.get(index);
@@ -7463,11 +7429,7 @@ public final class AppView {
         }
         rows.add(lineElement(
                 line(upstream.options().isEmpty() ? "esc close" : "enter open · esc close", theme.label())));
-        return dialog(forks ? " Forks " : " Upstream ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(width)
-                .length(rows.size() + 2);
+        return popup(forks ? " Forks " : " Upstream ", rows).width(width).length(rows.size() + 2);
     }
 
     /** The orders of the list in view: the cursor's is highlighted, the current one ticked, the default named. */
@@ -7475,7 +7437,7 @@ public final class AppView {
         List<Element> rows = new ArrayList<>();
         List<String> options = menu.options();
         int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
-        int start = Math.max(0, Math.min(menu.cursor() - room / 2, options.size() - room));
+        int start = windowStart(options.size(), menu.cursor(), room);
         for (int index = start; index < Math.min(options.size(), start + room); index++) {
             boolean selected = index == menu.cursor();
             List<Span> spans = new ArrayList<>();
@@ -7490,11 +7452,7 @@ public final class AppView {
             rows.add(lineElement(selectable(spans, selected, SORT_DIALOG_WIDTH - 4)));
         }
         rows.add(lineElement(line("enter sort · esc close", theme.label())));
-        return dialog(" Sort by ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(SORT_DIALOG_WIDTH)
-                .length(rows.size() + 2);
+        return popup(" Sort by ", rows).width(SORT_DIALOG_WIDTH).length(rows.size() + 2);
     }
 
     /**
@@ -7506,7 +7464,7 @@ public final class AppView {
         int cursor = feed.choosing().orElse(0);
         List<Element> rows = new ArrayList<>();
         int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
-        int start = Math.max(0, Math.min(cursor - room / 2, sources.size() - room));
+        int start = windowStart(sources.size(), cursor, room);
         for (int index = start; index < Math.min(sources.size(), start + room); index++) {
             boolean selected = index == cursor;
             List<Span> spans = new ArrayList<>();
@@ -7518,17 +7476,13 @@ public final class AppView {
             rows.add(lineElement(selectable(spans, selected, SORT_DIALOG_WIDTH - 4)));
         }
         rows.add(lineElement(line("enter show · esc close", theme.label())));
-        return dialog(" Source ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(SORT_DIALOG_WIDTH)
-                .length(rows.size() + 2);
+        return popup(" Source ", rows).width(SORT_DIALOG_WIDTH).length(rows.size() + 2);
     }
 
     private static String sourceLabel(FeedSource source) {
         return switch (source) {
-            case FeedSource.Received ignored -> "What you follow";
-            case FeedSource.Mine ignored -> "Your activity";
+            case FeedSource.Received _ -> "What you follow";
+            case FeedSource.Mine _ -> "Your activity";
             case FeedSource.Repository repository -> repository.repo().fullName();
             case FeedSource.Organisation organisation -> organisation.login();
         };
@@ -7590,7 +7544,7 @@ public final class AppView {
                 }
             }
             case RepoAction.Delete delete -> title = " Delete ";
-            case RepoAction.Bulk ignored -> throw new IllegalStateException("drawn by bulkDialog");
+            case RepoAction.Bulk _ -> throw new IllegalStateException("drawn by bulkDialog");
         }
         action.outcome().ifPresent(note -> rows.add(lineElement(noteLine(note))));
         return dialog(title, rows.toArray(Element[]::new))
@@ -7719,20 +7673,18 @@ public final class AppView {
             shown.sort(Comparator.comparing((RepoAction.Target target) ->
                     bulk.result(target.repo()).map(AppState.OpenRepo.Note::ok).orElse(true)));
         }
-        int start = 0;
-        if (shown.size() > room && bulk.running().isPresent()) {
-            start = Math.max(0, Math.min(bulk.results().size() - room / 2, shown.size() - room));
-        }
+        // When they do not all fit, the last row counts the others
+        int fitting = shown.size() > room ? room - 1 : shown.size();
+        int start = bulk.running().isPresent()
+                ? windowStart(shown.size(), bulk.results().size(), fitting)
+                : 0;
+        int end = start + fitting;
         List<Line> targets = new ArrayList<>();
-        int end = Math.min(shown.size(), start + room);
-        if (shown.size() > room) {
-            end = Math.min(shown.size(), start + room - 1);
-        }
         for (RepoAction.Target target : shown.subList(start, end)) {
             targets.add(bulkRow(bulk, target, dialogWidth - 4));
         }
-        if (end < shown.size() || start > 0) {
-            targets.add(line("  … " + (shown.size() - (end - start)) + " more", theme.label()));
+        if (fitting < shown.size()) {
+            targets.add(line("  … " + (shown.size() - fitting) + " more", theme.label()));
         }
 
         List<Element> rows = new ArrayList<>();
@@ -7800,7 +7752,7 @@ public final class AppView {
                 ? found.get(reader.link()).places()
                 : List.of();
         int visible = readerRows(height);
-        int start = Math.min(Math.max(0, reader.scroll()), Math.max(0, rows.size() - visible));
+        int start = Clamp.to(reader.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
         List<Element> elements = new ArrayList<>();
         String about = reader.description()
@@ -7830,9 +7782,7 @@ public final class AppView {
                         ? " ↑↓ scroll" + linkKeys + " · H manage · + react · esc close"
                         : " ↑↓ scroll" + linkKeys + " · R reply · H manage · + react · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
-        return dialog(reader.description() ? " Description " : " Comment ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(reader.description() ? " Description " : " Comment ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -8046,7 +7996,7 @@ public final class AppView {
                 PullOperation proposed = pull.proposed().get();
                 danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(pull.change()
-                        .filter(ignored -> proposed.edit())
+                        .filter(_ -> proposed.edit())
                         .map(change -> PullPlan.question(pull.detail().get(), change))
                         .orElseGet(() -> proposed == PullOperation.CHECK_OUT
                                 ? RepoPlan.checkOutWords(open, pull.head().get()) + "?"
@@ -8064,7 +8014,7 @@ public final class AppView {
                 PullOperation proposed = issue.proposed().get();
                 danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(IssuePlan.question(
-                        issue.head().get(), proposed, issue.change().filter(ignored -> proposed.edit()))));
+                        issue.head().get(), proposed, issue.change().filter(_ -> proposed.edit()))));
                 middle = proposed.closes() ? issueReasonChip(proposed, issue) : List.of();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
                 String files = commit.paths().isEmpty()
@@ -8318,11 +8268,7 @@ public final class AppView {
         String title = pull.head()
                 .map(request -> " Merge #" + request.number() + " into " + request.base() + " ")
                 .orElse(" Merge ");
-        return dialog(title, rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(title, rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /**
@@ -8336,8 +8282,7 @@ public final class AppView {
         List<Element> rows = new ArrayList<>();
         Optional<StackPlace> place = pull.head().flatMap(PullRequest::stack);
         Optional<Stack> stack = pull.stack()
-                .stack()
-                .filter(value -> !pull.stack().reading())
+                .current()
                 .filter(value ->
                         place.filter(at -> at.stack() == value.number()).isPresent());
         List<Integer> taken = stack.map(value -> value.mergedWith(pull.number()).stream()
@@ -8386,11 +8331,7 @@ public final class AppView {
         }
         String title = place.map(at -> " Merge stack #" + at.stack() + " up to #" + pull.number() + " ")
                 .orElse(" Merge ");
-        return dialog(title, rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(title, rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** The stack merge GitHub runs, or its result: one line above the status bar, on every screen. */
@@ -8404,10 +8345,6 @@ public final class AppView {
         return Line.from(Span.styled(" " + fit(merge.summary(), Math.max(1, width - 2)), style));
     }
 
-    /**
-     * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
-     * Enter proposes the row under the cursor, and the confirmation names it.
-     */
     /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
     private Line chooseKeys(String move, String enter) {
         return padded(Line.from(
@@ -8419,6 +8356,10 @@ public final class AppView {
                 Span.styled(" cancel", theme.keyLabel())));
     }
 
+    /**
+     * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
+     * Enter proposes the row under the cursor, and the confirmation names it.
+     */
     private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
@@ -8447,9 +8388,7 @@ public final class AppView {
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("choose", "select")));
         String what = comment.inline() ? " Diff comment" : " Comment";
-        return dialog(what + " on #" + detail.number() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(what + " on #" + detail.number() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -8512,11 +8451,7 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel())))));
         String what = react.description() ? " React to the description of #" : " React to a comment on #";
-        return dialog(what + detail.number() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(what + detail.number() + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /**
@@ -8550,9 +8485,7 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("effort", "select")));
-        return dialog(" Copilot review of #" + detail.number() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Copilot review of #" + detail.number() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -8572,9 +8505,7 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("reason", "select")));
-        return dialog(" Lock the conversation of #" + detail.number() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Lock the conversation of #" + detail.number() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -8607,9 +8538,7 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("method", "select")));
-        return dialog(" Update the branch of #" + pull.number() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Update the branch of #" + pull.number() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -8648,31 +8577,12 @@ public final class AppView {
 
     /** The title editor: one line of text, scrolled sideways so the cursor stays in view. */
     private Element titleDialog(PullPopup.Title title, DetailScreen pull, int width) {
-        int room = readerTextWidth(width) - 1;
-        String before = title.text().substring(0, title.cursor());
-        String after = title.text().substring(title.cursor());
-        // Keep the cursor on screen: drop the start of a long title, then the end
-        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
-            before = before.substring(before.offsetByCodePoints(0, 1));
-        }
-        String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
-        String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
-        int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
-        rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(line(" New title for #" + pull.number(), theme.label())));
-        rows.add(lineElement(Line.from(
-                Span.raw(" "),
-                Span.styled(before, Style.EMPTY.bold()),
-                Span.styled(atCursor, theme.selected()),
-                Span.styled(rest, Style.EMPTY.bold()))));
+        rows.add(lineElement(cursorLine(" ", title, readerTextWidth(width) - 1)));
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(line(" enter done, then enter again to rename · esc cancel", theme.label())));
-        return dialog(" Edit title ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(rows.size() + 2);
+        return popup(" Edit title ", rows).width(readerWidth(width)).length(rows.size() + 2);
     }
 
     /**
@@ -8746,7 +8656,7 @@ public final class AppView {
             PullPopup.Compose compose, String what, CommentText.Links links, Line footer, int width, int height) {
         List<CommentText.Row> rows = CommentText.layout(compose.edit().text(), readerTextWidth(width), links);
         int visible = readerRows(height);
-        int start = Math.min(Math.max(0, compose.preview().orElse(0)), Math.max(0, rows.size() - visible));
+        int start = Clamp.to(compose.preview().orElse(0), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
         String position = rows.size() > visible ? " · lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         List<Line> text = new ArrayList<>();
@@ -8760,9 +8670,7 @@ public final class AppView {
         elements.add(lineElement(line(what + " · preview" + position, theme.label())));
         elements.add(lines(text));
         elements.add(lineElement(footer));
-        return dialog(compose.replyTo().isPresent() ? " Reply " : " Comment ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(compose.replyTo().isPresent() ? " Reply " : " Comment ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -8839,11 +8747,7 @@ public final class AppView {
             elements.add(lines(offered, offered.size()));
         }
         elements.add(lineElement(footer));
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
     /** The rows of a text being edited, wrapped at {@code room}, and the row of its cursor. */
@@ -8932,9 +8836,7 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("template", "select")));
-        return dialog(" " + newIssueTitle(issue, repo) + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + newIssueTitle(issue, repo) + " ", rows)
                 .width(readerWidth(width))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -8994,9 +8896,7 @@ public final class AppView {
         }
         elements.add(lineElement(footer));
         String name = draft.template().isBlank() ? "" : " · " + draft.template().name();
-        return dialog(" " + newIssueTitle(issue, repo) + name + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + newIssueTitle(issue, repo) + name + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -9047,9 +8947,7 @@ public final class AppView {
                 message.discarding(),
                 commit.note(),
                 " ctrl+s done, then enter to commit · tab message or details · esc back")));
-        return dialog(" Commit on " + commit.branch() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Commit on " + commit.branch() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -9106,11 +9004,7 @@ public final class AppView {
                 message.discarding(),
                 pull.note(),
                 " ctrl+s done, then enter to open · tab next field · esc back")));
-        return dialog(heading, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return popup(heading, elements).width(readerWidth(width)).length(height - 2);
     }
 
     private Style fieldStyle(boolean focused) {
@@ -9137,20 +9031,7 @@ public final class AppView {
             String text = title.text().isEmpty() ? "" : fit(title.text(), room).stripTrailing();
             return Line.from(Span.raw(" "), Span.styled(text, Style.EMPTY.bold()));
         }
-        String before = title.text().substring(0, title.cursor());
-        String after = title.text().substring(title.cursor());
-        while (CharWidth.of(before) > room - 1 && !before.isEmpty()) {
-            before = before.substring(before.offsetByCodePoints(0, 1));
-        }
-        String atCursor = after.isEmpty() ? " " : after.substring(0, after.offsetByCodePoints(0, 1));
-        String rest = after.isEmpty() ? "" : after.substring(atCursor.length());
-        int left = room - CharWidth.of(before) - CharWidth.of(atCursor);
-        rest = CharWidth.of(rest) > left ? fit(rest, Math.max(0, left)).stripTrailing() : rest;
-        return Line.from(
-                Span.raw(" "),
-                Span.styled(before, Style.EMPTY.bold()),
-                Span.styled(atCursor, theme.selected()),
-                Span.styled(rest, Style.EMPTY.bold()));
+        return cursorLine(" ", title, room);
     }
 
     /** The way to delete the branches picked in the picker, while their deletion waits for Enter. */
@@ -9468,9 +9349,7 @@ public final class AppView {
                                 : " space mark · del delete "
                                         + branches.marked().size() + " marked · esc close",
                 theme.label())));
-        return dialog(" Switch, create or delete a branch ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Switch, create or delete a branch ", rows)
                 .width(Math.min(width - 4, inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -9533,12 +9412,14 @@ public final class AppView {
             if (comparing.isPresent() && branches.tags().isEmpty()) {
                 rows.add(lineElement(pending("Asking GitHub for the tags")));
             }
-            if (branches.more()) {
+            if (branches.cut() != PullClient.BranchPage.Cut.NOTHING) {
+                // A very large repository has branches whose date is not read: a newer one may be missing
+                String listed = branches.cut() == PullClient.BranchPage.Cut.UNREAD
+                        ? " Latest of the first " + PullClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
+                        : " The " + PullClient.PAGE_LIMIT
+                                + (comparing.isPresent() ? " latest of each only" : " latest only");
                 rows.add(lineElement(line(
-                        " The " + PullClient.PAGE_LIMIT
-                                + (comparing.isPresent() ? " latest of each only" : " latest only")
-                                + ": type a full name to "
-                                + (comparing.isPresent() ? "compare" : "list") + " another",
+                        listed + ": type a full name to " + (comparing.isPresent() ? "compare" : "list") + " another",
                         theme.label())));
             }
         }
@@ -9550,9 +9431,7 @@ public final class AppView {
                         ? " Base to compare " + side.other() + " with "
                         : " Head to compare with " + side.other() + " ")
                 .orElse(" Branches on GitHub ");
-        return dialog(title, rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(title, rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -9563,7 +9442,7 @@ public final class AppView {
      */
     private static Optional<String> pickedSide(RepoPopup.GitHubBranches branches, String name) {
         if (branches.comparing().isEmpty()) {
-            return branches.current().filter(name::equals).map(ignored -> "shown");
+            return branches.current().filter(name::equals).map(_ -> "shown");
         }
         RepoPopup.Comparing comparing = branches.comparing().get();
         if (comparing.current().filter(name::equals).isPresent()) {
@@ -9572,10 +9451,6 @@ public final class AppView {
         return comparing.other().equals(name) ? Optional.of(comparing.base() ? "head" : "base") : Optional.empty();
     }
 
-    /**
-     * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
-     * no tag has is offered as a new tag in a clone.
-     */
     /** "Delete the tag v1.0 locally and on origin?", or the count of tags when there are several. */
     private static String tagDeletionQuestion(RepoPopup.Tags.Deletion deletion) {
         List<TagDeletion> deletions =
@@ -9671,6 +9546,10 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
+    /**
+     * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
+     * no tag has is offered as a new tag in a clone.
+     */
     private Element tagsDialog(RepoPopup.Tags tags, int width, int height, Instant now) {
         if (tags.deletion().isPresent() && tags.running().isEmpty()) {
             return tagDeletionDialog(tags.deletion().get(), width, height);
@@ -9756,11 +9635,7 @@ public final class AppView {
                             : "Pushing " + tags.pushing().map(Tag::name).orElse("the tag"))));
         }
         tags.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
-        return dialog(
-                        tags.local() ? " Tags · push to " + tags.remote() + " " : " Tags on GitHub ",
-                        rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(tags.local() ? " Tags · push to " + tags.remote() + " " : " Tags on GitHub ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -9799,11 +9674,7 @@ public final class AppView {
                         theme.label())));
             }
         }
-        return dialog(" Find a file ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(Math.min(height - 2, rows.size() + 2));
+        return popup(" Find a file ", rows).width(readerWidth(width)).length(Math.min(height - 2, rows.size() + 2));
     }
 
     /** A path cut to {@code room} from its start, so the file's name stays, the matched letters in the accent. */
@@ -9888,9 +9759,7 @@ public final class AppView {
                 rows.add(lineElement(line(" … git found more: type more of the text", theme.label())));
             }
         }
-        return dialog(" Search the files ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Search the files ", rows)
                 .width(readerWidth(width))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -9974,9 +9843,7 @@ public final class AppView {
         String count = topics.topics()
                 .map(list -> " · " + list.size() + "/" + RepoInfoClient.TOPIC_LIMIT)
                 .orElse("");
-        return dialog(" Topics of " + repo.fullName() + count + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Topics of " + repo.fullName() + count + " ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -10023,9 +9890,7 @@ public final class AppView {
                 message.discarding(),
                 tag.note(),
                 " ctrl+s done, then enter to create · tab message or details · esc back")));
-        return dialog(" New tag " + tag.name() + " ", elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" New tag " + tag.name() + " ", elements)
                 .width(readerWidth(width))
                 .length(Math.min(height - 2, bodyRows + 7));
     }
@@ -10128,11 +9993,7 @@ public final class AppView {
                 .map(PullRequest::headSha)
                 .filter(compose.commitId()::equals)
                 .isPresent();
-        return head
-                ? ""
-                : " of the commit "
-                        + compose.commitId()
-                                .substring(0, Math.min(7, compose.commitId().length()));
+        return head ? "" : " of the commit " + Commit.shortSha(compose.commitId());
     }
 
     /**
@@ -10227,7 +10088,7 @@ public final class AppView {
             Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows).chosen(link);
             String where = file.commit().isPresent() ? " · on GitHub" : "";
             elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
-            int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
+            int start = Clamp.to(file.scroll(), rows.size() - visible);
             int end = Math.min(rows.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (int index = start; index < end; index++) {
@@ -10248,7 +10109,8 @@ public final class AppView {
             int gutter = String.valueOf(code.size()).length() + 1;
             int blameColumns = blaming.isPresent() ? BLAME_COLUMNS + 2 : 0;
             int room = Math.max(1, readerTextWidth(width) - gutter - 1 - blameColumns);
-            int start = Math.min(Math.max(0, file.scroll()), Math.max(0, code.size() - visible));
+            int start = startWith(
+                    blaming.map(RepoPopup.Blaming::cursor).orElse(file.scroll()), file.scroll(), code.size(), visible);
             int end = Math.min(code.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (int index = start; index < end; index++) {
@@ -10276,11 +10138,7 @@ public final class AppView {
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
         elements.add(lineElement(line(keys + position, theme.label())));
-        return dialog(
-                        " " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ",
-                        elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }
@@ -10436,9 +10294,7 @@ public final class AppView {
                                 ? " space tick · / find or type · enter done · esc cancel"
                                 : " space tick · enter done · esc cancel",
                 theme.label())));
-        return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Edit " + labels.picking().plural() + " ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -10512,9 +10368,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(line(" space tick · enter done · esc cancel", theme.label())));
-        return dialog(" Edit " + labels.picking().plural() + " ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
+        return popup(" Edit " + labels.picking().plural() + " ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -10569,8 +10423,10 @@ public final class AppView {
             List<FileDiff> files = diff.files().get();
             int additions = files.stream().mapToInt(FileDiff::additions).sum();
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
-            String more =
-                    onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            // GitHub gives a commit's files more at once than a pull request's
+            boolean cut = onGitHub
+                    && files.size() == (diff.commit().isEmpty() ? PullClient.PAGE_LIMIT : PullClient.COMMIT_FILE_LIMIT);
+            String more = cut ? " (first page)" : "";
             DiffText.Layout layout = DiffText.layout(diff, readerTextWidth(width), onGitHub);
             String heading = subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions
                     + " -" + deletions
@@ -10590,7 +10446,7 @@ public final class AppView {
                     Span.styled(heading, theme.label()),
                     diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
             List<DiffText.Row> rows = layout.rows();
-            int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
+            int start = startWith(diff.cursor(), diff.scroll(), rows.size(), visible);
             int end = Math.min(rows.size(), start + visible);
             int from = Math.min(diff.cursor(), diff.mark().orElse(diff.cursor()));
             int to = Math.max(diff.cursor(), diff.mark().orElse(diff.cursor()));
@@ -10608,7 +10464,7 @@ public final class AppView {
                     .orElseGet(() -> pending(asking)))));
         }
         diff.failure()
-                .filter(ignored -> diff.files().isPresent())
+                .filter(_ -> diff.files().isPresent())
                 .ifPresent(message -> elements.add(lineElement(failure(message))));
         boolean own = diff.files().isPresent()
                 && AppModel.onOwnComment(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub));
@@ -10618,11 +10474,7 @@ public final class AppView {
         elements.add(lineElement(line(
                 diffKeys(keys, diff, own, spot, readerTextWidth(width) - CharWidth.of(position)) + position,
                 theme.label())));
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
     /**
@@ -10679,15 +10531,6 @@ public final class AppView {
         Optional<Boolean> viewed = AppModel.viewedFileAt(diff, layout)
                 .map(path -> diff.viewed().orElseThrow().of(path) == ViewedFiles.State.VIEWED);
         return new KeyMap.DiffSpot(thread, viewed, true);
-    }
-
-    /**
-     * The key line of a diff, from its keys, most useful first and Esc last: {@code c comment} after the range where
-     * the commit or the pull request takes comments, Esc dropping the range while one is marked. The least useful go first when the line
-     * is wider than {@code room}; the first key and Esc always stay.
-     */
-    static String diffKeys(List<String> keys, PullPopup.Diff diff, boolean onOwnComment, int room) {
-        return diffKeys(keys, diff, onOwnComment, KeyMap.DiffSpot.NONE, room);
     }
 
     static String diffKeys(
@@ -10769,11 +10612,7 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" close", theme.keyLabel())))));
         String title = closesOnly ? " Issues #" + detail.number() + " closes " : " Linked to #" + detail.number() + " ";
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(Math.min(rows.size(), room) + 2 + 2);
+        return popup(title, elements).width(dialogWidth).length(Math.min(rows.size(), room) + 2 + 2);
     }
 
     private static final int RELATION_WIDTH = 11;
@@ -11015,6 +10854,7 @@ public final class AppView {
         int room = Math.max(1, height - 2 - 2 - 2);
         List<Element> elements = new ArrayList<>();
         String title;
+        int contentRows;
         if (relations.add().isPresent()) {
             PullPopup.Relations.Add add = relations.add().get();
             title = pull ? " Link an issue to #" + issue.number() + " " : " Add to #" + issue.number() + " ";
@@ -11036,11 +10876,10 @@ public final class AppView {
             List<Linked> candidates =
                     add.candidates(from, issue.number(), open.work().issues().allRows(), rows);
             int cursor = add.clampedCursor(candidates.size());
-            List<Line> lines = new ArrayList<>();
-            if (candidates.isEmpty()) {
-                lines.add(line(" Type an issue number, or words of its title", theme.label()));
-            }
-            for (int index = 0; index < candidates.size(); index++) {
+            List<Line> none = candidates.isEmpty()
+                    ? List.of(line(" Type an issue number, or words of its title", theme.label()))
+                    : List.of();
+            IntFunction<Line> row = index -> {
                 Linked item = candidates.get(index);
                 boolean selected = index == cursor;
                 List<Span> spans = new ArrayList<>(List.of(
@@ -11050,9 +10889,11 @@ public final class AppView {
                 if (!item.title().isBlank()) {
                     spans.add(Span.raw(" " + item.title()));
                 }
-                lines.add(selectable(spans, selected, inner));
-            }
-            elements.add(lines(window(lines, cursor, Math.max(1, room - 3))));
+                return selectable(spans, selected, inner);
+            };
+            List<Line> shown = windowed(none, candidates.size(), row, List.of(), cursor, Math.max(1, room - 3));
+            contentRows = 3 + shown.size() + 2;
+            elements.add(lines(shown));
             elements.add(lineElement(Line.empty()));
             List<Span> addChips = new ArrayList<>();
             if (add.switchable()) {
@@ -11090,7 +10931,9 @@ public final class AppView {
                         selected,
                         inner));
             }
-            elements.add(lines(window(lines, cursor, room)));
+            List<Line> shown = window(lines, cursor, room);
+            contentRows = shown.size() + 2;
+            elements.add(lines(shown));
             elements.add(lineElement(Line.empty()));
             List<Span> chips = new ArrayList<>(
                     List.of(Span.styled(" a ", theme.keyChip()), Span.styled(" add   ", theme.keyLabel())));
@@ -11104,24 +10947,7 @@ public final class AppView {
             chips.addAll(List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel())));
             elements.add(lineElement(padded(Line.from(chips))));
         }
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(Math.min(height - 2, relationsHeight(relations, rows, issue, open, room) + 2));
-    }
-
-    /** The rows the relationships popup takes inside its border, as tall as its content up to the screen. */
-    private static int relationsHeight(
-            PullPopup.Relations relations, List<Linked> rows, DetailScreen issue, AppState.OpenRepo open, int room) {
-        if (relations.add().isEmpty()) {
-            return Math.min(Math.max(1, rows.size()), room) + 2;
-        }
-        PullPopup.Relations.Add add = relations.add().get();
-        int candidates = add.candidates(
-                        open.repo(), issue.number(), open.work().issues().allRows(), rows)
-                .size();
-        return 3 + Math.min(Math.max(1, candidates), Math.max(1, room - 3)) + 2;
+        return popup(title, elements).width(dialogWidth).length(Math.min(height - 2, contentRows + 2));
     }
 
     /** How a linked item relates to the one on screen, in the words GitHub's sidebar uses. */
@@ -11189,7 +11015,7 @@ public final class AppView {
                 " " + refName(history.branch()),
                 history.more() ? " so far" : "",
                 last,
-                CommitExtras.graph(Optional.of(history.graph()).filter(ignored -> history.graphShown())),
+                CommitExtras.graph(Optional.of(history.graph()).filter(_ -> history.graphShown())),
                 cloned ? " History on GitHub " : " History ",
                 " enter diff"
                         + (cloned ? " · tab clone" : "")
@@ -11261,10 +11087,7 @@ public final class AppView {
                 clone.more() ? " so far" : "",
                 last,
                 new CommitExtras(
-                        "git",
-                        Optional.of(clone.graph()).filter(ignored -> clone.graphShown()),
-                        clone.names(),
-                        clone.cut()),
+                        "git", Optional.of(clone.graph()).filter(_ -> clone.graphShown()), clone.names(), clone.cut()),
                 " History of this clone ",
                 " enter diff" + (onGitHub ? " · tab GitHub" : "") + " · b branch"
                         + (readerTextWidth(width) < 56 ? "" : " · g graph") + " · esc close",
@@ -11733,11 +11556,7 @@ public final class AppView {
         elements.add(lines(windowed(before, count, row, after, popup.cursor(), room)));
         signed.ifPresent(line -> elements.add(lineElement(line)));
         elements.add(lineElement(line(keys, theme.label())));
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
+        return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
     /**
@@ -11935,11 +11754,11 @@ public final class AppView {
 
     private static String optionLabel(RepoScope option, PickerState picker) {
         return switch (option) {
-            case RepoScope.Personal ignored -> RepoScope.label(option, picker.login());
+            case RepoScope.Personal _ -> RepoScope.label(option, picker.login());
             case RepoScope.Owner owner -> owner.login();
-            case RepoScope.Everything ignored -> "everything (all repositories, slow)";
-            case RepoScope.Local ignored -> "local (clones only, no GitHub call)";
-            case RepoScope.Starred ignored -> "starred (repositories you starred)";
+            case RepoScope.Everything _ -> "everything (all repositories, slow)";
+            case RepoScope.Local _ -> "local (clones only, no GitHub call)";
+            case RepoScope.Starred _ -> "starred (repositories you starred)";
         };
     }
 
@@ -11980,11 +11799,7 @@ public final class AppView {
         } else {
             title = " Keyboard shortcuts · / filter ";
         }
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(elements.size() + 2);
+        return popup(title, elements).width(dialogWidth).length(elements.size() + 2);
     }
 
     /** The rows the doctor popup shows at once in a terminal this tall: the borders take two. */
@@ -12007,11 +11822,7 @@ public final class AppView {
         if (rows.size() > visible) {
             title = title.stripTrailing() + " · ↑ ↓ scroll ";
         }
-        return dialog(title, elements.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(elements.size() + 2);
+        return popup(title, elements).width(dialogWidth).length(elements.size() + 2);
     }
 
     /** A heading across the row, or a label and its value, coloured by what it means. */

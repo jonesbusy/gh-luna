@@ -1,12 +1,20 @@
 package io.github.jonesbusy.ghluna.github;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
+import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
+import org.yaml.snakeyaml.nodes.Tag;
 
 /**
  * What a workflow asks for when it is run by hand: the inputs of its {@code workflow_dispatch} trigger, in the order its
@@ -46,61 +54,76 @@ public record WorkflowDispatch(Workflow workflow, List<Input> inputs) {
         }
     }
 
-    private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
-
     /**
      * The trigger of a workflow file, or empty when it has no {@code workflow_dispatch}: GitHub then refuses to run it
      * by hand. A file that is not YAML has none either.
+     *
+     * <p>Read from SnakeYAML's nodes: they put an anchor's value where its alias is, which Jackson's tree does not, and
+     * keep a value as the file writes it, so a default of {@code 1.10} is not read as the number 1.1.
      */
     public static Optional<WorkflowDispatch> parse(Workflow workflow, String yaml) {
-        JsonNode root;
+        Node root;
         try {
-            root = YAML.readTree(yaml);
-        } catch (JsonProcessingException unreadable) {
+            root = new Yaml(new SafeConstructor(new LoaderOptions())).compose(new StringReader(yaml));
+        } catch (YAMLException unreadable) {
             return Optional.empty();
         }
-        if (root == null) {
-            return Optional.empty();
-        }
-        // YAML 1.1 reads a bare on as true: a parser may hand the key over either way
-        JsonNode on = root.has("on") ? root.get("on") : root.path("true");
-        if (on.isTextual()) {
-            return on.asText().equals("workflow_dispatch")
-                    ? Optional.of(new WorkflowDispatch(workflow, List.of()))
-                    : Optional.empty();
-        }
-        if (on.isArray()) {
-            for (JsonNode event : on) {
-                if (event.asText().equals("workflow_dispatch")) {
-                    return Optional.of(new WorkflowDispatch(workflow, List.of()));
-                }
-            }
-            return Optional.empty();
-        }
-        if (!on.isObject() || !on.has("workflow_dispatch")) {
-            return Optional.empty();
-        }
-        List<Input> inputs = new ArrayList<>();
-        on.get("workflow_dispatch")
-                .path("inputs")
-                .properties()
-                .forEach(entry -> inputs.add(input(entry.getKey(), entry.getValue())));
-        return Optional.of(new WorkflowDispatch(workflow, inputs));
+        return field(root, "on").flatMap(on -> switch (on) {
+            case ScalarNode event when isDispatch(event) -> Optional.of(new WorkflowDispatch(workflow, List.of()));
+            case SequenceNode events
+            when events.getValue().stream().anyMatch(WorkflowDispatch::isDispatch) ->
+                Optional.of(new WorkflowDispatch(workflow, List.of()));
+            case MappingNode events ->
+                field(events, "workflow_dispatch").map(trigger -> new WorkflowDispatch(workflow, inputs(trigger)));
+            default -> Optional.<WorkflowDispatch>empty();
+        });
     }
 
-    private static Input input(String name, JsonNode node) {
-        Type type = switch (node.path("type").asText("string")) {
+    private static boolean isDispatch(Node event) {
+        return text(event).equals("workflow_dispatch");
+    }
+
+    private static List<Input> inputs(Node trigger) {
+        return field(trigger, "inputs").stream()
+                .flatMap(WorkflowDispatch::entries)
+                .map(entry -> input(text(entry.getKeyNode()), entry.getValueNode()))
+                .toList();
+    }
+
+    private static Stream<NodeTuple> entries(Node node) {
+        return node instanceof MappingNode mapping ? mapping.getValue().stream() : Stream.empty();
+    }
+
+    private static Optional<Node> field(Node node, String name) {
+        return entries(node)
+                .filter(entry -> text(entry.getKeyNode()).equals(name))
+                .map(NodeTuple::getValueNode)
+                .findFirst();
+    }
+
+    /** A scalar as the file writes it, empty for a null or for anything else. */
+    private static String text(Node node) {
+        return node instanceof ScalarNode scalar && !scalar.getTag().equals(Tag.NULL) ? scalar.getValue() : "";
+    }
+
+    private static String text(Node node, String name) {
+        return field(node, name).map(WorkflowDispatch::text).orElse("");
+    }
+
+    private static Input input(String name, Node node) {
+        Type type = switch (text(node, "type")) {
             case "choice" -> Type.CHOICE;
             case "boolean" -> Type.BOOLEAN;
             case "number" -> Type.NUMBER;
             case "environment" -> Type.ENVIRONMENT;
             default -> Type.STRING;
         };
-        JsonNode fallback = node.path("default");
-        String value = fallback.isMissingNode() || fallback.isNull() ? "" : fallback.asText();
+        String value = text(node, "default");
         List<String> options = new ArrayList<>();
         if (type == Type.CHOICE) {
-            node.path("options").forEach(option -> options.add(option.asText()));
+            if (field(node, "options").orElse(null) instanceof SequenceNode choices) {
+                choices.getValue().forEach(option -> options.add(text(option)));
+            }
             if (value.isEmpty() && !options.isEmpty()) {
                 value = options.getFirst();
             }
@@ -110,11 +133,6 @@ public record WorkflowDispatch(Workflow workflow, List<Input> inputs) {
             value = value.equalsIgnoreCase("true") ? "true" : "false";
         }
         return new Input(
-                name,
-                node.path("description").asText(""),
-                type,
-                node.path("required").asBoolean(false),
-                value,
-                options);
+                name, text(node, "description"), type, text(node, "required").equalsIgnoreCase("true"), value, options);
     }
 }

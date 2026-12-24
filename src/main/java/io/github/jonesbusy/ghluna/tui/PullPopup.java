@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,7 @@ import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -48,6 +50,37 @@ import java.util.stream.IntStream;
  * One at a time.
  */
 public sealed interface PullPopup {
+
+    /** The change the popup holds: what a confirmed proposal writes. A popup that only reads has none. */
+    default Optional<PullChange> change() {
+        return Optional.empty();
+    }
+
+    /** The popup a comment or a review is written over, however many are stacked, or {@code popup} itself. */
+    static PullPopup behind(PullPopup popup) {
+        return switch (popup) {
+            case ReviewCompose compose -> behind(compose.back());
+            case Review review
+            when review.back().isPresent() -> behind(review.back().get());
+            default -> popup;
+        };
+    }
+
+    /** {@code popup} with {@code change} made to {@link #behind} it: the same object when it changes nothing. */
+    static PullPopup behind(PullPopup popup, UnaryOperator<PullPopup> change) {
+        return switch (popup) {
+            case ReviewCompose compose -> {
+                PullPopup back = behind(compose.back(), change);
+                yield back == compose.back() ? compose : compose.withBack(back);
+            }
+            case Review review
+            when review.back().isPresent() -> {
+                PullPopup back = behind(review.back().get(), change);
+                yield back == review.back().get() ? review : review.withBack(back);
+            }
+            default -> change.apply(popup);
+        };
+    }
 
     /**
      * The title being edited. {@code cursor} is a char index that never splits a code point.
@@ -105,7 +138,8 @@ public sealed interface PullPopup {
         }
 
         /** The new title, or empty when there is nothing to write: blank, or the same as GitHub's. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             String title = text.strip();
             return title.isEmpty() || title.equals(original.strip())
                     ? Optional.empty()
@@ -126,10 +160,6 @@ public sealed interface PullPopup {
 
         Body(String original, TextEdit edit, boolean discarding, Optional<Comment> comment) {
             this(original, edit, discarding, comment, Completion.NONE);
-        }
-
-        Body(String original, TextEdit edit, boolean discarding) {
-            this(original, edit, discarding, Optional.empty());
         }
 
         static Body of(String description) {
@@ -186,7 +216,8 @@ public sealed interface PullPopup {
          * The new text, or empty when it is what GitHub has. An empty description removes it; a comment cannot be
          * blank.
          */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             if (!changed()) {
                 return Optional.empty();
             }
@@ -218,10 +249,6 @@ public sealed interface PullPopup {
 
         Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
             this(replyTo, start, edit, discarding, preview, Completion.NONE);
-        }
-
-        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) {
-            this(replyTo, start, edit, discarding, OptionalInt.empty());
         }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
@@ -305,15 +332,15 @@ public sealed interface PullPopup {
 
         /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
         Compose previewAt(int row, int last) {
-            return new Compose(
-                    replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))), completion);
+            return new Compose(replyTo, start, edit, false, OptionalInt.of(Clamp.to(row, last)), completion);
         }
 
         /**
          * The comment to post, without blank lines around it, or empty when there is nothing to post: blank, or a reply
          * left as it opened.
          */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             String text = edit.text().replaceFirst("^(\\h*\\n)+", "").stripTrailing();
             return text.isBlank() || !changed() ? Optional.empty() : Optional.of(new PullChange.Comment(text, replyTo));
         }
@@ -553,7 +580,7 @@ public sealed interface PullPopup {
         }
 
         int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new label row. */
@@ -565,11 +592,6 @@ public sealed interface PullPopup {
         Optional<String> selected() {
             List<String> shown = shown();
             return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
-        }
-
-        /** Whether a creation or deletion waits for Enter or runs: the picker then takes no other key. */
-        boolean busy() {
-            return proposed.isPresent() || running.isPresent();
         }
 
         Labels moved(int delta) {
@@ -678,11 +700,12 @@ public sealed interface PullPopup {
                     false,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.of(new AppState.OpenRepo.Note(false, message)));
+                    Optional.of(AppState.OpenRepo.Note.refused(message)));
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             List<String> order = available.orElse(current);
             List<String> added = order.stream()
                     .filter(chosen::contains)
@@ -935,7 +958,7 @@ public sealed interface PullPopup {
          * among the {@code visible} ones.
          */
         Diff movedTo(int row, int visible, int total) {
-            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int at = Clamp.index(row, total);
             int top = Math.max(Math.min(scroll, at), at - Math.max(1, visible) + 1);
             return new Diff(
                     requestId,
@@ -954,7 +977,7 @@ public sealed interface PullPopup {
 
         /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
         Diff openedAt(int row, int visible, int total) {
-            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int at = Clamp.index(row, total);
             int top = Math.min(at, Math.max(0, total - visible));
             return new Diff(
                     requestId, files, failure, top, commit, conflicts, at, mark, comments, threads, viewed, about);
@@ -1204,6 +1227,25 @@ public sealed interface PullPopup {
                     offered);
         }
 
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        ReviewCompose withBack(PullPopup value) {
+            return new ReviewCompose(
+                    value,
+                    commitId,
+                    lines,
+                    editing,
+                    replying,
+                    amending,
+                    toReview,
+                    reviewable,
+                    edit,
+                    discarding,
+                    proposed,
+                    running,
+                    note,
+                    completion);
+        }
+
         ReviewCompose with(TextEdit value) {
             return copy(toReview, value, false, false, running, Optional.empty(), completion.edited());
         }
@@ -1288,6 +1330,11 @@ public sealed interface PullPopup {
             return text.isEmpty() ? Optional.empty() : Optional.of(text);
         }
 
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        Review withBack(PullPopup value) {
+            return new Review(Optional.of(value), edit, event, discarding, proposed, running, note, completion);
+        }
+
         Review with(TextEdit value) {
             return new Review(back, value, event, false, false, running, Optional.empty(), completion.edited());
         }
@@ -1331,6 +1378,11 @@ public sealed interface PullPopup {
         }
     }
 
+    /** The optional as it is when its list cannot change: {@link DiffText} tells the parts of a diff apart by identity. */
+    private static <T> Optional<List<T>> copied(Optional<List<T>> list) {
+        return list.isPresent() && List.copyOf(list.get()) == list.get() ? list : list.map(List::copyOf);
+    }
+
     /**
      * The review threads of a pull request, beside its diff.
      *
@@ -1353,7 +1405,7 @@ public sealed interface PullPopup {
             List<PendingComment> pending) {
 
         public ReviewThreads {
-            threads = threads.map(List::copyOf);
+            threads = PullPopup.copied(threads);
             pending = List.copyOf(pending);
         }
 
@@ -1494,7 +1546,7 @@ public sealed interface PullPopup {
             Optional<Deletion> deletion) {
 
         public CommitComments {
-            comments = comments.map(List::copyOf);
+            comments = PullPopup.copied(comments);
         }
 
         /**
@@ -1572,7 +1624,7 @@ public sealed interface PullPopup {
 
         public StackMerge {
             methods = List.copyOf(methods);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, methods.size() - 1));
+            cursor = Clamp.index(cursor, methods.size());
         }
 
         StackMerge moved(int delta) {
@@ -1601,7 +1653,7 @@ public sealed interface PullPopup {
 
         /** The cursor moved by {@code delta}, within the {@code size} rows. */
         Stack moved(int delta, int size) {
-            return new Stack(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+            return new Stack(Clamp.index(cursor + delta, size));
         }
     }
 
@@ -1613,7 +1665,7 @@ public sealed interface PullPopup {
 
         public Links {
             items = List.copyOf(items);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, items.size() - 1));
+            cursor = Clamp.index(cursor, items.size());
         }
 
         Links moved(int delta) {
@@ -1645,8 +1697,7 @@ public sealed interface PullPopup {
 
         public Commits {
             commits = commits.map(List::copyOf);
-            cursor = Math.min(
-                    Math.max(cursor, 0), Math.max(0, commits.map(List::size).orElse(0) - 1));
+            cursor = Clamp.index(cursor, commits.map(List::size).orElse(0));
         }
 
         /**
@@ -1665,11 +1716,6 @@ public sealed interface PullPopup {
                 Map<String, CheckRollup> all = new HashMap<>(read);
                 all.putAll(answer);
                 return new Rollups(requestId, all);
-            }
-
-            /** Whether some commit has checks: only then do the lists show the column. */
-            boolean any() {
-                return read.values().stream().anyMatch(CheckRollup::any);
             }
         }
 
@@ -1770,7 +1816,7 @@ public sealed interface PullPopup {
 
         public Moderate {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         /** One row: a hide with its reason, an unhide or a delete. */
@@ -1825,7 +1871,8 @@ public sealed interface PullPopup {
         }
 
         /** What the row under the cursor writes. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return chosen().map(choice -> new PullChange.Moderation(
                     choice.operation(),
                     comment.id(),
@@ -1904,7 +1951,8 @@ public sealed interface PullPopup {
         }
 
         /** The reactions to add and remove, in GitHub's order, or empty when the ticks are what GitHub has. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             if (!ready()) {
                 return Optional.empty();
             }
@@ -1931,7 +1979,7 @@ public sealed interface PullPopup {
 
         public Merge {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         /** {@code headSha} is the commit the popup was offered for: only that one is merged. */
@@ -1978,7 +2026,8 @@ public sealed interface PullPopup {
         }
 
         /** The review the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.CopilotReview(chosen(), earlier));
         }
     }
@@ -1998,7 +2047,7 @@ public sealed interface PullPopup {
         }
 
         Checks moved(int delta, int size) {
-            return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log, change);
+            return new Checks(Clamp.index(cursor + delta, size), log, change);
         }
 
         /**
@@ -2056,7 +2105,8 @@ public sealed interface PullPopup {
         }
 
         /** The update the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
         }
     }
@@ -2094,7 +2144,8 @@ public sealed interface PullPopup {
         }
 
         /** The lock the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.Lock(choices().get(cursor)));
         }
     }
@@ -2133,12 +2184,11 @@ public sealed interface PullPopup {
         }
 
         public int clampedCursor(int size) {
-            return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+            return Clamp.index(cursor, size);
         }
 
         Relations moved(int delta, int size) {
-            return new Relations(
-                    Math.min(Math.max(clampedCursor(size) + delta, 0), Math.max(0, size - 1)), add, change);
+            return new Relations(Clamp.index(clampedCursor(size) + delta, size), add, change);
         }
 
         Relations withAdd(Optional<Add> value) {
@@ -2205,11 +2255,19 @@ public sealed interface PullPopup {
             }
 
             Add moved(int delta, int size) {
-                return new Add(relation, query, Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+                return new Add(relation, query, Clamp.index(cursor + delta, size));
             }
 
             public int clampedCursor(int size) {
-                return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+                return Clamp.index(cursor, size);
+            }
+
+            /** An issue, whatever its relation: a list can hold thousands, so they are told apart in a set. */
+            private record Issue(RepoRef repo, int number) {
+
+                static Issue of(Linked link) {
+                    return new Issue(link.repo(), link.number());
+                }
             }
 
             /**
@@ -2262,21 +2320,14 @@ public sealed interface PullPopup {
                                 relation));
                     }
                 }
-                List<Linked> offered = new ArrayList<>();
-                for (Linked candidate : found) {
-                    boolean itself = candidate.repo().equals(repo) && candidate.number() == self;
-                    boolean known = existing.stream()
-                            .anyMatch(link -> link.relation() == relation
-                                    && link.repo().equals(candidate.repo())
-                                    && link.number() == candidate.number());
-                    boolean twice = offered.stream()
-                            .anyMatch(link ->
-                                    link.repo().equals(candidate.repo()) && link.number() == candidate.number());
-                    if (!itself && !known && !twice) {
-                        offered.add(candidate);
-                    }
-                }
-                return List.copyOf(offered);
+                Set<Issue> taken = existing.stream()
+                        .filter(link -> link.relation() == relation)
+                        .map(Issue::of)
+                        .collect(Collectors.toCollection(HashSet::new));
+                taken.add(new Issue(repo, self));
+                return found.stream()
+                        .filter(candidate -> taken.add(Issue.of(candidate)))
+                        .toList();
             }
         }
     }

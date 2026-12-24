@@ -1,11 +1,10 @@
 package io.github.jonesbusy.ghluna.git;
 
+import io.github.jonesbusy.ghluna.process.WholeFile;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -90,17 +89,8 @@ public final class TrustedFolders {
         }
         lines.add(fingerprint + " " + name);
         Files.createDirectories(target.toAbsolutePath().getParent());
-        Path temporary = Files.createTempFile(target.toAbsolutePath().getParent(), ".trusted", ".tmp");
-        try {
-            Files.write(temporary, lines, StandardCharsets.UTF_8);
-            try {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException notAtomic) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        String content = String.join("\n", lines) + "\n";
+        WholeFile.write(target, ".trusted", content.getBytes(StandardCharsets.UTF_8));
     }
 
     /** The folder of a saved line, with or without its fingerprint. */

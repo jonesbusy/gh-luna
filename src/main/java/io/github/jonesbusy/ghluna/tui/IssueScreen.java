@@ -139,7 +139,7 @@ public record IssueScreen(
 
     @Override
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, conversation().size() - 1));
+        return Clamp.index(cursor, conversation().size());
     }
 
     @Override
@@ -159,27 +159,7 @@ public record IssueScreen(
 
     @Override
     public Optional<PullChange> change() {
-        return popup.flatMap(value -> switch (value) {
-            case PullPopup.Title title -> title.change();
-            case PullPopup.Labels labels -> labels.change();
-            case PullPopup.Body body -> body.change();
-            case PullPopup.Compose compose -> compose.change();
-            case PullPopup.Diff ignored -> Optional.<PullChange>empty();
-            case PullPopup.ReviewCompose ignored -> Optional.<PullChange>empty();
-            case PullPopup.Review ignored -> Optional.<PullChange>empty();
-            case PullPopup.Commits ignored -> Optional.<PullChange>empty();
-            case PullPopup.Links ignored -> Optional.<PullChange>empty();
-            case PullPopup.Stack ignored -> Optional.<PullChange>empty();
-            case PullPopup.StackMerge ignored -> Optional.<PullChange>empty();
-            case PullPopup.Merge ignored -> Optional.<PullChange>empty();
-            case PullPopup.Moderate moderate -> moderate.change();
-            case PullPopup.React react -> react.change();
-            case PullPopup.Copilot ignored -> Optional.<PullChange>empty();
-            case PullPopup.Update ignored -> Optional.<PullChange>empty();
-            case PullPopup.Lock lock -> lock.change();
-            case PullPopup.Checks ignored -> Optional.<PullChange>empty();
-            case PullPopup.Relations relations -> relations.change();
-        });
+        return popup.flatMap(PullPopup::change);
     }
 
     /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */
@@ -319,7 +299,6 @@ public record IssueScreen(
                 events);
     }
 
-    @Override
     public IssueScreen withBack(Optional<DetailScreen> value) {
         return new IssueScreen(
                 number,
@@ -525,7 +504,6 @@ public record IssueScreen(
         return head.isPresent() && !loading.containsKey(Part.HEAD) && !loading.containsKey(Part.COMMENTS);
     }
 
-    @Override
     public IssueScreen withLeft(Optional<AppState.OpenRepo> value) {
         return new IssueScreen(
                 number,

@@ -209,7 +209,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   hash, [checks](#commit-checks), signature (as in a pull request's commits), headline, how many comments GitHub has on it (`✎ 2`, a column
   shown only when some commit has any), author and age, whether the repository is cloned or not. GitHub sends
   them 100 at a time: once the cursor reaches the last commit read, the next 100 are asked. Enter shows a commit's diff, as in a pull request, and
-  `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch.
+  `Esc` goes back to the list; `o` opens the commit on GitHub. `b` in the list picks another branch: the 100 with the latest commits, and the default one. In a
+  repository of more than 1000 branches these are the latest of the first 1000 by name: type a full name to list another.
 - <a id="commit-graph"></a>**Commit graph:** the commit history draws how its commits relate before their hashes, as
   `git log --graph` does: `●` for a commit, `○` for a merge, and a lane per line of development, each in its own
   colour and readable without any. The lanes come from the parents GitHub sends with each commit, so they cost no
@@ -663,7 +664,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one
   item of this repository opens it at once; one that links to none says `No issue or pull request is linked here`.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
-  It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
+  It shows the first 100 files, and the first 300 of a commit; a binary file, or one too large for GitHub to send, says
+  so. The files that conflict with the base branch are looked for among all of them.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
   `Enter` on a file of the index at the top goes to that file's patch; it never closes the diff, only `Esc` does.
   The line above the diff names the line under the cursor, with its number in the new file, or in the old one for a

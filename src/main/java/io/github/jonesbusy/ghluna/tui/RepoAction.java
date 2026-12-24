@@ -51,7 +51,7 @@ public sealed interface RepoAction {
         }
 
         static Fork refused(RepoRef repo, String reason) {
-            return new Fork(repo, List.of(), 0, Optional.empty(), Optional.of(new Note(false, reason)));
+            return new Fork(repo, List.of(), 0, Optional.empty(), Optional.of(Note.refused(reason)));
         }
 
         String target() {
@@ -103,7 +103,7 @@ public sealed interface RepoAction {
 
         static Delete refused(RepoRef repo, String reason) {
             return new Delete(
-                    repo, Optional.empty(), List.of(), "", Optional.empty(), Optional.of(new Note(false, reason)));
+                    repo, Optional.empty(), List.of(), "", Optional.empty(), Optional.of(Note.refused(reason)));
         }
 
         /** Whether the typed name is the repository's: only then does Enter delete it. GitHub names ignore case. */
@@ -282,7 +282,7 @@ public sealed interface RepoAction {
                     "",
                     List.of(),
                     Optional.empty(),
-                    Optional.of(new Note(false, reason)));
+                    Optional.of(Note.refused(reason)));
         }
 
         @Override

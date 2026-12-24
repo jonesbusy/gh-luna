@@ -223,12 +223,15 @@ public final class CloneFinder {
         }
     }
 
-    /** Parses the {@code (fetch)} lines of {@code git remote -v}: {@code origin<TAB>url (fetch)}. */
+    /**
+     * Parses the {@code (fetch)} lines of {@code git remote -v}: {@code origin<TAB>url (fetch)}, and for a partial clone
+     * the filter it was made with after them: {@code [blob:none]}.
+     */
     static List<Remote> parseRemoteVerbose(String output) {
         List<Remote> remotes = new ArrayList<>();
         for (String line : output.split("\n")) {
             String[] fields = line.strip().split("\\s+");
-            if (fields.length == 3 && fields[2].equals("(fetch)")) {
+            if (fields.length >= 3 && fields[2].equals("(fetch)")) {
                 remotes.add(new Remote(fields[0], fields[1]));
             }
         }

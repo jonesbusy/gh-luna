@@ -82,7 +82,7 @@ class TerminalTextTest {
     void aJobLogSendsNoControlToTheTerminal() {
         AppModel model = ActionsTest.onRun();
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
-        model.onJobLog(load.requestId(), new JobLog(HOSTILE, 0, List.of()));
+        model.onJobLog(load.requestId(), LogText.clean(new JobLog(HOSTILE, 0, List.of())));
         assertSafeOnScreen(model);
     }
 

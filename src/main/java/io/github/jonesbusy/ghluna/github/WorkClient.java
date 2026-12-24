@@ -582,9 +582,7 @@ public class WorkClient {
     /** GitHub's facts about a list, saved under {@code key} for the next open. */
     private Facts fetchFacts(Token token, RepoRef repo, Listing listing, boolean closed, String key, String query)
             throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         ObjectNode request = GitHubHttp.JSON.createObjectNode();
         request.put("query", query);
         request.set("variables", variables);
@@ -595,9 +593,7 @@ public class WorkClient {
             throw GitHubHttp.listFailure(response, "/graphql");
         }
         JsonNode body = response.json();
-        if (body.path("errors").isArray() && !body.path("errors").isEmpty()) {
-            throw new IOException(body.path("errors").get(0).path("message").asText("GitHub refused the query"));
-        }
+        GitHubHttp.refuseErrors(body, "GitHub refused the query");
         cache.write(token, key, new ListCache.Entry(Optional.empty(), asked, body));
         return Facts.of(body, repo, listing, closed);
     }
@@ -625,11 +621,15 @@ public class WorkClient {
             if (pinned.isEmpty()) {
                 return counted;
             }
-            List<Integer> numbers = pinned.stream().map(WorkItem::number).toList();
-            List<WorkItem> items = new ArrayList<>(pinned);
-            listed.items().stream()
-                    .filter(item -> !numbers.contains(item.number()))
-                    .forEach(items::add);
+            Map<Integer, WorkItem> rows = new LinkedHashMap<>();
+            listed.items().forEach(item -> rows.put(item.number(), item));
+            List<WorkItem> items = new ArrayList<>();
+            for (WorkItem pin : pinned) {
+                // The list says more about an issue than the pins do, such as what blocks it
+                WorkItem row = rows.remove(pin.number());
+                items.add(row == null ? pin : row.withPinned());
+            }
+            items.addAll(rows.values());
             return counted.withItems(items);
         }
     }
@@ -643,7 +643,7 @@ public class WorkClient {
                   nodes {
                     issue {
                       number title state createdAt updatedAt url
-                      author { login }
+                      author { __typename login }
                       parent { number repository { nameWithOwner } }
                       subIssuesSummary { total completed }
                       assignees(first: 20) { nodes { login } }
@@ -674,7 +674,9 @@ public class WorkClient {
             }
             JsonNode labelNodes = issue.path("labels").path("nodes");
             List<String> labels = Json.names(labelNodes);
-            String login = issue.path("author").path("login").asText("");
+            // REST names a bot so, and a keyword such as author:renovate[bot] with it
+            String login = issue.path("author").path("login").asText("")
+                    + (issue.path("author").path("__typename").asText("").equals("Bot") ? "[bot]" : "");
             items.add(new WorkItem(
                     WorkItem.Kind.ISSUE,
                     repo,

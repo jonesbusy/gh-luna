@@ -84,7 +84,7 @@ public record ActionsTab(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<WorkflowRun> selected() {

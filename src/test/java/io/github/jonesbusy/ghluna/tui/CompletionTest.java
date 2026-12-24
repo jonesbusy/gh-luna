@@ -356,4 +356,21 @@ class CompletionTest {
     private static TextEdit atEnd(String text) {
         return new TextEdit(List.of(text), 0, text.length());
     }
+
+    @Test
+    void theChoiceUnderTheCursorStaysOnceTheItemsReadComeAboveIt() {
+        AppModel model = composing();
+        model.onIssues(
+                model.state().open().listsId(), new Items.Ready(List.of(issue(3, "Old crash"), issue(4, "Typo"))));
+        long id = ((Effect.LoadReferences) type(model, "#")).requestId();
+        assertTrue(labels(model).size() > 1, "the items of the tabs are offered while GitHub is read");
+        model.update(Command.MOVE_DOWN);
+        String chosen = labels(model).get(1);
+
+        model.onReferences(id, List.of(issue(7001, "Crash on start"), issue(7002, "Slow list")));
+
+        assertEquals("#7001", labels(model).getFirst());
+        model.update(Command.OPEN);
+        assertEquals(chosen + " ", compose(model).edit().text());
+    }
 }

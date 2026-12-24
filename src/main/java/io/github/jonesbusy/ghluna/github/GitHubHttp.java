@@ -4,17 +4,18 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
-import java.io.BufferedReader;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,11 +27,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Flow;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -53,6 +58,15 @@ final class GitHubHttp {
 
     /** How long one answer may take; a fork sync gets more, since GitHub merges before it answers. */
     static final Duration TIMEOUT = Duration.ofSeconds(30);
+
+    /**
+     * How many times the time to answer the whole answer may take. A request's own timeout ends with its headers: a
+     * connection that dies in the middle of the body would otherwise be waited for without end.
+     */
+    private static final int BODY_FACTOR = 4;
+
+    /** How long a job's log may take to arrive: it can hold hundreds of megabytes. */
+    private static final Duration DOWNLOAD_LIMIT = Duration.ofMinutes(5);
 
     /**
      * Shared by every caller, and built on first use rather than in a static initializer: native-image would otherwise
@@ -87,7 +101,7 @@ final class GitHubHttp {
             Optional<Duration> pollInterval) {
 
         boolean ok() {
-            return status >= 200 && status < 300;
+            return successful(status);
         }
 
         JsonNode json() throws IOException {
@@ -166,13 +180,8 @@ final class GitHubHttp {
         }
         // Set, not added: a call may ask for another API version than the default one above
         headers.forEach(request::setHeader);
-        HttpResponse<byte[]> response;
-        try {
-            response = client().send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The request to GitHub was interrupted", e);
-        }
+        HttpResponse<byte[]> response =
+                answer(request.build(), HttpResponse.BodyHandlers.ofByteArray(), timeout.multipliedBy(BODY_FACTOR));
         if (response.statusCode() == 401) {
             rejected.run();
             throw new ViewerClient.RejectedTokenException("GitHub rejected the token from " + token.source());
@@ -186,6 +195,24 @@ final class GitHubHttp {
                 limitResetAt(response),
                 response.headers().firstValue("X-OAuth-Scopes"),
                 pollInterval(response));
+    }
+
+    /** Blocking. The answer to {@code request} with its whole body, given up once it took {@code limit}. */
+    private static <T> HttpResponse<T> answer(HttpRequest request, HttpResponse.BodyHandler<T> handler, Duration limit)
+            throws IOException {
+        CompletableFuture<HttpResponse<T>> answer = client().sendAsync(request, handler);
+        try {
+            return answer.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            answer.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new IOException("The request to GitHub was interrupted", e);
+        } catch (TimeoutException e) {
+            answer.cancel(true);
+            throw new HttpTimeoutException("GitHub's answer did not arrive in time");
+        } catch (ExecutionException e) {
+            throw rethrown(e);
+        }
     }
 
     /** The body as text. Java's client does not unpack gzip by itself, and an answer without a body may still name it. */
@@ -236,6 +263,54 @@ final class GitHubHttp {
             return response.json();
         }
         throw failure(response, path);
+    }
+
+    /**
+     * Blocking. The answer to one GraphQL call. GitHub answers a refused call with 200 and an error list: its first
+     * message is the reason, or {@code refused} when it has none.
+     */
+    JsonNode graphql(String query, ObjectNode variables, String refused) throws IOException {
+        JsonNode reply = graphqlReply(query, variables);
+        refuseErrors(reply, refused);
+        return reply;
+    }
+
+    /**
+     * Blocking. The {@code data} of a query whose parts may fail on their own, such as one reference to nothing: the
+     * missing parts are null. Only a query with no data at all is refused.
+     */
+    JsonNode partialGraphql(String query, ObjectNode variables, String refused) throws IOException {
+        JsonNode reply = graphqlReply(query, variables);
+        if (!reply.path("data").isObject()) {
+            refuseErrors(reply, refused);
+            throw new IOException(refused);
+        }
+        return reply.path("data");
+    }
+
+    /** Throws when a GraphQL answer carries errors, for a call that needs all of its data. */
+    static void refuseErrors(JsonNode reply, String refused) throws IOException {
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? refused : message);
+        }
+    }
+
+    /** Blocking. A GraphQL answer as GitHub gave it, its {@code errors} for the caller to read. */
+    JsonNode graphqlReply(String query, ObjectNode variables) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("query", query);
+        body.set("variables", variables);
+        return send("POST", "/graphql", Optional.of(body));
+    }
+
+    /** The variables of a GraphQL query on a repository: {@code $owner} and {@code $name}. */
+    static ObjectNode variables(RepoRef repo) {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        return variables;
     }
 
     /**
@@ -314,8 +389,8 @@ final class GitHubHttp {
                 String next = first + "&page=" + page;
                 pages.add(pool.submit(() -> limited(slots, () -> send("GET", next, Optional.empty()))));
             }
-            for (Future<JsonNode> page : pages) {
-                entries(join(page), field).forEach(all::add);
+            for (JsonNode page : joinAll(pool, pages)) {
+                entries(page, field).forEach(all::add);
             }
         }
         return all;
@@ -358,15 +433,34 @@ final class GitHubHttp {
             Thread.currentThread().interrupt();
             throw new IOException("The request to GitHub was interrupted", e);
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) {
-                throw io;
-            }
-            if (cause instanceof RuntimeException runtime) {
-                throw runtime;
-            }
-            throw new IOException(cause);
+            throw rethrown(e);
         }
+    }
+
+    /** What made a call on another thread fail: thrown when unchecked, else returned to be thrown. */
+    private static IOException rethrown(ExecutionException failure) {
+        return switch (failure.getCause()) {
+            case IOException io -> io;
+            case RuntimeException runtime -> throw runtime;
+            case Throwable other -> new IOException(other);
+        };
+    }
+
+    /**
+     * The answers of calls run on {@code pool}, in the order they were asked. The first failure stops the calls still
+     * waiting: a refusal, such as a rate limit, would only be repeated by them.
+     */
+    static <T> List<T> joinAll(ExecutorService pool, List<Future<T>> asked) throws IOException {
+        List<T> answers = new ArrayList<>();
+        try {
+            for (Future<T> one : asked) {
+                answers.add(join(one));
+            }
+        } catch (IOException | RuntimeException failure) {
+            pool.shutdownNow();
+            throw failure;
+        }
+        return answers;
     }
 
     /** The page {@code rel="last"} of a {@code Link} header names, or 1 when there is none. */
@@ -407,6 +501,11 @@ final class GitHubHttp {
      * nothing at {@code path} (404 or 410).
      */
     Optional<Tail> download(String path, int maxLines) throws IOException {
+        return download(path, maxLines, DOWNLOAD_LIMIT);
+    }
+
+    /** Blocking. As {@link #download(String, int)}, given up once the text took {@code limit} to arrive. */
+    Optional<Tail> download(String path, int maxLines, Duration limit) throws IOException {
         Response answer = get(path);
         if (answer.status() == 404 || answer.status() == 410) {
             return Optional.empty();
@@ -422,29 +521,62 @@ final class GitHubHttp {
                 .orElseThrow(() -> new IOException("GitHub sent no secure link to " + path.split("\\?")[0]));
         HttpRequest request =
                 HttpRequest.newBuilder(target).timeout(TIMEOUT).GET().build();
-        HttpResponse<InputStream> response;
-        try {
-            response = client().send(request, HttpResponse.BodyHandlers.ofInputStream());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("The download from GitHub was interrupted", e);
+        TailLines tail = new TailLines(maxLines);
+        HttpResponse<Tail> response = answer(
+                request,
+                info -> successful(info.statusCode())
+                        ? HttpResponse.BodySubscribers.fromLineSubscriber(
+                                tail, TailLines::tail, StandardCharsets.UTF_8, null)
+                        : HttpResponse.BodySubscribers.replacing(new Tail(List.of(), 0)),
+                limit);
+        if (!successful(response.statusCode())) {
+            // The storage host's own error page says nothing useful, and its address holds a signature
+            throw new IOException("GitHub's storage answered HTTP " + response.statusCode() + " for " + path);
         }
-        try (BufferedReader reader =
-                new BufferedReader(new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                // The storage host's own error page says nothing useful, and its address holds a signature
-                throw new IOException("GitHub's storage answered HTTP " + response.statusCode() + " for " + path);
+        return Optional.of(response.body());
+    }
+
+    private static boolean successful(int status) {
+        return status >= 200 && status < 300;
+    }
+
+    /** Keeps the last lines of a text as it arrives. */
+    private static final class TailLines implements Flow.Subscriber<String> {
+
+        private final Deque<String> lines = new ArrayDeque<>();
+        private final int most;
+        private int dropped;
+
+        TailLines(int most) {
+            this.most = most;
+        }
+
+        @Override
+        public void onSubscribe(Flow.Subscription subscription) {
+            subscription.request(Long.MAX_VALUE);
+        }
+
+        @Override
+        public void onNext(String line) {
+            lines.addLast(line);
+            if (lines.size() > most) {
+                lines.removeFirst();
+                dropped++;
             }
-            Deque<String> lines = new ArrayDeque<>();
-            int dropped = 0;
-            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                lines.addLast(line);
-                if (lines.size() > maxLines) {
-                    lines.removeFirst();
-                    dropped++;
-                }
-            }
-            return Optional.of(new Tail(List.copyOf(lines), dropped));
+        }
+
+        @Override
+        public void onError(Throwable failure) {
+            // The body fails with it: the answer's own future says so
+        }
+
+        @Override
+        public void onComplete() {
+            // The lines are read once the body is complete
+        }
+
+        Tail tail() {
+            return new Tail(List.copyOf(lines), dropped);
         }
     }
 

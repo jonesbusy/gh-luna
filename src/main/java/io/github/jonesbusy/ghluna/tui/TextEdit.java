@@ -202,14 +202,18 @@ public record TextEdit(List<String> lines, int row, int column) {
         starts.add(0);
         int start = 0;
         int index = 0;
+        // At least the width of the row so far: the row itself is measured only once it may be full
+        int atMost = 0;
         while (index < line.length()) {
             int codePoint = line.codePointAt(index);
             int next = index + Character.charCount(codePoint);
-            if (index > start && CharWidth.of(line.substring(start, next)) > room) {
+            atMost += codePoint < 0x7F ? 1 : 2;
+            if (index > start && atMost > room && CharWidth.of(line.substring(start, next)) > room) {
                 int space = line.lastIndexOf(' ', index - 1);
                 start = space >= start && space + 1 < index ? space + 1 : index;
                 starts.add(start);
                 index = start;
+                atMost = 0;
                 continue;
             }
             index = next;

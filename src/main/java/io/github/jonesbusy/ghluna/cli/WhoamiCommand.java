@@ -30,7 +30,7 @@ public class WhoamiCommand implements Callable<Integer> {
                 out.println(signedIn.viewer().login() + " (token: " + signedIn.tokenSource() + ")");
                 yield 0;
             }
-            case LookupResult.NoToken ignored -> {
+            case LookupResult.NoToken _ -> {
                 err.println("No GitHub token found. Run 'gh auth login' or set GH_TOKEN.");
                 yield 1;
             }

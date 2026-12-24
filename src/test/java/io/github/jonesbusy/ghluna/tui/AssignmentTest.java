@@ -435,4 +435,19 @@ class AssignmentTest {
         model.onPullHead(reviewersChanged(model), PullFixtures.clean().withReviewRequests(List.of("carol", "Octocat")));
         assertEquals(List.of(42), numbers(model, Dashboard.Group.REVIEW));
     }
+
+    @Test
+    void theAssignedTileFollowsAHeadThatAnswersOnceItsScreenIsLeft() {
+        AppModel model = signedIn();
+        Effect opened = model.update(Command.OPEN);
+        PullRequest head = PullFixtures.clean();
+        model.onPullDetail(PullFixtures.openedPull(opened), PullFixtures.detail(head));
+        Effect again = model.update(Command.REFRESH);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(AppState.Screen.DASHBOARD, model.state().screen());
+
+        model.onPullHead(PullFixtures.openedPull(again), PullFixtures.assigned(head, "octocat"));
+
+        assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
+    }
 }

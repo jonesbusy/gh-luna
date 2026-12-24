@@ -361,4 +361,34 @@ class SearchOnGitHubTest {
         assertTrue(
                 screen(model).contains("GitHub's search lists no more than 1000: narrow the keyword"), screen(model));
     }
+
+    @Test
+    void whatGitHubFoundTakesItsPlaceInTheOrderOfTheTab() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER, issue(8_500, "Crash minutes ago", 1)));
+
+        assertEquals(List.of(8_500, 10_250, 9_000), shown(model), "the most recently updated first");
+    }
+
+    @Test
+    void theMarkOnAnItemGitHubFoundStaysAfterARefresh() {
+        AppModel model = onIssues(true);
+        type(model, "crash");
+        Effect.SearchWork search = (Effect.SearchWork) model.update(Command.OPEN);
+        model.onSearchWork(search.requestId(), false, 1, found(OLDER));
+        model.update(Command.END);
+        model.update(Command.MARK);
+        assertEquals(1, model.state().open().work().bulk().marked().size());
+
+        model.update(Command.REFRESH);
+        long lists = model.state().open().listsId();
+        model.onPulls(lists, new Items.Ready(List.of()));
+        model.onIssues(lists, new Items.Ready(newest()));
+        model.onWorkDone(lists);
+
+        assertEquals(1, model.state().open().work().bulk().marked().size());
+    }
 }

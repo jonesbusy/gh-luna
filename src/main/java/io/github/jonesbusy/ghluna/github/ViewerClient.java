@@ -19,9 +19,5 @@ public interface ViewerClient {
         public RejectedTokenException(String message) {
             super(message);
         }
-
-        public RejectedTokenException(String message, Throwable cause) {
-            super(message, cause);
-        }
     }
 }

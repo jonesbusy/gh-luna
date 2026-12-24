@@ -380,7 +380,7 @@ public record RepoPlan(
     public static Optional<PullCheckout> checkOut(AppState.OpenRepo open, PullRequest pull) {
         List<GitHubRemotes.Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
         Optional<PullCheckout> branch = pull.headRepo()
-                .filter(ignored -> pull.state() == WorkItem.State.OPEN)
+                .filter(_ -> pull.state() == WorkItem.State.OPEN)
                 .flatMap(head -> remoteOf(remotes, head))
                 .map(remote -> new PullCheckout(pull.number(), remote, Optional.of(pull.head())));
         return branch.or(() -> remoteOf(remotes, pull.repo())

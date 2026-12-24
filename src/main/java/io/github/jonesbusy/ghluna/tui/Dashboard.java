@@ -87,8 +87,10 @@ public record Dashboard(
             }
         }
 
-        /** A bulk change in progress: {@code requestId} tells its result apart from any other. */
-        /** {@code noun} names one of the items: pull request, issue, or item when they are mixed. */
+        /**
+         * A bulk change in progress: {@code requestId} tells its result apart from any other. {@code noun} names one of
+         * the items: pull request, issue, or item when they are mixed.
+         */
         public record Running(long requestId, PullOperation operation, int count, String noun) {}
 
         /** What one of the items is called: pull request, issue, or item when they are mixed. */
@@ -144,11 +146,6 @@ public record Dashboard(
         public Bulk proposing(PullOperation operation, List<WorkItem> items) {
             return new Bulk(
                     marked, Optional.of(new Proposal(operation, items)), running, Optional.empty(), Optional.empty());
-        }
-
-        /** A label change chosen in the picker, which waits behind the confirmation so Esc goes back to it. */
-        public Bulk proposingLabels(List<WorkItem> items, List<String> target) {
-            return proposingLabels(Picking.LABELS, items, target);
         }
 
         /** A label or assignee change chosen in its picker, which waits behind the confirmation as above. */

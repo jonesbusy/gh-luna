@@ -24,6 +24,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
@@ -182,11 +183,9 @@ public class SecurityClient {
      */
     private Listed secretScanningAlerts(RepoRef repo, boolean closed) throws IOException {
         String path = "/repos/" + repo.fullName() + "/secret-scanning/alerts" + states(closed) + "&hide_secret=true";
-        return listed(SecurityKind.SECRET_SCANNING, path, SecurityClient::secretScanningAlert)
-                .and(listed(
-                        SecurityKind.SECRET_SCANNING,
-                        path + "&secret_type=" + String.join(",", SecretScanningAlert.GENERIC_TYPES),
-                        SecurityClient::secretScanningAlert));
+        return more(
+                SecurityKind.SECRET_SCANNING,
+                List.of(path, path + "&secret_type=" + String.join(",", SecretScanningAlert.GENERIC_TYPES)));
     }
 
     /**
@@ -204,7 +203,8 @@ public class SecurityClient {
     /**
      * Blocking. One alert or advisory read alone, by its {@link SecurityAlert#id}, which says more than the list: a
      * code scanning alert's list leaves out its rule's help, and a secret scanning alert's gives only the first place the
-     * secret was found, so the first page of its places is read too. An advisory's list already holds all of it.
+     * secret was found, so the first page of its places is read too; the alert keeps the first place when they cannot
+     * be read. An advisory's list already holds all of it.
      */
     public SecurityAlert alert(RepoRef repo, SecurityKind kind, String id) throws IOException {
         Pattern valid = kind == SecurityKind.ADVISORIES ? GHSA_ID : ALERT_ID;
@@ -282,9 +282,9 @@ public class SecurityClient {
             throw refused(alert.kind(), answer, path, true);
         }
         return switch (alert) {
-            case DependabotAlert ignored -> dependabotAlert(answer.json());
-            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
-            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+            case DependabotAlert _ -> dependabotAlert(answer.json());
+            case CodeScanningAlert _ -> codeScanningAlert(answer.json());
+            case SecretScanningAlert _ -> secretScanningAlert(answer.json());
         };
     }
 
@@ -356,9 +356,9 @@ public class SecurityClient {
             throw refused(alert.kind(), answer, path, "reopen");
         }
         return switch (alert) {
-            case DependabotAlert ignored -> dependabotAlert(answer.json());
-            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
-            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+            case DependabotAlert _ -> dependabotAlert(answer.json());
+            case CodeScanningAlert _ -> codeScanningAlert(answer.json());
+            case SecretScanningAlert _ -> secretScanningAlert(answer.json());
         };
     }
 
@@ -371,28 +371,34 @@ public class SecurityClient {
     }
 
     /** The first page of the places a secret was found, in place of the one place the alert names. */
-    private SecretScanningAlert withLocations(SecretScanningAlert alert, String base) throws IOException {
+    private SecretScanningAlert withLocations(SecretScanningAlert alert, String base) {
         String path = base + "?per_page=" + PER_PAGE;
-        GitHubHttp.Response answer = http.get(path);
-        if (!answer.ok()) {
-            throw refused(SecurityKind.SECRET_SCANNING, answer, path);
+        try {
+            GitHubHttp.Response answer = http.get(path);
+            if (!answer.ok()) {
+                throw refused(SecurityKind.SECRET_SCANNING, answer, path);
+            }
+            List<SecretScanningAlert.Location> places = new ArrayList<>();
+            answer.json().forEach(place -> places.add(location(text(place, "type"), place.path("details"))));
+            boolean more = answer.link().flatMap(this::nextPage).isPresent();
+            return alert.withLocations(places, more);
+        } catch (IOException | RuntimeException unread) {
+            // GitHub has more places than the alert names, as far as we know
+            return alert.withLocations(alert.locations(), true);
         }
-        List<SecretScanningAlert.Location> places = new ArrayList<>();
-        answer.json().forEach(place -> places.add(location(text(place, "type"), place.path("details"))));
-        boolean more = answer.link().flatMap(this::nextPage).isPresent();
-        return alert.withLocations(places, more);
     }
 
     /**
      * Blocking. The pages of alerts of {@code kind} that {@code next} names, as {@link Listed#next} gave them, one for
-     * each list that has more, read in turn and joined. Only a path on the API itself is read.
+     * each list that has more, read side by side and joined. Only a path on the API itself is read.
      */
     public Listed more(SecurityKind kind, List<String> next) throws IOException {
-        Listed read = new Listed(List.of());
-        for (String page : next) {
-            read = read.and(more(kind, page));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<Listed>> pages = next.stream()
+                    .map(page -> pool.submit(() -> more(kind, page)))
+                    .toList();
+            return GitHubHttp.joinAll(pool, pages).stream().reduce(new Listed(List.of()), Listed::and);
         }
-        return read;
     }
 
     /**
@@ -851,20 +857,12 @@ public class SecurityClient {
                         .append(") { dependabotUpdate { pullRequest { number } } }\n");
             }
             query.append("  }\n}");
-            ObjectNode variables = JSON.createObjectNode();
-            variables.put("owner", repo.owner());
-            variables.put("name", repo.name());
-            ObjectNode body = JSON.createObjectNode();
-            body.put("query", query.toString());
-            body.set("variables", variables);
-            JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+            ObjectNode variables = GitHubHttp.variables(repo);
+            JsonNode reply = http.graphqlReply(query.toString(), variables);
             JsonNode data = reply.path("data").path("repository");
             if (!data.isObject()) {
-                JsonNode errors = reply.path("errors");
-                throw new IOException(
-                        errors.isArray() && !errors.isEmpty()
-                                ? errors.get(0).path("message").asText("GitHub refused the query")
-                                : "GitHub refused the query");
+                GitHubHttp.refuseErrors(reply, "GitHub refused the query");
+                throw new IOException("GitHub refused the query");
             }
             for (int number : chunk) {
                 JsonNode alert = data.path("a" + number);
@@ -879,12 +877,9 @@ public class SecurityClient {
     }
 
     private JsonNode dependabotUpdate(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        ObjectNode body = JSON.createObjectNode();
-        body.put("query", """
+        JsonNode reply = http.graphql("""
                 query($owner: String!, $name: String!, $number: Int!) {
                   repository(owner: $owner, name: $name) {
                     vulnerabilityAlert(number: $number) {
@@ -894,13 +889,7 @@ public class SecurityClient {
                       }
                     }
                   }
-                }""");
-        body.set("variables", variables);
-        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            throw new IOException(errors.get(0).path("message").asText("GitHub refused the query"));
-        }
+                }""", variables, "GitHub refused the query");
         return reply.path("data").path("repository").path("vulnerabilityAlert").path("dependabotUpdate");
     }
 

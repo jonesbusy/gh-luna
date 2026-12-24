@@ -1624,4 +1624,173 @@ class GitTest {
         assertThrows(
                 IOException.class, () -> git.checkOut(clone, new PullCheckout(7, "origin", Optional.of("--force"))));
     }
+
+    private Path cloned() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        return clone;
+    }
+
+    @Test
+    void aResetOfWorkDoneSinceItWasConfirmedIsRefused() throws Exception {
+        Path clone = cloned();
+        Files.writeString(clone.resolve("README.md"), "changed\n");
+        Optional<GitStatus> confirmed = Optional.of(git.status(clone));
+        Files.writeString(clone.resolve("precious.txt"), "mine\n");
+        run(clone, "add", "precious.txt");
+
+        IOException refused = assertThrows(IOException.class, () -> git.reset(clone, confirmed));
+
+        assertTrue(refused.getMessage().contains("changed since it was read"), refused.getMessage());
+        assertEquals("mine\n", Files.readString(clone.resolve("precious.txt")));
+        git.reset(clone, Optional.of(git.status(clone)));
+        assertFalse(Files.exists(clone.resolve("precious.txt")));
+    }
+
+    @Test
+    void aBranchThatMovedOnTheRemoteSinceTheFetchIsNotDeletedThere() throws Exception {
+        Path source = source();
+        run(source, "branch", "work");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(source, "switch", "--quiet", "work");
+        run(source, "commit", "--quiet", "--allow-empty", "-m", "pushed by someone else");
+        String theirs = head(source);
+        run(source, "switch", "--quiet", "main");
+
+        IOException refused = assertThrows(
+                IOException.class,
+                () -> git.deleteBranch(clone, new BranchDeletion("work", false, Optional.of("origin"))));
+
+        assertEquals("work has other commits on origin now: fetch, then delete it again", refused.getMessage());
+        run(source, "switch", "--quiet", "work");
+        assertEquals(theirs, head(source));
+    }
+
+    @Test
+    void aPushGoesToTheUpstreamConfirmedWhateverTheUsersPushSettings() throws Exception {
+        Path source = source();
+        run(source, "branch", "work");
+        run(source, "branch", "other");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "switch", "--quiet", "other");
+        run(clone, "commit", "--quiet", "--allow-empty", "-m", "not to push");
+        String mine = head(clone);
+        run(clone, "switch", "--quiet", "work");
+        run(clone, "commit", "--quiet", "--allow-empty", "-m", "to push");
+        run(clone, "config", "push.default", "matching");
+        run(clone, "remote", "add", "elsewhere", dir.resolve("nowhere").toString());
+        run(clone, "config", "remote.pushDefault", "elsewhere");
+
+        git.push(clone, "origin");
+
+        run(source, "switch", "--quiet", "work");
+        assertEquals(head(clone), head(source));
+        run(source, "switch", "--quiet", "other");
+        assertFalse(mine.equals(head(source)));
+    }
+
+    @Test
+    void aDiffNamesItsFilesWhateverTheUsersPrefixesAndSpaces() throws Exception {
+        Path clone = cloned();
+        Files.writeString(clone.resolve("two words.txt"), "one\n");
+        run(clone, "add", ".");
+        run(clone, "commit", "--quiet", "-m", "add");
+        run(clone, "config", "diff.noprefix", "true");
+        Files.writeString(clone.resolve("two words.txt"), "two\n");
+
+        assertEquals(
+                List.of("two words.txt"),
+                git.diff(clone).stream().map(FileDiff::path).toList());
+        assertEquals(
+                List.of("two words.txt"),
+                git.show(clone, head(clone)).stream().map(FileDiff::path).toList());
+    }
+
+    @Test
+    void aRemoteThatPushesToTwoAddressesGetsBothBackOnceUnblocked() throws Exception {
+        Path clone = cloned();
+        run(clone, "config", "--add", "remote.origin.pushurl", "git@github.com:me/one.git");
+        run(clone, "config", "--add", "remote.origin.pushurl", "git@github.com:me/two.git");
+
+        git.change(clone, new CloneChange.BlockRemote(git.remotes(clone).getFirst(), true));
+        assertTrue(git.remotes(clone).getFirst().blocked());
+        git.change(clone, new CloneChange.BlockRemote(git.remotes(clone).getFirst(), false));
+
+        assertEquals(
+                List.of("git@github.com:me/one.git", "git@github.com:me/two.git"),
+                git.settings(clone).stream()
+                        .filter(setting -> setting.name().equals("remote.origin.pushurl"))
+                        .map(setting -> setting.value().orElseThrow())
+                        .toList());
+    }
+
+    @Test
+    void aFailureGivesGitsReasonAndNotTheAdviceAfterIt() {
+        assertEquals(
+                "[rejected]        HEAD -> main (non-fast-forward)",
+                Git.reason(
+                        List.of(
+                                "To github.com:me/luna.git",
+                                " ! [rejected]        HEAD -> main (non-fast-forward)",
+                                "error: failed to push some refs to 'github.com:me/luna.git'",
+                                "hint: Updates were rejected because the tip of your current branch is behind",
+                                "hint: See the 'Note about fast-forwards' in 'git push --help' for details."),
+                        "failed"));
+        assertEquals(
+                "git@github.com: Permission denied (publickey).",
+                Git.reason(
+                        List.of(
+                                "git@github.com: Permission denied (publickey).",
+                                "fatal: Could not read from remote repository.",
+                                "",
+                                "Please make sure you have the correct access rights",
+                                "and the repository exists."),
+                        "failed"));
+        assertEquals("the hook said no", Git.reason(List.of("checking", "the hook said no"), "failed"));
+        assertEquals("failed", Git.reason(List.of("hint: only advice"), "failed"));
+    }
+
+    @Test
+    void grepReadsTheLinesWhateverTheUsersColumnSetting() throws Exception {
+        Path clone = cloned();
+        run(clone, "config", "grep.column", "true");
+        assertEquals(
+                List.of(new GrepMatch("README.md", 1, "one")),
+                git.grep(clone, "one", 10).matches());
+    }
+
+    @Test
+    void aBranchAlreadyGoneOnItsRemoteIsStillDeletedHere() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.switchTo(clone, "feature");
+        git.switchTo(clone, "main");
+        run(source, "branch", "-D", "feature");
+
+        git.deleteBranch(clone, new BranchDeletion("feature", true, Optional.of("origin")));
+
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
+    }
+
+    @Test
+    void aBranchItsRemoteDoesNotTrackIsDeleted() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+
+        git.deleteBranch(clone, new BranchDeletion("feature", false, Optional.of("origin")));
+
+        assertEquals(
+                List.of("main"),
+                git.branches(source).stream().map(GitBranch::name).toList());
+        assertEquals(
+                List.of("main"),
+                git.branches(clone).stream().map(GitBranch::name).toList());
+    }
 }

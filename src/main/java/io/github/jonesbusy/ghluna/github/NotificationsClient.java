@@ -33,12 +33,12 @@ public class NotificationsClient {
 
     private static final String WEB = "https://github.com/";
 
-    /** The number at the end of a pull request, issue or commit link of the API. */
     /** A security alert's API address: its kind's path, then its number, or an advisory's GHSA identifier. */
     private static final Pattern ALERT = Pattern.compile(
             "/repos/[^/]+/[^/]+/(dependabot/alerts|code-scanning/alerts|secret-scanning/alerts|security-advisories)/"
                     + "(\\d{1,9}|GHSA(?:-[0-9a-zA-Z]{4}){3})$");
 
+    /** The number at the end of a pull request, issue or commit link of the API. */
     private static final Pattern SUBJECT =
             Pattern.compile("/repos/[^/]+/[^/]+/(pulls|issues|commits|releases)/([^/?#]+)$");
 

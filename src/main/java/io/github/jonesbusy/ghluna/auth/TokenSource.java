@@ -68,7 +68,7 @@ public class TokenSource {
         if (fromGh.isPresent() && now - fromGhAt < GH_REUSE.toNanos()) {
             return fromGh;
         }
-        fromGh = runner.run(List.of("gh", "auth", "token"))
+        fromGh = runner.run(List.of("gh", "auth", "token", "--hostname", "github.com"))
                 .map(String::strip)
                 .filter(value -> !value.isEmpty() && !value.contains("\n"))
                 .map(value -> new Token(value, GH_SOURCE));

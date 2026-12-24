@@ -16,40 +16,31 @@ import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
-import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
-import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
-import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AsyncMerge;
-import io.github.jonesbusy.ghluna.github.Blame;
-import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitComment;
-import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
-import io.github.jonesbusy.ghluna.github.IssueTemplates;
-import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
@@ -62,7 +53,6 @@ import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.ReactionTally;
-import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
@@ -70,24 +60,18 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
 import io.github.jonesbusy.ghluna.github.RepoListing;
-import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SearchLimited;
-import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
-import io.github.jonesbusy.ghluna.github.Stack;
 import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
-import io.github.jonesbusy.ghluna.github.ViewedFiles;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
-import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowBadge;
-import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.process.Editor;
 import io.github.jonesbusy.ghluna.process.Processes;
@@ -132,6 +116,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Glue between TamboUI and the screen: keys go through {@link KeyMap} to the {@link AppModel}, effects run here, and
@@ -385,19 +370,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Forks into the chosen account: the one place a repository is created on GitHub, after the user confirmed it. */
     private void createFork(AppModel.Effect.CreateFork fork) {
-        boolean ok;
-        String message;
-        try {
-            RepoRef created = infos.createFork(fork.repo(), fork.target(), fork.organisation());
-            ok = true;
-            message = "Forked into " + created.fullName() + ". GitHub may take a moment to fill it.";
-        } catch (IOException | RuntimeException failure) {
-            ok = false;
-            message = "Fork failed: " + messageOf(failure);
-        }
-        boolean done = ok;
-        String text = message;
-        post(() -> run(model.onRepoActionDone(fork.requestId(), done, text)));
+        read(
+                () -> infos.createFork(fork.repo(), fork.target(), fork.organisation()),
+                created -> run(model.onRepoActionDone(
+                        fork.requestId(),
+                        true,
+                        "Forked into " + created.fullName() + ". GitHub may take a moment to fill it.")),
+                message -> run(model.onRepoActionDone(fork.requestId(), false, "Fork failed: " + message)));
     }
 
     /** Asks GitHub for the open pull requests of each fork, a few at a time, each answer shown as it comes. */
@@ -407,17 +386,11 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Asks for one fork, reports the answer, and says whether there was one. */
     private boolean checkFork(AppModel.Effect.CheckForks check, RepoRef fork) {
-        OpenPulls pulls = OpenPulls.of(List.of());
-        Optional<String> error = Optional.empty();
-        try {
-            pulls = infos.openPulls(fork);
-        } catch (IOException | RuntimeException failure) {
-            error = Optional.of(messageOf(failure));
-        }
-        OpenPulls found = pulls;
-        Optional<String> reason = error;
-        post(() -> run(model.onForkChecked(check.requestId(), fork, found, reason)));
-        return reason.isEmpty();
+        return read(
+                () -> infos.openPulls(fork),
+                found -> run(model.onForkChecked(check.requestId(), fork, found, Optional.empty())),
+                reason -> run(
+                        model.onForkChecked(check.requestId(), fork, OpenPulls.of(List.of()), Optional.of(reason))));
     }
 
     /**
@@ -439,19 +412,10 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** Runs one target of a change, reports its result as it ends, and says whether it succeeded. */
     private boolean changeStep(AppModel.Effect.ChangeRepos change, RepoAction.Target target) {
-        boolean ok;
-        String message;
-        try {
-            message = changeRepo(change, target);
-            ok = true;
-        } catch (IOException | RuntimeException failure) {
-            ok = false;
-            message = messageOf(failure);
-        }
-        boolean done = ok;
-        String text = message;
-        post(() -> run(model.onRepoChangeStep(change.requestId(), target.repo(), done, text)));
-        return ok;
+        return read(
+                () -> changeRepo(change, target),
+                message -> run(model.onRepoChangeStep(change.requestId(), target.repo(), true, message)),
+                message -> run(model.onRepoChangeStep(change.requestId(), target.repo(), false, message)));
     }
 
     private String changeRepo(AppModel.Effect.ChangeRepos change, RepoAction.Target target) throws IOException {
@@ -512,18 +476,10 @@ public final class GhLunaApp extends ToolkitApp {
      * those remotes, so a repository that came back, that only looked gone, or a fork's parent keeps the clone.
      */
     private void deleteClone(AppModel.Effect.DeleteClone delete) {
-        boolean ok;
-        String message;
-        try {
-            message = removeClone(delete);
-            ok = true;
-        } catch (IOException | RuntimeException failure) {
-            ok = false;
-            message = "Nothing deleted: " + messageOf(failure);
-        }
-        boolean done = ok;
-        String text = message;
-        post(() -> run(model.onRepoActionDone(delete.requestId(), done, text)));
+        read(
+                () -> removeClone(delete),
+                message -> run(model.onRepoActionDone(delete.requestId(), true, message)),
+                message -> run(model.onRepoActionDone(delete.requestId(), false, "Nothing deleted: " + message)));
     }
 
     private String removeClone(AppModel.Effect.DeleteClone delete) throws IOException {
@@ -565,45 +521,40 @@ public final class GhLunaApp extends ToolkitApp {
         return state.filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
     }
 
+    /** Runs {@code work}, which blocks, on a thread of its own, off the render thread. */
+    private static Thread background(String name, Runnable work) {
+        return Thread.ofVirtual().name(name).start(work);
+    }
+
     private void run(AppModel.Effect effect) {
         stopUnwantedCommits();
         switch (effect) {
-            case AppModel.Effect.Quit ignored -> quit();
-            case AppModel.Effect.Load load ->
-                Thread.ofVirtual().name("gh-luna-load").start(() -> load(load));
-            case AppModel.Effect.SearchRepos search ->
-                Thread.ofVirtual().name("gh-luna-search-repos").start(() -> searchRepos(search));
-            case AppModel.Effect.LoadRepo load ->
-                Thread.ofVirtual().name("gh-luna-repo").start(() -> loadRepo(load));
+            case AppModel.Effect.Quit _ -> quit();
+            case AppModel.Effect.Load load -> background("gh-luna-load", () -> load(load));
+            case AppModel.Effect.SearchRepos search -> background("gh-luna-search-repos", () -> searchRepos(search));
+            case AppModel.Effect.LoadRepo load -> background("gh-luna-repo", () -> loadRepo(load));
+            case AppModel.Effect.LoadClone load -> background("gh-luna-clone", () -> loadClone(load));
             case AppModel.Effect.Run operation -> {
                 // Read on the render thread, which owns the state: the clone takes the protocol of the clones found
                 List<String> knownUrls = state().picker().locals().stream()
                         .map(clone -> clone.remote().remote().url())
                         .toList();
-                Thread.ofVirtual().name("gh-luna-operation").start(() -> perform(operation, knownUrls));
+                background("gh-luna-operation", () -> perform(operation, knownUrls));
             }
-            case AppModel.Effect.LoadWork load ->
-                Thread.ofVirtual().name("gh-luna-work").start(() -> loadWork(load));
-            case AppModel.Effect.LoadMoreWork load ->
-                Thread.ofVirtual().name("gh-luna-more-work").start(() -> loadMoreWork(load));
-            case AppModel.Effect.SearchWork search ->
-                Thread.ofVirtual().name("gh-luna-search").start(() -> searchWork(search));
-            case AppModel.Effect.LoadDashboard load ->
-                Thread.ofVirtual().name("gh-luna-dashboard").start(() -> loadDashboard(load));
+            case AppModel.Effect.LoadWork load -> background("gh-luna-work", () -> loadWork(load));
+            case AppModel.Effect.LoadMoreWork load -> background("gh-luna-more-work", () -> loadMoreWork(load));
+            case AppModel.Effect.SearchWork search -> background("gh-luna-search", () -> searchWork(search));
+            case AppModel.Effect.LoadDashboard load -> background("gh-luna-dashboard", () -> loadDashboard(load));
             case AppModel.Effect.LoadPull load -> loadPull(load);
-            case AppModel.Effect.RunPull run ->
-                Thread.ofVirtual().name("gh-luna-pull-change").start(() -> performPull(run));
-            case AppModel.Effect.CheckOutPull run ->
-                Thread.ofVirtual().name("gh-luna-check-out").start(() -> checkOutPull(run));
+            case AppModel.Effect.RunPull run -> background("gh-luna-pull-change", () -> performPull(run));
+            case AppModel.Effect.CheckOutPull run -> background("gh-luna-check-out", () -> checkOutPull(run));
             case AppModel.Effect.LoadIssue load -> loadIssue(load);
-            case AppModel.Effect.RunIssue run ->
-                Thread.ofVirtual().name("gh-luna-issue-change").start(() -> performIssue(run));
-            case AppModel.Effect.LoadBranches load ->
-                Thread.ofVirtual().name("gh-luna-branches").start(() -> loadBranches(load));
+            case AppModel.Effect.RunIssue run -> background("gh-luna-issue-change", () -> performIssue(run));
+            case AppModel.Effect.LoadBranches load -> background("gh-luna-branches", () -> loadBranches(load));
             case AppModel.Effect.LoadBranchPulls load ->
-                Thread.ofVirtual().name("gh-luna-branch-pulls").start(() -> loadBranchPulls(load));
+                background("gh-luna-branch-pulls", () -> loadBranchPulls(load));
             case AppModel.Effect.CountLostCommits count ->
-                Thread.ofVirtual().name("gh-luna-lost-commits").start(() -> countLostCommits(count));
+                background("gh-luna-lost-commits", () -> countLostCommits(count));
             case AppModel.Effect.EditFile edit -> {
                 try {
                     // A link committed in the repository could point the editor at the user's own files
@@ -616,235 +567,161 @@ public final class GhLunaApp extends ToolkitApp {
                 editing = edit;
                 quit();
             }
-            case AppModel.Effect.CommitChanges commit ->
-                Thread.ofVirtual().name("gh-luna-commit").start(() -> commit(commit));
-            case AppModel.Effect.LoadPullForm load ->
-                Thread.ofVirtual().name("gh-luna-pull-form").start(() -> loadPullForm(load));
-            case AppModel.Effect.CreatePull create ->
-                Thread.ofVirtual().name("gh-luna-new-pull").start(() -> createPull(create));
-            case AppModel.Effect.LoadLocalDiff load ->
-                Thread.ofVirtual().name("gh-luna-local-diff").start(() -> loadLocalDiff(load));
-            case AppModel.Effect.ReadFile read ->
-                Thread.ofVirtual().name("gh-luna-file").start(() -> readFile(read));
-            case AppModel.Effect.SearchFiles search ->
-                Thread.ofVirtual().name("gh-luna-search").start(() -> searchFiles(search));
+            case AppModel.Effect.CommitChanges commit -> background("gh-luna-commit", () -> commit(commit));
+            case AppModel.Effect.LoadPullForm load -> background("gh-luna-pull-form", () -> loadPullForm(load));
+            case AppModel.Effect.CreatePull create -> background("gh-luna-new-pull", () -> createPull(create));
+            case AppModel.Effect.LoadLocalDiff load -> background("gh-luna-local-diff", () -> loadLocalDiff(load));
+            case AppModel.Effect.ReadFile read -> background("gh-luna-file", () -> readFile(read));
+            case AppModel.Effect.SearchFiles search -> background("gh-luna-search", () -> searchFiles(search));
             case AppModel.Effect.LoadRemoteFiles load ->
-                Thread.ofVirtual().name("gh-luna-remote-files").start(() -> loadRemoteFiles(load));
-            case AppModel.Effect.ReadRemoteFile read ->
-                Thread.ofVirtual().name("gh-luna-remote-file").start(() -> readRemoteFile(read));
-            case AppModel.Effect.LoadBlame load ->
-                Thread.ofVirtual().name("gh-luna-blame").start(() -> loadBlame(load));
+                background("gh-luna-remote-files", () -> loadRemoteFiles(load));
+            case AppModel.Effect.ReadRemoteFile read -> background("gh-luna-remote-file", () -> readRemoteFile(read));
+            case AppModel.Effect.LoadBlame load -> background("gh-luna-blame", () -> loadBlame(load));
             case AppModel.Effect.LoadLocalCommitDiff load ->
-                Thread.ofVirtual().name("gh-luna-local-commit").start(() -> loadLocalCommitDiff(load));
-            case AppModel.Effect.LoadLabels load ->
-                Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
-            case AppModel.Effect.LoadStacks load ->
-                Thread.ofVirtual().name("gh-luna-stacks").start(() -> loadStacks(load));
-            case AppModel.Effect.LoadStack load ->
-                Thread.ofVirtual().name("gh-luna-stack").start(() -> loadStack(load));
-            case AppModel.Effect.MergeStack merge ->
-                Thread.ofVirtual().name("gh-luna-merge-stack").start(() -> mergeStack(merge));
+                background("gh-luna-local-commit", () -> loadLocalCommitDiff(load));
+            case AppModel.Effect.LoadLabels load -> background("gh-luna-labels", () -> loadLabels(load));
+            case AppModel.Effect.LoadStacks load -> background("gh-luna-stacks", () -> loadStacks(load));
+            case AppModel.Effect.LoadStack load -> background("gh-luna-stack", () -> loadStack(load));
+            case AppModel.Effect.MergeStack merge -> background("gh-luna-merge-stack", () -> mergeStack(merge));
             case AppModel.Effect.PollStackMerge poll ->
-                Thread.ofVirtual().name("gh-luna-merge-stack-poll").start(() -> pollStackMerge(poll));
-            case AppModel.Effect.CountLabelUses count ->
-                Thread.ofVirtual().name("gh-luna-label-uses").start(() -> countLabelUses(count));
-            case AppModel.Effect.CreateLabel create ->
-                Thread.ofVirtual().name("gh-luna-create-label").start(() -> createLabel(create));
-            case AppModel.Effect.DeleteLabel delete ->
-                Thread.ofVirtual().name("gh-luna-delete-label").start(() -> deleteLabel(delete));
-            case AppModel.Effect.LoadAssignees load ->
-                Thread.ofVirtual().name("gh-luna-assignees").start(() -> loadAssignees(load));
-            case AppModel.Effect.LoadReviewers load ->
-                Thread.ofVirtual().name("gh-luna-reviewers").start(() -> loadReviewers(load));
-            case AppModel.Effect.LoadReferences load ->
-                Thread.ofVirtual().name("gh-luna-references").start(() -> loadReferences(load));
-            case AppModel.Effect.ReadClipboard read ->
-                Thread.ofVirtual().name("gh-luna-clipboard").start(() -> readClipboard(read));
+                background("gh-luna-merge-stack-poll", () -> pollStackMerge(poll));
+            case AppModel.Effect.CountLabelUses count -> background("gh-luna-label-uses", () -> countLabelUses(count));
+            case AppModel.Effect.CreateLabel create -> background("gh-luna-create-label", () -> createLabel(create));
+            case AppModel.Effect.DeleteLabel delete -> background("gh-luna-delete-label", () -> deleteLabel(delete));
+            case AppModel.Effect.LoadAssignees load -> background("gh-luna-assignees", () -> loadAssignees(load));
+            case AppModel.Effect.LoadReviewers load -> background("gh-luna-reviewers", () -> loadReviewers(load));
+            case AppModel.Effect.LoadReferences load -> background("gh-luna-references", () -> loadReferences(load));
+            case AppModel.Effect.ReadClipboard read -> background("gh-luna-clipboard", () -> readClipboard(read));
             case AppModel.Effect.SearchReferences search ->
-                Thread.ofVirtual().name("gh-luna-reference-pause").start(() -> pauseReferenceSearch(search));
-            case AppModel.Effect.LoadReactions load ->
-                Thread.ofVirtual().name("gh-luna-reactions").start(() -> loadReactions(load));
+                background("gh-luna-reference-pause", () -> pauseReferenceSearch(search));
+            case AppModel.Effect.LoadReactions load -> background("gh-luna-reactions", () -> loadReactions(load));
             case AppModel.Effect.ResolveReference resolve ->
-                Thread.ofVirtual().name("gh-luna-reference").start(() -> resolveReference(resolve));
+                background("gh-luna-reference", () -> resolveReference(resolve));
             case AppModel.Effect.ResolveMentions resolve ->
-                Thread.ofVirtual().name("gh-luna-mentions").start(() -> resolveMentions(resolve));
+                background("gh-luna-mentions", () -> resolveMentions(resolve));
             case AppModel.Effect.LoadDiff load -> {
-                Thread.ofVirtual().name("gh-luna-diff").start(() -> loadDiff(load));
+                background("gh-luna-diff", () -> loadDiff(load));
                 AppModel.Effect.LoadReviewThreads threads =
                         new AppModel.Effect.LoadReviewThreads(load.threadsId(), load.repo(), load.number());
-                Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(threads));
+                background("gh-luna-review-threads", () -> loadReviewThreads(threads));
                 AppModel.Effect.LoadViewedFiles viewed =
                         new AppModel.Effect.LoadViewedFiles(load.viewedId(), load.repo(), load.number());
-                Thread.ofVirtual().name("gh-luna-viewed-files").start(() -> loadViewedFiles(viewed));
+                background("gh-luna-viewed-files", () -> loadViewedFiles(viewed));
             }
             case AppModel.Effect.LoadViewedFiles load ->
-                Thread.ofVirtual().name("gh-luna-viewed-files").start(() -> loadViewedFiles(load));
-            case AppModel.Effect.MarkFileViewed mark ->
-                Thread.ofVirtual().name("gh-luna-mark-viewed").start(() -> markFileViewed(mark));
+                background("gh-luna-viewed-files", () -> loadViewedFiles(load));
+            case AppModel.Effect.MarkFileViewed mark -> background("gh-luna-mark-viewed", () -> markFileViewed(mark));
             case AppModel.Effect.ResolveThread resolve ->
-                Thread.ofVirtual().name("gh-luna-resolve-thread").start(() -> resolveThread(resolve));
-            case AppModel.Effect.ReplyToReview reply ->
-                Thread.ofVirtual().name("gh-luna-review-reply").start(() -> replyToReview(reply));
-            case AppModel.Effect.SubmitReview review ->
-                Thread.ofVirtual().name("gh-luna-submit-review").start(() -> submitReview(review));
+                background("gh-luna-resolve-thread", () -> resolveThread(resolve));
+            case AppModel.Effect.ReplyToReview reply -> background("gh-luna-review-reply", () -> replyToReview(reply));
+            case AppModel.Effect.SubmitReview review -> background("gh-luna-submit-review", () -> submitReview(review));
             case AppModel.Effect.LoadReviewThreads load ->
-                Thread.ofVirtual().name("gh-luna-review-threads").start(() -> loadReviewThreads(load));
+                background("gh-luna-review-threads", () -> loadReviewThreads(load));
             case AppModel.Effect.EditReviewComment edit ->
-                Thread.ofVirtual().name("gh-luna-review-comment-edit").start(() -> editReviewComment(edit));
+                background("gh-luna-review-comment-edit", () -> editReviewComment(edit));
             case AppModel.Effect.DeleteReviewComment delete ->
-                Thread.ofVirtual().name("gh-luna-review-comment-delete").start(() -> deleteReviewComment(delete));
+                background("gh-luna-review-comment-delete", () -> deleteReviewComment(delete));
             case AppModel.Effect.CommentOnPullDiff comment ->
-                Thread.ofVirtual().name("gh-luna-review-comment").start(() -> commentOnPullDiff(comment));
-            case AppModel.Effect.LoadCommits load ->
-                Thread.ofVirtual().name("gh-luna-commits").start(() -> loadCommits(load));
-            case AppModel.Effect.LoadCommitDiff load ->
-                Thread.ofVirtual().name("gh-luna-commit-diff").start(() -> loadCommitDiff(load));
+                background("gh-luna-review-comment", () -> commentOnPullDiff(comment));
+            case AppModel.Effect.LoadCommits load -> background("gh-luna-commits", () -> loadCommits(load));
+            case AppModel.Effect.LoadCommitDiff load -> background("gh-luna-commit-diff", () -> loadCommitDiff(load));
             case AppModel.Effect.LoadCommitComments load ->
-                Thread.ofVirtual().name("gh-luna-commit-comments").start(() -> loadCommitComments(load));
+                background("gh-luna-commit-comments", () -> loadCommitComments(load));
             case AppModel.Effect.LoadCommitChecks load ->
-                Thread.ofVirtual().name("gh-luna-commit-checks").start(() -> loadCommitChecks(load));
+                background("gh-luna-commit-checks", () -> loadCommitChecks(load));
             case AppModel.Effect.EditCommitComment edit ->
-                Thread.ofVirtual().name("gh-luna-commit-comment-edit").start(() -> editCommitComment(edit));
+                background("gh-luna-commit-comment-edit", () -> editCommitComment(edit));
             case AppModel.Effect.DeleteCommitComment delete ->
-                Thread.ofVirtual().name("gh-luna-commit-comment-delete").start(() -> deleteCommitComment(delete));
+                background("gh-luna-commit-comment-delete", () -> deleteCommitComment(delete));
             case AppModel.Effect.CommentOnCommit comment ->
-                Thread.ofVirtual().name("gh-luna-commit-comment").start(() -> commentOnCommit(comment));
-            case AppModel.Effect.LoadHistory load ->
-                Thread.ofVirtual().name("gh-luna-history").start(() -> loadHistory(load));
-            case AppModel.Effect.LoadStats load ->
-                Thread.ofVirtual().name("gh-luna-stats").start(() -> loadStats(load));
+                background("gh-luna-commit-comment", () -> commentOnCommit(comment));
+            case AppModel.Effect.LoadHistory load -> background("gh-luna-history", () -> loadHistory(load));
+            case AppModel.Effect.LoadStats load -> background("gh-luna-stats", () -> loadStats(load));
             case AppModel.Effect.LoadGitSettings load ->
-                Thread.ofVirtual().name("gh-luna-git-settings").start(() -> loadGitSettings(load));
-            case AppModel.Effect.LoadCloneGraph load ->
-                Thread.ofVirtual().name("gh-luna-clone-graph").start(() -> loadCloneGraph(load));
+                background("gh-luna-git-settings", () -> loadGitSettings(load));
+            case AppModel.Effect.LoadCloneGraph load -> background("gh-luna-clone-graph", () -> loadCloneGraph(load));
             case AppModel.Effect.LoadGitHubBranches load ->
-                Thread.ofVirtual().name("gh-luna-github-branches").start(() -> loadGitHubBranches(load));
-            case AppModel.Effect.LoadCompare load ->
-                Thread.ofVirtual().name("gh-luna-compare").start(() -> loadCompare(load));
+                background("gh-luna-github-branches", () -> loadGitHubBranches(load));
+            case AppModel.Effect.LoadCompare load -> background("gh-luna-compare", () -> loadCompare(load));
             case AppModel.Effect.LoadCompareCommits load ->
-                Thread.ofVirtual().name("gh-luna-compare-commits").start(() -> loadCompareCommits(load));
+                background("gh-luna-compare-commits", () -> loadCompareCommits(load));
             case AppModel.Effect.LoadCheckRollups load ->
-                Thread.ofVirtual().name("gh-luna-check-rollups").start(() -> loadCheckRollups(load));
-            case AppModel.Effect.LoadTags load ->
-                Thread.ofVirtual().name("gh-luna-tags").start(() -> loadTags(load));
-            case AppModel.Effect.CreateTag create ->
-                Thread.ofVirtual().name("gh-luna-new-tag").start(() -> createTag(create));
-            case AppModel.Effect.PushTag push ->
-                Thread.ofVirtual().name("gh-luna-push-tag").start(() -> pushTag(push));
-            case AppModel.Effect.ReadClone read ->
-                Thread.ofVirtual().name("gh-luna-read-clone").start(() -> readClone(read));
-            case AppModel.Effect.LoadStashDiff load ->
-                Thread.ofVirtual().name("gh-luna-stash-diff").start(() -> loadStashDiff(load));
-            case AppModel.Effect.ChangeClone change ->
-                Thread.ofVirtual().name("gh-luna-change-clone").start(() -> changeClone(change));
-            case AppModel.Effect.CheckGitHubTag check ->
-                Thread.ofVirtual().name("gh-luna-check-tag").start(() -> checkGitHubTag(check));
+                background("gh-luna-check-rollups", () -> loadCheckRollups(load));
+            case AppModel.Effect.LoadTags load -> background("gh-luna-tags", () -> loadTags(load));
+            case AppModel.Effect.CreateTag create -> background("gh-luna-new-tag", () -> createTag(create));
+            case AppModel.Effect.PushTag push -> background("gh-luna-push-tag", () -> pushTag(push));
+            case AppModel.Effect.ReadClone read -> background("gh-luna-read-clone", () -> readClone(read));
+            case AppModel.Effect.LoadStashDiff load -> background("gh-luna-stash-diff", () -> loadStashDiff(load));
+            case AppModel.Effect.ChangeClone change -> background("gh-luna-change-clone", () -> changeClone(change));
+            case AppModel.Effect.CheckGitHubTag check -> background("gh-luna-check-tag", () -> checkGitHubTag(check));
             case AppModel.Effect.CreateGitHubTag create ->
-                Thread.ofVirtual().name("gh-luna-github-tag").start(() -> createGitHubTag(create));
+                background("gh-luna-github-tag", () -> createGitHubTag(create));
             case AppModel.Effect.FindTagReleases find ->
-                Thread.ofVirtual().name("gh-luna-tag-releases").start(() -> findTagReleases(find));
-            case AppModel.Effect.DeleteTags delete ->
-                Thread.ofVirtual().name("gh-luna-delete-tags").start(() -> deleteTags(delete));
-            case AppModel.Effect.LoadRuns load ->
-                Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
-            case AppModel.Effect.LoadWorkflows load ->
-                Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
+                background("gh-luna-tag-releases", () -> findTagReleases(find));
+            case AppModel.Effect.DeleteTags delete -> background("gh-luna-delete-tags", () -> deleteTags(delete));
+            case AppModel.Effect.LoadRuns load -> background("gh-luna-runs", () -> loadRuns(load));
+            case AppModel.Effect.LoadWorkflows load -> background("gh-luna-workflows", () -> loadWorkflows(load));
             case AppModel.Effect.LoadSecurityAlerts load ->
-                Thread.ofVirtual().name("gh-luna-security").start(() -> loadSecurityAlerts(load));
+                background("gh-luna-security", () -> loadSecurityAlerts(load));
             case AppModel.Effect.LoadMoreSecurityAlerts load ->
-                Thread.ofVirtual().name("gh-luna-security-more").start(() -> loadMoreSecurityAlerts(load));
-            case AppModel.Effect.LoadAlertFixes load ->
-                Thread.ofVirtual().name("gh-luna-alert-fixes").start(() -> loadAlertFixes(load));
+                background("gh-luna-security-more", () -> loadMoreSecurityAlerts(load));
+            case AppModel.Effect.LoadAlertFixes load -> background("gh-luna-alert-fixes", () -> loadAlertFixes(load));
             case AppModel.Effect.LoadSecurityAlert load ->
-                Thread.ofVirtual().name("gh-luna-security-alert").start(() -> loadSecurityAlert(load));
-            case AppModel.Effect.LoadFixingPull load ->
-                Thread.ofVirtual().name("gh-luna-fixing-pull").start(() -> loadFixingPull(load));
+                background("gh-luna-security-alert", () -> loadSecurityAlert(load));
+            case AppModel.Effect.LoadFixingPull load -> background("gh-luna-fixing-pull", () -> loadFixingPull(load));
             case AppModel.Effect.DismissAlerts dismiss ->
-                Thread.ofVirtual().name("gh-luna-dismiss-alerts").start(() -> dismissAlerts(dismiss));
-            case AppModel.Effect.ReopenAlert reopen ->
-                Thread.ofVirtual().name("gh-luna-reopen-alert").start(() -> reopenAlert(reopen));
+                background("gh-luna-dismiss-alerts", () -> dismissAlerts(dismiss));
+            case AppModel.Effect.ReopenAlert reopen -> background("gh-luna-reopen-alert", () -> reopenAlert(reopen));
             case AppModel.Effect.DismissAlert dismiss ->
-                Thread.ofVirtual().name("gh-luna-dismiss-alert").start(() -> dismissAlert(dismiss));
-            case AppModel.Effect.LoadJobs load ->
-                Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
-            case AppModel.Effect.LoadArtifacts load ->
-                Thread.ofVirtual().name("gh-luna-artifacts").start(() -> loadArtifacts(load));
-            case AppModel.Effect.LoadRun load ->
-                Thread.ofVirtual().name("gh-luna-run").start(() -> loadRun(load));
-            case AppModel.Effect.LoadReleases load ->
-                Thread.ofVirtual().name("gh-luna-releases").start(() -> loadReleases(load));
+                background("gh-luna-dismiss-alert", () -> dismissAlert(dismiss));
+            case AppModel.Effect.LoadJobs load -> background("gh-luna-jobs", () -> loadJobs(load));
+            case AppModel.Effect.LoadArtifacts load -> background("gh-luna-artifacts", () -> loadArtifacts(load));
+            case AppModel.Effect.LoadRun load -> background("gh-luna-run", () -> loadRun(load));
+            case AppModel.Effect.LoadReleases load -> background("gh-luna-releases", () -> loadReleases(load));
             case AppModel.Effect.LoadMoreReleases load ->
-                Thread.ofVirtual().name("gh-luna-more-releases").start(() -> loadMoreReleases(load));
-            case AppModel.Effect.LoadRelease load ->
-                Thread.ofVirtual().name("gh-luna-release").start(() -> loadRelease(load));
+                background("gh-luna-more-releases", () -> loadMoreReleases(load));
+            case AppModel.Effect.LoadRelease load -> background("gh-luna-release", () -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
-            case AppModel.Effect.Copy copy ->
-                Thread.ofVirtual().name("gh-luna-copy").start(() -> copy(copy));
+            case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
             case AppModel.Effect.Diagnose diagnose ->
-                Thread.ofVirtual().name("gh-luna-doctor").start(() -> {
+                background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();
                     post(() -> model.onDiagnosis(diagnose.requestId(), diagnosis));
                 });
-            case AppModel.Effect.LoadJobLog load ->
-                Thread.ofVirtual().name("gh-luna-log").start(() -> loadJobLog(load));
-            case AppModel.Effect.ReadJob read ->
-                Thread.ofVirtual().name("gh-luna-job").start(() -> readJob(read));
-            case AppModel.Effect.WaitJob wait ->
-                Thread.ofVirtual().name("gh-luna-job-wait").start(() -> waitJob(wait));
-            case AppModel.Effect.LoadDispatch load ->
-                Thread.ofVirtual().name("gh-luna-dispatch-form").start(() -> loadDispatch(load));
-            case AppModel.Effect.Dispatch dispatch ->
-                Thread.ofVirtual().name("gh-luna-dispatch").start(() -> dispatch(dispatch));
+            case AppModel.Effect.LoadJobLog load -> background("gh-luna-log", () -> loadJobLog(load));
+            case AppModel.Effect.ReadJob read -> background("gh-luna-job", () -> readJob(read));
+            case AppModel.Effect.WaitJob wait -> background("gh-luna-job-wait", () -> waitJob(wait));
+            case AppModel.Effect.LoadDispatch load -> background("gh-luna-dispatch-form", () -> loadDispatch(load));
+            case AppModel.Effect.Dispatch dispatch -> background("gh-luna-dispatch", () -> dispatch(dispatch));
             case AppModel.Effect.LoadRunApproval load ->
-                Thread.ofVirtual().name("gh-luna-run-approval").start(() -> loadRunApproval(load));
-            case AppModel.Effect.ApproveRuns approve ->
-                Thread.ofVirtual().name("gh-luna-approve-runs").start(() -> approveRuns(approve));
-            case AppModel.Effect.RerunJob rerun ->
-                Thread.ofVirtual().name("gh-luna-rerun-job").start(() -> rerunJob(rerun));
-            case AppModel.Effect.LoadTopics load ->
-                Thread.ofVirtual().name("gh-luna-topics").start(() -> loadTopics(load));
-            case AppModel.Effect.ChangeTopic change ->
-                Thread.ofVirtual().name("gh-luna-topic").start(() -> changeTopic(change));
+                background("gh-luna-run-approval", () -> loadRunApproval(load));
+            case AppModel.Effect.ApproveRuns approve -> background("gh-luna-approve-runs", () -> approveRuns(approve));
+            case AppModel.Effect.RerunJob rerun -> background("gh-luna-rerun-job", () -> rerunJob(rerun));
+            case AppModel.Effect.LoadTopics load -> background("gh-luna-topics", () -> loadTopics(load));
+            case AppModel.Effect.ChangeTopic change -> background("gh-luna-topic", () -> changeTopic(change));
             case AppModel.Effect.LoadYearCommits load ->
-                commitsRead = Optional.of(new CommitsRead(
-                        load.requestId(),
-                        Thread.ofVirtual().name("gh-luna-commits").start(() -> loadYearCommits(load))));
-            case AppModel.Effect.LoadWatch load ->
-                Thread.ofVirtual().name("gh-luna-watching").start(() -> loadWatch(load));
-            case AppModel.Effect.Watch watch ->
-                Thread.ofVirtual().name("gh-luna-watch").start(() -> watch(watch));
-            case AppModel.Effect.FindUpstream find ->
-                Thread.ofVirtual().name("gh-luna-upstream").start(() -> findUpstream(find));
-            case AppModel.Effect.FindForks find ->
-                Thread.ofVirtual().name("gh-luna-forks").start(() -> findForks(find));
-            case AppModel.Effect.CreateFork fork ->
-                Thread.ofVirtual().name("gh-luna-fork").start(() -> createFork(fork));
-            case AppModel.Effect.CheckForks check ->
-                Thread.ofVirtual().name("gh-luna-check-forks").start(() -> checkForks(check));
-            case AppModel.Effect.ChangeRepos change ->
-                Thread.ofVirtual().name("gh-luna-change-repos").start(() -> changeRepos(change));
-            case AppModel.Effect.DeleteClone delete ->
-                Thread.ofVirtual().name("gh-luna-delete-clone").start(() -> deleteClone(delete));
-            case AppModel.Effect.OpenUrl open ->
-                Thread.ofVirtual().name("gh-luna-browser").start(() -> openInBrowser(open.url()));
+                commitsRead = Optional.of(
+                        new CommitsRead(load.requestId(), background("gh-luna-commits", () -> loadYearCommits(load))));
+            case AppModel.Effect.LoadWatch load -> background("gh-luna-watching", () -> loadWatch(load));
+            case AppModel.Effect.Watch watch -> background("gh-luna-watch", () -> watch(watch));
+            case AppModel.Effect.FindUpstream find -> background("gh-luna-upstream", () -> findUpstream(find));
+            case AppModel.Effect.FindForks find -> background("gh-luna-forks", () -> findForks(find));
+            case AppModel.Effect.CreateFork fork -> background("gh-luna-fork", () -> createFork(fork));
+            case AppModel.Effect.CheckForks check -> background("gh-luna-check-forks", () -> checkForks(check));
+            case AppModel.Effect.ChangeRepos change -> background("gh-luna-change-repos", () -> changeRepos(change));
+            case AppModel.Effect.DeleteClone delete -> background("gh-luna-delete-clone", () -> deleteClone(delete));
+            case AppModel.Effect.OpenUrl open -> background("gh-luna-browser", () -> openInBrowser(open.url()));
             case AppModel.Effect.LoadIssueTemplates load ->
-                Thread.ofVirtual().name("gh-luna-templates").start(() -> loadIssueTemplates(load));
-            case AppModel.Effect.CreateIssue create ->
-                Thread.ofVirtual().name("gh-luna-new-issue").start(() -> createIssue(create));
-            case AppModel.Effect.LoadInbox load ->
-                Thread.ofVirtual().name("gh-luna-inbox").start(() -> loadInbox(load));
-            case AppModel.Effect.LoadFeed load ->
-                Thread.ofVirtual().name("gh-luna-feed").start(() -> loadFeed(load));
-            case AppModel.Effect.WaitFeed wait ->
-                Thread.ofVirtual().name("gh-luna-feed-wait").start(() -> waitFeed(wait));
-            case AppModel.Effect.SaveFeedFilter save ->
-                Thread.ofVirtual().name("gh-luna-feed-filter").start(() -> saveFeedFilter(save));
-            case AppModel.Effect.RunInbox triage ->
-                Thread.ofVirtual().name("gh-luna-inbox-change").start(() -> performInbox(triage));
-            case AppModel.Effect.RunBulk bulk ->
-                Thread.ofVirtual().name("gh-luna-bulk").start(() -> performBulk(bulk));
+                background("gh-luna-templates", () -> loadIssueTemplates(load));
+            case AppModel.Effect.CreateIssue create -> background("gh-luna-new-issue", () -> createIssue(create));
+            case AppModel.Effect.LoadInbox load -> background("gh-luna-inbox", () -> loadInbox(load));
+            case AppModel.Effect.LoadFeed load -> background("gh-luna-feed", () -> loadFeed(load));
+            case AppModel.Effect.WaitFeed wait -> background("gh-luna-feed-wait", () -> waitFeed(wait));
+            case AppModel.Effect.SaveFeedFilter save -> background("gh-luna-feed-filter", () -> saveFeedFilter(save));
+            case AppModel.Effect.RunInbox triage -> background("gh-luna-inbox-change", () -> performInbox(triage));
+            case AppModel.Effect.RunBulk bulk -> background("gh-luna-bulk", () -> performBulk(bulk));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
-            case AppModel.Effect.Nothing ignored -> {}
+            case AppModel.Effect.Nothing _ -> {}
         }
     }
 
@@ -864,7 +741,7 @@ public final class GhLunaApp extends ToolkitApp {
         // The organisation list is asked beside the scope's repositories, which then show their saved copy at once. A
         // local scope asks GitHub for nothing.
         if (!(load.scope() instanceof RepoScope.Local)) {
-            Thread.ofVirtual().name("gh-luna-owners").start(() -> {
+            background("gh-luna-owners", () -> {
                 RepoListing owners = safely(lister::owners);
                 post(() -> model.onOwners(load.requestId(), owners));
             });
@@ -938,13 +815,18 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadWork(AppModel.Effect.LoadWork load) {
         long id = load.requestId();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            pool.execute(() -> showing(
-                    report ->
-                            work.pullRequests(load.repo(), load.closedPulls(), load.pullPages(), !load.fresh(), report),
-                    items -> post(() -> model.onPulls(id, items))));
-            pool.execute(() -> showing(
-                    report -> work.issues(load.repo(), load.closedIssues(), load.issuePages(), !load.fresh(), report),
-                    items -> post(() -> model.onIssues(id, items))));
+            if (load.pullPages() > 0) {
+                pool.execute(() -> showing(
+                        report -> work.pullRequests(
+                                load.repo(), load.closedPulls(), load.pullPages(), !load.fresh(), report),
+                        items -> post(() -> model.onPulls(id, items))));
+            }
+            if (load.issuePages() > 0) {
+                pool.execute(() -> showing(
+                        report ->
+                                work.issues(load.repo(), load.closedIssues(), load.issuePages(), !load.fresh(), report),
+                        items -> post(() -> model.onIssues(id, items))));
+            }
         } finally {
             post(() -> model.onWorkDone(id));
         }
@@ -1093,6 +975,19 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadClone(AppModel.Effect.LoadClone load) {
+        try {
+            if (trusted(load.requestId(), load.path())) {
+                readFiles(
+                        load.requestId(),
+                        load.path(),
+                        readStatus(load.requestId(), load.path()).orElse(List.of()));
+            }
+        } finally {
+            post(() -> model.onRepoDone(load.requestId()));
+        }
+    }
+
     private void readRepo(AppModel.Effect.LoadRepo load) {
         if (load.path().isEmpty()) {
             // A clone the scan missed (made outside gh-luna, or by an earlier run) is used rather than offered again
@@ -1108,72 +1003,94 @@ public final class GhLunaApp extends ToolkitApp {
             RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
             post(() -> model.onRepoInfo(load.requestId(), info));
             if (info instanceof RepoInfo.Details) {
-                // After the facts, so a fork shows at once; the topics and the licence read side by side, and their
-                // failure only leaves them unread
-                pool.submit(() -> {
-                    try {
-                        List<String> topics = infos.topics(load.repo());
-                        post(() -> model.onRepoTopics(load.requestId(), topics));
-                    } catch (IOException | RuntimeException ignored) {
-                        // The overview keeps saying the topics are unread
-                    }
-                });
-                pool.submit(() -> {
-                    try {
-                        RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
-                        post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
-                    } catch (IOException | RuntimeException ignored) {
-                        post(() -> model.onRepoLicenceAndWatchFailed(load.requestId()));
-                    }
-                });
+                // After the facts, so a fork shows at once
+                try {
+                    RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
+                    post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
+                } catch (IOException | RuntimeException unread) {
+                    post(() -> model.onRepoLicenceAndWatchFailed(load.requestId()));
+                }
             }
         }
     }
 
-    /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
+    /**
+     * The clone's git status, after a fetch so ahead and behind count against GitHub now, and beside it the files and the
+     * README, which no fetch changes: on a slow network they do not wait for it.
+     */
     private void readClone(long requestId, Path path) {
-        // Before any fetch or status: those run what the folder's own config names. A failed read is left to the
-        // commands below, which refuse to run with the same reason
+        if (!trusted(requestId, path)) {
+            return;
+        }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            pool.submit(() -> {
+                // A failed fetch is shown, and the local state is still read
+                try {
+                    git.fetch(path);
+                } catch (IOException | RuntimeException failure) {
+                    String message = "Could not fetch from GitHub: " + messageOf(failure);
+                    post(() -> model.onRepoFailure(requestId, message));
+                }
+                readStatus(requestId, path);
+            });
+            List<String> deleted = List.of();
+            try {
+                deleted = git.status(path).deleted();
+            } catch (IOException | RuntimeException unread) {
+                // Reported by the status read after the fetch, which fails for the same reason
+            }
+            readFiles(requestId, path, deleted);
+        }
+    }
+
+    /**
+     * Whether git may run in the clone, checked before any command that runs what the folder's own config names. A failed
+     * check is left to the commands after it, which refuse to run with the same reason.
+     */
+    private boolean trusted(long requestId, Path path) {
         try {
             List<String> untrusted = git.untrusted(path);
             if (!untrusted.isEmpty()) {
                 String message = UntrustedFolderException.message(untrusted);
                 post(() -> model.onUntrusted(requestId, message));
                 post(() -> model.onLocalReadmeFailure(requestId, message));
-                return;
+                return false;
             }
         } catch (IOException | RuntimeException unread) {
-            // Reported by the fetch and the status, which fail for the same reason
+            // Reported by the commands that follow
         }
-        // A failed fetch is shown, and the local state is still read
-        try {
-            git.fetch(path);
-        } catch (IOException | RuntimeException failure) {
-            String message = "Could not fetch from GitHub: " + messageOf(failure);
-            post(() -> model.onRepoFailure(requestId, message));
-        }
-        Set<String> deleted = Set.of();
+        return true;
+    }
+
+    /** The clone's git status, and the files it says are deleted; empty when git could not tell. */
+    private Optional<List<String>> readStatus(long requestId, Path path) {
         try {
             GitStatus status =
                     git.status(path).withRemotes(finder.remotes().read(path)).withBlocked(blockedRemotes(path));
-            deleted = Set.copyOf(status.deleted());
             post(() -> model.onGitStatus(requestId, status));
+            return Optional.of(status.deleted());
         } catch (IOException | RuntimeException failure) {
             String message = "Could not read the clone: " + messageOf(failure);
             post(() -> model.onRepoFailure(requestId, message));
+            return Optional.empty();
         }
+    }
+
+    /** The files git lists in the clone, with the {@code deleted} ones, then the README among those still there. */
+    private void readFiles(long requestId, Path path, List<String> deleted) {
         List<String> files;
         try {
             files = git.files(path);
-            List<String> listed = files;
-            post(() -> model.onFiles(requestId, listed));
         } catch (IOException | RuntimeException failure) {
             String message = "Could not list the files: " + messageOf(failure);
             post(() -> model.onRepoFailure(requestId, message));
             post(() -> model.onLocalReadmeFailure(requestId, message));
             return;
         }
-        Set<String> gone = deleted;
+        List<String> all =
+                Stream.concat(files.stream(), deleted.stream()).distinct().toList();
+        post(() -> model.onFiles(requestId, all));
+        Set<String> gone = Set.copyOf(deleted);
         readLocalReadme(
                 requestId,
                 path,
@@ -1291,91 +1208,10 @@ public final class GhLunaApp extends ToolkitApp {
     private void perform(AppModel.Effect.Run operation, List<String> knownUrls) {
         OperationResult result;
         try {
-            result = switch (operation.operation()) {
-                case CLONE -> cloneInto(operation, knownUrls);
-                case UPDATE -> {
-                    String last = git.pull(operation.path().orElseThrow());
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.UPDATE, true, last, Optional.empty());
-                }
-                case SWITCH_AND_UPDATE -> {
-                    Path clone = operation.path().orElseThrow();
-                    git.switchTo(clone, operation.defaultBranch());
-                    String last = git.pull(clone);
-                    yield new OperationResult(
-                            operation.requestId(),
-                            RepoOperation.SWITCH_AND_UPDATE,
-                            true,
-                            "On " + operation.defaultBranch() + ". " + last,
-                            Optional.empty());
-                }
-                case RESET -> {
-                    String last = git.reset(operation.path().orElseThrow());
-                    yield new OperationResult(operation.requestId(), RepoOperation.RESET, true, last, Optional.empty());
-                }
-                case SWITCH_BRANCH -> {
-                    Path clone = operation.path().orElseThrow();
-                    String branch = operation.branch().orElseThrow();
-                    git.switchTo(clone, branch);
-                    // A local branch without an upstream has nothing to pull from: the switch alone is the change
-                    String message = git.hasUpstream(clone)
-                            ? "On " + branch + ". " + git.pull(clone)
-                            : "On " + branch + ". It has no upstream to update from.";
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.SWITCH_BRANCH, true, message, Optional.empty());
-                }
-                case CREATE_BRANCH -> {
-                    String message = git.createBranch(
-                            operation.path().orElseThrow(), operation.branch().orElseThrow());
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.CREATE_BRANCH, true, message, Optional.empty());
-                }
-                case PULL -> {
-                    String last = git.pull(operation.path().orElseThrow());
-                    yield new OperationResult(operation.requestId(), RepoOperation.PULL, true, last, Optional.empty());
-                }
-                case UPDATE_DEFAULT -> {
-                    String message = git.updateBranch(operation.path().orElseThrow(), operation.defaultBranch());
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.UPDATE_DEFAULT, true, message, Optional.empty());
-                }
-                case DELETE_BRANCH -> {
-                    String message = git.deleteBranches(operation.path().orElseThrow(), operation.deletions());
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.DELETE_BRANCH, true, message, Optional.empty());
-                }
-                case PUSH -> {
-                    Path clone = operation.path().orElseThrow();
-                    String message = operation.remote().isPresent()
-                            ? git.push(clone, operation.remote().get(), true)
-                            : git.push(clone, pushRemote(clone, operation.repo()));
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.PUSH, true, message, Optional.empty());
-                }
-                case SYNC_FORK -> {
-                    String message = infos.syncFork(operation.repo(), operation.defaultBranch());
-                    yield new OperationResult(
-                            operation.requestId(), RepoOperation.SYNC_FORK, true, message, Optional.empty());
-                }
-                case TRUST -> {
-                    Path clone = operation.path().orElseThrow();
-                    git.trust(clone);
-                    yield new OperationResult(
-                            operation.requestId(),
-                            RepoOperation.TRUST,
-                            true,
-                            "Trusted " + clone + ": git runs there until its own config or hooks change",
-                            Optional.empty());
-                }
-                case STAR, UNSTAR -> {
-                    boolean starring = operation.operation() == RepoOperation.STAR;
-                    infos.star(operation.repo(), starring);
-                    String message = (starring ? "Starred " : "Unstarred ")
-                            + operation.repo().fullName();
-                    yield new OperationResult(
-                            operation.requestId(), operation.operation(), true, message, Optional.empty());
-                }
-            };
+            result = operation.operation() == RepoOperation.CLONE
+                    ? cloneInto(operation, knownUrls)
+                    : new OperationResult(
+                            operation.requestId(), operation.operation(), true, apply(operation), Optional.empty());
         } catch (IOException | RuntimeException failure) {
             result = new OperationResult(
                     operation.requestId(),
@@ -1388,13 +1224,57 @@ public final class GhLunaApp extends ToolkitApp {
         post(() -> run(model.onOperationDone(done)));
     }
 
+    /** Blocking. Runs an operation on the clone, or on the repository on GitHub, and says what it did. */
+    private String apply(AppModel.Effect.Run operation) throws IOException {
+        return switch (operation.operation()) {
+            case CLONE -> throw new IllegalStateException("A clone answers with its folder");
+            case UPDATE, PULL -> git.pull(clone(operation));
+            case SWITCH_AND_UPDATE -> {
+                git.switchTo(clone(operation), operation.defaultBranch());
+                yield "On " + operation.defaultBranch() + ". " + git.pull(clone(operation));
+            }
+            case RESET -> git.reset(clone(operation), operation.confirmed());
+            case SWITCH_BRANCH -> {
+                String branch = operation.branch().orElseThrow();
+                git.switchTo(clone(operation), branch);
+                // A local branch without an upstream has nothing to pull from: the switch alone is the change
+                yield "On " + branch + ". "
+                        + (git.hasUpstream(clone(operation))
+                                ? git.pull(clone(operation))
+                                : "It has no upstream to update from.");
+            }
+            case CREATE_BRANCH ->
+                git.createBranch(clone(operation), operation.branch().orElseThrow());
+            case UPDATE_DEFAULT -> git.updateBranch(clone(operation), operation.defaultBranch());
+            case DELETE_BRANCH -> git.deleteBranches(clone(operation), operation.deletions());
+            case PUSH ->
+                operation.remote().isPresent()
+                        ? git.push(clone(operation), operation.remote().get(), true)
+                        : git.push(clone(operation), pushRemote(clone(operation), operation.repo()));
+            case SYNC_FORK -> infos.syncFork(operation.repo(), operation.defaultBranch());
+            case TRUST -> {
+                git.trust(clone(operation));
+                yield "Trusted " + clone(operation) + ": git runs there until its own config or hooks change";
+            }
+            case STAR, UNSTAR -> {
+                boolean starring = operation.operation() == RepoOperation.STAR;
+                infos.star(operation.repo(), starring);
+                yield (starring ? "Starred " : "Unstarred ") + operation.repo().fullName();
+            }
+        };
+    }
+
+    private static Path clone(AppModel.Effect.Run operation) {
+        return operation.path().orElseThrow();
+    }
+
     /**
      * Each part on its own thread, reported as soon as it arrives: a slow part never holds back the others. The checks
      * need the head commit, so they follow the head when both are asked for.
      */
     private void loadPull(AppModel.Effect.LoadPull load) {
         if (!load.delay().isZero()) {
-            Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+            background("gh-luna-pull", () -> {
                 try {
                     Thread.sleep(load.delay());
                 } catch (InterruptedException interrupted) {
@@ -1410,47 +1290,39 @@ public final class GhLunaApp extends ToolkitApp {
         Set<PullScreen.Part> parts = load.parts();
         if (parts.contains(PullScreen.Part.REVIEWS)) {
             part(
-                    () -> {
-                        var reviews = pulls.reviews(load.repo(), number);
-                        return () -> run(model.onPullReviews(id, number, reviews));
-                    },
-                    message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.REVIEWS, message)));
+                    () -> pulls.reviews(load.repo(), number),
+                    reviews -> run(model.onPullReviews(id, number, reviews)),
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.REVIEWS, message)));
         }
         if (parts.contains(PullScreen.Part.COMMENTS)) {
             part(
-                    () -> {
-                        var comments = pulls.comments(load.repo(), number);
-                        return () -> run(model.onPullComments(id, number, comments));
-                    },
-                    message -> () -> run(model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message)));
+                    () -> pulls.comments(load.repo(), number),
+                    comments -> run(model.onPullComments(id, number, comments)),
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.COMMENTS, message)));
         }
         if (parts.contains(PullScreen.Part.EVENTS)) {
             part(
-                    () -> {
-                        var events = pulls.timeline(load.repo(), number);
-                        return () -> model.onPullEvents(id, number, events);
-                    },
-                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.EVENTS, message));
+                    () -> pulls.timeline(load.repo(), number),
+                    events -> model.onPullEvents(id, number, events),
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.EVENTS, message)));
         }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
-                    () -> {
-                        var linked = pulls.pullLinks(load.repo(), number);
-                        return () -> model.onPullLinked(id, number, linked);
-                    },
-                    message -> () -> model.onPullFailure(id, number, PullScreen.Part.LINKED, message));
+                    () -> pulls.pullLinks(load.repo(), number),
+                    linked -> model.onPullLinked(id, number, linked),
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.LINKED, message)));
         }
         if (parts.contains(PullScreen.Part.HEAD)) {
-            Thread.ofVirtual().name("gh-luna-pull").start(() -> {
+            background("gh-luna-pull", () -> {
                 PullRequest head;
                 try {
                     head = pullWithSettings(load.repo(), number);
                 } catch (IOException | RuntimeException failure) {
                     String message = messageOf(failure);
                     post(() -> {
-                        model.onPullFailure(id, number, message);
+                        run(model.onPullFailure(id, number, message));
                         if (parts.contains(PullScreen.Part.CHECKS)) {
-                            model.onPullFailure(id, number, PullScreen.Part.CHECKS, message);
+                            run(model.onPullFailure(id, number, PullScreen.Part.CHECKS, message));
                         }
                     });
                     return;
@@ -1461,9 +1333,7 @@ public final class GhLunaApp extends ToolkitApp {
                 }
             });
         } else if (parts.contains(PullScreen.Part.CHECKS)) {
-            Thread.ofVirtual()
-                    .name("gh-luna-pull")
-                    .start(() -> loadChecks(load, load.headSha().orElse(""), load.base()));
+            background("gh-luna-pull", () -> loadChecks(load, load.headSha().orElse(""), load.base()));
         }
     }
 
@@ -1473,35 +1343,27 @@ public final class GhLunaApp extends ToolkitApp {
         int number = load.number();
         if (load.parts().contains(IssueScreen.Part.HEAD)) {
             part(
-                    () -> {
-                        Issue issue = issueHead(load.repo(), number);
-                        return () -> run(model.onIssueHead(id, issue));
-                    },
-                    message -> () -> run(model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message)));
+                    () -> issueHead(load.repo(), number),
+                    issue -> run(model.onIssueHead(id, issue)),
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.HEAD, message)));
         }
         if (load.parts().contains(IssueScreen.Part.LINKED)) {
             part(
-                    () -> {
-                        var linked = pulls.issueLinks(load.repo(), number);
-                        return () -> model.onIssueLinked(id, number, linked);
-                    },
-                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));
+                    () -> pulls.issueLinks(load.repo(), number),
+                    linked -> model.onIssueLinked(id, number, linked),
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message)));
         }
         if (load.parts().contains(IssueScreen.Part.EVENTS)) {
             part(
-                    () -> {
-                        var events = pulls.timeline(load.repo(), number);
-                        return () -> model.onIssueEvents(id, number, events);
-                    },
-                    message -> () -> model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message));
+                    () -> pulls.timeline(load.repo(), number),
+                    events -> model.onIssueEvents(id, number, events),
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message)));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
             part(
-                    () -> {
-                        var comments = pulls.issueComments(load.repo(), number);
-                        return () -> run(model.onIssueComments(id, number, comments));
-                    },
-                    message -> () -> run(model.onIssueFailure(id, number, IssueScreen.Part.COMMENTS, message)));
+                    () -> pulls.issueComments(load.repo(), number),
+                    comments -> run(model.onIssueComments(id, number, comments)),
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.COMMENTS, message)));
         }
     }
 
@@ -1521,9 +1383,8 @@ public final class GhLunaApp extends ToolkitApp {
                 yield pinnedMessage(run.operation(), run.number());
             }
             case RELATE -> {
-                if (!(run.change().orElse(null) instanceof PullChange.Relate relate)) {
-                    throw new IllegalStateException("No relationship chosen on #" + run.number());
-                }
+                PullChange.Relate relate =
+                        chosen(run.change(), PullChange.Relate.class, "No relationship chosen on #" + run.number());
                 Linked other = relate.other();
                 pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
                 yield RelationText.done(run.number(), relate);
@@ -1536,13 +1397,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadIssueTemplates(AppModel.Effect.LoadIssueTemplates load) {
-        try {
-            IssueTemplates templates = pulls.issueTemplates(load.repo());
-            post(() -> model.onIssueTemplates(load.requestId(), templates));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onIssueTemplatesFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.issueTemplates(load.repo()),
+                templates -> model.onIssueTemplates(load.requestId(), templates),
+                message -> model.onIssueTemplatesFailure(load.requestId(), message));
     }
 
     private void createIssue(AppModel.Effect.CreateIssue create) {
@@ -1565,33 +1423,24 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadBranches(AppModel.Effect.LoadBranches load) {
-        try {
-            List<GitBranch> branches = git.branches(load.checkout());
-            post(() -> run(model.onBranches(load.requestId(), branches)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onBranchesFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.branches(load.checkout()),
+                branches -> run(model.onBranches(load.requestId(), branches)),
+                message -> model.onBranchesFailure(load.requestId(), message));
     }
 
     private void loadBranchPulls(AppModel.Effect.LoadBranchPulls load) {
-        try {
-            List<BranchPull> found = pulls.branchPulls(load.repos(), load.branches(), load.owners());
-            post(() -> model.onBranchPulls(load.requestId(), load.branches(), found));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onBranchPullsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.branchPulls(load.repos(), load.branches(), load.owners()),
+                found -> model.onBranchPulls(load.requestId(), load.branches(), found),
+                message -> model.onBranchPullsFailure(load.requestId(), message));
     }
 
     private void countLostCommits(AppModel.Effect.CountLostCommits count) {
-        try {
-            List<Integer> lost = git.lostByEach(count.checkout(), count.choices());
-            post(() -> model.onLostCommits(count.requestId(), lost));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onLostCommitsFailure(count.requestId(), message));
-        }
+        read(
+                () -> git.lostByEach(count.checkout(), count.choices()),
+                lost -> model.onLostCommits(count.requestId(), lost),
+                message -> model.onLostCommitsFailure(count.requestId(), message));
     }
 
     private void commit(AppModel.Effect.CommitChanges commit) {
@@ -1643,14 +1492,12 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The remotes gh-luna blocked against pushes: none when the configuration cannot be read. */
     private Set<String> blockedRemotes(Path clone) {
-        try {
-            return git.remotes(clone).stream()
-                    .filter(GitRemote::blocked)
-                    .map(GitRemote::name)
-                    .collect(Collectors.toSet());
-        } catch (IOException | RuntimeException unreadable) {
-            return Set.of();
-        }
+        return hint(
+                () -> git.remotes(clone).stream()
+                        .filter(GitRemote::blocked)
+                        .map(GitRemote::name)
+                        .collect(Collectors.toSet()),
+                Set.of());
     }
 
     /** The remote whose address names the repository on screen, else origin: a new branch is pushed there. */
@@ -1659,36 +1506,27 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadLocalDiff(AppModel.Effect.LoadLocalDiff load) {
-        try {
-            List<FileDiff> files = git.diff(load.checkout());
-            post(() -> model.onLocalDiff(load.requestId(), files));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onLocalDiffFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.diff(load.checkout()),
+                files -> model.onLocalDiff(load.requestId(), files),
+                message -> model.onLocalDiffFailure(load.requestId(), message));
     }
 
     /** At most {@link #SEARCH_LIMIT} lines: enough to choose from, and git stops there on a text found everywhere. */
     private void searchFiles(AppModel.Effect.SearchFiles search) {
-        try {
-            GrepMatch.Found found = git.grep(search.checkout(), search.text(), SEARCH_LIMIT);
-            post(() -> model.onSearch(search.requestId(), found));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onSearchFailure(search.requestId(), message));
-        }
+        read(
+                () -> git.grep(search.checkout(), search.text(), SEARCH_LIMIT),
+                found -> model.onSearch(search.requestId(), found),
+                message -> model.onSearchFailure(search.requestId(), message));
     }
 
     static final int SEARCH_LIMIT = 1000;
 
     private void readFile(AppModel.Effect.ReadFile read) {
-        try {
-            String text = CloneFiles.read(read.checkout(), read.path());
-            post(() -> model.onFile(read.requestId(), text));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onFileFailure(read.requestId(), message));
-        }
+        read(
+                () -> CloneFiles.read(read.checkout(), read.path()),
+                text -> model.onFile(read.requestId(), text),
+                message -> model.onFileFailure(read.requestId(), message));
     }
 
     private void loadRemoteFiles(AppModel.Effect.LoadRemoteFiles load) {
@@ -1721,65 +1559,47 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** From GitHub for a file read there, from git for a clone's file. */
     private void loadBlame(AppModel.Effect.LoadBlame load) {
-        try {
-            Blame blame = load.commit().isPresent()
-                    ? contents.blame(load.repo(), load.path(), load.commit().get())
-                    : git.blame(load.checkout().orElseThrow(), load.path());
-            post(() -> model.onBlame(load.requestId(), blame));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onBlameFailure(load.requestId(), message));
-        }
+        read(
+                () -> load.commit().isPresent()
+                        ? contents.blame(load.repo(), load.path(), load.commit().get())
+                        : git.blame(load.checkout().orElseThrow(), load.path()),
+                blame -> model.onBlame(load.requestId(), blame),
+                message -> model.onBlameFailure(load.requestId(), message));
     }
 
     private void loadLocalCommitDiff(AppModel.Effect.LoadLocalCommitDiff load) {
-        try {
-            List<FileDiff> files = git.show(load.checkout(), load.sha());
-            post(() -> model.onDiff(load.requestId(), files));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onDiffFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.show(load.checkout(), load.sha()),
+                files -> model.onDiff(load.requestId(), files),
+                message -> model.onDiffFailure(load.requestId(), message));
     }
 
     private void readRemoteFile(AppModel.Effect.ReadRemoteFile read) {
-        try {
-            String text = contents.file(read.repo(), read.path(), read.commit());
-            post(() -> model.onFile(read.requestId(), text));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onFileFailure(read.requestId(), message));
-        }
+        read(
+                () -> contents.file(read.repo(), read.path(), read.commit()),
+                text -> model.onFile(read.requestId(), text),
+                message -> model.onFileFailure(read.requestId(), message));
     }
 
     private void loadStacks(AppModel.Effect.LoadStacks load) {
-        try {
-            StackClient.Listed listed = stacks.stacks(load.repo());
-            post(() -> model.onStacks(load.requestId(), listed));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onStacksFailure(load.requestId(), message));
-        }
+        read(
+                () -> stacks.stacks(load.repo()),
+                listed -> model.onStacks(load.requestId(), listed),
+                message -> model.onStacksFailure(load.requestId(), message));
     }
 
     private void loadStack(AppModel.Effect.LoadStack load) {
-        try {
-            Stack stack = stacks.stack(load.repo(), load.stack());
-            post(() -> run(model.onStack(load.requestId(), stack)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onStackFailure(load.requestId(), message));
-        }
+        read(
+                () -> stacks.stack(load.repo(), load.stack()),
+                stack -> run(model.onStack(load.requestId(), stack)),
+                message -> model.onStackFailure(load.requestId(), message));
     }
 
     private void mergeStack(AppModel.Effect.MergeStack merge) {
-        try {
-            AsyncMerge answer = pulls.mergeAsync(merge.repo(), merge.number(), merge.headSha(), merge.method());
-            post(() -> run(model.onStackMerge(merge.requestId(), answer)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onStackMergeFailure(merge.requestId(), message));
-        }
+        read(
+                () -> pulls.mergeAsync(merge.repo(), merge.number(), merge.headSha(), merge.method()),
+                answer -> run(model.onStackMerge(merge.requestId(), answer)),
+                message -> run(model.onStackMergeFailure(merge.requestId(), message)));
     }
 
     /** Waits off the UI thread, then asks GitHub where the merge stands: the screen goes on meanwhile. */
@@ -1792,67 +1612,50 @@ public final class GhLunaApp extends ToolkitApp {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onStackMergeFailure(poll.requestId(), message));
+            post(() -> run(model.onStackPollFailure(poll, message)));
         }
     }
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
-        try {
-            PullClient.RepoLabels labels = pulls.labels(load.repo());
-            post(() -> model.onLabels(load.requestId(), labels.names(), labels.colors()));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onLabelsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.labels(load.repo()),
+                labels -> model.onLabels(load.requestId(), labels.names(), labels.colors()),
+                message -> model.onLabelsFailure(load.requestId(), message));
     }
 
     private void countLabelUses(AppModel.Effect.CountLabelUses count) {
-        try {
-            PullClient.LabelUses uses = pulls.labelUses(count.repo(), count.name());
-            post(() -> model.onLabelUses(count.requestId(), uses));
-        } catch (IOException | RuntimeException failure) {
-            post(() -> model.onLabelUsesFailure(count.requestId()));
-        }
+        read(
+                () -> pulls.labelUses(count.repo(), count.name()),
+                uses -> model.onLabelUses(count.requestId(), uses),
+                _ -> model.onLabelUsesFailure(count.requestId()));
     }
 
     private void createLabel(AppModel.Effect.CreateLabel create) {
-        try {
-            PullClient.RepoLabels created = pulls.createLabel(create.repo(), create.name());
-            post(() -> model.onLabelCreated(create.requestId(), created.names(), created.colors()));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onLabelRefused(create.requestId(), message));
-        }
+        read(
+                () -> pulls.createLabel(create.repo(), create.name()),
+                created -> model.onLabelCreated(create.requestId(), created.names(), created.colors()),
+                message -> model.onLabelRefused(create.requestId(), message));
     }
 
     private void deleteLabel(AppModel.Effect.DeleteLabel delete) {
-        try {
-            pulls.deleteLabel(delete.repo(), delete.name());
-            post(() -> run(model.onLabelDeleted(delete.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onLabelRefused(delete.requestId(), message));
-        }
+        change(
+                () -> pulls.deleteLabel(delete.repo(), delete.name()),
+                () -> run(model.onLabelDeleted(delete.requestId())),
+                message -> model.onLabelRefused(delete.requestId(), message));
     }
 
     private void loadAssignees(AppModel.Effect.LoadAssignees load) {
-        try {
-            List<String> logins = pulls.assignable(load.repo());
-            post(() -> model.onAssignees(load.requestId(), logins));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onAssigneesFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.assignable(load.repo()),
+                logins -> model.onAssignees(load.requestId(), logins),
+                message -> model.onAssigneesFailure(load.requestId(), message));
     }
 
     private void loadReferences(AppModel.Effect.LoadReferences load) {
-        try {
-            List<WorkItem> items = work.references(load.repo());
-            post(() -> run(model.onReferences(load.requestId(), items)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReferencesFailure(load.requestId(), message));
-        }
+        read(
+                () -> work.references(load.repo()),
+                items -> run(model.onReferences(load.requestId(), items)),
+                message -> model.onReferencesFailure(load.requestId(), message));
     }
 
     /**
@@ -1868,7 +1671,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         post(() -> {
             if (model.startReferenceSearch(search.requestId())) {
-                Thread.ofVirtual().name("gh-luna-reference-search").start(() -> searchReferences(search));
+                background("gh-luna-reference-search", () -> searchReferences(search));
             }
         });
     }
@@ -1903,32 +1706,24 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void resolveReference(AppModel.Effect.ResolveReference resolve) {
-        try {
-            WorkItem.Kind kind = pulls.kind(resolve.repo(), resolve.number());
-            post(() -> run(model.onReference(resolve.requestId(), kind)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReferenceFailure(resolve.requestId(), message));
-        }
+        read(
+                () -> pulls.kind(resolve.repo(), resolve.number()),
+                kind -> run(model.onReference(resolve.requestId(), kind)),
+                message -> model.onReferenceFailure(resolve.requestId(), message));
     }
 
     private void resolveMentions(AppModel.Effect.ResolveMentions resolve) {
-        try {
-            var mentioned = pulls.mentioned(resolve.references());
-            post(() -> model.onMentions(resolve.requestId(), mentioned));
-        } catch (IOException | RuntimeException failure) {
-            post(() -> model.onMentionsFailure(resolve.requestId(), failure.getMessage()));
-        }
+        read(
+                () -> pulls.mentioned(resolve.references()),
+                mentioned -> model.onMentions(resolve.requestId(), mentioned),
+                message -> model.onMentionsFailure(resolve.requestId(), message));
     }
 
     private void loadReactions(AppModel.Effect.LoadReactions load) {
-        try {
-            Reactions reactions = pulls.reactions(load.repo(), load.number(), load.commentNodeId());
-            post(() -> model.onReactions(load.requestId(), reactions));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReactionsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.reactions(load.repo(), load.number(), load.commentNodeId()),
+                reactions -> model.onReactions(load.requestId(), reactions),
+                message -> model.onReactionsFailure(load.requestId(), message));
     }
 
     private void loadDiff(AppModel.Effect.LoadDiff load) {
@@ -1948,13 +1743,16 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadConflicts(AppModel.Effect.LoadDiff load, PullRequest pull, List<FileDiff> files) {
         try {
             PullClient.BaseChanges base = pulls.baseChanges(load.repo(), pull.base(), pull.headSha());
+            // The diff shows the first files only, but any of them may conflict
+            List<FileDiff> changed =
+                    files.size() < PullClient.PAGE_LIMIT ? files : pulls.everyFile(load.repo(), load.number());
             MergeConflicts.Report report = MergeConflicts.find(
                     git,
                     (path, sha) -> pulls.fileAt(load.repo(), path, sha),
                     base.mergeBase(),
                     pull.headSha(),
                     base.tip(),
-                    files,
+                    changed,
                     base.files());
             post(() -> model.onConflicts(load.requestId(), report, base.complete()));
         } catch (IOException | RuntimeException failure) {
@@ -1964,23 +1762,17 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadCommits(AppModel.Effect.LoadCommits load) {
-        try {
-            List<Commit> commits = pulls.commits(load.repo(), load.number());
-            post(() -> run(model.onCommits(load.requestId(), commits)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCommitsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.commits(load.repo(), load.number()),
+                commits -> run(model.onCommits(load.requestId(), commits)),
+                message -> model.onCommitsFailure(load.requestId(), message));
     }
 
     private void loadCommitDiff(AppModel.Effect.LoadCommitDiff load) {
-        try {
-            PullClient.CommitRead read = pulls.commit(load.repo(), load.sha());
-            post(() -> model.onCommitDiff(load.requestId(), read));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onDiffFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.commit(load.repo(), load.sha()),
+                read -> model.onCommitDiff(load.requestId(), read),
+                message -> model.onDiffFailure(load.requestId(), message));
     }
 
     private void loadCommitChecks(AppModel.Effect.LoadCommitChecks load) {
@@ -2007,139 +1799,101 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void editCommitComment(AppModel.Effect.EditCommitComment edit) {
-        try {
-            pulls.editCommitComment(edit.repo(), edit.commentId(), edit.text());
-            post(() -> run(model.onCommitCommented(edit.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCommitCommentRefused(edit.requestId(), message));
-        }
+        change(
+                () -> pulls.editCommitComment(edit.repo(), edit.commentId(), edit.text()),
+                () -> run(model.onCommitCommented(edit.requestId())),
+                message -> model.onCommitCommentRefused(edit.requestId(), message));
     }
 
     private void deleteCommitComment(AppModel.Effect.DeleteCommitComment delete) {
-        try {
-            pulls.deleteCommitComment(delete.repo(), delete.commentId());
-            post(() -> run(model.onCommitCommentDeleted(delete.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
-        }
+        change(
+                () -> pulls.deleteCommitComment(delete.repo(), delete.commentId()),
+                () -> run(model.onCommitCommentDeleted(delete.requestId())),
+                message -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
     }
 
     private void loadReviewThreads(AppModel.Effect.LoadReviewThreads load) {
-        try {
-            List<ReviewThread> threads = pulls.reviewThreads(load.repo(), load.number());
-            post(() -> model.onReviewThreads(load.requestId(), threads));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewThreadsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.reviewThreads(load.repo(), load.number()),
+                threads -> model.onReviewThreads(load.requestId(), threads),
+                message -> model.onReviewThreadsFailure(load.requestId(), message));
     }
 
     private void loadViewedFiles(AppModel.Effect.LoadViewedFiles load) {
-        try {
-            ViewedFiles files = pulls.viewedFiles(load.repo(), load.number());
-            post(() -> model.onViewedFiles(load.requestId(), files));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onViewedFilesFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.viewedFiles(load.repo(), load.number()),
+                files -> model.onViewedFiles(load.requestId(), files),
+                message -> model.onViewedFilesFailure(load.requestId(), message));
     }
 
     private void markFileViewed(AppModel.Effect.MarkFileViewed mark) {
-        try {
-            pulls.markFileViewed(mark.pullId(), mark.path(), mark.viewed());
-            post(() -> model.onFileViewed(mark.requestId()));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onFileViewedRefused(mark.requestId(), message));
-        }
+        change(
+                () -> pulls.markFileViewed(mark.pullId(), mark.path(), mark.viewed()),
+                () -> model.onFileViewed(mark.requestId()),
+                message -> model.onFileViewedRefused(mark.requestId(), message));
     }
 
     private void resolveThread(AppModel.Effect.ResolveThread resolve) {
-        try {
-            pulls.resolveReviewThread(resolve.threadId(), resolve.resolve());
-            post(() -> run(model.onThreadResolved(resolve.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onThreadResolveRefused(resolve.requestId(), message));
-        }
+        change(
+                () -> pulls.resolveReviewThread(resolve.threadId(), resolve.resolve()),
+                () -> run(model.onThreadResolved(resolve.requestId())),
+                message -> model.onThreadResolveRefused(resolve.requestId(), message));
     }
 
     private void replyToReview(AppModel.Effect.ReplyToReview reply) {
-        try {
-            pulls.replyToReviewComment(reply.repo(), reply.number(), reply.commentId(), reply.text());
-            post(() -> run(model.onReviewCommented(reply.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewCommentRefused(reply.requestId(), message));
-        }
+        change(
+                () -> pulls.replyToReviewComment(reply.repo(), reply.number(), reply.commentId(), reply.text()),
+                () -> run(model.onReviewCommented(reply.requestId())),
+                message -> model.onReviewCommentRefused(reply.requestId(), message));
     }
 
     private void submitReview(AppModel.Effect.SubmitReview review) {
-        try {
-            pulls.submitReview(
-                    review.repo(),
-                    review.number(),
-                    review.commitId(),
-                    review.event(),
-                    review.text(),
-                    review.comments());
-            post(() -> run(model.onReviewSubmitted(review.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewRefused(review.requestId(), message));
-        }
+        change(
+                () -> pulls.submitReview(
+                        review.repo(),
+                        review.number(),
+                        review.commitId(),
+                        review.event(),
+                        review.text(),
+                        review.comments()),
+                () -> run(model.onReviewSubmitted(review.requestId())),
+                message -> model.onReviewRefused(review.requestId(), message));
     }
 
     private void editReviewComment(AppModel.Effect.EditReviewComment edit) {
-        try {
-            pulls.editReviewComment(edit.repo(), edit.commentId(), edit.text());
-            post(() -> run(model.onReviewCommented(edit.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewCommentRefused(edit.requestId(), message));
-        }
+        change(
+                () -> pulls.editReviewComment(edit.repo(), edit.commentId(), edit.text()),
+                () -> run(model.onReviewCommented(edit.requestId())),
+                message -> model.onReviewCommentRefused(edit.requestId(), message));
     }
 
     private void deleteReviewComment(AppModel.Effect.DeleteReviewComment delete) {
-        try {
-            pulls.deleteReviewComment(delete.repo(), delete.commentId());
-            post(() -> run(model.onReviewCommentDeleted(delete.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewCommentDeleteRefused(delete.requestId(), message));
-        }
+        change(
+                () -> pulls.deleteReviewComment(delete.repo(), delete.commentId()),
+                () -> run(model.onReviewCommentDeleted(delete.requestId())),
+                message -> model.onReviewCommentDeleteRefused(delete.requestId(), message));
     }
 
     private void commentOnPullDiff(AppModel.Effect.CommentOnPullDiff comment) {
-        try {
-            pulls.reviewComment(comment.repo(), comment.number(), comment.commitId(), comment.at(), comment.text());
-            post(() -> run(model.onReviewCommented(comment.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReviewCommentRefused(comment.requestId(), message));
-        }
+        change(
+                () -> pulls.reviewComment(
+                        comment.repo(), comment.number(), comment.commitId(), comment.at(), comment.text()),
+                () -> run(model.onReviewCommented(comment.requestId())),
+                message -> model.onReviewCommentRefused(comment.requestId(), message));
     }
 
     private void commentOnCommit(AppModel.Effect.CommentOnCommit comment) {
-        try {
-            pulls.commentOnCommit(comment.repo(), comment.sha(), comment.text(), comment.place());
-            post(() -> run(model.onCommitCommented(comment.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCommitCommentRefused(comment.requestId(), message));
-        }
+        change(
+                () -> pulls.commentOnCommit(comment.repo(), comment.sha(), comment.text(), comment.place()),
+                () -> run(model.onCommitCommented(comment.requestId())),
+                message -> model.onCommitCommentRefused(comment.requestId(), message));
     }
 
     private void loadHistory(AppModel.Effect.LoadHistory load) {
-        try {
-            PullClient.CommitPage page = pulls.branchCommits(load.repo(), load.branch(), load.page());
-            post(() -> run(model.onHistory(load.requestId(), page)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onHistoryFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.branchCommits(load.repo(), load.branch(), load.page()),
+                page -> run(model.onHistory(load.requestId(), page)),
+                message -> model.onHistoryFailure(load.requestId(), message));
     }
 
     private void loadStats(AppModel.Effect.LoadStats load) {
@@ -2175,33 +1929,24 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadGitSettings(AppModel.Effect.LoadGitSettings load) {
-        try {
-            List<GitSetting> settings = git.settings(load.checkout());
-            post(() -> model.onGitSettings(load.requestId(), settings));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onGitSettingsFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.settings(load.checkout()),
+                settings -> model.onGitSettings(load.requestId(), settings),
+                message -> model.onGitSettingsFailure(load.requestId(), message));
     }
 
     private void loadCloneGraph(AppModel.Effect.LoadCloneGraph load) {
-        try {
-            GitLog page = git.log(load.checkout(), load.only(), load.skip());
-            post(() -> model.onCloneGraph(load.requestId(), page));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCloneGraphFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.log(load.checkout(), load.only(), load.skip()),
+                page -> model.onCloneGraph(load.requestId(), page),
+                message -> model.onCloneGraphFailure(load.requestId(), message));
     }
 
     private void loadCompare(AppModel.Effect.LoadCompare load) {
-        try {
-            Comparison comparison = pulls.compare(load.repo(), load.base(), load.head());
-            post(() -> run(model.onComparison(load.requestId(), comparison)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onComparisonFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.compare(load.repo(), load.base(), load.head()),
+                comparison -> run(model.onComparison(load.requestId(), comparison)),
+                message -> model.onComparisonFailure(load.requestId(), message));
     }
 
     private void loadCheckRollups(AppModel.Effect.LoadCheckRollups load) {
@@ -2214,23 +1959,17 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadCompareCommits(AppModel.Effect.LoadCompareCommits load) {
-        try {
-            List<Commit> page = pulls.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page());
-            post(() -> run(model.onCompareCommits(load.requestId(), page)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onCompareCommitsFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page()),
+                page -> run(model.onCompareCommits(load.requestId(), page)),
+                message -> model.onCompareCommitsFailure(load.requestId(), message));
     }
 
     private void loadGitHubBranches(AppModel.Effect.LoadGitHubBranches load) {
-        try {
-            PullClient.BranchPage page = pulls.branches(load.repo(), load.defaultBranch());
-            post(() -> model.onGitHubBranches(load.requestId(), page));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onGitHubBranchesFailure(load.requestId(), message));
-        }
+        read(
+                () -> pulls.branches(load.repo(), load.defaultBranch()),
+                page -> model.onGitHubBranches(load.requestId(), page),
+                message -> model.onGitHubBranchesFailure(load.requestId(), message));
     }
 
     private void loadTags(AppModel.Effect.LoadTags load) {
@@ -2250,13 +1989,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void createTag(AppModel.Effect.CreateTag create) {
-        try {
-            String text = git.createTag(create.checkout(), create.name(), create.commit(), create.message());
-            post(() -> run(model.onTagCreated(create.requestId(), text)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTagRefused(create.requestId(), message));
-        }
+        read(
+                () -> git.createTag(create.checkout(), create.name(), create.commit(), create.message()),
+                text -> run(model.onTagCreated(create.requestId(), text)),
+                message -> model.onTagRefused(create.requestId(), message));
     }
 
     private void checkGitHubTag(AppModel.Effect.CheckGitHubTag check) {
@@ -2275,18 +2011,15 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void createGitHubTag(AppModel.Effect.CreateGitHubTag create) {
-        try {
-            pulls.createTag(create.repo(), create.name(), create.sha(), create.message());
-            String text = "Created the tag " + create.name() + " on "
-                    + create.sha().substring(0, Math.min(7, create.sha().length())) + " in "
-                    + create.repo().fullName() + ". Draft a release from it: https://github.com/"
-                    + create.repo().fullName() + "/releases/new?tag="
-                    + URLEncoder.encode(create.name(), StandardCharsets.UTF_8);
-            post(() -> run(model.onTagCreated(create.requestId(), text)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTagRefused(create.requestId(), "GitHub refused the tag: " + message));
-        }
+        Supplier<String> text = () -> "Created the tag " + create.name() + " on "
+                + Commit.shortSha(create.sha()) + " in "
+                + create.repo().fullName() + ". Draft a release from it: https://github.com/"
+                + create.repo().fullName() + "/releases/new?tag="
+                + URLEncoder.encode(create.name(), StandardCharsets.UTF_8);
+        change(
+                () -> pulls.createTag(create.repo(), create.name(), create.sha(), create.message()),
+                () -> run(model.onTagCreated(create.requestId(), text.get())),
+                message -> model.onTagRefused(create.requestId(), "GitHub refused the tag: " + message));
     }
 
     private void readClone(AppModel.Effect.ReadClone read) {
@@ -2315,61 +2048,41 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadStashDiff(AppModel.Effect.LoadStashDiff load) {
-        try {
-            List<FileDiff> files = git.stashDiff(load.checkout(), load.stash());
-            post(() -> model.onStashDiff(load.requestId(), files));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onStashDiffFailure(load.requestId(), message));
-        }
+        read(
+                () -> git.stashDiff(load.checkout(), load.stash()),
+                files -> model.onStashDiff(load.requestId(), files),
+                message -> model.onStashDiffFailure(load.requestId(), message));
     }
 
     private void changeClone(AppModel.Effect.ChangeClone change) {
-        boolean ok;
-        String message;
-        try {
-            message = git.change(
-                    change.checkout(),
-                    change.change(),
-                    (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)));
-            ok = true;
-        } catch (IOException | RuntimeException failure) {
-            message = "Not done: " + messageOf(failure);
-            ok = false;
-        }
-        boolean done = ok;
-        String text = message;
-        post(() -> run(model.onCloneChanged(change.requestId(), done, text)));
+        read(
+                () -> git.change(
+                        change.checkout(),
+                        change.change(),
+                        (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total))),
+                message -> run(model.onCloneChanged(change.requestId(), true, message)),
+                message -> run(model.onCloneChanged(change.requestId(), false, "Not done: " + message)));
     }
 
     private void pushTag(AppModel.Effect.PushTag push) {
-        try {
-            String text = git.pushTag(push.checkout(), push.remote(), push.name());
-            post(() -> run(model.onTagPushed(push.requestId(), push.name(), text)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTagPushRefused(push.requestId(), message));
-        }
+        read(
+                () -> git.pushTag(push.checkout(), push.remote(), push.name()),
+                text -> run(model.onTagPushed(push.requestId(), push.name(), text)),
+                message -> model.onTagPushRefused(push.requestId(), message));
     }
 
     private void findTagReleases(AppModel.Effect.FindTagReleases find) {
-        try {
-            List<String> released = releases.releasedTags(find.repo(), find.names());
-            post(() -> model.onTagReleases(find.requestId(), released));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTagReleasesUnknown(find.requestId(), message));
-        }
+        read(
+                () -> releases.releasedTags(find.repo(), find.names()),
+                released -> model.onTagReleases(find.requestId(), released),
+                message -> model.onTagReleasesUnknown(find.requestId(), message));
     }
 
     private void deleteTags(AppModel.Effect.DeleteTags delete) {
-        try {
-            String text = git.deleteTags(delete.checkout(), delete.deletions());
-            post(() -> run(model.onTagsDeleted(delete.requestId(), text)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> run(model.onTagDeletionRefused(delete.requestId(), message)));
-        }
+        read(
+                () -> git.deleteTags(delete.checkout(), delete.deletions()),
+                text -> run(model.onTagsDeleted(delete.requestId(), text)),
+                message -> run(model.onTagDeletionRefused(delete.requestId(), message)));
     }
 
     private void loadRuns(AppModel.Effect.LoadRuns load) {
@@ -2429,13 +2142,10 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadRelease(AppModel.Effect.LoadRelease load) {
-        try {
-            Release found = releases.release(load.repo(), load.id());
-            post(() -> model.onRelease(load.requestId(), found));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onReleaseFailure(load.requestId(), message));
-        }
+        read(
+                () -> releases.release(load.repo(), load.id()),
+                found -> model.onRelease(load.requestId(), found),
+                message -> model.onReleaseFailure(load.requestId(), message));
     }
 
     private void loadInbox(AppModel.Effect.LoadInbox load) {
@@ -2469,14 +2179,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         List<FeedEvent> events = polled.events();
         post(() -> run(model.onFeed(load.requestId(), events, polled.interval())));
-        Map<String, String> titles;
-        try {
-            titles = feed.titles(events);
-        } catch (IOException | RuntimeException failure) {
-            // The rows then name the branch of a pull request instead: no reason to call the feed unread
-            titles = Map.of();
-        }
-        Map<String, String> found = titles;
+        Map<String, String> found = feed.titles(events);
         post(() -> model.onFeedTitles(load.requestId(), found));
     }
 
@@ -2567,49 +2270,37 @@ public final class GhLunaApp extends ToolkitApp {
                 model.onCopied(AppState.OpenRepo.Note.info("Sent " + copy.what() + " to the terminal's clipboard"));
             } catch (IOException | RuntimeException failure) {
                 model.onCopied(
-                        new AppState.OpenRepo.Note(false, "Could not copy " + copy.what() + ": " + messageOf(failure)));
+                        AppState.OpenRepo.Note.refused("Could not copy " + copy.what() + ": " + messageOf(failure)));
             }
         });
     }
 
     private void loadSecurityAlerts(AppModel.Effect.LoadSecurityAlerts load) {
-        try {
-            SecurityClient.Listed listed = security.alerts(load.repo(), load.kind(), load.closed());
-            post(() -> run(model.onSecurityAlerts(load.requestId(), listed)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onSecurityAlertsFailure(load.requestId(), message));
-        }
+        read(
+                () -> security.alerts(load.repo(), load.kind(), load.closed()),
+                listed -> run(model.onSecurityAlerts(load.requestId(), listed)),
+                message -> model.onSecurityAlertsFailure(load.requestId(), message));
     }
 
     private void loadMoreSecurityAlerts(AppModel.Effect.LoadMoreSecurityAlerts load) {
-        try {
-            SecurityClient.Listed listed = security.more(load.kind(), load.next());
-            post(() -> run(model.onMoreSecurityAlerts(load.requestId(), listed)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onMoreSecurityAlertsFailure(load.requestId(), message));
-        }
+        read(
+                () -> security.more(load.kind(), load.next()),
+                listed -> run(model.onMoreSecurityAlerts(load.requestId(), listed)),
+                message -> model.onMoreSecurityAlertsFailure(load.requestId(), message));
     }
 
     private void loadAlertFixes(AppModel.Effect.LoadAlertFixes load) {
-        try {
-            Map<Integer, Boolean> found = security.fixes(load.repo(), load.numbers());
-            post(() -> model.onAlertFixes(load.requestId(), found));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onAlertFixesFailure(load.requestId(), message));
-        }
+        read(
+                () -> security.fixes(load.repo(), load.numbers()),
+                found -> model.onAlertFixes(load.requestId(), found),
+                message -> model.onAlertFixesFailure(load.requestId(), message));
     }
 
     private void loadSecurityAlert(AppModel.Effect.LoadSecurityAlert load) {
-        try {
-            SecurityAlert alert = security.alert(load.repo(), load.kind(), load.id());
-            post(() -> run(model.onSecurityAlert(load.requestId(), alert)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onSecurityAlertFailure(load.requestId(), message));
-        }
+        read(
+                () -> security.alert(load.repo(), load.kind(), load.id()),
+                alert -> run(model.onSecurityAlert(load.requestId(), alert)),
+                message -> model.onSecurityAlertFailure(load.requestId(), message));
     }
 
     private void dismissAlerts(AppModel.Effect.DismissAlerts dismiss) {
@@ -2637,34 +2328,24 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void dismissAlert(AppModel.Effect.DismissAlert dismiss) {
-        try {
-            NumberedAlert dismissed =
-                    security.dismiss(dismiss.repo(), dismiss.alert(), dismiss.reason(), dismiss.comment());
-            post(() -> run(model.onAlertDismissed(dismiss.requestId(), dismissed)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onAlertDismissFailure(dismiss.requestId(), message));
-        }
+        read(
+                () -> security.dismiss(dismiss.repo(), dismiss.alert(), dismiss.reason(), dismiss.comment()),
+                dismissed -> run(model.onAlertDismissed(dismiss.requestId(), dismissed)),
+                message -> model.onAlertDismissFailure(dismiss.requestId(), message));
     }
 
     private void loadFixingPull(AppModel.Effect.LoadFixingPull load) {
-        try {
-            FixingPull fix = security.fixingPull(load.repo(), load.alert());
-            post(() -> model.onFixingPull(load.requestId(), fix));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onFixingPullFailure(load.requestId(), message));
-        }
+        read(
+                () -> security.fixingPull(load.repo(), load.alert()),
+                fix -> model.onFixingPull(load.requestId(), fix),
+                message -> model.onFixingPullFailure(load.requestId(), message));
     }
 
     private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {
-        try {
-            List<Workflow> workflows = actions.workflows(load.repo());
-            post(() -> model.onWorkflows(load.requestId(), workflows));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onWorkflowsFailure(load.requestId(), message));
-        }
+        read(
+                () -> actions.workflows(load.repo()),
+                workflows -> model.onWorkflows(load.requestId(), workflows),
+                message -> model.onWorkflowsFailure(load.requestId(), message));
     }
 
     private void loadJobs(AppModel.Effect.LoadJobs load) {
@@ -2698,96 +2379,71 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadRun(AppModel.Effect.LoadRun load) {
-        try {
-            WorkflowRun run = actions.run(load.repo(), load.runId());
-            post(() -> model.onRun(load.requestId(), run));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onJobsFailure(load.requestId(), message));
-        }
+        read(
+                () -> actions.run(load.repo(), load.runId()),
+                run -> model.onRun(load.requestId(), run),
+                message -> model.onJobsFailure(load.requestId(), message));
     }
 
     private void loadDispatch(AppModel.Effect.LoadDispatch load) {
-        try {
-            Optional<WorkflowDispatch> form = actions.dispatchForm(load.repo(), load.workflowId());
-            post(() -> model.onDispatchForm(load.requestId(), form));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onDispatchFormFailure(load.requestId(), message));
-        }
+        read(
+                () -> actions.dispatchForm(load.repo(), load.workflowId()),
+                form -> model.onDispatchForm(load.requestId(), form),
+                message -> model.onDispatchFormFailure(load.requestId(), message));
     }
 
     private void dispatch(AppModel.Effect.Dispatch dispatch) {
-        try {
-            actions.dispatch(dispatch.repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
-            post(() -> run(model.onDispatched(dispatch.requestId())));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onDispatchRefused(dispatch.requestId(), message));
-        }
+        change(
+                () -> actions.dispatch(dispatch.repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs()),
+                () -> run(model.onDispatched(dispatch.requestId())),
+                message -> model.onDispatchRefused(dispatch.requestId(), message));
     }
 
     private void loadRunApproval(AppModel.Effect.LoadRunApproval load) {
-        try {
-            RunApproval approval = actions.approval(load.repo(), load.run());
-            post(() -> model.onRunApproval(load.requestId(), approval));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onRunApprovalFailure(load.requestId(), message));
-        }
+        read(
+                () -> actions.approval(load.repo(), load.run()),
+                approval -> model.onRunApproval(load.requestId(), approval),
+                message -> model.onRunApprovalFailure(load.requestId(), message));
     }
 
     private void approveRuns(AppModel.Effect.ApproveRuns approve) {
-        try {
-            String message = approveRuns(approve.repo(), approve.approval());
-            post(() -> run(model.onRunsApproved(approve.requestId(), message)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onRunsApproveRefused(approve.requestId(), message));
-        }
+        read(
+                () -> approveRuns(approve.repo(), approve.approval()),
+                message -> run(model.onRunsApproved(approve.requestId(), message)),
+                message -> model.onRunsApproveRefused(approve.requestId(), message));
     }
 
     private void rerunJob(AppModel.Effect.RerunJob rerun) {
-        try {
-            actions.rerunJob(rerun.repo(), rerun.jobId());
-            String message = "Started " + rerun.name() + " again: r shows the new attempt";
-            post(() -> run(model.onJobRerun(rerun.requestId(), message)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onJobRerunRefused(rerun.requestId(), message));
-        }
+        change(
+                () -> actions.rerunJob(rerun.repo(), rerun.jobId()),
+                () -> run(model.onJobRerun(
+                        rerun.requestId(), "Started " + rerun.name() + " again: r shows the new attempt")),
+                message -> model.onJobRerunRefused(rerun.requestId(), message));
     }
 
     private void loadTopics(AppModel.Effect.LoadTopics load) {
-        try {
-            List<String> topics = infos.topics(load.repo());
-            post(() -> model.onTopics(load.requestId(), topics));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTopicsFailure(load.requestId(), message));
-        }
+        read(
+                () -> infos.topics(load.repo()),
+                topics -> model.onTopics(load.requestId(), topics),
+                message -> model.onTopicsFailure(load.requestId(), message));
     }
 
     /** The one place a repository's topics change on GitHub: only a change the user confirmed in the popup reaches it. */
     private void changeTopic(AppModel.Effect.ChangeTopic change) {
-        try {
-            List<String> topics = infos.changeTopic(change.repo(), change.topic(), change.add());
-            String message = (change.add() ? "Added the topic " : "Removed the topic ") + change.topic();
-            post(() -> model.onTopicChanged(change.requestId(), topics, message));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onTopicRefused(change.requestId(), message));
-        }
+        read(
+                () -> infos.changeTopic(change.repo(), change.topic(), change.add()),
+                topics -> model.onTopicChanged(
+                        change.requestId(),
+                        topics,
+                        (change.add() ? "Added the topic " : "Removed the topic ") + change.topic()),
+                message -> model.onTopicRefused(change.requestId(), message));
     }
 
     private void loadYearCommits(AppModel.Effect.LoadYearCommits load) {
-        try {
-            ActivityClient.Read read = activity.lastYear(load.repo());
-            post(() -> model.onYearCommits(load.requestId(), read));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onYearCommitsFailure(load.requestId(), message));
-        }
+        read(
+                () -> activity.lastYear(load.repo()),
+                read -> model.onYearCommits(load.requestId(), read),
+                message -> model.onYearCommitsFailure(load.requestId(), message));
     }
 
     /** Ends the wait for GitHub's count once the user left the repository, or a newer read replaced it. */
@@ -2799,50 +2455,38 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadWatch(AppModel.Effect.LoadWatch load) {
-        try {
-            Optional<Subscription> current = infos.watching(load.repo());
-            post(() -> model.onWatching(load.requestId(), current));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onWatchingFailure(load.requestId(), message));
-        }
+        read(
+                () -> infos.watching(load.repo()),
+                current -> model.onWatching(load.requestId(), current),
+                message -> model.onWatchingFailure(load.requestId(), message));
     }
 
     /** The one place a repository's watch changes on GitHub: only a state the user confirmed in the popup reaches it. */
     private void watch(AppModel.Effect.Watch watch) {
-        try {
-            infos.watch(watch.repo(), watch.state());
-            String message = switch (watch.state()) {
-                case SUBSCRIBED -> "Watching all activity in " + watch.repo().fullName();
-                case UNSUBSCRIBED -> "Notified only when you take part or are mentioned";
-                case IGNORED -> "Ignoring " + watch.repo().fullName();
-            };
-            post(() -> model.onWatched(watch.requestId(), watch.state(), message));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onWatchRefused(watch.requestId(), message));
-        }
+        String done = switch (watch.state()) {
+            case SUBSCRIBED -> "Watching all activity in " + watch.repo().fullName();
+            case UNSUBSCRIBED -> "Notified only when you take part or are mentioned";
+            case IGNORED -> "Ignoring " + watch.repo().fullName();
+        };
+        change(
+                () -> infos.watch(watch.repo(), watch.state()),
+                () -> model.onWatched(watch.requestId(), watch.state(), done),
+                message -> model.onWatchRefused(watch.requestId(), message));
     }
 
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
-        try {
-            JobLog log = actions.log(load.repo(), load.jobId(), load.steps());
-            post(() -> model.onJobLog(load.requestId(), log));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onJobLogFailure(load.requestId(), message));
-        }
+        read(
+                () -> LogText.clean(actions.log(load.repo(), load.jobId(), load.steps())),
+                log -> model.onJobLog(load.requestId(), log),
+                message -> model.onJobLogFailure(load.requestId(), message));
     }
 
     /** Reads a job that runs again, for the log that follows it: the model answers with the next read, or with its log. */
     private void readJob(AppModel.Effect.ReadJob read) {
-        try {
-            RunJob job = actions.job(read.repo(), read.jobId());
-            post(() -> run(model.onJob(read.requestId(), job)));
-        } catch (IOException | RuntimeException failure) {
-            String message = messageOf(failure);
-            post(() -> model.onJobLogFailure(read.requestId(), message));
-        }
+        read(
+                () -> actions.job(read.repo(), read.jobId()),
+                job -> run(model.onJob(read.requestId(), job)),
+                message -> model.onJobLogFailure(read.requestId(), message));
     }
 
     /** Waits before the next read of a followed job: the model decides then whether its log is still open. */
@@ -2858,41 +2502,73 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadChecks(AppModel.Effect.LoadPull load, String headSha, Optional<String> base) {
         try {
-            CompletableFuture<Optional<RunApproval>> approval = CompletableFuture.supplyAsync(
-                    () -> {
-                        try {
-                            return actions.approval(load.repo(), load.number(), headSha);
-                        } catch (IOException | RuntimeException unreadable) {
-                            // A token that cannot read Actions still sees the checks: only the offer to approve is lost
-                            return Optional.<RunApproval>empty();
-                        }
-                    },
-                    Thread::startVirtualThread);
+            // A token that cannot read Actions still sees the checks: only the offer to approve is lost
+            CompletableFuture<Optional<RunApproval>> approval =
+                    beside(() -> hint(() -> actions.approval(load.repo(), load.number(), headSha), Optional.empty()));
             PullDetail.Checks checks = pulls.checks(load.repo(), headSha, base).withApproval(approval.join());
             post(() -> model.onPullChecks(load.requestId(), load.number(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message));
+            post(() -> run(model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message)));
         }
     }
 
-    /** A read that returns what to apply on the render thread. */
+    /** A blocking read or change that answers with a value, or fails. */
     @FunctionalInterface
-    private interface PartRead {
-        Runnable read() throws IOException;
+    private interface Read<T> {
+        T get() throws IOException;
     }
 
-    /** Reads one part on its own thread: what it read, or its failure, is applied on the render thread. */
-    private void part(PartRead read, Function<String, Runnable> failed) {
-        Thread.ofVirtual().name("gh-luna-part").start(() -> {
-            Runnable apply;
-            try {
-                apply = read.read();
-            } catch (IOException | RuntimeException failure) {
-                apply = failed.apply(messageOf(failure));
-            }
-            post(apply);
-        });
+    /** A blocking change with nothing to answer but that it was done. */
+    @FunctionalInterface
+    private interface Write {
+        void run() throws IOException;
+    }
+
+    /**
+     * Blocking. Makes the call, then hands its answer, or why it failed, to the model on the render thread. Says whether
+     * it answered.
+     */
+    private <T> boolean read(Read<T> call, Consumer<T> answered, Consumer<String> failed) {
+        try {
+            T answer = call.get();
+            post(() -> answered.accept(answer));
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> failed.accept(message));
+            return false;
+        }
+    }
+
+    /** Blocking. As {@link #read}, for a call that answers nothing. */
+    private void change(Write call, Runnable done, Consumer<String> failed) {
+        read(
+                () -> {
+                    call.run();
+                    return null;
+                },
+                _ -> done.run(),
+                failed);
+    }
+
+    /** Reads one part on its own thread, as {@link #read} does. */
+    private <T> void part(Read<T> call, Consumer<T> answered, Consumer<String> failed) {
+        background("gh-luna-part", () -> read(call, answered, failed));
+    }
+
+    /** Starts a read that others run beside. */
+    private static <T> CompletableFuture<T> beside(Supplier<T> call) {
+        return CompletableFuture.supplyAsync(call, Thread::startVirtualThread);
+    }
+
+    /** Blocking. What the call answers, or {@code otherwise} when it cannot be read: only for a hint the screens do without. */
+    private static <T> T hint(Read<T> call, T otherwise) {
+        try {
+            return call.get();
+        } catch (IOException | RuntimeException unreadable) {
+            return otherwise;
+        }
     }
 
     /**
@@ -2902,10 +2578,8 @@ public final class GhLunaApp extends ToolkitApp {
      */
     private PullRequest pullWithSettings(RepoRef repo, int number) throws IOException {
         CompletableFuture<MergeSettings> settings = settingsOf(repo);
-        CompletableFuture<Optional<ReactionTally>> reactions =
-                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
-        CompletableFuture<Optional<Subscription>> subscription =
-                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
+        CompletableFuture<Optional<ReactionTally>> reactions = beside(() -> descriptionReactions(repo, number));
+        CompletableFuture<Optional<Subscription>> subscription = beside(() -> subscription(repo, number));
         PullRequest pull = withHeadBranch(pulls.pull(repo, number)).withSettings(settings.join());
         PullRequest reacted = reactions.join().map(pull::withReactions).orElse(pull);
         return subscription.join().map(reacted::withSubscription).orElse(reacted);
@@ -2913,15 +2587,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The merge settings, read beside the pull request: unknown when GitHub does not give them. */
     private CompletableFuture<MergeSettings> settingsOf(RepoRef repo) {
-        return CompletableFuture.supplyAsync(
-                () -> {
-                    try {
-                        return pulls.mergeSettings(repo);
-                    } catch (IOException | RuntimeException unreadable) {
-                        return MergeSettings.UNKNOWN;
-                    }
-                },
-                Thread::startVirtualThread);
+        return beside(() -> hint(() -> pulls.mergeSettings(repo), MergeSettings.UNKNOWN));
     }
 
     /**
@@ -2932,11 +2598,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (pull.state() != WorkItem.State.MERGED || pull.head().isEmpty()) {
             return pull;
         }
-        try {
-            return pull.withHeadBranch(pulls.headBranch(pull.repo(), pull.number(), pull.head()));
-        } catch (IOException | RuntimeException unreadable) {
-            return pull;
-        }
+        return hint(() -> pull.withHeadBranch(pulls.headBranch(pull.repo(), pull.number(), pull.head())), pull);
     }
 
     /**
@@ -2944,20 +2606,11 @@ public final class GhLunaApp extends ToolkitApp {
      * says. When the pin cannot be read, P is not offered.
      */
     private Issue issueHead(RepoRef repo, int number) throws IOException {
-        CompletableFuture<Optional<Boolean>> pinned = CompletableFuture.supplyAsync(
-                () -> {
-                    try {
-                        return Optional.of(pulls.pinned(repo, number));
-                    } catch (IOException | RuntimeException unreadable) {
-                        return Optional.empty();
-                    }
-                },
-                Thread::startVirtualThread);
+        CompletableFuture<Optional<Boolean>> pinned =
+                beside(() -> hint(() -> Optional.of(pulls.pinned(repo, number)), Optional.empty()));
         // The reactions with the user's own, which REST does not say
-        CompletableFuture<Optional<ReactionTally>> reactions =
-                CompletableFuture.supplyAsync(() -> descriptionReactions(repo, number), Thread::startVirtualThread);
-        CompletableFuture<Optional<Subscription>> subscription =
-                CompletableFuture.supplyAsync(() -> subscription(repo, number), Thread::startVirtualThread);
+        CompletableFuture<Optional<ReactionTally>> reactions = beside(() -> descriptionReactions(repo, number));
+        CompletableFuture<Optional<Subscription>> subscription = beside(() -> subscription(repo, number));
         Issue read = pulls.issue(repo, number);
         Issue reacted = reactions.join().map(read::withReactions).orElse(read);
         Issue issue = pinned.join().map(reacted::withPinned).orElse(reacted);
@@ -2969,27 +2622,24 @@ public final class GhLunaApp extends ToolkitApp {
      * subscribe: W is not offered then.
      */
     private Optional<Subscription> subscription(RepoRef repo, int number) {
-        try {
-            return pulls.subscription(repo, number);
-        } catch (IOException | RuntimeException unreadable) {
-            return Optional.empty();
-        }
+        return hint(() -> pulls.subscription(repo, number), Optional.empty());
     }
 
     /** The reactions on a description, with the user's own. Empty when GitHub cannot say: the screen shows none. */
     private Optional<ReactionTally> descriptionReactions(RepoRef repo, int number) {
-        try {
-            return Optional.of(pulls.reactions(repo, number, Optional.empty()).tally());
-        } catch (IOException | RuntimeException unreadable) {
-            return Optional.empty();
-        }
+        return hint(
+                () -> Optional.of(
+                        pulls.reactions(repo, number, Optional.empty()).tally()),
+                Optional.empty());
+    }
+
+    /** The change of kind {@code type} the user chose: the screen never sends one without it. */
+    private static <C extends PullChange> C chosen(Optional<PullChange> change, Class<C> type, String missing) {
+        return change.filter(type::isInstance).map(type::cast).orElseThrow(() -> new IllegalStateException(missing));
     }
 
     private static MergeMethod method(Optional<PullChange> change) {
-        if (change.orElse(null) instanceof PullChange.Merge(MergeMethod method)) {
-            return method;
-        }
-        throw new IllegalStateException("No merge method chosen");
+        return chosen(change, PullChange.Merge.class, "No merge method chosen").method();
     }
 
     /** The one place a pull request changes on GitHub: only a change the user confirmed on the screen reaches it. */
@@ -3016,17 +2666,15 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Turned off auto-merge for #" + run.number();
             }
             case UPDATE_BRANCH -> {
-                if (!(run.change().orElse(null) instanceof PullChange.UpdateBranch update)) {
-                    throw new IllegalStateException("No update method chosen for #" + run.number());
-                }
+                PullChange.UpdateBranch update = chosen(
+                        run.change(), PullChange.UpdateBranch.class, "No update method chosen for #" + run.number());
                 pulls.updateBranch(run.repo(), run.number(), run.headSha(), update.method());
                 yield "Updated #" + run.number() + " with its base branch "
                         + update.method().words();
             }
             case RELATE -> {
-                if (!(run.change().orElse(null) instanceof PullChange.Relate relate)) {
-                    throw new IllegalStateException("No issue chosen for #" + run.number());
-                }
+                PullChange.Relate relate =
+                        chosen(run.change(), PullChange.Relate.class, "No issue chosen for #" + run.number());
                 Linked other = relate.other();
                 pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
                 yield RelationText.done(run.number(), relate);
@@ -3061,23 +2709,20 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Reopened #" + run.number();
             }
             case COPILOT_REVIEW -> {
-                if (!(run.change().orElse(null) instanceof PullChange.CopilotReview review)) {
-                    throw new IllegalStateException("No effort chosen for #" + run.number());
-                }
+                PullChange.CopilotReview review =
+                        chosen(run.change(), PullChange.CopilotReview.class, "No effort chosen for #" + run.number());
                 pulls.requestCopilotReview(run.repo(), run.number(), review.effort());
                 yield "Asked Copilot to review #" + run.number() + " with "
                         + review.effort().words() + ": press r in a few minutes to see it";
             }
             case APPROVE_RUNS -> {
-                if (!(run.change().orElse(null) instanceof PullChange.ApproveRuns runs)) {
-                    throw new IllegalStateException("No workflow run chosen on #" + run.number());
-                }
+                PullChange.ApproveRuns runs = chosen(
+                        run.change(), PullChange.ApproveRuns.class, "No workflow run chosen on #" + run.number());
                 yield approveRuns(run.repo(), runs.approval());
             }
             case RERUN_CHECK -> {
-                if (!(run.change().orElse(null) instanceof PullChange.RerunCheck check)) {
-                    throw new IllegalStateException("No check chosen on #" + run.number());
-                }
+                PullChange.RerunCheck check =
+                        chosen(run.change(), PullChange.RerunCheck.class, "No check chosen on #" + run.number());
                 // GitHub Actions re-runs its own jobs; any other app is asked to run its check again
                 if (check.jobId().isPresent()) {
                     actions.rerunJob(run.repo(), check.jobId().get());
@@ -3165,23 +2810,19 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Removed you from the assignees of #" + number;
             }
             case COMMENT -> {
-                if (!(change.orElse(null) instanceof PullChange.Comment comment)) {
-                    throw new IllegalStateException("Nothing to post on #" + number);
-                }
+                PullChange.Comment comment = chosen(change, PullChange.Comment.class, "Nothing to post on #" + number);
                 pulls.comment(repo, number, comment.body());
                 yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }
             case EDIT_COMMENT -> {
-                if (!(change.orElse(null) instanceof PullChange.EditComment target)) {
-                    throw new IllegalStateException("No comment chosen on #" + number);
-                }
+                PullChange.EditComment target =
+                        chosen(change, PullChange.EditComment.class, "No comment chosen on #" + number);
                 pulls.editComment(repo, target.id(), target.inline(), target.body());
                 yield "Edited your comment on #" + number;
             }
             case HIDE_COMMENT, UNHIDE_COMMENT, DELETE_COMMENT -> {
-                if (!(change.orElse(null) instanceof PullChange.Moderation target)) {
-                    throw new IllegalStateException("No comment chosen on #" + number);
-                }
+                PullChange.Moderation target =
+                        chosen(change, PullChange.Moderation.class, "No comment chosen on #" + number);
                 yield switch (operation) {
                     case HIDE_COMMENT -> {
                         HideReason reason = target.reason().orElseThrow();
@@ -3199,9 +2840,7 @@ public final class GhLunaApp extends ToolkitApp {
                 };
             }
             case LOCK -> {
-                if (!(change.orElse(null) instanceof PullChange.Lock lock)) {
-                    throw new IllegalStateException("No lock reason chosen on #" + number);
-                }
+                PullChange.Lock lock = chosen(change, PullChange.Lock.class, "No lock reason chosen on #" + number);
                 pulls.lock(repo, number, lock.reason());
                 yield "Locked the conversation of #" + number
                         + lock.reason()
@@ -3221,16 +2860,14 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Unsubscribed from #" + number + ": GitHub notifies you only when you take part or are mentioned";
             }
             case REACT -> {
-                if (!(change.orElse(null) instanceof PullChange.Reactions reactions)) {
-                    throw new IllegalStateException("No reaction chosen on #" + number);
-                }
+                PullChange.Reactions reactions =
+                        chosen(change, PullChange.Reactions.class, "No reaction chosen on #" + number);
                 pulls.react(reactions.subjectId(), reactions.added(), reactions.removed());
                 yield "Changed your reactions on " + reactions.target() + " on #" + number;
             }
             case REQUEST_REVIEWS -> {
-                if (!(change.orElse(null) instanceof PullChange.Reviewers reviewers)) {
-                    throw new IllegalStateException("No reviewer chosen on #" + number);
-                }
+                PullChange.Reviewers reviewers =
+                        chosen(change, PullChange.Reviewers.class, "No reviewer chosen on #" + number);
                 pulls.requestReviews(repo, number, reviewers.added(), reviewers.removed());
                 yield "Changed who is asked to review #" + number;
             }
@@ -3262,25 +2899,23 @@ public final class GhLunaApp extends ToolkitApp {
                         pulls.reassign(repo, number, assignees.added(), assignees.removed());
                         yield "Changed the assignees of #" + number;
                     }
-                    case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
-                    case PullChange.Moderation ignored ->
+                    case PullChange.Comment _ -> throw new IllegalStateException("A comment is not an edit");
+                    case PullChange.Moderation _ ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
-                    case PullChange.EditComment ignored ->
+                    case PullChange.EditComment _ ->
                         throw new IllegalStateException("A comment's new text is not a title or description");
-                    case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
-                    case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
-                    case PullChange.CopilotReview ignored ->
+                    case PullChange.Reactions _ -> throw new IllegalStateException("A reaction is not an edit");
+                    case PullChange.Merge _ -> throw new IllegalStateException("A merge is not an edit");
+                    case PullChange.CopilotReview _ ->
                         throw new IllegalStateException("A Copilot review is not an edit");
-                    case PullChange.UpdateBranch ignored ->
-                        throw new IllegalStateException("A branch update is not an edit");
-                    case PullChange.ApproveRuns ignored ->
+                    case PullChange.UpdateBranch _ -> throw new IllegalStateException("A branch update is not an edit");
+                    case PullChange.ApproveRuns _ ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
-                    case PullChange.RerunCheck ignored ->
+                    case PullChange.RerunCheck _ ->
                         throw new IllegalStateException("Re-running a check is not an edit");
-                    case PullChange.Relate ignored -> throw new IllegalStateException("A relationship is not an edit");
-                    case PullChange.Lock ignored -> throw new IllegalStateException("A lock is not an edit");
-                    case PullChange.Reviewers ignored ->
-                        throw new IllegalStateException("A review request is not an edit");
+                    case PullChange.Relate _ -> throw new IllegalStateException("A relationship is not an edit");
+                    case PullChange.Lock _ -> throw new IllegalStateException("A lock is not an edit");
+                    case PullChange.Reviewers _ -> throw new IllegalStateException("A review request is not an edit");
                 };
             }
             case APPROVE,
@@ -3356,13 +2991,9 @@ public final class GhLunaApp extends ToolkitApp {
     private BulkResult.Outcome relabelOutcome(WorkItem item, List<String> labels) {
         try {
             pulls.relabel(item.repo(), item.number(), BulkLabels.added(item, labels), BulkLabels.removed(item, labels));
-            return new BulkResult.Outcome(item.repo(), item.number(), true, "Changed the labels of #" + item.number());
+            return done(item, "Changed the labels of #" + item.number());
         } catch (IOException | RuntimeException failure) {
-            return new BulkResult.Outcome(
-                    item.repo(),
-                    item.number(),
-                    false,
-                    PullOperation.RELABEL.label() + " failed: " + messageOf(failure));
+            return refused(item, PullOperation.RELABEL.label() + " failed: " + messageOf(failure));
         }
     }
 
@@ -3377,14 +3008,9 @@ public final class GhLunaApp extends ToolkitApp {
                     item.number(),
                     BulkLabels.added(Picking.ASSIGNEES, item, logins),
                     BulkLabels.removed(Picking.ASSIGNEES, item, logins));
-            return new BulkResult.Outcome(
-                    item.repo(), item.number(), true, "Changed the assignees of #" + item.number());
+            return done(item, "Changed the assignees of #" + item.number());
         } catch (IOException | RuntimeException failure) {
-            return new BulkResult.Outcome(
-                    item.repo(),
-                    item.number(),
-                    false,
-                    PullOperation.REASSIGN.label() + " failed: " + messageOf(failure));
+            return refused(item, PullOperation.REASSIGN.label() + " failed: " + messageOf(failure));
         }
     }
 
@@ -3408,41 +3034,35 @@ public final class GhLunaApp extends ToolkitApp {
             // Assignment works on issues too, and on a closed item: there is nothing to check first
             if (operation == PullOperation.ASSIGN) {
                 pulls.assign(item.repo(), item.number());
-                return new BulkResult.Outcome(item.repo(), item.number(), true, "Assigned #" + item.number());
+                return done(item, "Assigned #" + item.number());
             }
             if (operation == PullOperation.UNASSIGN) {
                 pulls.unassign(item.repo(), item.number());
-                return new BulkResult.Outcome(item.repo(), item.number(), true, "Unassigned #" + item.number());
+                return done(item, "Unassigned #" + item.number());
             }
             // An issue closes as completed or as not planned, or reopens; it is read first, as a pull request is, so
-            // one
-            // already in that state is reported
+            // one already in that state is reported
             if (item.kind() == WorkItem.Kind.ISSUE && operation.pins()) {
                 pulls.pin(item.repo(), item.number(), operation == PullOperation.PIN);
-                return new BulkResult.Outcome(
-                        item.repo(), item.number(), true, pinnedMessage(operation, item.number()));
+                return done(item, pinnedMessage(operation, item.number()));
             }
             if (item.kind() == WorkItem.Kind.ISSUE) {
                 if (!operation.closes() && operation != PullOperation.REOPEN) {
-                    return new BulkResult.Outcome(
-                            item.repo(), item.number(), false, operation.label() + " is for pull requests");
+                    return refused(item, operation.label() + " is for pull requests");
                 }
                 Issue issue = pulls.issue(item.repo(), item.number());
                 if (operation == PullOperation.REOPEN) {
                     if (issue.state() == WorkItem.State.OPEN) {
-                        return new BulkResult.Outcome(
-                                item.repo(), item.number(), false, "#" + item.number() + " is already open");
+                        return refused(item, "#" + item.number() + " is already open");
                     }
                     pulls.reopenIssue(item.repo(), item.number());
-                    return new BulkResult.Outcome(item.repo(), item.number(), true, "Reopened #" + item.number());
+                    return done(item, "Reopened #" + item.number());
                 }
                 if (issue.state() != WorkItem.State.OPEN) {
-                    return new BulkResult.Outcome(
-                            item.repo(), item.number(), false, "#" + item.number() + " is already closed");
+                    return refused(item, "#" + item.number() + " is already closed");
                 }
                 pulls.closeIssue(item.repo(), item.number(), closeReason(operation));
-                return new BulkResult.Outcome(
-                        item.repo(), item.number(), true, closedMessage(operation, item.number()));
+                return done(item, closedMessage(operation, item.number()));
             }
             // A pull request has no close reason: marked with issues closed as not planned, it closes without merging
             PullOperation change = operation.closes() ? PullOperation.CLOSE : operation;
@@ -3450,7 +3070,7 @@ public final class GhLunaApp extends ToolkitApp {
             PullDetail read = new PullDetail(pull, List.of(), List.of(), PullDetail.Checks.none());
             Optional<String> refusal = PullPlan.refusal(Optional.of(read), change);
             if (refusal.isPresent()) {
-                return new BulkResult.Outcome(item.repo(), item.number(), false, refusal.get());
+                return refused(item, refusal.get());
             }
             if (change == PullOperation.WITHDRAW_REVIEW) {
                 boolean requested = pulls.withdrawReview(item.repo(), item.number());
@@ -3523,11 +3143,18 @@ public final class GhLunaApp extends ToolkitApp {
                         SUBSCRIBE,
                         UNSUBSCRIBE -> throw new IllegalStateException("Not a bulk change");
             };
-            return new BulkResult.Outcome(item.repo(), item.number(), true, message);
+            return done(item, message);
         } catch (IOException | RuntimeException failure) {
-            return new BulkResult.Outcome(
-                    item.repo(), item.number(), false, operation.label() + " failed: " + messageOf(failure));
+            return refused(item, operation.label() + " failed: " + messageOf(failure));
         }
+    }
+
+    private static BulkResult.Outcome done(WorkItem item, String message) {
+        return new BulkResult.Outcome(item.repo(), item.number(), true, message);
+    }
+
+    private static BulkResult.Outcome refused(WorkItem item, String reason) {
+        return new BulkResult.Outcome(item.repo(), item.number(), false, reason);
     }
 
     private static String pinnedMessage(PullOperation operation, int number) {

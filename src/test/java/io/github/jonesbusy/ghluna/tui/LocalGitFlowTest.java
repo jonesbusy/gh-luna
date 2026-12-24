@@ -92,7 +92,11 @@ class LocalGitFlowTest {
         assertEquals(List.of("README.md"), run.paths());
 
         Effect reload = model.onCommitted(run.requestId(), "Committed README.md as abc1234.");
-        assertTrue(reload != Effect.NONE, "the clone is read again");
+        assertEquals(
+                new Effect.LoadClone(open(model).requestId(), CloneFixtures.CLONE),
+                reload,
+                "the clone is read again, GitHub is not asked");
+        assertTrue(open(model).progress().busy());
         assertTrue(model.state().repoPopup().isEmpty());
         assertTrue(open(model).work().files().marked().isEmpty());
         assertEquals(

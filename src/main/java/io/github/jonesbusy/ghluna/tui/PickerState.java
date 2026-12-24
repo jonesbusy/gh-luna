@@ -81,6 +81,10 @@ public record PickerState(
         static Context closed() {
             return new Context(false, 0, "", "", false);
         }
+
+        Context withCursor(int value) {
+            return new Context(open, value, slug, error, confirmEverything);
+        }
     }
 
     /** One line of the list: a group heading, or a repository. */
@@ -562,6 +566,12 @@ public record PickerState(
         return options;
     }
 
+    /** The option of the scope dialog under its cursor. */
+    RepoScope chosenOption() {
+        List<RepoScope> options = options();
+        return options.get(Math.clamp(context.cursor(), 0, options.size() - 1));
+    }
+
     /**
      * Every repository, grouped, before the filter. Local clones outside the scope are left out: in the starred scope,
      * the clones of repositories GitHub's list does not hold.
@@ -572,7 +582,7 @@ public record PickerState(
         Set<RepoRef> listed = scope instanceof RepoScope.Starred ? Set.copyOf(remoteRepos) : Set.of();
         Map<RepoRef, RepoFlags> flags =
                 new LinkedHashMap<>(found().map(RepoListing.Found::flags).orElse(Map.of()));
-        gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, ignored) -> known.withGone()));
+        gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, _) -> known.withGone()));
         // Each repository a clone's remotes name is in scope or not on its own, so a clone may show under one of them
         // only
         return RepoCatalog.build(

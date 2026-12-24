@@ -155,7 +155,7 @@ class RepoInfoClientTest {
                 {"id":1,"name":"dotfiles","full_name":"octocat/dotfiles","private":false,"fork":true,
                  "owner":{"login":"octocat","id":1,"type":"User"},
                  "url":"https://api.github.com/repos/octocat/dotfiles","default_branch":"main",
-                 "description":"  My dotfiles  ","homepage":"",
+                 "topics":["dotfiles","zsh"],"description":"  My dotfiles  ","homepage":"",
                  "parent":{"id":2,"name":"dotfiles","full_name":"someone/dotfiles","private":false,"fork":false,
                    "owner":{"login":"someone","id":2,"type":"User"},
                    "url":"https://api.github.com/repos/someone/dotfiles","default_branch":"trunk"}}""";
@@ -175,6 +175,7 @@ class RepoInfoClientTest {
         RepoInfo.Details details = assertInstanceOf(
                 RepoInfo.Details.class, client(Optional.of(TOKEN)).details(FORK));
         assertEquals(Optional.of("My dotfiles"), details.description());
+        assertEquals(Optional.of(List.of("dotfiles", "zsh")), details.topics());
         assertEquals(Optional.empty(), details.homepage());
         assertEquals(Optional.empty(), details.licence());
         assertEquals(RepoInfo.Watching.ASKING, details.watching());

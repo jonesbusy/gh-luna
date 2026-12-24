@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.CloneChange;
+import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,8 @@ final class CloneChangeText {
                         + apply.stash().message() + "”)?";
             case CloneChange.DropStash drop ->
                 "Drop " + drop.stash().ref() + " (“" + drop.stash().message() + "”)?";
-            case CloneChange.AddRemote add -> "Add the remote " + add.name() + " at " + add.url() + " and fetch it?";
+            case CloneChange.AddRemote add ->
+                "Add the remote " + add.name() + " at " + GitSetting.masked(add.url()) + " and fetch it?";
             case CloneChange.RemoveRemote remove ->
                 "Remove the remote " + remove.name() + " and its remote branches from the clone?";
             case CloneChange.BlockRemote block ->
@@ -43,7 +45,7 @@ final class CloneChangeText {
                         ? "Remove the worktree " + remove.worktrees().getFirst().path() + " ("
                                 + remove.worktrees().getFirst().what() + ")?"
                         : "Remove " + remove.worktrees().size() + " worktrees?";
-            case CloneChange.PruneWorktrees ignored -> "Prune the worktrees whose folders are gone?";
+            case CloneChange.PruneWorktrees _ -> "Prune the worktrees whose folders are gone?";
         };
     }
 
@@ -55,8 +57,8 @@ final class CloneChangeText {
                         apply.pop()
                                 ? "On a conflict, git keeps the stash: fix the files, then drop it."
                                 : "The stash is kept: drop it once you no longer need it.");
-            case CloneChange.DropStash ignored -> Optional.of("The stash is lost: gh-luna cannot bring it back.");
-            case CloneChange.RemoveRemote ignored ->
+            case CloneChange.DropStash _ -> Optional.of("The stash is lost: gh-luna cannot bring it back.");
+            case CloneChange.RemoveRemote _ ->
                 Optional.of("Local branches that track it keep their commits, but no longer have an upstream.");
             case CloneChange.BlockRemote block ->
                 Optional.of(

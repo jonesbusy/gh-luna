@@ -53,12 +53,7 @@ class EditFileTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals("README.md", again.path());
-        assertTrue(
-                batch.effects().stream()
-                        .filter(Effect.Batch.class::isInstance)
-                        .flatMap(reload -> ((Effect.Batch) reload).effects().stream())
-                        .anyMatch(Effect.LoadRepo.class::isInstance),
-                "the clone is read again");
+        assertTrue(batch.effects().stream().anyMatch(Effect.LoadClone.class::isInstance), "the clone is read again");
         model.onFile(again.requestId(), "new\n");
         assertEquals(
                 Optional.of("new\n"),
@@ -97,11 +92,9 @@ class EditFileTest {
 
         Effect edited = model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty());
 
-        assertTrue(
-                assertInstanceOf(Effect.Batch.class, edited).effects().stream()
-                        .filter(Effect.Batch.class::isInstance)
-                        .flatMap(reload -> ((Effect.Batch) reload).effects().stream())
-                        .anyMatch(Effect.LoadRepo.class::isInstance),
+        assertEquals(
+                Optional.of(CloneFixtures.CLONE),
+                Effects.find(edited, Effect.LoadRepo.class).path(),
                 "the clone is read again");
     }
 
@@ -119,5 +112,16 @@ class EditFileTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         assertEquals(Effect.NONE, model.onEdited(Path.of("/elsewhere"), "README.md", Optional.of("failed")));
         assertTrue(model.state().open().note().isEmpty());
+    }
+
+    @Test
+    void anEditWhileTheRepositoryIsReadReplacesThatRead() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        long before = Effects.find(model.update(Command.REFRESH), Effect.LoadRepo.class)
+                .requestId();
+
+        Effect after = model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty());
+
+        assertTrue(Effects.find(after, Effect.LoadRepo.class).requestId() > before, "it started before the edit");
     }
 }

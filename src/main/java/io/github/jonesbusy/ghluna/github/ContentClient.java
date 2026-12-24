@@ -290,17 +290,7 @@ public class ContentClient {
             List<Future<Listing>> asked = folders.stream()
                     .map(folder -> pool.submit(() -> GitHubHttp.limited(slots, () -> listing(repo, folder, recursive))))
                     .toList();
-            List<Listing> read = new ArrayList<>();
-            try {
-                for (Future<Listing> one : asked) {
-                    read.add(GitHubHttp.join(one));
-                }
-            } catch (IOException | RuntimeException failure) {
-                // A refusal, such as a rate limit, would only be repeated by the calls still waiting
-                pool.shutdownNow();
-                throw failure;
-            }
-            return read;
+            return GitHubHttp.joinAll(pool, asked);
         }
     }
 
@@ -347,13 +337,10 @@ public class ContentClient {
      * Blocking. Who last changed each line of {@code path} at {@code commit}. Only GraphQL has a blame: REST has none.
      */
     public Blame blame(RepoRef repo, String path, String commit) throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("oid", commit);
         variables.put("path", path);
-        ObjectNode body = GitHubHttp.JSON.createObjectNode();
-        body.put("query", """
+        JsonNode reply = http.graphql("""
                 query($owner: String!, $name: String!, $oid: GitObjectID!, $path: String!) {
                   repository(owner: $owner, name: $name) {
                     object(oid: $oid) {
@@ -369,14 +356,7 @@ public class ContentClient {
                     }
                   }
                 }
-                """);
-        body.set("variables", variables);
-        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            String message = errors.get(0).path("message").asText("");
-            throw new IOException(message.isEmpty() ? "GitHub gave no blame for " + path : message);
-        }
+                """, variables, "GitHub gave no blame for " + path);
         JsonNode blame = reply.path("data").path("repository").path("object").path("blame");
         if (!blame.path("ranges").isArray()) {
             throw new IOException("GitHub gave no blame for " + path);

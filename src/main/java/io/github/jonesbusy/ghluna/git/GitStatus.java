@@ -129,6 +129,14 @@ public record GitStatus(
                 .toList();
     }
 
+    /** Whether a reset would drop the same work as in {@code other}: the same branch, upstream, commits and changes. */
+    boolean sameWork(GitStatus other) {
+        return branch.equals(other.branch)
+                && upstream.equals(other.upstream)
+                && ahead == other.ahead
+                && files.equals(other.files);
+    }
+
     public boolean detached() {
         return DETACHED.equals(branch);
     }
@@ -153,6 +161,8 @@ public record GitStatus(
     private static GitStatus parse(List<String> lines, boolean records) {
         String branch = "(unknown)";
         Optional<String> upstream = Optional.empty();
+        // Git still names an upstream deleted on the remote, but then counts nothing against it
+        boolean counted = false;
         int ahead = 0;
         int behind = 0;
         int changed = 0;
@@ -172,6 +182,7 @@ public record GitStatus(
                 if (counts.length == 2) {
                     ahead = Math.abs(Integer.parseInt(counts[0]));
                     behind = Math.abs(Integer.parseInt(counts[1]));
+                    counted = true;
                 }
             } else if (line.startsWith("? ")) {
                 untracked++;
@@ -204,7 +215,8 @@ public record GitStatus(
                 pathAfter(line, 10).ifPresent(path -> files.put(path, FileChange.CONFLICTED));
             }
         }
-        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins);
+        return new GitStatus(
+                branch, counted ? upstream : Optional.empty(), ahead, behind, changed, untracked, files, origins);
     }
 
     /** The rest of {@code line} after {@code fields} fields separated by one space: the path, which may hold spaces. */

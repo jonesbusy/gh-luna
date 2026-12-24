@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.style.Modifier;
@@ -46,5 +48,13 @@ class CodeViewTest {
         assertEquals("cdef", CodeView.text(slice));
         assertTrue(slice.spans().get(1).style().addModifiers().contains(Modifier.BOLD));
         assertEquals("", CodeView.text(CodeView.slice(line, 20, 4)));
+    }
+
+    @Test
+    void theTextOnScreenIsColouredOnce() {
+        String text = "int x = 1;\r\n";
+        List<Line> lines = CodeView.lines(text, Optional.of("java"), Theme.RGB);
+        assertSame(lines, CodeView.lines(text, Optional.of("java"), Theme.RGB));
+        assertNotSame(lines, CodeView.lines(text, Optional.of("java"), Theme.MONO));
     }
 }
