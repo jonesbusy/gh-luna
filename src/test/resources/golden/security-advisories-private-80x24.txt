@@ -13,7 +13,7 @@
 ╭ │  · low      GHSA-wxyz-2345-6789 closed    –           Path tra...  3mo   │─╮
 │ │                                                                          │ │
 │ │ GHSA-mnop-qrst-uvwx · reported privately · reporter @eve · triage · io...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

@@ -12,7 +12,7 @@
 ╰─│› ! medium   minimist      npm      Prototype pollution in mini...   3d   │─╯
 ╭ │                                                                          │─╮
 │ │ #3 · web/package-lock.json · development · GHSA-p6mc-m468-83gw · CVE-2...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc clear     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc clear        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

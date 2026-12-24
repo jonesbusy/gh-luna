@@ -13,7 +13,7 @@
 ╭ │ setup, say) in its security settings on GitHub.                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ │ tab kind · o browser · O copy · esc close                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

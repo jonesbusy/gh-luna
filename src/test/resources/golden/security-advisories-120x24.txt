@@ -13,7 +13,7 @@
 │         │  · low      GHSA-wxyz-2345-6789 closed    CVE-2025-0042    –               Path traver...  3mo   │         │
 │         │                                                                                                  │         │
 │         │ GHSA-abcd-efgh-ijkl · reporter @alice · reporter @dave · finder @bob · remediation developer @...│         │
-│         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │
+│         │ enter read · / filter · tab kind · o browser · O copy · esc close                                │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                              ││                                                                      │
 │                                              ││                                                                      │

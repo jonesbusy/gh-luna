@@ -14,7 +14,7 @@
 │ │  · l│ ! Dismissed 2 of 3; GitHub refused 1:                        │3d   │ │
 │ │     │   #3: Validation Failed                                      │     │ │
 │ │ #5 ·╰──────────────────────────────────────────────────────────────╯0-...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

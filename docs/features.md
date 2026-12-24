@@ -945,6 +945,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   secret says by whom, when and why, never its comment, which may repeat the secret. `/` knows `is:open`,
   `is:dismissed`, `is:fixed` and `is:resolved`. Each kind keeps its choice while the popup is open; the advisories are
   listed in every state already, so `c` does nothing there. A closed alert is not dismissed again.
+- **Copy, and come back:** `y` copies the alert's identifier, as `y` copies a commit's hash elsewhere: a Dependabot
+  alert's or an advisory's CVE when it has one, else its GHSA (`y` again copies the other), a code scanning alert's
+  rule (`js/zipslip`), a secret scanning alert's kind of secret (`github_personal_access_token`), never the secret. The
+  line under the list says what was copied. `O` copies the alert's link, as everywhere `o` opens one. `$` opens on the
+  kind last shown in that repository during the session, and a kind GitHub refused (turned off, no permission) reads
+  dimmed in the tabs after its first read, so `Tab` shows at a glance which kinds work.
 - **Filter them:** `/` filters the alerts of the kind shown, as the other lists do: each word must appear in what the
   row or the line under it shows, `-` excludes, double quotes keep spaces together, and each kind has qualifiers close
   to GitHub's own alert filters (`severity:`, `package:`, `scope:development`, `has:patch`, `has:fix` for Dependabot;

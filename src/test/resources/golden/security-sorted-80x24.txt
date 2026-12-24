@@ -13,7 +13,7 @@
 ╭ │  ✗ high     requests      pip      Prototype pollution in requ...   1y   │─╮
 │ │                                                                          │ │
 │ │ #5 · web/package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

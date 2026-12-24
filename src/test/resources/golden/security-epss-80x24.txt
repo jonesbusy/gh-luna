@@ -13,7 +13,7 @@
 ╭ │  · low      qs            npm      Prototype pollution in qs        4d   │─╮
 │ │                                                                          │ │
 │ │ #5 · web/package-lock.json · runtime · direct · GHSA-p6mc-m468-83gw · ...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

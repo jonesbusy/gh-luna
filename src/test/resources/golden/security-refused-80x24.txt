@@ -13,7 +13,7 @@
 ╭ │ security_events)                                                         │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ │ tab kind · o browser · O copy · esc close                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
