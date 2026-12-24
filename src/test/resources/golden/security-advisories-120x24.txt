@@ -7,12 +7,12 @@
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
 │ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  4 in all                                 │         │
 │         │                                                                                                  │         │
-╰─────────│› ✗ critical GHSA-abcd-efgh-ijkl published CVE-2026-1234             Path traversal in ...  20d   │─────────╯
-╭ Files ──│  ✗ high     GHSA-hjkm-npqr-stuv draft                               Path traversal in ...   5d   │─────────╮
-│ ⋯ Readin│  ! medium   GHSA-mnop-qrst-uvwx triage                              Path traversal in ...   1d   │         │
-│         │  · low      GHSA-wxyz-2345-6789 closed    CVE-2025-0042             Path traversal in ...  3mo   │         │
+╰─────────│› ✗ critical GHSA-abcd-efgh-ijkl published CVE-2026-1234    alice +1        Path traver...  20d   │─────────╯
+╭ Files ──│  ✗ high     GHSA-hjkm-npqr-stuv draft                      bob             Path traver...   5d   │─────────╮
+│ ⋯ Readin│  ! medium   GHSA-mnop-qrst-uvwx triage                     eve             Path traver...   1d   │         │
+│         │  · low      GHSA-wxyz-2345-6789 closed    CVE-2025-0042    –               Path traver...  3mo   │         │
 │         │                                                                                                  │         │
-│         │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · io.github.jonesbusy:gh-luna (maven) · gh-lun...│         │
+│         │ GHSA-abcd-efgh-ijkl · reporter @alice · reporter @dave · finder @bob · remediation developer @...│         │
 │         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                              ││                                                                      │

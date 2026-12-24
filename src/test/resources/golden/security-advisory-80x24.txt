@@ -5,12 +5,13 @@
 │ │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · CVSS 9.1 CVSS:3.1/AV:N/AC:L/PR:... │ │
 ╰─│ Weaknesses  CWE-22 Path Traversal                                        │─╯
 ╭ │ Package     io.github.jonesbusy:gh-luna (maven) < 1.2.3 · patched 1.2....│─╮
-│ │ People      by octocat · published by hubot · 2 credits                  │ │
+│ │ Reported by @alice, @dave                                                │ │
+│ │ People      by octocat · published by hubot · 4 credits                  │ │
 │ │                                                                          │ │
 │ │ Impact                                                                   │ │
+╰─│                                                                          │─╯
+╭ │ A crafted archive writes files outside the folder it is extracted to.    │─╮
 │ │                                                                          │ │
-╰─│ A crafted archive writes files outside the folder it is extracted to.    │─╯
-╭ │                                                                          │─╮
 │ │ Patches                                                                  │ │
 │ │                                                                          │ │
 │ │ Upgrade to 1.2.3.                                                        │ │
@@ -18,7 +19,6 @@
 │ │ Vulnerable packages                                                      │ │
 │ │                                                                          │ │
 │ │ • io.github.jonesbusy:gh-luna (maven): vulnerable < 1.2.3, patched       │ │
-│ │   1.2.3, in Archive.extract                                              │ │
-│ │ ↑↓ scroll · o browser · esc back · 1–12 of 22                            │ │
+│ │ ↑↓ scroll · o browser · esc back · 1–11 of 24                            │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                 ⋯ loading

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  4 in all         │ │
+│ │                                                                          │ │
+│ │  ✗ critical GHSA-abcd-efgh-ijkl published alice +1    Path tra...  20d   │ │
+│ │  ✗ high     GHSA-hjkm-npqr-stuv draft     bob         Path tra...   5d   │ │
+╰─│› ! medium   GHSA-mnop-qrst-uvwx triage    eve         Path tra...   1d   │─╯
+╭ │  · low      GHSA-wxyz-2345-6789 closed    –           Path tra...  3mo   │─╮
+│ │                                                                          │ │
+│ │ GHSA-mnop-qrst-uvwx · reported privately · reporter @eve · triage · io...│ │
+│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  /  filter  tab  kind  esc  close  q  quit  ⋯ loading

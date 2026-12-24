@@ -492,8 +492,8 @@ public class SecurityClient {
         List<SecurityAdvisory.Credit> credits = new ArrayList<>();
         JsonNode detailed = advisory.path("credits_detailed");
         if (detailed.isArray() && !detailed.isEmpty()) {
-            detailed.forEach(credit ->
-                    credits.add(new SecurityAdvisory.Credit(text(credit.path("user"), "login"), text(credit, "type"))));
+            detailed.forEach(credit -> credits.add(new SecurityAdvisory.Credit(
+                    text(credit.path("user"), "login"), text(credit, "type"), text(credit, "state"))));
         } else {
             advisory.path("credits")
                     .forEach(credit ->
@@ -524,7 +524,9 @@ public class SecurityClient {
                 instant(advisory, "updated_at"),
                 instant(advisory, "published_at"),
                 instant(advisory, "closed_at"),
-                text(advisory, "html_url"));
+                text(advisory, "html_url"),
+                // GitHub gives a submission only to an advisory a private vulnerability report opened
+                advisory.path("submission").isObject());
     }
 
     /** The places a location's details name by a field of their own: {@code issue_comment_url} for an issue comment. */

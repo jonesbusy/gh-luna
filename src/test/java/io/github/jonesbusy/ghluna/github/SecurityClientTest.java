@@ -744,9 +744,11 @@ class SecurityClientTest {
                 first.vulnerabilities());
         assertEquals(
                 List.of(
-                        new SecurityAdvisory.Credit("finder", "finder"),
-                        new SecurityAdvisory.Credit("fixer", "remediation_developer")),
+                        new SecurityAdvisory.Credit("finder", "finder", "accepted"),
+                        new SecurityAdvisory.Credit("fixer", "remediation_developer", "pending")),
                 first.credits());
+        assertEquals(List.of("finder"), first.reporters());
+        assertFalse(first.reportedPrivately());
         assertEquals("octocat", first.author());
         assertEquals("hubot", first.publisher());
         assertEquals(Instant.parse("2026-11-01T10:00:00Z"), first.createdAt());
@@ -770,6 +772,58 @@ class SecurityClientTest {
         assertEquals(List.of(new SecurityAdvisory.Credit("old", "reporter")), advisory.credits());
         assertEquals(Optional.empty(), advisory.published());
         assertEquals("", advisory.publisher());
+    }
+
+    private static SecurityAdvisory parsed(String json) throws IOException {
+        return SecurityClient.advisory(GitHubHttp.JSON.readTree(json));
+    }
+
+    @Test
+    void theReportersAreTheCreditedReportersThenFindersFromTheDetailedCredits() throws IOException {
+        SecurityAdvisory advisory = parsed("""
+                {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "author": {"login": "maintainer"},
+                 "credits_detailed": [
+                   {"user": {"login": "bob"}, "type": "finder", "state": "accepted"},
+                   {"user": {"login": "alice"}, "type": "reporter", "state": "pending"},
+                   {"user": {"login": "dave"}, "type": "reporter", "state": "declined"},
+                   {"user": {"login": "carol"}, "type": "remediation_developer", "state": "accepted"}],
+                 "credits": [{"login": "old", "type": "reporter"}]}
+                """);
+        assertEquals(List.of("alice", "dave"), advisory.reporters());
+        assertEquals("alice +1", advisory.reporterLabel());
+        assertEquals("declined", advisory.credits().get(2).state());
+    }
+
+    @Test
+    void withoutDetailedCreditsTheCreditsAreRead() throws IOException {
+        SecurityAdvisory advisory = parsed("""
+                {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "credits_detailed": [],
+                 "credits": [{"login": "bob", "type": "finder"}, {"login": "carol", "type": "other"}]}
+                """);
+        assertEquals(List.of("bob"), advisory.reporters());
+        assertEquals("bob", advisory.reporterLabel());
+        assertEquals("", advisory.credits().getFirst().state());
+    }
+
+    @Test
+    void aPrivateReportWithNoCreditIsReportedByItsAuthor() throws IOException {
+        SecurityAdvisory advisory = parsed("""
+                {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "state": "triage", "author": {"login": "eve"},
+                 "submission": {"accepted": false}, "credits": null, "credits_detailed": null}
+                """);
+        assertTrue(advisory.reportedPrivately());
+        assertEquals(List.of("eve"), advisory.reporters());
+        assertEquals("eve", advisory.reporterLabel());
+    }
+
+    @Test
+    void anAdvisoryTheMaintainersOpenedWithNoCreditHasNoReporter() throws IOException {
+        SecurityAdvisory advisory = parsed("""
+                {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "author": {"login": "maintainer"}, "submission": null}
+                """);
+        assertFalse(advisory.reportedPrivately());
+        assertEquals(List.of(), advisory.reporters());
+        assertEquals("–", advisory.reporterLabel());
     }
 
     @Test

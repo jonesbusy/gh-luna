@@ -8,7 +8,7 @@
 │ │  ! medium   GHSA-mnop-qrst-uvwx Path trave...   1d   │ │
 │ │  · low      GHSA-wxyz-2345-6789 Path trave...  3mo   │ │
 │ │                                                      │ │
-╰─│ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · ...│─╯
+╰─│ GHSA-abcd-efgh-ijkl · reporter @alice · reporter @...│─╯
 ╭ │ enter read · r refresh · o browser · esc close       │─╮
 │ ╰──────────────────────────────────────────────────────╯ │
 │                                                          │

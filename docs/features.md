@@ -984,15 +984,21 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   about their own project. Unlike the alerts, they are listed in every state, since a draft or one in triage is the
   work in progress: the column shows the state (`triage` and `draft`, still private, in the warning colour,
   `published`, `closed`, `withdrawn`) and the count says `in all` instead of `open`. Each row has the severity, the
-  GHSA identifier, the state from 80 columns, the CVE identifier from 100 columns, the summary and when the advisory
-  last changed. They sort as the alerts do, worst first, then the newest first. The line under the list names the GHSA
-  and CVE identifiers, the state and the vulnerable packages. Enter shows the advisory from the list, which holds all of
+  GHSA identifier, the state and who reported it from 80 columns, the CVE identifier from 100 columns, the summary and
+  when the advisory last changed. Below 100 columns the CVE goes first, then below 80 the reporter. They sort as the
+  alerts do, worst first, then the newest first. The reporter is the people credited as `reporter` (else `finder`),
+  the first one and `+N` for the rest; with nobody credited, the author of an advisory that came from a private
+  vulnerability report, else `–`. The line under the list says `reported privately` for such an advisory, so it reads
+  apart from one the maintainers opened themselves, then names every credited person with their part (`reporter
+  @alice · finder @bob · remediation developer @carol`), the CVE identifier, the state and the vulnerable packages. Enter shows the advisory from the list, which holds all of
   it, so nothing more is asked: its severity, its state with its date, when it was created and last updated, its
   summary, its GHSA and CVE identifiers with its CVSS score and vector, its CWEs, the first vulnerable package with
-  its vulnerable range and patched versions (`no fix yet` without one), who wrote it, who published it and how many
-  people it credits, then its description, laid out from Markdown, and under it every vulnerable package (ecosystem,
-  name, vulnerable range, patched versions, vulnerable functions), its weaknesses and each credit with its part. Enter
-  does nothing there, unless `]` chose a reference: the packages are not files of the repository, and Enter never opens the browser. `o` opens the
+  its vulnerable range and patched versions (`no fix yet` without one), who reported it (`Reported by`, with `reported
+  privately` for a private report), who wrote it, who published it and how many people it credits, then its
+  description, laid out from Markdown, and under it every vulnerable package (ecosystem, name, vulnerable range,
+  patched versions, vulnerable functions), its weaknesses and each credit with its part and whether the person
+  accepted it (`accepted`, `pending`, `declined`). Enter does nothing there, unless `]` chose a reference: the packages
+  are not files of the repository, and Enter never opens the browser. `o` opens the
   advisory on GitHub, or the repository's advisories page when there is none. GitHub shows the advisories to the
   repository's admins and security managers only; a draft's text is shown to them like any other and never logged.
   Without one, the tab says `No security advisories`.

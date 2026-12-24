@@ -2015,6 +2015,16 @@ public final class AppView {
         return Math.max(1, height - 2 - 2 - ALERT_FACT_ROWS - 1);
     }
 
+    /** As {@link #alertTextRows(int)} for {@code alert}: an advisory has one fact more, who reported it. */
+    static int alertTextRows(int height, SecurityAlert alert) {
+        return Math.max(1, alertTextRows(height) - factRows(alert) + ALERT_FACT_ROWS);
+    }
+
+    /** The rows of {@code alert}'s facts, the blank line under them included. */
+    private static int factRows(SecurityAlert alert) {
+        return alert instanceof SecurityAdvisory ? ALERT_FACT_ROWS + 1 : ALERT_FACT_ROWS;
+    }
+
     /** The facts above an alert's description, the blank line under them included. */
     private static final int ALERT_FACT_ROWS = 7;
 
@@ -2086,11 +2096,15 @@ public final class AppView {
         int packageWidth = shown == SecurityKind.ADVISORIES ? ADVISORY_ID : Math.min(22, Math.max(10, inner / 5));
         // An advisory's state: "published" and "withdrawn" whole
         int ecosystemWidth = inner >= 60 ? (shown == SecurityKind.ADVISORIES ? 10 : 9) : 0;
-        int manifestWidth = wide ? 26 : 0;
+        // A CVE identifier takes 14 to 16 characters: the advisories' column leaves the rest to the summary
+        int manifestWidth = wide ? (shown == SecurityKind.ADVISORIES ? 17 : 26) : 0;
+        // Who reported an advisory, from 80 columns: it goes after the CVE when space is short
+        int reporterWidth = shown == SecurityKind.ADVISORIES && inner >= 70 ? (wide ? 16 : 12) : 0;
         int ageWidth = 5;
         int severityWidth = 11;
-        int summaryWidth =
-                Math.max(4, inner - 2 - severityWidth - packageWidth - ecosystemWidth - manifestWidth - ageWidth);
+        int summaryWidth = Math.max(
+                4,
+                inner - 2 - severityWidth - packageWidth - ecosystemWidth - manifestWidth - reporterWidth - ageWidth);
         for (int index = 0; index < alerts.size(); index++) {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
@@ -2142,6 +2156,10 @@ public final class AppView {
                     }
                     if (manifestWidth > 0) {
                         spans.add(Span.styled(fit(advisory.cveId(), manifestWidth - 1) + " ", theme.label()));
+                    }
+                    if (reporterWidth > 0) {
+                        spans.add(
+                                Span.styled(fit(advisory.reporterLabel(), reporterWidth - 1) + " ", referenceStyle()));
                     }
                 }
             }
@@ -2328,14 +2346,34 @@ public final class AppView {
                                         .orElse(""))
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
+            // Every person credited with their part comes first: "reporter @alice · finder @bob"
             case SecurityAdvisory advisory ->
-                Stream.concat(
+                Stream.of(
+                                Stream.of(advisory.reportedPrivately() ? "reported privately" : ""),
+                                creditWords(advisory).stream(),
                                 Stream.of(advisory.cveId(), advisory.state()),
                                 advisory.vulnerabilities().stream().map(SecurityAdvisory.Vulnerability::packageLabel))
+                        .flatMap(part -> part)
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
         };
         return alert.reference() + (about.isEmpty() ? "" : " · " + about);
+    }
+
+    /**
+     * Each person an advisory credits with their part, as the line under the list names them: {@code reporter @alice};
+     * the author of a private report when nobody is credited.
+     */
+    private static List<String> creditWords(SecurityAdvisory advisory) {
+        if (advisory.credits().isEmpty()) {
+            return advisory.reporters().stream()
+                    .map(login -> "reporter @" + login)
+                    .toList();
+        }
+        return advisory.credits().stream()
+                .filter(credit -> !credit.login().isBlank())
+                .map(credit -> (credit.type().isBlank() ? "credit" : credit.typeLabel()) + " @" + credit.login())
+                .toList();
     }
 
     /** Every severity carries a symbol, so it reads without colour. */
@@ -2377,15 +2415,15 @@ public final class AppView {
         };
         List<Element> elements = new ArrayList<>();
         List<Line> top = new ArrayList<>(facts);
-        while (top.size() < ALERT_FACT_ROWS) {
+        while (top.size() < factRows(alert)) {
             top.add(Line.empty());
         }
-        top.subList(ALERT_FACT_ROWS, top.size()).clear();
+        top.subList(factRows(alert), top.size()).clear();
         top.forEach(line -> elements.add(lineElement(line)));
         List<CommentText.Row> rows =
                 CommentText.layout(AppModel.alertDescription(alert), readerTextWidth(width), links);
         Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
-        int visible = alertTextRows(height);
+        int visible = alertTextRows(height, alert);
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
         List<Line> text = new ArrayList<>();
@@ -2546,6 +2584,20 @@ public final class AppView {
             }
         }
         facts.add(padded(Line.from(packages)));
+        List<String> reporters = advisory.reporters();
+        facts.add(padded(Line.from(
+                Span.styled(pad("Reported by", 12), key),
+                Span.styled(
+                        fit(
+                                        reporters.isEmpty()
+                                                ? "nobody credited"
+                                                : reporters.stream()
+                                                        .map(login -> "@" + login)
+                                                        .collect(Collectors.joining(", ")),
+                                        rest)
+                                .stripTrailing(),
+                        referenceStyle()),
+                Span.styled(advisory.reportedPrivately() ? " · reported privately" : "", key))));
         List<String> people = new ArrayList<>();
         if (!advisory.author().isBlank()) {
             people.add("by " + advisory.author());

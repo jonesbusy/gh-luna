@@ -7,12 +7,12 @@
 ╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
 │ │ Dependabot  Code scanning  Secret scanning  Advisories  4 in all         │ │
 │ │                                                                          │ │
-│ │› ✗ critical GHSA-abcd-efgh-ijkl published Path traversal in th...  20d   │ │
-│ │  ✗ high     GHSA-hjkm-npqr-stuv draft     Path traversal in th...   5d   │ │
-╰─│  ! medium   GHSA-mnop-qrst-uvwx triage    Path traversal in th...   1d   │─╯
-╭ │  · low      GHSA-wxyz-2345-6789 closed    Path traversal in th...  3mo   │─╮
+│ │› ✗ critical GHSA-abcd-efgh-ijkl published alice +1    Path tra...  20d   │ │
+│ │  ✗ high     GHSA-hjkm-npqr-stuv draft     bob         Path tra...   5d   │ │
+╰─│  ! medium   GHSA-mnop-qrst-uvwx triage    eve         Path tra...   1d   │─╯
+╭ │  · low      GHSA-wxyz-2345-6789 closed    –           Path tra...  3mo   │─╮
 │ │                                                                          │ │
-│ │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · io.github.jonesbusy:...│ │
+│ │ GHSA-abcd-efgh-ijkl · reporter @alice · reporter @dave · finder @bob ·...│ │
 │ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

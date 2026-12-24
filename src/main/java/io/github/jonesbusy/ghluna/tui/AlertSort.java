@@ -32,13 +32,14 @@ public enum AlertSort {
     UPDATED("recently updated"),
     PUBLISHED("newest published"),
     STATE("state"),
-    GHSA("GHSA");
+    GHSA("GHSA"),
+    REPORTER("reporter");
 
     private static final Map<SecurityKind, List<AlertSort>> CHOICES = Map.of(
             SecurityKind.DEPENDABOT, List.of(SEVERITY, NEWEST, OLDEST, PACKAGE, MANIFEST),
             SecurityKind.CODE_SCANNING, List.of(SEVERITY, NEWEST, OLDEST, RULE, FILE, TOOL),
             SecurityKind.SECRET_SCANNING, List.of(SEVERITY, NEWEST, OLDEST, SECRET_TYPE, PROVIDER),
-            SecurityKind.ADVISORIES, List.of(SEVERITY, UPDATED, PUBLISHED, STATE, GHSA));
+            SecurityKind.ADVISORIES, List.of(SEVERITY, UPDATED, PUBLISHED, STATE, GHSA, REPORTER));
 
     /** An advisory's states in the order they come: the work in progress first. */
     private static final List<String> STATES = List.of("triage", "draft", "published", "closed", "withdrawn");
@@ -98,6 +99,11 @@ public enum AlertSort {
                     return index < 0 ? STATES.size() : index;
                 });
             case GHSA -> text(alert -> alert instanceof SecurityAdvisory advisory ? advisory.ghsaId() : "");
+            // Nobody known goes last
+            case REPORTER ->
+                text(alert -> alert instanceof SecurityAdvisory advisory
+                        ? advisory.reporters().stream().findFirst().orElse("")
+                        : "");
         };
     }
 

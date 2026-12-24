@@ -775,16 +775,25 @@ class SecurityTest {
                         new SecurityAdvisory.Vulnerability(
                                 "maven", "io.github.jonesbusy:gh-luna", "< 1.2.3", "1.2.3", List.of("Archive.extract")),
                         new SecurityAdvisory.Vulnerability("npm", "gh-luna-web", "<= 0.4.0", "", List.of())),
-                List.of(
-                        new SecurityAdvisory.Credit("finder", "finder"),
-                        new SecurityAdvisory.Credit("fixer", "remediation_developer")),
-                "octocat",
+                // Each state its case: credited reporters, a finder only, a private report, nobody
+                switch (state) {
+                    case "published" ->
+                        List.of(
+                                new SecurityAdvisory.Credit("alice", "reporter", "accepted"),
+                                new SecurityAdvisory.Credit("dave", "reporter", "pending"),
+                                new SecurityAdvisory.Credit("bob", "finder", "accepted"),
+                                new SecurityAdvisory.Credit("carol", "remediation_developer", "declined"));
+                    case "draft" -> List.of(new SecurityAdvisory.Credit("bob", "finder", "accepted"));
+                    default -> List.of();
+                },
+                state.equals("triage") ? "eve" : "octocat",
                 published ? "hubot" : "",
                 NOW.minusSeconds(daysAgo * 86_400L),
                 NOW.minusSeconds(daysAgo * 43_200L),
                 published ? NOW.minusSeconds(daysAgo * 21_600L) : Instant.EPOCH,
                 state.equals("closed") ? NOW.minusSeconds(86_400L) : Instant.EPOCH,
-                "https://github.com/octocat/gh-luna/security/advisories/" + ghsa);
+                "https://github.com/octocat/gh-luna/security/advisories/" + ghsa,
+                state.equals("triage"));
     }
 
     private static final List<SecurityAlert> ADVISORIES = List.of(
@@ -848,7 +857,7 @@ class SecurityTest {
         String text = AppModel.alertDescription(page.alert());
         assertTrue(text.contains("`io.github.jonesbusy:gh-luna (maven)`: vulnerable < 1.2.3, patched 1.2.3"));
         assertTrue(text.contains("`gh-luna-web (npm)`: vulnerable <= 0.4.0, patched in no version yet"));
-        assertTrue(text.contains("@fixer (remediation developer)"));
+        assertTrue(text.contains("@carol (remediation developer, declined)"));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(popup(model).page().isEmpty());
         model.update(Command.CLOSE_OVERLAY);
@@ -901,6 +910,29 @@ class SecurityTest {
                         + " the repo scope, a fine-grained token the \"Repository security advisories\" read"
                         + " permission, and you need admin access (or the security manager role) to the repository");
         ScreensGoldenTest.assertGolden("security-advisories-refused-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theAdvisoriesNameWhoReportedThem() {
+        AppModel model = advisories();
+        RepoPopup.Security popup =
+                (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        assertEquals(
+                List.of("alice +1", "bob", "eve", "–"),
+                popup.rows().stream()
+                        .map(alert -> ((SecurityAdvisory) alert).reporterLabel())
+                        .toList());
+        assertTrue(AppModel.alertDescription(popup.rows().getFirst()).contains("- @dave (reporter, pending)"));
+    }
+
+    @Test
+    void advisoryReportedPrivately80x24() throws IOException {
+        AppModel model = advisories();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        ScreensGoldenTest.assertGolden("security-advisories-private-80x24.txt", model, 80, 24);
+        model.update(Command.OPEN);
+        ScreensGoldenTest.assertGolden("security-advisory-private-80x24.txt", model, 80, 24);
     }
 
     @Test

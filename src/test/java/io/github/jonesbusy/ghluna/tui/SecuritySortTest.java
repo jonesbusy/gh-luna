@@ -112,7 +112,7 @@ class SecuritySortTest {
                         .map(sort -> sort.label(SecurityKind.SECRET_SCANNING))
                         .toList());
         assertEquals(
-                List.of("severity", "recently updated", "newest published", "state", "GHSA"),
+                List.of("severity", "recently updated", "newest published", "state", "GHSA", "reporter"),
                 AlertSort.choices(SecurityKind.ADVISORIES).stream()
                         .map(sort -> sort.label(SecurityKind.ADVISORIES))
                         .toList());
@@ -225,6 +225,18 @@ class SecuritySortTest {
         assertEquals(
                 List.of("GHSA-aaaa-aaaa-aaaa", "GHSA-bbbb-bbbb-bbbb", "GHSA-cccc-cccc-cccc"),
                 sorted(advisories, AlertSort.GHSA));
+    }
+
+    @Test
+    void advisoriesSortByReporterNobodyLast() {
+        List<SecurityAlert> advisories = List.of(
+                SecurityTest.advisory("GHSA-cccc-cccc-cccc", AlertSeverity.HIGH, "closed", "", 3),
+                SecurityTest.advisory("GHSA-tttt-tttt-tttt", AlertSeverity.HIGH, "triage", "", 3),
+                SecurityTest.advisory("GHSA-pppp-pppp-pppp", AlertSeverity.HIGH, "published", "", 3),
+                SecurityTest.advisory("GHSA-dddd-dddd-dddd", AlertSeverity.HIGH, "draft", "", 3));
+        assertEquals(
+                List.of("GHSA-pppp-pppp-pppp", "GHSA-dddd-dddd-dddd", "GHSA-tttt-tttt-tttt", "GHSA-cccc-cccc-cccc"),
+                sorted(advisories, AlertSort.REPORTER));
     }
 
     @Test

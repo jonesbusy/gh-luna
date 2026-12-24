@@ -5,11 +5,12 @@
 │ Changes │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · CVSS 9.1 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N      │         │
 ╰─────────│ Weaknesses  CWE-22 Path Traversal                                                                │         │
 ╭ Commits │ Package     io.github.jonesbusy:gh-luna (maven) < 1.2.3 · patched 1.2.3 · 1 more                 │         │
-│ asking G│ People      by octocat · published by hubot · 2 credits                                          │         │
-│         │                                                                                                  │         │
-╰─────────│ Impact                                                                                           │─────────╯
-╭ Files ──│                                                                                                  │─────────╮
-│ ⋯ Readin│ A crafted archive writes files outside the folder it is extracted to.                            │         │
+│ asking G│ Reported by @alice, @dave                                                                        │         │
+│         │ People      by octocat · published by hubot · 4 credits                                          │         │
+╰─────────│                                                                                                  │─────────╯
+╭ Files ──│ Impact                                                                                           │─────────╮
+│ ⋯ Readin│                                                                                                  │         │
+│         │ A crafted archive writes files outside the folder it is extracted to.                            │         │
 │         │                                                                                                  │         │
 │         │ Patches                                                                                          │         │
 │         │                                                                                                  │         │
@@ -18,7 +19,6 @@
 │         │ Vulnerable packages                                                                              │         │
 │         │                                                                                                  │         │
 │         │ • io.github.jonesbusy:gh-luna (maven): vulnerable < 1.2.3, patched 1.2.3, in Archive.extract     │         │
-│         │ • gh-luna-web (npm): vulnerable <= 0.4.0, patched in no version yet                              │         │
-│         │ ↑↓ scroll · o browser · esc back · 1–12 of 21                                                    │         │
+│         │ ↑↓ scroll · o browser · esc back · 1–11 of 23                                                    │         │
 ╰─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯─────────╯
   ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                                                         ⋯ loading

@@ -238,7 +238,8 @@
   /repos/{repo}/security-advisories?per_page=100`, every state (triage, draft, published, closed, withdrawn: no
   `state` filter, so the work in progress shows), paged the same way, as `SecurityAdvisory`: severity by
   `AlertSeverity.of`, CVSS by the same `cvss(...)` as Dependabot, CWEs from `cwes` (else `cwe_ids`), credits from
-  `credits_detailed` (else `credits`), the CVE from `cve_id` (else `identifiers`). The list holds all of an advisory,
+  `credits_detailed` with their `state` (else `credits`), `submission` (an object only for a private vulnerability
+  report: `SecurityAdvisory.reportedPrivately`, whose author is then the reporter when nobody is credited), the CVE from `cve_id` (else `identifiers`). The list holds all of an advisory,
   so the page reads nothing more; `SecurityClient.alert` can still read one (`GET .../security-advisories/{ghsa_id}`).
   An alert is known by `SecurityAlert.id()`: its number for the three kinds of `NumberedAlert`, the GHSA identifier
   for an advisory; `alert` checks it (digits, or `GHSA-xxxx-xxxx-xxxx`) before it goes in a path. The advisories need

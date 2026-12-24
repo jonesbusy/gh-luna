@@ -235,6 +235,16 @@ class SecurityFilterTest {
         assertEquals(List.of("GHSA-dddd-eeee-ffff"), filtered(advisories, "ecosystem:maven"));
         assertEquals(List.of("GHSA-aaaa-bbbb-cccc"), filtered(advisories, "package:web"));
         assertEquals(2, filtered(advisories, "severity:high").size());
+        List<SecurityAlert> credited = List.of(
+                SecurityTest.advisory("GHSA-pppp-pppp-pppp", AlertSeverity.HIGH, "published", "", 3),
+                SecurityTest.advisory("GHSA-dddd-dddd-dddd", AlertSeverity.HIGH, "draft", "", 3),
+                SecurityTest.advisory("GHSA-tttt-tttt-tttt", AlertSeverity.HIGH, "triage", "", 3));
+        assertEquals(List.of("GHSA-pppp-pppp-pppp"), filtered(credited, "reporter:alice"));
+        // A finder reports too, and so does the author of a private report
+        assertEquals(List.of("GHSA-pppp-pppp-pppp", "GHSA-dddd-dddd-dddd"), filtered(credited, "reporter:bob"));
+        assertEquals(List.of("GHSA-tttt-tttt-tttt"), filtered(credited, "reporter:eve"));
+        assertEquals(List.of("GHSA-pppp-pppp-pppp"), filtered(credited, "credit:carol"));
+        assertEquals(List.of(), filtered(credited, "reporter:carol"));
     }
 
     @Test
