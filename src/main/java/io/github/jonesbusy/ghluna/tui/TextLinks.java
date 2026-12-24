@@ -1,0 +1,207 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The list J opens over a text of the repository screen: the issues and pull requests it links to, each once, in reading
+ * order. The references are known from the text, so the rows show at once; GitHub is asked their kind, title and state
+ * {@link PullClient#MENTIONS_LIMIT} at a time, the next batch as the cursor nears the rows not asked yet. It holds only
+ * in its {@code place}, as a {@link ChosenLink} does.
+ *
+ * @param place the text it lists the links of: a {@link LinkedText#place}, or {@link #readerPlace} for the comment popup
+ * @param title what the popup's title names: the release, the file, the comment
+ * @param rows one per item, in reading order
+ * @param cursor the row Enter opens
+ * @param requestId the read whose answer fills the rows, 0 when none is on its way
+ * @param asked how many rows, from the first, GitHub was asked about or needs not be
+ * @param failure why the last read failed: the rows it was for stay without a title
+ */
+public record TextLinks(
+        String place, String title, List<Row> rows, int cursor, long requestId, int asked, Optional<String> failure) {
+
+    /** How close to the rows not asked yet the cursor comes before they are asked. */
+    static final int AHEAD = 10;
+
+    /**
+     * One item the text links to.
+     *
+     * @param reference its repository and number
+     * @param url the link the text has to it, which o opens until GitHub gives the item's own
+     * @param item what GitHub said it is, empty until it answers, or when it does not know it
+     */
+    record Row(ItemRef reference, String url, Optional<Linked> item) {
+
+        String link() {
+            return item.map(Linked::url).filter(value -> !value.isBlank()).orElse(url);
+        }
+    }
+
+    public TextLinks {
+        rows = List.copyOf(rows);
+    }
+
+    /**
+     * The list of the links in {@code links}, each issue or pull request once, without {@code shown} (the item on
+     * screen), and already filled with what {@code known} says of them.
+     */
+    static TextLinks of(
+            String place,
+            String title,
+            List<CommentText.Link> links,
+            RepoRef open,
+            Optional<ItemRef> shown,
+            List<Linked> known) {
+        Map<String, Linked> byKey = new HashMap<>();
+        known.forEach(item -> byKey.putIfAbsent(key(item.repo(), item.number()), item));
+        Set<String> seen = new HashSet<>();
+        List<Row> rows = new ArrayList<>();
+        for (CommentText.Link link : links) {
+            Optional<ItemRef> reference = CommentText.numbered(link.target())
+                    .flatMap(numbered -> RepoRef.parse(numbered.repo())
+                            .map(repo -> new ItemRef(
+                                    repo.fullName().equalsIgnoreCase(open.fullName()) ? open : repo,
+                                    numbered.number())));
+            if (reference.isEmpty() || shown.filter(reference.get()::equals).isPresent()) {
+                continue;
+            }
+            String key = key(reference.get().repo(), reference.get().number());
+            if (seen.add(key)) {
+                rows.add(new Row(reference.get(), link.target(), Optional.ofNullable(byKey.get(key))));
+            }
+        }
+        return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
+    }
+
+    /** The list over the text on screen, while that text is the one it was opened on. */
+    static Optional<TextLinks> shown(AppState state, int width) {
+        AppState.OpenRepo open = state.open();
+        if (state.screen() != AppState.Screen.REPOSITORY
+                || open == null
+                || open.work().textLinks().isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<String> place = state.reader().isPresent()
+                ? open.work()
+                        .detail()
+                        .map(detail -> readerPlace(
+                                open.repo(), detail.number(), state.reader().get()))
+                : LinkedText.of(state, width).map(LinkedText::place);
+        return open.work()
+                .textLinks()
+                .filter(list -> place.filter(list.place()::equals).isPresent());
+    }
+
+    /** What the popup's title calls the text on screen with links: the release, the alert, the file or the README. */
+    static String name(AppState state) {
+        if (state.reader().isPresent()) {
+            return state.reader().get().description()
+                    ? "the description"
+                    : state.reader().get().comment().author() + "'s comment";
+        }
+        return switch (state.repoPopup().orElse(null)) {
+            case RepoPopup.ReleasePage page -> page.release().tag();
+            case RepoPopup.Security security
+            when security.page().isPresent() -> security.page().get().alert().reference();
+            case RepoPopup.File file -> file.path().substring(file.path().lastIndexOf('/') + 1);
+            case null, default -> "the README";
+        };
+    }
+
+    /** The place of the comment popup's text: the item and the comment, or its description. */
+    static String readerPlace(RepoRef repo, int number, AppState.Reader reader) {
+        return "comment:" + repo.fullName() + "#" + number + ":"
+                + (reader.description()
+                        ? "description"
+                        : reader.comment().id() + ":" + reader.comment().createdAt());
+    }
+
+    private static String key(RepoRef repo, int number) {
+        return repo.fullName().toLowerCase(Locale.ROOT) + "#" + number;
+    }
+
+    Optional<Row> chosen() {
+        return rows.isEmpty()
+                ? Optional.empty()
+                : Optional.of(rows.get(Math.min(Math.max(cursor, 0), rows.size() - 1)));
+    }
+
+    TextLinks moved(int delta) {
+        int last = Math.max(0, rows.size() - 1);
+        return new TextLinks(
+                place,
+                title,
+                rows,
+                (int) Math.min(Math.max((long) cursor + delta, 0), last),
+                requestId,
+                asked,
+                failure);
+    }
+
+    /**
+     * The references GitHub is to be asked about next: the rows past {@link #asked} without an item, at most {@link
+     * PullClient#MENTIONS_LIMIT}, once the cursor is within {@link #AHEAD} rows of them and no read is on its way.
+     */
+    List<ItemRef> wanted() {
+        if (requestId != 0 || asked >= rows.size() || cursor < asked - AHEAD) {
+            return List.of();
+        }
+        return rows.subList(asked, rows.size()).stream()
+                .filter(row -> row.item().isEmpty())
+                .map(Row::reference)
+                .limit(PullClient.MENTIONS_LIMIT)
+                .toList();
+    }
+
+    /** The read {@code id} asks about {@code references}, the first of the rows {@link #wanted} names. */
+    TextLinks asking(long id, List<ItemRef> references) {
+        int next = asked;
+        int count = 0;
+        while (next < rows.size() && count < references.size()) {
+            if (rows.get(next).item().isEmpty()) {
+                count++;
+            }
+            next++;
+        }
+        // The rows past the last one asked that GitHub needs not be asked about count as asked too
+        while (next < rows.size() && rows.get(next).item().isPresent()) {
+            next++;
+        }
+        return new TextLinks(place, title, rows, cursor, id, next, failure);
+    }
+
+    /** GitHub's answer to {@code id}: each row it names gets its item, in place, so no row moves under the cursor. */
+    TextLinks answered(long id, List<Linked> items) {
+        if (id != requestId) {
+            return this;
+        }
+        Map<String, Linked> byKey = new HashMap<>();
+        items.forEach(item -> byKey.putIfAbsent(key(item.repo(), item.number()), item));
+        List<Row> filled = rows.stream()
+                .map(row -> row.item().isPresent()
+                        ? row
+                        : new Row(
+                                row.reference(),
+                                row.url(),
+                                Optional.ofNullable(byKey.get(key(
+                                        row.reference().repo(), row.reference().number())))))
+                .toList();
+        return new TextLinks(place, title, filled, cursor, 0, asked, Optional.empty());
+    }
+
+    /** The read {@code id} failed: the rows stay as they are, with the reason. */
+    TextLinks failed(long id, String message) {
+        String reason = message == null || message.isBlank() ? "GitHub did not answer" : message;
+        return id != requestId ? this : new TextLinks(place, title, rows, cursor, 0, asked, Optional.of(reason));
+    }
+}

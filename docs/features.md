@@ -630,6 +630,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   README stays behind the item, and `Esc` comes back to it as it was, scroll and chosen link included (`back to
   v1.2.0`), even from another repository; a release opened from the inbox then goes back to the releases tab, then to
   the inbox. A commit, or any other link, still opens in the browser.
+  `J` in any of these texts, and in the comment popup, lists the issues and pull requests the text links to
+  (`#12`, `GH-12`, `owner/name#12`, or a link to one), each once in reading order, without the item on screen; a
+  commit or any other link stays with `]` and `[`. The list opens at once with the references, and their state and
+  title fill in as GitHub answers, with the same read-only GraphQL read as the mentions, 50 at a time: a text with more
+  reads the next ones as the cursor nears them. A reference GitHub does not return (a discussion, a private
+  repository, a wrong number) keeps its row without a title. `Enter` opens the item in gh-luna, in this repository or
+  another, and `Esc` then comes back to the text as a click does; `o` opens it in the browser, `O` copies its link,
+  and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one
+  item of this repository opens it at once; one that links to none says `No issue or pull request is linked here`.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.

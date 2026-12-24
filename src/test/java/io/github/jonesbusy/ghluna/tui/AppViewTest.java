@@ -360,12 +360,12 @@ class AppViewTest {
         model.update(Action.Command.TOGGLE_HELP, 10, 60, 16);
         String frame = frame(model, 60, 16);
         assertTrue(frame.contains("↑ ↓ scroll"), frame);
-        assertTrue(frame.contains("Move; J linked"), frame);
+        assertTrue(frame.contains("Move; J links"), frame);
         assertFalse(frame.contains("Inbox: done"), frame);
         model.update(Action.Command.END, 10, 60, 16);
         frame = frame(model, 60, 16);
         assertTrue(frame.contains("Inbox: done"), frame);
-        assertFalse(frame.contains("Move; J linked"), frame);
+        assertFalse(frame.contains("Move; J links"), frame);
     }
 
     @Test

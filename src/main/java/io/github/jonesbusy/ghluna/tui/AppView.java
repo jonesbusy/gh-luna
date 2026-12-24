@@ -59,6 +59,7 @@ import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.LockReason;
@@ -310,7 +311,13 @@ public final class AppView {
             return stack(screen, sourceDialog(state.feed(), state.picker().organisations(), height));
         }
         if (state.reader().isPresent()) {
-            return stack(screen, readerDialog(state.reader().get(), state.open().textLinks(), width, height, now));
+            return withTextLinksList(
+                    stack(
+                            screen,
+                            readerDialog(state.reader().get(), state.open().textLinks(), width, height, now)),
+                    state,
+                    width,
+                    height);
         }
         if (state.detailPopup().isPresent()) {
             DetailScreen detail = state.open().work().detail().orElseThrow();
@@ -323,7 +330,7 @@ public final class AppView {
             return stack(screen, bulkLabelDialog(state.bulkLabels().get(), width, height));
         }
         if (state.repoPopup().isPresent()) {
-            return stack(
+            Element popup = stack(
                     screen,
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches ->
@@ -411,11 +418,81 @@ public final class AppView {
                         case RepoPopup.Worktrees worktrees -> worktreesDialog(worktrees, width, height);
                         case RepoPopup.Stacks stacks -> stacksDialog(stacks, width, height, now);
                     });
+            return withTextLinksList(popup, state, width, height);
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
             return stack(screen, scopeDialog(state.picker(), height));
         }
-        return screen;
+        return withTextLinksList(screen, state, width, height);
+    }
+
+    /** {@code under} with the list J opened over its text, the README's included, while that text is on screen. */
+    private Element withTextLinksList(Element under, AppState state, int width, int height) {
+        return TextLinks.shown(state, width)
+                .<Element>map(
+                        list -> stack(under, textLinksDialog(list, state.open().repo(), width, height)))
+                .orElse(under);
+    }
+
+    /**
+     * The issues and pull requests a text links to, each once in reading order: state, reference and title, which GitHub
+     * fills in as it answers. A row it does not know keeps its reference alone.
+     */
+    private Element textLinksDialog(TextLinks list, RepoRef open, int width, int height) {
+        int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
+        int inner = dialogWidth - 4;
+        List<String> references = list.rows().stream()
+                .map(row -> (row.reference().repo().equals(open)
+                                ? ""
+                                : row.reference().repo().fullName())
+                        + "#" + row.reference().number())
+                .toList();
+        int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
+        List<Line> rows = new ArrayList<>();
+        for (int index = 0; index < list.rows().size(); index++) {
+            TextLinks.Row row = list.rows().get(index);
+            boolean selected = index == list.cursor();
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(row.item()
+                    .map(item -> Span.styled(linkedIcon(item), linkedStyle(item)))
+                    .orElseGet(() -> Span.styled("· ", theme.label())));
+            spans.add(Span.styled(pad(references.get(index), referenceWidth + 1), referenceStyle()));
+            spans.add(Span.raw(" " + row.item().map(Linked::title).orElse("")));
+            rows.add(selectable(spans, selected, inner));
+        }
+        List<Line> notes = new ArrayList<>();
+        if (rows.isEmpty()) {
+            notes.add(line(" No issue or pull request is linked here", theme.label()));
+        } else if (list.requestId() != 0) {
+            notes.add(padded(pending("Asking GitHub for the titles")));
+        } else if (list.failure().isPresent()) {
+            notes.add(padded(failure("Cannot read the titles: " + list.failure().get())));
+        }
+        int room = Math.max(1, height - 2 - 2 - 2 - notes.size());
+        List<Element> elements = new ArrayList<>();
+        if (!rows.isEmpty()) {
+            elements.add(lines(window(rows, list.cursor(), room)));
+        }
+        if (!notes.isEmpty()) {
+            elements.add(lines(notes));
+        }
+        elements.add(lineElement(Line.empty()));
+        elements.add(lineElement(padded(
+                rows.isEmpty()
+                        ? Line.from(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel()))
+                        : Line.from(
+                                Span.styled(" enter ", theme.keyChip()),
+                                Span.styled(" open   ", theme.keyLabel()),
+                                Span.styled(" o ", theme.keyChip()),
+                                Span.styled(" browser   ", theme.keyLabel()),
+                                Span.styled(" esc ", theme.keyChip()),
+                                Span.styled(" close", theme.keyLabel())))));
+        return dialog(" Links in " + list.title() + " ", elements.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(Math.min(rows.size(), room) + notes.size() + 2 + 2);
     }
 
     // Header
@@ -6494,7 +6571,23 @@ public final class AppView {
             }
             added.add(new KeyMap.Hint("o", "browser"));
         }
+        // J lists the issues and pull requests of the text: before the last two hints, it drops first on a narrow bar
+        boolean items = open.work()
+                .detail()
+                .filter(detail -> !TextLinks.of(
+                                "",
+                                "",
+                                links,
+                                open.repo(),
+                                Optional.of(new ItemRef(open.repo(), detail.number())),
+                                List.of())
+                        .rows()
+                        .isEmpty())
+                .isPresent();
         shown.addAll(1, added);
+        if (items) {
+            shown.add(Math.max(0, shown.size() - 2), KeyMap.TEXT_LINKS_HINT);
+        }
         return List.copyOf(shown);
     }
 
@@ -6527,6 +6620,11 @@ public final class AppView {
         }
         int scroll = shown.stream().map(KeyMap.Hint::key).toList().indexOf("↑↓");
         shown.addAll(scroll < 0 ? Math.min(1, shown.size()) : scroll + 1, added);
+        // J lists the issues and pull requests of the text: before the last two hints, it drops first on a narrow bar
+        if (text.get().links().stream()
+                .anyMatch(link -> CommentText.numbered(link.target()).isPresent())) {
+            shown.add(Math.max(0, shown.size() - 2), KeyMap.TEXT_LINKS_HINT);
+        }
         return List.copyOf(shown);
     }
 
@@ -6558,6 +6656,12 @@ public final class AppView {
         }
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return KeyMap.SOURCE_HINTS;
+        }
+        Optional<TextLinks> textLinks = TextLinks.shown(state, width);
+        if (textLinks.isPresent()) {
+            return textLinks.get().rows().isEmpty()
+                    ? List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"))
+                    : KeyMap.LINKS_HINTS;
         }
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();

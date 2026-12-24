@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ octocat · 11d ago                                                        │ │
+│ │ See #7, #42 and tamboui/tamboui#659, then #9 and #7 again.               │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │ ╭ Links in octocat's comment ──────────────────────────────────────────╮ │─╮
+│ │ │› ● #7                   Crash on start                               │ │ │
+╰─│ │  ● tamboui/tamboui#659  Wide characters in a table cell              │ │─╯
+╭ │ │  · #9                                                                │ │─╮
+│ │ │                                                                      │ │ │
+│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │                                                                          │
+  │ ↑↓ scroll · tab link · R reply · H manage · + react · esc close          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

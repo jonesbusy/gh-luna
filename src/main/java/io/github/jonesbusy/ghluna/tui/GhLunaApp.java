@@ -1924,7 +1924,7 @@ public final class GhLunaApp extends ToolkitApp {
             var mentioned = pulls.mentioned(resolve.references());
             post(() -> model.onMentions(resolve.requestId(), mentioned));
         } catch (IOException | RuntimeException failure) {
-            post(() -> model.onMentionsFailure(resolve.requestId()));
+            post(() -> model.onMentionsFailure(resolve.requestId(), failure.getMessage()));
         }
     }
 

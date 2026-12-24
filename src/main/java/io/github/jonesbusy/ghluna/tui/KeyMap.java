@@ -947,6 +947,9 @@ public final class KeyMap {
     /** ] and [ choose the links of a text, outside the comment popup, where Tab has another use. */
     public static final Hint LINK_HINT = new Hint("]", "link");
 
+    /** J lists the issues and pull requests a text links to, where it has any. */
+    public static final Hint TEXT_LINKS_HINT = new Hint("J", "links");
+
     /** The linked items popup: Enter opens one here, o on GitHub. */
     /** The relationships popup of an issue, or of a pull request the issues it closes: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
@@ -1927,7 +1930,7 @@ public final class KeyMap {
             new HelpSection(
                     "Move around",
                     List.of(
-                            new Hint("↑ ↓ j k J K", "Move; J linked, K relationships, S [ ] stack"),
+                            new Hint("↑ ↓ j k J K", "Move; J links, K relationships, S [ ] stack"),
                             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
                             new Hint("← →", "Fold or unfold a group or folder"),
                             new Hint("tab", "Next tab; shift+tab goes back"),

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases 1
+╭ ╭ v2.0.0 · gh-luna 2.0.0 ──────────────────────────────────────────────────╮─╮
+│ │ ✓ Latest · published just now · by alice · 0 files                       │ │
+│ │ • Change 1                                                               │ │
+│ │ • Change 2                                                               │ │
+│ │ • Change 3                                                               │ │
+│ │ • Change 4                                                               │ │
+│ │ • Change 5                                                               │ │
+│ │ ╭ Links in v2.0.0 ─────────────────────────────────────────────────────╮ │ │
+│ │ │  ● #7                   Crash on start                               │ │ │
+│ │ │› ● tamboui/tamboui#659  Wide characters in a table cell              │ │ │
+│ │ │  · #12                                                               │ │ │
+│ │ │                                                                      │ │ │
+│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
+│ │ • Change 13                                                              │ │
+│ │ • Change 14                                                              │ │
+╰─│ • Change 15                                                              │─╯
+╭ │ • Change 16                                                              │─╮
+│ │ No files · notes 1–16 of 44                                              │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · o browser · esc close                                        │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00
