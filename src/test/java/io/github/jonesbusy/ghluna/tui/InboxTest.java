@@ -323,12 +323,12 @@ class InboxTest {
     }
 
     /** A release thread whose subject links release {@code id}, the only thread of the inbox. */
-    private static AppModel inboxWithRelease(long id) {
+    static AppModel inboxWithRelease(long id) {
         return inbox(List.of(
                 thread("104", GH_LUNA, Notification.Subject.RELEASE, (int) id, "v1.1.0", "subscribed", true, 2)));
     }
 
-    private static long releasesRead(Effect effect) {
+    static long releasesRead(Effect effect) {
         return assertInstanceOf(Effect.Batch.class, effect).effects().stream()
                 .filter(Effect.LoadReleases.class::isInstance)
                 .map(load -> ((Effect.LoadReleases) load).requestId())

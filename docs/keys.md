@@ -22,6 +22,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
 | `Tab` `Shift+Tab` | Next or previous tab. On a pull request, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description; in the commit history (`l`) of a clone, it switches between GitHub's commits and the clone's |
+| `]` `[` | Choose the next or previous link or reference (`#12`, `owner/name#12`, a link to an issue, a pull request or any GitHub page) in the text on screen, reversed and scrolled into view: release notes, the text of a security alert or advisory, a Markdown file, the README tile once `R` gave it the keys, and the comment popup (where `Tab` does the same). Then `Enter` opens an issue or a pull request in gh-luna, in this repository or another (`Esc` comes back to the same place), `o` opens the link in the browser, `O` copies it, and `Esc` lets it go |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
 | `-` | Overview: close every folder of the file tree |
 | `1` – `5` | Repository overview, pull requests, issues, actions, releases |
@@ -158,8 +159,14 @@ browser either: `o` does.
 - **Pull request or issue:** show the description or the comment under the cursor in full (`↑` `↓`, `PgUp` `PgDn`,
   `Home` `End` scroll; `e` edits the description or your own comment, `R` replies, `c` comments, `H` hides or deletes,
   `+` reacts; `Esc` or `Enter` closes). `Tab`
-  and `Shift+Tab` choose a link or a reference such as `#12` in the text: `o` opens it in the browser, `O` copies it,
-  and `Enter` opens an issue or a pull request in gh-luna, of this repository or another (`Esc` comes back).
+  and `Shift+Tab` (or `]` and `[`) choose a link or a reference such as `#12` in the text: `o` opens it in the
+  browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna, of this repository or another
+  (`Esc` comes back).
+- **A link chosen with `]` or `[`** in release notes, an alert's text, a Markdown file or the README tile: open an
+  issue or a pull request in gh-luna, in this repository or another, in place of the page; `Esc` comes back to the
+  release, the alert, the file or the README as it was. On any other link, Enter does nothing: `o` opens it. While a
+  link is chosen, Enter acts on it rather than on the page (the fixing pull request, the alert's file, closing the
+  file viewer, reading the README whole).
 - **Commit history (`l`):** show the commit under the cursor, its message, people, parents, signature, checks and the
   pull requests that contain it above its diff (`Esc` goes back to the commits).
 - **Branches on GitHub (`b`):** list the commits of the branch under the cursor, or of the full name typed (`Esc`
@@ -195,7 +202,7 @@ browser either: `o` does.
   repository. `Esc` leads back to the feed. A deleted branch, a discussion and a wiki say why nothing opens. While a
   filter is typed (`/`), `Enter` ends typing, saves the filter and opens the event under the cursor.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
-  `o` opens the release on GitHub).
+  `o` opens the release on GitHub, `]` and `[` choose a link in the notes).
 
 ## Mouse
 
@@ -203,7 +210,7 @@ browser either: `o` does.
 | --- | --- |
 | Click a tab | Switch to it, as `Tab` or `1` to `5` would |
 | Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
-| Click a link | Open it in your browser, as `o` would. On a pull request or an issue, a reference to an issue or a pull request (`#12`, `GH-12`, `owner/name#12`, or a link to it) opens it in gh-luna instead, as `J` does, with its repository when it is in another one; `Esc` comes back |
+| Click a link | Open it in your browser, as `o` would. A reference to an issue or a pull request (`#12`, `GH-12`, `owner/name#12`, or a link to it) opens it in gh-luna instead, with its repository when it is in another one, wherever it is drawn: a pull request or an issue (as `J` does), release notes, a security alert or advisory, a Markdown file or the README tile. `Esc` comes back to the same place, at the same scroll. A commit or any other link still opens in the browser |
 | Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
 | Middle click | In an editor, paste the primary selection (X11 and Wayland), as a middle click does elsewhere |
 

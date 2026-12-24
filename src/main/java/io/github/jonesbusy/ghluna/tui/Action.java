@@ -129,6 +129,10 @@ public sealed interface Action {
         DOCTOR,
         NEXT_TAB,
         PREVIOUS_TAB,
+        /** ]: the next link of the text on screen, a comment, release notes, an alert, a Markdown file or the README. */
+        NEXT_LINK,
+        /** [: the link before. */
+        PREVIOUS_LINK,
         NONE
     }
 

@@ -403,12 +403,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   fit, its last line says how much is left (`… 140 more lines`). The mouse wheel over it scrolls it, and over the
   files still moves the cursor. `R` moves the keys from the files to the README, whose border lights up: `↑` `↓`,
   `PgUp` `PgDn`, `Home` `End` scroll it, Enter reads it whole in the file viewer, and `Esc` or `R` gives the keys back
-  to the files. Below 100 columns, where there is no tile, `R` reads it whole straight away. Enter on the README in
+  to the files. While it has the keys, `]` and `[` choose a link in it: `Enter` opens an issue or a pull request in
+  gh-luna, `o` opens the link in the browser, and `Esc` lets it go, then gives the keys back; a click on a reference
+  opens it too, and `Esc` comes back to the README, scrolled as it was. Below 100 columns, where there is no tile, `R`
+  reads it whole straight away. Enter on the README in
   the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
   Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
   quotes, rules and fenced code keep their shape. A link to a GitHub page reads as its text, underlined in the accent,
-  and a click opens it in the browser, and so does a short reference such as `#12` or `owner/name#12` (see
+  and a click opens it in the browser; a short reference such as `#12` or `owner/name#12`, or a link to an issue or a
+  pull request, opens in gh-luna, and `]` and `[` choose one from the keyboard (see
   [References in the conversation](#pull-requests)); a relative link (`docs/guide.md`, `../LICENSE`) or an in-page one (`#install`)
   opens the file on GitHub, on the branch shown, or on the default branch for a clone. Any other link reads as its
   text then its address, since gh-luna opens only GitHub pages. An image reads as its alt text, as a link to itself or
@@ -575,8 +579,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   number is an issue or a pull request, then its screen opens, and `Esc` comes back to the conversation. One of
   another repository opens with its repository, as the dashboard opens an item, and `Esc` brings back the repository
   left, with the item it showed (`back to owner/name#42`). A click on a commit, or on any other link, opens it in the
-  browser. In the popup Enter opens, `Tab` and `Shift+Tab` choose a link or a reference (reversed), `o` opens it in
-  the browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna. Release notes and Markdown files read references the same way, and a click on one opens it in the browser.
+  browser. In the popup Enter opens, `Tab` and `Shift+Tab` (or `]` and `[`) choose a link or a reference (reversed),
+  `o` opens it in the browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna.
+  Release notes, the text of a security alert or advisory, Markdown files and the README tile read references the
+  same way, and a click on one opens it in gh-luna too. There `Tab` has another use, so `]` and `[` choose a link
+  (reversed, scrolled into view): `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the
+  browser, `O` copies it, and `Esc` lets the link go before it closes the page. The release, the alert, the file or the
+  README stays behind the item, and `Esc` comes back to it as it was, scroll and chosen link included (`back to
+  v1.2.0`), even from another repository; a release opened from the inbox then goes back to the releases tab, then to
+  the inbox. A commit, or any other link, still opens in the browser.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files; a binary file, or one too large for GitHub to send, says so.
 - **Lines of a diff:** `↑` `↓` move a cursor along the rows, `PgUp` `PgDn` a page, and `←` `→` jump between files.
@@ -891,6 +902,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **From the inbox:** Enter on a release thread opens this tab on that release, its notes and files shown. One older
   than the ones listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
   goes back to the inbox.
+- **References in the notes:** release notes are mostly lists of `#1234`. A click on one, or on a link to an issue or
+  a pull request, opens it in gh-luna, in this repository or another; `]` and `[` choose one from the keyboard
+  (`Tab` stays the switch between the notes and the files), then `Enter` opens it, `o` opens it in the browser and
+  `O` copies it. `Esc` comes back to the release, at the same place in its notes (see
+  [References in the conversation](#pull-requests)).
 - **Copy a link:** `O` copies the link `o` would open, on this tab and on every other screen. In a release it copies
   the download link of the chosen file instead. gh-luna uses the system's clipboard command (`pbcopy`, `clip`, `clip.exe` under WSL, `wl-copy`, `xclip` or
   `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
@@ -914,6 +930,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the
   arrows scroll. `o` opens the alert on GitHub, `Esc` goes back to the list.
+- **References in an alert:** a click on `#12`, `owner/name#12` or a link to an issue or a pull request in the text
+  of an alert or an advisory opens it in gh-luna; `]` and `[` choose one, and while one is chosen `Enter` opens it
+  (instead of the fixing pull request, the file or the place), `o` opens it in the browser and `Esc` lets it go. `Esc`
+  on the item comes back to the alert, scrolled as it was.
 - **Code scanning:** `Tab` (or `Shift+Tab`) moves to the next kind of alert, coming round after the last, and reads
   its alerts. The code scanning tab lists the open alerts of the repository's default branch, worst first: the severity
   (the rule's security severity, critical to low, when it has one, otherwise its own: an `error` sorts with high, a
@@ -949,7 +969,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   its vulnerable range and patched versions (`no fix yet` without one), who wrote it, who published it and how many
   people it credits, then its description, laid out from Markdown, and under it every vulnerable package (ecosystem,
   name, vulnerable range, patched versions, vulnerable functions), its weaknesses and each credit with its part. Enter
-  does nothing there: the packages are not files of the repository, and Enter never opens the browser. `o` opens the
+  does nothing there, unless `]` chose a reference: the packages are not files of the repository, and Enter never opens the browser. `o` opens the
   advisory on GitHub, or the repository's advisories page when there is none. GitHub shows the advisories to the
   repository's admins and security managers only; a draft's text is shown to them like any other and never logged.
   Without one, the tab says `No security advisories`.

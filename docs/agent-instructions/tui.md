@@ -45,10 +45,18 @@
   the whole trail.
   `CommentText` marks GitHub's short references (`#12`, `GH-12`, `owner/name#12`, `owner/name@sha`) as links outside
   code, addresses and link text; `CommentText.Links.in` (`OpenRepo.textLinks`) names the repository `#12` belongs to.
-  A click on an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) on a detail
-  screen runs `Effect.ResolveReference` (GraphQL `issueOrPullRequest`, read-only), and `onReference` opens it through
-  `openItem`, the same way back as `J`. In the comment popup, `AppState.Reader.link` is the link Tab chose among
-  `CommentText.links`: `o` opens it, Enter opens it here.
+  A click on an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) anywhere in a
+  repository runs `Effect.ResolveReference` (GraphQL `issueOrPullRequest`, read-only), under `ReferenceRead`, which
+  keeps `AppModel.referencePlace` (the item, the `LinkedText.place`, or the tab): the answer is dropped once the user
+  left it or began a change (`movedOnFromReference`). `onReference` opens it through `openItem` on a detail screen,
+  the same way back as `J`, and through `openOverPage` elsewhere: the repository as it is, page and scroll included,
+  goes in the new item's `left`, and Esc restores it (`closeDetail`, then `backTo` for what the page still waited for).
+  In the comment popup, `AppState.Reader.link` is the link Tab (or `]` `[`) chose among `CommentText.links`: `o` opens
+  it, Enter opens it here. Release notes, an alert's text, a Markdown file and the focused README tile are a
+  `LinkedText`, laid out the same way by the model and the view; `]` and `[` (`NEXT_LINK`, `PREVIOUS_LINK`) choose one
+  of its links into `RepoWork.link` (`ChosenLink`, which holds only in its `place`), through `AppModel.linkCommand`,
+  which each page's handler asks first, and `AppView.withTextLinks` adds the hints. A new text with links joins
+  `LinkedText.of` and marks its rows with `AppView.markedSpans`.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. A job that runs
   shows its steps in the same view, followed by `LogView.live` (`AppModel.onJob`, `onJobDue`) until it finishes, then its log. The workflow

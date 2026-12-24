@@ -932,6 +932,9 @@ public final class KeyMap {
 
     public static final Hint COPY_LINK_HINT = new Hint("O", "copy");
 
+    /** ] and [ choose the links of a text, outside the comment popup, where Tab has another use. */
+    public static final Hint LINK_HINT = new Hint("]", "link");
+
     /** The linked items popup: Enter opens one here, o on GitHub. */
     /** The relationships popup of an issue, or of a pull request the issues it closes: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
@@ -1847,7 +1850,7 @@ public final class KeyMap {
                     "Open and change",
                     List.of(
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-                            new Hint("o O l T V", "GitHub, copy its link, history, tags, select"),
+                            new Hint("o O ] l T V", "GitHub, copy, a link, history, tags, select"),
                             new Hint("L", "Overview: the repository's topics"),
                             new Hint("$", "Repository: security alerts; x dismisses one"),
                             new Hint("y", "Copy the full hash of a commit"),
@@ -2207,6 +2210,13 @@ public final class KeyMap {
         }
         if (event.isChar('k')) {
             return Command.MOVE_UP;
+        }
+        // ] and [ choose the links of a text: Tab already switches between parts on most screens
+        if (event.isChar(']')) {
+            return Command.NEXT_LINK;
+        }
+        if (event.isChar('[')) {
+            return Command.PREVIOUS_LINK;
         }
         return Command.NONE;
     }

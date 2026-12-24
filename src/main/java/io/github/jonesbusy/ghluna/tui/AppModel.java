@@ -980,12 +980,12 @@ public final class AppModel {
     private Optional<ReferenceRead> referenceRead = Optional.empty();
 
     /**
-     * A reference to open, asked of GitHub.
+     * A reference to open, asked of GitHub: what {@code target} is.
      *
-     * @param from the number of the pull request or issue on screen when it was asked, which must still be there
+     * @param repo the repository open when it was asked
+     * @param place where it was asked from ({@link #referencePlace}), where the user must still be
      */
-    /** A reference asked about from #{@code from} of {@code repo}, the repository open: what {@code target} is. */
-    private record ReferenceRead(long requestId, RepoRef repo, int from, ItemRef target) {}
+    private record ReferenceRead(long requestId, RepoRef repo, String place, ItemRef target) {}
 
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
@@ -1252,8 +1252,8 @@ public final class AppModel {
     }
 
     /**
-     * A click on a link: an issue or a pull request, of this repository or another, opens in gh-luna when a pull request
-     * or an issue is on screen, as J opens a linked one; any other link opens on GitHub.
+     * A click on a link: an issue or a pull request, of this repository or another, opens in gh-luna from any text of a
+     * repository, as J opens a linked one; any other link opens on GitHub.
      */
     private Effect openLink(String url) {
         if (url.isBlank()) {
@@ -1262,11 +1262,9 @@ public final class AppModel {
         return referenceOnScreen(url).map(this::openReference).orElseGet(() -> new Effect.OpenUrl(url));
     }
 
-    /** The issue or pull request {@code url} leads to, in any repository, when a pull request or an issue is open. */
+    /** The issue or pull request {@code url} leads to, in any repository, when a repository is on screen. */
     private Optional<ItemRef> referenceOnScreen(String url) {
-        if (state.screen() != Screen.REPOSITORY
-                || state.open() == null
-                || state.open().work().detail().isEmpty()) {
+        if (state.screen() != Screen.REPOSITORY || state.open() == null) {
             return Optional.empty();
         }
         return CommentText.numbered(url)
@@ -1281,60 +1279,138 @@ public final class AppModel {
     }
 
     /**
-     * Opens the reference in place of the pull request or issue on screen, which Esc brings back: in this repository, or
-     * in its own. A short reference does not say which it is, so GitHub is asked first ({@link Effect.ResolveReference}).
+     * Opens the reference in place of what is on screen, which Esc brings back: a pull request or an issue, a release,
+     * an alert, a file or the README. It opens in this repository, or in its own. A short reference does not say which
+     * it is, so GitHub is asked first ({@link Effect.ResolveReference}).
      */
     private Effect openReference(ItemRef target) {
-        DetailScreen detail = state.open().work().detail().orElseThrow();
+        Optional<DetailScreen> shown = state.open().work().detail();
         RepoRef repo = state.open().repo();
         String name = (target.repo().equals(repo) ? "" : target.repo().fullName()) + "#" + target.number();
-        if (target.repo().equals(repo) && target.number() == detail.number()) {
+        if (shown.isPresent()
+                && target.repo().equals(repo)
+                && target.number() == shown.get().number()) {
             setReader(Optional.empty());
             updateDetail(current -> current.withNote(Optional.of(Note.info(name + " is the one on screen"))));
             return Effect.NONE;
         }
-        if (detail.proposed().isPresent() || detail.running().isPresent()) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+        boolean waits = shown.map(detail ->
+                        detail.proposed().isPresent() || detail.running().isPresent())
+                .orElseGet(this::movedOnFromReference);
+        if (waits) {
+            referenceNote(new Note(false, WAIT));
             return Effect.NONE;
         }
         long id = nextId();
-        referenceRead = Optional.of(new ReferenceRead(id, repo, detail.number(), target));
-        updateDetail(current -> current.withNote(Optional.of(Note.info("Opening " + name))));
+        referenceRead = Optional.of(new ReferenceRead(id, repo, referencePlace(), target));
+        referenceNote(Note.info("Opening " + name));
         return new Effect.ResolveReference(id, target.repo(), target.number());
     }
 
-    /** GitHub said what the reference is: it opens, unless the user has left the item it was clicked on. */
+    /**
+     * Where a reference is opened from, which must not have changed when GitHub answers: the pull request or issue on
+     * screen, the text whose links {@code ]} chooses, or else the tab.
+     */
+    private String referencePlace() {
+        OpenRepo open = state.open();
+        return open.work()
+                .detail()
+                .map(detail -> "#" + detail.number())
+                .or(() -> LinkedText.of(state, width).map(LinkedText::place))
+                .orElseGet(() -> "tab:" + open.work().section());
+    }
+
+    /** A note where the text a reference was opened from shows one: the item, the release or alert page, or the tab. */
+    private void referenceNote(Note note) {
+        OpenRepo open = state.open();
+        if (open.work().detailOpen()) {
+            updateDetail(current -> current.withNote(Optional.of(note)));
+            return;
+        }
+        switch (state.repoPopup().orElse(null)) {
+            case RepoPopup.ReleasePage page -> setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
+            case RepoPopup.Security security
+            when security.page().isPresent() ->
+                setRepoPopup(
+                        Optional.of(security.withPage(security.page().map(page -> page.withNote(Optional.of(note))))));
+            case null, default -> setOpen(open.withNote(Optional.of(note)));
+        }
+    }
+
+    /** GitHub said what the reference is: it opens, unless the user has left the place it was clicked on. */
     public Effect onReference(long requestId, WorkItem.Kind kind) {
         Optional<ReferenceRead> read = answeredReference(requestId);
         if (read.isEmpty() || movedOnFromReference()) {
             return Effect.NONE;
         }
         setReader(Optional.empty());
-        return openItem(read.get().target().repo(), kind, read.get().target().number());
+        ItemRef target = read.get().target();
+        return state.open().work().detailOpen()
+                ? openItem(target.repo(), kind, target.number())
+                : openOverPage(target.repo(), kind, target.number());
     }
 
     /**
-     * Whether the user began something else on the item since the click: opening the reference now would drop the text
-     * being written, or the answer of the change that runs.
+     * Whether the user began something else since the click: opening the reference now would drop the text being
+     * written, or the answer of the change that runs.
      */
     private boolean movedOnFromReference() {
         OpenRepo open = state.open();
-        DetailScreen detail = open.work().detail().orElseThrow();
+        Optional<DetailScreen> detail = open.work().detail();
+        if (detail.isEmpty()) {
+            return detailBusy(open)
+                    || open.proposed().isPresent()
+                    || state.repoPopup().filter(popup -> !popup.readOnly()).isPresent();
+        }
         return detailBusy(open)
-                || detail.proposed().isPresent()
-                || detail.popup().isPresent()
+                || detail.get().proposed().isPresent()
+                || detail.get().popup().isPresent()
                 || state.repoPopup().isPresent();
+    }
+
+    /**
+     * Opens a reference read from a release, an alert, a file or the README: the repository as it is, with that page, is
+     * kept on the new item's screen, and Esc brings it back where it was, scroll and chosen link included.
+     */
+    private Effect openOverPage(RepoRef repo, WorkItem.Kind kind, int number) {
+        OpenRepo left = state.open();
+        // The note said it was opening: it would still say so once Esc comes back
+        if (left.work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
+            left = left.withWork(left.work().withPopup(Optional.of(page.withNote(Optional.empty()))));
+        } else if (left.work().popup().orElse(null) instanceof RepoPopup.Security security) {
+            left = left.withWork(left.work()
+                    .withPopup(Optional.of(
+                            security.withPage(security.page().map(page -> page.withNote(Optional.empty()))))));
+        }
+        left = left.withNote(Optional.empty());
+        boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
+        DetailScreen screen = pull
+                ? PullScreen.opening(number, false).withLeft(Optional.of(left))
+                : IssueScreen.opening(number, false).withLeft(Optional.of(left));
+        if (repo.equals(left.repo())) {
+            setOpen(left.withWork(left.work()
+                    .withPopup(Optional.empty())
+                    .withReadme(left.work().readme().withFocus(false))));
+            return show(screen);
+        }
+        RepoWork work = RepoWork.initial().withSection(pull ? Section.PULLS : Section.ISSUES);
+        work = screen instanceof PullScreen opened
+                ? work.withPull(Optional.of(opened))
+                : work.withIssue(Optional.of((IssueScreen) screen));
+        setOpen(OpenRepo.of(repo, localClone(repo), state.picker().root()).withWork(work));
+        // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
+        return reloadRepo();
     }
 
     public void onReferenceFailure(long requestId, String message) {
         answeredReference(requestId)
-                .ifPresent(read -> updateDetail(current -> current.withNote(Optional.of(new Note(
+                .ifPresent(read -> referenceNote(new Note(
                         false,
                         "Cannot open "
                                 + (read.target().repo().equals(read.repo())
                                         ? ""
                                         : read.target().repo().fullName())
-                                + "#" + read.target().number() + ": " + message)))));
+                                + "#" + read.target().number() + ": " + message)));
     }
 
     /**
@@ -1396,11 +1472,7 @@ public final class AppModel {
         boolean still = state.screen() == Screen.REPOSITORY
                 && state.open() != null
                 && state.open().repo().equals(read.get().repo())
-                && state.open()
-                        .work()
-                        .detail()
-                        .filter(detail -> detail.number() == read.get().from())
-                        .isPresent();
+                && referencePlace().equals(read.get().place());
         return still ? read : Optional.empty();
     }
 
@@ -1416,6 +1488,48 @@ public final class AppModel {
     private int readmeLast() {
         RepoWork work = state.open().work();
         return work.readme().rows(AppView.readmeWidth(width)).size() - AppView.readmeRows(state.open(), width, height);
+    }
+
+    /**
+     * The keys of the link chosen in a release's notes, an alert's text, a Markdown file or the README: ] and [ choose
+     * one and scroll it into the {@code visible} rows from {@code scroll}, through {@code scrollTo}; then Enter opens an
+     * issue or a pull request here, as in the comment popup, o opens the link on GitHub (O copies it) and Esc lets it
+     * go. Empty for any other key, and for these without a chosen link: the page handles them.
+     */
+    private Optional<Effect> linkCommand(Command command, int visible, int scroll, IntFunction<Effect> scrollTo) {
+        Optional<LinkedText> text = LinkedText.of(state, width);
+        if (text.isEmpty()) {
+            return Optional.empty();
+        }
+        ChosenLink current = state.open().work().link();
+        Optional<CommentText.Link> chosen = text.get().chosen(current);
+        return switch (command) {
+            case NEXT_LINK, PREVIOUS_LINK -> {
+                List<CommentText.Link> links = text.get().links();
+                if (links.isEmpty()) {
+                    yield Optional.of(Effect.NONE);
+                }
+                boolean back = command == Command.PREVIOUS_LINK;
+                int at = chosen.isPresent() ? current.index() : -1;
+                int next = Math.floorMod(at < 0 && back ? -1 : at + (back ? -1 : 1), links.size());
+                int row = links.get(next).row();
+                int top = row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll;
+                setLink(new ChosenLink(text.get().place(), next));
+                yield Optional.of(scrollTo.apply(Math.max(0, top)));
+            }
+            case OPEN ->
+                chosen.map(link -> referenceOnScreen(link.target())
+                        .map(this::openReference)
+                        .orElse(Effect.NONE));
+            case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
+            case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
+            default -> Optional.empty();
+        };
+    }
+
+    private Effect setLink(ChosenLink value) {
+        setOpen(state.open().withWork(state.open().work().withLink(value)));
+        return Effect.NONE;
     }
 
     private Effect setReadme(UnaryOperator<ReadmeTile> change) {
@@ -1442,6 +1556,14 @@ public final class AppModel {
      * or R gives the keys back to the files. Any other key does what it does on the overview.
      */
     private Optional<Effect> readmeCommand(Command command) {
+        Optional<Effect> linked = linkCommand(
+                command,
+                AppView.readmeRows(state.open(), width, height),
+                state.open().work().readme().scroll(),
+                row -> setReadme(readme -> readme.scrolled(row - readme.scroll(), readmeLast())));
+        if (linked.isPresent()) {
+            return linked;
+        }
         int page = Math.max(1, AppView.readmeRows(state.open(), width, height) - 1);
         OptionalInt step = scrollStep(command, page);
         if (step.isPresent()) {
@@ -1702,6 +1824,8 @@ public final class AppModel {
             case TAB_RELEASES -> selectTab(Section.RELEASES);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
+            // The texts whose links ] and [ choose take them before: nothing else has a link to choose
+            case NEXT_LINK, PREVIOUS_LINK -> Effect.NONE;
             case TOGGLE_HELP -> {
                 state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
@@ -1971,15 +2095,12 @@ public final class AppModel {
                 : Optional.empty();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case NEXT_TAB, PREVIOUS_TAB -> {
+            case NEXT_TAB, PREVIOUS_TAB, NEXT_LINK, PREVIOUS_LINK -> {
                 if (links.isEmpty()) {
                     yield Effect.NONE;
                 }
-                int next = Math.floorMod(
-                        chosen.isEmpty() && command == Command.PREVIOUS_TAB
-                                ? -1
-                                : reader.link() + (command == Command.NEXT_TAB ? 1 : -1),
-                        links.size());
+                boolean back = command == Command.PREVIOUS_TAB || command == Command.PREVIOUS_LINK;
+                int next = Math.floorMod(chosen.isEmpty() && back ? -1 : reader.link() + (back ? -1 : 1), links.size());
                 yield setReader(
                         Optional.of(reader.choosing(next, links.get(next).row(), visible)));
             }
@@ -10380,6 +10501,14 @@ public final class AppModel {
                                 state.open().textLinks())
                         .size()
                 - visible;
+        Optional<Effect> linked = linkCommand(
+                command,
+                visible,
+                page.scroll(),
+                row -> setRepoPopup(Optional.of(security.withPage(Optional.of(page.scrolledTo(row, last))))));
+        if (linked.isPresent()) {
+            return linked.get();
+        }
         OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
         if (moved.isPresent()) {
             return setRepoPopup(Optional.of(
@@ -11571,6 +11700,14 @@ public final class AppModel {
                                 state.open().textLinks())
                         .size()
                 - visible;
+        Optional<Effect> linked = linkCommand(
+                command,
+                visible,
+                page.scroll(),
+                row -> setRepoPopup(Optional.of((page.onFiles() ? page.switched() : page).scrolledTo(row, last))));
+        if (linked.isPresent()) {
+            return linked.get();
+        }
         IntFunction<Effect> step = delta -> setRepoPopup(
                 Optional.of(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last)));
         OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
@@ -12111,6 +12248,11 @@ public final class AppModel {
                         .size()
                 : file.lineCount();
         int last = rows - visible;
+        Optional<Effect> linked = linkCommand(
+                command, visible, file.scroll(), row -> setRepoPopup(Optional.of(file.scrolledTo(row, last))));
+        if (linked.isPresent()) {
+            return linked.get();
+        }
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
             return setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + step.getAsInt(), last)));
@@ -12597,10 +12739,12 @@ public final class AppModel {
             return show(detail.back().get());
         }
         if (detail.left().isPresent()) {
-            // The repository J left, as it was: read again, lists and item, as a screen kept behind may have missed
-            // answers
+            // The repository J or a reference left, as it was: read again, lists and item, as a screen kept behind may
+            // have missed answers, and so does the page a reference was opened from
             setOpen(detail.left().get());
-            return reloadRepo();
+            Effect reload = reloadRepo();
+            Effect popup = backTo(state.open().work().popup());
+            return popup instanceof Effect.Nothing ? reload : new Effect.Batch(List.of(reload, popup));
         }
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
