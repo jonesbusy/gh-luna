@@ -1,0 +1,60 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Code scanning alert #9 ──────────────────────────────────────────────────╮─╮
+│ │ ✗ critical · java:S2068 · open · opened 20d ago                          │ │
+│ │ Credentials should not be hard-coded in a String & never in char[]       │ │
+│ │ Tool        SonarQube 10.7   Severity rule error · security critical     │ │
+╰─│ Tags        CWE-022 · security                                           │─╯
+╭ │ Location    src/main/java/Db.java:12 · main · 39406e4                    │─╮
+│ │ Message     Revoke and change this password, as it is compromised. …     │ │
+│ │                                                                          │ │
+│ │ Message                                                                  │ │
+│ │                                                                          │ │
+╰─│ Revoke and change this password, as it is compromised.                   │─╯
+╭ │ It is read by connect & login.                                           │─╮
+│ │                                                                          │ │
+│ │ Why is this an issue?                                                    │ │
+│ │                                                                          │ │
+│ │ A password written in the code can be read by anyone who can read the    │ │
+│ │ code, or the binaries built from it. It stays                            │ │
+│ │ in the history once removed.                                             │ │
+│ │                                                                          │ │
+│ │ It has led to:                                                           │ │
+│ │                                                                          │ │
+│ │ • CVE-2019-13466 (https://www.cve.org/CVERecord?id=CVE-2019-13466)       │ │
+│ │ • CVE-2018-15389 (https://www.cve.org/CVERecord?id=CVE-2018-15389)       │ │
+│ │                                                                          │ │
+│ │ How to fix it                                                            │ │
+│ │                                                                          │ │
+│ │ 1. Revoke the password.                                                  │ │
+│ │ 2. Read it from the environment or a secrets manager:                    │ │
+│ │   ◦ System.getenv("DB_PASSWORD")                                         │ │
+│ │   ◦ a vault the build can reach — never a file in the repository         │ │
+│ │                                                                          │ │
+│ │ Noncompliant code example                                                │ │
+│ │   String password = "hunter2";                                           │ │
+│ │   Connection conn = DriverManager.getConnection("jdbc:mysql://localhost/ │ │
+│ │ test?" +                                                                 │ │
+│ │                     "user=steve&password=" + password); // Noncompliant  │ │
+│ │ Compliant solution                                                       │ │
+│ │   String password = System.getenv("DB_PASSWORD");                        │ │
+│ │   if (password == null && args.length < 1) {                             │ │
+│ │       throw new IllegalStateException("No password");                    │ │
+│ │   }                                                                      │ │
+│ │ Resources                                                                │ │
+│ │                                                                          │ │
+│ │ • OWASP - Top 10 2021 Category A7 - Identification and Authentication    │ │
+│ │   Failures                                                               │ │
+│ │   (https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Fa │ │
+│ │   ilures/)                                                               │ │
+│ │ • CWE - CWE-798 - Use of Hard-coded Credentials                          │ │
+│ │   (https://cwe.mitre.org/data/definitions/798)                           │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter file · ↑↓ scroll · o browser · O copy · esc back                   │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  file  ↑↓  scroll  x  dismiss  o  browser  esc  back  q  quit ⋯ loading

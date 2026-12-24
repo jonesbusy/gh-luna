@@ -2681,14 +2681,14 @@ public final class AppView {
         }
         top.subList(factRows(alert), top.size()).clear();
         top.forEach(line -> elements.add(lineElement(line)));
-        List<CommentText.Row> rows =
-                CommentText.layout(AppModel.alertDescription(alert), readerTextWidth(width), links);
+        String description = AppModel.alertDescription(alert, inner);
+        List<CommentText.Row> rows = CommentText.layout(description, inner, links);
         Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
         int visible = alertTextRows(height, alert);
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
         List<Line> text = new ArrayList<>();
-        if (page.reading() && AppModel.alertDescription(alert).isBlank()) {
+        if (page.reading() && description.isBlank()) {
             text.add(padded(pending("Asking GitHub for the rule's help")));
         } else {
             if (page.reading()) {
@@ -3024,7 +3024,7 @@ public final class AppView {
                 Span.styled(alert.ruleId(), Style.EMPTY.bold()),
                 Span.styled(" · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
         String summary = alert.summary().isBlank() ? alert.ruleName() : alert.summary();
-        facts.add(padded(line(fit(summary, inner).stripTrailing(), Style.EMPTY.bold())));
+        facts.add(padded(line(fit(plain(summary), inner).stripTrailing(), Style.EMPTY.bold())));
         List<String> severities = new ArrayList<>();
         if (!alert.ruleSeverity().isBlank()) {
             severities.add("rule " + alert.ruleSeverity().toLowerCase(Locale.ROOT));
@@ -3056,10 +3056,42 @@ public final class AppView {
                         key))));
         facts.add(padded(Line.from(
                 Span.styled(pad("Message", 12), key),
-                Span.raw(fit(at.message().isBlank() ? "none" : at.message().strip(), Math.max(1, inner - 12))
-                        .stripTrailing()))));
+                Span.raw(messagePreview(alert, inner).stripTrailing()))));
         alert.closure().ifPresent(closure -> facts.add(closureLine(closure, alert.kind(), inner, now)));
         return facts;
+    }
+
+    /** A fact as one line: its Markdown marks dropped, as {@link CommentText} drops them, and its lines joined. */
+    private static String plain(String text) {
+        return CommentText.inline(text.strip().replaceAll("\\s+", " "));
+    }
+
+    /** Columns of the message's fact row, after its label. */
+    private static int messageRoom(int inner) {
+        return Math.max(1, inner - 12);
+    }
+
+    /**
+     * Whether a code scanning alert's fact row shows its whole message: one line that fits. Otherwise the row shows its
+     * start and the description the whole message.
+     */
+    static boolean messageFits(CodeScanningAlert alert, int inner) {
+        String message = AppModel.scanningMessage(alert);
+        return !message.contains("\n") && CharWidth.of(plain(message)) <= messageRoom(inner);
+    }
+
+    private static String messagePreview(CodeScanningAlert alert, int inner) {
+        String message = AppModel.scanningMessage(alert);
+        if (message.isEmpty()) {
+            return "none";
+        }
+        if (messageFits(alert, inner)) {
+            return plain(message);
+        }
+        String first = plain(
+                message.lines().filter(line -> !line.isBlank()).findFirst().orElse(""));
+        // Cut by hand when the first line fits, so the row still says there is more below
+        return CharWidth.of(first) + 2 <= messageRoom(inner) ? first + " …" : fit(first, messageRoom(inner));
     }
 
     /** The pull request that fixes the alert, the search for it, or why there is none. */

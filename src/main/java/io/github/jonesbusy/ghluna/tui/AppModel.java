@@ -120,6 +120,7 @@ import java.util.function.IntFunction;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -11347,7 +11348,7 @@ public final class AppModel {
     private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
         int visible = AppView.alertTextRows(height, page.alert());
         int last = CommentText.layout(
-                                alertDescription(page.alert()),
+                                alertDescription(page.alert(), AppView.readerTextWidth(width)),
                                 AppView.readerTextWidth(width),
                                 state.open().textLinks())
                         .size()
@@ -11382,10 +11383,11 @@ public final class AppModel {
     }
 
     /** The text the page lays out under the alert's facts. */
-    static String alertDescription(SecurityAlert alert) {
+    static String alertDescription(SecurityAlert alert, int textWidth) {
         return switch (alert) {
             case DependabotAlert dependabot -> withClosureComment(dependabot.closure(), dependabot.description());
-            case CodeScanningAlert scanning -> withClosureComment(scanning.closure(), scanning.description());
+            case CodeScanningAlert scanning ->
+                withClosureComment(scanning.closure(), scanningDescription(scanning, textWidth));
             case SecretScanningAlert secret -> secretDescription(secret);
             case SecurityAdvisory advisory -> advisoryDescription(advisory);
         };
@@ -11440,6 +11442,25 @@ public final class AppModel {
         }
         return text.toString();
     }
+
+    /** A code scanning alert's rule help, under its whole message when the message's fact row cannot show it all. */
+    private static String scanningDescription(CodeScanningAlert alert, int textWidth) {
+        if (AppView.messageFits(alert, textWidth)) {
+            return alert.description();
+        }
+        String help = alert.description().strip();
+        return "## Message\n\n" + scanningMessage(alert) + (help.isEmpty() ? "" : "\n\n" + help);
+    }
+
+    /**
+     * A code scanning alert's message, its links to the alert's related places (CodeQL writes {@code [a value](1)})
+     * read as their text: those places are not read.
+     */
+    static String scanningMessage(CodeScanningAlert alert) {
+        return RELATED_PLACE.matcher(alert.instance().message().strip()).replaceAll("$1");
+    }
+
+    private static final Pattern RELATED_PLACE = Pattern.compile("\\[([^\\]\\[]*)]\\(\\d+\\)");
 
     /**
      * The comment a dismissal left, above the alert's own text: the words of the person who dismissed it. A secret

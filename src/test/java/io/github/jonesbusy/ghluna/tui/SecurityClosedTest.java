@@ -170,7 +170,7 @@ class SecurityClosedTest {
         assertEquals("8", popup(model).selected().orElseThrow().id());
         model.update(Command.OPEN);
         String text =
-                AppModel.alertDescription(popup(model).page().orElseThrow().alert());
+                AppModel.alertDescription(popup(model).page().orElseThrow().alert(), AppView.readerTextWidth(80));
         assertTrue(text.startsWith("## Dismissal comment\n\nOnly used by the build, never shipped."));
         ScreensGoldenTest.assertGolden("security-dismissed-alert-80x24.txt", model, 80, 24);
         // A dismissed alert is not dismissed again: x proposes reopening it
