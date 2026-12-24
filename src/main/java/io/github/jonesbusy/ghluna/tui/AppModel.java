@@ -140,8 +140,23 @@ public final class AppModel {
     /** Far beyond any list, so Home and End are a move that clamps to the first or last row. */
     private static final int FAR = 1 << 30;
 
+    /**
+     * What gh-luna starts with.
+     *
+     * @param root the folder scanned for clones
+     * @param cloneRoot where a new clone goes: {@code root}, or the folder that holds the clone {@code root} is in
+     */
     public record Startup(
-            Path root, Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean forcePicker) {}
+            Path root,
+            Optional<LocalClone> enclosing,
+            Optional<RepoRef> requested,
+            boolean forcePicker,
+            Path cloneRoot) {
+
+        public Startup(Path root, Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean forcePicker) {
+            this(root, enclosing, requested, forcePicker, root);
+        }
+    }
 
     /** What the app loop must do after a transition. */
     public sealed interface Effect {
@@ -1081,6 +1096,12 @@ public final class AppModel {
     /** When a list is read: staleness is measured from it. Tests pin it; the app uses the system clock. */
     private final Clock clock;
 
+    /** The root of every repository opened ({@link Startup#cloneRoot}): a clone made with c never lands in another. */
+    private final Path cloneRoot;
+
+    /** The clone gh-luna was started in, which a scan from below its top never finds. */
+    private final Optional<LocalClone> enclosing;
+
     /** The feed's keyword as last saved, or read at start: another one is saved once typed. */
     private String savedFeedFilter = "";
 
@@ -1090,19 +1111,20 @@ public final class AppModel {
 
     public AppModel(Startup startup, Clock clock) {
         this.clock = clock;
+        this.cloneRoot = startup.cloneRoot();
+        this.enclosing = startup.enclosing();
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
         PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
         Screen home = startup.forcePicker() ? Screen.PICKER : Screen.DASHBOARD;
         Dashboard dashboard = Dashboard.initial();
         if (startup.requested().isPresent()) {
             RepoRef requested = startup.requested().get();
-            Optional<Path> path = startup.enclosing()
-                    .filter(clone -> clone.repo().equals(requested))
-                    .map(LocalClone::path);
+            Optional<Path> path =
+                    startup.enclosing().filter(clone -> clone.names(requested)).map(LocalClone::path);
             state = new AppState(
                     Screen.REPOSITORY,
                     home,
-                    OpenRepo.of(requested, path, startup.root()),
+                    OpenRepo.of(requested, path, cloneRoot),
                     picker,
                     dashboard,
                     Inbox.initial(),
@@ -1113,7 +1135,7 @@ public final class AppModel {
             state = new AppState(
                     Screen.REPOSITORY,
                     home,
-                    OpenRepo.of(clone.repo(), Optional.of(clone.path()), startup.root()),
+                    OpenRepo.of(clone.repo(), Optional.of(clone.path()), cloneRoot),
                     picker,
                     dashboard,
                     Inbox.initial(),
@@ -1493,7 +1515,7 @@ public final class AppModel {
         work = screen instanceof PullScreen opened
                 ? work.withPull(Optional.of(opened))
                 : work.withIssue(Optional.of((IssueScreen) screen));
-        setOpen(OpenRepo.of(repo, localClone(repo), state.picker().root()).withWork(work));
+        setOpen(OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work));
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -4851,7 +4873,7 @@ public final class AppModel {
         work = pull
                 ? work.withPull(Optional.of(PullScreen.opening(number, false).withLeft(Optional.of(left))))
                 : work.withIssue(Optional.of(IssueScreen.opening(number, false).withLeft(Optional.of(left))));
-        setOpen(OpenRepo.of(repo, localClone(repo), state.picker().root()).withWork(work));
+        setOpen(OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work));
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -5479,7 +5501,7 @@ public final class AppModel {
         state = new AppState(
                 Screen.REPOSITORY,
                 state.home(),
-                OpenRepo.of(repo, localClone(repo), picker.root()),
+                OpenRepo.of(repo, localClone(repo), cloneRoot),
                 picker.withFilter(picker.filter(), false, picker.clampedCursor()),
                 state.dashboard(),
                 state.inbox(),
@@ -6413,7 +6435,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Entry entry = selected.get();
-        OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), picker.root());
+        OpenRepo open = OpenRepo.of(entry.repo(), entry.path(), cloneRoot);
         state = new AppState(
                 Screen.REPOSITORY,
                 Screen.PICKER,
@@ -6455,19 +6477,25 @@ public final class AppModel {
                 ? work.withPull(Optional.of(PullScreen.opening(number, true)))
                 : work.withIssue(Optional.of(IssueScreen.opening(number, true)));
         PickerState picker = state.picker();
-        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work);
         state = new AppState(
                 Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
 
-    /** The clone of {@code repo} the scan found, if any. */
+    /**
+     * The clone of {@code repo} the scan found, if any: one that opens on it, else one with another remote that names
+     * it, as a fork's clone names its parent. The clone gh-luna was started in counts even when the scan missed it.
+     */
     private Optional<Path> localClone(RepoRef repo) {
-        return state.picker().locals().stream()
+        List<LocalClone> locals = state.picker().locals();
+        return locals.stream()
                 .filter(clone -> clone.repo().equals(repo))
-                .map(LocalClone::path)
-                .findFirst();
+                .findFirst()
+                .or(() -> locals.stream().filter(clone -> clone.names(repo)).findFirst())
+                .or(() -> enclosing.filter(clone -> clone.names(repo)))
+                .map(LocalClone::path);
     }
 
     /**
@@ -14855,7 +14883,7 @@ public final class AppModel {
      */
     private Effect openAlertThread(RepoRef repo, Notification.AlertLink link) {
         PickerState picker = state.picker();
-        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root());
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), cloneRoot);
         state = new AppState(
                 Screen.REPOSITORY,
                 Screen.INBOX,
@@ -14918,7 +14946,7 @@ public final class AppModel {
         RepoWork work = RepoWork.initial().withSection(Section.RELEASES);
         work = work.withReleases(work.releases().targeting(OptionalLong.of(id)));
         PickerState picker = state.picker();
-        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root()).withWork(work);
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work);
         state = new AppState(
                 Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
         Effect repository = reloadRepo();
@@ -15198,7 +15226,7 @@ public final class AppModel {
         state = new AppState(
                 Screen.REPOSITORY,
                 from,
-                OpenRepo.of(repo, localClone(repo), picker.root()),
+                OpenRepo.of(repo, localClone(repo), cloneRoot),
                 picker,
                 state.dashboard(),
                 state.inbox(),
@@ -15362,7 +15390,7 @@ public final class AppModel {
             setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        Optional<String> refusal = RepoPlan.deleteCloneRefusal(open);
+        Optional<String> refusal = RepoPlan.deleteCloneRefusal(open, state.picker());
         RepoAction popup = refusal.isPresent()
                 ? RepoAction.Delete.refused(open.repo(), refusal.get())
                 : RepoAction.Delete.askingClone(open.repo(), open.path().orElseThrow(), RepoPlan.cloneLosses(open));
@@ -15507,17 +15535,18 @@ public final class AppModel {
         OpenRepo open = state.open();
         boolean onIt = open != null && changed.contains(open.repo());
         if (bulk.change() == RepoAction.Change.DELETE_CLONES) {
-            if (onIt) {
+            Set<Path> deleted = bulk.targets().stream()
+                    .filter(target -> changed.contains(target.repo()))
+                    .flatMap(target -> target.folder().stream())
+                    .collect(Collectors.toSet());
+            // The clone of a fork is its parent's too: whichever of them is open loses it
+            if (open != null && open.path().filter(deleted::contains).isPresent()) {
                 state = state.withOpen(open.withPath(Optional.empty()).withGit(Optional.empty()));
                 if (state.screen() == Screen.REPOSITORY) {
                     state = state.withScreen(Screen.PICKER, Screen.PICKER);
                 }
             }
-            setPicker(state.picker()
-                    .withoutClones(bulk.targets().stream()
-                            .filter(target -> changed.contains(target.repo()))
-                            .flatMap(target -> target.folder().stream())
-                            .collect(Collectors.toSet())));
+            setPicker(state.picker().withoutClones(deleted));
             return reloadList();
         }
         if (onIt && state.screen() == Screen.REPOSITORY) {

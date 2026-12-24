@@ -508,8 +508,8 @@ public final class GhLunaApp extends ToolkitApp {
 
     /**
      * Deletes a local clone: the one place files are removed from the disk, after its name was typed. Just before, GitHub
-     * must still answer "not found" and git must fail to reach the clone's remote, so a repository that came back, or
-     * that only looked gone, keeps its clone.
+     * must still answer "not found" for every repository the clone's remotes name, and git must fail to reach each of
+     * those remotes, so a repository that came back, that only looked gone, or a fork's parent keeps the clone.
      */
     private void deleteClone(AppModel.Effect.DeleteClone delete) {
         boolean ok;
@@ -527,25 +527,20 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private String removeClone(AppModel.Effect.DeleteClone delete) throws IOException {
-        RepoInfo info = safelyInfo(() -> infos.details(delete.repo()));
-        if (!(info instanceof RepoInfo.Gone)) {
-            throw new IOException("GitHub did not confirm that " + delete.repo().fullName() + " is gone");
-        }
-        Optional<GitHubRemotes.Match> remote =
-                GitHubRemotes.choose(finder.remotes().read(delete.folder()));
-        if (remote.isEmpty() || !remote.get().repo().equals(delete.repo())) {
-            throw new IOException(
-                    delete.folder() + " is not a clone of " + delete.repo().fullName() + " any more");
-        }
+        CloneRemover remover = new CloneRemover(finder.remotes());
+        Set<RepoRef> gone = remover.confirmGone(
+                delete.folder(), delete.repo(), repo -> safelyInfo(() -> infos.details(repo)) instanceof RepoInfo.Gone);
         List<String> untrusted = git.untrusted(delete.folder());
         if (!untrusted.isEmpty()) {
             throw new IOException(UntrustedFolderException.message(untrusted) + ": open it and trust it first");
         }
-        if (git.reachable(delete.folder(), remote.get().remote().name())) {
-            throw new IOException(
-                    "git can still reach the remote " + remote.get().remote().name());
+        for (GitHubRemotes.Match remote : GitHubRemotes.all(finder.remotes().read(delete.folder()))) {
+            if (git.reachable(delete.folder(), remote.remote().name())) {
+                throw new IOException(
+                        "git can still reach the remote " + remote.remote().name());
+            }
         }
-        new CloneRemover(finder.remotes()).remove(delete.folder(), delete.root(), delete.repo());
+        remover.remove(delete.folder(), delete.root(), delete.repo(), gone);
         return "Deleted " + delete.folder() + ".";
     }
 
@@ -891,15 +886,18 @@ public final class GhLunaApp extends ToolkitApp {
     static final int REPO_CHANGE_PARALLELISM = 8;
 
     /**
-     * The clones in scope that GitHub's list left out and that GitHub answers "not found" for. A clone the list holds is
-     * never asked about, and any other answer (a network error, a rejected token) keeps a clone off the result.
+     * The repositories of the clones in scope that GitHub's list left out and that GitHub answers "not found" for. A
+     * clone is in scope when one repository its remotes name is, and then every one of them is asked about (a fork's
+     * parent too), so a clone can be found wholly gone. A repository the list holds is never asked about, and any other
+     * answer (a network error, a rejected token) keeps a repository off the result.
      */
     private Set<RepoRef> findGone(List<CloneFinder.LocalClone> locals, RepoListing.Listed listed, RepoScope scope) {
         Set<RepoRef> listedRepos = Set.copyOf(listed.repos());
         List<RepoRef> unknown = locals.stream()
-                .map(CloneFinder.LocalClone::repo)
+                .filter(clone -> clone.repos().stream()
+                        .anyMatch(repo -> RepoScope.includes(scope, repo, Optional.of(listed.login()))))
+                .flatMap(clone -> clone.repos().stream())
                 .filter(repo -> !listedRepos.contains(repo))
-                .filter(repo -> RepoScope.includes(scope, repo, Optional.of(listed.login())))
                 .distinct()
                 .toList();
         if (unknown.isEmpty()) {
@@ -1657,12 +1655,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** The remote whose address names the repository on screen, else origin: a new branch is pushed there. */
     private String pushRemote(Path clone, RepoRef repo) {
-        return finder.remotes().read(clone).stream()
-                .filter(remote ->
-                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent())
-                .map(GitHubRemotes.Remote::name)
-                .findFirst()
-                .orElse("origin");
+        return GitHubRemotes.remoteFor(finder.remotes().read(clone), repo).orElse("origin");
     }
 
     private void loadLocalDiff(AppModel.Effect.LoadLocalDiff load) {

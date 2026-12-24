@@ -6,7 +6,7 @@
 
 | Command | What it does |
 | --- | --- |
-| `gh-luna` | Start the TUI: the repository inside a clone, the dashboard elsewhere |
+| `gh-luna` | Start the TUI: inside a clone, the repository of its `origin` remote (then `upstream`, `github`, any other GitHub remote), the dashboard elsewhere |
 | `gh-luna --pick` | Start on the repository list, even inside a clone |
 | `gh-luna --root ~/git` | Scan this folder for clones (default: the current folder) |
 | `gh-luna --repo owner/name` | Open one repository |

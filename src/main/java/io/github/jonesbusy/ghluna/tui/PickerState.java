@@ -570,13 +570,18 @@ public record PickerState(
         Optional<String> who = login();
         List<RepoRef> remoteRepos = found().map(RepoListing.Found::repos).orElse(List.of());
         Set<RepoRef> listed = scope instanceof RepoScope.Starred ? Set.copyOf(remoteRepos) : Set.of();
-        List<LocalClone> inScope = locals.stream()
-                .filter(clone -> RepoScope.includes(scope, clone.repo(), who) || listed.contains(clone.repo()))
-                .toList();
         Map<RepoRef, RepoFlags> flags =
                 new LinkedHashMap<>(found().map(RepoListing.Found::flags).orElse(Map.of()));
         gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, ignored) -> known.withGone()));
-        return RepoCatalog.build(inScope, current, who, remoteRepos, flags);
+        // Each repository a clone's remotes name is in scope or not on its own, so a clone may show under one of them
+        // only
+        return RepoCatalog.build(
+                locals,
+                current,
+                who,
+                remoteRepos,
+                flags,
+                repo -> RepoScope.includes(scope, repo, who) || listed.contains(repo));
     }
 
     /** The qualifiers {@link #matchesQualifier} knows, suggested while the filter is typed. */

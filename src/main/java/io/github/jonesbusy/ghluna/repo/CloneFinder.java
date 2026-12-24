@@ -38,8 +38,35 @@ public final class CloneFinder {
         List<Remote> read(Path clone);
     }
 
-    /** A local clone with a GitHub remote. {@code remote} is the remote the repository was read from. */
-    public record LocalClone(RepoRef repo, Path path, Match remote) {}
+    /**
+     * A local clone with a GitHub remote. {@code remote} is the remote the repository was read from, the first of
+     * {@code remotes}, which holds every remote that names a GitHub repository: a fork's clone is a clone of its parent
+     * too.
+     */
+    public record LocalClone(RepoRef repo, Path path, Match remote, List<Match> remotes) {
+
+        public LocalClone {
+            remotes = List.copyOf(remotes);
+            if (remotes.isEmpty() || !remotes.getFirst().equals(remote)) {
+                throw new IllegalArgumentException("The remotes of a clone start with the one it was read from");
+            }
+        }
+
+        /** A clone with one GitHub remote. */
+        public LocalClone(RepoRef repo, Path path, Match remote) {
+            this(repo, path, remote, List.of(remote));
+        }
+
+        /** Every GitHub repository the remotes name, each once, the one the clone opens on first. */
+        public List<RepoRef> repos() {
+            return remotes.stream().map(Match::repo).distinct().toList();
+        }
+
+        /** Whether a remote of the clone names {@code other}. */
+        public boolean names(RepoRef other) {
+            return remotes.stream().anyMatch(match -> match.repo().equals(other));
+        }
+    }
 
     private static final Duration GIT_TIMEOUT = Duration.ofSeconds(5);
 
@@ -107,7 +134,27 @@ public final class CloneFinder {
     }
 
     private Optional<LocalClone> cloneAt(Path dir) {
-        return GitHubRemotes.choose(remotes.read(dir)).map(match -> new LocalClone(match.repo(), dir, match));
+        List<Match> matches = GitHubRemotes.all(remotes.read(dir));
+        if (matches.isEmpty()) {
+            return Optional.empty();
+        }
+        Match chosen = matches.getFirst();
+        return Optional.of(new LocalClone(chosen.repo(), dir, chosen, matches));
+    }
+
+    /**
+     * Where a new clone goes for gh-luna started in {@code root}: {@code root} itself, or, when it is inside a clone,
+     * the folder that holds that clone, so a clone never lands inside the one gh-luna runs in. Only the nearest clone
+     * counts: a home folder kept in git must not send clones to its parent.
+     */
+    public static Path cloneRoot(Path root) {
+        Path dir = root.toAbsolutePath().normalize();
+        for (Path walk = dir; walk != null; walk = walk.getParent()) {
+            if (hasGitEntry(walk)) {
+                return walk.getParent() == null ? dir : walk.getParent();
+            }
+        }
+        return dir;
     }
 
     private static List<Path> children(Path dir) {

@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.repo;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -93,6 +94,38 @@ class CloneFinderTest {
     void enclosingIgnoresACloneWithoutAGitHubRemote() throws IOException {
         clone("elsewhere", "/srv/git/elsewhere.git");
         assertTrue(finder().enclosing(folder("elsewhere/src")).isEmpty());
+    }
+
+    @Test
+    void aForkCloneOpensOnOriginAndNamesItsParentToo() throws IOException {
+        Path fork = clone("project", "git@github.com:me/project.git");
+        remotes.put(
+                fork.toAbsolutePath().normalize(),
+                List.of(
+                        new Remote("origin", "git@github.com:me/project.git"),
+                        new Remote("upstream", "https://github.com/them/project")));
+        RepoRef mine = new RepoRef("me", "project");
+        RepoRef parent = new RepoRef("them", "project");
+
+        LocalClone scanned = finder().scan(root, CloneFinder.DEFAULT_DEPTH).getFirst();
+        LocalClone enclosing = finder().enclosing(folder("project/src")).orElseThrow();
+
+        for (LocalClone found : List.of(scanned, enclosing)) {
+            assertEquals(mine, found.repo());
+            assertEquals("origin", found.remote().remote().name());
+            assertEquals(List.of(mine, parent), found.repos());
+            assertTrue(found.names(parent));
+            assertFalse(found.names(new RepoRef("other", "project")));
+        }
+    }
+
+    @Test
+    void aNewCloneGoesBesideTheCloneGhLunaRunsIn() throws IOException {
+        Path repo = clone("code/repo", "git@github.com:me/repo.git");
+        Path code = root.resolve("code").toAbsolutePath().normalize();
+        assertEquals(code, CloneFinder.cloneRoot(repo));
+        assertEquals(code, CloneFinder.cloneRoot(folder("code/repo/src/main")));
+        assertEquals(code, CloneFinder.cloneRoot(code));
     }
 
     @Test

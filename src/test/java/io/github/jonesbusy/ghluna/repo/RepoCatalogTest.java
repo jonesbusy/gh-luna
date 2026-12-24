@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.repo.RepoCatalog.Entry;
 import io.github.jonesbusy.ghluna.repo.RepoCatalog.Source;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +25,13 @@ class RepoCatalogTest {
     private static LocalClone local(RepoRef repo) {
         Remote remote = new Remote("origin", "git@github.com:" + repo.fullName() + ".git");
         return new LocalClone(repo, Path.of("/work", repo.name()), new Match(remote, repo));
+    }
+
+    /** A clone of {@code fork} with its {@code parent} as upstream, at {@code folder}. */
+    private static LocalClone forkClone(RepoRef fork, RepoRef parent, String folder) {
+        Match origin = new Match(new Remote("origin", "git@github.com:" + fork.fullName() + ".git"), fork);
+        Match upstream = new Match(new Remote("upstream", "git@github.com:" + parent.fullName() + ".git"), parent);
+        return new LocalClone(fork, Path.of("/work", folder), origin, List.of(origin, upstream));
     }
 
     private static Entry find(List<Entry> entries, RepoRef repo) {
@@ -89,5 +97,67 @@ class RepoCatalogTest {
                 List.of(local(GH_LUNA), local(DOTFILES)), Optional.of(GH_LUNA), Optional.of("octocat"), List.of());
         assertTrue(find(entries, GH_LUNA).current());
         assertFalse(find(entries, DOTFILES).current());
+    }
+
+    @Test
+    void aForkCloneIsListedUnderTheForkAndItsParent() {
+        RepoRef fork = new RepoRef("octocat", "plugin-modernizer");
+        List<Entry> entries = RepoCatalog.build(
+                List.of(forkClone(fork, PLUGIN, "plugin-modernizer")),
+                Optional.of(fork),
+                Optional.of("octocat"),
+                List.of(fork, PLUGIN));
+        for (RepoRef repo : List.of(fork, PLUGIN)) {
+            Entry entry = find(entries, repo);
+            assertEquals(RepoCatalog.LOCAL_GROUP, entry.group());
+            assertEquals(Optional.of(Path.of("/work/plugin-modernizer")), entry.path());
+            assertEquals(Source.BOTH, entry.source());
+            assertTrue(entry.current(), "the clone gh-luna runs in, under either name");
+        }
+    }
+
+    @Test
+    void theCloneThatOpensOnARepositoryWinsOverAnotherRemote() {
+        // A colleague's fork added to review a pull request names PLUGIN too, from another folder
+        RepoRef colleague = new RepoRef("colleague", "plugin-modernizer");
+        LocalClone review = forkClone(colleague, PLUGIN, "a-review");
+        LocalClone own = local(PLUGIN);
+        List<Entry> entries =
+                RepoCatalog.build(List.of(review, own), Optional.empty(), Optional.of("octocat"), List.of());
+        assertEquals(
+                Optional.of(Path.of("/work/plugin-modernizer")),
+                find(entries, PLUGIN).path());
+        assertEquals(
+                Optional.of(Path.of("/work/a-review")), find(entries, colleague).path());
+    }
+
+    @Test
+    void onlyTheRepositoriesShownListAClone() {
+        RepoRef fork = new RepoRef("octocat", "plugin-modernizer");
+        List<Entry> entries = RepoCatalog.build(
+                List.of(forkClone(fork, PLUGIN, "plugin-modernizer")),
+                Optional.empty(),
+                Optional.of("octocat"),
+                List.of(),
+                Map.of(),
+                repo -> repo.owner().equals("octocat"));
+        assertEquals(List.of(fork), entries.stream().map(Entry::repo).toList());
+    }
+
+    @Test
+    void aCloneIsGoneOnlyOnceEveryRepositoryItNamesIs() {
+        RepoRef fork = new RepoRef("octocat", "plugin-modernizer");
+        List<LocalClone> locals = List.of(forkClone(fork, PLUGIN, "plugin-modernizer"));
+        Map<RepoRef, RepoFlags> forkGone = Map.of(fork, RepoFlags.NONE.withGone());
+        List<Entry> parentExists =
+                RepoCatalog.build(locals, Optional.empty(), Optional.of("octocat"), List.of(PLUGIN), forkGone);
+        assertTrue(find(parentExists, fork).flags().gone());
+        assertFalse(find(parentExists, fork).cloneGone(), "the parent still has the work");
+        assertFalse(find(parentExists, PLUGIN).cloneGone());
+
+        Map<RepoRef, RepoFlags> bothGone = Map.of(fork, RepoFlags.NONE.withGone(), PLUGIN, RepoFlags.NONE.withGone());
+        List<Entry> allGone = RepoCatalog.build(locals, Optional.empty(), Optional.of("octocat"), List.of(), bothGone);
+        assertTrue(find(allGone, fork).cloneGone());
+        assertTrue(find(allGone, PLUGIN).cloneGone());
     }
 }

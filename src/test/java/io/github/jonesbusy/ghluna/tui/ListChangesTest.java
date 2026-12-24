@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoFlags;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Change;
@@ -42,6 +43,9 @@ class ListChangesTest {
     private static final RepoRef GONE_A = new RepoRef("octocat", "gone-a");
     private static final RepoRef GONE_B = new RepoRef("octocat", "gone-b");
     private static final RepoRef GONE_OUT = new RepoRef("octocat", "gone-out");
+
+    private static final RepoRef GONE_FORK = new RepoRef("octocat", "gone-fork");
+    private static final RepoRef FORK_PARENT = new RepoRef("jenkinsci", "gone-fork");
 
     private static LocalClone clone(RepoRef repo, Path path) {
         return new LocalClone(repo, path, new Match(new Remote("origin", "git@github.com:" + repo.fullName()), repo));
@@ -282,6 +286,49 @@ class ListChangesTest {
         Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
         assertEquals(List.of(new Target(GONE_A, Optional.of(ROOT.resolve("gone-a")))), run.targets());
         assertEquals(ROOT, run.root());
+    }
+
+    /** The list with the clone of GONE_FORK, whose upstream is FORK_PARENT, and what GitHub answered "not found" for. */
+    private static PickerState forkCloneList(RepoScope scope, Set<RepoRef> gone) {
+        Match origin = new Match(new Remote("origin", "git@github.com:octocat/gone-fork"), GONE_FORK);
+        Match upstream = new Match(new Remote("upstream", "git@github.com:jenkinsci/gone-fork"), FORK_PARENT);
+        return PickerState.initial(ROOT, Optional.empty(), scope)
+                .withLocals(List.of(
+                        new LocalClone(GONE_FORK, ROOT.resolve("gone-fork"), origin, List.of(origin, upstream))))
+                .withOwners(new RepoListing.Owners("octocat", "GH_TOKEN", List.of()))
+                .withRemote(new RepoListing.Listed("octocat", "GH_TOKEN", List.of(PUBLIC_A), Map.of()))
+                .withGone(gone);
+    }
+
+    @Test
+    void aGoneForkWhoseParentExistsKeepsItsClone() {
+        PickerState picker =
+                forkCloneList(new RepoScope.Personal(), Set.of(GONE_FORK)).withMarked(List.of(GONE_FORK));
+        assertTrue(picker.entries().stream()
+                .filter(entry -> entry.repo().equals(GONE_FORK))
+                .allMatch(entry -> entry.flags().gone()));
+
+        ListPlan.Plan plan = ListPlan.of(picker, ListPlan.Key.DELETE).orElseThrow();
+
+        ListPlan.Plan.Refuse refuse = assertInstanceOf(ListPlan.Plan.Refuse.class, plan);
+        assertEquals(Change.DELETE_CLONES, refuse.change());
+        assertTrue(refuse.reason().contains("did not confirm gone"), refuse.reason());
+        assertTrue(ListPlan.offer(picker, ListPlan.Key.DELETE).isEmpty(), "x is not offered");
+    }
+
+    @Test
+    void aForkCloneGoesOnceItsForkAndItsParentAreBothGone() {
+        PickerState picker = forkCloneList(new RepoScope.Everything(), Set.of(GONE_FORK, FORK_PARENT))
+                .withMarked(List.of(GONE_FORK, FORK_PARENT));
+
+        ListPlan.Plan plan = ListPlan.of(picker, ListPlan.Key.DELETE).orElseThrow();
+
+        assertInstanceOf(ListPlan.Plan.Propose.class, plan);
+        assertEquals(Change.DELETE_CLONES, plan.change());
+        assertEquals(
+                List.of(new Target(GONE_FORK, Optional.of(ROOT.resolve("gone-fork")))),
+                plan.targets(),
+                "the fork and its parent share the clone: it is deleted once");
     }
 
     @Test
