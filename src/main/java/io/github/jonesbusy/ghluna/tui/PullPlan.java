@@ -196,6 +196,9 @@ public final class PullPlan {
         if (operation == PullOperation.UPDATE_BRANCH) {
             return updateRefusal(pull, name);
         }
+        if (operation == PullOperation.CHANGE_BASE) {
+            return changeBaseRefusal(pull, name);
+        }
         // Whatever its state: what may refuse it is the clone, which RepoPlan.checkOutRefusal reads
         if (operation == PullOperation.CHECK_OUT) {
             return Optional.empty();
@@ -285,6 +288,32 @@ public final class PullPlan {
             return Optional.of("Blocked by branch protection: a required review or check is missing");
         }
         return Optional.empty();
+    }
+
+    /**
+     * GitHub moves an open pull request only. A stacked one keeps the base its stack gives it: each pull request is based
+     * on the one below it, and the stack's own tools move them together.
+     */
+    static Optional<String> changeBaseRefusal(PullRequest pull, String name) {
+        if (pull.state() != WorkItem.State.OPEN) {
+            return Optional.of("GitHub changes the base of open pull requests only: " + name + " is "
+                    + (pull.state() == WorkItem.State.MERGED ? "merged" : "closed"));
+        }
+        return pull.stack()
+                .map(place -> name + " is in stack #" + place.stack()
+                        + ", which sets its base: change it with gh stack or on GitHub");
+    }
+
+    /** Why {@code base} cannot be the new base of {@code pull}: it has it already, or it is its own head branch. */
+    public static Optional<String> baseRefusal(PullRequest pull, String base) {
+        if (base.equals(pull.base())) {
+            return Optional.of("#" + pull.number() + " is already based on " + base);
+        }
+        boolean ownHead = base.equals(pull.head())
+                && pull.headRepo().map(pull.repo()::equals).orElse(false);
+        return ownHead
+                ? Optional.of(base + " is the head branch of #" + pull.number() + ": choose another base")
+                : Optional.empty();
     }
 
     /**
@@ -493,6 +522,7 @@ public final class PullPlan {
             case AUTO_MERGE -> "Merge #" + pull.number() + " once the required reviews and checks pass?";
             case DISABLE_AUTO_MERGE -> "Turn off auto-merge for #" + pull.number() + "?";
             case UPDATE_BRANCH -> "Update #" + pull.number() + " with " + pull.base() + "?";
+            case CHANGE_BASE -> "Change the base branch of #" + pull.number() + " from " + pull.base() + "?";
             case CHECK_OUT -> "Check out #" + pull.number() + " in the clone?";
             case DELETE_BRANCH -> deleteBranchQuestion(pull);
             case REVERT ->
@@ -533,6 +563,12 @@ public final class PullPlan {
             return updateQuestion(detail.pull(), update.method());
         }
         return question(detail.pull().number(), change);
+    }
+
+    /** Names both branches, and what follows the base: the diff, the commits and the checks. */
+    static String baseQuestion(int number, PullChange.Base base) {
+        return "Change the base of #" + number + " from " + base.from() + " to " + base.to() + "? Its diff, commits"
+                + " and checks are then compared with " + base.to() + ".";
     }
 
     /** A rebase rewrites the pull request's commits: the question says so, as a local copy then needs a reset. */
@@ -594,6 +630,7 @@ public final class PullPlan {
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
             case PullChange.UpdateBranch update ->
                 "Update #" + number + " " + update.method().words() + "?";
+            case PullChange.Base base -> baseQuestion(number, base);
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
             case PullChange.RerunCheck check ->
                 "Re-run the check \u201c" + check.name() + "\u201d of #" + number + " on the same commit?";

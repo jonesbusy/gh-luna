@@ -2303,10 +2303,11 @@ public final class AppModel {
                                         ? openBranches()
                                         : openGitHubBranches(Optional.empty())
                                 : Effect.NONE;
-            // B is an alias of u on the overview, kept for the hands that learnt it
+            // B is an alias of u on the overview, kept for the hands that learnt it; on a pull request it changes the
+            // base
             case PULL_BRANCH ->
                 popupAllowed() && pullOpen()
-                        ? branchOfPull()
+                        ? openBase()
                         : onOverview() && !state.helpVisible() ? proposeUpdate() : Effect.NONE;
             case WORKTREES -> onOverview() && !state.helpVisible() ? openWorktrees() : Effect.NONE;
             case REMOTES -> onOverview() && !state.helpVisible() ? openRemotes() : Effect.NONE;
@@ -2645,6 +2646,78 @@ public final class AppModel {
     }
 
     /**
+     * The key B on a pull request: the base popup, over the branches of its repository read from GitHub, to move it onto
+     * another base. Refused at once where GitHub would refuse it: a closed or merged pull request, or one in a stack.
+     */
+    private Effect openBase() {
+        OpenRepo open = state.open();
+        PullScreen pull = open.work().pull().orElseThrow();
+        if (detailBusy(open)) {
+            updatePull(current -> current.withNote(Optional.of(Note.refused(WAIT))));
+            return Effect.NONE;
+        }
+        // The line comments kept for a review sit on the lines of the diff against the base they were written on
+        Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.CHANGE_BASE)
+                .or(() -> pull.pending().isEmpty()
+                        ? Optional.empty()
+                        : Optional.of("Send your review with w, or drop its line comments, before changing the base:"
+                                + " they are on the diff against the current one"));
+        if (refusal.isPresent()) {
+            String reason = refusal.get();
+            updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
+            return Effect.NONE;
+        }
+        PullRequest head = pull.detail().orElseThrow().pull();
+        // The default branch is listed first among many, and each branch is compared with it
+        String defaultBranch = RepoPlan.defaultBranch(open).orElse(head.base());
+        long id = nextId();
+        setReader(Optional.empty());
+        updatePull(current -> current.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withPopup(Optional.of(PullPopup.Base.loading(id, head.base(), defaultBranch))));
+        return new Effect.LoadGitHubBranches(id, open.repo(), defaultBranch);
+    }
+
+    /**
+     * The base popup: typing filters, Enter proposes the branch under the cursor (or the name typed) as the new base and
+     * the popup waits behind the confirmation, Esc clears the filter, then closes.
+     */
+    private Effect baseCommand(PullPopup.Base base, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(base.moved(-1));
+            case MOVE_DOWN -> setPopup(base.moved(1));
+            case PAGE_UP -> setPopup(base.moved(-page));
+            case PAGE_DOWN -> setPopup(base.moved(page));
+            case HOME -> setPopup(base.moved(-FAR));
+            case END -> setPopup(base.moved(FAR));
+            case BACKSPACE ->
+                base.filter().isEmpty() ? Effect.NONE : setPopup(base.withFilter(withoutLast(base.filter())));
+            case CLOSE_OVERLAY -> base.filter().isEmpty() ? setPopup(Optional.empty()) : setPopup(base.withFilter(""));
+            case OPEN -> proposeBase(base);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Enter in the base popup: nothing to propose onto the base it has, nor onto its own head branch. */
+    private Effect proposeBase(PullPopup.Base base) {
+        Optional<String> chosen = base.chosen();
+        if (chosen.isEmpty()) {
+            return Effect.NONE;
+        }
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        Optional<String> refusal = pull.head().flatMap(head -> PullPlan.baseRefusal(head, chosen.get()));
+        if (refusal.isPresent()) {
+            String reason = refusal.get();
+            updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
+            return Effect.NONE;
+        }
+        updatePull(current -> current.withNote(Optional.empty()));
+        return proposePull(PullOperation.CHANGE_BASE);
+    }
+
+    /**
      * The key z on a pull request or an issue: a locked conversation is proposed for unlocking, any other opens the lock
      * popup, to choose a reason.
      */
@@ -2844,6 +2917,9 @@ public final class AppModel {
         if (!state.typingRepoName() && (state.filtering() || typingScope())) {
             // A branch or tag name has no space, and a space in the branch picker marks the branch under the cursor
             String line = state.pickingBranch()
+                            || state.detailPopup()
+                                    .filter(PullPopup.Base.class::isInstance)
+                                    .isPresent()
                             || state.repoPopup()
                                     .filter(RepoPopup.Tags.class::isInstance)
                                     .isPresent()
@@ -2913,6 +2989,7 @@ public final class AppModel {
             case PullPopup.React react -> reactCommand(react, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
             case PullPopup.Update update -> updateCommand(update, command);
+            case PullPopup.Base base -> baseCommand(base, command);
             case PullPopup.Lock lock -> lockCommand(lock, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
             case PullPopup.Relations relations -> relationsCommand(relations, command);
@@ -5952,6 +6029,10 @@ public final class AppModel {
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return setPopup(labels.withFilter(labels.filter() + text));
+        }
+        // A branch name has no space
+        if (state.detailPopup().orElse(null) instanceof PullPopup.Base base) {
+            return text.isBlank() ? Effect.NONE : setPopup(base.withFilter(base.filter() + text));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -10295,10 +10376,18 @@ public final class AppModel {
     /** The branches on GitHub, for the picker that asked for them. */
     public void onGitHubBranches(long requestId, PullClient.BranchPage page) {
         updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withPage(page));
+        updateBase(requestId, base -> base.withPage(page));
     }
 
     public void onGitHubBranchesFailure(long requestId, String message) {
         updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withFailure(message));
+        updateBase(requestId, base -> base.withFailure(message));
+    }
+
+    /** The base popup of the pull request on screen, changed when it is the one that read {@code requestId}. */
+    private void updateBase(long requestId, UnaryOperator<PullPopup.Base> change) {
+        updatePullPopup(popup ->
+                popup instanceof PullPopup.Base base && base.requestId() == requestId ? change.apply(base) : popup);
     }
 
     // Comparing two refs
@@ -14865,6 +14954,11 @@ public final class AppModel {
             // The lists mark a draft with its own symbol
             case MARK_READY, CONVERT_TO_DRAFT ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadPullList()));
+            // Everything compared with the base: the head's merge state and conflicts, the checks, read with the new
+            // base, and the issues it closes, which GitHub links only into the default branch. The diff and the commits
+            // are read each time they open, so none is kept from the old base
+            case CHANGE_BASE ->
+                loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS, PullScreen.Part.LINKED));
             // A new head commit: its checks start again, on its row too, and GitHub works out the merge state anew
             case UPDATE_BRANCH ->
                 new Effect.Batch(
@@ -14910,7 +15004,8 @@ public final class AppModel {
      */
     private Effect stackAfter(PullOperation operation) {
         boolean shown = switch (operation) {
-            case CLOSE, CLOSE_NOT_PLANNED, REOPEN, MARK_READY, CONVERT_TO_DRAFT, RENAME, UPDATE_BRANCH -> true;
+            case CLOSE, CLOSE_NOT_PLANNED, REOPEN, MARK_READY, CONVERT_TO_DRAFT, RENAME, UPDATE_BRANCH, CHANGE_BASE ->
+                true;
             default -> false;
         };
         if (!shown) {
@@ -14982,6 +15077,7 @@ public final class AppModel {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    CHANGE_BASE,
                     CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,

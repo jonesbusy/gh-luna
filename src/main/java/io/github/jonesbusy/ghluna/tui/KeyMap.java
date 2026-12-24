@@ -1473,6 +1473,21 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** B after e where an open pull request may move onto another base: it is on screen and no change runs. */
+    public static List<Hint> withBase(List<Hint> hints, boolean base) {
+        int title = hints.indexOf(new Hint("e", "title"));
+        if (!base || title < 0) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(title + 1, new Hint("B", "base"));
+        return List.copyOf(next);
+    }
+
+    /** The branches of the repository, to move a pull request onto one: Enter proposes it, Esc closes. */
+    public static final List<Hint> BASE_PICK_HINTS =
+            List.of(new Hint("enter", "propose"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
+
     /** {@code reply} is whether the row under the cursor is in the conversation, which R answers with a quote. */
     public static List<Hint> pullHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
@@ -2003,7 +2018,7 @@ public final class KeyMap {
                     List.of(
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
-                            new Hint("v e l g C b", "Diff, title, labels, Copilot, checks"))),
+                            new Hint("v e l g C b B", "Diff, title, labels, Copilot, checks; B base"))),
             new HelpSection(
                     "Inbox and feed",
                     List.of(
@@ -2320,7 +2335,7 @@ public final class KeyMap {
         if (event.isChar('b')) {
             return Command.BRANCHES;
         }
-        // B is u on the overview, and opens the update popup on a pull request as b does
+        // B is u on the overview, and changes the base of a pull request
         if (event.isChar('B')) {
             return Command.PULL_BRANCH;
         }

@@ -5909,6 +5909,7 @@ public final class AppView {
                     REACT,
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
+                    CHANGE_BASE,
                     CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,
@@ -7105,6 +7106,7 @@ public final class AppView {
                             ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
+                case PullPopup.Base _ -> KeyMap.BASE_PICK_HINTS;
                 case PullPopup.Moderate _ -> KeyMap.MODERATE_HINTS;
                 case PullPopup.React _ -> KeyMap.REACT_HINTS;
                 case PullPopup.Copilot _ -> KeyMap.COPILOT_HINTS;
@@ -7193,8 +7195,14 @@ public final class AppView {
                                 .filter(head ->
                                         RepoPlan.checkOutRefusal(open, head).isEmpty())
                                 .isPresent();
-                List<KeyMap.Hint> hints =
-                        KeyMap.withCheckOut(pullHints(pull, state.picker().login()), checkOut);
+                // B where the pull request may move onto another base: open, in no stack, no line comment kept
+                boolean base = pull.proposed().isEmpty()
+                        && pull.running().isEmpty()
+                        && pull.pending().isEmpty()
+                        && PullPlan.refusal(pull.detail(), PullOperation.CHANGE_BASE)
+                                .isEmpty();
+                List<KeyMap.Hint> hints = KeyMap.withCheckOut(
+                        KeyMap.withBase(pullHints(pull, state.picker().login()), base), checkOut);
                 return backHome(state.home(), hints);
             }
             if (open.work().issue().isPresent()) {
@@ -7945,6 +7953,8 @@ public final class AppView {
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
+            // Only a pull request has a base branch
+            case PullPopup.Base base -> baseDialog(base, (PullScreen) detail, width, height);
             case PullPopup.Lock lock -> lockDialog(lock, detail, width);
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
@@ -8676,6 +8686,73 @@ public final class AppView {
         return popup(" Update the branch of #" + pull.number() + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The base popup: the filter typed, then the branches of the repository with how far each is from the default
+     * branch, the current base marked. A name no branch read has is offered as typed.
+     */
+    private Element baseDialog(PullPopup.Base base, PullScreen pull, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 60);
+        List<Element> rows = new ArrayList<>();
+        String head = pull.head().map(PullRequest::head).orElse("its branch");
+        rows.add(lineElement(Line.from(
+                Span.styled(" Merge " + head + " into  ", theme.label()),
+                Span.styled(base.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        int visible = Math.max(1, readerRows(height) - 3);
+        base.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        List<Branch> shown = base.shown();
+        if (base.branches().isEmpty()) {
+            if (base.failure().isEmpty()) {
+                rows.add(lineElement(pending("Asking GitHub for the branches")));
+            }
+        } else if (shown.isEmpty()) {
+            rows.add(lineElement(base.typedName()
+                    .map(_ -> line(" No branch read matches: enter proposes it as typed", theme.label()))
+                    .orElseGet(() -> line(" No branch matches.", theme.label()))));
+        } else {
+            List<Line> lines = new ArrayList<>();
+            int cursor = base.clampedCursor();
+            Optional<String> typed = base.typedName();
+            int longest = Stream.concat(shown.stream().map(Branch::name), typed.stream())
+                    .mapToInt(CharWidth::of)
+                    .max()
+                    .orElse(0);
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26));
+            for (int index = 0; index < shown.size(); index++) {
+                Branch branch = shown.get(index);
+                List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
+                spans.add(Span.raw(fit(branch.name(), nameWidth)));
+                spans.add(Span.styled(" " + branchGap(branch, base.defaultBranch()), theme.label()));
+                if (branch.name().equals(base.current())) {
+                    spans.add(Span.styled(" · current", Style.EMPTY.fg(theme.accent())));
+                }
+                lines.add(selectable(spans, index == cursor, inner));
+            }
+            // A cut list: the full name typed may be a branch past the ones read, which GitHub checks
+            typed.ifPresent(name -> {
+                boolean selected = cursor == shown.size();
+                lines.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.raw(fit(name, nameWidth)),
+                                Span.styled(" typed, not among those read", theme.label())),
+                        selected,
+                        inner));
+            });
+            window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (base.cut() != PullClient.BranchPage.Cut.NOTHING) {
+                // A very large repository has branches whose date is not read: a newer one may be missing
+                String listed = base.cut() == PullClient.BranchPage.Cut.UNREAD
+                        ? " Latest of the first " + PullClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
+                        : " The " + PullClient.PAGE_LIMIT + " latest only";
+                rows.add(lineElement(line(listed + ": type a full name to propose another", theme.label())));
+            }
+        }
+        rows.add(lineElement(line(" enter propose · esc close", theme.label())));
+        return popup(" Base of #" + pull.number() + ": " + base.current() + " ", rows)
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
     }
 
     private static String capitalised(String text) {

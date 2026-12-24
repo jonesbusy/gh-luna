@@ -65,6 +65,13 @@ class TimelineTest {
     }
 
     @Test
+    void aNewBaseIsAnEvent() throws Exception {
+        List<TimelineEvent> events = events("""
+                [{"event":"base_ref_changed","actor":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z"}]""");
+        assertEquals(List.of("alice changed the base branch"), lines(events));
+    }
+
+    @Test
     void labelsChangedTogetherByOnePersonAreOneEvent() throws Exception {
         List<TimelineEvent> events = events("""
                 [{"event":"labeled","actor":{"login":"alice"},"created_at":"2026-12-01T10:00:00Z","label":{"name":"bug"}},
