@@ -279,9 +279,12 @@
   refused by `RepoPlan.pushRefusal`, the tag push and the branch deletion, with `RepoPlan.blockedWords`.
 - The commits of the last year are `RepoWork.commits` (`YearCommits`), read by `Effect.LoadYearCommits` only when the
   overview shows (`AppModel.withCommitsShown`), so a pull request opened from the dashboard does not ask for them. The
-  read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCommits` interrupts it once `AppModel.wantsYearCommits` says
-  no. `AppView.commitsShown` decides from the terminal's size and the facts alone, never from the answer or the note, so
+  read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCounts` interrupts it once `AppModel.wantsCount` says no. `AppView.commitsShown` decides from the terminal's size and the facts alone, never from the answer or the note, so
   that nothing moves when they come.
+- `I` on the overview (`Command.ASSIGNEES`, which picks assignees elsewhere) opens `RepoPopup.CommitActivity`, read with
+  `Effect.LoadCommitActivity` and stopped by `wantsCount` as above. It keeps the whole `Activity`, so Tab only works out
+  the `Figures` of another period, in the model and not on every frame. `AppView.activityShares` splits the rows between
+  the graph and the people for the view and for the scroll of the model, and gives the popup one height for every period.
 - `L` on the overview (`Command.EDIT_LABELS`, which edits labels elsewhere) opens `RepoPopup.Topics`, read with
   `Effect.LoadTopics`. It follows the tags: letters type the filter while `Topics.typing()`, Enter on
   `Topics.newName()` and Delete on `Topics.selected()` set `Topics.proposed` for `confirmDialog`, and Enter there runs

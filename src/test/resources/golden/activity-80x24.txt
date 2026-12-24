@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Activity ────────────────────────────────────────────────────────────────╮─╮
+│ │ Week  Month  Year  All                                                   │ │
+│ │ 1,534 commits in the last year, credited to 21 people                    │ │
+│ │ Busiest week 2026-01-18, 70 commits                                      │ │
+╰─│ Commits, one bar per week                                                │─╯
+╭ │  70 │   ▂ █       █ ▂            █       █ ▂          ▂ █                │─╮
+│ │     │▇  █ █▂     ▂█ █  ▇    ▇    █▂      █ █  ▇    ▇  █ █                │ │
+│ │     │█ ▁█ ██▂   ▂██ █▁ ██▅▅██ ▁  ██▂   ▂ █ █▁ ██▅ ██ ▁█ █                │ │
+│ │   0 │█ ██▇███ ▄▆███▇██ ██████ █ ▇███▆▄▆█ █▇██ ███ ██ ██▇█                │ │
+│ │     └────────────────────────────────────────────────────                │ │
+╰─│      2025-12         2026-04          2026-08                            │─╯
+╭ │                                                                          │─╮
+│ │ alice                    528  █████████████████████████████████████████  │ │
+│ │ bob                      250  ███████████████████▍                       │ │
+│ │ carol-with-a-long-login  161  ████████████▌                              │ │
+│ │ dependabot[bot]          116  █████████                                  │ │
+│ │ erin                      86  ██████▋                                    │ │
+│ │ frank                     71  █████▌                                     │ │
+│ │ grace                     60  ████▋                                      │ │
+│ │ 1 to 7 of 21 people                                                      │ │
+╰─│ tab period · ↑↓ scroll · esc close                                       │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  tab  period  ↑↓  scroll  r  refresh  esc  close  q  quit              ✓ 13:00

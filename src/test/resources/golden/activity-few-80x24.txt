@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ ╭ Activity ────────────────────────────────────────────────────────────────╮ │
+╰─│ Week  Month  Year  All                                                   │─╯
+╭ │ 39 commits in the last year, credited to 2 people                        │─╮
+│ │ Busiest week 2026-12-06, 27 commits                                      │ │
+│ │ Commits, one bar per week                                                │ │
+│ │  27 │                    █████████                                       │ │
+│ │     │                    █████████                                       │ │
+╰─│     │          ▆▆▆▆▆▆▆▆▆ █████████                                       │─╯
+╭ │   0 │          █████████ █████████                                       │─╮
+│ │     └──────────────────────────────                                      │ │
+│ │      11-22     11-29     12-06                                           │ │
+│ │                                                                          │ │
+│ │ alice   26  ███████████████████████████████████████████████████████████  │ │
+│ │ bob     13  █████████████████████████████▌                               │ │
+│ │ tab period · ↑↓ scroll · esc close                                       │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  tab  period  ↑↓  scroll  r  refresh  esc  close  q  quit              ✓ 13:00

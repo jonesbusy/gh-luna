@@ -158,6 +158,21 @@ class ActivityClientTest {
         assertEquals(7, assertReady(client.lastYear(REPO)).weeks().getLast().commits());
     }
 
+    @Test
+    void theHistoryIsCountedOncePerHeadCommitApartFromTheLastYear() throws IOException {
+        answer(COMMITS, head("aaa"), head("aaa"), head("aaa"), head("bbb"));
+        answer(CONTRIBUTORS, new Reply(200, contributors(2)), new Reply(200, contributors(3)));
+        answer(PARTICIPATION, new Reply(200, fiftyTwo(7)));
+        ActivityClient client = client(NO_PAUSE);
+
+        assertEquals(2, assertReady(client.history(REPO)).people().size());
+        assertEquals(7, assertReady(client.lastYear(REPO)).weeks().getLast().commits());
+        assertEquals(2, assertReady(client.history(REPO)).people().size());
+        assertEquals(1, Collections.frequency(requests, CONTRIBUTORS));
+
+        assertEquals(3, assertReady(client.history(REPO)).people().size());
+    }
+
     private static Reply head(String sha) {
         return new Reply(200, "[{\"sha\":\"" + sha + "\"}]");
     }
@@ -168,7 +183,7 @@ class ActivityClientTest {
 
         Activity activity = assertReady(client(NO_PAUSE).history(REPO));
 
-        assertEquals(2, requests.size());
+        assertEquals(2, Collections.frequency(requests, CONTRIBUTORS));
         assertEquals(2, activity.people().size());
         assertEquals("user0", activity.people().getFirst().name());
         assertEquals(Optional.of("user0"), activity.people().getFirst().login());
@@ -211,13 +226,23 @@ class ActivityClientTest {
         assertFalse(assertReady(client(NO_PAUSE).history(REPO)).contributorsCut());
     }
 
+    /** GitHub lists 100 contributors for most repositories and up to 500 for others: in between, the list is whole. */
+    @Test
+    void moreContributorsThanTheFirstLimitAreCutOnlyAtTheSecond() {
+        assertFalse(Activity.cutAt(99));
+        assertTrue(Activity.cutAt(100));
+        assertFalse(Activity.cutAt(274));
+        assertTrue(Activity.cutAt(499));
+        assertTrue(Activity.cutAt(500));
+    }
+
     @Test
     void theWaitStopsWhenCancelled() throws Exception {
         answer(CONTRIBUTORS, new Reply(202, "{}"));
         ActivityClient slow = client(Duration.ofMinutes(10));
         var pool = Executors.newVirtualThreadPerTaskExecutor();
         Future<ActivityClient.Read> read = pool.submit(() -> slow.history(REPO));
-        while (requests.isEmpty()) {
+        while (!requests.contains(CONTRIBUTORS)) {
             Thread.sleep(10);
         }
 
@@ -226,7 +251,7 @@ class ActivityClientTest {
 
         assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
         assertTrue(read.isCancelled());
-        assertEquals(1, requests.size());
+        assertEquals(1, Collections.frequency(requests, CONTRIBUTORS));
     }
 
     @Test

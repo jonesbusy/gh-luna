@@ -112,11 +112,16 @@ public class ActivityClient {
     }
 
     /**
-     * Blocking. The whole history by person and by week, from {@code stats/contributors}: at most {@link
-     * Activity#CONTRIBUTOR_LIMIT} contributors, each with their commits by week. Merge commits are left out by GitHub.
+     * Blocking. The whole history by person and by week, from {@code stats/contributors}: the most active
+     * contributors, as many as GitHub lists ({@link Activity#cutAt}), each with their commits by week. It is counted once
+     * per head commit of the default branch.
      */
     public Read history(RepoRef repo) throws IOException {
-        return read("/repos/" + repo.fullName() + "/stats/contributors", ActivityClient::historyOf);
+        return once(
+                repo,
+                "/repos/" + repo.fullName() + "/stats/contributors",
+                LocalDate.now(ZoneOffset.UTC),
+                ActivityClient::historyOf);
     }
 
     private Read read(String path, Function<JsonNode, Activity> parse) throws IOException {
@@ -193,7 +198,7 @@ public class ActivityClient {
         List<Week> weeks = totals.entrySet().stream()
                 .map(entry -> new Week(entry.getKey(), entry.getValue()))
                 .toList();
-        return new Activity(weeks, people, contributors.size() >= Activity.CONTRIBUTOR_LIMIT);
+        return new Activity(weeks, people, Activity.cutAt(contributors.size()));
     }
 
     private static LocalDate weekOf(LocalDate day) {
