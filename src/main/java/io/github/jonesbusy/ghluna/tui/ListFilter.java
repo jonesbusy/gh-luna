@@ -24,7 +24,7 @@ import java.util.Set;
  * label or the branch, and these qualifiers narrow on one field: {@code label:} and {@code author:}, which match a
  * whole name as GitHub's search does, {@code repo:},
  * {@code branch:}, {@code is:} ({@code pr}, {@code issue}, {@code open}, {@code closed}, {@code merged}, {@code draft},
- * {@code pinned}, {@code stale}), {@code review:} ({@code approved}, {@code changes_requested}, {@code required},
+ * {@code pinned}, {@code stale}, {@code stacked}), {@code review:} ({@code approved}, {@code changes_requested}, {@code required},
  * {@code none}) and {@code no:label}. A leading {@code -} excludes. A pinned issue is never hidden as
  * stale: it is pinned to be seen.
  *
@@ -54,6 +54,7 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             "is:blocked",
             "is:blocking",
             "is:stale",
+            "is:stacked",
             "review:approved",
             "review:changes_requested",
             "review:required",
@@ -238,6 +239,7 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             case "blocked" -> Optional.of(item.family().isBlocked());
             case "blocking" -> Optional.of(item.family().isBlocking());
             case "stale" -> Optional.of(stale(item));
+            case "stacked" -> Optional.of(item.stack().isPresent());
             default -> Optional.empty();
         };
     }

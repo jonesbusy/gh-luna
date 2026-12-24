@@ -551,6 +551,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `(Contributor)`, `(Collaborator)`, `(Member)` or `(Owner)`. A first-time contributor stands out in the warning
   colour, so their change gets a closer look; the brackets keep it readable without colour. Nothing shows for an
   author GitHub knows no relationship for. It comes with the pull request, without another call.
+- **Stacked pull requests:** a pull request in one of GitHub's
+  [stacks](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs) shows its place before its title in
+  the pull requests tab and on the dashboard: `⧉ 3/5` is the third of five, counted from the bottom, the one closest
+  to the base. The mark is text, so it reads without colour, and it is dropped before the title on a narrow row. The
+  line under the list names the stack and where it merges (`stack #397 · 3 of 5 · into main`), and the pull request
+  screen says the same on its `Stack` line. The place comes with the list (REST's `stack` field, and for the dashboard
+  the query that reads the review decisions), with no request per row. `/is:stacked` lists only stacked pull requests.
+  The inbox does not show it: a notification carries no pull request fields.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes and who is asked to review (`○ requested from`, users then teams as `org/team`), the checks of its head
   commit (check runs and commit statuses, failing ones first, then each check the base branch requires that has not
   reported yet, as GitHub's *Expected*; the tile shows the first five, `C` lists them all), its

@@ -85,7 +85,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 
 | List | Qualifiers |
 | --- | --- |
-| Dashboard tiles, pull requests and issues tabs | `label:` and `author:` (a whole name, as on GitHub), `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale`, `review:` (`approved`, `changes_requested`, `required`, `none`) |
+| Dashboard tiles, pull requests and issues tabs | `label:` and `author:` (a whole name, as on GitHub), `repo:`, `branch:`, `no:label`, `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`, `is:draft`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stale`, `is:stacked` (in a stack of pull requests), `review:` (`approved`, `changes_requested`, `required`, `none`) |
 | Repository list | `owner:`, `is:fork`, `is:archived`, `is:private`, `is:public`, `is:cloned`, `is:gone` |
 | Branch picker (`b`) | `remote:`, `is:gone`, `is:local`, `pr:merged`, `pr:open`, `pr:closed`, `pr:none` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
@@ -144,7 +144,7 @@ for open items only unless `c` lists closed ones too. Some differences remain:
 - A word also matches the description and the comments on GitHub, so a result can show without the word in its title.
 - `branch:` is sent as `head:`. Qualifiers gh-luna does not know, such as `milestone:` or `assignee:`, are sent as
   they are.
-- `is:stale`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking` and `repo:` are gh-luna's own:
+- `is:stale`, `is:pinned`, `is:sub-issue`, `is:parent`, `is:blocked`, `is:blocking`, `is:stacked` and `repo:` are gh-luna's own:
   they are left out of the search and checked on what GitHub found. A keyword made of these only is not searched.
 - Stale items are hidden only as the list opens: once GitHub answered, every match shows, stale or not.
 

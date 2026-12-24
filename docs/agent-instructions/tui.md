@@ -339,6 +339,10 @@
   typing (`stopTyping`) and keeps the keyword, so a list key acts on the filtered item after a cursor move. The pull request screen loads
   its parts (`PullScreen.Part`) separately: keep each tile independent, and after a change, read again only the parts
   it changed.
+- A pull request's place in a stack (`WorkItem.stack`, `PullRequest.stack`) is `AppView.stackTag` (`⧉ 3/5`) before
+  its title in a list row, in the cells of the title, dropped as the sub-issue tag is when the row is short;
+  `AppView.stackFact` words it in the selected item's facts, and the pull request screen has a `Stack` line. It comes
+  with the list's own read, never a request per row.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - Every proposal (pull request, issue, overview, bulk) is asked in one confirmation popup (`AppView.confirmDialog`).
