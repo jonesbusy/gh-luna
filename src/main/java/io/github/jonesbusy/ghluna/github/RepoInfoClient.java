@@ -340,11 +340,7 @@ public class RepoInfoClient {
         variables.put("limit", BRANCH_LIMIT);
         variables.put("pulls", PULLS_LIMIT);
         JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            String message = errors.get(0).path("message").asText("");
-            throw new IOException(message.isEmpty() ? "GitHub did not list the pull requests" : message);
-        }
+        GitHubHttp.refuseErrors(reply, "GitHub did not list the pull requests");
         JsonNode repository = reply.path("data").path("repository");
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + fork.fullName());
@@ -403,16 +399,15 @@ public class RepoInfoClient {
      * carries the licence too, but not how the user watches it.
      */
     public LicenceAndWatch licenceAndWatch(RepoRef repo) throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
-        JsonNode repository =
-                graphql("""
+        ObjectNode variables = GitHubHttp.variables(repo);
+        JsonNode repository = http.graphql("""
                         query($owner: String!, $name: String!) {
                           repository(owner: $owner, name: $name) {
                             viewerSubscription licenseInfo { name } stargazerCount viewerHasStarred
                           }
-                        }""", variables, "GitHub did not answer").path("data").path("repository");
+                        }""", variables, "GitHub did not answer")
+                .path("data")
+                .path("repository");
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + repo.fullName());
         }
@@ -434,12 +429,9 @@ public class RepoInfoClient {
      * the contributors of a very large repository, stays empty.
      */
     public RepoStats stats(RepoRef repo, Optional<String> branch, Consumer<RepoStats> partial) throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("ref", branch.map(name -> "refs/heads/" + name).orElse("HEAD"));
-        JsonNode repository =
-                graphql("""
+        JsonNode repository = http.graphql("""
                 query($owner: String!, $name: String!, $ref: String!) {
                   repository(owner: $owner, name: $name) {
                     isEmpty defaultBranchRef { name }
@@ -447,7 +439,9 @@ public class RepoInfoClient {
                     heads: refs(refPrefix: "refs/heads/") { totalCount }
                     tags: refs(refPrefix: "refs/tags/") { totalCount }
                   }
-                }""", variables, "GitHub did not answer").path("data").path("repository");
+                }""", variables, "GitHub did not answer")
+                .path("data")
+                .path("repository");
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + repo.fullName());
         }
@@ -591,38 +585,24 @@ public class RepoInfoClient {
         ObjectNode variables = GitHubHttp.JSON.createObjectNode();
         variables.put("id", id);
         variables.put("state", state.apiValue());
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $state: SubscriptionState!) {
                   updateSubscription(input: {subscribableId: $id, state: $state}) { subscribable { viewerSubscription } }
                 }""", variables, "GitHub refused the change");
     }
 
     private JsonNode watchState(RepoRef repo) throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
-        JsonNode repository =
-                graphql("""
+        ObjectNode variables = GitHubHttp.variables(repo);
+        JsonNode repository = http.graphql("""
                         query($owner: String!, $name: String!) {
                           repository(owner: $owner, name: $name) { id viewerSubscription viewerCanSubscribe }
-                        }""", variables, "GitHub did not answer").path("data").path("repository");
+                        }""", variables, "GitHub did not answer")
+                .path("data")
+                .path("repository");
         if (repository.isMissingNode() || repository.isNull()) {
             throw new IOException("GitHub cannot find " + repo.fullName());
         }
         return repository;
-    }
-
-    private JsonNode graphql(String query, ObjectNode variables, String refused) throws IOException {
-        ObjectNode body = GitHubHttp.JSON.createObjectNode();
-        body.put("query", query);
-        body.set("variables", variables);
-        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            String message = errors.get(0).path("message").asText("");
-            throw new IOException(message.isEmpty() ? refused : message);
-        }
-        return reply;
     }
 
     /**

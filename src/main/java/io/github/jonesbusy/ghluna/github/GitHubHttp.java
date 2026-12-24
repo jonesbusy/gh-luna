@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -261,6 +263,53 @@ final class GitHubHttp {
             return response.json();
         }
         throw failure(response, path);
+    }
+
+    /**
+     * Blocking. The answer to one GraphQL call. GitHub answers a refused call with 200 and an error list: its first
+     * message is the reason, or {@code refused} when it has none.
+     */
+    JsonNode graphql(String query, ObjectNode variables, String refused) throws IOException {
+        JsonNode reply = send("POST", "/graphql", Optional.of(graphqlBody(query, variables)));
+        refuseErrors(reply, refused);
+        return reply;
+    }
+
+    /**
+     * Blocking. The {@code data} of a query whose parts may fail on their own, such as one reference to nothing: the
+     * missing parts are null. Only a query with no data at all is refused.
+     */
+    JsonNode partialGraphql(String query, ObjectNode variables, String refused) throws IOException {
+        JsonNode reply = send("POST", "/graphql", Optional.of(graphqlBody(query, variables)));
+        if (!reply.path("data").isObject()) {
+            refuseErrors(reply, refused);
+            throw new IOException(refused);
+        }
+        return reply.path("data");
+    }
+
+    /** Throws when a GraphQL answer carries errors, for a call that needs all of its data. */
+    static void refuseErrors(JsonNode reply, String refused) throws IOException {
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            String message = errors.get(0).path("message").asText("");
+            throw new IOException(message.isEmpty() ? refused : message);
+        }
+    }
+
+    private static ObjectNode graphqlBody(String query, ObjectNode variables) {
+        ObjectNode body = JSON.createObjectNode();
+        body.put("query", query);
+        body.set("variables", variables);
+        return body;
+    }
+
+    /** The variables of a GraphQL query on a repository: {@code $owner} and {@code $name}. */
+    static ObjectNode variables(RepoRef repo) {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        return variables;
     }
 
     /**

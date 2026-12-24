@@ -192,9 +192,7 @@ public class ReleasesClient {
 
     /** GitHub's facts about the releases, saved under {@code key} for the next open. */
     private Facts fetchFacts(Token token, RepoRef repo, String key) throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         ObjectNode request = GitHubHttp.JSON.createObjectNode();
         request.put("query", FACTS_QUERY);
         request.set("variables", variables);
@@ -205,9 +203,7 @@ public class ReleasesClient {
             throw GitHubHttp.listFailure(response, "/graphql");
         }
         JsonNode body = response.json();
-        if (body.path("errors").isArray() && !body.path("errors").isEmpty()) {
-            throw new IOException(body.path("errors").get(0).path("message").asText("GitHub refused the query"));
-        }
+        GitHubHttp.refuseErrors(body, "GitHub refused the query");
         cache.write(token, key, new ListCache.Entry(Optional.empty(), asked, body));
         return Facts.of(body);
     }

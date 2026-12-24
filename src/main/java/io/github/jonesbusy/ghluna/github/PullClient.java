@@ -284,9 +284,7 @@ public class PullClient {
     }
 
     private JsonNode pinState(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         return graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
@@ -333,9 +331,7 @@ public class PullClient {
     }
 
     private JsonNode subscriptionState(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         return graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
@@ -353,9 +349,7 @@ public class PullClient {
      * say. Read-only: one GraphQL query.
      */
     public WorkItem.Kind kind(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         JsonNode item = graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
@@ -1050,9 +1044,7 @@ public class PullClient {
     }
 
     private Map<String, CheckRollup> checkRollupsOf(RepoRef repo, List<String> shas) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
         StringBuilder fields = new StringBuilder();
         for (int index = 0; index < shas.size(); index++) {
@@ -1177,9 +1169,7 @@ public class PullClient {
 
     /** One page of branches with their dates; the first also compares each with the default branch, often all it takes. */
     private JsonNode branchRefs(RepoRef repo, String defaultBranch, Optional<String> after) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("limit", PAGE_LIMIT);
         variables.put("after", after.orElse(null));
         if (after.isEmpty()) {
@@ -1225,9 +1215,7 @@ public class PullClient {
 
     /** The {@code branches} with how far each is from the default branch, asked in one query for those without it. */
     private List<Branch> withGaps(RepoRef repo, String defaultBranch, List<Branch> branches) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("base", defaultBranch);
         StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!, $base: String!");
         StringBuilder fields = new StringBuilder();
@@ -1242,7 +1230,7 @@ public class PullClient {
             return branches;
         }
         // A branch deleted meanwhile, or one GitHub cannot compare, is listed without the counts
-        JsonNode found = partialGraphql(
+        JsonNode found = partial(
                         "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
                         variables)
                 .path("repository");
@@ -1260,9 +1248,7 @@ public class PullClient {
      * points to. REST's {@code /tags} has no order by date.
      */
     public Tag.Page tags(RepoRef repo) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("limit", PAGE_LIMIT);
         JsonNode refs = graphql("""
                         query($owner: String!, $name: String!, $limit: Int!) {
@@ -1459,7 +1445,7 @@ public class PullClient {
                     .append(EITHER_FIELDS)
                     .append(" } }");
         }
-        JsonNode data = partialGraphql("query(" + parameters + ") {" + fields + " }", variables);
+        JsonNode data = partial("query(" + parameters + ") {" + fields + " }", variables);
         List<Linked> links = new ArrayList<>();
         for (int index = 0; index < asked.size(); index++) {
             either(data.path("m" + index).path("issueOrPullRequest"), Linked.Relation.MENTIONS)
@@ -1515,9 +1501,7 @@ public class PullClient {
     }
 
     private List<BranchPull> branchPullsOf(RepoRef repo, List<String> branches, Set<String> owners) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
         StringBuilder fields = new StringBuilder();
         for (int index = 0; index < branches.size(); index++) {
@@ -1633,9 +1617,7 @@ public class PullClient {
      * after it.
      */
     public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         variables.put("limit", LINKED_LIMIT);
         String page = "(first: $limit) { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS + " } }";
@@ -1707,9 +1689,7 @@ public class PullClient {
         String cursor = null;
         for (int count = 0; count < LINKED_PAGES; count++) {
             if (page == null) {
-                ObjectNode variables = JSON.createObjectNode();
-                variables.put("owner", repo.owner());
-                variables.put("name", repo.name());
+                ObjectNode variables = GitHubHttp.variables(repo);
                 variables.put("number", number);
                 variables.put("limit", LINKED_LIMIT);
                 if (cursor == null) {
@@ -1882,9 +1862,7 @@ public class PullClient {
         List<ReviewThread> threads = new ArrayList<>();
         String cursor = null;
         for (int page = 0; page < THREAD_PAGES; page++) {
-            ObjectNode variables = JSON.createObjectNode();
-            variables.put("owner", repo.owner());
-            variables.put("name", repo.name());
+            ObjectNode variables = GitHubHttp.variables(repo);
             variables.put("number", number);
             if (cursor == null) {
                 variables.putNull("after");
@@ -2063,9 +2041,7 @@ public class PullClient {
         String pullId = "";
         String cursor = null;
         for (int page = 0; page < VIEWED_PAGES; page++) {
-            ObjectNode variables = JSON.createObjectNode();
-            variables.put("owner", repo.owner());
-            variables.put("name", repo.name());
+            ObjectNode variables = GitHubHttp.variables(repo);
             variables.put("number", number);
             if (cursor == null) {
                 variables.putNull("after");
@@ -2744,9 +2720,7 @@ public class PullClient {
                     .path("data")
                     .path("node");
         } else {
-            ObjectNode variables = JSON.createObjectNode();
-            variables.put("owner", repo.owner());
-            variables.put("name", repo.name());
+            ObjectNode variables = GitHubHttp.variables(repo);
             variables.put("number", number);
             subject = graphql(
                             "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name:"
@@ -3086,9 +3060,7 @@ public class PullClient {
      * ruleset forbids deleting it, and the open pull requests from or into it.
      */
     public HeadBranch headBranch(RepoRef repo, int number, String branch) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         variables.put("branch", branch);
         JsonNode pull = graphql("""
@@ -3188,7 +3160,6 @@ public class PullClient {
         return id;
     }
 
-    /** One GraphQL call. GitHub answers a refused call with 200 and an error list: its first message is the reason. */
     private JsonNode graphql(String query, Map<String, String> variables) throws IOException {
         ObjectNode values = JSON.createObjectNode();
         variables.forEach(values::put);
@@ -3196,33 +3167,11 @@ public class PullClient {
     }
 
     private JsonNode graphql(String query, ObjectNode variables) throws IOException {
-        ObjectNode body = JSON.createObjectNode();
-        body.put("query", query);
-        body.set("variables", variables);
-        JsonNode reply = send("POST", "/graphql", body);
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            String message = errors.get(0).path("message").asText("");
-            throw new IOException(message.isEmpty() ? "GitHub refused the change" : message);
-        }
-        return reply;
+        return http.graphql(query, variables, "GitHub refused the change");
     }
 
-    /**
-     * A query whose parts may fail on their own, such as one reference to nothing: its data, the missing parts null.
-     * Only a query with no data at all is refused.
-     */
-    private JsonNode partialGraphql(String query, ObjectNode variables) throws IOException {
-        ObjectNode body = JSON.createObjectNode();
-        body.put("query", query);
-        body.set("variables", variables);
-        JsonNode reply = send("POST", "/graphql", body);
-        JsonNode data = reply.path("data");
-        if (!data.isObject()) {
-            String message = reply.path("errors").path(0).path("message").asText("");
-            throw new IOException(message.isEmpty() ? "GitHub sent no answer" : message);
-        }
-        return data;
+    private JsonNode partial(String query, ObjectNode variables) throws IOException {
+        return http.partialGraphql(query, variables, "GitHub sent no answer");
     }
 
     private JsonNode send(String method, String path, ObjectNode body) throws IOException {

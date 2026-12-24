@@ -648,27 +648,7 @@ public record PullScreen(
 
     /** The rename or label change the editor holds: what a confirmed proposal writes. */
     public Optional<PullChange> change() {
-        return popup.flatMap(value -> switch (value) {
-            case PullPopup.Title title -> title.change();
-            case PullPopup.Labels labels -> labels.change();
-            case PullPopup.Body body -> body.change();
-            case PullPopup.Compose compose -> compose.change();
-            case PullPopup.Diff _ -> Optional.<PullChange>empty();
-            case PullPopup.ReviewCompose _ -> Optional.<PullChange>empty();
-            case PullPopup.Review _ -> Optional.<PullChange>empty();
-            case PullPopup.Commits _ -> Optional.<PullChange>empty();
-            case PullPopup.Links _ -> Optional.<PullChange>empty();
-            case PullPopup.Stack _ -> Optional.<PullChange>empty();
-            case PullPopup.StackMerge _ -> Optional.<PullChange>empty();
-            case PullPopup.Checks checks -> checks.change();
-            case PullPopup.Merge _ -> Optional.<PullChange>empty();
-            case PullPopup.Moderate moderate -> moderate.change();
-            case PullPopup.React react -> react.change();
-            case PullPopup.Copilot copilot -> copilot.change();
-            case PullPopup.Update update -> update.change();
-            case PullPopup.Lock lock -> lock.change();
-            case PullPopup.Relations relations -> relations.change();
-        });
+        return popup.flatMap(PullPopup::change);
     }
 
     /**

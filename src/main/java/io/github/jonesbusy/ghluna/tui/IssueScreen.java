@@ -159,27 +159,7 @@ public record IssueScreen(
 
     @Override
     public Optional<PullChange> change() {
-        return popup.flatMap(value -> switch (value) {
-            case PullPopup.Title title -> title.change();
-            case PullPopup.Labels labels -> labels.change();
-            case PullPopup.Body body -> body.change();
-            case PullPopup.Compose compose -> compose.change();
-            case PullPopup.Diff _ -> Optional.<PullChange>empty();
-            case PullPopup.ReviewCompose _ -> Optional.<PullChange>empty();
-            case PullPopup.Review _ -> Optional.<PullChange>empty();
-            case PullPopup.Commits _ -> Optional.<PullChange>empty();
-            case PullPopup.Links _ -> Optional.<PullChange>empty();
-            case PullPopup.Stack _ -> Optional.<PullChange>empty();
-            case PullPopup.StackMerge _ -> Optional.<PullChange>empty();
-            case PullPopup.Merge _ -> Optional.<PullChange>empty();
-            case PullPopup.Moderate moderate -> moderate.change();
-            case PullPopup.React react -> react.change();
-            case PullPopup.Copilot _ -> Optional.<PullChange>empty();
-            case PullPopup.Update _ -> Optional.<PullChange>empty();
-            case PullPopup.Lock lock -> lock.change();
-            case PullPopup.Checks _ -> Optional.<PullChange>empty();
-            case PullPopup.Relations relations -> relations.change();
-        });
+        return popup.flatMap(PullPopup::change);
     }
 
     /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */

@@ -582,9 +582,7 @@ public class WorkClient {
     /** GitHub's facts about a list, saved under {@code key} for the next open. */
     private Facts fetchFacts(Token token, RepoRef repo, Listing listing, boolean closed, String key, String query)
             throws IOException {
-        ObjectNode variables = GitHubHttp.JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         ObjectNode request = GitHubHttp.JSON.createObjectNode();
         request.put("query", query);
         request.set("variables", variables);
@@ -595,9 +593,7 @@ public class WorkClient {
             throw GitHubHttp.listFailure(response, "/graphql");
         }
         JsonNode body = response.json();
-        if (body.path("errors").isArray() && !body.path("errors").isEmpty()) {
-            throw new IOException(body.path("errors").get(0).path("message").asText("GitHub refused the query"));
-        }
+        GitHubHttp.refuseErrors(body, "GitHub refused the query");
         cache.write(token, key, new ListCache.Entry(Optional.empty(), asked, body));
         return Facts.of(body, repo, listing, closed);
     }

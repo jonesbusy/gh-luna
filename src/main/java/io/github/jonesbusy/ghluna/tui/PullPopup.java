@@ -51,6 +51,11 @@ import java.util.stream.IntStream;
  */
 public sealed interface PullPopup {
 
+    /** The change the popup holds: what a confirmed proposal writes. A popup that only reads has none. */
+    default Optional<PullChange> change() {
+        return Optional.empty();
+    }
+
     /** The popup a comment or a review is written over, however many are stacked, or {@code popup} itself. */
     static PullPopup behind(PullPopup popup) {
         return switch (popup) {
@@ -133,7 +138,8 @@ public sealed interface PullPopup {
         }
 
         /** The new title, or empty when there is nothing to write: blank, or the same as GitHub's. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             String title = text.strip();
             return title.isEmpty() || title.equals(original.strip())
                     ? Optional.empty()
@@ -210,7 +216,8 @@ public sealed interface PullPopup {
          * The new text, or empty when it is what GitHub has. An empty description removes it; a comment cannot be
          * blank.
          */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             if (!changed()) {
                 return Optional.empty();
             }
@@ -332,7 +339,8 @@ public sealed interface PullPopup {
          * The comment to post, without blank lines around it, or empty when there is nothing to post: blank, or a reply
          * left as it opened.
          */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             String text = edit.text().replaceFirst("^(\\h*\\n)+", "").stripTrailing();
             return text.isBlank() || !changed() ? Optional.empty() : Optional.of(new PullChange.Comment(text, replyTo));
         }
@@ -696,7 +704,8 @@ public sealed interface PullPopup {
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             List<String> order = available.orElse(current);
             List<String> added = order.stream()
                     .filter(chosen::contains)
@@ -1862,7 +1871,8 @@ public sealed interface PullPopup {
         }
 
         /** What the row under the cursor writes. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return chosen().map(choice -> new PullChange.Moderation(
                     choice.operation(),
                     comment.id(),
@@ -1941,7 +1951,8 @@ public sealed interface PullPopup {
         }
 
         /** The reactions to add and remove, in GitHub's order, or empty when the ticks are what GitHub has. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             if (!ready()) {
                 return Optional.empty();
             }
@@ -2015,7 +2026,8 @@ public sealed interface PullPopup {
         }
 
         /** The review the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.CopilotReview(chosen(), earlier));
         }
     }
@@ -2093,7 +2105,8 @@ public sealed interface PullPopup {
         }
 
         /** The update the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
         }
     }
@@ -2131,7 +2144,8 @@ public sealed interface PullPopup {
         }
 
         /** The lock the row under the cursor asks for. */
-        Optional<PullChange> change() {
+        @Override
+        public Optional<PullChange> change() {
             return Optional.of(new PullChange.Lock(choices().get(cursor)));
         }
     }

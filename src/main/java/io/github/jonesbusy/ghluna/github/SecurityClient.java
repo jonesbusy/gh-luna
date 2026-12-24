@@ -857,20 +857,11 @@ public class SecurityClient {
                         .append(") { dependabotUpdate { pullRequest { number } } }\n");
             }
             query.append("  }\n}");
-            ObjectNode variables = JSON.createObjectNode();
-            variables.put("owner", repo.owner());
-            variables.put("name", repo.name());
-            ObjectNode body = JSON.createObjectNode();
-            body.put("query", query.toString());
-            body.set("variables", variables);
-            JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-            JsonNode data = reply.path("data").path("repository");
+            ObjectNode variables = GitHubHttp.variables(repo);
+            JsonNode data = http.partialGraphql(query.toString(), variables, "GitHub refused the query")
+                    .path("repository");
             if (!data.isObject()) {
-                JsonNode errors = reply.path("errors");
-                throw new IOException(
-                        errors.isArray() && !errors.isEmpty()
-                                ? errors.get(0).path("message").asText("GitHub refused the query")
-                                : "GitHub refused the query");
+                throw new IOException("GitHub refused the query");
             }
             for (int number : chunk) {
                 JsonNode alert = data.path("a" + number);
@@ -885,12 +876,9 @@ public class SecurityClient {
     }
 
     private JsonNode dependabotUpdate(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("owner", repo.owner());
-        variables.put("name", repo.name());
+        ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        ObjectNode body = JSON.createObjectNode();
-        body.put("query", """
+        JsonNode reply = http.graphql("""
                 query($owner: String!, $name: String!, $number: Int!) {
                   repository(owner: $owner, name: $name) {
                     vulnerabilityAlert(number: $number) {
@@ -900,13 +888,7 @@ public class SecurityClient {
                       }
                     }
                   }
-                }""");
-        body.set("variables", variables);
-        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
-        JsonNode errors = reply.path("errors");
-        if (errors.isArray() && !errors.isEmpty()) {
-            throw new IOException(errors.get(0).path("message").asText("GitHub refused the query"));
-        }
+                }""", variables, "GitHub refused the query");
         return reply.path("data").path("repository").path("vulnerabilityAlert").path("dependabotUpdate");
     }
 

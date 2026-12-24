@@ -860,20 +860,23 @@ public sealed interface RepoPopup {
 
     /** Whether the popup only reads: it stays open while a change is proposed on the repository. */
     default boolean readOnly() {
-        return this instanceof File
-                || this instanceof FindFile
-                || this instanceof Search
-                || this instanceof Changes
-                || this instanceof History
-                || this instanceof CloneGraph
-                || this instanceof GitDetails
-                || this instanceof Compare
-                || this instanceof GitHubBranches
-                || this instanceof Workflows
-                || this instanceof Run
-                || this instanceof ReleasePage
-                || this instanceof Stacks
-                || this instanceof Security security && security.dismissal().isEmpty();
+        return switch (this) {
+            case File _,
+                    FindFile _,
+                    Search _,
+                    Changes _,
+                    History _,
+                    CloneGraph _,
+                    GitDetails _,
+                    Compare _,
+                    GitHubBranches _,
+                    Workflows _,
+                    Run _,
+                    ReleasePage _,
+                    Stacks _ -> true;
+            case Security security -> security.dismissal().isEmpty();
+            default -> false;
+        };
     }
 
     /**
