@@ -1686,6 +1686,7 @@ public final class KeyMap {
             hints.add(1, new Hint("x", "dismiss"));
         }
         hints.add(hints.indexOf(new Hint("tab", "kind")), new Hint("/", "filter"));
+        hints.add(hints.indexOf(new Hint("r", "refresh")), new Hint("S", "sort"));
         if (filtered) {
             hints.set(hints.indexOf(new Hint("esc", "close")), new Hint("esc", "clear"));
         }

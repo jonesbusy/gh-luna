@@ -942,6 +942,13 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   looks at the alerts read: it reads no page by itself. GitHub's list does not say which Dependabot alert has a fixing
   pull request, so `has:fix` asks it once (one GraphQL query per 100 alerts) and matches nothing until it answers. The
   secret is never matched: the filter sees only the rows, never the secret, a comment or the metadata.
+- **Sort them:** `S` opens the popup of orders, as on the other lists: `↑` `↓` choose, `Enter` sorts, `Esc` closes it
+  unchanged, and the cursor stays on the alert it was on. Dependabot sorts by severity (the default), newest, oldest,
+  package or manifest; code scanning by severity, newest, oldest, rule, file or tool; secret scanning by validity,
+  newest, oldest, kind of secret or provider; advisories by severity, recently updated, newest published, state or
+  GHSA. The count names an order other than the default (`40 open · by package`). Each kind keeps its own order while
+  the popup is open, and it sorts the filtered list. With more alerts on GitHub than read, the order sorts what was read
+  so far, and the alerts read as you scroll take their place in it; ties fall back to severity, then the number.
 - **Read one:** Enter shows the alert in full: its severity, package, state and age, the advisory's summary, its GHSA
   and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the

@@ -5323,6 +5323,11 @@ public final class AppModel {
 
     /** The order at {@code index} of the popup: the cursor stays on the item it was on. */
     private void applySort(int index) {
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security) {
+            setRepoPopup(Optional.of(
+                    security.withSort(AlertSort.choices(security.kind()).get(index))));
+            return;
+        }
         if (state.screen() == Screen.PICKER) {
             setPicker(state.picker().withSort(RepoSort.values()[index]));
             return;
@@ -10298,6 +10303,16 @@ public final class AppModel {
                         ? Effect.NONE
                         : setRepoPopup(Optional.of(
                                 security.withFilter(security.filter().withTyping(true))));
+            // S offers the kind's orders in the popup the other lists use
+            case SORT -> {
+                List<AlertSort> choices = AlertSort.choices(security.kind());
+                List<String> options = choices.stream()
+                        .map(sort -> sort.label(security.kind()))
+                        .toList();
+                int current = Math.max(0, choices.indexOf(security.sort()));
+                state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
+                yield Effect.NONE;
+            }
             case MOVE_UP -> moveSecurity(security, -1);
             case MOVE_DOWN -> moveSecurity(security, 1);
             case PAGE_UP -> moveSecurity(security, -DEFAULT_PAGE_ROWS);

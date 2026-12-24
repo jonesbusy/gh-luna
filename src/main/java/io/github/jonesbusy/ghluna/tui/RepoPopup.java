@@ -2537,30 +2537,42 @@ public sealed interface RepoPopup {
          * What was chosen for each kind while the popup is open, so Tab away and back finds it again.
          *
          * @param filters the keyword of each kind; one never typed is empty
+         * @param sorts the order of each kind; one never chosen is {@link AlertSort#SEVERITY}
          */
-        record Choices(Map<SecurityKind, ListFilter> filters) {
+        record Choices(Map<SecurityKind, ListFilter> filters, Map<SecurityKind, AlertSort> sorts) {
 
-            static final Choices NONE = new Choices(Map.of());
+            static final Choices NONE = new Choices(Map.of(), Map.of());
 
             public Choices {
                 filters = Map.copyOf(filters);
+                sorts = Map.copyOf(sorts);
             }
 
             ListFilter filter(SecurityKind kind) {
                 return filters.getOrDefault(kind, ListFilter.initial());
             }
 
+            AlertSort sort(SecurityKind kind) {
+                return sorts.getOrDefault(kind, AlertSort.SEVERITY);
+            }
+
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next);
+                return new Choices(next, sorts);
+            }
+
+            Choices withSort(SecurityKind kind, AlertSort value) {
+                Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
+                next.put(kind, value);
+                return new Choices(filters, next);
             }
 
             /** The same choices with no keyword being typed: Tab left the kind. */
             Choices stoppedTyping() {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
-                return new Choices(next);
+                return new Choices(next, sorts);
             }
         }
 
@@ -2641,38 +2653,49 @@ public sealed interface RepoPopup {
             return alerts.orElse(List.of());
         }
 
-        /**
-         * The alerts the keyword keeps, in their order. Asked by every frame and every key, so a long list is filtered
-         * once until it, the keyword or the fixes known change.
-         */
-        List<SecurityAlert> rows() {
-            return Rows.of(allRows(), filter().keyword(), fixes.known());
+        /** The order of the kind shown. */
+        AlertSort sort() {
+            return choices.sort(kind);
         }
 
-        /** The last rows worked out, by the identity of the alerts and the fixes, and the keyword. */
+        /**
+         * The alerts the keyword keeps, in the order chosen. Asked by every frame and every key, so a long list is
+         * filtered and sorted once until it, the keyword, the order or the fixes known change.
+         */
+        List<SecurityAlert> rows() {
+            return Rows.of(allRows(), filter().keyword(), sort(), fixes.known());
+        }
+
+        /** The last rows worked out, by the identity of the alerts and the fixes, the keyword and the order. */
         private static final class Rows {
 
             private record Entry(
-                    List<SecurityAlert> alerts, String keyword, Map<String, Boolean> fixes, List<SecurityAlert> rows) {}
+                    List<SecurityAlert> alerts,
+                    String keyword,
+                    AlertSort sort,
+                    Map<String, Boolean> fixes,
+                    List<SecurityAlert> rows) {}
 
             private static Entry last;
 
             static synchronized List<SecurityAlert> of(
-                    List<SecurityAlert> alerts, String keyword, Map<String, Boolean> fixes) {
+                    List<SecurityAlert> alerts, String keyword, AlertSort sort, Map<String, Boolean> fixes) {
                 Entry entry = last;
                 if (entry != null
                         && entry.alerts() == alerts
                         && entry.fixes() == fixes
+                        && entry.sort() == sort
                         && entry.keyword().equals(keyword)) {
                     return entry.rows();
                 }
                 FilterQuery query = FilterQuery.parse(keyword);
-                List<SecurityAlert> rows = query.isEmpty()
+                List<SecurityAlert> kept = query.isEmpty()
                         ? alerts
                         : alerts.stream()
                                 .filter(alert -> SecurityFilter.keeps(alert, query, fixes))
                                 .toList();
-                last = new Entry(alerts, keyword, fixes, rows);
+                List<SecurityAlert> rows = sort.sorted(kept);
+                last = new Entry(alerts, keyword, sort, fixes, rows);
                 return rows;
             }
         }
@@ -2856,6 +2879,24 @@ public sealed interface RepoPopup {
                     Optional.empty(),
                     choices.withFilter(kind, value),
                     fixes);
+        }
+
+        /** A new order keeps the cursor on the alert it was on. */
+        Security withSort(AlertSort value) {
+            Optional<String> id = selected().map(SecurityAlert::id);
+            return new Security(
+                            kind,
+                            requestId,
+                            alerts,
+                            paging,
+                            failure,
+                            cursor,
+                            page,
+                            dismissal,
+                            note,
+                            choices.withSort(kind, value),
+                            fixes)
+                    .anchoredTo(id);
         }
 
         /** Whether the keyword asks which alerts have a fixing pull request and some read are not known yet. */
