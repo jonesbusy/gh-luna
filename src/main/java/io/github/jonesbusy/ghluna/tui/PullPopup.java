@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LockReason;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.Reactions;
@@ -1556,6 +1557,34 @@ public sealed interface PullPopup {
 
         Conflicts failed(String message) {
             return new Conflicts(base, Optional.empty(), Optional.of(message), complete);
+        }
+    }
+
+    /**
+     * The merge popup of a stacked pull request: the methods the repository allows, then, once Enter chose one, the
+     * question that names every pull request the merge takes, which a second Enter confirms. GitHub supports neither
+     * admin merge nor auto-merge for a stack.
+     *
+     * @param headSha the head the popup was offered for: only that one is merged
+     * @param confirming whether the question is asked, for the method under the cursor
+     */
+    record StackMerge(List<MergeMethod> methods, int cursor, String headSha, boolean confirming) implements PullPopup {
+
+        public StackMerge {
+            methods = List.copyOf(methods);
+            cursor = Math.min(Math.max(cursor, 0), Math.max(0, methods.size() - 1));
+        }
+
+        StackMerge moved(int delta) {
+            return confirming ? this : new StackMerge(methods, cursor + delta, headSha, false);
+        }
+
+        StackMerge confirming(boolean value) {
+            return new StackMerge(methods, cursor, headSha, value);
+        }
+
+        Optional<MergeMethod> chosen() {
+            return methods.isEmpty() ? Optional.empty() : Optional.of(methods.get(cursor));
         }
     }
 

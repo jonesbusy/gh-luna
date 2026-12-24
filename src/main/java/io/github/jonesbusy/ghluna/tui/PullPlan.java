@@ -100,9 +100,37 @@ public final class PullPlan {
         return refusal(detail, PullOperation.MERGE);
     }
 
-    /** The first row of the merge popup, which names the key in the status bar. */
+    /** The first row of the merge popup, which names the key in the status bar; a stack merges as a whole. */
     public static Optional<PullOperation> mergeOffer(Optional<PullDetail> detail) {
+        if (detail.filter(value -> value.pull().stack().isPresent()).isPresent()) {
+            return stackMergeRefusal(detail).isEmpty() ? Optional.of(PullOperation.MERGE) : Optional.empty();
+        }
         return detail.flatMap(value -> mergeChoices(value).stream().findFirst()).map(MergeChoice::operation);
+    }
+
+    /**
+     * Empty when a stacked pull request may be merged with the asynchronous API: open and not a draft. GitHub checks the
+     * rest (branch protection, rules) when the merge runs, and reports a refusal as a failure.
+     */
+    public static Optional<String> stackMergeRefusal(Optional<PullDetail> detail) {
+        if (detail.isEmpty()) {
+            return Optional.of("Still loading the pull request");
+        }
+        PullRequest pull = detail.get().pull();
+        String name = "#" + pull.number();
+        if (pull.stack().isEmpty()) {
+            return Optional.of(name + " is in no stack");
+        }
+        if (pull.state() != WorkItem.State.OPEN) {
+            return Optional.of(
+                    pull.state() == WorkItem.State.MERGED
+                            ? name + " is already merged"
+                            : name + " is closed: reopen it with x first");
+        }
+        if (pull.draft()) {
+            return Optional.of("A draft cannot be merged: mark it ready for review first");
+        }
+        return Optional.empty();
     }
 
     /** What t proposes: a draft is marked ready for review, any other pull request becomes a draft. */
@@ -223,6 +251,14 @@ public final class PullPlan {
         }
         if (operation == PullOperation.DISABLE_AUTO_MERGE) {
             return pull.autoMerge().isPresent() ? Optional.empty() : Optional.of("Auto-merge is not on for " + name);
+        }
+        // A stacked pull request merges with the asynchronous API only, never with the call these operations make
+        if (operation.merges() && pull.stack().isPresent()) {
+            return Optional.of(
+                    operation == PullOperation.MERGE
+                            ? name + " is in stack #" + pull.stack().get().stack()
+                                    + ": merge it from its screen with m, which takes the pull requests below it along"
+                            : "GitHub supports neither admin merge nor auto-merge for a stack");
         }
         if (pull.draft()) {
             return Optional.of("A draft cannot be merged: mark it ready for review first");

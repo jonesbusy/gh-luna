@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
+import io.github.jonesbusy.ghluna.github.AsyncMerge;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
@@ -644,6 +645,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
             case AppModel.Effect.LoadStack load ->
                 Thread.ofVirtual().name("gh-luna-stack").start(() -> loadStack(load));
+            case AppModel.Effect.MergeStack merge ->
+                Thread.ofVirtual().name("gh-luna-merge-stack").start(() -> mergeStack(merge));
+            case AppModel.Effect.PollStackMerge poll ->
+                Thread.ofVirtual().name("gh-luna-merge-stack-poll").start(() -> pollStackMerge(poll));
             case AppModel.Effect.CountLabelUses count ->
                 Thread.ofVirtual().name("gh-luna-label-uses").start(() -> countLabelUses(count));
             case AppModel.Effect.CreateLabel create ->
@@ -1759,6 +1764,30 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onStackFailure(load.requestId(), message));
+        }
+    }
+
+    private void mergeStack(AppModel.Effect.MergeStack merge) {
+        try {
+            AsyncMerge answer = pulls.mergeAsync(merge.repo(), merge.number(), merge.headSha(), merge.method());
+            post(() -> run(model.onStackMerge(merge.requestId(), answer)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStackMergeFailure(merge.requestId(), message));
+        }
+    }
+
+    /** Waits off the UI thread, then asks GitHub where the merge stands: the screen goes on meanwhile. */
+    private void pollStackMerge(AppModel.Effect.PollStackMerge poll) {
+        try {
+            Thread.sleep(poll.delay());
+            AsyncMerge answer = pulls.asyncMergeResult(poll.repo(), poll.number(), poll.uuid());
+            post(() -> run(model.onStackMerge(poll.requestId(), answer)));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStackMergeFailure(poll.requestId(), message));
         }
     }
 

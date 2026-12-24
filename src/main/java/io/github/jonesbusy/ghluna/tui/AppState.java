@@ -31,7 +31,44 @@ public record AppState(
         Optional<SortMenu> sortMenu,
         boolean quitAsked,
         boolean mouseReleased,
-        Optional<Doctor> doctor) {
+        Optional<Doctor> doctor,
+        Optional<StackMerge> stackMerge) {
+
+    /** A state with no stack merge to report: {@link AppModel#state()} sets the one the model follows. */
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            Inbox inbox,
+            Feed feed,
+            KeyHelp help,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader,
+            Optional<RepoAction> repoAction,
+            Optional<SortMenu> sortMenu,
+            boolean quitAsked,
+            boolean mouseReleased,
+            Optional<Doctor> doctor) {
+        this(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                feed,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                doctor,
+                Optional.empty());
+    }
 
     /** A state with no doctor popup: only {@code !} opens it. */
     public AppState(
@@ -227,7 +264,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withOpen(OpenRepo value) {
@@ -246,7 +284,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withPicker(PickerState value) {
@@ -265,7 +304,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withDashboard(Dashboard value) {
@@ -284,7 +324,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withInbox(Inbox value) {
@@ -303,7 +344,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withFeed(Feed value) {
@@ -322,7 +364,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withHelp(KeyHelp value) {
@@ -341,7 +384,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
@@ -360,7 +404,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
@@ -379,7 +424,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -406,7 +452,8 @@ public record AppState(
                 value,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withReader(Optional<Reader> value) {
@@ -425,7 +472,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
@@ -445,7 +493,8 @@ public record AppState(
                 sortMenu,
                 value,
                 mouseReleased,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     AppState withMouseReleased(boolean value) {
@@ -464,10 +513,32 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 value,
-                doctor);
+                doctor,
+                stackMerge);
     }
 
     /** The doctor popup, open over every screen, or closed. */
+    /** The stack merge running on GitHub, or its result until the next key. */
+    AppState withStackMerge(Optional<StackMerge> value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                feed,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                doctor,
+                value);
+    }
+
     AppState withDoctor(Optional<Doctor> value) {
         return new AppState(
                 screen,
@@ -484,7 +555,8 @@ public record AppState(
                 sortMenu,
                 quitAsked,
                 mouseReleased,
-                value);
+                value,
+                stackMerge);
     }
 
     public enum Screen {

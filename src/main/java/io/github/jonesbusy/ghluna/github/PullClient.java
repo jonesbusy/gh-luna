@@ -39,6 +39,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -2723,6 +2724,92 @@ public class PullClient {
         JsonNode reply = send("PUT", "/repos/" + repo.fullName() + "/pulls/" + number + "/merge", body);
         String message = reply.path("message").asText("");
         return message.isEmpty() ? "Merged #" + number : message;
+    }
+
+    /**
+     * Blocking. Merges {@code number} with GitHub's asynchronous merge API, the only one that merges a stacked pull
+     * request: GitHub takes every open pull request below it along, and merges directly or adds them to the base's merge
+     * queue ({@code merge_action: default}). Only {@code headSha}, the head the user saw, is merged. A pending answer
+     * carries the {@code uuid} {@link #asyncMergeResult} asks again with; so does a 409, a request already running.
+     */
+    public AsyncMerge mergeAsync(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
+        requireHead(number, headSha);
+        ObjectNode body = JSON.createObjectNode();
+        body.put("merge_method", method.api());
+        body.put("merge_action", "default");
+        body.put("sha", headSha);
+        String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/merge-async";
+        GitHubHttp.Response answer =
+                http.exchange(http.token(), "PUT", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        return switch (answer.status()) {
+            case 200, 202, 409 -> asyncMerge(answer.json(), AsyncMerge.Status.PENDING);
+            case 400 -> asyncMerge(answer.json(), AsyncMerge.Status.FAILED);
+            case 404 ->
+                new AsyncMerge(
+                        AsyncMerge.Status.UNAVAILABLE,
+                        Optional.empty(),
+                        "GitHub's asynchronous merge is not available for " + repo.fullName(),
+                        Optional.empty());
+            case 403 ->
+                throw new IOException("GitHub refused to merge #" + number
+                        + (answer.message().isEmpty() ? "" : " (" + answer.message() + ")")
+                        + ": a fine-grained token needs the \"Contents\" and \"Pull requests\" permissions set to Read"
+                        + " and write, a classic token the repo scope");
+            default -> throw GitHubHttp.failure(answer, path);
+        };
+    }
+
+    /**
+     * Blocking. Where the asynchronous merge {@code uuid} of {@code number} stands. GitHub keeps a result 24 hours: past
+     * them it answers 404, read as {@link AsyncMerge.Status#EXPIRED}.
+     */
+    public AsyncMerge asyncMergeResult(RepoRef repo, int number, String uuid) throws IOException {
+        if (!UUID_SHAPE.matcher(uuid).matches()) {
+            throw new IOException("Not the id of a merge: " + uuid);
+        }
+        String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/merge-async/" + uuid;
+        GitHubHttp.Response answer = http.get(path);
+        if (answer.status() == 404) {
+            return new AsyncMerge(
+                    AsyncMerge.Status.EXPIRED,
+                    Optional.of(uuid),
+                    "GitHub no longer has the result of this merge: look at the pull requests",
+                    Optional.empty());
+        }
+        if (!answer.ok()) {
+            throw GitHubHttp.failure(answer, path);
+        }
+        return asyncMerge(answer.json(), AsyncMerge.Status.PENDING);
+    }
+
+    /** Letters, digits and dashes only: a merge's id goes in a path. */
+    private static final Pattern UUID_SHAPE = Pattern.compile("[0-9A-Za-z-]{1,64}");
+
+    /**
+     * GitHub's {@code {status, details}}: {@code details} holds the {@code uuid} while pending, the {@code sha} of a
+     * merge, and a {@code message}. A body without a status takes {@code otherwise}, with GitHub's top-level message.
+     */
+    static AsyncMerge asyncMerge(JsonNode node, AsyncMerge.Status otherwise) {
+        JsonNode details = node.path("details");
+        AsyncMerge.Status status = switch (text(node, "status")) {
+            case "pending" -> AsyncMerge.Status.PENDING;
+            case "merged" -> AsyncMerge.Status.MERGED;
+            case "enqueued" -> AsyncMerge.Status.ENQUEUED;
+            case "failed" -> AsyncMerge.Status.FAILED;
+            default -> otherwise;
+        };
+        String message = text(details, "message");
+        if (message.isEmpty()) {
+            message = text(node, "message");
+        }
+        Optional<String> uuid = Optional.of(text(details, "uuid")).filter(value -> !value.isEmpty());
+        if (status == AsyncMerge.Status.PENDING && uuid.isEmpty()) {
+            // Nothing to ask again with: GitHub's answer is all there is
+            status = AsyncMerge.Status.FAILED;
+            message = message.isEmpty() ? "GitHub gave no id to follow the merge with" : message;
+        }
+        return new AsyncMerge(
+                status, uuid, message, Optional.of(text(details, "sha")).filter(value -> !value.isEmpty()));
     }
 
     /**

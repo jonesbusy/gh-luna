@@ -571,6 +571,18 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   stack** on GitHub, fixes it: gh-luna does not rebase. The stack is one read-only call, `GET .../stacks/{number}`,
   made the first time `S`, `[` or `]` asks for it. Creating, extending, reordering and dissolving a stack stay with
   `gh stack` and GitHub.
+- **Merge a stack:** GitHub merges a stacked pull request only with its asynchronous merge API, which takes every
+  unmerged pull request below it along, whole or not at all. `m` on a stacked pull request reads the stack again and
+  offers the merge methods the repository allows; GitHub supports neither admin merge nor auto-merge for a stack, and
+  the popup says so. `Enter` on a method asks the question that names every pull request the merge takes, bottom first
+  (`Merge #392, #393 and #394 of stack #397 into main by squash?`): `Enter` merges, `Esc` goes back. gh-luna sends the
+  head you saw, so new commits cancel the merge, and `merge_action: default`: GitHub merges directly, or adds the stack
+  to the base's merge queue when it has one. While GitHub merges, a line above the status bar says so on every screen,
+  and gh-luna asks GitHub again every few seconds, without holding the screen. The result stays on that line until the
+  next key: merged (the lists, the pull request and its stack are read again), in the merge queue, or failed with
+  GitHub's reason, and then nothing was merged. Branch protection and rules are checked when the merge runs, so their
+  refusal arrives as a failure. A repository without the asynchronous merge says so. In a list, a marked stacked pull
+  request is refused with that reason: merge it from its screen. A pull request in no stack merges as before.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes and who is asked to review (`○ requested from`, users then teams as `org/team`), the checks of its head
   commit (check runs and commit statuses, failing ones first, then each check the base branch requires that has not
   reported yet, as GitHub's *Expected*; the tile shows the first five, `C` lists them all), its
@@ -1198,7 +1210,10 @@ The full list of writes:
   meanwhile by someone else is kept).
 - **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your review (dismiss your latest approval or change request, and after an approval
   request your own review again), merge with the method you choose (as an admin or a bypass actor when branch protection
-  blocks it), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
+  blocks it), merge a stacked pull request with the pull requests below it in its stack, with GitHub's asynchronous
+  merge (`PUT /repos/{repo}/pulls/{n}/merge-async`, with the method, `merge_action: default` and the head you saw,
+  then `GET .../merge-async/{uuid}` until GitHub says it merged, queued or failed; never the merge call above, and never
+  as an admin or with auto-merge, which GitHub does not support for a stack), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
   that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot

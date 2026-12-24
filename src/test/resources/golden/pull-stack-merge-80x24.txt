@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ Stack     ⧉ #7 · 3 of 4 · into main                                          │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Review╭ Merge stack #7 up to #42 ────────────────────────────────────╮       │
+╰───────│ Takes #41 and #42 of stack #7, bottom first, into main       │───────╯
+╭ Checks│ GitHub has no admin merge or auto-merge for a stack          │───────╮
+│ No che│                                                              │       │
+╰───────│› Create a merge commit                                       │───────╯
+╭ Conver│  Squash and merge                                            │───────╮
+│ › alic│  Rebase and merge                                            │────── │
+│   │   │                                                              │       │
+│   │ (n│  ↑↓  method    enter  select    esc  cancel                  │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│ No comments yet.                                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+  ↑↓  method  enter  select  esc  cancel  q  quit                       ✓ 13:00

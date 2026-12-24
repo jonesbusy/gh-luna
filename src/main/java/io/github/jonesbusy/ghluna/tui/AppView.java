@@ -249,7 +249,8 @@ public final class AppView {
         if (width < MIN_WIDTH || height < MIN_HEIGHT) {
             return tooSmall(width, height);
         }
-        int bodyRows = height - CHROME_ROWS;
+        // A stack merge on GitHub takes one row above the status bar, on every screen, until its result is read
+        int bodyRows = height - CHROME_ROWS - (state.stackMerge().isPresent() ? 1 : 0);
         int inner = width - TILE_COLUMNS;
         Instant now = Instant.now(clock);
         Element body = switch (state.screen()) {
@@ -259,7 +260,13 @@ public final class AppView {
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
         };
-        Element screen = column(header(state, width), body, statusBar(state, width));
+        Element screen = state.stackMerge().isPresent()
+                ? column(
+                        header(state, width),
+                        body,
+                        lineElement(stackMergeLine(state.stackMerge().get(), width)),
+                        statusBar(state, width))
+                : column(header(state, width), body, statusBar(state, width));
         // The doctor opens over anything, even the help: only the quit question goes over it
         if (state.doctor().isPresent()) {
             Element doctor = doctorDialog(state.doctor().get(), width, height, now);
@@ -6861,6 +6868,7 @@ public final class AppView {
                 case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
                 case PullPopup.Stack ignored -> KeyMap.STACK_HINTS;
+                case PullPopup.StackMerge merge -> merge.confirming() ? KeyMap.CONFIRM_HINTS : KeyMap.STACK_MERGE_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
                             ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
@@ -7711,6 +7719,7 @@ public final class AppView {
             case PullPopup.Links links -> linksDialog(links, detail, width, height);
             // Only a pull request is in a stack
             case PullPopup.Stack stack -> stackDialog(stack, (PullScreen) detail, open, width, height);
+            case PullPopup.StackMerge merge -> stackMergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.React react -> reactDialog(react, detail, width);
@@ -8171,6 +8180,85 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(rows.size() + 2);
+    }
+
+    /**
+     * The merge popup of a stacked pull request: the methods the repository allows, a line on what GitHub does not
+     * support for a stack, and once Enter chose a method, the question that names every pull request the merge takes,
+     * bottom first, which a second Enter confirms.
+     */
+    private Element stackMergeDialog(PullPopup.StackMerge merge, PullScreen pull, int width) {
+        int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        Optional<StackPlace> place = pull.head().flatMap(PullRequest::stack);
+        Optional<Stack> stack = pull.stack()
+                .stack()
+                .filter(value -> !pull.stack().reading())
+                .filter(value ->
+                        place.filter(at -> at.stack() == value.number()).isPresent());
+        List<Integer> taken = stack.map(value -> value.mergedWith(pull.number()).stream()
+                        .map(Stack.Pull::number)
+                        .toList())
+                .orElse(List.of());
+        if (stack.isEmpty()) {
+            rows.add(lineElement(padded(pull.stack()
+                    .failure()
+                    .map(message -> failure("Cannot read the stack: " + message))
+                    .orElseGet(() -> pending("Asking GitHub which pull requests the merge takes")))));
+        } else {
+            wrap(
+                            line(
+                                    "Takes " + StackMerge.named(taken) + " of stack #"
+                                            + stack.get().number() + ", bottom first, into "
+                                            + stack.get().base(),
+                                    theme.label()),
+                            inner - 1)
+                    .forEach(row -> rows.add(lineElement(padded(row))));
+        }
+        rows.add(lineElement(padded(line("GitHub has no admin merge or auto-merge for a stack", theme.label()))));
+        rows.add(lineElement(Line.empty()));
+        for (int index = 0; index < merge.methods().size(); index++) {
+            boolean selected = index == merge.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.raw(merge.methods().get(index).label())),
+                    selected,
+                    inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        if (merge.confirming() && !taken.isEmpty() && merge.chosen().isPresent()) {
+            String question = "Merge " + StackMerge.named(taken) + " of stack #"
+                    + stack.get().number() + " into " + stack.get().base() + " by "
+                    + merge.chosen().get().api() + "?";
+            wrap(questionLine(question), inner - 1).forEach(row -> rows.add(lineElement(padded(row))));
+            rows.add(lineElement(padded(Line.from(
+                    Span.styled(" enter ", theme.keyChip()),
+                    Span.styled(" merge   ", theme.keyLabel()),
+                    Span.styled(" esc ", theme.keyChip()),
+                    Span.styled(" back", theme.keyLabel())))));
+        } else {
+            rows.add(lineElement(chooseKeys("method", "select")));
+        }
+        String title = place.map(at -> " Merge stack #" + at.stack() + " up to #" + pull.number() + " ")
+                .orElse(" Merge ");
+        return dialog(title, rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** The stack merge GitHub runs, or its result: one line above the status bar, on every screen. */
+    private Line stackMergeLine(StackMerge merge, int width) {
+        Style style = switch (merge.status()) {
+            case PENDING -> Style.EMPTY.fg(theme.warning());
+            case MERGED, ENQUEUED -> Style.EMPTY.fg(theme.success());
+            case FAILED, UNAVAILABLE -> Style.EMPTY.fg(theme.error()).bold();
+            case EXPIRED -> Style.EMPTY.fg(theme.warning());
+        };
+        return Line.from(Span.styled(" " + fit(merge.summary(), Math.max(1, width - 2)), style));
     }
 
     /**
