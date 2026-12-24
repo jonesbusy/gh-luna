@@ -35,7 +35,7 @@ class TokenSourceTest {
         Token token = source(Map.of(), Optional.of("gh-value\n")).find().orElseThrow();
         assertEquals("gh-value", token.value());
         assertEquals("gh auth token", token.source());
-        assertEquals(List.of(List.of("gh", "auth", "token")), commands);
+        assertEquals(List.of(List.of("gh", "auth", "token", "--hostname", "github.com")), commands);
     }
 
     @Test
