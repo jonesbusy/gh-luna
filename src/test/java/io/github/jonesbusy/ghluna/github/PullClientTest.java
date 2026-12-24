@@ -2177,6 +2177,42 @@ class PullClientTest {
     }
 
     @Test
+    void changeBaseSendsOnlyTheNewBase() throws IOException {
+        reply("PATCH", PULL, 200, "{}");
+        client(Optional.of(TOKEN)).changeBase(REPO, 42, "release/1.x");
+        assertEquals(List.of("PATCH " + PULL), requests);
+        assertEquals("{\"base\":\"release/1.x\"}", lastBody);
+    }
+
+    @Test
+    void aRefusedBaseSaysWhyBeyondValidationFailed() {
+        reply(
+                "PATCH",
+                PULL,
+                422,
+                "{\"message\":\"Validation Failed\",\"errors\":[{\"resource\":\"PullRequest\",\"field\":\"base\","
+                        + "\"code\":\"invalid\",\"message\":\"Proposed base branch 'gone' was not found\"}]}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).changeBase(REPO, 42, "gone"));
+        assertEquals("Validation Failed: Proposed base branch 'gone' was not found", failure.getMessage());
+    }
+
+    @Test
+    void aBaseChangeWithoutTheRightToEditSaysSo() {
+        reply("PATCH", PULL, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        IOException failure =
+                assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).changeBase(REPO, 42, "main"));
+        assertEquals("Resource not accessible by personal access token", failure.getMessage());
+    }
+
+    @Test
+    void aBlankBaseIsNeverSent() {
+        assertThrows(
+                IllegalArgumentException.class, () -> client(Optional.of(TOKEN)).changeBase(REPO, 42, " "));
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
     void relabelAddsAndRemovesOnlyTheChangedLabels() throws IOException {
         String labels = "/repos/octocat/gh-luna/issues/42/labels";
         reply("POST", labels, 200, "[]");

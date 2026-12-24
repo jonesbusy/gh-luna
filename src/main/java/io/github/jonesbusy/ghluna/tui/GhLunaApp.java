@@ -2705,6 +2705,12 @@ public final class GhLunaApp extends ToolkitApp {
                 yield "Updated #" + run.number() + " with its base branch "
                         + update.method().words();
             }
+            case CHANGE_BASE -> {
+                PullChange.Base base =
+                        chosen(run.change(), PullChange.Base.class, "No base branch chosen for #" + run.number());
+                pulls.changeBase(run.repo(), run.number(), base.to());
+                yield "Moved #" + run.number() + " from " + base.from() + " onto " + base.to();
+            }
             case RELATE -> {
                 PullChange.Relate relate =
                         chosen(run.change(), PullChange.Relate.class, "No issue chosen for #" + run.number());
@@ -2942,6 +2948,7 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.CopilotReview _ ->
                         throw new IllegalStateException("A Copilot review is not an edit");
                     case PullChange.UpdateBranch _ -> throw new IllegalStateException("A branch update is not an edit");
+                    case PullChange.Base _ -> throw new IllegalStateException("A new base is not an edit");
                     case PullChange.ApproveRuns _ ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
                     case PullChange.RerunCheck _ ->
@@ -2958,6 +2965,7 @@ public final class GhLunaApp extends ToolkitApp {
                     AUTO_MERGE,
                     DISABLE_AUTO_MERGE,
                     UPDATE_BRANCH,
+                    CHANGE_BASE,
                     CHECK_OUT,
                     DELETE_BRANCH,
                     REVERT,
@@ -3149,6 +3157,7 @@ public final class GhLunaApp extends ToolkitApp {
                         AUTO_MERGE,
                         DISABLE_AUTO_MERGE,
                         UPDATE_BRANCH,
+                        CHANGE_BASE,
                         CHECK_OUT,
                         DELETE_BRANCH,
                         REVERT,

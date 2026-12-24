@@ -35,6 +35,10 @@
   popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar
   only where GitHub says the branch is behind. On a merged pull request, `b` proposes `DELETE_BRANCH` instead;
   `PullRequest.headBranch` (`HeadBranch`, read for a merged pull request only) decides `PullPlan.deleteBranchOffer`.
+  `B` (`Command.PULL_BRANCH`, `u` on the overview) opens `PullPopup.Base`: the branches read by `Effect.LoadGitHubBranches`
+  under the popup's own id (`onGitHubBranches` feeds it too), filtered as typed (`AppState.filtering`). Enter proposes
+  `CHANGE_BASE` with a `PullChange.Base` (old and new base, `PullPlan.baseRefusal` first); `readAfter` then reads the
+  head, the checks and the linked issues again. `PullPlan.changeBaseRefusal` refuses a closed, merged or stacked one.
   `t` proposes `PullPlan.draftToggle`: ready for review on a draft, convert to draft otherwise.
   `s` (`Command.SYNC_FORK`, which syncs a fork on the overview) proposes `CHECK_OUT`: `RepoPlan.checkOut` picks the
   `PullCheckout` (remote and branch) from `PullRequest.headRepo` and `GitStatus.remotes`, `RepoPlan.checkOutRefusal`

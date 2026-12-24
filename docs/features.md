@@ -803,6 +803,18 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   asks for an up-to-date branch, but `b` works on any open pull request without conflicts. A rebase gives the commits
   new shas, so the confirmation reminds you to reset a local copy of the branch. GitHub refuses the update when a newer
   commit has arrived since you opened the pull request, or when the rebase conflicts.
+- **Change the base branch:** the pull request screen names its branches (`feature into main`). `B` on an open pull
+  request lists the branches of its repository, the most recently committed first, each with how far it is ahead of and
+  behind the default branch, the current base marked; type to filter. `Enter` proposes the branch under the cursor, and
+  the confirmation names the exact move (`Change the base of #42 from main to release-1.x?`); a second `Enter` sends it
+  (`PATCH /repos/{repo}/pulls/{number}` with `base`). A repository with more branches than the popup lists says so:
+  type a full name and `Enter` proposes it as typed, for GitHub to check. Then the head (base, merge state, conflicts),
+  the checks, the issues it closes (GitHub links those into the default branch only) and the timeline are read again;
+  the diff and the commits are read with the new base the next time they open. GitHub's reason comes with a refusal,
+  such as a branch it does not have or a pull request you may not edit. It is refused before any call on a closed or
+  merged pull request, on one in a [stack](#pull-requests), whose base its stack sets (use `gh stack` or GitHub), onto
+  the base it already has or its own head branch, and while line comments wait for your review, since they sit on the
+  lines of the diff against the current base.
 - **Delete the branch:** on a merged pull request, `b` deletes its branch, as GitHub's *Delete branch* button does,
   also when the branch is on your fork. The status bar offers it while the branch is still on GitHub and you can push
   to its repository. It is refused for the repository's default branch, a branch that branch protection or a ruleset
@@ -1285,7 +1297,8 @@ The full list of writes:
   blocks it), merge a stacked pull request with the pull requests below it in its stack, with GitHub's asynchronous
   merge (`PUT /repos/{repo}/pulls/{n}/merge-async`, with the method, `merge_action: default` and the head you saw,
   then `GET .../merge-async/{uuid}` until GitHub says it merged, queued or failed; never the merge call above, and never
-  as an admin or with auto-merge, which GitHub does not support for a stack), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), delete the
+  as an admin or with auto-merge, which GitHub does not support for a stack), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), change its base
+  branch to another branch of its repository (`PATCH /repos/{repo}/pulls/{number}` with `base`), delete the
   branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
   that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot

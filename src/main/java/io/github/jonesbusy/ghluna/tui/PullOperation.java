@@ -23,6 +23,11 @@ public enum PullOperation {
      * popup.
      */
     UPDATE_BRANCH("Update branch", "Updating the branch", "updated with its base branch"),
+    /**
+     * Moves the pull request onto another base branch of its repository, as GitHub's "Edit" next to the title does: its
+     * diff, commits, checks and mergeability are then those against the new base.
+     */
+    CHANGE_BASE("Change base", "Changing the base branch", "moved onto its new base branch"),
     /** Fetches the pull request into the clone and switches to its branch. Nothing changes on GitHub. */
     CHECK_OUT("Check out", "Checking it out", "checked out"),
     /**
@@ -158,7 +163,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the reaction
-     * popup, the Copilot popup, the update popup, the lock popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * popup, the Copilot popup, the update popup, the base popup, the lock popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -171,6 +176,7 @@ public enum PullOperation {
                 || this == REACT
                 || this == COPILOT_REVIEW
                 || this == UPDATE_BRANCH
+                || this == CHANGE_BASE
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK
                 || this == RELATE

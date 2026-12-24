@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -45,7 +46,7 @@ import java.util.stream.IntStream;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the lock popup, the checks popup
+ * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the base popup, the lock popup, the checks popup
  * or the linked items.
  * One at a time.
  */
@@ -2108,6 +2109,114 @@ public sealed interface PullPopup {
         @Override
         public Optional<PullChange> change() {
             return Optional.of(new PullChange.UpdateBranch(choices().get(cursor)));
+        }
+    }
+
+    /**
+     * The base popup: the branches of the pull request's repository, the most recently committed first, filtered as
+     * typed, to move the pull request onto another base. Enter only proposes it, and the popup waits behind the
+     * confirmation. A name typed that no branch read has is offered as it is: a repository with many branches has more
+     * than {@link PullClient#BRANCH_PAGES} pages, and GitHub says whether it has that one.
+     *
+     * @param requestId the read of the branches, which only this popup's answer carries
+     * @param current the base branch GitHub had when the popup opened
+     * @param defaultBranch the repository's default branch, which each branch read is compared with
+     * @param branches the branches read, empty while GitHub is asked
+     * @param cut what the list leaves out of GitHub's branches
+     */
+    record Base(
+            long requestId,
+            String current,
+            String defaultBranch,
+            Optional<List<Branch>> branches,
+            PullClient.BranchPage.Cut cut,
+            String filter,
+            int cursor,
+            Optional<String> failure)
+            implements PullPopup {
+
+        public Base {
+            branches = branches.map(List::copyOf);
+        }
+
+        static Base loading(long requestId, String current, String defaultBranch) {
+            return new Base(
+                    requestId,
+                    current,
+                    defaultBranch,
+                    Optional.empty(),
+                    PullClient.BranchPage.Cut.NOTHING,
+                    "",
+                    0,
+                    Optional.empty());
+        }
+
+        /** The branches whose name holds the filter, ignoring case. */
+        public List<Branch> shown() {
+            String needle = filter.strip().toLowerCase(Locale.ROOT);
+            return branches.orElse(List.of()).stream()
+                    .filter(branch -> branch.name().toLowerCase(Locale.ROOT).contains(needle))
+                    .toList();
+        }
+
+        public int clampedCursor() {
+            return Clamp.index(cursor, shown().size());
+        }
+
+        /**
+         * The name typed, once the branches are read, when no branch read holds it: GitHub may have it past the ones
+         * read.
+         */
+        public Optional<String> typedName() {
+            String name = filter.strip();
+            if (branches.isEmpty() || name.isEmpty() || !shown().isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(name);
+        }
+
+        /** What Enter proposes as the new base: the branch under the cursor, or the name typed. */
+        public Optional<String> chosen() {
+            List<Branch> shown = shown();
+            return shown.isEmpty()
+                    ? typedName()
+                    : Optional.of(shown.get(clampedCursor()).name());
+        }
+
+        Base moved(int delta) {
+            return new Base(requestId, current, defaultBranch, branches, cut, filter, clampedCursor() + delta, failure);
+        }
+
+        /** A new filter puts the cursor back on the first branch it shows. */
+        Base withFilter(String value) {
+            return new Base(requestId, current, defaultBranch, branches, cut, value, 0, failure);
+        }
+
+        /**
+         * The branches read. The cursor starts on the first one that is not the current base, unless the user moved or
+         * typed meanwhile.
+         */
+        Base withPage(PullClient.BranchPage page) {
+            List<Branch> read = page.branches();
+            int start = cursor;
+            if (filter.isEmpty()
+                    && cursor == 0
+                    && !read.isEmpty()
+                    && read.getFirst().name().equals(current)) {
+                start = read.size() > 1 ? 1 : 0;
+            }
+            return new Base(
+                    requestId, current, defaultBranch, Optional.of(read), page.cut(), filter, start, Optional.empty());
+        }
+
+        Base withFailure(String message) {
+            return new Base(requestId, current, defaultBranch, branches, cut, filter, cursor, Optional.of(message));
+        }
+
+        /** The move the row under the cursor asks for; none onto the base it already has. */
+        @Override
+        public Optional<PullChange> change() {
+            return chosen().filter(name -> !name.equals(current)).map(name -> new PullChange.Base(current, name));
         }
     }
 

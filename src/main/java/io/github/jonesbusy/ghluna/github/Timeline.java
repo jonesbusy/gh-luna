@@ -156,6 +156,8 @@ final class Timeline {
             case "head_ref_force_pushed" -> "force-pushed the branch";
             case "head_ref_deleted" -> "deleted the branch";
             case "head_ref_restored" -> "restored the branch";
+            // REST names neither branch: the head line shows the base the pull request has now
+            case "base_ref_changed" -> "changed the base branch";
             case "convert_to_draft" -> "marked this as a draft";
             case "ready_for_review" -> "marked this as ready for review";
             case "milestoned" -> "added this to the " + text(node.path("milestone"), "title") + " milestone";

@@ -81,6 +81,9 @@ public sealed interface PullChange {
     /** How the update popup brings the base branch into the pull request's branch. */
     record UpdateBranch(UpdateMethod method) implements PullChange {}
 
+    /** The base branch the base popup moves the pull request onto, from the one GitHub had when it was proposed. */
+    record Base(String from, String to) implements PullChange {}
+
     /**
      * A relationship the relationships popup adds or removes: {@code other} and how it relates to the issue on screen.
      *

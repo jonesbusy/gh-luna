@@ -2771,6 +2771,19 @@ public class PullClient {
         patch(repo, PULLS, number, "title", requireTitle(title));
     }
 
+    /**
+     * Blocking. Moves the pull request onto another base branch of its repository; nothing else about it changes.
+     * GitHub's own reason comes with a refusal, such as a branch it does not have or a closed pull request.
+     */
+    public void changeBase(RepoRef repo, int number, String base) throws IOException {
+        if (base == null || base.isBlank()) {
+            throw new IllegalArgumentException("A base branch cannot be blank");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("base", base);
+        write("PATCH", "/repos/" + repo.fullName() + "/" + PULLS + "/" + number, Optional.of(body));
+    }
+
     private static String requireTitle(String title) {
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("A title cannot be blank");

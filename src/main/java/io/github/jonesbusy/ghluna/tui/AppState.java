@@ -748,7 +748,8 @@ public record AppState(
                                 || security.dismissal()
                                         .filter(RepoPopup.Security.Dismissal::typing)
                                         .isPresent())
-                || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
+                || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()
+                || detailPopup().orElse(null) instanceof PullPopup.Base) {
             return true;
         }
         return switch (screen) {
