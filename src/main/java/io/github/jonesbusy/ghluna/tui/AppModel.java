@@ -10322,7 +10322,8 @@ public final class AppModel {
                 shown,
                 id,
                 RepoPopup.Security.Choices.refusing(
-                        memory.map(SecurityMemory::refused).orElse(Set.of())))));
+                                memory.map(SecurityMemory::refused).orElse(Set.of()))
+                        .over(state.open().work().section()))));
         return new Effect.LoadSecurityAlerts(id, state.open().repo(), shown);
     }
 
@@ -13199,7 +13200,13 @@ public final class AppModel {
             return popup instanceof Effect.Nothing ? reload : new Effect.Batch(List.of(reload, popup));
         }
         OpenRepo open = state.open();
-        setOpen(open.withWork(open.work().withPull(Optional.empty()).withIssue(Optional.empty())));
+        RepoWork work = open.work().withPull(Optional.empty()).withIssue(Optional.empty());
+        // A pull request the security popup opened goes back to the tab the popup was opened over, the popup on it
+        if (work.popup().orElse(null) instanceof RepoPopup.Security security
+                && security.choices().over().isPresent()) {
+            work = work.withSection(security.choices().over().get());
+        }
+        setOpen(open.withWork(work));
         if (detail.fromDashboard()) {
             state = new AppState(
                     state.home(),
@@ -14412,7 +14419,8 @@ public final class AppModel {
                 KeyHelp.CLOSED);
         Effect repository = reloadRepo();
         long id = nextId();
-        RepoPopup.Security security = RepoPopup.Security.loading(link.kind(), id)
+        RepoPopup.Security security = RepoPopup.Security.loading(
+                        link.kind(), id, RepoPopup.Security.Choices.NONE.over(Section.OVERVIEW))
                 .withOpened(Optional.of(new RepoPopup.Security.Opened(link.id(), 0)));
         if (link.id().isEmpty()) {
             security = security.withNote(new Note(

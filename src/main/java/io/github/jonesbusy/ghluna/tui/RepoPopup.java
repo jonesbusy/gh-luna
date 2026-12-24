@@ -2546,6 +2546,8 @@ public sealed interface RepoPopup {
          * @param opened how the popup was opened, when a notification of the inbox opened it
          * @param refused the kinds GitHub refused to list (turned off, no permission): their tabs read dimmed
          * @param copied the identifier {@code y} last copied, so {@code y} again copies an alert's other one
+         * @param over the repository tab the popup was opened over: a pull request it opens on the pull requests tab
+         *     goes back there when Esc closes it
          */
         record Choices(
                 Map<SecurityKind, ListFilter> filters,
@@ -2554,10 +2556,18 @@ public sealed interface RepoPopup {
                 Set<String> marked,
                 Optional<Opened> opened,
                 Set<SecurityKind> refused,
-                Optional<String> copied) {
+                Optional<String> copied,
+                Optional<Section> over) {
 
-            static final Choices NONE =
-                    new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty(), Set.of(), Optional.empty());
+            static final Choices NONE = new Choices(
+                    Map.of(),
+                    Map.of(),
+                    Set.of(),
+                    Set.of(),
+                    Optional.empty(),
+                    Set.of(),
+                    Optional.empty(),
+                    Optional.empty());
 
             public Choices {
                 filters = Map.copyOf(filters);
@@ -2567,11 +2577,24 @@ public sealed interface RepoPopup {
                 opened = opened == null ? Optional.empty() : opened;
                 refused = refused == null ? Set.of() : Set.copyOf(refused);
                 copied = copied == null ? Optional.empty() : copied;
+                over = over == null ? Optional.empty() : over;
+            }
+
+            Choices over(Section value) {
+                return new Choices(filters, sorts, closed, marked, opened, refused, copied, Optional.of(value));
             }
 
             /** The choices kept from the popup opened before in the same repository: the kinds GitHub refused. */
             static Choices refusing(Set<SecurityKind> kinds) {
-                return new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty(), kinds, Optional.empty());
+                return new Choices(
+                        Map.of(),
+                        Map.of(),
+                        Set.of(),
+                        Set.of(),
+                        Optional.empty(),
+                        kinds,
+                        Optional.empty(),
+                        Optional.empty());
             }
 
             Choices withRefused(SecurityKind kind, boolean value) {
@@ -2581,19 +2604,19 @@ public sealed interface RepoPopup {
                 } else {
                     next.remove(kind);
                 }
-                return new Choices(filters, sorts, closed, marked, opened, next, copied);
+                return new Choices(filters, sorts, closed, marked, opened, next, copied, over);
             }
 
             Choices withCopied(Optional<String> value) {
-                return new Choices(filters, sorts, closed, marked, opened, refused, value);
+                return new Choices(filters, sorts, closed, marked, opened, refused, value, over);
             }
 
             Choices withMarked(Set<String> value) {
-                return new Choices(filters, sorts, closed, value, opened, refused, copied);
+                return new Choices(filters, sorts, closed, value, opened, refused, copied, over);
             }
 
             Choices withOpened(Optional<Opened> value) {
-                return new Choices(filters, sorts, closed, marked, value, refused, copied);
+                return new Choices(filters, sorts, closed, marked, value, refused, copied, over);
             }
 
             Choices withClosed(SecurityKind kind, boolean value) {
@@ -2603,7 +2626,7 @@ public sealed interface RepoPopup {
                 } else {
                     next.remove(kind);
                 }
-                return new Choices(filters, sorts, next, marked, opened, refused, copied);
+                return new Choices(filters, sorts, next, marked, opened, refused, copied, over);
             }
 
             ListFilter filter(SecurityKind kind) {
@@ -2617,13 +2640,13 @@ public sealed interface RepoPopup {
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next, sorts, closed, marked, opened, refused, copied);
+                return new Choices(next, sorts, closed, marked, opened, refused, copied, over);
             }
 
             Choices withSort(SecurityKind kind, AlertSort value) {
                 Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
                 next.put(kind, value);
-                return new Choices(filters, next, closed, marked, opened, refused, copied);
+                return new Choices(filters, next, closed, marked, opened, refused, copied, over);
             }
 
             /** The same choices with no keyword being typed and no alert marked: Tab left the kind. */
@@ -2631,7 +2654,7 @@ public sealed interface RepoPopup {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
                 return new Choices(
-                        next, sorts, closed, Set.of(), opened.map(Opened::leftAlert), refused, Optional.empty());
+                        next, sorts, closed, Set.of(), opened.map(Opened::leftAlert), refused, Optional.empty(), over);
             }
         }
 
