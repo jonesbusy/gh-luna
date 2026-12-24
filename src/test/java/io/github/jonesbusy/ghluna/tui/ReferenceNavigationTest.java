@@ -153,12 +153,18 @@ class ReferenceNavigationTest {
 
         model.update(Command.NEXT_TAB);
         assertEquals(new Effect.OpenUrl(ELSEWHERE), model.update(Command.OPEN_BROWSER));
-        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("enter", "open")));
+        assertTrue(
+                AppView.hintsFor(model.state()).contains(new KeyMap.Hint("enter", "open")),
+                "Enter opens a reference of another repository too");
         model.update(Command.NEXT_TAB);
         assertEquals(0, model.state().reader().orElseThrow().link(), "Tab goes round");
         model.update(Command.PREVIOUS_TAB);
         assertEquals(1, model.state().reader().orElseThrow().link());
         model.update(Command.PREVIOUS_TAB);
+        model.update(Command.NEXT_LINK);
+        assertEquals(1, model.state().reader().orElseThrow().link(), "] chooses as Tab does");
+        model.update(Command.PREVIOUS_LINK);
+        assertEquals(0, model.state().reader().orElseThrow().link());
 
         Effect.ResolveReference resolve = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.OPEN));
         assertEquals(7, resolve.number());

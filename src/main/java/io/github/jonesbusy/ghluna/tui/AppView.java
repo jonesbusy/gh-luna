@@ -309,7 +309,13 @@ public final class AppView {
                         case RepoPopup.Branches branches ->
                             branchDialog(branches, state.open().repo(), width, height, now);
                         case RepoPopup.File file ->
-                            fileDialog(file, state.open().links(file.path(), file.commit()), width, height, now);
+                            fileDialog(
+                                    file,
+                                    state.open().links(file.path(), file.commit()),
+                                    state.open().work().link(),
+                                    width,
+                                    height,
+                                    now);
                         case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
                         case RepoPopup.History history ->
                             historyDialog(history, state.open().path().isPresent(), width, height);
@@ -350,15 +356,20 @@ public final class AppView {
                         case RepoPopup.Security security ->
                             security.dismissal().isPresent()
                                     ? stack(
-                                            securityDialog(
-                                                    security, state.open().textLinks(), width, height, now),
+                                            securityDialog(security, state.open(), width, height, now),
                                             dismissalDialog(
                                                     security.dismissal().get(),
                                                     state.open().repo(),
                                                     width))
-                                    : securityDialog(security, state.open().textLinks(), width, height, now);
+                                    : securityDialog(security, state.open(), width, height, now);
                         case RepoPopup.ReleasePage page ->
-                            releaseDialog(page, state.open().textLinks(), width, height, now);
+                            releaseDialog(
+                                    page,
+                                    state.open().textLinks(),
+                                    state.open().work().link(),
+                                    width,
+                                    height,
+                                    now);
                         case RepoPopup.DefaultBranch choice -> defaultBranchDialog(choice, width);
                         case RepoPopup.PushTarget target -> pushTargetDialog(target, width, height);
                         case RepoPopup.Stashes stashes ->
@@ -1080,7 +1091,8 @@ public final class AppView {
                                                             open.git(),
                                                             readmeWidth(width),
                                                             room,
-                                                            readmeFocused(open, width))
+                                                            readmeFocused(open, width),
+                                                            open.work().link())
                                                     .fill())
                                     .fill()
                             : tree);
@@ -1392,7 +1404,8 @@ public final class AppView {
                                         Optional.empty(),
                                         readmeWidth(width),
                                         room,
-                                        readmeFocused(open, width))
+                                        readmeFocused(open, width),
+                                        open.work().link())
                                 .fill())
                 .fill();
     }
@@ -1421,7 +1434,8 @@ public final class AppView {
             Optional<GitStatus> git,
             int inner,
             int room,
-            boolean focused) {
+            boolean focused,
+            ChosenLink link) {
         List<Line> shown = new ArrayList<>();
         String title = "README";
         String note = "";
@@ -1443,10 +1457,13 @@ public final class AppView {
                     .map(change -> change.letter() + " " + change.name().toLowerCase(Locale.ROOT))
                     .orElse("");
             List<CommentText.Row> rows = tile.rows(inner);
+            // The link ] chose shows only while the tile has the keys that act on it
+            Optional<CommentText.Link> chosen =
+                    focused ? new LinkedText(LinkedText.readmePlace(tile), rows).chosen(link) : Optional.empty();
             int start = Math.min(Math.max(0, tile.scroll()), Math.max(0, rows.size() - room));
             int end = Math.min(rows.size(), start + room);
-            for (CommentText.Row row : rows.subList(start, end)) {
-                shown.add(Line.from(rowSpans(row)));
+            for (int index = start; index < end; index++) {
+                shown.add(Line.from(markedSpans(rows.get(index), chosen, index)));
             }
             if (end < rows.size()) {
                 int left = rows.size() - end + 1;
@@ -1878,12 +1895,13 @@ public final class AppView {
      * them there, and the link of the chosen file, which O copies.
      */
     private Element releaseDialog(
-            RepoPopup.ReleasePage page, CommentText.Links links, int width, int height, Instant now) {
+            RepoPopup.ReleasePage page, CommentText.Links links, ChosenLink link, int width, int height, Instant now) {
         Release release = page.release();
         int inner = readerWidth(width) - 4;
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(padded(releaseFacts(release, now))));
         List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width), links);
+        Optional<CommentText.Link> chosenLink = new LinkedText(LinkedText.releasePlace(release), rows).chosen(link);
         int visible = releaseNotesRows(height, release);
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
@@ -1891,8 +1909,8 @@ public final class AppView {
         if (rows.isEmpty()) {
             notes.add(line(" No release notes.", theme.label()));
         }
-        for (CommentText.Row row : rows.subList(start, end)) {
-            notes.add(indented(rowSpans(row)));
+        for (int index = start; index < end; index++) {
+            notes.add(indented(markedSpans(rows.get(index), chosenLink, index)));
         }
         elements.add(lines(notes, visible));
         List<Release.Asset> files = release.downloads();
@@ -1998,9 +2016,9 @@ public final class AppView {
      * them the manifest and the advisory of the one under the cursor. Over them, the alert Enter opened.
      */
     private Element securityDialog(
-            RepoPopup.Security popup, CommentText.Links links, int width, int height, Instant now) {
+            RepoPopup.Security popup, AppState.OpenRepo open, int width, int height, Instant now) {
         if (popup.page().isPresent()) {
-            return alertDialog(popup.page().get(), links, width, height, now);
+            return alertDialog(popup.page().get(), open.textLinks(), open.work().link(), width, height, now);
         }
         int dialogWidth = readerWidth(width);
         int inner = dialogWidth - 4;
@@ -2276,7 +2294,12 @@ public final class AppView {
      * scroll.
      */
     private Element alertDialog(
-            RepoPopup.Security.AlertPage page, CommentText.Links links, int width, int height, Instant now) {
+            RepoPopup.Security.AlertPage page,
+            CommentText.Links links,
+            ChosenLink link,
+            int width,
+            int height,
+            Instant now) {
         SecurityAlert alert = page.alert();
         int inner = readerWidth(width) - 4;
         List<Line> facts = switch (alert) {
@@ -2294,6 +2317,7 @@ public final class AppView {
         top.forEach(line -> elements.add(lineElement(line)));
         List<CommentText.Row> rows =
                 CommentText.layout(AppModel.alertDescription(alert), readerTextWidth(width), links);
+        Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
         int visible = alertTextRows(height);
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
@@ -2307,8 +2331,8 @@ public final class AppView {
             if (rows.isEmpty()) {
                 text.add(line(" No description.", theme.label()));
             }
-            for (CommentText.Row row : rows.subList(start, end)) {
-                text.add(indented(rowSpans(row)));
+            for (int index = start; index < end; index++) {
+                text.add(indented(markedSpans(rows.get(index), chosen, index)));
             }
         }
         elements.add(lines(text, visible));
@@ -4399,10 +4423,30 @@ public final class AppView {
                 linked,
                 detail.back()
                         .map(back -> "#" + back.number())
-                        .or(() -> detail.left()
-                                .flatMap(left -> left.work()
-                                        .detail()
-                                        .map(item -> left.repo().fullName() + "#" + item.number()))));
+                        .or(() -> detail.left().flatMap(AppView::leftName)));
+    }
+
+    /**
+     * What Esc goes back to from an item a reference opened: the pull request or issue it was read in, or the release,
+     * the alert, the file or the README.
+     */
+    private static Optional<String> leftName(AppState.OpenRepo left) {
+        Optional<DetailScreen> item = left.work().detail();
+        if (item.isPresent()) {
+            return Optional.of(left.repo().fullName() + "#" + item.get().number());
+        }
+        return switch (left.work().popup().orElse(null)) {
+            case RepoPopup.ReleasePage page -> Optional.of(page.release().tag());
+            case RepoPopup.Security security ->
+                security.page().map(page -> page.alert().reference());
+            case RepoPopup.File file ->
+                Optional.of(file.path().substring(file.path().lastIndexOf('/') + 1));
+            case null ->
+                left.work().readme().focused()
+                        ? left.work().readme().readme().map(ContentClient.Readme::path)
+                        : Optional.empty();
+            default -> Optional.empty();
+        };
     }
 
     // Issue
@@ -4942,6 +4986,11 @@ public final class AppView {
             case META -> Style.EMPTY.bold();
             case LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING, BORDER -> plain;
         };
+    }
+
+    /** A row of a text whose links ] chooses, with the runs of the chosen link marked. */
+    private List<Span> markedSpans(CommentText.Row row, Optional<CommentText.Link> chosen, int index) {
+        return rowSpans(row, row.text(), LinkedText.marked(chosen, index));
     }
 
     private List<Span> rowSpans(CommentText.Row row) {
@@ -6022,7 +6071,7 @@ public final class AppView {
 
     /**
      * The comment popup's keys, with Tab after the scroll when its text holds a link, and o and Enter once Tab chose one:
-     * Enter only for an issue or a pull request of this repository, which it opens here.
+     * Enter only for an issue or a pull request, of this repository or another, which it opens here.
      */
     private static List<KeyMap.Hint> withReaderLinks(
             List<KeyMap.Hint> hints, AppState.Reader reader, AppState.OpenRepo open, int width) {
@@ -6035,16 +6084,45 @@ public final class AppView {
         List<KeyMap.Hint> added = new ArrayList<>(List.of(new KeyMap.Hint("tab", "link")));
         if (reader.link() >= 0 && reader.link() < links.size()) {
             String target = links.get(reader.link()).target();
-            boolean here = CommentText.numbered(target)
-                    .filter(numbered ->
-                            numbered.repo().equalsIgnoreCase(open.repo().fullName()))
-                    .isPresent();
+            boolean here = CommentText.numbered(target).isPresent();
             if (here) {
                 added.add(new KeyMap.Hint("enter", "open"));
             }
             added.add(new KeyMap.Hint("o", "browser"));
         }
         shown.addAll(1, added);
+        return List.copyOf(shown);
+    }
+
+    /**
+     * The keys of a release's notes, an alert's text, a Markdown file or the README with a link: ] after the scroll,
+     * then, once it chose one, Enter for an issue or a pull request, which opens here, and o for any link.
+     */
+    private static List<KeyMap.Hint> withTextLinks(List<KeyMap.Hint> hints, AppState state, int width) {
+        Optional<LinkedText> text = LinkedText.of(state, width);
+        if (text.isEmpty() || text.get().links().isEmpty()) {
+            return hints;
+        }
+        Optional<CommentText.Link> chosen =
+                text.get().chosen(state.open().work().link());
+        List<KeyMap.Hint> shown = new ArrayList<>();
+        for (KeyMap.Hint hint : hints) {
+            // The chosen link takes Enter and o from the page while it is chosen
+            boolean taken = chosen.isPresent()
+                    && (hint.key().equals("enter") || hint.key().equals("o"));
+            if (!taken) {
+                shown.add(hint);
+            }
+        }
+        List<KeyMap.Hint> added = new ArrayList<>(List.of(KeyMap.LINK_HINT));
+        if (chosen.isPresent()) {
+            if (CommentText.numbered(chosen.get().target()).isPresent()) {
+                added.add(new KeyMap.Hint("enter", "open"));
+            }
+            added.add(new KeyMap.Hint("o", "browser"));
+        }
+        int scroll = shown.stream().map(KeyMap.Hint::key).toList().indexOf("↑↓");
+        shown.addAll(scroll < 0 ? Math.min(1, shown.size()) : scroll + 1, added);
         return List.copyOf(shown);
     }
 
@@ -6106,7 +6184,7 @@ public final class AppView {
             return KeyMap.COMPLETION_HINTS;
         }
         if (state.repoPopup().isPresent()) {
-            return switch (state.repoPopup().get()) {
+            List<KeyMap.Hint> popupHints = switch (state.repoPopup().get()) {
                 case RepoPopup.DefaultBranch ignored -> KeyMap.CHOICE_HINTS;
                 case RepoPopup.PushTarget target ->
                     target.tag().isPresent() && target.chosen().isPresent()
@@ -6337,6 +6415,7 @@ public final class AppView {
                     yield issue.draft().isPresent() ? KeyMap.NEW_ISSUE_HINTS : KeyMap.TEMPLATE_HINTS;
                 }
             };
+            return withTextLinks(popupHints, state, width);
         }
         if (state.detailPopup().isPresent()) {
             return switch (state.detailPopup().get()) {
@@ -6488,7 +6567,7 @@ public final class AppView {
                 return searchable(open.work()) ? KeyMap.SEARCH_HINTS : KeyMap.FILTER_HINTS;
             }
             if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
-                return KeyMap.README_HINTS;
+                return withTextLinks(KeyMap.README_HINTS, state, width);
             }
             RepoPlan plan = RepoPlan.of(open);
             List<KeyMap.Hint> hints = KeyMap.repositoryTabHints(
@@ -9459,7 +9538,8 @@ public final class AppView {
     }
 
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
-    private Element fileDialog(RepoPopup.File file, CommentText.Links links, int width, int height, Instant now) {
+    private Element fileDialog(
+            RepoPopup.File file, CommentText.Links links, ChosenLink link, int width, int height, Instant now) {
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
             PullPopup.Diff diff = commitDiff.get();
@@ -9492,13 +9572,14 @@ public final class AppView {
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width), links);
+            Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows).chosen(link);
             String where = file.commit().isPresent() ? " · on GitHub" : "";
             elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
             int start = Math.min(Math.max(0, file.scroll()), Math.max(0, rows.size() - visible));
             int end = Math.min(rows.size(), start + visible);
             List<Line> shown = new ArrayList<>();
-            for (CommentText.Row row : rows.subList(start, end)) {
-                shown.add(indented(rowSpans(row)));
+            for (int index = start; index < end; index++) {
+                shown.add(indented(markedSpans(rows.get(index), chosen, index)));
             }
             elements.add(lines(shown));
             position = rows.size() > visible ? "  rows %d–%d of %d".formatted(start + 1, end, rows.size()) : "";

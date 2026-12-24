@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases 1
+╭ ╭ v2.0.0 · gh-luna 2.0.0 ──────────────────────────────────────────────────╮─╮
+│ │ ✓ Latest · published just now · by alice · 0 files                       │ │
+│ │ • Change 27                                                              │ │
+│ │ • Change 28                                                              │ │
+│ │ • Change 29                                                              │ │
+│ │ • Change 30                                                              │ │
+│ │ • Change 31                                                              │ │
+│ │ • Change 32                                                              │ │
+│ │ • Change 33                                                              │ │
+│ │ • Change 34                                                              │ │
+│ │ • Change 35                                                              │ │
+│ │ • Change 36                                                              │ │
+│ │ • Change 37                                                              │ │
+│ │ • Change 38                                                              │ │
+│ │ • Change 39                                                              │ │
+│ │ • Change 40                                                              │ │
+╰─│                                                                          │─╯
+╭ │ Fixes #7, see tamboui/tamboui#659 and f14d7de.                           │─╮
+│ │ No files · notes 27–42 of 42                                             │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · o browser · esc close                                        │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ]  link  enter  open  o  browser  esc  close  q  quit     ✓ 13:00

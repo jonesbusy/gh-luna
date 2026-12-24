@@ -11,7 +11,7 @@
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
 │   ● #8  │Open and change                                           │      1d │
 │   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
-│   … 1 mo│o O l T V   GitHub, copy its link, history, tags, select  │         │
+│   … 1 mo│o O ] l T V GitHub, copy, a link, history, tags, select   │         │
 ╰─────────│L           Overview: the repository's topics             │─────────╯
 ╭ Reviewed│$           Repository: security alerts; x dismisses one  │─────────╮
 │   ● #100│y           Copy the full hash of a commit                │s     3h │

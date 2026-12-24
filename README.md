@@ -92,7 +92,9 @@ confirm it.
   and a pasted address of an issue, a pull request or a commit reads as GitHub shows it (`owner/name#12`, `#12
   (comment)`, `owner/name@abc1234`). A click on one opens it in gh-luna, in this repository or another (`Esc` comes
   back), a commit opens in the browser; in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in
-  the browser.
+  the browser. Release notes, security alerts and advisories, Markdown files and the README tile work the same way:
+  a click opens a reference in gh-luna, `]` and `[` choose one from the keyboard, and `Esc` comes back to the same
+  place.
 - **Mentions and references while writing:** in every Markdown editor (a comment, a description, a review and its line
   comments, a new issue or pull request), `@` lists the conversation's participants and the users who can be assigned,
   and `#` the repository's issues and pull requests, filtered as you type. A number or words that match none of them
@@ -168,6 +170,7 @@ Then:
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
+| `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file or the README; `Enter` opens a `#12` in gh-luna |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 

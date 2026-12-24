@@ -30,6 +30,7 @@ class KeyMapTest {
         // text
         assertEquals(Command.CLOSE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('x'), KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.FILTER));
+        assertEquals(new Action.Type('['), KeyMap.actionFor(KeyEvent.ofChar('['), KeyMap.Mode.FILTER));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
         assertEquals(Command.PUSH, KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
         assertEquals(Command.START_FILTER, KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));
@@ -43,6 +44,8 @@ class KeyMapTest {
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofChar('j'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofChar('k'), KeyMap.Mode.BROWSE));
         assertEquals(Command.LINKED, KeyMap.actionFor(KeyEvent.ofChar('J'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.NEXT_LINK, KeyMap.actionFor(KeyEvent.ofChar(']'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.PREVIOUS_LINK, KeyMap.actionFor(KeyEvent.ofChar('['), KeyMap.Mode.BROWSE));
         assertEquals(Command.RELATIONS, KeyMap.actionFor(KeyEvent.ofChar('K'), KeyMap.Mode.BROWSE));
         assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DOWN), KeyMap.Mode.BROWSE));
