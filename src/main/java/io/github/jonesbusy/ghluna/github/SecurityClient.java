@@ -257,6 +257,45 @@ public class SecurityClient {
         };
     }
 
+    /**
+     * Blocking. Reopens a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert, which the
+     * user confirmed first: {@code PATCH} with {@code state} {@code open}. A fixed or auto-dismissed alert is refused
+     * before any request: GitHub reopens those itself when the vulnerability comes back. The answer is read by the same
+     * parser as a read, so a secret's value, and the comment of its resolution, are never read.
+     */
+    public NumberedAlert reopen(RepoRef repo, NumberedAlert alert) throws IOException {
+        if (!reopenable(alert)) {
+            throw new IOException(alert.reference() + " is " + alert.state().replace('_', ' ')
+                    + ": only a dismissed or resolved alert can be reopened");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.put("state", "open");
+        String base = "/repos/" + repo.fullName() + "/";
+        String path = switch (alert) {
+            case DependabotAlert dependabot -> base + "dependabot/alerts/" + dependabot.number();
+            case CodeScanningAlert scanning -> base + "code-scanning/alerts/" + scanning.number();
+            case SecretScanningAlert secret -> base + "secret-scanning/alerts/" + secret.number() + "?hide_secret=true";
+        };
+        GitHubHttp.Response answer =
+                http.exchange(http.token(), "PATCH", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        if (!answer.ok()) {
+            throw refused(alert.kind(), answer, path, "reopen");
+        }
+        return switch (alert) {
+            case DependabotAlert ignored -> dependabotAlert(answer.json());
+            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
+            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+        };
+    }
+
+    /**
+     * Whether {@link #reopen} takes {@code alert}: a dismissed Dependabot or code scanning alert, or a resolved secret.
+     * Not a fixed or auto-dismissed one, which GitHub reopens itself.
+     */
+    public static boolean reopenable(NumberedAlert alert) {
+        return alert.state().equals("dismissed") || alert.state().equals("resolved");
+    }
+
     /** The first page of the places a secret was found, in place of the one place the alert names. */
     private SecretScanningAlert withLocations(SecretScanningAlert alert, String base) throws IOException {
         String path = base + "?per_page=" + PER_PAGE;
@@ -331,8 +370,16 @@ public class SecurityClient {
      * writing the alerts needs the same scope, the fine-grained permission set to "Read and write", and the access.
      */
     static IOException refused(SecurityKind kind, GitHubHttp.Response answer, String path, boolean write) {
+        return refused(kind, answer, path, write ? "dismiss" : "read");
+    }
+
+    /**
+     * As {@link #refused(SecurityKind, GitHubHttp.Response, String, boolean)}, naming the change refused: {@code read},
+     * or a write such as {@code dismiss} or {@code reopen}, which needs the same scope and "Read and write".
+     */
+    static IOException refused(SecurityKind kind, GitHubHttp.Response answer, String path, String verb) {
+        boolean write = !verb.equals("read");
         String message = answer.message();
-        String verb = write ? "dismiss" : "read";
         String permission = write ? "\" permission set to Read and write" : "\" read permission";
         String lower = message.toLowerCase(Locale.ROOT);
         String what = kind.title();
@@ -361,7 +408,7 @@ public class SecurityClient {
                 return new IOException("The token cannot " + verb + " " + what + ": it needs the " + kind.scope()
                         + " scope (with gh: gh auth refresh -s " + kind.scope() + ")");
             }
-            return new IOException((write ? "GitHub refused to dismiss the " : "GitHub refused the ") + what
+            return new IOException((write ? "GitHub refused to " + verb + " the " : "GitHub refused the ") + what
                     + (message.isEmpty() ? "" : " (" + message + ")")
                     + ": a classic token needs the " + kind.scope() + (write ? " (or repo)" : "")
                     + " scope, a fine-grained token the \"" + kind.permission() + permission

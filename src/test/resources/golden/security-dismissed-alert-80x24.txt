@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ ↑↓ scroll · o browser · esc back · 1–11 of 12                            │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                 ⋯ loading
+  ↑↓  scroll  x  reopen  o  browser  O  copy  esc  back  q  quit      ⋯ loading

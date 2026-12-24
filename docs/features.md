@@ -1048,10 +1048,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   shows the alert as GitHub has it, the list is read again so the alert leaves the open ones, and a line says
   `Dismissed #5: …`. A refusal leaves the alert as it was and says why: writing needs the same `security_events` (or
   `repo`) scope of a classic token, or the fine-grained permission set to `Read and write`, and the access above. An
-  advisory is never dismissed (GitHub closes one through an edit, which gh-luna does not make), nor an alert that is
-  not open: `x` says so. gh-luna never reopens an alert.
-- **Read-only otherwise:** apart from the dismissal you confirm, the popup changes nothing on GitHub: it never reopens
-  an alert, and never creates, edits, publishes or closes an advisory.
+  advisory is never dismissed (GitHub closes one through an edit, which gh-luna does not make).
+- **Reopen one:** `x` on a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert (listed
+  with `c`), in the list or on its page, proposes reopening it. The confirmation names the kind, the number, the
+  repository and how it was closed (`Reopen the Dependabot alert #8 in owner/repo, dismissed as "Risk is tolerable to
+  this project" by octocat?`): Enter alone reopens it, `Esc` cancels, and a mouse click never confirms. The page then
+  shows the alert open, the list is read again and a line says `Reopened #8`; a refusal says why, with the same scope
+  and permission as a dismissal. A fixed or auto-dismissed alert is not reopened: GitHub reopens it itself if the
+  vulnerability comes back, and `x` says so. A secret's resolution comment is never read, before or after.
+- **Read-only otherwise:** apart from the dismissal and the reopening you confirm, the popup changes nothing on
+  GitHub: it never creates, edits, publishes or closes an advisory.
 
 ## Bulk changes
 
@@ -1179,7 +1185,10 @@ The full list of writes:
   `dismissed`, `dismissed_reason` and `dismissed_comment`), a code scanning alert (`PATCH
   /repos/{repo}/code-scanning/alerts/{number}`, the same fields) or a secret scanning alert (`PATCH
   /repos/{repo}/secret-scanning/alerts/{number}?hide_secret=true` with `state` `resolved`, `resolution` and
-  `resolution_comment`). Never a repository security advisory, and never a reopen.
+  `resolution_comment`). Reopen a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert
+  (`x` on it, once `c` lists it): `PATCH` on the same paths with `state` `open` only, the secret's with
+  `hide_secret=true`. Never a fixed or auto-dismissed alert, which GitHub reopens itself, and never a repository
+  security advisory.
 - **Watching:** watch a repository (all activity), stop watching it (participating and @mentions) or ignore it, with
   GraphQL `updateSubscription`. GitHub's custom watch is not in its API, so gh-luna never sets it.
 - **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run

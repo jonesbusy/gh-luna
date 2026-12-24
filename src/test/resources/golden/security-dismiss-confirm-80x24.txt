@@ -10,7 +10,7 @@
 │ Topics│ ? Dismiss the Dependabot alert #5 in octocat/gh-luna as      │       │
 │ Commit│ “Risk is tolerable to this project”, with the comment “Only  │       │
 ╰───────│ reached from the build scripts”?                             │───────╯
-╭ Files │ GitHub closes it as dismissed; it can be reopened there.     │───────╮
+╭ Files │ GitHub closes it as dismissed; c lists it and x reopens it.  │───────╮
 │ ⋯ Read│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
