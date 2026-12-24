@@ -457,6 +457,13 @@ class WorkClientTest {
 
     private static final CheckRollup FAILED = new CheckRollup(CheckRollup.State.FAILURE, 3, 4);
 
+    private static WorkItem item(WorkClient.Listed listed, int number) {
+        return listed.items().stream()
+                .filter(item -> item.number() == number)
+                .findFirst()
+                .orElseThrow();
+    }
+
     private static Optional<CheckRollup> checks(WorkClient.Listed listed, int number) {
         return listed.items().stream()
                 .filter(item -> item.number() == number)
@@ -485,6 +492,41 @@ class WorkClientTest {
         assertEquals(Optional.of(CheckRollup.NONE), checks(listed, 43), "read, and it has none");
         assertEquals(Optional.empty(), checks(listed, 44), "GitHub could not find it: nothing is known");
         assertEquals(Optional.empty(), checks(listed, 39), "a merged pull request is not asked");
+    }
+
+    @Test
+    void aStackedPullRequestKnowsItsPlaceFromTheListItself() throws IOException {
+        String stacked = pullJson(42, "Add repository picker", false, null)
+                .replace(
+                        "\"merged_at\":null",
+                        "\"merged_at\":null,"
+                                + "\"stack\":{\"base\":{\"ref\":\"main\"},\"id\":1,\"number\":7,\"position\":3,\"size\":5}");
+        bodies.put(PULLS, "[" + stacked + "," + pullJson(43, "Fix the header", false, null) + "]");
+
+        WorkClient.Listed listed = last(pulls(client(Optional.of(TOKEN))));
+
+        assertEquals(
+                Optional.of(new StackPlace(7, 3, 5, "main")), item(listed, 42).stack());
+        assertEquals(Optional.empty(), item(listed, 43).stack());
+        assertEquals(1, asked.stream().filter(path -> path.startsWith(PULLS)).count(), "no request per pull request");
+    }
+
+    @Test
+    void aSearchedPullRequestTakesItsPlaceFromTheQueryOfTheReviewDecisions() {
+        searchFinds(pullJson(42, "Add repository picker", false, null), pullJson(43, "Fix the header", false, null));
+        reviewAnswer = """
+                {"data":{"r0":{
+                  "p42":{"reviewDecision":"APPROVED","stack":{"number":7,"size":5,"baseRefName":"main"},
+                         "stackEntry":{"position":2}},
+                  "p43":{"reviewDecision":null,"stack":null,"stackEntry":null}}}}""";
+
+        DashboardReports reports = dashboard(client(Optional.of(TOKEN)), true);
+
+        assertTrue(reviewQueries.getFirst().contains("stackEntry"), reviewQueries.getFirst());
+        Map<Integer, Optional<StackPlace>> places = new HashMap<>();
+        reports.decided.getFirst().forEach(pull -> places.put(pull.number(), pull.stack()));
+        assertEquals(Optional.of(new StackPlace(7, 2, 5, "main")), places.get(42));
+        assertEquals(Optional.empty(), places.get(43));
     }
 
     @Test

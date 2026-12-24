@@ -128,6 +128,30 @@ class PullClientTest {
     }
 
     @Test
+    void aStackedPullRequestKnowsItsPlaceWithNoOtherRequest() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","merged_at":null,"draft":false,
+                 "user":{"login":"alice"},"head":{"ref":"feature","sha":"abc123"},"base":{"ref":"lower"},
+                 "stack":{"base":{"ref":"main","sha":null},"id":5,"number":40,"position":2,"size":3}}""");
+
+        PullRequest pull = client(Optional.of(TOKEN)).pull(REPO, 42);
+
+        assertEquals(Optional.of(new StackPlace(40, 2, 3, "main")), pull.stack());
+        assertEquals("lower", pull.base(), "the base is the branch below, the stack's base the trunk");
+        assertEquals(List.of("GET " + PULL), requests);
+    }
+
+    @Test
+    void aPullRequestOutsideAStackHasNoPlace() throws IOException {
+        reply("GET", PULL, 200, """
+                {"number":42,"title":"Add the thing","state":"open","merged_at":null,"draft":false,
+                 "user":{"login":"alice"},"head":{"ref":"feature","sha":"abc123"},"base":{"ref":"main"},
+                 "stack":null}""");
+
+        assertEquals(Optional.empty(), client(Optional.of(TOKEN)).pull(REPO, 42).stack());
+    }
+
+    @Test
     void loadReadsThePullReviewsAndBothKindsOfCommentsNewestFirst() throws IOException {
         replyWithAFullPull();
         PullDetail detail = load(client(Optional.of(TOKEN)), REPO, 42);

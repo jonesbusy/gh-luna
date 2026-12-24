@@ -3009,7 +3009,8 @@ public class PullClient {
         return pull.withLock(lock(node))
                 .withAssociation(Association.of(text(node, "author_association")))
                 .withReviewRequests(reviewRequests(repo, node))
-                .withHeadRepo(RepoRef.parse(text(node.path("head").path("repo"), "full_name")));
+                .withHeadRepo(RepoRef.parse(text(node.path("head").path("repo"), "full_name")))
+                .withStack(StackClient.place(node));
     }
 
     /**

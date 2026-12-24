@@ -16,7 +16,8 @@ import java.util.Optional;
  * {@code updatedAt}, since nothing is updated before it is created. {@code review} is a pull request's review
  * decision, read apart from the list: {@link ReviewDecision#UNKNOWN} until it is in, and for an issue. {@code checks}
  * is where the checks of a pull request's head commit stand, read with the review decision: empty until it is in, and
- * for an issue; {@link CheckRollup#NONE} when GitHub has none.
+ * for an issue; {@link CheckRollup#NONE} when GitHub has none. {@code stack} is a pull request's place in a stack of
+ * pull requests, empty when it is in none, for an issue, and when the list did not say.
  */
 public record WorkItem(
         Kind kind,
@@ -36,7 +37,8 @@ public record WorkItem(
         List<String> assignees,
         Instant createdAt,
         ReviewDecision review,
-        Optional<CheckRollup> checks) {
+        Optional<CheckRollup> checks,
+        Optional<StackPlace> stack) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -57,6 +59,49 @@ public record WorkItem(
         createdAt = createdAt == null ? updatedAt : createdAt;
         review = review == null ? ReviewDecision.UNKNOWN : review;
         Objects.requireNonNull(checks, "checks");
+        stack = stack == null ? Optional.empty() : stack;
+    }
+
+    /** An item in no stack, or whose stack is not known. */
+    public WorkItem(
+            Kind kind,
+            RepoRef repo,
+            int number,
+            String title,
+            String author,
+            State state,
+            boolean draft,
+            Optional<String> branch,
+            List<String> labels,
+            Instant updatedAt,
+            String url,
+            Map<String, Integer> labelColors,
+            boolean pinned,
+            Family family,
+            List<String> assignees,
+            Instant createdAt,
+            ReviewDecision review,
+            Optional<CheckRollup> checks) {
+        this(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                review,
+                checks,
+                Optional.empty());
     }
 
     /** An item whose review decision and checks are not read yet. */
@@ -172,7 +217,7 @@ public record WorkItem(
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family, assignees, createdAt, review, checks);
+                pinned, family, assignees, createdAt, review, checks, stack);
     }
 
     /** The item once it was merged, closed or reopened. */
@@ -195,7 +240,8 @@ public record WorkItem(
                 assignees,
                 createdAt,
                 review,
-                checks);
+                checks,
+                stack);
     }
 
     /** The item once its assignees changed. */
@@ -218,7 +264,8 @@ public record WorkItem(
                 logins,
                 createdAt,
                 review,
-                checks);
+                checks,
+                stack);
     }
 
     /** The pull request with the review decision GitHub gave. */
@@ -241,7 +288,8 @@ public record WorkItem(
                 assignees,
                 createdAt,
                 value,
-                checks);
+                checks,
+                stack);
     }
 
     /** The pull request with where GitHub says the checks of its head commit stand. */
@@ -264,7 +312,32 @@ public record WorkItem(
                 assignees,
                 createdAt,
                 review,
-                Optional.of(value));
+                Optional.of(value),
+                stack);
+    }
+
+    /** The pull request with its place in a stack, or none. */
+    public WorkItem withStack(Optional<StackPlace> value) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                review,
+                checks,
+                value);
     }
 
     /** Whether {@code login} is among the assignees. GitHub logins ignore case. */
