@@ -3,9 +3,11 @@
 ## Read-only by design
 
 - Every call goes through `GitHubHttp` (`java.net.http.HttpClient`, REST and GraphQL): one HTTP client, one place for
-  the headers, a timeout on each call (`GitHubHttp.TIMEOUT`), gzip (Java's client neither asks for it nor unpacks
+  the headers, a timeout on each call (`GitHubHttp.TIMEOUT`, on the whole answer, not only on its headers), gzip (Java's client neither asks for it nor unpacks
   it), a 401 as `RejectedTokenException`, GitHub's own `message` in the error, and a redirect back to the API (a renamed repository) followed once. There is no GitHub
-  client library: do not add one. Local clones go through the `git` command (`Git`, `Processes`), never a Java git
+  client library: do not add one. A GraphQL call goes through `GitHubHttp.graphql`, which refuses an answer with
+  `errors`, or `GitHubHttp.partialGraphql` when a part may fail alone. Reads that run side by side are joined with
+  `GitHubHttp.joinAll`, which gives up the others once one fails. Local clones go through the `git` command (`Git`, `Processes`), never a Java git
   library. Reviews, which GitHub
   lists oldest first, are read whole, pages side by side (`GitHubHttp.newest`, up to `PullClient.REVIEW_PAGES`, the
   newest pages kept past it): each thread reply is a review, and a decision older than the last pages must still count. Comments, of an issue and of a pull

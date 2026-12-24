@@ -60,6 +60,13 @@ Then check each is read again or updated locally. Look also for:
 - A result dropped because another screen or repository replaced the one holding its request id while it ran.
 - A guard that skips a refresh because an older read is still running, when that read started before the change.
 
+- **What was confirmed, not what is there now.** A reset, a push or a deletion runs on the state its question
+  described: pass that state in the effect and refuse when it changed (`Effect.Run.confirmed`, `--force-with-lease` with
+  the commit seen).
+- **An `on*` handler that returns an `Effect`** called as a method reference or a statement: the compiler accepts it and
+  the effect is dropped. Wrap it in `run(...)`.
+- **An ETag kept after a partial failure**: the next poll answers 304 and the missing part is never read.
+
 ### Flicker
 
 A refresh of something already on screen must keep it until the answer replaces it. Look for:
@@ -107,6 +114,12 @@ A refresh of something already on screen must keep it until the answer replaces 
 - **Laying out every entry, then windowing.** A conversation lays out each comment, then keeps the rows that fit: only
   the entries within one screen of the cursor can show. A cache smaller than the list (`CommentText`'s 256) then
   misses on every frame.
+- **A timeout on the headers only.** `HttpRequest.timeout` ends once the headers arrive: a body that stops in its middle
+  waits for ever. `GitHubHttp` limits the whole answer.
+- **A pool that goes on after a failure.** Pages asked side by side still run after one was refused: join them with
+  `GitHubHttp.joinAll`.
+- **A whole reload for one part.** A local change needs the clone read again (`Effect.LoadClone`), not GitHub's facts.
+- **Pages asked by number while the list grows** repeat some rows: keep only the unseen ones (`CommitGraph.unseen`).
 
 ## 3. Verify each finding yourself
 
@@ -168,8 +181,17 @@ Check these first: each was found, then left on purpose. Fix one only when its r
 - **Issues a merge closes** stay in the assigned tile until `r`: whether GitHub closes them depends on the base branch.
 - **The pull request of a deleted remote branch** keeps its state in the branch picker and on the dashboard until it is
   read again.
-- **Cleanup not done yet** (no behaviour change, worth a pass of its own): about 60 effect handlers in `GhLunaApp`
-  share one try/post/catch shape that a synchronous twin of `part(...)` would fold; GraphQL `errors` are unwrapped in
-  six places with slightly different fallbacks; the cursor clamp `Math.min(Math.max(c, 0), Math.max(0, n - 1))` is
-  written about 77 times (`Math.clamp` only where the upper bound cannot go below 0); the text-with-cursor line is
-  built three times in `AppView` (`textLine`, `titleDialog`, `titleLine`).
+- **The branch list of GitHub** (`b` on the history) reads the first 1000 branches by name, then sorts them: GitHub's
+  GraphQL orders branches by name only.
+- **The list cache** in the user's cache folder is never pruned: a cleanup would delete files, which needs a decision.
+- **The view is drawn 25 times a second** even when nothing changed. `TuiRunner` draws an answer on the next tick only,
+  so the tick cannot just be turned off. Keep each frame cheap instead: build only the rows on screen (`windowed`).
+- **Esc in the run-workflow form** drops the values typed without asking.
+- **A failed read of the viewed marks** of a diff is kept in `PullPopup.Viewed.failure` and never shown.
+- **The contributor statistics** (`ActivityClient.history`, `Activity.ranking`) have no screen yet: they are for the
+  Activity screen of issues #376 and #379 to #381, not dead code.
+- **Cleanup not done yet** (no behaviour change, worth a pass of its own): the copies of canonical constructor calls in
+  the withers of `PullScreen`, `RepoWork`, `PullRequest`, `IssueScreen`, `PickerState` and `AppState` (one record a
+  commit: two swapped arguments of the same type compile); the auxiliary constructors only tests use on `PullRequest`,
+  `Issue` and `WorkItem`; the boolean lists of `KeyMap.repositoryTabHints` and `pullHints`; the twins `updatePull` and
+  `updateIssue`; `Git.deleteBranches` and `deleteTags`, which differ by a noun.

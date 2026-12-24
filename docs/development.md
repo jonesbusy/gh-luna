@@ -24,6 +24,7 @@ Outputs go to `target/`: `gh-luna-<version>.jar`, and `gh-luna-<version>` with `
 | `github` | GitHub calls |
 | `repo` | Remotes, the clone scan and the repository catalog |
 | `git` | Local git status |
+| `process` | Commands run on the machine, and files replaced whole |
 | `tui` | State, key map, pure views and the application loop |
 | `cli` | picocli commands |
 
