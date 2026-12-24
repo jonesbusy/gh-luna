@@ -21,4 +21,4 @@
 
 
 
-  esc  back  a  approve  m  merge  x  close  t  draft  ?  help  q  quit ✓ 13:00
+  esc  back  S  stack  a  approve  m  merge  x  close  ?  help  q  quit ✓ 13:00

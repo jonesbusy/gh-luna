@@ -559,6 +559,18 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   screen says the same on its `Stack` line. The place comes with the list (REST's `stack` field, and for the dashboard
   the query that reads the review decisions), with no request per row. `/is:stacked` lists only stacked pull requests.
   The inbox does not show it: a notification carries no pull request fields.
+- **A pull request's stack:** `S` on a stacked pull request shows its stack as `gh stack view` and GitHub draw it,
+  from the top to the bottom, then the base branch: each pull request's place, number, title, head branch and state
+  (open, draft, merged, closed), with the review decision and the checks the pull requests tab has already read, and
+  `▸` on the one on screen. `Enter` opens the pull request under the cursor in gh-luna, and `Esc` comes back to the
+  stack, then to the pull request it was opened from; `r` reads the stack again and `o` opens the pull request under
+  the cursor on GitHub. `]` and `[` open the pull request just above or just below without the popup, and `Esc` comes
+  back one step at a time. A merged stack shows every pull request merged and says it is complete. GitHub's API gives
+  no rebase state, so the popup says the stack needs a rebase when an open pull request was last updated on an older
+  head of the one below it (GitHub's recorded base commit is no longer that head); `gh stack rebase`, or **Rebase
+  stack** on GitHub, fixes it: gh-luna does not rebase. The stack is one read-only call, `GET .../stacks/{number}`,
+  made the first time `S`, `[` or `]` asks for it. Creating, extending, reordering and dissolving a stack stay with
+  `gh stack` and GitHub.
 - **Pull request screen:** its link, its merge status (a conflict with the base branch shows, also on a draft), who approved or asked for changes and who is asked to review (`○ requested from`, users then teams as `org/team`), the checks of its head
   commit (check runs and commit statuses, failing ones first, then each check the base branch requires that has not
   reported yet, as GitHub's *Expected*; the tile shows the first five, `C` lists them all), its

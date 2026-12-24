@@ -86,6 +86,7 @@ import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
+import io.github.jonesbusy.ghluna.github.Stack;
 import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -114,6 +115,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -4776,12 +4778,29 @@ public final class AppView {
         Optional<PullOperation> lock = idle ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
         Optional<PullOperation> subscription =
                 idle ? detail.subscription().map(PullPlan::subscriptionToggle) : Optional.empty();
-        return KeyMap.withLinked(
-                KeyMap.withSubscription(KeyMap.withLock(hints, lock), subscription),
-                linked,
-                detail.back()
-                        .map(back -> "#" + back.number())
-                        .or(() -> detail.left().flatMap(AppView::leftName)));
+        boolean stacked = idle
+                && detail instanceof PullScreen pull
+                && pull.head().flatMap(PullRequest::stack).isPresent();
+        return KeyMap.withStack(
+                KeyMap.withLinked(
+                        KeyMap.withSubscription(KeyMap.withLock(hints, lock), subscription),
+                        linked,
+                        detail.back()
+                                .map(AppView::backName)
+                                .or(() -> detail.left().flatMap(AppView::leftName))),
+                stacked);
+    }
+
+    /** What Esc goes back to from an item J, the stack popup or [ ] opened: the stack when its popup waits there. */
+    private static String backName(DetailScreen back) {
+        if (back instanceof PullScreen pull
+                && pull.popup().filter(PullPopup.Stack.class::isInstance).isPresent()) {
+            return pull.head()
+                    .flatMap(PullRequest::stack)
+                    .map(place -> "stack #" + place.stack())
+                    .orElse("the stack");
+        }
+        return "#" + back.number();
     }
 
     /**
@@ -6841,6 +6860,7 @@ public final class AppView {
                 }
                 case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links ignored -> KeyMap.LINKS_HINTS;
+                case PullPopup.Stack ignored -> KeyMap.STACK_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
                             ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
@@ -7689,6 +7709,8 @@ public final class AppView {
                         ? diffDialog(commits.diff().get(), (PullScreen) detail, width, height)
                         : commitsDialog(commits, (PullScreen) detail, width, height);
             case PullPopup.Links links -> linksDialog(links, detail, width, height);
+            // Only a pull request is in a stack
+            case PullPopup.Stack stack -> stackDialog(stack, (PullScreen) detail, open, width, height);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.React react -> reactDialog(react, detail, width);
@@ -10524,6 +10546,151 @@ public final class AppView {
     }
 
     private static final int RELATION_WIDTH = 11;
+
+    /**
+     * The stack of the pull request on screen, from the top to the bottom as GitHub draws it, then its base branch:
+     * each row its position, number, title, head branch and state, the review decision and the checks the pull
+     * requests tab already read, and {@code ▸} on the pull request on screen. Below, whether the stack needs a rebase,
+     * or is complete.
+     */
+    private Element stackDialog(PullPopup.Stack popup, PullScreen pull, AppState.OpenRepo open, int width, int height) {
+        int dialogWidth = Math.min(Math.max(confirmWidth(width), 76), width - 2);
+        int inner = dialogWidth - 4;
+        StackRead read = pull.stack();
+        Optional<StackPlace> place = pull.head().flatMap(PullRequest::stack);
+        Optional<Stack> stack = read.stack()
+                .filter(value ->
+                        place.filter(at -> at.stack() == value.number()).isPresent());
+        List<Line> rows = new ArrayList<>();
+        Optional<Line> base = Optional.empty();
+        List<Line> notes = new ArrayList<>();
+        if (stack.isEmpty()) {
+            notes.add(read.failure()
+                    .map(message -> failure("Cannot read the stack: " + message))
+                    .orElseGet(() -> pending("Asking GitHub for stack #"
+                            + place.map(StackPlace::stack).orElse(0))));
+        } else {
+            Stack shown = stack.get();
+            List<Stack.Pull> pulls = shown.topFirst();
+            Map<Integer, WorkItem> listed = listedPulls(open);
+            boolean facts = pulls.stream()
+                    .map(each -> listed.get(each.number()))
+                    .anyMatch(item -> item != null
+                            && item.state() == WorkItem.State.OPEN
+                            && (!reviewWord(item).isEmpty() || shownChecks(item).total() > 0));
+            int factsWidth = facts ? REVIEW_WIDTH + CHECKS_MARK_WIDTH : 0;
+            int branchWidth = Math.min(24, Math.max(10, inner / 5));
+            int titleWidth = Math.max(8, inner - 2 - 2 - 4 - NUMBER_WIDTH - 2 - branchWidth - 9 - factsWidth);
+            for (int index = 0; index < pulls.size(); index++) {
+                Stack.Pull each = pulls.get(index);
+                boolean selected = index == popup.cursor();
+                boolean here = each.number() == pull.number();
+                List<Span> spans = new ArrayList<>();
+                spans.add(marker(selected));
+                spans.add(Span.styled(
+                        here ? "▸ " : "  ", Style.EMPTY.fg(theme.accent()).bold()));
+                spans.add(Span.styled(padLeft(String.valueOf(pulls.size() - index), 2) + "  ", theme.label()));
+                spans.add(Span.styled(stackIcon(each), stackStyle(each)));
+                spans.add(
+                        Span.styled(pad("#" + each.number(), NUMBER_WIDTH), here ? Style.EMPTY.bold() : theme.label()));
+                String title = each.title().isEmpty() ? "#" + each.number() : each.title();
+                spans.add(Span.raw(pad(fit(title, titleWidth - 1), titleWidth)));
+                spans.add(Span.styled(pad(fit(each.head(), branchWidth - 1), branchWidth), referenceStyle()));
+                spans.add(Span.styled(pad(stackWord(each), 9), stackStyle(each)));
+                Optional.ofNullable(listed.get(each.number()))
+                        .filter(item -> facts && each.state() == WorkItem.State.OPEN)
+                        .ifPresent(item -> {
+                            spans.add(Span.styled(pad(reviewWord(item), REVIEW_WIDTH), reviewStyle(item)));
+                            spans.add(checksMark(shownChecks(item), "", CHECKS_MARK_WIDTH));
+                        });
+                rows.add(selectable(spans, selected, inner));
+            }
+            base = Optional.of(Line.from(
+                    Span.styled("         base  ", theme.label()), Span.styled(shown.base(), referenceStyle())));
+            List<Stack.Pull> behind = shown.needsRebase();
+            if (shown.complete()) {
+                notes.add(line(
+                        "✓ Stack complete: every pull request is merged into " + shown.base(),
+                        Style.EMPTY.fg(theme.success())));
+            } else if (!behind.isEmpty()) {
+                String which = behind.stream().map(each -> "#" + each.number()).collect(Collectors.joining(", "));
+                notes.addAll(wrap(
+                        line(
+                                "! " + which + (behind.size() == 1 ? " was" : " were")
+                                        + " last updated on an older head of the pull request below: the stack needs a"
+                                        + " rebase. gh stack rebase, or Rebase stack on GitHub, fixes it; gh-luna does"
+                                        + " not rebase.",
+                                Style.EMPTY.fg(theme.warning())),
+                        inner));
+            }
+            read.failure().ifPresent(message -> notes.add(failure("Cannot read the stack again: " + message)));
+            if (read.reading()) {
+                notes.add(pending("Asking GitHub again"));
+            }
+        }
+        Line keys = padded(Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" open   ", theme.keyLabel()),
+                Span.styled(" o ", theme.keyChip()),
+                Span.styled(" browser   ", theme.keyLabel()),
+                Span.styled(" r ", theme.keyChip()),
+                Span.styled(" refresh   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" close", theme.keyLabel())));
+        // The rows give way first: the notes say what to do, the keys how
+        int fixed = (base.isPresent() ? 1 : 0) + (notes.isEmpty() || rows.isEmpty() ? 0 : 1) + notes.size() + 2;
+        int room = Math.max(1, height - 2 - 2 - fixed);
+        List<Line> all = new ArrayList<>(window(rows, popup.cursor(), room));
+        base.ifPresent(all::add);
+        if (!notes.isEmpty() && !rows.isEmpty()) {
+            all.add(Line.empty());
+        }
+        all.addAll(notes);
+        all.add(Line.empty());
+        all.add(keys);
+        String title = place.map(at -> " Stack #" + at.stack() + " · #" + pull.number() + " is " + at.position()
+                        + " of " + at.size() + " ")
+                .orElse(" Stack ");
+        return dialog(title, lines(all))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(all.size() + 2);
+    }
+
+    /** The pull requests the pull requests tab has read, by number, for the review and the checks they carry. */
+    private static Map<Integer, WorkItem> listedPulls(AppState.OpenRepo open) {
+        Map<Integer, WorkItem> listed = new HashMap<>();
+        if (open.work().pulls().items() instanceof Items.Ready ready) {
+            ready.items().forEach(item -> listed.put(item.number(), item));
+        }
+        return listed;
+    }
+
+    /** The state of a stacked pull request as a symbol, as the lists draw it, so it reads without colour too. */
+    private static String stackIcon(Stack.Pull pull) {
+        return switch (pull.state()) {
+            case MERGED -> "◆ ";
+            case CLOSED -> "✓ ";
+            case OPEN -> pull.draft() ? "◌ " : "● ";
+        };
+    }
+
+    private static String stackWord(Stack.Pull pull) {
+        return switch (pull.state()) {
+            case MERGED -> "merged";
+            case CLOSED -> "closed";
+            case OPEN -> pull.draft() ? "draft" : "open";
+        };
+    }
+
+    private Style stackStyle(Stack.Pull pull) {
+        return switch (pull.state()) {
+            case MERGED -> Style.EMPTY.fg(theme.merged());
+            case CLOSED -> theme.label();
+            case OPEN -> pull.draft() ? theme.label() : Style.EMPTY.fg(theme.success());
+        };
+    }
 
     /**
      * The relationships of an issue, or the issues a pull request closes, one row each, or the add form: the relation

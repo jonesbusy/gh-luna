@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ Stack     ⧉ #7 · 2 of 3 · into main                                          │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ ╭ Stack #7 · #42 is 2 of 3 ────────────────────────────────────────────────╮ │
+│ │     3  ● #43    Show the screen                 feat/43       open       │ │
+╰─│› ▸  2  ● #42    Add the thing                   feat/42       open       │─╯
+╭ │     1  ◆ #41    Read the model                  feat/41       merged     │─╮
+│ │         base  main                                                       │ │
+╰─│                                                                          │─╯
+╭ │! #43 was last updated on an older head of the pull request below: the    │─╮
+│ │stack needs a rebase. gh stack rebase, or Rebase stack on GitHub, fixes   │ │
+│ │it; gh-luna does not rebase.                                              │ │
+│ │                                                                          │ │
+│ │  enter  open    o  browser    r  refresh    esc  close                   │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

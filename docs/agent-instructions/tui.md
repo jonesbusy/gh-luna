@@ -343,6 +343,12 @@
   its title in a list row, in the cells of the title, dropped as the sub-issue tag is when the row is short;
   `AppView.stackFact` words it in the selected item's facts, and the pull request screen has a `Stack` line. It comes
   with the list's own read, never a request per row.
+- `S` (`Command.SORT`, which sorts a list) on a stacked pull request opens `PullPopup.Stack`; the stack itself is
+  `PullScreen.stack` (`StackRead`), read by `Effect.LoadStack` and answered by `onStack` under its own id, so `[` and
+  `]` (`NEXT_LINK`, `PREVIOUS_LINK`, which choose a link on the texts that have them) can use it without the popup:
+  `StackRead.move` holds a move asked before the stack arrived. `openStacked` keeps the screen left in `back`, with
+  the popup when Enter opened from it, and carries the stack over; Esc back to a screen that had read its stack reads
+  it again (`closeDetail`). `AppView.backName` names the stack in the Esc hint.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - Every proposal (pull request, issue, overview, bulk) is asked in one confirmation popup (`AppView.confirmDialog`).

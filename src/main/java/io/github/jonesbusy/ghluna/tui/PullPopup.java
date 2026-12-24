@@ -1560,6 +1560,23 @@ public sealed interface PullPopup {
     }
 
     /**
+     * The stack of the pull request on screen, read into {@link PullScreen#stack}: its pull requests from the top to the
+     * bottom, as {@code gh stack view} and GitHub draw them. {@code cursor} counts from the top row; Enter opens the
+     * pull request under it.
+     */
+    record Stack(int cursor) implements PullPopup {
+
+        public Stack {
+            cursor = Math.max(cursor, 0);
+        }
+
+        /** The cursor moved by {@code delta}, within the {@code size} rows. */
+        Stack moved(int delta, int size) {
+            return new Stack(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+        }
+    }
+
+    /**
      * The pull requests or issues linked to the one on screen, when there are several to choose from: Enter opens the one
      * under the cursor.
      */

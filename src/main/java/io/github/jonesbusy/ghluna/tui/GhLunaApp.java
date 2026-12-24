@@ -77,6 +77,8 @@ import io.github.jonesbusy.ghluna.github.SearchLimited;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
+import io.github.jonesbusy.ghluna.github.Stack;
+import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.ViewedFiles;
@@ -153,6 +155,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final ActionsClient actions;
     private final ReleasesClient releases;
     private final SecurityClient security;
+    private final StackClient stacks;
     private final NotificationsClient notifications;
     private final FeedClient feed;
     private final ContentClient contents;
@@ -192,6 +195,7 @@ public final class GhLunaApp extends ToolkitApp {
             ActionsClient actions,
             ReleasesClient releases,
             SecurityClient security,
+            StackClient stacks,
             NotificationsClient notifications,
             FeedClient feed,
             ContentClient contents,
@@ -208,6 +212,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.actions = actions;
         this.releases = releases;
         this.security = security;
+        this.stacks = stacks;
         this.notifications = notifications;
         this.feed = feed;
         this.contents = contents;
@@ -637,6 +642,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-local-commit").start(() -> loadLocalCommitDiff(load));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadStack load ->
+                Thread.ofVirtual().name("gh-luna-stack").start(() -> loadStack(load));
             case AppModel.Effect.CountLabelUses count ->
                 Thread.ofVirtual().name("gh-luna-label-uses").start(() -> countLabelUses(count));
             case AppModel.Effect.CreateLabel create ->
@@ -1742,6 +1749,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onFileFailure(read.requestId(), message));
+        }
+    }
+
+    private void loadStack(AppModel.Effect.LoadStack load) {
+        try {
+            Stack stack = stacks.stack(load.repo(), load.stack());
+            post(() -> run(model.onStack(load.requestId(), stack)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStackFailure(load.requestId(), message));
         }
     }
 

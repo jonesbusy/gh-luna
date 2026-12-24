@@ -68,6 +68,8 @@ import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
+import io.github.jonesbusy.ghluna.github.Stack;
+import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.TimelineEvent;
@@ -272,6 +274,9 @@ public final class AppModel {
 
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
+
+        /** The stack numbered {@code stack}, for the pull request on screen: {@link #onStack}. Read-only. */
+        record LoadStack(long requestId, RepoRef repo, int stack) implements Effect {}
 
         /** How many issues and pull requests carry a label, before its deletion: {@link #onLabelUses}. Read-only. */
         record CountLabelUses(long requestId, RepoRef repo, String name) implements Effect {}
@@ -1882,8 +1887,11 @@ public final class AppModel {
             case TAB_RELEASES -> selectTab(Section.RELEASES);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
-            // The texts whose links ] and [ choose take them before: nothing else has a link to choose
-            case NEXT_LINK, PREVIOUS_LINK -> Effect.NONE;
+            // The texts whose links ] and [ choose take them before; on a pull request they move along its stack
+            case NEXT_LINK, PREVIOUS_LINK ->
+                popupAllowed() && pullOpen()
+                        ? moveInStack(command == Command.NEXT_LINK ? StackRead.Move.ABOVE : StackRead.Move.BELOW)
+                        : Effect.NONE;
             case TOGGLE_HELP -> {
                 state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
@@ -2023,7 +2031,8 @@ public final class AppModel {
             case MODERATE ->
                 detailOpen() ? (popupAllowed() ? openModerate(Optional.empty()) : Effect.NONE) : toggleStale();
             case REACT -> popupAllowed() ? openReactions(Optional.empty()) : Effect.NONE;
-            case SORT -> sort();
+            // S sorts a list; a pull request has nothing to sort, and shows its stack instead
+            case SORT -> popupAllowed() && pullOpen() ? openStack() : sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
             case DELETE, SAVE, PREVIEW, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
@@ -2653,6 +2662,7 @@ public final class AppModel {
                 diffCommand(diff, command, true, this::setDiff, () -> setPopup(Optional.empty()));
             case PullPopup.Commits commits -> commitsCommand(commits, command);
             case PullPopup.Links links -> linksCommand(links, command);
+            case PullPopup.Stack stack -> stackCommand(stack, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.React react -> reactCommand(react, command);
@@ -4575,6 +4585,199 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /** The place in a stack of the pull request on screen, once GitHub has given it. */
+    private Optional<StackPlace> stackPlace() {
+        return state.open().work().pull().flatMap(PullScreen::head).flatMap(PullRequest::stack);
+    }
+
+    /** The stack already read for the pull request on screen, when it is still the one GitHub places it in. */
+    private Optional<Stack> stackRead() {
+        Optional<StackPlace> place = stackPlace();
+        return state.open()
+                .work()
+                .pull()
+                .flatMap(pull -> pull.stack().stack())
+                .filter(stack ->
+                        place.filter(at -> at.stack() == stack.number()).isPresent());
+    }
+
+    /**
+     * The key S on a pull request: the stack it is in, read the first time. A pull request in no stack says so. Nothing
+     * changes on GitHub.
+     */
+    private Effect openStack() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        if (notInStack(pull)) {
+            return Effect.NONE;
+        }
+        int cursor = stackRead().map(stack -> ownRow(stack, pull.number())).orElse(0);
+        updatePull(current -> current.withNote(Optional.empty()).withPopup(Optional.of(new PullPopup.Stack(cursor))));
+        return stackRead().isPresent() && pull.stack().failure().isEmpty() ? Effect.NONE : readStack(Optional.empty());
+    }
+
+    /** Says why the stack cannot be shown yet, or that the pull request is in none: true when it said so. */
+    private boolean notInStack(PullScreen pull) {
+        if (pull.head().isEmpty()) {
+            updatePull(current ->
+                    current.withNote(Optional.of(new Note(false, "Still asking GitHub for #" + pull.number()))));
+            return true;
+        }
+        if (pull.head().get().stack().isEmpty()) {
+            updatePull(current ->
+                    current.withNote(Optional.of(Note.info("#" + pull.number() + " is in no stack of pull requests"))));
+            return true;
+        }
+        return false;
+    }
+
+    /** The row of {@code number} in the stack popup, which lists the top first. */
+    private static int ownRow(Stack stack, int number) {
+        List<Stack.Pull> rows = stack.topFirst();
+        for (int index = 0; index < rows.size(); index++) {
+            if (rows.get(index).number() == number) {
+                return index;
+            }
+        }
+        return 0;
+    }
+
+    /** Asks GitHub for the stack of the pull request on screen, the one already read kept until the answer. */
+    private Effect readStack(Optional<StackRead.Move> then) {
+        Optional<StackPlace> place = stackPlace();
+        if (place.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        updatePull(pull -> pull.withStack(pull.stack().requesting(id, then)));
+        return new Effect.LoadStack(id, state.open().repo(), place.get().stack());
+    }
+
+    /**
+     * The keys [ and ] on a pull request: the one just below it in its stack (toward the base), or just above it, opens
+     * in its place without the popup, and Esc comes back. The stack is read first when it is not yet.
+     */
+    private Effect moveInStack(StackRead.Move move) {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        if (notInStack(pull)) {
+            return Effect.NONE;
+        }
+        StackPlace place = pull.head().get().stack().get();
+        boolean below = move == StackRead.Move.BELOW;
+        if (below ? place.bottom() : place.top()) {
+            String end = below
+                    ? "the bottom of stack #" + place.stack() + ": it merges into " + place.base()
+                    : "the top of stack #" + place.stack();
+            updatePull(current -> current.withNote(Optional.of(Note.info("#" + pull.number() + " is " + end))));
+            return Effect.NONE;
+        }
+        Optional<Stack> stack = stackRead();
+        if (stack.isEmpty()) {
+            updatePull(
+                    current -> current.withNote(Optional.of(Note.info("Asking GitHub for stack #" + place.stack()))));
+            return readStack(Optional.of(move));
+        }
+        Optional<Stack.Pull> next =
+                below ? stack.get().below(pull.number()) : stack.get().above(pull.number());
+        return next.map(neighbour -> openStacked(neighbour.number(), false)).orElse(Effect.NONE);
+    }
+
+    /**
+     * Opens #{@code number} of the stack in place of the pull request on screen, which waits behind it, with the stack
+     * popup when it was opened from there: Esc comes back to the popup, then to the pull request.
+     */
+    private Effect openStacked(int number, boolean fromPopup) {
+        PullScreen from = state.open().work().pull().orElseThrow();
+        if (from.running().isPresent()) {
+            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            return Effect.NONE;
+        }
+        if (number == from.number()) {
+            return setPopup(Optional.empty());
+        }
+        PullScreen kept = from.withNote(Optional.empty()).withProposed(Optional.empty());
+        DetailScreen back = fromPopup ? kept : kept.withPopup(Optional.empty());
+        StackRead carried = from.stack().stack().isPresent()
+                ? new StackRead(from.stack().requestId(), from.stack().stack(), Optional.empty(), Optional.empty())
+                : StackRead.NONE;
+        return show(PullScreen.opening(number, from.fromDashboard())
+                .withBack(Optional.of(back))
+                .withStack(carried));
+    }
+
+    /** The stack popup: the arrows move, Enter opens the pull request under the cursor here, o on GitHub, r reads again. */
+    private Effect stackCommand(PullPopup.Stack popup, Command command) {
+        List<Stack.Pull> rows = stackRead().map(Stack::topFirst).orElse(List.of());
+        Optional<Stack.Pull> chosen =
+                popup.cursor() < rows.size() ? Optional.of(rows.get(popup.cursor())) : Optional.empty();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(popup.moved(-1, rows.size())));
+            case MOVE_DOWN -> setPopup(Optional.of(popup.moved(1, rows.size())));
+            case HOME, PAGE_UP -> setPopup(Optional.of(popup.moved(-FAR, rows.size())));
+            case END, PAGE_DOWN -> setPopup(Optional.of(popup.moved(FAR, rows.size())));
+            case OPEN -> chosen.map(pull -> openStacked(pull.number(), true)).orElse(Effect.NONE);
+            case REFRESH -> readStack(Optional.empty());
+            case OPEN_BROWSER ->
+                chosen.<Effect>map(pull -> new Effect.OpenUrl(
+                                "https://github.com/" + state.open().repo().fullName() + "/pull/" + pull.number()))
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY, SORT -> setPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * GitHub's answer for the stack of the pull request on screen. An answer to an older read, or for a screen left
+     * meanwhile, is dropped. A move asked with [ or ] goes on once the stack is in, unless the user began something
+     * else.
+     */
+    public Effect onStack(long requestId, Stack stack) {
+        Optional<PullScreen> asked =
+                state.open().work().pull().filter(pull -> pull.stack().requestId() == requestId);
+        if (asked.isEmpty()) {
+            return Effect.NONE;
+        }
+        boolean first = asked.get().stack().stack().isEmpty();
+        Optional<StackRead.Move> move = asked.get().stack().move();
+        updatePull(pull -> pull.withStack(pull.stack().answered(stack)));
+        if (first) {
+            updatePull(pull -> pull.withPopup(pull.popup()
+                    .map(popup -> popup instanceof PullPopup.Stack
+                            ? new PullPopup.Stack(ownRow(stack, pull.number()))
+                            : popup)));
+        }
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (move.isPresent()
+                && pullOpen()
+                && !state.helpVisible()
+                && pull.popup().isEmpty()
+                && pull.proposed().isEmpty()) {
+            updatePull(current -> current.withNote(Optional.empty()));
+            return moveInStack(move.get());
+        }
+        return Effect.NONE;
+    }
+
+    /** The stack could not be read: the popup says why, and a move asked with [ or ] says it too. */
+    public void onStackFailure(long requestId, String message) {
+        Optional<PullScreen> asked =
+                state.open().work().pull().filter(pull -> pull.stack().requestId() == requestId);
+        if (asked.isEmpty()) {
+            return;
+        }
+        boolean moving = asked.get().stack().move().isPresent();
+        updatePull(pull -> pull.withStack(pull.stack().failed(message)));
+        if (moving) {
+            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Cannot read the stack: " + message))));
+        }
     }
 
     /**
@@ -13189,7 +13392,12 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detail.back().isPresent()) {
-            return show(detail.back().get());
+            Effect shown = show(detail.back().get());
+            // The stack popup or [ ] left this one: its stack may have changed meanwhile, and its answers were dropped
+            if (detail.back().get() instanceof PullScreen back && back.stack().asked()) {
+                return new Effect.Batch(List.of(shown, readStack(Optional.empty())));
+            }
+            return shown;
         }
         if (detail.left().isPresent()) {
             // The repository J or a reference left, as it was: read again, lists and item, as a screen kept behind may
