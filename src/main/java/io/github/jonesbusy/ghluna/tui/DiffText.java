@@ -363,8 +363,8 @@ public final class DiffText {
                 && cached.files() == files
                 && cached.conflicts() == conflicts
                 && cached.about() == about
-                && cached.comments() == comments
-                && cached.threads() == threads
+                && sameComments(cached.comments(), comments)
+                && sameThreads(cached.threads(), threads)
                 && sameFiles(cached.viewed(), viewed)
                 && cached.sha().equals(sha)
                 && cached.width() == width
@@ -374,6 +374,26 @@ public final class DiffText {
         Layout layout = laidOut(files, conflicts, about, comments, threads, viewed, sha, width, onGitHub);
         last = new Laid(files, conflicts, about, comments, threads, viewed, sha, width, onGitHub, layout);
         return layout;
+    }
+
+    /** Whether the same comments show: proposing to delete one does not lay the diff out again. */
+    private static boolean sameComments(
+            Optional<PullPopup.CommitComments> one, Optional<PullPopup.CommitComments> other) {
+        return one == other
+                || one.isPresent()
+                        && other.isPresent()
+                        && one.get().comments() == other.get().comments()
+                        && one.get().failure() == other.get().failure();
+    }
+
+    /** Whether the same threads show, as {@link #sameComments}: proposing to resolve one changes nothing here. */
+    private static boolean sameThreads(Optional<PullPopup.ReviewThreads> one, Optional<PullPopup.ReviewThreads> other) {
+        return one == other
+                || one.isPresent()
+                        && other.isPresent()
+                        && one.get().threads() == other.get().threads()
+                        && one.get().failure() == other.get().failure()
+                        && one.get().pending() == other.get().pending();
     }
 
     /** Whether two reads of the viewed files are the same, so a proposal to mark one does not lay the diff out again. */

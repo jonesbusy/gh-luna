@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Linked;
@@ -11,10 +12,12 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -394,5 +397,28 @@ class RelationsTest {
         String frame = frame(model);
         assertTrue(frame.contains("Duplicate"), frame);
         assertTrue(frame.contains("#15 Ship 1.0"), frame);
+    }
+
+    @Test
+    void anIssueIsOfferedOnceAmongThousands() {
+        List<WorkItem> issues = IntStream.rangeClosed(1, 20_000)
+                .mapToObj(number -> issue(number, "Crash"))
+                .toList();
+        PullPopup.Relations.Add add =
+                new PullPopup.Relations.Add(Linked.Relation.SUB_ISSUE, PullPopup.Title.of("#15"), 0);
+        List<Linked> known = List.of(relation(150, "Crash", Linked.Relation.SUB_ISSUE));
+
+        List<Integer> offered = add.candidates(PullFixtures.GH_LUNA, 151, issues, known).stream()
+                .map(Linked::number)
+                .toList();
+        assertEquals(List.of(15, 152, 153), offered.subList(0, 3));
+        assertEquals(offered.size(), Set.copyOf(offered).size());
+
+        PullPopup.Relations.Add any = new PullPopup.Relations.Add(Linked.Relation.SUB_ISSUE, PullPopup.Title.of(""), 0);
+        assertTimeoutPreemptively(
+                Duration.ofSeconds(5),
+                () -> assertEquals(
+                        19_998,
+                        any.candidates(PullFixtures.GH_LUNA, 151, issues, known).size()));
     }
 }

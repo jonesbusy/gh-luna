@@ -1208,14 +1208,12 @@ public final class AppView {
      * folder that holds one a dot. The cursor's row is kept in view.
      */
     private Panel fileTile(FileTree files, Optional<GitStatus> git, int inner, int room, String note, boolean focused) {
-        List<Line> rows = new ArrayList<>();
-        treeLines(files.root().children(), "", true, files, git, rows);
-        int cursor = files.clampedCursor();
-        List<Line> shown = new ArrayList<>();
-        for (int index = 0; index < rows.size(); index++) {
-            shown.add(selectable(rows.get(index).spans(), index == cursor, inner));
-        }
-        return tile("Files", note, focused, lines(window(shown, cursor, room))).fill();
+        List<TreeRow> rows = new ArrayList<>();
+        treeRows(files.root().children(), "", true, files, rows);
+        int cursor = Math.min(Math.max(files.cursor(), 0), Math.max(0, rows.size() - 1));
+        IntFunction<Line> row = index -> selectable(treeSpans(rows.get(index), files, git), index == cursor, inner);
+        List<Line> shown = windowed(List.of(), rows.size(), row, List.of(), cursor, room);
+        return tile("Files", note, focused, lines(shown)).fill();
     }
 
     /** Whether R gave the keys to the README tile, on an overview wide enough to show it, with nothing proposed. */
@@ -1591,43 +1589,44 @@ public final class AppView {
         return Style.EMPTY.fg(color).bold();
     }
 
-    /** One line per row of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
-    private void treeLines(
-            List<FileTree.Node> nodes,
-            String indent,
-            boolean top,
-            FileTree files,
-            Optional<GitStatus> git,
-            List<Line> lines) {
-        for (int index = 0; index < nodes.size(); index++) {
-            FileTree.Node node = nodes.get(index);
-            boolean last = index == nodes.size() - 1;
+    /** A row of the file tree before it is drawn: the lines that lead to the node, and whether its folder is open. */
+    private record TreeRow(FileTree.Node node, String guide, boolean open) {}
+
+    /** The rows of {@link FileTree#rows()}, in the same order: a node, then its children when it is open. */
+    private static void treeRows(
+            List<FileTree.Node> nodes, String indent, boolean top, FileTree files, List<TreeRow> rows) {
+        for (FileTree.Node node : nodes) {
+            boolean last = node == nodes.getLast();
             boolean open = node.directory() && files.expanded().contains(node.path());
-            List<Span> spans = new ArrayList<>();
-            String guide = top ? "" : indent + (last ? "└─" : "├─");
-            if (!guide.isEmpty()) {
-                spans.add(Span.styled(guide, Style.EMPTY.fg(theme.border())));
-            }
-            if (node.directory()) {
-                spans.add(Span.styled(open ? "▼ " : "▶ ", Style.EMPTY.fg(open ? theme.accent() : theme.muted())));
-                spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
-                if (git.filter(status -> status.changedUnder(node.path())).isPresent()) {
-                    spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
-                }
-            } else {
-                if (files.marked().contains(node.path())
-                        && git.flatMap(status -> status.change(node.path())).isPresent()) {
-                    spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
-                }
-                spans.add(Span.styled(node.name(), treeStyle(node.name())));
-                git.flatMap(status -> status.change(node.path()))
-                        .ifPresent(change -> spans.add(Span.styled(" " + change.letter(), changeStyle(change))));
-            }
-            lines.add(Line.from(spans));
+            rows.add(new TreeRow(node, top ? "" : indent + (last ? "└─" : "├─"), open));
             if (open) {
-                treeLines(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, git, lines);
+                treeRows(node.children(), top ? "" : indent + (last ? "  " : "│ "), false, files, rows);
             }
         }
+    }
+
+    private List<Span> treeSpans(TreeRow row, FileTree files, Optional<GitStatus> git) {
+        FileTree.Node node = row.node();
+        List<Span> spans = new ArrayList<>();
+        if (!row.guide().isEmpty()) {
+            spans.add(Span.styled(row.guide(), Style.EMPTY.fg(theme.border())));
+        }
+        if (node.directory()) {
+            spans.add(
+                    Span.styled(row.open() ? "▼ " : "▶ ", Style.EMPTY.fg(row.open() ? theme.accent() : theme.muted())));
+            spans.add(Span.styled(node.name() + "/", treeStyle(node.name() + "/")));
+            if (git.filter(status -> status.changedUnder(node.path())).isPresent()) {
+                spans.add(Span.styled(" •", Style.EMPTY.fg(theme.warning())));
+            }
+            return spans;
+        }
+        Optional<FileChange> change = git.flatMap(status -> status.change(node.path()));
+        if (files.marked().contains(node.path()) && change.isPresent()) {
+            spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
+        }
+        spans.add(Span.styled(node.name(), treeStyle(node.name())));
+        change.ifPresent(value -> spans.add(Span.styled(" " + value.letter(), changeStyle(value))));
+        return spans;
     }
 
     /** The list of the tab, its selected item in full in a tile underneath. */
@@ -2215,7 +2214,7 @@ public final class AppView {
                         - epssWidth
                         - stateWidth
                         - ageWidth);
-        for (int index = 0; index < alerts.size(); index++) {
+        IntFunction<Line> alertRow = index -> {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
             List<Span> spans = new ArrayList<>();
@@ -2295,14 +2294,16 @@ public final class AppView {
             // An advisory's last change: it keeps changing long after it was opened
             Instant since = alert instanceof SecurityAdvisory advisory ? advisory.updatedAt() : alert.createdAt();
             spans.add(Span.styled(padLeft(age(since, now), ageWidth - 1), theme.label()));
-            rows.add(selectable(spans, selected, inner));
-        }
+            return selectable(spans, selected, inner);
+        };
+        List<Line> after = new ArrayList<>();
         if (!popup.allRows().isEmpty()) {
-            fixesLine(popup).ifPresent(line -> rows.add(padded(line)));
-            moreAlerts(popup).ifPresent(line -> rows.add(padded(line)));
+            fixesLine(popup).ifPresent(line -> after.add(padded(line)));
+            moreAlerts(popup).ifPresent(line -> after.add(padded(line)));
         }
         int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
-        window(rows, popup.cursor(), room).forEach(row -> elements.add(lineElement(row)));
+        windowed(rows, alerts.size(), alertRow, after, popup.cursor(), room)
+                .forEach(row -> elements.add(lineElement(row)));
         if (!alerts.isEmpty()) {
             popup.failure()
                     .ifPresent(message ->
@@ -3988,23 +3989,7 @@ public final class AppView {
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         } else if (log.live().isPresent()) {
-            followedSteps(log, width, visible, elements);
-            position = log.live().get().steps().size() > visible
-                    ? "  steps %d–%d of %d"
-                            .formatted(
-                                    Math.min(
-                                                    log.scroll(),
-                                                    Math.max(
-                                                            0,
-                                                            log.live()
-                                                                            .get()
-                                                                            .steps()
-                                                                            .size()
-                                                                    - visible))
-                                            + 1,
-                                    Math.min(log.live().get().steps().size(), log.scroll() + visible),
-                                    log.live().get().steps().size())
-                    : "";
+            position = followedSteps(log, width, visible, elements);
         } else {
             elements.add(lineElement(line(" " + log.title(), theme.label())));
             elements.add(lines(List.of(log.failure()
@@ -4029,22 +4014,29 @@ public final class AppView {
 
     /**
      * The steps of a job that still runs, the one running kept in view while the view tracks it. The log opens once the
-     * job has finished; a failure to read the job shows above the steps, which stay as they were last read.
+     * job has finished; a failure to read the job shows above the steps, which stay as they were last read. Gives the
+     * steps shown, for the line of keys, when they do not all fit.
      */
-    private void followedSteps(LogView log, int width, int visible, List<Element> elements) {
+    private String followedSteps(LogView log, int width, int visible, List<Element> elements) {
         RunJob job = log.live().get();
         String tracking = log.tracking() ? " · following" : " · paused, end follows";
         elements.add(lineElement(line(
                 fit(" " + job.state() + tracking + " · the log opens once the job finishes", readerTextWidth(width)),
                 theme.label())));
+        int room = visible;
+        int start = Math.max(0, log.scroll());
         if (log.failure().isPresent()) {
-            elements.add(lines(
-                    List.of(failure("Cannot read the job: " + log.failure().get()))));
+            elements.add(
+                    lineElement(failure("Cannot read the job: " + log.failure().get())));
+            // Its row is taken from the steps, at the top while the last ones are followed
+            room = Math.max(1, visible - 1);
+            start += log.tracking() ? 1 : 0;
         }
         List<Line> rows = new ArrayList<>();
         List<RunJob.Step> all = job.steps();
-        int start = Math.min(Math.max(0, log.scroll()), Math.max(0, all.size() - visible));
-        for (RunJob.Step step : all.subList(start, Math.min(all.size(), start + visible))) {
+        start = Math.min(start, Math.max(0, all.size() - room));
+        int end = Math.min(all.size(), start + room);
+        for (RunJob.Step step : all.subList(start, end)) {
             rows.add(Line.from(
                     Span.raw(" "),
                     Span.styled(checkSymbol(step.outcome()) + " ", checkStyle(step.outcome())),
@@ -4055,6 +4047,7 @@ public final class AppView {
             rows.add(pending("No step has started yet"));
         }
         elements.add(lines(rows));
+        return all.size() > room ? "  steps %d–%d of %d".formatted(start + 1, end, all.size()) : "";
     }
 
     private Style logStyle(LogText.Kind kind) {
@@ -6314,6 +6307,15 @@ public final class AppView {
         return Math.max(0, Math.min(cursorLine - room / 2, size - room));
     }
 
+    /**
+     * The first row shown of a text scrolled to {@code scroll}, moved as little as it takes to keep {@code cursor} in
+     * view: a terminal made smaller leaves the scroll as it was.
+     */
+    private static int startWith(int cursor, int scroll, int size, int visible) {
+        int start = Math.max(Math.min(scroll, cursor), cursor - visible + 1);
+        return Math.min(Math.max(0, start), Math.max(0, size - visible));
+    }
+
     // Overview facts
 
     private static String plural(String count, String noun) {
@@ -7721,20 +7723,18 @@ public final class AppView {
             shown.sort(Comparator.comparing((RepoAction.Target target) ->
                     bulk.result(target.repo()).map(AppState.OpenRepo.Note::ok).orElse(true)));
         }
-        int start = 0;
-        if (shown.size() > room && bulk.running().isPresent()) {
-            start = Math.max(0, Math.min(bulk.results().size() - room / 2, shown.size() - room));
-        }
+        // When they do not all fit, the last row counts the others
+        int fitting = shown.size() > room ? room - 1 : shown.size();
+        int start = bulk.running().isPresent()
+                ? windowStart(shown.size(), bulk.results().size(), fitting)
+                : 0;
+        int end = start + fitting;
         List<Line> targets = new ArrayList<>();
-        int end = Math.min(shown.size(), start + room);
-        if (shown.size() > room) {
-            end = Math.min(shown.size(), start + room - 1);
-        }
         for (RepoAction.Target target : shown.subList(start, end)) {
             targets.add(bulkRow(bulk, target, dialogWidth - 4));
         }
-        if (end < shown.size() || start > 0) {
-            targets.add(line("  … " + (shown.size() - (end - start)) + " more", theme.label()));
+        if (fitting < shown.size()) {
+            targets.add(line("  … " + (shown.size() - fitting) + " more", theme.label()));
         }
 
         List<Element> rows = new ArrayList<>();
@@ -10251,7 +10251,8 @@ public final class AppView {
             int gutter = String.valueOf(code.size()).length() + 1;
             int blameColumns = blaming.isPresent() ? BLAME_COLUMNS + 2 : 0;
             int room = Math.max(1, readerTextWidth(width) - gutter - 1 - blameColumns);
-            int start = Math.min(Math.max(0, file.scroll()), Math.max(0, code.size() - visible));
+            int start = startWith(
+                    blaming.map(RepoPopup.Blaming::cursor).orElse(file.scroll()), file.scroll(), code.size(), visible);
             int end = Math.min(code.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (int index = start; index < end; index++) {
@@ -10595,7 +10596,7 @@ public final class AppView {
                     Span.styled(heading, theme.label()),
                     diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
             List<DiffText.Row> rows = layout.rows();
-            int start = Math.min(Math.max(0, diff.scroll()), Math.max(0, rows.size() - visible));
+            int start = startWith(diff.cursor(), diff.scroll(), rows.size(), visible);
             int end = Math.min(rows.size(), start + visible);
             int from = Math.min(diff.cursor(), diff.mark().orElse(diff.cursor()));
             int to = Math.max(diff.cursor(), diff.mark().orElse(diff.cursor()));
@@ -11020,6 +11021,7 @@ public final class AppView {
         int room = Math.max(1, height - 2 - 2 - 2);
         List<Element> elements = new ArrayList<>();
         String title;
+        int contentRows;
         if (relations.add().isPresent()) {
             PullPopup.Relations.Add add = relations.add().get();
             title = pull ? " Link an issue to #" + issue.number() + " " : " Add to #" + issue.number() + " ";
@@ -11041,11 +11043,10 @@ public final class AppView {
             List<Linked> candidates =
                     add.candidates(from, issue.number(), open.work().issues().allRows(), rows);
             int cursor = add.clampedCursor(candidates.size());
-            List<Line> lines = new ArrayList<>();
-            if (candidates.isEmpty()) {
-                lines.add(line(" Type an issue number, or words of its title", theme.label()));
-            }
-            for (int index = 0; index < candidates.size(); index++) {
+            List<Line> none = candidates.isEmpty()
+                    ? List.of(line(" Type an issue number, or words of its title", theme.label()))
+                    : List.of();
+            IntFunction<Line> row = index -> {
                 Linked item = candidates.get(index);
                 boolean selected = index == cursor;
                 List<Span> spans = new ArrayList<>(List.of(
@@ -11055,9 +11056,11 @@ public final class AppView {
                 if (!item.title().isBlank()) {
                     spans.add(Span.raw(" " + item.title()));
                 }
-                lines.add(selectable(spans, selected, inner));
-            }
-            elements.add(lines(window(lines, cursor, Math.max(1, room - 3))));
+                return selectable(spans, selected, inner);
+            };
+            List<Line> shown = windowed(none, candidates.size(), row, List.of(), cursor, Math.max(1, room - 3));
+            contentRows = 3 + shown.size() + 2;
+            elements.add(lines(shown));
             elements.add(lineElement(Line.empty()));
             List<Span> addChips = new ArrayList<>();
             if (add.switchable()) {
@@ -11095,7 +11098,9 @@ public final class AppView {
                         selected,
                         inner));
             }
-            elements.add(lines(window(lines, cursor, room)));
+            List<Line> shown = window(lines, cursor, room);
+            contentRows = shown.size() + 2;
+            elements.add(lines(shown));
             elements.add(lineElement(Line.empty()));
             List<Span> chips = new ArrayList<>(
                     List.of(Span.styled(" a ", theme.keyChip()), Span.styled(" add   ", theme.keyLabel())));
@@ -11113,20 +11118,7 @@ public final class AppView {
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)
-                .length(Math.min(height - 2, relationsHeight(relations, rows, issue, open, room) + 2));
-    }
-
-    /** The rows the relationships popup takes inside its border, as tall as its content up to the screen. */
-    private static int relationsHeight(
-            PullPopup.Relations relations, List<Linked> rows, DetailScreen issue, AppState.OpenRepo open, int room) {
-        if (relations.add().isEmpty()) {
-            return Math.min(Math.max(1, rows.size()), room) + 2;
-        }
-        PullPopup.Relations.Add add = relations.add().get();
-        int candidates = add.candidates(
-                        open.repo(), issue.number(), open.work().issues().allRows(), rows)
-                .size();
-        return 3 + Math.min(Math.max(1, candidates), Math.max(1, room - 3)) + 2;
+                .length(Math.min(height - 2, contentRows + 2));
     }
 
     /** How a linked item relates to the one on screen, in the words GitHub's sidebar uses. */

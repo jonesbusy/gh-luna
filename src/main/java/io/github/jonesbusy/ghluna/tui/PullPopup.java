@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,6 +40,7 @@ import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
@@ -1381,6 +1383,11 @@ public sealed interface PullPopup {
         }
     }
 
+    /** The optional as it is when its list cannot change: {@link DiffText} tells the parts of a diff apart by identity. */
+    private static <T> Optional<List<T>> copied(Optional<List<T>> list) {
+        return list.isPresent() && List.copyOf(list.get()) == list.get() ? list : list.map(List::copyOf);
+    }
+
     /**
      * The review threads of a pull request, beside its diff.
      *
@@ -1403,7 +1410,7 @@ public sealed interface PullPopup {
             List<PendingComment> pending) {
 
         public ReviewThreads {
-            threads = threads.map(List::copyOf);
+            threads = PullPopup.copied(threads);
             pending = List.copyOf(pending);
         }
 
@@ -1544,7 +1551,7 @@ public sealed interface PullPopup {
             Optional<Deletion> deletion) {
 
         public CommitComments {
-            comments = comments.map(List::copyOf);
+            comments = PullPopup.copied(comments);
         }
 
         /**
@@ -2262,6 +2269,14 @@ public sealed interface PullPopup {
                 return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
             }
 
+            /** An issue, whatever its relation: a list can hold thousands, so they are told apart in a set. */
+            private record Issue(RepoRef repo, int number) {
+
+                static Issue of(Linked link) {
+                    return new Issue(link.repo(), link.number());
+                }
+            }
+
             /**
              * What Enter can add, as linked items with the relation chosen: the typed reference first, then the issues
              * read whose number or title matches. Neither the issue on screen nor one already related that way is
@@ -2312,21 +2327,14 @@ public sealed interface PullPopup {
                                 relation));
                     }
                 }
-                List<Linked> offered = new ArrayList<>();
-                for (Linked candidate : found) {
-                    boolean itself = candidate.repo().equals(repo) && candidate.number() == self;
-                    boolean known = existing.stream()
-                            .anyMatch(link -> link.relation() == relation
-                                    && link.repo().equals(candidate.repo())
-                                    && link.number() == candidate.number());
-                    boolean twice = offered.stream()
-                            .anyMatch(link ->
-                                    link.repo().equals(candidate.repo()) && link.number() == candidate.number());
-                    if (!itself && !known && !twice) {
-                        offered.add(candidate);
-                    }
-                }
-                return List.copyOf(offered);
+                Set<Issue> taken = existing.stream()
+                        .filter(link -> link.relation() == relation)
+                        .map(Issue::of)
+                        .collect(Collectors.toCollection(HashSet::new));
+                taken.add(new Issue(repo, self));
+                return found.stream()
+                        .filter(candidate -> taken.add(Issue.of(candidate)))
+                        .toList();
             }
         }
     }

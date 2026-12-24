@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Check;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** The actions tab, a run and its jobs, the log of a job, and every check of a pull request. */
@@ -167,7 +169,7 @@ class ActionsTest {
     static AppModel onLog() {
         AppModel model = onRun();
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
-        model.onJobLog(load.requestId(), log());
+        model.onJobLog(load.requestId(), LogText.clean(log()));
         return model;
     }
 
@@ -247,7 +249,7 @@ class ActionsTest {
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
         assertEquals(2, load.jobId());
 
-        model.onJobLog(load.requestId(), log());
+        model.onJobLog(load.requestId(), LogText.clean(log()));
 
         RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         LogView view = run.log().orElseThrow();
@@ -466,14 +468,14 @@ class ActionsTest {
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
         assertEquals(2, load.jobId());
         assertEquals(jobs().get(1).steps(), load.steps(), "the steps read with the job are not read again");
-        model.onJobLog(load.requestId(), log());
+        model.onJobLog(load.requestId(), LogText.clean(log()));
         assertEquals(0, runPopup(model).log().orElseThrow().scroll(), "the first step, not the job's first error");
 
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(OptionalInt.of(0), runPopup(model).step(), "Esc goes back to the step");
         model.update(Command.MOVE_DOWN);
         load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
-        model.onJobLog(load.requestId(), log());
+        model.onJobLog(load.requestId(), LogText.clean(log()));
         assertTrue(runPopup(model).log().orElseThrow().scroll() > 3, "a failed step opens near its error");
     }
 
@@ -570,7 +572,7 @@ class ActionsTest {
                 assertInstanceOf(Effect.WaitJob.class, model.onJob(read.requestId(), runningJob(jobs().get(1))));
 
         Effect.LoadJobLog log = assertInstanceOf(Effect.LoadJobLog.class, model.onJob(wait.requestId(), jobs().get(1)));
-        model.onJobLog(log.requestId(), log());
+        model.onJobLog(log.requestId(), LogText.clean(log()));
 
         LogView view = runPopup(model).log().orElseThrow();
         assertTrue(view.live().isEmpty(), "the job is no longer followed");
@@ -626,7 +628,7 @@ class ActionsTest {
         model.update(Command.CLOSE_OVERLAY);
         Effect.LoadJobLog second = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
 
-        model.onJobLog(first.requestId(), log());
+        model.onJobLog(first.requestId(), LogText.clean(log()));
 
         RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         assertTrue(run.log().orElseThrow().lines().isEmpty());
@@ -679,7 +681,7 @@ class ActionsTest {
 
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
         assertEquals(55, load.jobId());
-        model.onJobLog(load.requestId(), log());
+        model.onJobLog(load.requestId(), LogText.clean(log()));
 
         PullPopup.Checks checks = assertInstanceOf(
                 PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
@@ -1296,5 +1298,46 @@ class ActionsTest {
         type(model, "1.2.3");
         model.update(Command.SAVE);
         ScreensGoldenTest.assertGolden("actions-dispatch-confirm-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void aFailedReadLeavesTheLastStepAndTheKeysInView() {
+        AppModel model = onRunningLog();
+        Effect.ReadJob read = assertInstanceOf(Effect.ReadJob.class, model.update(Command.OPEN));
+        RunJob job = runningJob(jobs().get(1));
+        List<RunJob.Step> steps = IntStream.rangeClosed(1, 40)
+                .mapToObj(number -> new RunJob.Step(
+                        number,
+                        "Step " + number + ".",
+                        number < 40 ? Check.Outcome.PASSING : Check.Outcome.PENDING,
+                        "in progress",
+                        job.startedAt(),
+                        Instant.EPOCH))
+                .toList();
+        model.onJob(
+                read.requestId(),
+                new RunJob(
+                        job.id(),
+                        job.name(),
+                        job.outcome(),
+                        job.state(),
+                        job.startedAt(),
+                        job.completedAt(),
+                        job.url(),
+                        steps));
+        model.onJobLogFailure(read.requestId(), "rate limit exceeded");
+
+        String frame = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+        assertTrue(frame.contains("Step 40."), frame);
+        assertTrue(frame.contains("rate limit exceeded"), frame);
+        assertTrue(frame.contains("end follow"), frame);
+        assertTrue(frame.contains("–40 of 40"), frame);
+    }
+
+    @Test
+    void theLogOnScreenIsLaidOutOnce() {
+        List<LogText.Line> lines = LogText.clean(log()).lines();
+        assertSame(lines, List.copyOf(lines), "LogView keeps this very list, which the layout is remembered by");
     }
 }

@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.tui.DiffText.Side;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
@@ -260,5 +261,27 @@ class DiffCursorTest {
                 .findFirst()
                 .orElseThrow();
         assertFalse(heading.contains("line"), heading);
+    }
+
+    @Test
+    void theCursorStaysInViewOnceTheTerminalIsMadeSmaller() {
+        String patch = "@@ -0,0 +1,60 @@"
+                + IntStream.rangeClosed(1, 60)
+                        .mapToObj(line -> "\n+line " + line + ".")
+                        .collect(Collectors.joining());
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF, 10, 160, 40);
+        model.onDiff(load.requestId(), List.of(new FileDiff("a.txt", "", "added", 60, 0, Optional.of(patch))));
+        for (int step = 0; step < 28; step++) {
+            model.update(Command.MOVE_DOWN, 10, 160, 40);
+        }
+        String line = DiffText.layout(diff(model), AppView.readerTextWidth(160), true)
+                .rows()
+                .get(diff(model).cursor())
+                .text();
+        assertTrue(line.contains("line "), line);
+
+        String frame = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 160, 20), 160, 20));
+        assertTrue(frame.contains(line.substring(line.indexOf("line "))), frame);
     }
 }

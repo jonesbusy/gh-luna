@@ -520,4 +520,22 @@ class ListChangesTest {
         assertTrue(AppView.hintsFor(model.state(), 200).contains(new KeyMap.Hint("o", "browser")));
         assertEquals(new Effect.OpenUrl("https://github.com/jenkinsci/plugin"), model.update(Command.OPEN_BROWSER));
     }
+
+    @Test
+    void theLastRepositoryOfALongChangeShowsWhileItsTurnComes() {
+        List<RepoRef> many = new ArrayList<>();
+        for (int index = 0; index < PickerState.MAX_MARKS; index++) {
+            many.add(new RepoRef("octocat", "many-" + (char) ('a' + index)));
+        }
+        AppModel model = list(many);
+        mark(model, many.toArray(RepoRef[]::new));
+        model.update(Command.STAR);
+        Effect.ChangeRepos run = assertInstanceOf(Effect.ChangeRepos.class, model.update(Command.OPEN));
+        many.subList(0, many.size() - 1)
+                .forEach(repo -> model.onRepoChangeStep(run.requestId(), repo, true, "Starred"));
+
+        String frame = frame(model, 80, 20);
+        assertTrue(frame.contains("octocat/many-t"), frame);
+        assertTrue(frame.contains(" more"), frame);
+    }
 }

@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.FileDiff;
@@ -69,5 +70,23 @@ class DiffTextTest {
         assertEquals(
                 "No files changed.",
                 DiffText.layout(List.of(), 40).rows().getFirst().text());
+    }
+
+    @Test
+    void proposingToResolveAThreadDoesNotLayTheDiffOutAgain() {
+        PullPopup.ReviewThreads threads = PullPopup.ReviewThreads.reading(1, Optional.of("octocat"));
+        PullPopup.ReviewThreads proposed = new PullPopup.ReviewThreads(
+                2,
+                threads.threads(),
+                threads.failure(),
+                threads.viewer(),
+                threads.deletion(),
+                threads.resolution(),
+                threads.pending());
+        PullPopup.Diff diff = PullPopup.Diff.loading(1).withFiles(List.of(CHANGED));
+
+        assertSame(
+                DiffText.layout(diff.withThreads(threads), 80, true),
+                DiffText.layout(diff.withThreads(proposed), 80, true));
     }
 }

@@ -87,6 +87,17 @@ public final class LogText {
 
     private LogText() {}
 
+    /** A log ready to show. A long one takes a while to clean: it is done before the answer reaches the screen. */
+    record Cleaned(List<Line> lines, List<String> steps, int dropped) {}
+
+    static Cleaned clean(JobLog log) {
+        List<String> steps = log.steps().stream()
+                .map(RunJob.Step::name)
+                .map(TerminalText::withoutEscapes)
+                .toList();
+        return new Cleaned(parse(log), steps, log.dropped());
+    }
+
     /**
      * The lines of a raw log, cleaned once when it arrives, each step of the job under a heading;
      * {@code ##[endgroup]} lines are dropped.
@@ -112,7 +123,8 @@ public final class LogText {
         while (step < starts.length) {
             lines.add(heading(log.steps().get(step++)));
         }
-        return lines;
+        // Kept as it is by LogView: the layout is remembered by the list it is made from
+        return List.copyOf(lines);
     }
 
     private static Line heading(RunJob.Step step) {

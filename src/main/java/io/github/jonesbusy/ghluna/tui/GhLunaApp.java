@@ -2476,7 +2476,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadJobLog(AppModel.Effect.LoadJobLog load) {
         read(
-                () -> actions.log(load.repo(), load.jobId(), load.steps()),
+                () -> LogText.clean(actions.log(load.repo(), load.jobId(), load.steps())),
                 log -> model.onJobLog(load.requestId(), log),
                 message -> model.onJobLogFailure(load.requestId(), message));
     }

@@ -78,7 +78,7 @@ final class CodeView {
     record Token(String text, TokenType type) {}
 
     /** The last file coloured, by text and settings: each key press draws the screen again, the file has not changed. */
-    private record Coloured(String text, String language, Theme theme, List<Line> lines) {}
+    private record Coloured(String raw, String text, String language, Theme theme, List<Line> lines) {}
 
     private static volatile Coloured last;
 
@@ -144,14 +144,20 @@ final class CodeView {
 
     /** One line per line of the text, tabs as four spaces, coloured when the language is known. */
     static List<Line> lines(String text, Optional<String> language, Theme theme) {
+        String id = language.orElse("");
+        Coloured cached = last;
+        boolean same = cached != null && cached.language().equals(id) && cached.theme() == theme;
+        // Each frame asks for the text on screen again: it is not even cleaned twice
+        if (same && cached.raw() == text) {
+            return cached.lines();
+        }
         // A file that ends with a line break has no last line to show
         String plain = TerminalText.clean(TextEdit.normalised(text)).replace("\t", "    ");
         if (plain.endsWith("\n")) {
             plain = plain.substring(0, plain.length() - 1);
         }
-        String id = language.orElse("");
-        Coloured cached = last;
-        if (cached != null && cached.text().equals(plain) && cached.language().equals(id) && cached.theme() == theme) {
+        if (same && cached.text().equals(plain)) {
+            last = new Coloured(text, plain, id, theme, cached.lines());
             return cached.lines();
         }
         List<String> rows = List.of(plain.split("\n", -1));
@@ -165,7 +171,7 @@ final class CodeView {
                     ? List.copyOf(coloured)
                     : rows.stream().map(Line::from).toList();
         }
-        last = new Coloured(plain, id, theme, lines);
+        last = new Coloured(text, plain, id, theme, lines);
         return lines;
     }
 

@@ -1396,29 +1396,28 @@ public final class CommentText {
                 source.add(at - 1);
                 used++;
             }
-            while (used + wordWidth > width && width - used > 0) {
-                String head = take(word, width - used);
-                if (head.isEmpty()) {
+            int from = 0;
+            while (width - used > 0 && wider(word, from, width - used)) {
+                int to = fitting(word, from, width - used);
+                if (to == from) {
                     break;
                 }
-                current.append(head);
-                for (int index = 0; index < head.length(); index++) {
+                current.append(word, from, to);
+                for (int index = from; index < to; index++) {
                     source.add(at + index);
                 }
                 rows.add(wrappedRow(current, source));
                 current = new StringBuilder(rest);
                 source = new ArrayList<>(Collections.nCopies(rest.length(), -1));
                 used = CharWidth.of(rest);
-                word = word.substring(head.length());
-                at += head.length();
-                wordWidth = CharWidth.of(word);
+                from = to;
             }
-            current.append(word);
-            for (int index = 0; index < word.length(); index++) {
+            current.append(word, from, word.length());
+            for (int index = from; index < word.length(); index++) {
                 source.add(at + index);
             }
-            used += wordWidth;
-            if (!word.isEmpty()) {
+            used += from == 0 ? wordWidth : CharWidth.of(word.substring(from));
+            if (from < word.length()) {
                 empty = false;
             }
         }
@@ -1440,33 +1439,43 @@ public final class CommentText {
     /** Splits a line that must keep its spaces, such as code, into rows of at most {@code width} columns. */
     static List<String> split(String line, int width) {
         List<String> rows = new ArrayList<>();
-        String rest = line;
-        while (CharWidth.of(rest) > width) {
-            String head = take(rest, width);
-            if (head.isEmpty()) {
+        int from = 0;
+        while (wider(line, from, width)) {
+            int to = fitting(line, from, width);
+            if (to == from) {
                 break;
             }
-            rows.add(head);
-            rest = rest.substring(head.length());
+            rows.add(line.substring(from, to));
+            from = to;
         }
-        rows.add(rest);
+        rows.add(line.substring(from));
         return rows;
     }
 
-    /** The longest prefix of {@code text} that fits in {@code width} columns, without splitting a code point. */
-    private static String take(String text, int width) {
+    /**
+     * Whether {@code text} takes more than {@code width} columns past {@code from}. A long line, such as a minified file,
+     * is asked once per row it fills: a short stretch nearly always tells, so the rest of the line is not measured.
+     */
+    private static boolean wider(String text, int from, int width) {
+        int stretch = from + 8 * Math.max(1, width);
+        if (stretch < text.length() && CharWidth.of(text.substring(from, stretch)) > 2 * Math.max(1, width)) {
+            return true;
+        }
+        return CharWidth.of(text.substring(from)) > width;
+    }
+
+    /** Where the longest part of {@code text} from {@code from} that fits in {@code width} columns ends. */
+    private static int fitting(String text, int from, int width) {
         int used = 0;
-        int index = 0;
+        int index = from;
         while (index < text.length()) {
-            int codePoint = text.codePointAt(index);
-            int next = index + Character.charCount(codePoint);
-            int cw = CharWidth.of(text.substring(index, next));
-            if (used + cw > width) {
+            int next = index + Character.charCount(text.codePointAt(index));
+            used += CharWidth.of(text.substring(index, next));
+            if (used > width) {
                 break;
             }
-            used += cw;
             index = next;
         }
-        return text.substring(0, index);
+        return index;
     }
 }

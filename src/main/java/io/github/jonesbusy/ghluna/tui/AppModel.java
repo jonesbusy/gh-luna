@@ -41,7 +41,6 @@ import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.ItemRef;
-import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
@@ -12623,15 +12622,10 @@ public final class AppModel {
     }
 
     /** The log of a job, for the run or the checks popup that asked for it, from its first error. */
-    public void onJobLog(long requestId, JobLog log) {
-        List<LogText.Line> lines = LogText.parse(log);
+    void onJobLog(long requestId, LogText.Cleaned log) {
         int textWidth = AppView.readerTextWidth(width);
         int visible = AppView.readerRows(height);
-        List<String> steps = log.steps().stream()
-                .map(RunJob.Step::name)
-                .map(TerminalText::withoutEscapes)
-                .toList();
-        updateLog(requestId, view -> view.withLines(lines, steps, log.dropped(), textWidth, visible));
+        updateLog(requestId, view -> view.withLines(log.lines(), log.steps(), log.dropped(), textWidth, visible));
     }
 
     public void onJobLogFailure(long requestId, String message) {

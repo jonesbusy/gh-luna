@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.text.CharWidth;
@@ -10,6 +11,7 @@ import io.github.jonesbusy.ghluna.tui.CommentText.Links;
 import io.github.jonesbusy.ghluna.tui.CommentText.Row;
 import io.github.jonesbusy.ghluna.tui.CommentText.Run;
 import io.github.jonesbusy.ghluna.tui.CommentText.Tone;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -659,5 +661,15 @@ class CommentTextTest {
                 rows.stream()
                         .mapToLong(row -> row.text().split("word", -1).length - 1)
                         .sum());
+    }
+
+    @Test
+    void aVeryLongLineIsSplitWithoutMeasuringItsEndForEachRow() {
+        String line = "x".repeat(2_000_000);
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+            assertEquals(20_000, CommentText.split(line, 100).size());
+            assertEquals(20_000, CommentText.wrap(line, "", "", 100).size());
+        });
+        assertEquals(List.of("日本", "語"), CommentText.split("日本語", 5));
     }
 }
