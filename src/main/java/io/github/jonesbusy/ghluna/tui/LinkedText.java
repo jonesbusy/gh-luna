@@ -45,7 +45,7 @@ record LinkedText(String place, List<CommentText.Row> rows) {
                 Optional.of(new LinkedText(
                         alertPlace(security.page().get().alert()),
                         CommentText.layout(
-                                AppModel.alertDescription(security.page().get().alert()),
+                                AppModel.alertDescription(security.page().get().alert(), textWidth),
                                 textWidth,
                                 open.textLinks())));
             case RepoPopup.File file

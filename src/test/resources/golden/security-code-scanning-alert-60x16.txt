@@ -7,10 +7,10 @@
 ╭ │ Location    src/unzip.js:12-14 · main · 39406e4      │─╮
 │ │ Message     Unsanitized archive entry flows to a ... │ │
 │ │                                                      │ │
-│ │ Arbitrary file access during archive extraction      │ │
+│ │ Message                                              │ │
 ╰─│                                                      │─╯
-╭ │ Extracting files from a malicious archive without    │─╮
-│ │ validating the paths can write outside the           │ │
+╭ │ Unsanitized archive entry flows to a file system     │─╮
+│ │ call.                                                │ │
 │ │ enter file · ↑↓ scroll · o browser · esc back · 1–...│ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
   enter  file  ↑↓  scroll  x  dismiss  esc  back  q  quit  ⋯

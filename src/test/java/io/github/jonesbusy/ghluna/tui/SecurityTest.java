@@ -16,10 +16,13 @@ import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -564,6 +567,60 @@ class SecurityTest {
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-60x16.txt", model, 60, 16);
     }
 
+    /** An alert of a tool that writes its rule help in HTML, as SonarQube does, with a message over two lines. */
+    private static CodeScanningAlert htmlHelp() throws IOException {
+        String help;
+        try (InputStream in =
+                Objects.requireNonNull(SecurityTest.class.getResourceAsStream("/code-scanning/html-rule-help.html"))) {
+            help = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        CodeScanningAlert alert = (CodeScanningAlert) SCANNING.get(1);
+        return new CodeScanningAlert(
+                alert.number(),
+                alert.state(),
+                alert.severity(),
+                "java:S2068",
+                "Hard-coded credentials are security-sensitive",
+                alert.ruleSeverity(),
+                alert.securitySeverity(),
+                "Credentials should not be **hard-coded** in a `String`",
+                help,
+                alert.tags(),
+                "SonarQube",
+                "10.7",
+                new CodeScanningAlert.Instance(
+                        "refs/heads/main",
+                        COMMIT,
+                        "src/main/java/Db.java",
+                        12,
+                        12,
+                        "Revoke and change this [password](1), as it is compromised.\nIt is read by `connect`."),
+                alert.createdAt(),
+                alert.url());
+    }
+
+    @Test
+    void codeScanningAlertWithHtmlHelp80x40() throws IOException {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), htmlHelp());
+        ScreensGoldenTest.assertGolden("security-code-scanning-alert-html-80x40.txt", model, 80, 40);
+    }
+
+    @Test
+    void aMessageItsRowCannotShowGoesWholeAboveTheHelpAndAShortOneStaysInItsRow() throws IOException {
+        CodeScanningAlert alert = htmlHelp();
+        String text = AppModel.alertDescription(alert, AppView.readerTextWidth(80));
+
+        assertTrue(text.startsWith(
+                "## Message\n\nRevoke and change this password, as it is compromised.\nIt is read by `connect`.\n\n"
+                        + "<h2>Why is this an issue?</h2>"));
+        CodeScanningAlert shortOne = (CodeScanningAlert) SCANNING.get(1);
+        assertTrue(AppView.messageFits(shortOne, AppView.readerTextWidth(80)));
+        assertEquals(shortOne.description(), AppModel.alertDescription(shortOne, AppView.readerTextWidth(80)));
+        assertTrue(!AppView.messageFits(shortOne, AppView.readerTextWidth(60)));
+    }
+
     private static final String SECRET_COMMIT = "f14d7debf9775f957cf4f1e8176da0786431f72b";
 
     private static final SecretScanningAlert.Location IN_FILE =
@@ -885,7 +942,7 @@ class SecurityTest {
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"),
                 model.update(Command.OPEN_BROWSER));
-        String text = AppModel.alertDescription(page.alert());
+        String text = AppModel.alertDescription(page.alert(), AppView.readerTextWidth(80));
         assertTrue(text.contains("`io.github.jonesbusy:gh-luna (maven)`: vulnerable < 1.2.3, patched 1.2.3"));
         assertTrue(text.contains("`gh-luna-web (npm)`: vulnerable <= 0.4.0, patched in no version yet"));
         assertTrue(text.contains("@carol (remediation developer, declined)"));
@@ -953,7 +1010,8 @@ class SecurityTest {
                 popup.rows().stream()
                         .map(alert -> ((SecurityAdvisory) alert).reporterLabel())
                         .toList());
-        assertTrue(AppModel.alertDescription(popup.rows().getFirst()).contains("- @dave (reporter, pending)"));
+        assertTrue(AppModel.alertDescription(popup.rows().getFirst(), AppView.readerTextWidth(80))
+                .contains("- @dave (reporter, pending)"));
     }
 
     @Test

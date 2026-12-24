@@ -160,7 +160,7 @@ class SecretNeverShownTest {
         assertTrue(listed.alerts().size() == 3, "the default and the generic alerts are read");
         for (SecurityAlert alert : listed.alerts()) {
             assertHidden("a listed alert", alert.toString());
-            assertHidden("a listed alert's description", AppModel.alertDescription(alert));
+            assertHidden("a listed alert's description", AppModel.alertDescription(alert, AppView.readerTextWidth(80)));
         }
         model.onSecurityAlerts(load.requestId(), listed);
         assertNoFrameShowsIt("the list", model);

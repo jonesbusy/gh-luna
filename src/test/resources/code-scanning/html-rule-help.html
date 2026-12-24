@@ -1,0 +1,24 @@
+<h2>Why is this an issue?</h2>
+<p>A password written in the code can be read by anyone who can read the code, or the binaries built from it. It stays
+in the history once removed.</p>
+<p>It has led to:</p>
+<ul>
+  <li><a href="https://www.cve.org/CVERecord?id=CVE-2019-13466">CVE-2019-13466</a></li>
+  <li><a href="https://www.cve.org/CVERecord?id=CVE-2018-15389">CVE-2018-15389</a></li>
+</ul>
+<h2>How to fix it</h2>
+<ol>
+  <li>Revoke the password.</li>
+  <li>Read it from the environment or a secrets manager:
+    <ul>
+      <li><code>System.getenv("DB_PASSWORD")</code></li>
+      <li>a vault the build can reach</li>
+    </ul>
+  </li>
+</ol>
+<h2>Resources</h2>
+<ul>
+  <li>OWASP - <a href="https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/">Top 10 2021 Category A7 - Identification and
+  Authentication Failures</a></li>
+  <li>CWE - <a href="https://cwe.mitre.org/data/definitions/798">CWE-798 - Use of Hard-coded Credentials</a></li>
+</ul>

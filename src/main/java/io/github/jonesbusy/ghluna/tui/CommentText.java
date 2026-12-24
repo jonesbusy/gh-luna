@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
  * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}).
  * A README's {@code <p>}, {@code <div>} and HTML headings read without their tags, aligned as their {@code align}
- * attribute says ({@link HtmlBlocks}). Nothing of the visible text is lost: a word or a code line wider than the width
+ * attribute says, and its HTML lists read as Markdown ones ({@link HtmlBlocks}). Nothing of the visible text is lost: a word or a code line wider than the width
  * is split, never cut.
  */
 public final class CommentText {
@@ -329,8 +329,8 @@ public final class CommentText {
         // The hang of the list item above, so a line indented under it, or right after it, stays inside it
         Optional<String> hang = Optional.empty();
         boolean blank = false;
-        List<String> lines =
-                new ArrayList<>(HtmlBlocks.split(List.of(text.replace("\r", "").split("\n", -1))));
+        List<String> lines = new ArrayList<>(
+                HtmlBlocks.lists(HtmlBlocks.split(List.of(text.replace("\r", "").split("\n", -1)))));
         HtmlBlocks html = new HtmlBlocks();
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index).replace("\t", "    ");

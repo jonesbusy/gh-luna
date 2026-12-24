@@ -132,4 +132,112 @@ class HtmlBlocksTest {
                 texts(CommentText.layout(
                         "<div align=\"center\">\n\n| a<br>b | c |\n|---|---|\n| d<br>e | f |\n\n</div>", 30)));
     }
+
+    @Test
+    void anHtmlListReadsAsAMarkdownOneWithoutItsTags() {
+        assertEquals(
+                List.of("- one", "- two", ""),
+                HtmlBlocks.lists(HtmlBlocks.split(List.of("<ul><li>one</li><li>two</li></ul>"))));
+        assertEquals(List.of("• one", "• two"), texts(CommentText.layout("<ul><li>one</li><li>two</li></ul>", 30)));
+    }
+
+    @Test
+    void listsNestedEitherWayGoTwoColumnsDeeperEach() {
+        assertEquals(
+                List.of("1. one", "  ◦ a", "  ◦ b", "2. two"),
+                texts(CommentText.layout("<ol><li>one<ul><li>a</li><li>b</li></ul></li><li>two</li></ol>", 30)));
+        assertEquals(
+                List.of("• one", "  1. a", "  2. b", "• two"),
+                texts(CommentText.layout("<ul><li>one<ol><li>a</li><li>b</li></ol></li><li>two</li></ul>", 30)));
+    }
+
+    @Test
+    void aNumberedListStartsWhereItsStartSaysAndAnItemsValueSetsItsNumber() {
+        assertEquals(
+                List.of("3. c", "9. i", "10. j"),
+                texts(CommentText.layout("<ol start=\"3\"><li>c</li><li value='9'>i</li><li>j</li></ol>", 30)));
+    }
+
+    @Test
+    void upperCaseTagsWithAttributesAndItemsLeftOpenStillMakeItems() {
+        assertEquals(
+                List.of("• up", "• no close"),
+                texts(CommentText.layout("<UL class=\"x\"><LI CLASS=\"y\">up<LI>no close</UL>", 30)));
+    }
+
+    @Test
+    void aListSpreadOverIndentedLinesReadsAsTheSameListOnOneLine() {
+        String spread = "<ol start=\"3\">\n  <li>three\n\n    <ul>\n      <li>nested</li>\n    </ul>\n  </li>\n</ol>";
+
+        assertEquals(List.of("3. three", "  ◦ nested"), texts(CommentText.layout(spread, 30)));
+        assertEquals(
+                texts(CommentText.layout(spread, 30)),
+                texts(CommentText.layout("<ol start=3><li>three<ul><li>nested</li></ul></li></ol>", 30)));
+    }
+
+    @Test
+    void theLinesOfAnItemHangUnderItsTextAndAParagraphInsideSetsThemApart() {
+        assertEquals(
+                List.of("• one", "", "  two", "", "• three", "  line"),
+                texts(CommentText.layout("<ul>\n<li><p>one</p><p>two</p></li>\n<li>three\nline</li>\n</ul>", 30)));
+    }
+
+    @Test
+    void aLongItemWrapsUnderItsTextAndKeepsItsInlineMarks() {
+        List<Row> rows = CommentText.layout(
+                "<ol><li>Use `<li>` and **bold** and [the pull](https://github.com/o/r/pull/1) in one long item</li></ol>",
+                30);
+
+        assertEquals(List.of("1. Use <li> and bold and the", "   pull in one long item"), texts(rows));
+        assertEquals(
+                new Run(3, Tone.LINK, "https://github.com/o/r/pull/1"),
+                rows.getFirst().runs().getLast());
+    }
+
+    @Test
+    void textNextToAListIsSetApartByOneBlankRowAndNeverJoinsAnItem() {
+        assertEquals(
+                List.of("Before", "", "• x", "", "After"),
+                texts(CommentText.layout("Before<ul><li>x</li></ul>After", 30)));
+        assertEquals(
+                List.of("Before", "", "• x", "", "After"),
+                texts(CommentText.layout("Before\n\n<ul>\n  <li>x</li>\n</ul>\n\nAfter", 30)));
+        assertEquals(List.of("Intro", "", "• x"), texts(CommentText.layout("<p>Intro</p>\n<ul><li>x</li></ul>\n", 30)));
+    }
+
+    @Test
+    void listTagsInCodeStayAsTheyAre() {
+        assertEquals(
+                List.of("Text <ul><li> stays", "  <ul><li>code</li></ul>"),
+                texts(CommentText.layout("Text `<ul><li>` stays\n```\n<ul><li>code</li></ul>\n```", 40)));
+    }
+
+    @Test
+    void codeInsideAnItemKeepsItsLines() {
+        List<Row> rows = CommentText.layout(
+                "<ul>\n<li>item\n```js\nlet x = 1;\n```\n</li>\n<li><pre>\n  a\n  b\n</pre></li>\n</ul>", 30);
+
+        assertEquals(List.of("• item", "  let x = 1;", "• <pre>", "  a", "  b", "  </pre>"), texts(rows));
+        assertEquals(Kind.CODE, rows.get(1).kind());
+    }
+
+    @Test
+    void aListInsideDetailsOrACentredBlockKeepsItsPlace() {
+        assertEquals(
+                List.of("▾ More", "  • a", "  • b", "", "after"),
+                texts(CommentText.layout(
+                        "<details><summary>More</summary>\n<ul><li>a</li><li>b</li></ul>\n</details>\nafter", 30)));
+        assertEquals(
+                List.of("     • mid"),
+                texts(CommentText.layout("<div align=\"center\"><ul><li>mid</li></ul></div>", 16)));
+    }
+
+    @Test
+    void strayAndUnclosedListTagsNeverLoseText() {
+        assertEquals(
+                List.of("stray", "", "• x", "  unclosed"),
+                texts(CommentText.layout("</ul></li>stray <li>x <ol>unclosed", 30)));
+        assertEquals(List.of("• x"), texts(CommentText.layout("<ul><li></li><li>x</li></ul>", 30)));
+        assertEquals(List.of("<li"), texts(CommentText.layout("<li", 30)));
+    }
 }
