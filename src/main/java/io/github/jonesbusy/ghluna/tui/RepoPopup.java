@@ -2544,15 +2544,20 @@ public sealed interface RepoPopup {
          * @param marked the alerts of the kind shown marked with {@code space}, by id: Tab to another kind drops them, a
          *     new keyword keeps them
          * @param opened how the popup was opened, when a notification of the inbox opened it
+         * @param refused the kinds GitHub refused to list (turned off, no permission): their tabs read dimmed
+         * @param copied the identifier {@code y} last copied, so {@code y} again copies an alert's other one
          */
         record Choices(
                 Map<SecurityKind, ListFilter> filters,
                 Map<SecurityKind, AlertSort> sorts,
                 Set<SecurityKind> closed,
                 Set<String> marked,
-                Optional<Opened> opened) {
+                Optional<Opened> opened,
+                Set<SecurityKind> refused,
+                Optional<String> copied) {
 
-            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty());
+            static final Choices NONE =
+                    new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty(), Set.of(), Optional.empty());
 
             public Choices {
                 filters = Map.copyOf(filters);
@@ -2560,14 +2565,35 @@ public sealed interface RepoPopup {
                 closed = Set.copyOf(closed);
                 marked = Set.copyOf(marked);
                 opened = opened == null ? Optional.empty() : opened;
+                refused = refused == null ? Set.of() : Set.copyOf(refused);
+                copied = copied == null ? Optional.empty() : copied;
+            }
+
+            /** The choices kept from the popup opened before in the same repository: the kinds GitHub refused. */
+            static Choices refusing(Set<SecurityKind> kinds) {
+                return new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty(), kinds, Optional.empty());
+            }
+
+            Choices withRefused(SecurityKind kind, boolean value) {
+                Set<SecurityKind> next = new HashSet<>(refused);
+                if (value) {
+                    next.add(kind);
+                } else {
+                    next.remove(kind);
+                }
+                return new Choices(filters, sorts, closed, marked, opened, next, copied);
+            }
+
+            Choices withCopied(Optional<String> value) {
+                return new Choices(filters, sorts, closed, marked, opened, refused, value);
             }
 
             Choices withMarked(Set<String> value) {
-                return new Choices(filters, sorts, closed, value, opened);
+                return new Choices(filters, sorts, closed, value, opened, refused, copied);
             }
 
             Choices withOpened(Optional<Opened> value) {
-                return new Choices(filters, sorts, closed, marked, value);
+                return new Choices(filters, sorts, closed, marked, value, refused, copied);
             }
 
             Choices withClosed(SecurityKind kind, boolean value) {
@@ -2577,7 +2603,7 @@ public sealed interface RepoPopup {
                 } else {
                     next.remove(kind);
                 }
-                return new Choices(filters, sorts, next, marked, opened);
+                return new Choices(filters, sorts, next, marked, opened, refused, copied);
             }
 
             ListFilter filter(SecurityKind kind) {
@@ -2591,20 +2617,21 @@ public sealed interface RepoPopup {
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next, sorts, closed, marked, opened);
+                return new Choices(next, sorts, closed, marked, opened, refused, copied);
             }
 
             Choices withSort(SecurityKind kind, AlertSort value) {
                 Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
                 next.put(kind, value);
-                return new Choices(filters, next, closed, marked, opened);
+                return new Choices(filters, next, closed, marked, opened, refused, copied);
             }
 
             /** The same choices with no keyword being typed and no alert marked: Tab left the kind. */
             Choices stoppedTyping() {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
-                return new Choices(next, sorts, closed, Set.of(), opened.map(Opened::leftAlert));
+                return new Choices(
+                        next, sorts, closed, Set.of(), opened.map(Opened::leftAlert), refused, Optional.empty());
             }
         }
 
@@ -2665,7 +2692,7 @@ public sealed interface RepoPopup {
             return loading(kind, requestId, Choices.NONE);
         }
 
-        private static Security loading(SecurityKind kind, long requestId, Choices choices) {
+        static Security loading(SecurityKind kind, long requestId, Choices choices) {
             return new Security(
                     kind,
                     requestId,
@@ -2885,6 +2912,20 @@ public sealed interface RepoPopup {
 
         private Security withCursor(int value) {
             return new Security(kind, requestId, alerts, paging, failure, value, page, dismissal, note, choices, fixes);
+        }
+
+        /** The kind's list was read: its tab no longer reads refused. */
+        Security listedFine() {
+            return choices.refused().contains(kind) ? withChoices(choices.withRefused(kind, false)) : this;
+        }
+
+        /** GitHub refused the kind's first read: its tab reads dimmed from now on. */
+        Security refusedKind() {
+            return alerts.isEmpty() ? withChoices(choices.withRefused(kind, true)) : this;
+        }
+
+        Security withChoices(Choices value) {
+            return new Security(kind, requestId, alerts, paging, failure, cursor, page, dismissal, note, value, fixes);
         }
 
         Security withFailure(String message) {

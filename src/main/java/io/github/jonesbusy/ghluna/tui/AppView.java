@@ -2071,9 +2071,7 @@ public final class AppView {
         List<Span> tabs = new ArrayList<>();
         tabs.add(Span.raw(" "));
         for (SecurityKind kind : SecurityKind.values()) {
-            tabs.add(Span.styled(
-                    full ? kind.label() : kind.shortLabel(),
-                    kind == shown ? Style.EMPTY.fg(theme.accent()).bold() : theme.label()));
+            tabs.add(Span.styled(full ? kind.label() : kind.shortLabel(), tabStyle(popup, kind)));
             tabs.add(Span.raw("  "));
         }
         count.ifPresent(text -> tabs.add(Span.styled(text, theme.label())));
@@ -2225,17 +2223,23 @@ public final class AppView {
                 .map(alert -> padded(line(alertAbout(alert), theme.label())))
                 .orElse(Line.empty())));
         String esc = filter.keyword().isEmpty() ? " esc close" : " esc clear";
-        String keys = popup.typing()
-                ? " type to filter · enter read · esc clear"
-                : (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser ·" + esc;
-        String withTab = popup.typing()
-                ? " type to filter · tab complete · enter read · esc clear"
-                : (alerts.isEmpty() ? "" : " enter read ·")
-                        + (popup.allRows().isEmpty() ? "" : " / filter ·")
-                        + " tab kind · r refresh · o browser ·" + esc;
-        elements.add(lineElement(popup.note()
-                .map(note -> padded(noteLine(note)))
-                .orElseGet(() -> line(withTab.length() <= inner ? withTab : keys, theme.label()))));
+        String enter = alerts.isEmpty() ? "" : " enter read ·";
+        // The widest line that fits: the filter and the kinds, then the link copied, then the bare keys
+        List<String> lines = popup.typing()
+                ? List.of(
+                        " type to filter · tab complete · enter read · esc clear",
+                        " type to filter · enter read · esc clear")
+                : List.of(
+                        enter + (popup.allRows().isEmpty() ? "" : " / filter ·") + " tab kind · o browser · O copy ·"
+                                + esc,
+                        enter + " r refresh · o browser · O copy ·" + esc,
+                        enter + " r refresh · o browser ·" + esc);
+        String keys = lines.stream()
+                .filter(text -> text.length() <= inner)
+                .findFirst()
+                .orElse(lines.getLast());
+        elements.add(lineElement(
+                popup.note().map(note -> padded(noteLine(note))).orElseGet(() -> line(keys, theme.label()))));
         return dialog(" Security ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -2393,6 +2397,17 @@ public final class AppView {
             case "triage", "draft" -> Style.EMPTY.fg(theme.warning());
             default -> theme.label();
         };
+    }
+
+    /**
+     * A kind's tab: the one shown in the accent, one GitHub refused (turned off, no permission) dimmed once read, so Tab
+     * shows at a glance which kinds work, the others plain.
+     */
+    private Style tabStyle(RepoPopup.Security popup, SecurityKind kind) {
+        if (kind == popup.kind()) {
+            return Style.EMPTY.fg(theme.accent()).bold();
+        }
+        return popup.choices().refused().contains(kind) ? theme.label() : Style.EMPTY;
     }
 
     /**
@@ -2599,9 +2614,13 @@ public final class AppView {
         elements.add(lines(text, visible));
         String position = rows.size() > visible ? " · %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         String enter = alertEnter(page).map(label -> " enter " + label + " ·").orElse("");
-        elements.add(lineElement(page.note()
-                .map(note -> padded(noteLine(note)))
-                .orElseGet(() -> line(enter + " ↑↓ scroll · o browser · esc back" + position, theme.label()))));
+        // O copy where it fits, so Esc's way back is never cut
+        String withCopy = enter + " ↑↓ scroll · o browser · O copy · esc back" + position;
+        String keys = withCopy.length() <= readerWidth(width) - 4
+                ? withCopy
+                : enter + " ↑↓ scroll · o browser · esc back" + position;
+        elements.add(lineElement(
+                page.note().map(note -> padded(noteLine(note))).orElseGet(() -> line(keys, theme.label()))));
         String title = alert.kind().singular() + " " + alert.reference();
         return dialog(" " + title + " ", elements.toArray(Element[]::new))
                 .rounded()

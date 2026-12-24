@@ -200,7 +200,9 @@
   in it. While it is typed (`Security.typing`, which `AppState.filtering` reads) `securityFilterCommand` takes the keys.
   `has:fix` runs `Effect.LoadAlertFixes` once (`Security.Fixes`, `AppModel.lookUpFixes`). `S` opens the shared
   `AppState.SortMenu` with `AlertSort.choices(kind)`; `applySort` gives the choice to the popup, kept per kind in
-  `Choices.sorts`, and `AppView.render` draws the popup under the menu. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order
+  `Choices.sorts`, and `AppView.render` draws the popup under the menu. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order `y` (`Command.COPY_SHA`) copies an alert's identifier (`AppModel.copyIdentifier`,
+  alternating through `Choices.copied`). `AppModel.securityMemory` keeps, per repository and for the session, the kind
+  `$` opens on and the kinds GitHub refused (`Choices.refused`, dimmed by `AppView.tabStyle`).
   (`Security.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
   its id. A code scanning alert's page reads the alert alone first (`Effect.LoadSecurityAlert`, its id in
   `AlertPage.readRequestId`, answered by `onSecurityAlert`), and Enter there opens its file in `RepoPopup.File` at the

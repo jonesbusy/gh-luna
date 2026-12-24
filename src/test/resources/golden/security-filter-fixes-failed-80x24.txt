@@ -12,7 +12,7 @@
 ╰─│ ! Cannot tell which alerts have a fixing pull request: Resource not ac...│─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-│ │ / filter · tab kind · r refresh · o browser · esc clear                  │ │
+│ │ / filter · tab kind · o browser · O copy · esc clear                     │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

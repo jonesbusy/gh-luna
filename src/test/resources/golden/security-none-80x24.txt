@@ -12,7 +12,7 @@
 ╰─│ ✓ No open Dependabot alerts.                                             │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ │ tab kind · o browser · O copy · esc close                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

@@ -19,6 +19,6 @@
 │ │ Vulnerable packages                                                      │ │
 │ │                                                                          │ │
 │ │ • io.github.jonesbusy:gh-luna (maven): vulnerable < 1.2.3, patched       │ │
-│ │ ↑↓ scroll · o browser · esc back · 1–11 of 24                            │ │
+│ │ ↑↓ scroll · o browser · O copy · esc back · 1–11 of 24                   │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                 ⋯ loading

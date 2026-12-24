@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ enter pull request · ↑↓ scroll · o browser · esc back                    │ │
+│ │ enter pull request · ↑↓ scroll · o browser · O copy · esc back           │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   enter  pull request  ↑↓  scroll  x  dismiss  esc  back  q  quit     ⋯ loading

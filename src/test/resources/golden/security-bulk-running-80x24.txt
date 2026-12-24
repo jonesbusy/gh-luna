@@ -14,7 +14,7 @@
 │ │ +· l│                                                              │3d   │ │
 │ │     │ ⋯ Asking GitHub to dismiss them: 1 of 3 done                 │     │ │
 │ │ #5 ·╰──────────────────────────────────────────────────────────────╯0-...│ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

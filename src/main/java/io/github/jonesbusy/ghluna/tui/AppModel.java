@@ -1016,6 +1016,15 @@ public final class AppModel {
      */
     private boolean mouseReleased;
 
+    /**
+     * What each repository's security popup last showed during the session: the kind {@code $} opens on, and the kinds
+     * GitHub refused, whose tabs read dimmed.
+     */
+    private final Map<RepoRef, SecurityMemory> securityMemory = new HashMap<>();
+
+    /** The kind a repository's security popup last showed, and the kinds GitHub refused there. */
+    private record SecurityMemory(SecurityKind kind, Set<SecurityKind> refused) {}
+
     /** The branch picker a deletion closed, until the picker comes back after it with the pull requests it found. */
     private Optional<RepoPopup.Branches> deletedFrom = Optional.empty();
 
@@ -10306,8 +10315,24 @@ public final class AppModel {
     /** The key $: the open security alerts of the repository, of {@code kind}. */
     private Effect openSecurity(SecurityKind kind) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Security.loading(kind, id)));
-        return new Effect.LoadSecurityAlerts(id, state.open().repo(), kind);
+        Optional<SecurityMemory> memory =
+                Optional.ofNullable(securityMemory.get(state.open().repo()));
+        SecurityKind shown = memory.map(SecurityMemory::kind).orElse(kind);
+        setRepoPopup(Optional.of(RepoPopup.Security.loading(
+                shown,
+                id,
+                RepoPopup.Security.Choices.refusing(
+                        memory.map(SecurityMemory::refused).orElse(Set.of())))));
+        return new Effect.LoadSecurityAlerts(id, state.open().repo(), shown);
+    }
+
+    /** Keeps what the popup shows for the next {@code $} in the same repository during the session. */
+    private void rememberSecurity() {
+        if (state.open() != null && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security) {
+            securityMemory.put(
+                    state.open().repo(),
+                    new SecurityMemory(security.kind(), security.choices().refused()));
+        }
     }
 
     /**
@@ -10346,6 +10371,10 @@ public final class AppModel {
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), toggled.kind(), toggled.closed());
             }
             case MARK -> markSecurity(security);
+            case COPY_SHA ->
+                security.selected()
+                        .map(alert -> copyIdentifier(security, alert))
+                        .orElse(Effect.NONE);
             case MARK_ALL -> markAllSecurity(security);
             // S offers the kind's orders in the popup the other lists use
             case SORT -> {
@@ -10373,6 +10402,7 @@ public final class AppModel {
                 long id = nextId();
                 RepoPopup.Security switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
                 setRepoPopup(Optional.of(switched));
+                rememberSecurity();
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), switched.kind(), switched.closed());
             }
             case OPEN -> security.selected().map(this::openAlert).orElse(Effect.NONE);
@@ -10478,6 +10508,29 @@ public final class AppModel {
         setRepoPopup(Optional.of(moved.growing(id)));
         return new Effect.LoadMoreSecurityAlerts(
                 id, moved.kind(), moved.paging().next().orElseThrow());
+    }
+
+    /**
+     * y on an alert: copies what GitHub knows it by, never a secret. A Dependabot alert or an advisory has two: its CVE
+     * when it has one, else its GHSA, and y again on the same alert copies the other. A code scanning alert copies its
+     * rule's identifier, a secret scanning alert the kind of secret.
+     */
+    private Effect copyIdentifier(RepoPopup.Security security, SecurityAlert alert) {
+        List<String> ids = switch (alert) {
+            case DependabotAlert dependabot -> List.of(dependabot.cveId().orElse(""), dependabot.ghsaId());
+            case SecurityAdvisory advisory -> List.of(advisory.cveId(), advisory.ghsaId());
+            case CodeScanningAlert scanning -> List.of(scanning.ruleId());
+            // The kind of secret, never the secret: the alert does not hold it
+            case SecretScanningAlert secret -> List.of(secret.secretType());
+        };
+        List<String> known = ids.stream().filter(id -> !id.isBlank()).toList();
+        if (known.isEmpty()) {
+            return Effect.NONE;
+        }
+        int index = known.indexOf(security.choices().copied().orElse(""));
+        String chosen = known.get(index < 0 ? 0 : (index + 1) % known.size());
+        setRepoPopup(Optional.of(security.withChoices(security.choices().withCopied(Optional.of(chosen)))));
+        return new Effect.Copy(chosen, chosen + " of " + alert.reference());
     }
 
     /**
@@ -10845,6 +10898,7 @@ public final class AppModel {
                     case SecurityAdvisory ignored -> Effect.NONE;
                 };
             case OPEN_BROWSER -> browse(page.alert().url());
+            case COPY_SHA -> copyIdentifier(security, page.alert());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
             default -> Effect.NONE;
         };
@@ -11058,7 +11112,10 @@ public final class AppModel {
         updateRepoPopup(
                 requestId,
                 RepoPopup.Security.class,
-                popup -> popup.requestId() == requestId ? popup.withAlerts(listed) : popup);
+                popup -> popup.requestId() == requestId
+                        ? popup.withAlerts(listed).listedFine()
+                        : popup);
+        rememberSecurity();
         Effect fixes = lookUpFixes();
         Effect target = openTarget();
         return target == Effect.NONE ? fixes : fixes == Effect.NONE ? target : new Effect.Batch(List.of(fixes, target));
@@ -11080,7 +11137,8 @@ public final class AppModel {
         updateRepoPopup(
                 requestId,
                 RepoPopup.Security.class,
-                popup -> popup.requestId() == requestId ? popup.withFailure(message) : popup);
+                popup -> popup.requestId() == requestId ? popup.refusedKind().withFailure(message) : popup);
+        rememberSecurity();
     }
 
     /** The alert on the page read alone, for the read that asked for it, or the one a notification names. */
@@ -12202,6 +12260,9 @@ public final class AppModel {
         if (state.screen() == Screen.REPOSITORY
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
+        } else if (state.screen() == Screen.REPOSITORY
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security) {
+            setRepoPopup(Optional.of(security.withNote(note)));
         } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
         } else {

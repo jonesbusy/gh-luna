@@ -13,7 +13,7 @@
 ╭ │ +· low      qs            npm      Prototype pollution in qs        3d   │─╮
 │ │                                                                          │ │
 │ │ #3 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203   │ │
-│ │ enter read · / filter · tab kind · r refresh · o browser · esc clear     │ │
+│ │ enter read · / filter · tab kind · o browser · O copy · esc clear        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

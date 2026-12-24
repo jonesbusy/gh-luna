@@ -14,7 +14,7 @@
 │         │  · low      auto-di... qs                 npm      package-lock.json        Prototype ...  10d   │         │
 │         │                                                                                                  │         │
 │         │ #3 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203                           │         │
-│         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │
+│         │ enter read · / filter · tab kind · o browser · O copy · esc close                                │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                              ││                                                                      │
 │                                              ││                                                                      │

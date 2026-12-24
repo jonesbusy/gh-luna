@@ -325,6 +325,18 @@ class SecretNeverShownTest {
         assertNoFrameShowsIt("the refusals listed", model);
     }
 
+    /** y on a secret scanning alert copies the kind of secret, never the secret. */
+    @Test
+    void yCopiesTheKindOfSecretNeverTheSecret() throws IOException {
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        model.onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
+        Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
+        assertTrue(copy.text().equals("github_personal_access_token"), "the kind of secret is copied");
+        assertHidden("what y copies", copy.toString());
+        assertHidden("what y copies again", model.update(Command.COPY_SHA).toString());
+    }
+
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */
     @Test
     void theAlertHasNoFieldThatMayHoldTheSecret() {
