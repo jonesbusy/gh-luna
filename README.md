@@ -41,7 +41,8 @@ confirm it.
   the file at that line, or the issue or comment on GitHub. The secret itself is never shown. The advisories tab lists
   the repository's own security advisories in every state (triage, draft, published, closed), for its admins and
   security managers: Enter reads one with its description, CVSS score, CWEs, vulnerable and patched packages and
-  credits. `x` dismisses an open alert with GitHub's reason for its kind and an optional comment, after a confirmation
+  credits. `/` filters each kind with its own qualifiers (`severity:`, `package:`, `has:fix`, `rule:`, `validity:`,
+  `state:`…). `x` dismisses an open alert with GitHub's reason for its kind and an optional comment, after a confirmation
   that names them; the only change the popup makes.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).

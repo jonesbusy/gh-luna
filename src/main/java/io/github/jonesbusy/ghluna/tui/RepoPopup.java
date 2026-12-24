@@ -2468,18 +2468,21 @@ public sealed interface RepoPopup {
     /**
      * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, or every
      * advisory, worst first, then one read in full over them once Enter opened it. GitHub lists them a page at a time:
-     * the first page shows at once, and the next one is read as the cursor nears the end of the ones read.
+     * the first page shows at once, and the next one is read as the cursor nears the end of the ones read. The keyword
+     * typed after {@code /} narrows the alerts read, each kind keeping its own while the popup is open.
      *
      * @param requestId id of the read of the alerts: an answer with another id is dropped
      * @param alerts empty while GitHub is asked for the first time; a refresh keeps the alerts read until it answers
      * @param paging how far the alerts read reach, and the read of the next page while it runs
      * @param failure why the last read failed
-     * @param cursor the alert under the cursor, by its place in {@link #alerts}; a new list keeps it on the same
+     * @param cursor the alert under the cursor, by its place in {@link #rows()}; a new list keeps it on the same
      *     {@link SecurityAlert#id}
      * @param page the alert read in full, over the list until Esc closes it
      * @param dismissal the dismissal of an open alert ({@code x}) while its reason, its comment and its confirmation
      *     are chosen, and while GitHub makes it
      * @param note what the last dismissal said, under the list; the page has its own
+     * @param choices what was chosen for each kind while the popup is open: its keyword
+     * @param fixes which Dependabot alerts have a fixing pull request, once {@code has:fix} asked
      */
     record Security(
             SecurityKind kind,
@@ -2490,7 +2493,9 @@ public sealed interface RepoPopup {
             int cursor,
             Optional<AlertPage> page,
             Optional<Dismissal> dismissal,
-            Optional<AppState.OpenRepo.Note> note)
+            Optional<AppState.OpenRepo.Note> note,
+            Choices choices,
+            Fixes fixes)
             implements RepoPopup {
 
         /** Worst first, then newest first, as GitHub's security tab sorts them. */
@@ -2528,12 +2533,80 @@ public sealed interface RepoPopup {
             }
         }
 
+        /**
+         * What was chosen for each kind while the popup is open, so Tab away and back finds it again.
+         *
+         * @param filters the keyword of each kind; one never typed is empty
+         */
+        record Choices(Map<SecurityKind, ListFilter> filters) {
+
+            static final Choices NONE = new Choices(Map.of());
+
+            public Choices {
+                filters = Map.copyOf(filters);
+            }
+
+            ListFilter filter(SecurityKind kind) {
+                return filters.getOrDefault(kind, ListFilter.initial());
+            }
+
+            Choices withFilter(SecurityKind kind, ListFilter value) {
+                Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
+                next.put(kind, value);
+                return new Choices(next);
+            }
+
+            /** The same choices with no keyword being typed: Tab left the kind. */
+            Choices stoppedTyping() {
+                Map<SecurityKind, ListFilter> next = new HashMap<>();
+                filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
+                return new Choices(next);
+            }
+        }
+
+        /**
+         * Which Dependabot alerts have a fixing pull request, looked up only once a keyword asks it ({@code has:fix}):
+         * GitHub's list does not say.
+         *
+         * @param known whether each alert looked up, by its id, has one
+         * @param requestId id of the lookup while it runs, 0 otherwise
+         * @param failure why the lookup failed; it is not asked again until {@code r}
+         */
+        record Fixes(Map<String, Boolean> known, long requestId, Optional<String> failure) {
+
+            static final Fixes NONE = new Fixes(Map.of(), 0, Optional.empty());
+
+            public Fixes {
+                known = Map.copyOf(known);
+            }
+
+            Fixes asking(long id) {
+                return new Fixes(known, id, Optional.empty());
+            }
+
+            Fixes answered(Map<String, Boolean> found) {
+                Map<String, Boolean> next = new HashMap<>(known);
+                next.putAll(found);
+                return new Fixes(next, 0, Optional.empty());
+            }
+
+            Fixes failed(String message) {
+                return new Fixes(known, 0, Optional.of(message));
+            }
+        }
+
         public Security {
             alerts = alerts.map(List::copyOf);
             paging = paging == null ? Paging.NONE : paging;
+            choices = choices == null ? Choices.NONE : choices;
+            fixes = fixes == null ? Fixes.NONE : fixes;
         }
 
         static Security loading(SecurityKind kind, long requestId) {
+            return loading(kind, requestId, Choices.NONE);
+        }
+
+        private static Security loading(SecurityKind kind, long requestId, Choices choices) {
             return new Security(
                     kind,
                     requestId,
@@ -2543,7 +2616,9 @@ public sealed interface RepoPopup {
                     0,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty(),
+                    choices,
+                    Fixes.NONE);
         }
 
         /** Whether GitHub holds more alerts than the ones read. */
@@ -2551,18 +2626,69 @@ public sealed interface RepoPopup {
             return paging.more();
         }
 
+        /** The keyword of the kind shown. */
+        ListFilter filter() {
+            return choices.filter(kind);
+        }
+
+        /** Whether the keys type the keyword: not while an alert is read or dismissed. */
+        boolean typing() {
+            return filter().typing() && page.isEmpty() && dismissal.isEmpty();
+        }
+
+        /** Every alert read, before the keyword. */
+        List<SecurityAlert> allRows() {
+            return alerts.orElse(List.of());
+        }
+
+        /**
+         * The alerts the keyword keeps, in their order. Asked by every frame and every key, so a long list is filtered
+         * once until it, the keyword or the fixes known change.
+         */
+        List<SecurityAlert> rows() {
+            return Rows.of(allRows(), filter().keyword(), fixes.known());
+        }
+
+        /** The last rows worked out, by the identity of the alerts and the fixes, and the keyword. */
+        private static final class Rows {
+
+            private record Entry(
+                    List<SecurityAlert> alerts, String keyword, Map<String, Boolean> fixes, List<SecurityAlert> rows) {}
+
+            private static Entry last;
+
+            static synchronized List<SecurityAlert> of(
+                    List<SecurityAlert> alerts, String keyword, Map<String, Boolean> fixes) {
+                Entry entry = last;
+                if (entry != null
+                        && entry.alerts() == alerts
+                        && entry.fixes() == fixes
+                        && entry.keyword().equals(keyword)) {
+                    return entry.rows();
+                }
+                FilterQuery query = FilterQuery.parse(keyword);
+                List<SecurityAlert> rows = query.isEmpty()
+                        ? alerts
+                        : alerts.stream()
+                                .filter(alert -> SecurityFilter.keeps(alert, query, fixes))
+                                .toList();
+                last = new Entry(alerts, keyword, fixes, rows);
+                return rows;
+            }
+        }
+
         /**
          * The kind {@code step} tabs away, Tab moving right and Shift+Tab left, round from the last to the first: its
-         * alerts are asked for afresh under {@code id}.
+         * alerts are asked for afresh under {@code id}, with the keyword it had.
          */
         Security switched(int step, long id) {
             SecurityKind[] kinds = SecurityKind.values();
-            return loading(kinds[Math.floorMod(kind.ordinal() + step, kinds.length)], id);
+            return loading(kinds[Math.floorMod(kind.ordinal() + step, kinds.length)], id, choices.stoppedTyping());
         }
 
         /**
          * A new read of the first page of the alerts: the ones read stay on screen until it answers, and no later page
-         * is added to them meanwhile.
+         * is added to them meanwhile. What the fixes lookup said is asked again.
          */
         Security rereading(long id) {
             return new Security(
@@ -2574,7 +2700,9 @@ public sealed interface RepoPopup {
                     cursor,
                     page,
                     dismissal,
-                    note);
+                    note,
+                    choices,
+                    Fixes.NONE);
         }
 
         /** The first page GitHub listed, sorted; the cursor stays on the alert it was on, when it is still listed. */
@@ -2584,14 +2712,33 @@ public sealed interface RepoPopup {
 
         /** {@code value} sorted in place of the alerts, the cursor on the alert it was on when it is still there. */
         private Security listing(List<SecurityAlert> value, Paging next) {
-            List<SecurityAlert> sorted = value.stream().sorted(ORDER).toList();
             Optional<String> id = selected().map(SecurityAlert::id);
+            Security listed = new Security(
+                    kind,
+                    requestId,
+                    Optional.of(value.stream().sorted(ORDER).toList()),
+                    next,
+                    Optional.empty(),
+                    cursor,
+                    page,
+                    dismissal,
+                    note,
+                    choices,
+                    fixes);
+            return listed.anchoredTo(id);
+        }
+
+        /** The cursor on the row of the alert {@code id}, else on the same row as far as the rows reach. */
+        private Security anchoredTo(Optional<String> id) {
+            List<SecurityAlert> shown = rows();
             int index = id.map(kept ->
-                            sorted.stream().map(SecurityAlert::id).toList().indexOf(kept))
+                            shown.stream().map(SecurityAlert::id).toList().indexOf(kept))
                     .orElse(-1);
-            int kept = index >= 0 ? index : Math.min(cursor, Math.max(0, sorted.size() - 1));
-            return new Security(
-                    kind, requestId, Optional.of(sorted), next, Optional.empty(), kept, page, dismissal, note);
+            return withCursor(index >= 0 ? index : Math.min(cursor, Math.max(0, shown.size() - 1)));
+        }
+
+        private Security withCursor(int value) {
+            return new Security(kind, requestId, alerts, paging, failure, value, page, dismissal, note, choices, fixes);
         }
 
         Security withFailure(String message) {
@@ -2604,17 +2751,17 @@ public sealed interface RepoPopup {
                     cursor,
                     page,
                     dismissal,
-                    note);
+                    note,
+                    choices,
+                    fixes);
         }
 
         /**
          * Whether the next page should be read now: GitHub has more, nothing is read already, and the cursor is within
-         * {@link Pane#LOOKAHEAD} rows of the end of the alerts read.
+         * {@link Pane#LOOKAHEAD} rows of the end of the alerts the keyword shows.
          */
         boolean wantsMore() {
-            return alerts.isPresent()
-                    && paging.canGrow()
-                    && cursor >= alerts.get().size() - Pane.LOOKAHEAD;
+            return alerts.isPresent() && paging.canGrow() && cursor >= rows().size() - Pane.LOOKAHEAD;
         }
 
         /** The next page is read under {@code id}. */
@@ -2628,7 +2775,9 @@ public sealed interface RepoPopup {
                     cursor,
                     page,
                     dismissal,
-                    note);
+                    note,
+                    choices,
+                    fixes);
         }
 
         /** Whether {@code id} is the read of the next page under way. */
@@ -2670,12 +2819,14 @@ public sealed interface RepoPopup {
                     cursor,
                     page,
                     dismissal,
-                    note);
+                    note,
+                    choices,
+                    fixes);
         }
 
-        /** A move clears the note: it was about the alert the cursor left. */
+        /** A move clears the note, which was about the alert the cursor left, and ends typing: the keyword stays. */
         Security moved(int delta) {
-            int last = Math.max(0, alerts.map(List::size).orElse(0) - 1);
+            int last = Math.max(0, rows().size() - 1);
             return new Security(
                     kind,
                     requestId,
@@ -2685,15 +2836,58 @@ public sealed interface RepoPopup {
                     Math.min(Math.max(cursor + delta, 0), last),
                     page,
                     dismissal,
-                    Optional.empty());
+                    Optional.empty(),
+                    choices.withFilter(kind, filter().withTyping(false)),
+                    fixes);
+        }
+
+        /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */
+        Security withFilter(ListFilter value) {
+            int next = value.keyword().equals(filter().keyword()) ? cursor : 0;
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    paging,
+                    failure,
+                    next,
+                    page,
+                    dismissal,
+                    Optional.empty(),
+                    choices.withFilter(kind, value),
+                    fixes);
+        }
+
+        /** Whether the keyword asks which alerts have a fixing pull request and some read are not known yet. */
+        Optional<List<Integer>> unknownFixes() {
+            if (kind != SecurityKind.DEPENDABOT
+                    || fixes.requestId() != 0
+                    || fixes.failure().isPresent()
+                    || !SecurityFilter.asksForFixes(filter().keyword())) {
+                return Optional.empty();
+            }
+            List<Integer> numbers = allRows().stream()
+                    .filter(alert -> !fixes.known().containsKey(alert.id()))
+                    .filter(NumberedAlert.class::isInstance)
+                    .map(alert -> ((NumberedAlert) alert).number())
+                    .toList();
+            return numbers.isEmpty() ? Optional.empty() : Optional.of(numbers);
+        }
+
+        Security withFixes(Fixes value) {
+            Optional<String> id = selected().map(SecurityAlert::id);
+            return new Security(kind, requestId, alerts, paging, failure, cursor, page, dismissal, note, choices, value)
+                    .anchoredTo(id);
         }
 
         Security withPage(Optional<AlertPage> value) {
-            return new Security(kind, requestId, alerts, paging, failure, cursor, value, dismissal, note);
+            return new Security(
+                    kind, requestId, alerts, paging, failure, cursor, value, dismissal, note, choices, fixes);
         }
 
         Security withDismissal(Optional<Dismissal> value) {
-            return new Security(kind, requestId, alerts, paging, failure, cursor, page, value, Optional.empty());
+            return new Security(
+                    kind, requestId, alerts, paging, failure, cursor, page, value, Optional.empty(), choices, fixes);
         }
 
         /** A note under the list, or on the page when one is open. */
@@ -2708,9 +2902,22 @@ public sealed interface RepoPopup {
                         cursor,
                         page.map(open -> open.withNote(Optional.of(value))),
                         dismissal,
-                        note);
+                        note,
+                        choices,
+                        fixes);
             }
-            return new Security(kind, requestId, alerts, paging, failure, cursor, page, dismissal, Optional.of(value));
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    paging,
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    Optional.of(value),
+                    choices,
+                    fixes);
         }
 
         /**
@@ -2807,8 +3014,10 @@ public sealed interface RepoPopup {
         }
 
         Optional<SecurityAlert> selected() {
-            List<SecurityAlert> all = alerts.orElse(List.of());
-            return all.isEmpty() ? Optional.empty() : Optional.of(all.get(Math.min(cursor, all.size() - 1)));
+            List<SecurityAlert> shown = rows();
+            return shown.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(shown.get(Math.min(Math.max(cursor, 0), shown.size() - 1)));
         }
 
         /**
@@ -2818,6 +3027,7 @@ public sealed interface RepoPopup {
         boolean waitsFor(long id) {
             return id == requestId
                     || growsBy(id)
+                    || (fixes.requestId() != 0 && fixes.requestId() == id)
                     || page.filter(open -> open.fixRequestId() == id || open.readRequestId() == id)
                             .isPresent();
         }

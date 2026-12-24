@@ -21,6 +21,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -208,6 +209,34 @@ class SecretNeverShownTest {
         assertHidden("the refusal's text", refused.toString());
         model.onAlertDismissFailure(refusedDismissal.requestId(), refused.getMessage());
         assertNoFrameShowsIt("the refused dismissal", model);
+    }
+
+    /**
+     * The filter sees only what the rows show: neither the secret nor the comments and metadata that repeat it, so
+     * typing them matches no alert.
+     */
+    @Test
+    void theFilterNeverMatchesTheSecretNorWhatMayRepeatIt() throws IOException {
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        model.onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
+        RepoPopup.Security popup =
+                (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        assertTrue(popup.rows().size() == 2, "both alerts are listed");
+        for (String keyword : List.of(
+                SecretScanningFixtures.SECRET_PART, "rotated", "demo", "secret-name", "token: not", "snippet")) {
+            model.update(Command.START_FILTER);
+            keyword.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+            popup = (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+            assertTrue(popup.rows().isEmpty(), "a keyword the rows do not show matches an alert");
+            model.update(Command.CLOSE_OVERLAY);
+        }
+        // What the rows show still matches
+        model.update(Command.START_FILTER);
+        "personal".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        popup = (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        assertTrue(popup.rows().size() == 2, "the kind of secret matches");
+        assertNoFrameShowsIt("the filtered list", model);
     }
 
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */

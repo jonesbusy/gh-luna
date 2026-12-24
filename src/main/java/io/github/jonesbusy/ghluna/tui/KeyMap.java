@@ -1673,13 +1673,40 @@ public final class KeyMap {
 
     /** The security popup on alerts x dismisses: Dependabot's, code scanning's and secret scanning's, not advisories. */
     public static List<Hint> securityHints(boolean dismissable) {
-        if (!dismissable) {
-            return SECURITY_HINTS;
-        }
+        return securityHints(dismissable, false);
+    }
+
+    /**
+     * As {@link #securityHints(boolean)}, with {@code /} to filter the alerts read, and Esc clearing the keyword when
+     * {@code filtered}.
+     */
+    public static List<Hint> securityHints(boolean dismissable, boolean filtered) {
         List<Hint> hints = new ArrayList<>(SECURITY_HINTS);
-        hints.add(1, new Hint("x", "dismiss"));
+        if (dismissable) {
+            hints.add(1, new Hint("x", "dismiss"));
+        }
+        hints.add(hints.indexOf(new Hint("tab", "kind")), new Hint("/", "filter"));
+        if (filtered) {
+            hints.set(hints.indexOf(new Hint("esc", "close")), new Hint("esc", "clear"));
+        }
         return List.copyOf(hints);
     }
+
+    /** The security popup when its keyword keeps none of the alerts read. */
+    public static final List<Hint> SECURITY_NO_MATCH_HINTS = List.of(
+            new Hint("/", "filter"),
+            new Hint("esc", "clear"),
+            new Hint("tab", "kind"),
+            new Hint("r", "refresh"),
+            new Hint("q", "quit"));
+
+    /** The keyword of the security popup while it is typed: Tab completes a qualifier, Enter reads the alert. */
+    public static final List<Hint> SECURITY_FILTER_HINTS = List.of(
+            new Hint("type", "to filter"),
+            new Hint("↑↓", "pick"),
+            new Hint("tab", "complete"),
+            new Hint("enter", "read"),
+            new Hint("esc", "clear"));
 
     /** The reasons of a dismissal: Enter takes the one under the cursor, Esc gives up. */
     public static final List<Hint> CHOICE_HINTS_BACK = List.of(

@@ -214,7 +214,9 @@
   token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`. The pull
   request that fixes a Dependabot alert (`SecurityClient.fixingPull`) is GraphQL's `vulnerabilityAlert(number:) {
   dependabotUpdate { pullRequest error } }`, which REST does not give; failing that, a search of Dependabot's pull
-  requests that name the package in their title (`FixingPull.searched`). Code scanning's are `GET
+  requests that name the package in their title (`FixingPull.searched`). Whether each alert of the list has a fixing pull request
+  (`SecurityClient.fixes`, for the popup's `has:fix`) is one GraphQL query of `vulnerabilityAlert(number:)` aliases per
+  `FIXES_PER_QUERY` alerts, asked only once a filter names it; an alias GitHub does not answer stays unknown. Code scanning's are `GET
   /repos/{repo}/code-scanning/alerts?state=open`, paged the same way, as `CodeScanningAlert`:
   its severity is the rule's `security_severity_level` when it has one, otherwise the rule's `severity` (`error`,
   `warning`, `note`), mapped by `AlertSeverity.ofCodeScanning` while `severityLabel` keeps GitHub's word. The list

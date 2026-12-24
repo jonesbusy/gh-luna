@@ -13,7 +13,7 @@
 ╭ │  ! warning  js/unused-... CodeQL   Unsafe use of js/unused-loc...   3d   │─╮
 │ │                                                                          │ │
 │ │ #9 · src/unzip.js:12-14 · main · CodeQL 2.19.0                           │ │
-│ │ enter read · tab kind · r refresh · o browser · esc close                │ │
+│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  read  x  dismiss  ↑↓  choose  tab  kind  esc  close  q  quit ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  /  filter  esc  close  q  quit ⋯ loading

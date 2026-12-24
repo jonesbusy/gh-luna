@@ -13,7 +13,7 @@
 │         │  ! warning  js/unused-local... CodeQL   src/app.js:30-32          Unsafe use of js/unu...   3d   │         │
 │         │                                                                                                  │         │
 │         │ #9 · src/unzip.js:12-14 · main · CodeQL 2.19.0                                                   │         │
-│         │ enter read · tab kind · r refresh · o browser · esc close                                        │         │
+│         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                              ││                                                                      │
 │                                              ││                                                                      │
@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  enter  read  x  dismiss  ↑↓  choose  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit        ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  r  refresh  o  browser  esc  close  q  quit      ⋯ loading

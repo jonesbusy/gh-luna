@@ -203,6 +203,35 @@ class SecurityClientTest {
     }
 
     @Test
+    void theFixesAreLookedUpByAliasesAHundredAQueryAndAnAlertNotAnsweredStaysUnknown() throws IOException {
+        List<Integer> numbers = new ArrayList<>();
+        for (int number = 1; number <= 150; number++) {
+            numbers.add(number);
+        }
+        reply("POST /graphql", 200, """
+                {"data": {"repository": {
+                  "a1": {"dependabotUpdate": {"pullRequest": {"number": 77}}},
+                  "a2": {"dependabotUpdate": {"pullRequest": null}},
+                  "a3": {"dependabotUpdate": null},
+                  "a101": {"dependabotUpdate": {"pullRequest": {"number": 78}}}}},
+                 "errors": [{"message": "Could not resolve to a RepositoryVulnerabilityAlert"}]}
+                """);
+        Map<Integer, Boolean> fixes = client().fixes(REPO, numbers);
+        assertEquals(Map.of(1, true, 2, false, 3, false, 101, true), fixes);
+        assertEquals(List.of("POST /graphql", "POST /graphql"), requests);
+        assertTrue(bodies.get(0).contains("a100: vulnerabilityAlert(number: 100)"));
+        assertFalse(bodies.get(0).contains("a101:"));
+        assertTrue(bodies.get(1).contains("a150: vulnerabilityAlert(number: 150)"));
+    }
+
+    @Test
+    void aRefusedLookupOfTheFixesSaysWhy() {
+        reply("POST /graphql", 200, "{\"data\": null, \"errors\": [{\"message\": \"Resource not accessible\"}]}");
+        IOException refused = assertThrows(IOException.class, () -> client().fixes(REPO, List.of(1)));
+        assertEquals("Resource not accessible", refused.getMessage());
+    }
+
+    @Test
     void aNextPageElsewhereIsNotFollowedSoTheTokenStaysWithGitHub() {
         assertEquals(
                 Optional.empty(),
