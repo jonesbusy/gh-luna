@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls 2   Issues   Actions   Releases
+╭ Pull requests 2 ─────────────────────────────────────────╮
+│ › ● #42    ⧉ 3/5 Add the thing  feature    open      11d │
+│   ● #43    Add the thing        feature    open      11d │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────╮
+│ #42  Add the thing                                       │
+│ open · pull request · stack #397 · 3 of 5 · into main... │
+│ https://github.com/octocat/gh-luna/pull/42               │
+╰──────────────────────────────────────────────────────────╯
+  tab  issues  esc  back  r  refresh  ?  help  q  quit     ✓

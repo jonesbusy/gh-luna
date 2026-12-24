@@ -86,6 +86,7 @@ import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
+import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.TimelineEvent;
@@ -4547,6 +4548,11 @@ public final class AppView {
                 quiet(" into "),
                 Span.styled(request.base(), referenceStyle())));
         lines.add(Line.from(byline));
+        request.stack()
+                .ifPresent(place -> lines.add(field(
+                        "Stack",
+                        List.of(quiet("⧉ #" + place.stack() + " · " + place.position() + " of " + place.size()
+                                + (place.base().isEmpty() ? "" : " · into " + place.base()))))));
         // Labels only when there are some: a line saying "none" would push the comments down for nothing
         if (!request.labels().isEmpty()) {
             lines.add(field("Labels", labelSpans(request.labels(), request.labelColors())));
@@ -5957,12 +5963,13 @@ public final class AppView {
     }
 
     /**
-     * The title in its column, after the issue's place among sub-issues: {@code ↳#12} names its parent, {@code [3/4]}
-     * counts its closed sub-issues. The tag takes its cells from the title, so the columns stay in line.
+     * The title in its column, after the pull request's place in its stack ({@code ⧉ 3/5}) or the issue's place among
+     * sub-issues: {@code ↳#12} names its parent, {@code [3/4]} counts its closed sub-issues. The tag takes its cells
+     * from the title, so the columns stay in line, and is dropped before the title when the row is short.
      */
     private List<Span> titleSpans(WorkItem item, Columns columns) {
         int room = Math.max(1, columns.title() - 1 - numberOverflow(item));
-        String tag = familyTag(item);
+        String tag = stackTag(item) + familyTag(item);
         int tagWidth = CharWidth.of(tag);
         if (tag.isEmpty() || room - tagWidth < MIN_TAGGED_TITLE) {
             return List.of(Span.raw(fit(item.title(), room) + " "));
@@ -5972,6 +5979,22 @@ public final class AppView {
 
     /** The fewest title cells left beside a sub-issue tag: on a narrower row the title wins. */
     private static final int MIN_TAGGED_TITLE = 8;
+
+    /**
+     * {@code ⧉ 3/5 } on a pull request that is the third of a stack of five, counted from the bottom: text, so it reads
+     * without colour; empty otherwise.
+     */
+    static String stackTag(WorkItem item) {
+        return item.stack()
+                .map(place -> "⧉ " + place.position() + "/" + place.size() + " ")
+                .orElse("");
+    }
+
+    /** {@code stack #397 · 3 of 5 · into main}: where a pull request stands in its stack, and where the stack merges. */
+    static String stackFact(StackPlace place) {
+        return "stack #" + place.stack() + " · " + place.position() + " of " + place.size()
+                + (place.base().isEmpty() ? "" : " · into " + place.base());
+    }
 
     /**
      * {@code ⊘ } on an issue an open issue blocks, {@code ↳#12 } on a sub-issue, {@code [3/4] } on a parent, each that
@@ -6031,6 +6054,7 @@ public final class AppView {
         if (!reviewFact(item).isEmpty()) {
             facts.add(1, reviewFact(item));
         }
+        item.stack().ifPresent(place -> facts.add(1, stackFact(place)));
         item.family().parent().ifPresent(parent -> facts.add("sub-issue of " + parent.reference(item.repo())));
         if (item.family().isParent()) {
             facts.add(item.family().subIssuesDone() + " of " + item.family().subIssues() + " sub-issues closed");

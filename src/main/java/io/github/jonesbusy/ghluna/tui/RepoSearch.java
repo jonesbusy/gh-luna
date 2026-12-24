@@ -15,7 +15,7 @@ final class RepoSearch {
 
     /** The values of {@code is:} only gh-luna can tell, and those the search itself sets. */
     private static final Set<String> OWN_STATES =
-            Set.of("pr", "issue", "stale", "pinned", "sub-issue", "parent", "blocked", "blocking");
+            Set.of("pr", "issue", "stale", "pinned", "sub-issue", "parent", "blocked", "blocking", "stacked");
 
     private RepoSearch() {}
 
