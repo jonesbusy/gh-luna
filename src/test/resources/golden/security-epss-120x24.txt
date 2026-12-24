@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+│ Path      not cloned yet                                 ││ Fork      asking GitHub                                  │
+│ Branch    no clone                                       ││ Default                                                  │
+│ Changes                                                  ││ Topics                                                   │
+╰──────────────────────────────────────────────────────────╯│                                                          │
+╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
+│ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  4 open                                   │         │
+│         │                                                                                                  │         │
+╰─────────│› ✗ critical lodash             npm      web/package-lock.json       0.4% Prototype pol...   5d   │─────────╯
+╭ Files ──│  ✗ high     minimist           npm      web/package-lock.json      27.2% Prototype pol...   6d   │─────────╮
+│ ⋯ Readin│  ! medium   axios              npm      web/package-lock.json            Prototype pol...   3d   │         │
+│         │  · low      qs                 npm      web/package-lock.json      <0.1% Prototype pol...   4d   │         │
+│         │                                                                                                  │         │
+│         │ #5 · web/package-lock.json · runtime · direct · GHSA-p6mc-m468-83gw · CVE-2020-8203              │         │
+│         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │
+│         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  S  sort  r  refresh  esc  close  q  quit         ⋯ loading

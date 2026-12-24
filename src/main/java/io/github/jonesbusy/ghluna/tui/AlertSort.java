@@ -24,6 +24,7 @@ public enum AlertSort {
     OLDEST("oldest"),
     PACKAGE("package"),
     MANIFEST("manifest"),
+    EPSS("EPSS"),
     RULE("rule"),
     FILE("file"),
     TOOL("tool"),
@@ -36,7 +37,7 @@ public enum AlertSort {
     REPORTER("reporter");
 
     private static final Map<SecurityKind, List<AlertSort>> CHOICES = Map.of(
-            SecurityKind.DEPENDABOT, List.of(SEVERITY, NEWEST, OLDEST, PACKAGE, MANIFEST),
+            SecurityKind.DEPENDABOT, List.of(SEVERITY, NEWEST, OLDEST, PACKAGE, MANIFEST, EPSS),
             SecurityKind.CODE_SCANNING, List.of(SEVERITY, NEWEST, OLDEST, RULE, FILE, TOOL),
             SecurityKind.SECRET_SCANNING, List.of(SEVERITY, NEWEST, OLDEST, SECRET_TYPE, PROVIDER),
             SecurityKind.ADVISORIES, List.of(SEVERITY, UPDATED, PUBLISHED, STATE, GHSA, REPORTER));
@@ -72,6 +73,14 @@ public enum AlertSort {
             case OLDEST -> Comparator.comparing(SecurityAlert::createdAt);
             case PACKAGE -> text(alert -> alert instanceof DependabotAlert dependabot ? dependabot.packageName() : "");
             case MANIFEST -> text(alert -> alert instanceof DependabotAlert dependabot ? dependabot.manifest() : "");
+            // Highest first, one GitHub does not rate last
+            case EPSS ->
+                Comparator.comparingDouble((SecurityAlert alert) -> alert instanceof DependabotAlert dependabot
+                        ? -dependabot
+                                .epss()
+                                .map(DependabotAlert.Epss::probability)
+                                .orElse(-1.0)
+                        : 1.0);
             case RULE -> text(alert -> alert instanceof CodeScanningAlert scanning ? scanning.ruleId() : "");
             case FILE ->
                 text(alert -> alert instanceof CodeScanningAlert scanning

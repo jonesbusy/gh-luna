@@ -211,7 +211,9 @@
   link on the endpoint itself is kept (`nextPage`), and `more` reads nothing but a path on it, so the token never
   leaves the API; a secret's next page is asked with `hide_secret=true` whatever the link kept. A refusal goes through `SecurityClient.refused`, which says what to fix (alerts turned off, a classic
   token without `security_events`, the fine-grained permission, the access) and keeps GitHub's message, never the
-  token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`. The pull
+  token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`, its EPSS from
+  `security_advisory.epss[]` (`percentage` and `percentile`, a number or text; empty when missing, never a zero) and
+  `dependency.relationship`. The pull
   request that fixes a Dependabot alert (`SecurityClient.fixingPull`) is GraphQL's `vulnerabilityAlert(number:) {
   dependabotUpdate { pullRequest error } }`, which REST does not give; failing that, a search of Dependabot's pull
   requests that name the package in their title (`FixingPull.searched`). Whether each alert of the list has a fixing pull request

@@ -89,7 +89,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
 | Inbox | `repo:`, `reason:` (`mention`, `review_requested`, `assign`…), `is:unread`, `is:read`, `is:pr`, `is:issue`, `is:release`, `is:discussion`, `is:commit`, `is:ci`, `is:alert` |
-| Security popup (`$`), Dependabot | `severity:` (`critical`, `high`, `medium` or `moderate`, `low`), `ecosystem:`, `package:`, `manifest:`, `scope:` (`runtime`, `development`), `has:patch` (a patched version exists), `has:fix` (GitHub links a fixing pull request: asked once the filter names it) |
+| Security popup (`$`), Dependabot | `severity:` (`critical`, `high`, `medium` or `moderate`, `low`), `ecosystem:`, `package:`, `manifest:`, `scope:` (`runtime`, `development`), `has:patch` (a patched version exists), `has:fix` (GitHub links a fixing pull request: asked once the filter names it), `is:direct`, `is:transitive`, `epss:` (a percentage with `>`, `>=`, `<`, `<=` or `=`, a bare number meaning at least: `epss:>1`; an unrated alert never matches) |
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
@@ -110,7 +110,7 @@ default order, then to the alert's number, so the list never jumps between reads
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
 | Inbox | Newest, oldest, unread first, repository, reason |
-| Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest |
+| Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest, EPSS (highest first, unrated last) |
 | Security popup, code scanning | Severity, newest, oldest, rule, file (then line), tool |
 | Security popup, secret scanning | Validity (the severity gh-luna gives a secret), newest, oldest, kind of secret, provider |
 | Security popup, advisories | Severity, recently updated, newest published (unpublished last), state (triage, draft, published, closed, withdrawn), GHSA, reporter (nobody known last) |
