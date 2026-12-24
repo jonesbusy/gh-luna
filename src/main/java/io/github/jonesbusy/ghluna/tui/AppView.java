@@ -1626,8 +1626,10 @@ public final class AppView {
         return spans;
     }
 
-    /** The list of the tab, its selected item in full in a tile underneath. */
-    /** {@code closed} is whether the list holds closed and merged items too, not only open ones. */
+    /**
+     * The list of the tab, its selected item in full in a tile underneath. {@code closed} is whether the list holds closed
+     * and merged items too, not only open ones.
+     */
     private Column itemList(
             Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now, boolean closed) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
@@ -1967,13 +1969,13 @@ public final class AppView {
         return release.latest() ? Style.EMPTY.fg(theme.success()) : theme.label();
     }
 
-    /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
     /** Rows the diff popup shows: a failed refresh takes one of them for its reason, under the diff. */
     static int diffRows(int height, PullPopup.Diff diff) {
         boolean failureLine = diff.failure().isPresent() && diff.files().isPresent();
         return Math.max(1, readerRows(height) - (failureLine ? 1 : 0));
     }
 
+    /** Rows of notes in the release popup: what its facts, its files and its key line leave. */
     static int releaseNotesRows(int height, Release release) {
         return Math.max(
                 1,
@@ -2778,7 +2780,6 @@ public final class AppView {
                                 .stripTrailing())));
     }
 
-    /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
     /** Whether x dismisses {@code alert}: an open alert of the three numbered kinds. */
     static boolean dismissable(SecurityAlert alert) {
         return alert instanceof NumberedAlert && alert.state().equals("open");
@@ -2805,6 +2806,7 @@ public final class AppView {
                 : Optional.empty();
     }
 
+    /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
     static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
         return switch (page.alert()) {
             case DependabotAlert _ -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
@@ -3029,7 +3031,7 @@ public final class AppView {
                 Span.raw(fit(tags.isEmpty() ? "none" : String.join(" · ", tags), Math.max(1, inner - 12))
                         .stripTrailing()))));
         CodeScanningAlert.Instance at = alert.instance();
-        String commit = at.commitSha().length() > 7 ? at.commitSha().substring(0, 7) : at.commitSha();
+        String commit = Commit.shortSha(at.commitSha());
         facts.add(padded(Line.from(
                 Span.styled(pad("Location", 12), key),
                 Span.styled(at.place().isBlank() ? "no file" : at.place(), Style.EMPTY.fg(theme.reference())),
@@ -3178,10 +3180,6 @@ public final class AppView {
         return popup(" Workflows ", elements).width(dialogWidth).length(Math.min(height - 2, elements.size() + 2));
     }
 
-    /**
-     * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
-     * the cursor in the focused field, or a choice between arrows.
-     */
     /**
      * The approval of a held run while its pull request is read, approved or refused. Once read, the confirmation over
      * it asks the question with its warning.
@@ -3547,6 +3545,10 @@ public final class AppView {
         return listDialog(" Worktrees ", rows, inner, width, height);
     }
 
+    /**
+     * The run-workflow form: each field's name, whether it is required and its description, then its value: text with
+     * the cursor in the focused field, or a choice between arrows.
+     */
     private Element dispatchDialog(RepoPopup.Dispatch dispatch, int width, int height) {
         int room = readerTextWidth(width) - 1;
         List<Line> rows = new ArrayList<>();
@@ -4485,10 +4487,6 @@ public final class AppView {
                 .orElseGet(() -> pending("Asking GitHub for the checks")));
     }
 
-    /**
-     * The checks of the head commit: a count by outcome, then the first ones. A failure to read them is said here, and
-     * the rest of the pull request still shows.
-     */
     /**
      * The width of the state column in the checks popup: 22, or wide enough for the longest state (such as a required
      * check still expected) as long as the names keep {@link #MIN_CHECK_NAME} columns.
@@ -5684,7 +5682,6 @@ public final class AppView {
                 + sortNote(dashboard.filter(group));
     }
 
-    /** The first items of a group the selection is not in, or what it shows instead of items. */
     /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
     private List<Line> peek(
             Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, PullFacts facts) {
@@ -8348,10 +8345,6 @@ public final class AppView {
         return Line.from(Span.styled(" " + fit(merge.summary(), Math.max(1, width - 2)), style));
     }
 
-    /**
-     * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
-     * Enter proposes the row under the cursor, and the confirmation names it.
-     */
     /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
     private Line chooseKeys(String move, String enter) {
         return padded(Line.from(
@@ -8363,6 +8356,10 @@ public final class AppView {
                 Span.styled(" cancel", theme.keyLabel())));
     }
 
+    /**
+     * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
+     * Enter proposes the row under the cursor, and the confirmation names it.
+     */
     private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
@@ -9454,10 +9451,6 @@ public final class AppView {
         return comparing.other().equals(name) ? Optional.of(comparing.base() ? "head" : "base") : Optional.empty();
     }
 
-    /**
-     * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
-     * no tag has is offered as a new tag in a clone.
-     */
     /** "Delete the tag v1.0 locally and on origin?", or the count of tags when there are several. */
     private static String tagDeletionQuestion(RepoPopup.Tags.Deletion deletion) {
         List<TagDeletion> deletions =
@@ -9553,6 +9546,10 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
+    /**
+     * The tags, the newest first, each with its commit, its age and, in a clone, whether the remote has it. A typed name
+     * no tag has is offered as a new tag in a clone.
+     */
     private Element tagsDialog(RepoPopup.Tags tags, int width, int height, Instant now) {
         if (tags.deletion().isPresent() && tags.running().isEmpty()) {
             return tagDeletionDialog(tags.deletion().get(), width, height);
@@ -9996,11 +9993,7 @@ public final class AppView {
                 .map(PullRequest::headSha)
                 .filter(compose.commitId()::equals)
                 .isPresent();
-        return head
-                ? ""
-                : " of the commit "
-                        + compose.commitId()
-                                .substring(0, Math.min(7, compose.commitId().length()));
+        return head ? "" : " of the commit " + Commit.shortSha(compose.commitId());
     }
 
     /**

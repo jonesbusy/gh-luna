@@ -58,7 +58,7 @@ public record WorkflowRun(
 
     /** The commit as GitHub abbreviates it. */
     public String shortSha() {
-        return sha.substring(0, Math.min(7, sha.length()));
+        return Commit.shortSha(sha);
     }
 
     /** How long it took, once it finished. */

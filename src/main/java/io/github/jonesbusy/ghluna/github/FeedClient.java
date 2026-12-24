@@ -395,7 +395,7 @@ public class FeedClient {
     }
 
     private static String shortened(String sha) {
-        return sha.substring(0, Math.min(7, sha.length()));
+        return Commit.shortSha(sha);
     }
 
     /** GitHub's {@code action} as a verb. */

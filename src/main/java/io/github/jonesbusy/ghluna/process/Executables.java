@@ -24,7 +24,7 @@ public final class Executables {
     private Executables() {}
 
     /** Whether this process runs on Windows. */
-    static boolean windows() {
+    public static boolean windows() {
         return System.getProperty("os.name", "").startsWith("Windows");
     }
 

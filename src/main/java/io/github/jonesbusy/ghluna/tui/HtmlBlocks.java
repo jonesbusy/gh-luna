@@ -108,7 +108,7 @@ final class HtmlBlocks {
         /** Whether the line is fenced code: a fence, or a line between two. */
         boolean takes(String line) {
             if (fence.isPresent()) {
-                if (closes(line, fence.get())) {
+                if (CommentText.closes(line, fence.get())) {
                     fence = Optional.empty();
                 }
                 return true;
@@ -544,15 +544,6 @@ final class HtmlBlocks {
             }
             return span >= spans.size() || at < spans.get(span)[0];
         }
-    }
-
-    private static boolean closes(String line, String fence) {
-        String stripped = line.strip();
-        int length = 0;
-        while (length < stripped.length() && stripped.charAt(length) == fence.charAt(0)) {
-            length++;
-        }
-        return length >= fence.length() && stripped.substring(length).isBlank();
     }
 
     /**

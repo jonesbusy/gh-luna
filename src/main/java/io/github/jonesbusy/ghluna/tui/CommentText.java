@@ -764,7 +764,7 @@ public final class CommentText {
     }
 
     /** Whether {@code line} closes a fence opened by {@code fence}: the same mark, at least as long, and nothing after. */
-    private static boolean closes(String line, String fence) {
+    static boolean closes(String line, String fence) {
         String stripped = line.strip();
         int length = 0;
         while (length < stripped.length() && stripped.charAt(length) == fence.charAt(0)) {

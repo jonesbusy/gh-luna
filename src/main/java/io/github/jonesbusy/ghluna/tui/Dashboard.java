@@ -87,8 +87,10 @@ public record Dashboard(
             }
         }
 
-        /** A bulk change in progress: {@code requestId} tells its result apart from any other. */
-        /** {@code noun} names one of the items: pull request, issue, or item when they are mixed. */
+        /**
+         * A bulk change in progress: {@code requestId} tells its result apart from any other. {@code noun} names one of
+         * the items: pull request, issue, or item when they are mixed.
+         */
         public record Running(long requestId, PullOperation operation, int count, String noun) {}
 
         /** What one of the items is called: pull request, issue, or item when they are mixed. */

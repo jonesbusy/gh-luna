@@ -661,7 +661,7 @@ public final class PullPlan {
         return count == 1 ? "1 line" : count + " lines";
     }
 
-    private static String lower(String text) {
+    static String lower(String text) {
         return Character.toLowerCase(text.charAt(0)) + text.substring(1);
     }
 

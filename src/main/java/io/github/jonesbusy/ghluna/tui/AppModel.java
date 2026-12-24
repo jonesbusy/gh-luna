@@ -107,6 +107,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -397,13 +398,11 @@ public final class AppModel {
         }
 
         /**
-         * The changed files of a pull request, reported through {@link #onDiff}. Read-only.
+         * The changed files of a pull request, reported through {@link #onDiff}, and beside them its review threads,
+         * answered with {@code threadsId}. Read-only.
          *
          * @param conflicting the pull request when GitHub says it conflicts: the files that do are then found and
          *     reported through {@link #onConflicts}
-         */
-        /**
-         * The changed files of a pull request, and beside them its review threads, answered with {@code threadsId}.
          */
         record LoadDiff(
                 long requestId,
@@ -437,10 +436,6 @@ public final class AppModel {
         /** The checks of one commit and the pull requests that contain it, answered by {@link #onCommitChecks}. */
         record LoadCommitChecks(long requestId, RepoRef repo, String sha) implements Effect {}
 
-        /**
-         * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
-         * commit.
-         */
         /** Replaces the text of the user's own comment on a commit, after Enter in its confirmation. */
         record EditCommitComment(long requestId, RepoRef repo, long commentId, String text) implements Effect {}
 
@@ -479,6 +474,10 @@ public final class AppModel {
                 List<PullClient.DraftComment> comments)
                 implements Effect {}
 
+        /**
+         * Posts a comment on a commit, after Enter in its confirmation: on the line at {@code place}, or on the whole
+         * commit.
+         */
         record CommentOnCommit(
                 long requestId, RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
                 implements Effect {}
@@ -4655,7 +4654,6 @@ public final class AppModel {
         return setPopup(new PullPopup.Links(items, 0));
     }
 
-    /** The linked items popup: Enter opens the one under the cursor here, o on GitHub. */
     /**
      * The key K: an issue's parent, sub-issues and dependencies, or the issues a pull request closes, once GitHub has
      * listed them.
@@ -11625,7 +11623,7 @@ public final class AppModel {
                 text.append(" (").append(at.typeLabel()).append(')');
             }
             if (!at.commitSha().isBlank()) {
-                String commit = at.commitSha().length() > 7 ? at.commitSha().substring(0, 7) : at.commitSha();
+                String commit = Commit.shortSha(at.commitSha());
                 text.append(" at commit `").append(commit).append('`');
             }
             if (!at.webUrl().isBlank() && !at.inFile()) {
@@ -12441,7 +12439,6 @@ public final class AppModel {
         return url == null || url.isBlank() ? Effect.NONE : new Effect.OpenUrl(url);
     }
 
-    /** The runs of the actions tab, for the read that asked for them. */
     /** The runs of the tab. The run popup open over it shows its run as they say it is now. */
     public void onRuns(long requestId, List<WorkflowRun> runs) {
         updateActions(requestId, actions -> actions.withRuns(runs));
@@ -13539,7 +13536,7 @@ public final class AppModel {
         return offered
                 ? Optional.empty()
                 : Optional.of(
-                        plan.blocked().orElse("Nothing to " + operation.label().toLowerCase()));
+                        plan.blocked().orElse("Nothing to " + operation.label().toLowerCase(Locale.ROOT)));
     }
 
     private static String syncRefusal(Optional<RepoInfo> info) {

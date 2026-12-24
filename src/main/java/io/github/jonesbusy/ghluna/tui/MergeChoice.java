@@ -30,9 +30,10 @@ public record MergeChoice(PullOperation operation, Optional<MergeMethod> method)
     public String label() {
         return switch (operation) {
             case MERGE -> method.orElseThrow().label();
-            case ADMIN_MERGE -> "Admin merge: " + lower(method.orElseThrow().label());
+            case ADMIN_MERGE ->
+                "Admin merge: " + PullPlan.lower(method.orElseThrow().label());
             case AUTO_MERGE ->
-                "Auto-merge when ready: " + lower(method.orElseThrow().label());
+                "Auto-merge when ready: " + PullPlan.lower(method.orElseThrow().label());
             default -> "Disable auto-merge";
         };
     }
@@ -40,9 +41,5 @@ public record MergeChoice(PullOperation operation, Optional<MergeMethod> method)
     /** What the merge writes: the method, or nothing when auto-merge is turned off. */
     Optional<PullChange> change() {
         return method.map(PullChange.Merge::new);
-    }
-
-    private static String lower(String text) {
-        return Character.toLowerCase(text.charAt(0)) + text.substring(1);
     }
 }

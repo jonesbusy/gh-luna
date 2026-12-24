@@ -493,10 +493,6 @@ public final class DiffText {
     }
 
     /**
-     * The index and the patches, each line comment of {@code comments} under its line; the ones placed are added to
-     * {@code placed}.
-     */
-    /**
      * What is said on the lines of a diff, and what of it the patches placed under its line.
      *
      * @param original whether threads go at the line they started on, in the diff of one commit, rather than where
@@ -680,9 +676,7 @@ public final class DiffText {
                         ? "none: the first commit"
                         : String.join(
                                 " ",
-                                detail.parents().stream()
-                                        .map(parent -> parent.length() > 7 ? parent.substring(0, 7) : parent)
-                                        .toList()),
+                                detail.parents().stream().map(Commit::shortSha).toList()),
                 Kind.FACT,
                 room,
                 rows);
@@ -741,7 +735,7 @@ public final class DiffText {
                 String state = check.state().isBlank() ? "" : " · " + check.state();
                 fact(
                         name,
-                        checkSymbol(check.outcome()) + " " + check.name() + state,
+                        AppView.checkSymbol(check.outcome()) + " " + check.name() + state,
                         checkKind(check.outcome()),
                         room,
                         rows);
@@ -802,15 +796,6 @@ public final class DiffText {
     }
 
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'");
-
-    private static String checkSymbol(Check.Outcome outcome) {
-        return switch (outcome) {
-            case FAILING -> "✗";
-            case PENDING -> "⋯";
-            case PASSING -> "✓";
-            case NEUTRAL -> "–";
-        };
-    }
 
     private static Kind checkKind(Check.Outcome outcome) {
         return switch (outcome) {

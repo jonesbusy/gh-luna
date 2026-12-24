@@ -27,7 +27,7 @@ public record Tag(String name, String commit, Optional<Instant> date, boolean an
 
     /** The first seven characters of the commit, as git abbreviates it. */
     public String shortCommit() {
-        return commit.length() > 7 ? commit.substring(0, 7) : commit;
+        return Commit.shortSha(commit);
     }
 
     /** Whether a push may add the tag to the remote: the clone has it and the remote lacks it, or could not be read. */

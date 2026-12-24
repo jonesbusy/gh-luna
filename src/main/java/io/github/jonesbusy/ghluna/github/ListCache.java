@@ -4,14 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.process.WholeFile;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
@@ -94,14 +93,7 @@ public class ListCache {
             Path folder = file.getParent();
             Files.createDirectories(folder);
             restrict(folder);
-            // Written beside the target and moved over it, so a reader never sees half a file
-            Path temp = Files.createTempFile(folder, "list-", ".tmp");
-            try {
-                Files.write(temp, JSON.writeValueAsBytes(node));
-                move(temp, file);
-            } finally {
-                Files.deleteIfExists(temp);
-            }
+            WholeFile.write(file, "list-", JSON.writeValueAsBytes(node));
         } catch (IOException | RuntimeException unwritable) {
             // Defensive: a full disk or a read-only home must not turn a working list into an error
         }
@@ -129,14 +121,6 @@ public class ListCache {
     private static void restrict(Path folder) throws IOException {
         if (folder.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             Files.setPosixFilePermissions(folder, OWNER_ONLY);
-        }
-    }
-
-    private static void move(Path from, Path to) throws IOException {
-        try {
-            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException notAtomic) {
-            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

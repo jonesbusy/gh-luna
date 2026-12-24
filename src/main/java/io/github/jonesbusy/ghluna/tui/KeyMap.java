@@ -207,7 +207,6 @@ public final class KeyMap {
             new Hint("←→", "move or choose"),
             new Hint("esc", "cancel"));
 
-    /** A run over the actions tab, or the checks of a pull request: Enter reads a job's log. */
     /** The actions tab's keys, with a after Enter while the run under the cursor waits for a maintainer. */
     public static List<Hint> withApproveRun(List<Hint> hints) {
         List<Hint> next = new ArrayList<>(hints);
@@ -486,9 +485,6 @@ public final class KeyMap {
     }
 
     /**
-     * The topics: Enter adds the typed name ({@code add}), Delete removes the topic under the cursor ({@code remove}).
-     */
-    /**
      * The label picker: {@code /} types a name to find a label or create it, Delete deletes the label under the cursor
      * from the repository.
      */
@@ -540,6 +536,9 @@ public final class KeyMap {
                 .toList();
     }
 
+    /**
+     * The topics: Enter adds the typed name ({@code add}), Delete removes the topic under the cursor ({@code remove}).
+     */
     public static List<Hint> topicHints(boolean add, boolean remove) {
         List<Hint> hints = new ArrayList<>();
         if (add) {
@@ -691,11 +690,11 @@ public final class KeyMap {
     public static final List<Hint> COPILOT_HINTS = List.of(
             new Hint("↑↓", "effort"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** The update popup: Enter proposes the method, which a second Enter confirms. */
     /** The lock popup: a reason, then Enter proposes the lock. */
     public static final List<Hint> LOCK_HINTS = List.of(
             new Hint("↑↓", "reason"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /** The update popup: Enter proposes the method, which a second Enter confirms. */
     public static final List<Hint> UPDATE_HINTS = List.of(
             new Hint("↑↓", "method"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
@@ -950,7 +949,6 @@ public final class KeyMap {
     /** J lists the issues and pull requests a text links to, where it has any. */
     public static final Hint TEXT_LINKS_HINT = new Hint("J", "links");
 
-    /** The linked items popup: Enter opens one here, o on GitHub. */
     /** The relationships popup of an issue, or of a pull request the issues it closes: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
             new Hint("a", "add"),
@@ -997,6 +995,7 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The linked items popup: Enter opens one here, o on GitHub. */
     public static final List<Hint> LINKS_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("enter", "open"),
@@ -1234,7 +1233,7 @@ public final class KeyMap {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
-            hints.add(new Hint("tab", section.next().label().toLowerCase()));
+            hints.add(new Hint("tab", section.next().label().toLowerCase(Locale.ROOT)));
         }
         boolean list = section == Section.PULLS || section == Section.ISSUES;
         hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
@@ -1258,7 +1257,7 @@ public final class KeyMap {
             // Behind, u leads the bar already
             update.filter(_ -> !git.behind())
                     .ifPresent(operation ->
-                            hints.add(new Hint("u", operation.label().toLowerCase())));
+                            hints.add(new Hint("u", operation.label().toLowerCase(Locale.ROOT))));
             if (clone) {
                 hints.add(new Hint("c", "clone"));
             }
@@ -1275,7 +1274,7 @@ public final class KeyMap {
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
             }
-            hints.add(new Hint("tab", section.next().label().toLowerCase()));
+            hints.add(new Hint("tab", section.next().label().toLowerCase(Locale.ROOT)));
             if (history) {
                 hints.add(new Hint("l", "history"));
             }
@@ -1354,11 +1353,10 @@ public final class KeyMap {
      * The changes a pull request or an issue screen would accept now: only these keys go in its status bar.
      *
      * @param merge the first row of the merge popup, which names the m key; empty when m has nothing to offer
-     */
-    /**
-     * {@code withdrawReview} is whether the user's approval or change request stands, so A may withdraw it;
-     * {@code reopen} is whether x would reopen a closed item; {@code pin} is what P would do to an issue, pin or unpin,
-     * when GitHub said which applies; {@code revert} is whether x would open a pull request that reverts a merged one.
+     * @param withdrawReview whether the user's approval or change request stands, so A may withdraw it
+     * @param reopen whether x would reopen a closed item
+     * @param pin what P would do to an issue, pin or unpin, when GitHub said which applies
+     * @param revert whether x would open a pull request that reverts a merged one
      */
     public record Offers(
             boolean approve,

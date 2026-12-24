@@ -517,7 +517,6 @@ public record AppState(
                 stackMerge);
     }
 
-    /** The doctor popup, open over every screen, or closed. */
     /** The stack merge running on GitHub, or its result until the next key. */
     AppState withStackMerge(Optional<StackMerge> value) {
         return new AppState(
@@ -539,6 +538,7 @@ public record AppState(
                 value);
     }
 
+    /** The doctor popup, open over every screen, or closed. */
     AppState withDoctor(Optional<Doctor> value) {
         return new AppState(
                 screen,

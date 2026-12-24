@@ -2012,7 +2012,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void createGitHubTag(AppModel.Effect.CreateGitHubTag create) {
         Supplier<String> text = () -> "Created the tag " + create.name() + " on "
-                + create.sha().substring(0, Math.min(7, create.sha().length())) + " in "
+                + Commit.shortSha(create.sha()) + " in "
                 + create.repo().fullName() + ". Draft a release from it: https://github.com/"
                 + create.repo().fullName() + "/releases/new?tag="
                 + URLEncoder.encode(create.name(), StandardCharsets.UTF_8);

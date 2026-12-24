@@ -142,7 +142,7 @@ public class DoctorClient {
     }
 
     private Diagnosis.Tool tool(String name, String usedFor) {
-        Optional<Path> path = onPath(name, environment.apply("PATH"), windows());
+        Optional<Path> path = onPath(name, environment.apply("PATH"), Executables.windows());
         Optional<String> found = path.flatMap(versions::run)
                 .flatMap(output -> output.lines()
                         .map(String::strip)
@@ -165,10 +165,6 @@ public class DoctorClient {
                         name, Optional.ofNullable(environment.apply(name)).filter(value -> !value.isBlank())))
                 .toList();
         return new Diagnosis.Environment(version.get(), system.strip(), variables);
-    }
-
-    private static boolean windows() {
-        return System.getProperty("os.name", "").startsWith("Windows");
     }
 
     private static Optional<String> runVersion(Path tool) {
