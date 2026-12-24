@@ -1032,7 +1032,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Open the fix:** the page looks for the pull request that fixes the alert: the one GitHub links to it (Dependabot's
   security update), or else Dependabot's latest pull request that names the package in its title, found by a search
   and marked `found by search`, an open one first. Enter opens it on the pull request screen, as Enter on the pull
-  requests tab does; `Esc` there comes back to the alert. Without one, the page says Dependabot has no pull request for
+  requests tab does; `Esc` there comes back to the alert, over the tab the popup was opened from, and `Esc` on the
+  popup leaves you on that tab. Without one, the page says Dependabot has no pull request for
   the alert, or why it could not open one when GitHub says.
 - **When GitHub refuses:** the popup says what is missing instead of a bare error. Dependabot alerts turned off for
   the repository: turn them on in its security settings. A classic token without the `security_events` scope: `gh

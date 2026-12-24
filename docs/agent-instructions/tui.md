@@ -211,7 +211,8 @@
   for both the hint and the key line. Enter opens `Security.AlertPage` over the list; for a Dependabot alert it runs
   `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `Security.waitsFor`). Enter on the page
   opens the fixing pull request as Enter on the pull requests tab does, the popup kept in `RepoWork.popup`: hidden by
-  `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it. The page's description is
+  `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it, and `closeDetail` puts back
+  the tab the popup was opened over (`Security.Choices.over`), not the pull requests tab. The page's description is
   laid out by `CommentText` and scrolled within `AppView.alertTextRows`. The list keeps its cursor, ties its order
   and asks a read alone by `SecurityAlert.id()` (`Effect.LoadSecurityAlert.id`), never by a number: an advisory has
   none, and its page's title shows `SecurityAlert.reference()` (`#12`, or the GHSA identifier). The tabs take
