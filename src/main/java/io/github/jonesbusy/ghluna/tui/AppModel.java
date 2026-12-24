@@ -197,6 +197,12 @@ public final class AppModel {
          */
         record SearchRepos(long requestId, String terms) implements Effect {}
 
+        /**
+         * The clone at {@code path} alone, without a fetch: after a change git made in it, GitHub has nothing new to say.
+         * Reported as the clone's part of {@link LoadRepo} is. Read-only.
+         */
+        record LoadClone(long requestId, Path path) implements Effect {}
+
         /** {@code root} is the scanned folder: a clone of {@code repo} found there is used when {@code path} is empty. */
         record LoadRepo(long requestId, RepoRef repo, Optional<Path> path, Path root) implements Effect {}
 
@@ -7659,6 +7665,20 @@ public final class AppModel {
     }
 
     /**
+     * The clone read again after git changed it: a commit, an edit, a stash or a worktree changes nothing on GitHub, so
+     * neither its facts nor its lists are asked again. A read still running may have started before the change: all of it
+     * is replaced then.
+     */
+    private Effect reloadClone() {
+        OpenRepo open = state.open();
+        if (open.path().isEmpty() || open.progress().busy()) {
+            return reloadRepo();
+        }
+        setOpen(open.withProgress(open.progress().adding(EnumSet.of(OpenRepo.Part.DETAILS))));
+        return new Effect.LoadClone(open.requestId(), open.path().get());
+    }
+
+    /**
      * The files of a branch on GitHub, for the overview of a repository that is not cloned. A new read of the branch on
      * screen keeps the tree, its open folders and the cursor until the answer comes; another branch starts afresh.
      */
@@ -8643,7 +8663,7 @@ public final class AppModel {
         List<Effect> effects = new ArrayList<>();
         effects.add(new Effect.ReadClone(id, state.open().path().orElseThrow(), kind));
         if (!isBusy(state.open())) {
-            effects.add(reloadRepo());
+            effects.add(reloadClone());
         }
         return new Effect.Batch(effects);
     }
@@ -9044,7 +9064,7 @@ public final class AppModel {
                 .withWork(open.work()
                         .withPopup(Optional.empty())
                         .withFiles(open.work().files().withoutMarks())));
-        return isBusy(state.open()) ? Effect.NONE : reloadRepo();
+        return isBusy(state.open()) ? Effect.NONE : reloadClone();
     }
 
     /** git refused the commit, or a hook did: the form stays, with the reason, so nothing typed is lost. */
@@ -13490,7 +13510,7 @@ public final class AppModel {
         }
         Effect shown = rereadClonePopup();
         // A read still running started before the edit: this one replaces it
-        return Effect.all(shown, isBusy(state.open()) ? Effect.NONE : reloadRepo());
+        return Effect.all(shown, isBusy(state.open()) ? Effect.NONE : reloadClone());
     }
 
     /** Columns ← and → shift a file sideways. */
@@ -13650,16 +13670,14 @@ public final class AppModel {
     }
 
     /**
-     * The files git lists in the clone, with the deleted ones the status names, so a deletion shows in the tree. The open
-     * folders and the cursor stay where they were.
+     * The files of the clone, the deleted ones among them, so a deletion shows in the tree. The open folders and the
+     * cursor stay where they were.
      */
     public void onFiles(long requestId, List<String> paths) {
         if (isCurrent(requestId)) {
-            List<String> all = new ArrayList<>(paths);
-            state.open().git().ifPresent(git -> all.addAll(git.deleted()));
             RepoWork work = state.open().work();
             setOpen(state.open()
-                    .withWork(work.withFiles(work.files().withPaths(all))
+                    .withWork(work.withFiles(work.files().withPaths(paths))
                             .withRemote(work.remote().replaced())));
         }
     }

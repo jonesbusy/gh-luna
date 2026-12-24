@@ -92,7 +92,7 @@ class ClonePopupsTest {
         Effect done = model.onCloneChanged(change.requestId(), true, "Stashed the changes as stash@{0}.");
         Effect.Batch batch = assertInstanceOf(Effect.Batch.class, done);
         assertTrue(flat(batch).stream().anyMatch(Effect.ReadClone.class::isInstance), "the list is read again");
-        assertTrue(flat(batch).stream().anyMatch(Effect.LoadRepo.class::isInstance), "and the clone");
+        assertTrue(flat(batch).stream().anyMatch(Effect.LoadClone.class::isInstance), "and the clone");
         RepoPopup.Stashes after = popup(model, RepoPopup.Stashes.class);
         assertEquals(
                 "Stashed the changes as stash@{0}.",

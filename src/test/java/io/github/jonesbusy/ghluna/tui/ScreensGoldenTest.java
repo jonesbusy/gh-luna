@@ -1763,6 +1763,7 @@ class ScreensGoldenTest {
                 id,
                 List.of(
                         "README.md",
+                        "pom.xml",
                         "src/main/java/App.java",
                         "src/main/java/Api.java",
                         "src/main/java/Draft.java",

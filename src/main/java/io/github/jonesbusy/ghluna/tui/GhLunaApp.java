@@ -116,6 +116,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Glue between TamboUI and the screen: keys go through {@link KeyMap} to the {@link AppModel}, effects run here, and
@@ -532,6 +533,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.Load load -> background("gh-luna-load", () -> load(load));
             case AppModel.Effect.SearchRepos search -> background("gh-luna-search-repos", () -> searchRepos(search));
             case AppModel.Effect.LoadRepo load -> background("gh-luna-repo", () -> loadRepo(load));
+            case AppModel.Effect.LoadClone load -> background("gh-luna-clone", () -> loadClone(load));
             case AppModel.Effect.Run operation -> {
                 // Read on the render thread, which owns the state: the clone takes the protocol of the clones found
                 List<String> knownUrls = state().picker().locals().stream()
@@ -968,6 +970,19 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
+    private void loadClone(AppModel.Effect.LoadClone load) {
+        try {
+            if (trusted(load.requestId(), load.path())) {
+                readFiles(
+                        load.requestId(),
+                        load.path(),
+                        readStatus(load.requestId(), load.path()).orElse(List.of()));
+            }
+        } finally {
+            post(() -> model.onRepoDone(load.requestId()));
+        }
+    }
+
     private void readRepo(AppModel.Effect.LoadRepo load) {
         if (load.path().isEmpty()) {
             // A clone the scan missed (made outside gh-luna, or by an earlier run) is used rather than offered again
@@ -1005,50 +1020,83 @@ public final class GhLunaApp extends ToolkitApp {
         }
     }
 
-    /** The clone's git status, files and README, after a fetch so ahead and behind count against GitHub now. */
+    /**
+     * The clone's git status, after a fetch so ahead and behind count against GitHub now, and beside it the files and the
+     * README, which no fetch changes: on a slow network they do not wait for it.
+     */
     private void readClone(long requestId, Path path) {
-        // Before any fetch or status: those run what the folder's own config names. A failed read is left to the
-        // commands below, which refuse to run with the same reason
+        if (!trusted(requestId, path)) {
+            return;
+        }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            pool.submit(() -> {
+                // A failed fetch is shown, and the local state is still read
+                try {
+                    git.fetch(path);
+                } catch (IOException | RuntimeException failure) {
+                    String message = "Could not fetch from GitHub: " + messageOf(failure);
+                    post(() -> model.onRepoFailure(requestId, message));
+                }
+                readStatus(requestId, path);
+            });
+            List<String> deleted = List.of();
+            try {
+                deleted = git.status(path).deleted();
+            } catch (IOException | RuntimeException unread) {
+                // Reported by the status read after the fetch, which fails for the same reason
+            }
+            readFiles(requestId, path, deleted);
+        }
+    }
+
+    /**
+     * Whether git may run in the clone, checked before any command that runs what the folder's own config names. A failed
+     * check is left to the commands after it, which refuse to run with the same reason.
+     */
+    private boolean trusted(long requestId, Path path) {
         try {
             List<String> untrusted = git.untrusted(path);
             if (!untrusted.isEmpty()) {
                 String message = UntrustedFolderException.message(untrusted);
                 post(() -> model.onUntrusted(requestId, message));
                 post(() -> model.onLocalReadmeFailure(requestId, message));
-                return;
+                return false;
             }
         } catch (IOException | RuntimeException unread) {
-            // Reported by the fetch and the status, which fail for the same reason
+            // Reported by the commands that follow
         }
-        // A failed fetch is shown, and the local state is still read
-        try {
-            git.fetch(path);
-        } catch (IOException | RuntimeException failure) {
-            String message = "Could not fetch from GitHub: " + messageOf(failure);
-            post(() -> model.onRepoFailure(requestId, message));
-        }
-        Set<String> deleted = Set.of();
+        return true;
+    }
+
+    /** The clone's git status, and the files it says are deleted; empty when git could not tell. */
+    private Optional<List<String>> readStatus(long requestId, Path path) {
         try {
             GitStatus status =
                     git.status(path).withRemotes(finder.remotes().read(path)).withBlocked(blockedRemotes(path));
-            deleted = Set.copyOf(status.deleted());
             post(() -> model.onGitStatus(requestId, status));
+            return Optional.of(status.deleted());
         } catch (IOException | RuntimeException failure) {
             String message = "Could not read the clone: " + messageOf(failure);
             post(() -> model.onRepoFailure(requestId, message));
+            return Optional.empty();
         }
+    }
+
+    /** The files git lists in the clone, with the {@code deleted} ones, then the README among those still there. */
+    private void readFiles(long requestId, Path path, List<String> deleted) {
         List<String> files;
         try {
             files = git.files(path);
-            List<String> listed = files;
-            post(() -> model.onFiles(requestId, listed));
         } catch (IOException | RuntimeException failure) {
             String message = "Could not list the files: " + messageOf(failure);
             post(() -> model.onRepoFailure(requestId, message));
             post(() -> model.onLocalReadmeFailure(requestId, message));
             return;
         }
-        Set<String> gone = deleted;
+        List<String> all =
+                Stream.concat(files.stream(), deleted.stream()).distinct().toList();
+        post(() -> model.onFiles(requestId, all));
+        Set<String> gone = Set.copyOf(deleted);
         readLocalReadme(
                 requestId,
                 path,

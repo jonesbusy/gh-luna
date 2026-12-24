@@ -639,10 +639,10 @@ class AppModelTest {
     void aDeletedFileStaysInTheTree() {
         AppModel model = openRow(1);
         long id = model.state().open().requestId();
+        model.onFiles(id, List.of("src/App.java", "src/Old.java"));
         model.onGitStatus(
                 id,
                 GitStatus.parse(List.of("# branch.head main", "1 D. N... 100644 000000 000000 abc 000 src/Old.java")));
-        model.onFiles(id, List.of("src/App.java"));
         model.update(Command.UNFOLD);
         List<String> paths = model.state().open().work().files().rows().stream()
                 .map(row -> row.node().path())
