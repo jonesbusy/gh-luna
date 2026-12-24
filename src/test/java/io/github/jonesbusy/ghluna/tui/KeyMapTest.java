@@ -62,6 +62,21 @@ class KeyMapTest {
     }
 
     @Test
+    void theRerunChoicesOfferEnterOnceTheJobsAreReadAndSayWhereEscGoes() {
+        assertEquals(
+                List.of(
+                        new KeyMap.Hint("enter", "choose"),
+                        new KeyMap.Hint("↑↓", "move"),
+                        new KeyMap.Hint("o", "browser"),
+                        new KeyMap.Hint("esc", "back"),
+                        new KeyMap.Hint("q", "quit")),
+                KeyMap.rerunHints(true, false));
+        assertEquals(
+                List.of(new KeyMap.Hint("o", "browser"), new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit")),
+                KeyMap.rerunHints(false, true));
+    }
+
+    @Test
     void commentAndReplyAreOfferedOnlyWhenAccepted() {
         List<String> keys = KeyMap.pullHints(KeyMap.Offers.NONE, false, true, true, true).stream()
                 .map(KeyMap.Hint::key)

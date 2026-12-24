@@ -257,6 +257,22 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /**
+     * The re-run popup: Enter proposes the choice under the cursor once the jobs are {@code read}. Esc goes back to the
+     * run, or closes onto the actions tab it was opened from.
+     */
+    public static List<Hint> rerunHints(boolean read, boolean fromList) {
+        List<Hint> hints = new ArrayList<>();
+        if (read) {
+            hints.add(new Hint("enter", "choose"));
+            hints.add(new Hint("↑↓", "move"));
+        }
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("esc", fromList ? "close" : "back"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     /** An artifact of a run: o has the browser download it. */
     public static final List<Hint> RUN_ARTIFACT_HINTS = List.of(
             new Hint("↑↓", "move"),
@@ -1297,6 +1313,7 @@ public final class KeyMap {
             hints.add(new Hint("enter", "jobs"));
             hints.add(new Hint("w", "workflow"));
             hints.add(new Hint("t", "run workflow"));
+            hints.add(new Hint("R", "re-run"));
         }
         if (section == Section.RELEASES) {
             hints.add(new Hint("enter", "notes"));
@@ -2113,8 +2130,8 @@ public final class KeyMap {
         if (event.isChar('r')) {
             return Command.REFRESH;
         }
-        // R replies on a pull request or an issue, re-runs a job or a check in their popups and reads the README on the
-        // overview; the model refreshes with it everywhere else
+        // R replies on a pull request or an issue, re-runs a job, a run or a check on the actions tab and in their
+        // popups, and reads the README on the overview; the model refreshes with it everywhere else
         if (event.isChar('R')) {
             return Command.REPLY;
         }

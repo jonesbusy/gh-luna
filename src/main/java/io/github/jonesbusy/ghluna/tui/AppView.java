@@ -382,7 +382,7 @@ public final class AppView {
                                             : runDialog(run, width, height, now);
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                         case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
-                        case RepoPopup.RerunJob rerun -> rerunJobDialog(rerun, width);
+                        case RepoPopup.Rerun rerun -> rerunDialog(rerun, width);
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
                         case RepoPopup.Security security ->
@@ -3210,21 +3210,84 @@ public final class AppView {
         return popup(" Approve run ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
-    /** The re-run of a job: the confirmation over it asks the question, then it says how GitHub answered. */
-    private Element rerunJobDialog(RepoPopup.RerunJob rerun, int width) {
+    /**
+     * The re-run of a run: what can run again, the job under the cursor, the failed jobs or every job. The confirmation
+     * over it asks the question, then it says how GitHub answered.
+     */
+    private Element rerunDialog(RepoPopup.Rerun rerun, int width) {
         int dialogWidth = confirmWidth(width);
+        int inner = dialogWidth - 4;
         List<Element> rows = new ArrayList<>();
         WorkflowRun run = rerun.back().run();
         rows.add(lineElement(padded(Line.from(
-                Span.styled(rerun.job().name(), Style.EMPTY.bold()),
-                Span.styled(" · " + run.workflow() + " #" + run.number(), theme.label())))));
+                Span.styled(run.workflow() + " #" + run.number(), Style.EMPTY.bold()),
+                Span.styled(" · " + run.title(), theme.label())))));
+        List<RepoPopup.Rerun.Scope> choices = rerun.choices();
+        if (choices.isEmpty() && rerun.failure().isEmpty()) {
+            rows.add(lineElement(padded(rerun.back()
+                    .failure()
+                    .map(this::failure)
+                    .orElseGet(() -> pending("Reading the jobs of this run")))));
+        }
+        for (RepoPopup.Rerun.Scope choice : choices) {
+            boolean selected = rerun.chosen().filter(choice::equals).isPresent();
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.raw(String.format(Locale.ROOT, "%-13s", rerunLabel(choice))),
+                            Span.styled(rerunDetail(rerun, choice), theme.label())),
+                    selected,
+                    inner)));
+        }
         Line status = rerun.failure()
                 .map(this::failure)
                 .orElseGet(() -> rerun.running().isPresent()
-                        ? pending("Asking GitHub to run the job again")
+                        ? pending("Asking GitHub to run it again")
                         : line("It runs again on the same commit, as a new attempt of the run.", theme.label()));
+        rows.add(lineElement(Line.empty()));
         wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        return popup(" Re-run job ", rows).width(dialogWidth).length(rows.size() + 2);
+        return popup(" Re-run ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
+    /** The second line of the re-run's confirmation: which jobs run, and in which attempt. */
+    private static String rerunConsequence(RepoPopup.Rerun rerun, RepoPopup.Rerun.Scope scope) {
+        String attempt = "Attempt " + (rerun.back().run().attempt() + 1);
+        return switch (scope) {
+            case JOB -> attempt + " runs it and the jobs that need it.";
+            case FAILED ->
+                attempt + " runs "
+                        + String.join(
+                                ", ",
+                                rerun.failedJobs().stream().map(RunJob::name).toList())
+                        + (rerun.failedJobs().size() == 1
+                                ? " and the jobs that need it."
+                                : " and the jobs that need them.");
+            case ALL -> attempt + " runs " + rerunDetail(rerun, scope) + ", those that passed too.";
+        };
+    }
+
+    private static String rerunLabel(RepoPopup.Rerun.Scope choice) {
+        return switch (choice) {
+            case JOB -> "This job";
+            case FAILED -> "Failed jobs";
+            case ALL -> "All jobs";
+        };
+    }
+
+    /** What a choice of the re-run takes: the job's name, the failed jobs' names, or how many jobs. */
+    private static String rerunDetail(RepoPopup.Rerun rerun, RepoPopup.Rerun.Scope choice) {
+        return switch (choice) {
+            case JOB -> rerun.job().map(RunJob::name).orElse("");
+            case FAILED ->
+                rerun.failedJobs().size() + ": "
+                        + String.join(
+                                ", ",
+                                rerun.failedJobs().stream().map(RunJob::name).toList());
+            case ALL -> {
+                int count = rerun.back().jobs().map(List::size).orElse(0);
+                yield count == 1 ? "1 job" : count + " jobs";
+            }
+        };
     }
 
     /**
@@ -6910,16 +6973,13 @@ public final class AppView {
                     }
                     yield watch.read() ? KeyMap.WATCH_HINTS : KeyMap.WATCH_LOADING_HINTS;
                 }
-                case RepoPopup.RerunJob rerun -> {
+                case RepoPopup.Rerun rerun -> {
                     if (rerun.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
                     }
                     yield rerun.running().isPresent()
                             ? List.of(new KeyMap.Hint("q", "quit"))
-                            : List.of(
-                                    new KeyMap.Hint("o", "browser"),
-                                    new KeyMap.Hint("esc", "back"),
-                                    new KeyMap.Hint("q", "quit"));
+                            : KeyMap.rerunHints(!rerun.choices().isEmpty(), rerun.fromList());
                 }
                 case RepoPopup.ApproveRun approve -> {
                     if (approve.proposed()) {
@@ -8145,10 +8205,10 @@ public final class AppView {
                 }
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
-            } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {
-                WorkflowRun run = rerun.back().run();
-                question.add(questionLine("Re-run the job \u201c" + rerun.job().name() + "\u201d of " + run.workflow()
-                        + " #" + run.number() + " on the same commit?"));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Rerun rerun && rerun.proposed()) {
+                RepoPopup.Rerun.Scope scope = rerun.chosen().orElseThrow();
+                question.add(questionLine("Re-run " + AppModel.rerunWhat(rerun, scope) + " on the same commit?"));
+                question.add(line(rerunConsequence(rerun, scope), theme.label()));
             } else if (work.popup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.proposed()) {
                 question.add(questionLine("Run the workflow \u201c" + dispatch.name() + "\u201d on " + dispatch.ref()
                         + " in " + open.repo().fullName() + "?"));

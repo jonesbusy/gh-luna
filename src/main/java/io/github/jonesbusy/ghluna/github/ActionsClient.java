@@ -313,6 +313,22 @@ public class ActionsClient {
         http.send("POST", "/repos/" + repo.fullName() + "/actions/jobs/" + jobId + "/rerun", Optional.empty());
     }
 
+    /**
+     * Blocking. Runs the failed and cancelled jobs of a finished run again, after the user confirmed it: GitHub starts a
+     * new attempt with them and the jobs that need them.
+     */
+    public void rerunFailedJobs(RepoRef repo, long runId) throws IOException {
+        http.send(
+                "POST",
+                "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/rerun-failed-jobs",
+                Optional.empty());
+    }
+
+    /** Blocking. Runs every job of a finished run again, after the user confirmed it, as a new attempt. */
+    public void rerunRun(RepoRef repo, long runId) throws IOException {
+        http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/rerun", Optional.empty());
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }

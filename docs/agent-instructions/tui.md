@@ -190,8 +190,12 @@
   comment row shows; Delete on the user's own (`CommitComments.mine`, by the login read when the diff opened) sets
   `CommitComments.deletion`, which takes the keys of the diff until Enter or Esc. `RepoPopup.Dispatch` (`t`) is the
   run-workflow form: it follows the new-issue flow (form, then Ctrl+S proposes, then Enter in the confirmation sends).
-  `RepoPopup.RerunJob` (`R` on a finished job in `RepoPopup.Run`) keeps the run popup in `back`: it is proposed until
-  Enter, and Esc or GitHub's acceptance goes back to the run. `RepoPopup.ApproveRun` (`a` on a run that
+  `RepoPopup.Rerun` (`R` in `RepoPopup.Run`, or on a run of the tab, which opens a `Run` loading as its `back` and
+  sets `fromList`) offers `Rerun.choices()`: the job under the cursor, the failed jobs when some failed, every job, and
+  nothing until `back` has its jobs (`updateRun` feeds `back`). Enter proposes the choice, as the watch popup does;
+  Enter in the confirmation runs `Effect.RerunJob` or `Effect.RerunRun`. Esc goes back to the choices, then to the run
+  or the tab. `AppModel.rerunRefusal` refuses a run that has not finished. GitHub's acceptance (`onRerun`) shows `back`
+  with `WorkflowRun.queuedAgain` and reads it, its jobs and the runs again after `DISPATCH_DELAY`. `RepoPopup.ApproveRun` (`a` on a run that
   `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is proposed until Enter. Both approvals word
   their confirmation with `RunApprovalText`, red when the pull request changes `.github/`.
 - `W` (`Command.WATCH`; `w` stays `RESET`) on a pull request or an issue proposes `PullPlan.subscriptionToggle` of

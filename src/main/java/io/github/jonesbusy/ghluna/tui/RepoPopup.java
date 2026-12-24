@@ -227,34 +227,89 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The re-run of a finished job of a run, proposed with R in the run popup and waiting for Enter. Esc goes back to the
-     * run, as it was.
+     * The re-run of a finished run, chosen with R in the run popup or on the actions tab and waiting for Enter: the job
+     * under the cursor, the jobs that failed, or every job. Enter on a choice proposes it, Enter in the confirmation
+     * runs it, Esc there comes back to the choices. Esc on the choices goes back to the run, or to the tab it came from.
      *
-     * @param back the run popup it came from, and goes back to
+     * @param back the run popup it came from, and goes back to; its jobs are read while it is open from the tab
+     * @param job the finished job under the cursor of the run popup, empty from the tab
+     * @param fromList whether R was pressed on the actions tab, where Esc goes back to
      * @param failure why GitHub refused the re-run
      * @param running the request of the re-run once Enter confirmed it
      */
-    record RerunJob(Run back, RunJob job, Optional<String> failure, Optional<Long> running) implements RepoPopup {
+    record Rerun(
+            Run back,
+            Optional<RunJob> job,
+            boolean fromList,
+            int cursor,
+            boolean proposed,
+            Optional<String> failure,
+            Optional<Long> running)
+            implements RepoPopup {
 
-        static RerunJob of(Run back, RunJob job) {
-            return new RerunJob(back, job, Optional.empty(), Optional.empty());
+        /** What runs again. */
+        enum Scope {
+            JOB,
+            FAILED,
+            ALL
         }
 
-        RerunJob withFailure(String message) {
-            return new RerunJob(back, job, Optional.of(message), Optional.empty());
+        static Rerun of(Run back, Optional<RunJob> job, boolean fromList) {
+            return new Rerun(back, job, fromList, 0, false, Optional.empty(), Optional.empty());
         }
 
-        RerunJob started(long id) {
-            return new RerunJob(back, job, Optional.empty(), Optional.of(id));
+        /**
+         * What can run again, the job under the cursor first: the failed jobs only when some failed, and nothing until
+         * the jobs are read.
+         */
+        List<Scope> choices() {
+            if (back.jobs().isEmpty()) {
+                return List.of();
+            }
+            List<Scope> choices = new ArrayList<>();
+            job.ifPresent(_ -> choices.add(Scope.JOB));
+            if (!failedJobs().isEmpty()) {
+                choices.add(Scope.FAILED);
+            }
+            choices.add(Scope.ALL);
+            return List.copyOf(choices);
         }
 
-        RerunJob withBack(Run value) {
-            return new RerunJob(value, job, failure, running);
+        /** The jobs of the attempt shown that failed or were cancelled: the ones GitHub's re-run of failed jobs takes. */
+        List<RunJob> failedJobs() {
+            return back.jobs().orElse(List.of()).stream()
+                    .filter(each -> each.outcome() == Check.Outcome.FAILING)
+                    .toList();
         }
 
-        /** Whether the confirmation waits for Enter: nothing failed or runs. */
-        public boolean proposed() {
-            return failure.isEmpty() && running.isEmpty();
+        /** The choice under the cursor, empty while the jobs are read. */
+        Optional<Scope> chosen() {
+            List<Scope> choices = choices();
+            return choices.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(choices.get(Math.min(cursor, choices.size() - 1)));
+        }
+
+        Rerun moved(int delta) {
+            int last = Math.max(0, choices().size() - 1);
+            int next = Math.clamp((long) Math.min(cursor, last) + delta, 0, last);
+            return new Rerun(back, job, fromList, next, false, failure, running);
+        }
+
+        Rerun proposing(boolean value) {
+            return new Rerun(back, job, fromList, cursor, value, Optional.empty(), Optional.empty());
+        }
+
+        Rerun withFailure(String message) {
+            return new Rerun(back, job, fromList, cursor, false, Optional.of(message), Optional.empty());
+        }
+
+        Rerun started(long id) {
+            return new Rerun(back, job, fromList, cursor, false, Optional.empty(), Optional.of(id));
+        }
+
+        Rerun withBack(Run value) {
+            return new Rerun(value, job, fromList, cursor, proposed, failure, running);
         }
     }
 

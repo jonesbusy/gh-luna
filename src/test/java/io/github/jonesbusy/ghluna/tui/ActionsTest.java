@@ -355,9 +355,14 @@ class ActionsTest {
                 "coverage", runPopup(model).artifacts().selected().orElseThrow().name());
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertFalse(runPopup(model).stepsShown());
-        assertEquals(Effect.NONE, model.update(Command.REPLY));
-        assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("enter", "steps")));
+        // R on an artifact re-runs the run, not a job
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertEquals(List.of(RepoPopup.Rerun.Scope.FAILED, RepoPopup.Rerun.Scope.ALL), rerun.choices());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(runPopup(model).artifacts().selected().isPresent(), "Esc goes back to the artifact");
 
         model.update(Command.MOVE_UP);
         assertEquals("test", runPopup(model).selected().orElseThrow().name());
@@ -417,7 +422,7 @@ class ActionsTest {
         Effect.LoadJobs load = openRun(model);
         model.onJobs(load.requestId(), jobs());
         model.update(Command.REPLY);
-        assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
+        assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
 
         model.onArtifacts(load.requestId(), artifacts());
         model.update(Command.CLOSE_OVERLAY);
@@ -783,23 +788,29 @@ class ActionsTest {
     }
 
     @Test
-    void rInARunProposesToRerunTheJobAndEnterRerunsIt() {
+    void rInARunOffersTheJobFirstAndEnterTwiceRerunsIt() {
         AppModel model = onRun();
 
         assertEquals(Effect.NONE, model.update(Command.REPLY));
-        RepoPopup.RerunJob rerun =
-                assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
-        assertEquals("test", rerun.job().name());
-        String confirm = Frames.toPlainText(
-                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
-        assertTrue(confirm.contains("Re-run the job \u201ctest\u201d"), confirm);
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertEquals(
+                List.of(RepoPopup.Rerun.Scope.JOB, RepoPopup.Rerun.Scope.FAILED, RepoPopup.Rerun.Scope.ALL),
+                rerun.choices());
+        assertEquals(Optional.of(RepoPopup.Rerun.Scope.JOB), rerun.chosen());
+        assertEquals("test", rerun.job().orElseThrow().name());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back")));
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(screen(model).contains("Re-run the job \u201ctest\u201d of CI #103"), screen(model));
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
 
         Effect.RerunJob effect = assertInstanceOf(Effect.RerunJob.class, model.update(Command.OPEN));
         assertEquals(2, effect.jobId());
         assertEquals(Effect.NONE, model.update(Command.OPEN), "a second Enter does not re-run it twice");
 
         Effect.Batch reload =
-                assertInstanceOf(Effect.Batch.class, model.onJobRerun(effect.requestId(), "Started test again"));
+                assertInstanceOf(Effect.Batch.class, model.onRerun(effect.requestId(), "Started test again"));
         Effect.LoadJobs jobs =
                 assertInstanceOf(Effect.LoadJobs.class, reload.effects().get(0));
         assertEquals(103, jobs.runId());
@@ -808,11 +819,21 @@ class ActionsTest {
         Effect.LoadRuns runs =
                 assertInstanceOf(Effect.LoadRuns.class, reload.effects().get(1));
         assertEquals(AppModel.DISPATCH_DELAY, runs.delay());
+        Effect.LoadRun read =
+                assertInstanceOf(Effect.LoadRun.class, reload.effects().get(3));
+        assertEquals(AppModel.DISPATCH_DELAY, read.delay());
+        assertEquals(jobs.requestId(), read.requestId());
         RepoPopup.Run run = assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
         assertEquals("test", run.selected().orElseThrow().name());
         assertEquals(
                 Optional.of("Started test again"),
                 model.state().open().work().actions().notice());
+        // Until it is read again, the run shows as queued, in its next attempt: not as the attempt that failed
+        assertEquals(Check.Outcome.PENDING, run.run().outcome());
+        assertEquals(2, run.run().attempt());
+        assertEquals(
+                Check.Outcome.PENDING,
+                model.state().open().work().actions().selected().orElseThrow().outcome());
 
         // The runs read again show the new attempt, in the list and in the popup's header
         WorkflowRun again = run(103, "CI", "Fix the parser", Check.Outcome.PENDING, "in progress", 0);
@@ -822,20 +843,174 @@ class ActionsTest {
     }
 
     @Test
-    void escOnTheRerunGoesBackToTheRunAndARefusalSaysWhy() {
+    void escOnTheRerunGoesBackOneStepAtATimeAndARefusalSaysWhy() {
         AppModel model = onRun();
         model.update(Command.REPLY);
+        model.update(Command.OPEN);
         assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
-        assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+        RepoPopup.Rerun choices =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertFalse(choices.proposed(), "Esc in the confirmation comes back to the choices");
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(runPopup(model).stepsShown(), "Esc on the choices goes back to the run, as it was");
 
         model.update(Command.REPLY);
+        model.update(Command.OPEN);
         Effect.RerunJob effect = assertInstanceOf(Effect.RerunJob.class, model.update(Command.OPEN));
-        model.onJobRerunRefused(effect.requestId(), "Resource not accessible by integration");
+        model.onRerunRefused(effect.requestId(), "Resource not accessible by integration");
 
-        RepoPopup.RerunJob rerun =
-                assertInstanceOf(RepoPopup.RerunJob.class, popup(model).orElseThrow());
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
         assertEquals(Optional.of("Not started again: Resource not accessible by integration"), rerun.failure());
-        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter does not retry a refused re-run");
+        assertTrue(screen(model).contains("Resource not accessible by integration"), screen(model));
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter asks again before a retry");
+        assertTrue(((RepoPopup.Rerun) popup(model).orElseThrow()).proposed());
+    }
+
+    @Test
+    void theFailedJobsOfARunRunAgainByTheirOwnEndpoint() {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(
+                Optional.of(RepoPopup.Rerun.Scope.FAILED),
+                ((RepoPopup.Rerun) popup(model).orElseThrow()).chosen());
+        assertTrue(screen(model).contains("Failed jobs  1: test"), screen(model));
+
+        model.update(Command.OPEN);
+        assertTrue(
+                screen(model).contains("Re-run the failed job \u201ctest\u201d of CI #103 on the same"), screen(model));
+        assertTrue(screen(model).contains("Attempt 2 runs test and the jobs that need it."), screen(model));
+
+        Effect.RerunRun effect = assertInstanceOf(Effect.RerunRun.class, model.update(Command.OPEN));
+        assertTrue(effect.failedOnly());
+        assertEquals(103, effect.runId());
+        assertEquals("the failed job \u201ctest\u201d of CI #103", effect.what());
+        assertInstanceOf(Effect.Batch.class, model.onRerun(effect.requestId(), "Started"));
+        assertInstanceOf(RepoPopup.Run.class, popup(model).orElseThrow());
+    }
+
+    @Test
+    void everyJobOfARunRunsAgainFromTheLastChoice() {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        model.update(Command.END);
+        model.update(Command.OPEN);
+        assertTrue(screen(model).contains("Re-run every job of CI #103 on the same commit?"), screen(model));
+
+        Effect.RerunRun effect = assertInstanceOf(Effect.RerunRun.class, model.update(Command.OPEN));
+        assertFalse(effect.failedOnly());
+        assertEquals("every job of CI #103", effect.what());
+    }
+
+    @Test
+    void aRunWithoutAFailedJobOffersNoFailedJobs() {
+        AppModel model = onActions();
+        Effect.LoadJobs load = openRun(model);
+        model.onJobs(load.requestId(), List.of(jobs().getFirst()));
+        model.update(Command.REPLY);
+
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertEquals(List.of(RepoPopup.Rerun.Scope.JOB, RepoPopup.Rerun.Scope.ALL), rerun.choices());
+        assertFalse(screen(model).contains("Failed jobs"), screen(model));
+    }
+
+    @Test
+    void rOnTheTabReadsTheJobsThenOffersTheFailedOnesFirst() {
+        AppModel model = onActions();
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("R", "re-run")));
+
+        Effect.Batch reads = assertInstanceOf(Effect.Batch.class, model.update(Command.REPLY));
+        Effect.LoadJobs load =
+                assertInstanceOf(Effect.LoadJobs.class, reads.effects().getFirst());
+        assertEquals(103, load.runId());
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertTrue(rerun.fromList());
+        assertEquals(List.of(), rerun.choices());
+        assertTrue(screen(model).contains("Reading the jobs of this run"), screen(model));
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "nothing to choose before the jobs are read");
+
+        model.onJobs(load.requestId(), jobs());
+        rerun = assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertEquals(List.of(RepoPopup.Rerun.Scope.FAILED, RepoPopup.Rerun.Scope.ALL), rerun.choices());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "close")));
+
+        // Esc closes onto the tab, on the run
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty());
+        assertEquals(
+                103,
+                model.state().open().work().actions().selected().orElseThrow().id());
+    }
+
+    @Test
+    void aRerunFromTheTabShowsTheRunItStartedAgain() {
+        AppModel model = onActions();
+        Effect.Batch reads = assertInstanceOf(Effect.Batch.class, model.update(Command.REPLY));
+        Effect.LoadJobs load =
+                assertInstanceOf(Effect.LoadJobs.class, reads.effects().getFirst());
+        model.onJobs(load.requestId(), jobs());
+        model.update(Command.OPEN);
+
+        Effect.RerunRun effect = assertInstanceOf(Effect.RerunRun.class, model.update(Command.OPEN));
+        assertTrue(effect.failedOnly());
+        Effect.Batch reload = assertInstanceOf(Effect.Batch.class, model.onRerun(effect.requestId(), "Started"));
+
+        RepoPopup.Run run = runPopup(model);
+        assertEquals(2, run.jobs().orElseThrow().size(), "the jobs stay until the new attempt replaces them");
+        Effect.LoadJobs again =
+                assertInstanceOf(Effect.LoadJobs.class, reload.effects().getFirst());
+        model.onJobs(load.requestId(), List.of());
+        assertEquals(2, runPopup(model).jobs().orElseThrow().size(), "an answer to the old read is dropped");
+        model.onJobs(again.requestId(), List.of(jobs().getFirst()));
+        assertEquals(1, runPopup(model).jobs().orElseThrow().size());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).isEmpty());
+    }
+
+    @Test
+    void aRunStillRunningIsNotRerun() {
+        AppModel model = onActions();
+        model.update(Command.MOVE_DOWN);
+        assertEquals(
+                102,
+                model.state().open().work().actions().selected().orElseThrow().id());
+
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+
+        assertTrue(popup(model).isEmpty());
+        assertEquals(
+                Optional.of("Docs #102 is still running: it can run again once it has finished"),
+                model.state().open().work().actions().notice());
+
+        // In its popup too, R says so and nothing is proposed
+        Effect.LoadJobs load = openRun(model);
+        model.onJobs(load.requestId(), List.of());
+        model.update(Command.REPLY);
+        assertEquals(
+                Optional.of("Docs #102 is still running: it can run again once it has finished"),
+                runPopup(model).failure());
+    }
+
+    @Test
+    void aRefusalOfTheWholeRunShowsGitHubsReason() {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        model.update(Command.END);
+        model.update(Command.OPEN);
+        Effect.RerunRun effect = assertInstanceOf(Effect.RerunRun.class, model.update(Command.OPEN));
+
+        model.onRerunRefused(
+                effect.requestId(), "Unable to re-run this workflow run because it was created over a month ago");
+
+        RepoPopup.Rerun rerun =
+                assertInstanceOf(RepoPopup.Rerun.class, popup(model).orElseThrow());
+        assertEquals(Optional.of(RepoPopup.Rerun.Scope.ALL), rerun.chosen(), "the choice stays");
+        assertTrue(screen(model).contains("created over a month ago"), screen(model));
+        assertEquals(Effect.NONE, model.onRerun(effect.requestId(), "late"), "a refused re-run never starts later");
     }
 
     @Test
@@ -861,6 +1036,22 @@ class ActionsTest {
     @Test
     void actionsRun80x24() throws IOException {
         ScreensGoldenTest.assertGolden("actions-run-80x24.txt", onRunScreen(), 80, 24);
+    }
+
+    @Test
+    void actionsRerun80x24() throws IOException {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        ScreensGoldenTest.assertGolden("actions-rerun-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void actionsRerunConfirm80x24() throws IOException {
+        AppModel model = onRun();
+        model.update(Command.REPLY);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        ScreensGoldenTest.assertGolden("actions-rerun-confirm-80x24.txt", model, 80, 24);
     }
 
     @Test

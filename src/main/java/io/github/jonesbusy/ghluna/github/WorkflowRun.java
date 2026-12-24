@@ -56,6 +56,31 @@ public record WorkflowRun(
     /** {@link Check#stateWord} of a run GitHub holds for approval. */
     static final String ACTION_REQUIRED = "action required";
 
+    /**
+     * The run as GitHub has it once it accepted a re-run: its next attempt, queued. Shown until the run is read again, so
+     * the attempt that finished does not stay on screen meanwhile.
+     */
+    public WorkflowRun queuedAgain() {
+        return new WorkflowRun(
+                id,
+                workflowId,
+                workflow,
+                title,
+                number,
+                attempt + 1,
+                branch,
+                event,
+                actor,
+                Check.Outcome.PENDING,
+                "queued",
+                startedAt,
+                updatedAt,
+                url,
+                headRepo,
+                sha,
+                path);
+    }
+
     /** The commit as GitHub abbreviates it. */
     public String shortSha() {
         return Commit.shortSha(sha);

@@ -595,6 +595,37 @@ class ActionsClientTest {
     }
 
     @Test
+    void rerunningTheFailedJobsOfARunPostsToItsEndpoint() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/runs/103/rerun-failed-jobs", 201, "");
+
+        client().rerunFailedJobs(REPO, 103L);
+
+        assertEquals(List.of("POST /repos/octocat/gh-luna/actions/runs/103/rerun-failed-jobs"), requests);
+    }
+
+    @Test
+    void rerunningAWholeRunPostsToItsEndpoint() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/runs/103/rerun", 201, "");
+
+        client().rerunRun(REPO, 103L);
+
+        assertEquals(List.of("POST /repos/octocat/gh-luna/actions/runs/103/rerun"), requests);
+    }
+
+    @Test
+    void aRefusedRerunSaysWhyGitHubRefusedIt() {
+        reply(
+                "POST /repos/octocat/gh-luna/actions/runs/103/rerun",
+                403,
+                "{\"message\":\"Unable to re-run this workflow run because it was created over a month ago\"}");
+
+        IOException failure = assertThrows(IOException.class, () -> client().rerunRun(REPO, 103L));
+
+        assertTrue(failure.getMessage().contains("created over a month ago"), failure.getMessage());
+        assertFalse(failure.getMessage().contains("fake-test-token"), failure.getMessage());
+    }
+
+    @Test
     void theFormOfAWorkflowIsReadFromItsFile() throws IOException {
         reply("GET /repos/octocat/gh-luna/actions/workflows/7", 200, """
                 {"id":7,"name":"Release","path":".github/workflows/release.yml","state":"active"}""");
