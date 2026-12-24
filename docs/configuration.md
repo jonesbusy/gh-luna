@@ -40,7 +40,9 @@ advisories: Read-only`. Finding the pull request that fixes an alert also reads 
 and opening the file of a code scanning alert or of a secret's place reads the repository's contents (`Contents:
 Read-only`). Dismissing an alert (`x`) is a write: the same classic scope (`security_events` or `repo`), or the
 fine-grained permission of its kind set to `Read and write` (`Dependabot alerts`, `Code scanning alerts`, `Secret
-scanning alerts`), and the same access (write access, admin access for secret scanning).
+scanning alerts`), and the same access (write access, admin access for secret scanning). Reopening one (`x` on a
+dismissed alert) needs the same. The doctor (`!`) says whether the token's scopes read the alerts, and for a
+fine-grained token names these permissions.
 
 The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps

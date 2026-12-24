@@ -1,4 +1,3 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
 ╭ Doctor ──────────────────────────────────────────────────────────────────────╮
 │Account                                                                       │
 │Token          from gh auth token · OAuth token · ***                         │
@@ -7,6 +6,7 @@
 │Missing        ! workflow: run a workflow                                     │
 │               ! delete_repo: delete a fork                                   │
 │               gh auth refresh -s workflow,delete_repo                        │
+│Security       ✓ $ reads the alerts and advisories (repo covers them)         │
 │Rate limits                                                                   │
 │REST           ✓ 4,990 of 5,000 left · resets in 42 min                       │
 │Search         ! 2 of 30 left · resets in 1 min                               │
