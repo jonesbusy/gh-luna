@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -119,12 +120,19 @@ public record ListFilter(String keyword, boolean typing, boolean hideStale, Inst
             items.forEach(item -> listed.put(item.number(), item));
             Set<Integer> shown = new HashSet<>();
             kept.forEach(item -> shown.add(item.number()));
+            int own = kept.size();
             FilterQuery ownTerms = query.only(term -> !RepoSearch.onGitHub(term));
             for (WorkItem hit : found) {
                 WorkItem item = listed.getOrDefault(hit.number(), hit);
                 if (shown.add(item.number()) && keeps(item, ownTerms)) {
                     kept.add(item);
                 }
+            }
+            if (sort == ListSort.UPDATED && kept.size() > own) {
+                // GitHub's order of the list says nothing about the items it does not hold: the pinned ones stay first
+                kept.sort(Comparator.comparing(WorkItem::pinned)
+                        .thenComparing(WorkItem::updatedAt)
+                        .reversed());
             }
         }
         return sort.sorted(kept);

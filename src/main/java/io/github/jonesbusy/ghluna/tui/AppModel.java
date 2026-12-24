@@ -6087,7 +6087,11 @@ public final class AppModel {
     }
 
     private static boolean listed(RepoWork work, WorkItem item) {
-        return Stream.concat(work.pulls().allRows().stream(), work.issues().allRows().stream())
+        // GitHub's search finds items past the ones a list holds: they are on screen beside them
+        return Stream.of(work.pulls(), work.issues())
+                .flatMap(pane -> Stream.concat(
+                        pane.allRows().stream(),
+                        pane.found().itemsFor(pane.filter().keyword()).stream()))
                 .anyMatch(row -> Dashboard.Bulk.sameItem(row, item));
     }
 

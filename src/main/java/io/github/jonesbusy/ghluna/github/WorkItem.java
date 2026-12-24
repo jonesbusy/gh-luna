@@ -220,6 +220,30 @@ public record WorkItem(
                 pinned, family, assignees, createdAt, review, checks, stack);
     }
 
+    /** The item as one its repository pins. */
+    WorkItem withPinned() {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                true,
+                family,
+                assignees,
+                createdAt,
+                review,
+                checks,
+                stack);
+    }
+
     /** The item once it was merged, closed or reopened. */
     public WorkItem withState(State value) {
         return new WorkItem(

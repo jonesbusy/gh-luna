@@ -1060,16 +1060,21 @@ class WorkClientTest {
     void pinnedIssuesComeFirstEvenWhenNotRecentlyUpdated() throws IOException {
         bodies.put(
                 "/repos/octocat/gh-luna/issues",
-                "[" + issueJson(7, "Crash on resize", false) + "," + issueJson(9, "Dependency Dashboard", false) + "]");
+                "[" + issueJson(7, "Crash on resize", false) + ","
+                        + issueJson(9, "Dependency Dashboard", false)
+                                .replace(
+                                        "\"labels\":[]",
+                                        "\"labels\":[{\"name\":\"deps\",\"color\":\"0366d6\"}],"
+                                                + "\"issue_dependencies_summary\":{\"blocked_by\":2,\"blocking\":1}")
+                        + "]");
         bodies.put("/graphql", """
                 {"data":{"repository":{"pinnedIssues":{"nodes":[
                   {"issue":{"number":9,"title":"Dependency Dashboard","state":"OPEN",
                     "createdAt":"2024-05-01T09:00:00Z","updatedAt":"2026-12-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/9",
-                    "author":{"login":"renovate"},"labels":{"nodes":[{"name":"deps","color":"0366d6"}]},
-                    "assignees":{"nodes":[{"login":"carol"}]}}},
-                  {"issue":{"number":3,"title":"Roadmap","state":"OPEN",
-                    "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/3",
-                    "author":null,"labels":{"nodes":[]}}},
+                    "author":{"login":"renovate"},"labels":{"nodes":[]}}},
+                  {"issue":{"number":3,"title":"Roadmap","state":"OPEN","createdAt":"2024-05-01T09:00:00Z",
+                    "assignees":{"nodes":[{"login":"carol"}]},"updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/3",
+                    "author":{"__typename":"Bot","login":"renovate"},"labels":{"nodes":[]}}},
                   {"issue":{"number":2,"title":"Closed but pinned","state":"CLOSED",
                     "updatedAt":"2025-01-01T09:00:00Z","url":"https://github.com/octocat/gh-luna/issues/2",
                     "author":{"login":"octocat"},"labels":{"nodes":[]}}}]}}}}""");
@@ -1083,12 +1088,14 @@ class WorkClientTest {
         assertEquals(
                 List.of(true, true, false),
                 last(reports).items().stream().map(WorkItem::pinned).toList());
-        assertEquals("ghost", last(reports).items().get(1).author());
+        assertEquals("renovate[bot]", last(reports).items().get(1).author(), "as REST names a bot");
+        assertEquals(List.of("carol"), last(reports).items().get(1).assignees());
+        // A pinned issue the list holds keeps what only REST says
         assertEquals(Map.of("deps", 0x0366d6), last(reports).items().get(0).labelColors());
-        assertEquals(List.of("carol"), last(reports).items().get(0).assignees());
+        assertEquals(2, last(reports).items().get(0).family().blockedBy());
         assertEquals(
                 Instant.parse("2024-05-01T09:00:00Z"),
-                last(reports).items().get(0).createdAt());
+                last(reports).items().get(1).createdAt());
         // An issue listed without its creation counts its last update
         assertEquals(
                 last(reports).items().get(2).updatedAt(),

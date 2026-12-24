@@ -21,6 +21,11 @@ record CommitGraph(List<Row> rows, List<Lane> open, Set<String> seen, int colour
 
     static final CommitGraph EMPTY = new CommitGraph(List.of(), List.of(), Set.of(), 0, 0);
 
+    /** Those of {@code commits} not drawn yet: pages asked by number repeat some once a commit came in above them. */
+    List<Commit> unseen(List<Commit> commits) {
+        return commits.stream().filter(commit -> !seen.contains(commit.sha())).toList();
+    }
+
     /** A commit, and a merge, which reads without colour too. */
     static final char COMMIT = '●';
 

@@ -608,15 +608,16 @@ public final class AppView {
         return pane == null ? "" : " " + count(pane.items());
     }
 
-    /** The unread threads after the inbox's name, once GitHub answered: none says nothing, a refusal says !. */
+    /**
+     * The unread threads after the inbox's name, once GitHub answered: none says nothing, a refusal says !, and a plus
+     * says that GitHub has threads that are not counted.
+     */
     private static String inboxCount(Inbox inbox) {
         if (inbox.threads().isEmpty()) {
             return inbox.failure().isPresent() ? " !" : "";
         }
         long unread = inbox.unread();
-        return unread == 0
-                ? ""
-                : " " + unread + (inbox.more() && unread == inbox.allRows().size() ? "+" : "");
+        return unread == 0 ? "" : " " + unread + (inbox.more() ? "+" : "");
     }
 
     /** The number of releases as the tab shows it: GitHub's count when it gave one, a plus when it has more. */
@@ -9533,12 +9534,14 @@ public final class AppView {
             if (comparing.isPresent() && branches.tags().isEmpty()) {
                 rows.add(lineElement(pending("Asking GitHub for the tags")));
             }
-            if (branches.more()) {
+            if (branches.cut() != PullClient.BranchPage.Cut.NOTHING) {
+                // A very large repository has branches whose date is not read: a newer one may be missing
+                String listed = branches.cut() == PullClient.BranchPage.Cut.UNREAD
+                        ? " Latest of the first " + PullClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
+                        : " The " + PullClient.PAGE_LIMIT
+                                + (comparing.isPresent() ? " latest of each only" : " latest only");
                 rows.add(lineElement(line(
-                        " The " + PullClient.PAGE_LIMIT
-                                + (comparing.isPresent() ? " latest of each only" : " latest only")
-                                + ": type a full name to "
-                                + (comparing.isPresent() ? "compare" : "list") + " another",
+                        listed + ": type a full name to " + (comparing.isPresent() ? "compare" : "list") + " another",
                         theme.label())));
             }
         }
@@ -10569,8 +10572,10 @@ public final class AppView {
             List<FileDiff> files = diff.files().get();
             int additions = files.stream().mapToInt(FileDiff::additions).sum();
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
-            String more =
-                    onGitHub && diff.commit().isEmpty() && files.size() == PullClient.PAGE_LIMIT ? " (first page)" : "";
+            // GitHub gives a commit's files more at once than a pull request's
+            boolean cut = onGitHub
+                    && files.size() == (diff.commit().isEmpty() ? PullClient.PAGE_LIMIT : PullClient.COMMIT_FILE_LIMIT);
+            String more = cut ? " (first page)" : "";
             DiffText.Layout layout = DiffText.layout(diff, readerTextWidth(width), onGitHub);
             String heading = subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions
                     + " -" + deletions

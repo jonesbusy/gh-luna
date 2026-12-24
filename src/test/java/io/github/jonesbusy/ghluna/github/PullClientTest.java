@@ -1324,9 +1324,11 @@ class PullClientTest {
     @Test
     void branchesCountHowFarEachBranchIsAheadOfAndBehindTheDefaultBranch() throws IOException {
         reply("POST", "/graphql", 200, """
-                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true},"nodes":[
-                  {"name":"feat/x","compare":{"aheadBy":4,"behindBy":2}},
-                  {"name":"main","compare":{"aheadBy":0,"behindBy":0}},
+                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":false},"nodes":[
+                  {"name":"main","target":{"committedDate":"2026-01-01T00:00:00Z"},
+                   "compare":{"aheadBy":0,"behindBy":0}},
+                  {"name":"feat/x","target":{"committedDate":"2026-02-01T00:00:00Z"},
+                   "compare":{"aheadBy":4,"behindBy":2}},
                   {"name":"orphan","compare":null}]}}}}""");
 
         PullClient.BranchPage page = client(Optional.of(TOKEN)).branches(REPO, "main");
@@ -1337,8 +1339,10 @@ class PullClientTest {
                         new Branch("feat/x", Optional.of(new Branch.Gap(2, 4))),
                         new Branch("main", Optional.of(new Branch.Gap(0, 0))),
                         new Branch("orphan", Optional.empty())),
-                page.branches());
-        assertTrue(page.more());
+                page.branches(),
+                "the latest commit first, though GitHub lists branches by name");
+        assertEquals(PullClient.BranchPage.Cut.NOTHING, page.cut());
+        assertEquals(1, requests.size(), "one page of branches takes one request");
         assertTrue(lastBody.contains("refs/heads/"), lastBody);
         assertTrue(lastBody.contains("\"base\":\"main\""), lastBody);
         assertTrue(lastBody.contains("\"limit\":100"), lastBody);
@@ -3110,5 +3114,78 @@ class PullClientTest {
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).checkRollups(REPO, List.of("aaa")));
 
         assertEquals("Resource not accessible by integration", failure.getMessage());
+    }
+
+    @Test
+    void manyBranchesAreSortedByTheirLatestCommitAcrossPagesAndKeepTheDefaultOne() throws IOException {
+        List<String> asked = Collections.synchronizedList(new ArrayList<>());
+        HttpServer paged = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        paged.createContext("/", exchange -> {
+            String query = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            asked.add(query);
+            String nodes;
+            String answer;
+            if (query.contains("qualifiedName")) {
+                answer = "{\"data\":{\"repository\":{\"b0\":{\"compare\":{\"aheadBy\":1,\"behindBy\":3}}}}}";
+            } else {
+                boolean second = query.contains("\"after\":\"c1\"");
+                nodes = second
+                        ? "{\"name\":\"zz-newest\",\"target\":{\"committedDate\":\"2026-12-01T00:00:00Z\"}}"
+                        : IntStream.range(0, 100)
+                                .mapToObj(index -> "{\"name\":\"" + (index == 99 ? "main" : "a" + index)
+                                        + "\",\"target\":{\"committedDate\":\"" + (2020 - index / 50)
+                                        + "-01-01T00:00:00Z\"},\"compare\":{\"aheadBy\":0,\"behindBy\":0}}")
+                                .collect(Collectors.joining(","));
+                answer = "{\"data\":{\"repository\":{\"refs\":{\"pageInfo\":{\"hasNextPage\":" + !second
+                        + ",\"endCursor\":\"c1\"},\"nodes\":[" + nodes + "]}}}}";
+            }
+            byte[] bytes = answer.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        paged.start();
+        try {
+            PullClient.BranchPage page = new PullClient(
+                            () -> Optional.of(TOKEN),
+                            "http://127.0.0.1:" + paged.getAddress().getPort())
+                    .branches(REPO, "main");
+
+            assertEquals(
+                    new Branch("zz-newest", Optional.of(new Branch.Gap(3, 1))),
+                    page.branches().getFirst());
+            assertEquals(100, page.branches().size());
+            assertEquals("main", page.branches().getLast().name(), "the default branch is never left out");
+            assertEquals(PullClient.BranchPage.Cut.OLDER, page.cut());
+            assertEquals(3, asked.size());
+            assertFalse(asked.get(2).contains("$b1"), "only the branches without counts are compared");
+        } finally {
+            paged.stop(0);
+        }
+    }
+
+    @Test
+    void aBranchNameManyForksUseIsAskedAgainForTheClonesOwner() throws IOException {
+        String stranger = "{\"number\":%d,\"title\":\"Theirs\",\"state\":\"OPEN\",\"baseRefName\":\"main\","
+                + "\"headRefOid\":\"bbb\",\"headRepositoryOwner\":{\"login\":\"stranger\"}}";
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"repository\":{\"p0\":{\"nodes\":["
+                        + IntStream.range(0, 5).mapToObj(stranger::formatted).collect(Collectors.joining(","))
+                        + "]}}}}");
+        reply("GET", "/repos/octocat/gh-luna/pulls", 200, """
+                [{"number":3,"title":"Mine","state":"closed","merged_at":"2026-11-01T10:00:00Z","user":{"login":"octocat"},
+                  "head":{"ref":"patch-1","sha":"ccc","user":{"login":"Octocat"}},"base":{"ref":"main"}}]""");
+
+        List<BranchPull> pulls =
+                client(Optional.of(TOKEN)).branchPulls(List.of(REPO), List.of("patch-1"), Set.of("octocat"));
+
+        assertEquals(1, pulls.size());
+        assertEquals(3, pulls.getFirst().number());
+        assertEquals(WorkItem.State.MERGED, pulls.getFirst().state());
+        assertEquals("Octocat", pulls.getFirst().headOwner());
     }
 }

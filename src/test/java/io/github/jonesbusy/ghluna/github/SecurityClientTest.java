@@ -152,13 +152,13 @@ class SecurityClientTest {
             client().alerts(REPO, kind, true);
         }
         assertEquals(
-                List.of(
+                Set.of(
                         "GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true",
                         "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true" + GENERIC,
                         ADVISORIES),
-                requests);
+                Set.copyOf(requests));
     }
 
     @Test

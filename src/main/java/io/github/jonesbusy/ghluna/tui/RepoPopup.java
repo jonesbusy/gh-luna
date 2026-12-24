@@ -1023,18 +1023,22 @@ public sealed interface RepoPopup {
                     graphShown);
         }
 
-        /** The commits of the next page after the ones read, the cursor where it was. */
+        /**
+         * The commits of the next page after the ones read, the cursor where it was. A push between two pages shifts them:
+         * the commits read already are not listed twice.
+         */
         History withPage(PullClient.CommitPage page) {
+            List<io.github.jonesbusy.ghluna.github.Commit> next = graph.unseen(page.commits());
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
-            all.addAll(page.commits());
+            all.addAll(next);
             return new History(
                     branch,
                     commits.withCommits(all),
                     pages + 1,
                     page.more(),
                     Optional.empty(),
-                    graph.with(page.commits()),
+                    graph.with(next),
                     graphShown);
         }
 
@@ -1114,9 +1118,7 @@ public sealed interface RepoPopup {
 
         /** The next page after the ones read. A ref moved since shifts the pages: a commit is listed once. */
         CloneGraph withPage(GitLog page) {
-            List<io.github.jonesbusy.ghluna.github.Commit> next = page.commits().stream()
-                    .filter(commit -> !graph.seen().contains(commit.sha()))
-                    .toList();
+            List<io.github.jonesbusy.ghluna.github.Commit> next = graph.unseen(page.commits());
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));
             all.addAll(next);
@@ -1483,7 +1485,7 @@ public sealed interface RepoPopup {
      * @param requestId id of the branch read, and of the tag read: an answer with another id is dropped
      * @param defaultBranch the branch the others are counted against
      * @param branches the branches read, the most recently committed first; empty while GitHub is asked
-     * @param more whether GitHub has branches, or tags, after the ones read
+     * @param cut whether GitHub has branches, or tags, that are not listed
      * @param back the commit history the picker was opened from, shown again by Esc
      * @param overview the branch whose files the overview shows, when the picker was opened from there: Enter then
      *     shows the files of the branch chosen instead of its commits
@@ -1495,7 +1497,7 @@ public sealed interface RepoPopup {
             long requestId,
             String defaultBranch,
             Optional<List<Branch>> branches,
-            boolean more,
+            PullClient.BranchPage.Cut cut,
             String filter,
             int cursor,
             Optional<String> failure,
@@ -1515,7 +1517,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1531,7 +1533,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1547,7 +1549,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    false,
+                    PullClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1667,7 +1669,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.of(page.branches()),
-                    more || page.more(),
+                    cut == PullClient.BranchPage.Cut.NOTHING ? page.cut() : cut,
                     filter,
                     untouched() ? startRow(names, tags.orElse(List.of()), 0) : at,
                     failure,
@@ -1696,7 +1698,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more || page.more(),
+                    page.more() && cut == PullClient.BranchPage.Cut.NOTHING ? PullClient.BranchPage.Cut.OLDER : cut,
                     filter,
                     at,
                     failure,
@@ -1711,7 +1713,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     cursor,
                     Optional.of(message),
@@ -1727,7 +1729,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     cursor,
                     Optional.of(message),
@@ -1739,7 +1741,7 @@ public sealed interface RepoPopup {
 
         GitHubBranches withFilter(String value) {
             return new GitHubBranches(
-                    requestId, defaultBranch, branches, more, value, 0, failure, back, overview, comparing, tags);
+                    requestId, defaultBranch, branches, cut, value, 0, failure, back, overview, comparing, tags);
         }
 
         GitHubBranches moved(int delta) {
@@ -1748,7 +1750,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    more,
+                    cut,
                     filter,
                     Math.min(Math.max(clampedCursor() + delta, 0), last),
                     failure,

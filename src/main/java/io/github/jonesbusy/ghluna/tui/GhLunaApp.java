@@ -1743,13 +1743,16 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadConflicts(AppModel.Effect.LoadDiff load, PullRequest pull, List<FileDiff> files) {
         try {
             PullClient.BaseChanges base = pulls.baseChanges(load.repo(), pull.base(), pull.headSha());
+            // The diff shows the first files only, but any of them may conflict
+            List<FileDiff> changed =
+                    files.size() < PullClient.PAGE_LIMIT ? files : pulls.everyFile(load.repo(), load.number());
             MergeConflicts.Report report = MergeConflicts.find(
                     git,
                     (path, sha) -> pulls.fileAt(load.repo(), path, sha),
                     base.mergeBase(),
                     pull.headSha(),
                     base.tip(),
-                    files,
+                    changed,
                     base.files());
             post(() -> model.onConflicts(load.requestId(), report, base.complete()));
         } catch (IOException | RuntimeException failure) {
