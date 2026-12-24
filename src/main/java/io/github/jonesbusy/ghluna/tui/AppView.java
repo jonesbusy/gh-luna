@@ -3349,7 +3349,8 @@ public final class AppView {
                 spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
             }
             spans.add(Span.styled(
-                    " " + fit(remote.url(), Math.max(4, inner - nameWidth - (blocked ? 13 : 3))), theme.label()));
+                    " " + fit(GitSetting.masked(remote.url()), Math.max(4, inner - nameWidth - (blocked ? 13 : 3))),
+                    theme.label()));
             rows.add(lineElement(selectable(spans, selected, inner)));
         }
         target.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
@@ -3476,11 +3477,11 @@ public final class AppView {
                     spans.add(Span.styled(" ✗ blocked", Style.EMPTY.fg(theme.error())));
                     room -= 10;
                 }
-                spans.add(Span.styled(" " + fit(remote.url(), Math.max(4, room)), theme.label()));
+                spans.add(Span.styled(" " + fit(GitSetting.masked(remote.url()), Math.max(4, room)), theme.label()));
                 lines.add(selectable(spans, selected, inner));
                 remote.pushUrl()
-                        .ifPresent(push ->
-                                lines.add(line("   push " + fit(push, Math.max(4, inner - 9)), theme.label())));
+                        .ifPresent(push -> lines.add(line(
+                                "   push " + fit(GitSetting.masked(push), Math.max(4, inner - 9)), theme.label())));
             }
             List<RepoPopup.RemoteSuggestion> offered = remotes.offered();
             for (int index = 0; index < offered.size(); index++) {

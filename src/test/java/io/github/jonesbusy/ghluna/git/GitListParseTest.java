@@ -94,4 +94,17 @@ class GitListParseTest {
         assertEquals("3333333 (detached)", worktrees.get(2).what());
         assertTrue(worktrees.get(2).prunable().isPresent());
     }
+
+    @Test
+    void theWorktreesOfABareRepositoryAreAllLinkedOnes() {
+        List<GitWorktree> worktrees = GitWorktree.parse(List.of(
+                "worktree /work/luna.git",
+                "bare",
+                "",
+                "worktree /work/main",
+                "HEAD 1111111111111111111111111111111111111111",
+                "branch refs/heads/main"));
+        assertEquals(1, worktrees.size());
+        assertFalse(worktrees.getFirst().main());
+    }
 }

@@ -28,7 +28,10 @@ public record GitWorktree(
         return branch.orElse(head.length() > 7 ? head.substring(0, 7) + " (detached)" : head);
     }
 
-    /** Reads the porcelain records: one per worktree, separated by an empty line. The first is the main worktree. */
+    /**
+     * Reads the porcelain records: one per worktree, separated by an empty line. The first is the main worktree, unless
+     * it is a bare repository, which is left out: every worktree listed is then a linked one.
+     */
     static List<GitWorktree> parse(List<String> lines) {
         List<GitWorktree> worktrees = new ArrayList<>();
         String path = null;
@@ -37,12 +40,16 @@ public record GitWorktree(
         Optional<String> locked = Optional.empty();
         Optional<String> prunable = Optional.empty();
         boolean bare = false;
+        boolean first = true;
         List<String> padded = new ArrayList<>(lines);
         padded.add("");
         for (String line : padded) {
             if (line.isBlank()) {
-                if (path != null && !bare) {
-                    worktrees.add(new GitWorktree(Path.of(path), branch, head, worktrees.isEmpty(), locked, prunable));
+                if (path != null) {
+                    if (!bare) {
+                        worktrees.add(new GitWorktree(Path.of(path), branch, head, first, locked, prunable));
+                    }
+                    first = false;
                 }
                 path = null;
                 head = "";

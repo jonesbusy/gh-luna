@@ -5,11 +5,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** The output of {@code git diff} read into one {@link FileDiff} per file, in the words GitHub uses for a change. */
+/**
+ * The output of {@code git diff}, run with {@link #PREFIXES}, read into one {@link FileDiff} per file, in the words GitHub uses for
+ * a change.
+ */
 final class LocalDiff {
 
     /** A larger patch is left out, as GitHub leaves out a file too large to show. */
     static final int MAX_PATCH_CHARS = 1024 * 1024;
+
+    /** The prefixes of the paths read here, whatever the user's {@code diff.noprefix} or {@code diff.mnemonicPrefix}. */
+    static final List<String> PREFIXES = List.of("--src-prefix=a/", "--dst-prefix=b/");
 
     private LocalDiff() {}
 
@@ -111,7 +117,9 @@ final class LocalDiff {
             } else if (line.startsWith("rename to ")) {
                 path = unquoted(line.substring("rename to ".length()));
             } else if (line.startsWith("+++ b/")) {
-                path = unquoted(line.substring("+++ b/".length()));
+                // Git ends a path that holds a space with a tab, for tools that cut it at the space
+                String named = line.substring("+++ b/".length());
+                path = unquoted(named.endsWith("\t") ? named.substring(0, named.length() - 1) : named);
             }
         }
 

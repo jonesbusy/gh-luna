@@ -999,7 +999,8 @@ public final class AppModel {
 
         /**
          * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
-         * unknown; {@code branch} is the branch a switch goes to; {@code deletions} are what a branch deletion removes.
+         * unknown; {@code branch} is the branch a switch goes to; {@code deletions} are what a branch deletion removes; {@code
+         * confirmed} is the clone as a reset's question described it.
          */
         record Run(
                 long requestId,
@@ -1010,7 +1011,8 @@ public final class AppModel {
                 String defaultBranch,
                 Optional<String> branch,
                 List<BranchDeletion> deletions,
-                Optional<String> remote)
+                Optional<String> remote,
+                Optional<GitStatus> confirmed)
                 implements Effect {
 
             public Run {
@@ -1026,7 +1028,17 @@ public final class AppModel {
                     String defaultBranch,
                     Optional<String> branch,
                     List<BranchDeletion> deletions) {
-                this(requestId, operation, repo, path, root, defaultBranch, branch, deletions, Optional.empty());
+                this(
+                        requestId,
+                        operation,
+                        repo,
+                        path,
+                        root,
+                        defaultBranch,
+                        branch,
+                        deletions,
+                        Optional.empty(),
+                        Optional.empty());
             }
 
             Run(
@@ -7885,7 +7897,16 @@ public final class AppModel {
                 .orElse("");
         Optional<String> remote = operation == RepoOperation.PUSH ? RepoPlan.chosenRemote(open) : Optional.empty();
         return new Effect.Run(
-                id, operation, open.repo(), open.path(), open.root(), defaultBranch, branch, deletions, remote);
+                id,
+                operation,
+                open.repo(),
+                open.path(),
+                open.root(),
+                defaultBranch,
+                branch,
+                deletions,
+                remote,
+                operation == RepoOperation.RESET ? open.git() : Optional.empty());
     }
 
     /** The branch picked in the picker, while its switch waits for Enter. */

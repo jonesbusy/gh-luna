@@ -139,7 +139,8 @@ public record GitSetting(String scope, String origin, String name, Optional<Stri
         return !flag && SECRET_KEY.matcher(plain).find() ? MASK : masked(value);
     }
 
-    private static String masked(String text) {
+    /** {@code text}, such as the address of a remote, without the login, password or token it may hold. */
+    public static String masked(String text) {
         String safe = URL_USER.matcher(text).replaceAll("://***@");
         safe = BARE_USER.matcher(safe).replaceAll("***@");
         safe = QUERY_SECRET.matcher(safe).replaceAll("$1***");

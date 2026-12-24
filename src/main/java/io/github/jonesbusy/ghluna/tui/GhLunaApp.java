@@ -1191,7 +1191,7 @@ public final class GhLunaApp extends ToolkitApp {
                 git.switchTo(clone(operation), operation.defaultBranch());
                 yield "On " + operation.defaultBranch() + ". " + git.pull(clone(operation));
             }
-            case RESET -> git.reset(clone(operation));
+            case RESET -> git.reset(clone(operation), operation.confirmed());
             case SWITCH_BRANCH -> {
                 String branch = operation.branch().orElseThrow();
                 git.switchTo(clone(operation), branch);
