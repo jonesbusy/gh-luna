@@ -198,7 +198,7 @@ public record Inbox(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<Notification> selected() {
@@ -329,7 +329,7 @@ public record Inbox(
                 triage.marked().stream().map(after).flatMap(Optional::stream).toList();
         Inbox changed = new Inbox(
                 requestId,
-                threads.map(ignored -> next),
+                threads.map(_ -> next),
                 failure,
                 signIn,
                 loading,

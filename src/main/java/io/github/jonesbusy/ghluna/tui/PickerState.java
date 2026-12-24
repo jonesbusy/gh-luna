@@ -582,7 +582,7 @@ public record PickerState(
         Set<RepoRef> listed = scope instanceof RepoScope.Starred ? Set.copyOf(remoteRepos) : Set.of();
         Map<RepoRef, RepoFlags> flags =
                 new LinkedHashMap<>(found().map(RepoListing.Found::flags).orElse(Map.of()));
-        gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, ignored) -> known.withGone()));
+        gone.forEach(repo -> flags.merge(repo, RepoFlags.NONE.withGone(), (known, _) -> known.withGone()));
         // Each repository a clone's remotes name is in scope or not on its own, so a clone may show under one of them
         // only
         return RepoCatalog.build(

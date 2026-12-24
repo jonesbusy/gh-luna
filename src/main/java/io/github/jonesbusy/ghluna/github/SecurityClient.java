@@ -282,9 +282,9 @@ public class SecurityClient {
             throw refused(alert.kind(), answer, path, true);
         }
         return switch (alert) {
-            case DependabotAlert ignored -> dependabotAlert(answer.json());
-            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
-            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+            case DependabotAlert _ -> dependabotAlert(answer.json());
+            case CodeScanningAlert _ -> codeScanningAlert(answer.json());
+            case SecretScanningAlert _ -> secretScanningAlert(answer.json());
         };
     }
 
@@ -356,9 +356,9 @@ public class SecurityClient {
             throw refused(alert.kind(), answer, path, "reopen");
         }
         return switch (alert) {
-            case DependabotAlert ignored -> dependabotAlert(answer.json());
-            case CodeScanningAlert ignored -> codeScanningAlert(answer.json());
-            case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
+            case DependabotAlert _ -> dependabotAlert(answer.json());
+            case CodeScanningAlert _ -> codeScanningAlert(answer.json());
+            case SecretScanningAlert _ -> secretScanningAlert(answer.json());
         };
     }
 

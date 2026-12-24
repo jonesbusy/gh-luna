@@ -220,7 +220,7 @@ public record AppState(
         }
 
         Reader scrolled(int delta, int last) {
-            return new Reader(comment, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), description, link);
+            return new Reader(comment, Clamp.to(scroll + delta, last), description, link);
         }
 
         /** The link {@code index} chosen, scrolled into the {@code visible} rows from its {@code row}. */
@@ -795,6 +795,11 @@ public record AppState(
 
             public Note(boolean ok, String text) {
                 this(ok, text, false);
+            }
+
+            /** Why something was not done. */
+            public static Note refused(String text) {
+                return new Note(false, text);
             }
 
             public static Note info(String text) {

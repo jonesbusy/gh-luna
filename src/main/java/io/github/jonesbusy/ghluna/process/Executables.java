@@ -53,7 +53,7 @@ public final class Executables {
                 if (Files.isRegularFile(candidate) && (windows || Files.isExecutable(candidate))) {
                     return Optional.of(candidate);
                 }
-            } catch (InvalidPathException ignored) {
+            } catch (InvalidPathException _) {
                 // A folder the system cannot name is skipped, as the shell skips it
             }
         }

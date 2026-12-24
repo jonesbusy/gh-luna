@@ -529,7 +529,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void run(AppModel.Effect effect) {
         stopUnwantedCommits();
         switch (effect) {
-            case AppModel.Effect.Quit ignored -> quit();
+            case AppModel.Effect.Quit _ -> quit();
             case AppModel.Effect.Load load -> background("gh-luna-load", () -> load(load));
             case AppModel.Effect.SearchRepos search -> background("gh-luna-search-repos", () -> searchRepos(search));
             case AppModel.Effect.LoadRepo load -> background("gh-luna-repo", () -> loadRepo(load));
@@ -721,7 +721,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.RunInbox triage -> background("gh-luna-inbox-change", () -> performInbox(triage));
             case AppModel.Effect.RunBulk bulk -> background("gh-luna-bulk", () -> performBulk(bulk));
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
-            case AppModel.Effect.Nothing ignored -> {}
+            case AppModel.Effect.Nothing _ -> {}
         }
     }
 
@@ -2270,7 +2270,7 @@ public final class GhLunaApp extends ToolkitApp {
                 model.onCopied(AppState.OpenRepo.Note.info("Sent " + copy.what() + " to the terminal's clipboard"));
             } catch (IOException | RuntimeException failure) {
                 model.onCopied(
-                        new AppState.OpenRepo.Note(false, "Could not copy " + copy.what() + ": " + messageOf(failure)));
+                        AppState.OpenRepo.Note.refused("Could not copy " + copy.what() + ": " + messageOf(failure)));
             }
         });
     }
@@ -2899,25 +2899,23 @@ public final class GhLunaApp extends ToolkitApp {
                         pulls.reassign(repo, number, assignees.added(), assignees.removed());
                         yield "Changed the assignees of #" + number;
                     }
-                    case PullChange.Comment ignored -> throw new IllegalStateException("A comment is not an edit");
-                    case PullChange.Moderation ignored ->
+                    case PullChange.Comment _ -> throw new IllegalStateException("A comment is not an edit");
+                    case PullChange.Moderation _ ->
                         throw new IllegalStateException("A hidden or deleted comment is not an edit");
-                    case PullChange.EditComment ignored ->
+                    case PullChange.EditComment _ ->
                         throw new IllegalStateException("A comment's new text is not a title or description");
-                    case PullChange.Reactions ignored -> throw new IllegalStateException("A reaction is not an edit");
-                    case PullChange.Merge ignored -> throw new IllegalStateException("A merge is not an edit");
-                    case PullChange.CopilotReview ignored ->
+                    case PullChange.Reactions _ -> throw new IllegalStateException("A reaction is not an edit");
+                    case PullChange.Merge _ -> throw new IllegalStateException("A merge is not an edit");
+                    case PullChange.CopilotReview _ ->
                         throw new IllegalStateException("A Copilot review is not an edit");
-                    case PullChange.UpdateBranch ignored ->
-                        throw new IllegalStateException("A branch update is not an edit");
-                    case PullChange.ApproveRuns ignored ->
+                    case PullChange.UpdateBranch _ -> throw new IllegalStateException("A branch update is not an edit");
+                    case PullChange.ApproveRuns _ ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
-                    case PullChange.RerunCheck ignored ->
+                    case PullChange.RerunCheck _ ->
                         throw new IllegalStateException("Re-running a check is not an edit");
-                    case PullChange.Relate ignored -> throw new IllegalStateException("A relationship is not an edit");
-                    case PullChange.Lock ignored -> throw new IllegalStateException("A lock is not an edit");
-                    case PullChange.Reviewers ignored ->
-                        throw new IllegalStateException("A review request is not an edit");
+                    case PullChange.Relate _ -> throw new IllegalStateException("A relationship is not an edit");
+                    case PullChange.Lock _ -> throw new IllegalStateException("A lock is not an edit");
+                    case PullChange.Reviewers _ -> throw new IllegalStateException("A review request is not an edit");
                 };
             }
             case APPROVE,

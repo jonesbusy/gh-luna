@@ -118,7 +118,7 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<WorkItem> selected() {
@@ -139,7 +139,7 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
             // A refresh never blanks the list: what it shows stays, with the reason it could not be read again
             String reason = switch (value) {
                 case Items.Failed failed -> "Cannot refresh: " + failed.message();
-                case Items.NeedsSignIn ignored -> "Cannot refresh: sign in to GitHub";
+                case Items.NeedsSignIn _ -> "Cannot refresh: sign in to GitHub";
                 default -> null;
             };
             if (reason != null) {

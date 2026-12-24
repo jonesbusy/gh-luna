@@ -148,7 +148,7 @@ public record ReleasesTab(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rows().size() - 1));
+        return Clamp.index(cursor, rows().size());
     }
 
     public Optional<Release> selected() {
@@ -217,7 +217,7 @@ public record ReleasesTab(
                 cursor,
                 filter,
                 sort,
-                saved.map(text -> new AppState.OpenRepo.Note(false, text)).or(() -> notice),
+                saved.map(text -> AppState.OpenRepo.Note.refused(text)).or(() -> notice),
                 target,
                 kept);
         int index = before.map(release -> indexOf(tab.rows(), release.id())).orElse(-1);

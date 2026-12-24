@@ -85,17 +85,7 @@ public record LogView(
 
     LogView scrolledTo(int row, int last) {
         return new LogView(
-                requestId,
-                title,
-                url,
-                step,
-                steps,
-                lines,
-                dropped,
-                failure,
-                Math.min(Math.max(row, 0), Math.max(0, last)),
-                live,
-                false);
+                requestId, title, url, step, steps, lines, dropped, failure, Clamp.to(row, last), live, false);
     }
 
     /** The job as read while it runs: its steps are shown, and the cursor follows the step that runs when tracking. */

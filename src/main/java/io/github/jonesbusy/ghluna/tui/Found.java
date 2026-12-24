@@ -109,7 +109,7 @@ public record Found(
                         OptionalLong.empty(),
                         OptionalLong.empty(),
                         Optional.of(failed.message()));
-            case Items.NeedsSignIn ignored ->
+            case Items.NeedsSignIn _ ->
                 new Found(
                         keyword,
                         items,
@@ -118,7 +118,7 @@ public record Found(
                         OptionalLong.empty(),
                         OptionalLong.empty(),
                         Optional.of("sign in to GitHub"));
-            case Items.Loading ignored -> this;
+            case Items.Loading _ -> this;
         };
     }
 

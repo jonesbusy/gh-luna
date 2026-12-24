@@ -111,10 +111,10 @@ public class RepoLister {
             Optional<String> savedLogin = cache.read(value, USER).map(entry -> loginOf(entry.body()));
             Future<String> asked = pool.submit(() -> login(value));
             Optional<String> path = switch (scope) {
-                case RepoScope.Local ignored -> throw new IllegalStateException("A local scope is never listed");
-                case RepoScope.Personal ignored -> Optional.of("/user/repos?type=owner&per_page=" + perPage);
-                case RepoScope.Everything ignored -> Optional.of("/user/repos?per_page=" + perPage);
-                case RepoScope.Starred ignored -> Optional.of("/user/starred?per_page=" + perPage);
+                case RepoScope.Local _ -> throw new IllegalStateException("A local scope is never listed");
+                case RepoScope.Personal _ -> Optional.of("/user/repos?type=owner&per_page=" + perPage);
+                case RepoScope.Everything _ -> Optional.of("/user/repos?per_page=" + perPage);
+                case RepoScope.Starred _ -> Optional.of("/user/starred?per_page=" + perPage);
                 case RepoScope.Owner owner -> ownerPath(value, owner.login());
             };
             if (path.isEmpty()) {

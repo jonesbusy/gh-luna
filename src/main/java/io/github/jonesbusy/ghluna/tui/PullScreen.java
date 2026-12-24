@@ -202,7 +202,7 @@ public record PullScreen(
     }
 
     public int clampedCursor() {
-        return Math.min(Math.max(cursor, 0), Math.max(0, rowCount() - 1));
+        return Clamp.index(cursor, rowCount());
     }
 
     private int rowCount() {
@@ -654,15 +654,15 @@ public record PullScreen(
             case PullPopup.Labels labels -> labels.change();
             case PullPopup.Body body -> body.change();
             case PullPopup.Compose compose -> compose.change();
-            case PullPopup.Diff ignored -> Optional.<PullChange>empty();
-            case PullPopup.ReviewCompose ignored -> Optional.<PullChange>empty();
-            case PullPopup.Review ignored -> Optional.<PullChange>empty();
-            case PullPopup.Commits ignored -> Optional.<PullChange>empty();
-            case PullPopup.Links ignored -> Optional.<PullChange>empty();
-            case PullPopup.Stack ignored -> Optional.<PullChange>empty();
-            case PullPopup.StackMerge ignored -> Optional.<PullChange>empty();
+            case PullPopup.Diff _ -> Optional.<PullChange>empty();
+            case PullPopup.ReviewCompose _ -> Optional.<PullChange>empty();
+            case PullPopup.Review _ -> Optional.<PullChange>empty();
+            case PullPopup.Commits _ -> Optional.<PullChange>empty();
+            case PullPopup.Links _ -> Optional.<PullChange>empty();
+            case PullPopup.Stack _ -> Optional.<PullChange>empty();
+            case PullPopup.StackMerge _ -> Optional.<PullChange>empty();
             case PullPopup.Checks checks -> checks.change();
-            case PullPopup.Merge ignored -> Optional.<PullChange>empty();
+            case PullPopup.Merge _ -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.React react -> react.change();
             case PullPopup.Copilot copilot -> copilot.change();

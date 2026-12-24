@@ -340,7 +340,7 @@ public sealed interface RepoPopup {
                     requestId,
                     read,
                     current,
-                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    Optional.of(AppState.OpenRepo.Note.refused(message)),
                     cursor,
                     false,
                     Optional.empty());
@@ -386,7 +386,7 @@ public sealed interface RepoPopup {
         public LineInput {
             labels = List.copyOf(labels);
             values = List.copyOf(values);
-            field = Math.min(Math.max(field, 0), Math.max(0, values.size() - 1));
+            field = Clamp.index(field, values.size());
         }
 
         static LineInput of(String label) {
@@ -432,7 +432,7 @@ public sealed interface RepoPopup {
 
         public DefaultBranch {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         DefaultBranch moved(int delta) {
@@ -468,7 +468,7 @@ public sealed interface RepoPopup {
         public PushTarget {
             remotes = List.copyOf(remotes);
             blocked = Set.copyOf(blocked);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, remotes.size() - 1));
+            cursor = Clamp.index(cursor, remotes.size());
         }
 
         /** Over {@code value}: the tags, changed by an answer that came meanwhile. */
@@ -656,7 +656,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+            return Clamp.index(list.cursor(), rows());
         }
 
         public boolean onNew() {
@@ -718,7 +718,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, rows() - 1));
+            return Clamp.index(list.cursor(), rows());
         }
 
         public Optional<GitRemote> selected() {
@@ -801,7 +801,7 @@ public sealed interface RepoPopup {
         }
 
         public int cursor() {
-            return Math.min(Math.max(list.cursor(), 0), Math.max(0, list.list().size() - 1));
+            return Clamp.index(list.cursor(), list.list().size());
         }
 
         public Optional<GitWorktree> selected() {
@@ -951,13 +951,7 @@ public sealed interface RepoPopup {
 
         Stacks moved(int delta) {
             int size = shown().size();
-            return new Stacks(
-                    requestId,
-                    stacks,
-                    failure,
-                    more,
-                    Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)),
-                    closed);
+            return new Stacks(requestId, stacks, failure, more, Clamp.index(cursor + delta, size), closed);
         }
 
         Stacks withClosed(boolean value) {
@@ -1284,7 +1278,7 @@ public sealed interface RepoPopup {
 
         /** The configuration, while its tab is on view. */
         Optional<Config> shownConfig() {
-            return config.filter(ignored -> onConfig);
+            return config.filter(_ -> onConfig);
         }
 
         boolean typing() {
@@ -1572,7 +1566,7 @@ public sealed interface RepoPopup {
 
         /** Where the cursor starts: on the current ref, or on the default branch for a new comparison's base. */
         Optional<String> start() {
-            return current().or(() -> comparing.filter(Comparing::base).map(ignored -> defaultBranch));
+            return current().or(() -> comparing.filter(Comparing::base).map(_ -> defaultBranch));
         }
 
         /** The branches whose name contains the filter, ignoring case. */
@@ -1597,7 +1591,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** The branch under the cursor, empty when the cursor is on a tag. */
@@ -1885,7 +1879,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new tag row. */
@@ -2256,7 +2250,7 @@ public sealed interface RepoPopup {
             }
 
             public int clampedCursor() {
-                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+                return Clamp.index(cursor, choices.size());
             }
 
             /** The choice under the cursor, once GitHub has said which tags a release uses when it goes to the remote. */
@@ -2280,7 +2274,7 @@ public sealed interface RepoPopup {
             }
 
             Deletion moved(int delta) {
-                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                int next = Clamp.index(clampedCursor() + delta, choices.size());
                 return new Deletion(requestId, tags, choices, released, unchecked, next, false);
             }
 
@@ -2381,7 +2375,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new topic row. */
@@ -2461,7 +2455,7 @@ public sealed interface RepoPopup {
                     filter,
                     cursor,
                     failure,
-                    Optional.of(new AppState.OpenRepo.Note(false, message)),
+                    Optional.of(AppState.OpenRepo.Note.refused(message)),
                     Optional.empty(),
                     Optional.empty());
         }
@@ -2588,7 +2582,7 @@ public sealed interface RepoPopup {
         }
 
         ReleasePage scrolledTo(int row, int last) {
-            return new ReleasePage(release, onFiles, Math.min(Math.max(row, 0), Math.max(0, last)), cursor, note);
+            return new ReleasePage(release, onFiles, Clamp.to(row, last), cursor, note);
         }
 
         /** A move clears the note: it was about the file the cursor left. */
@@ -3355,9 +3349,7 @@ public sealed interface RepoPopup {
             public Dismissal {
                 more = List.copyOf(more);
                 failures = List.copyOf(failures);
-                cursor = Math.min(
-                        Math.max(cursor, 0),
-                        Math.max(0, DismissReason.of(alert.kind()).size() - 1));
+                cursor = Clamp.index(cursor, DismissReason.of(alert.kind()).size());
             }
 
             static Dismissal of(NumberedAlert alert) {
@@ -3557,7 +3549,7 @@ public sealed interface RepoPopup {
                         0,
                         fix,
                         fixFailure,
-                        Optional.of(new AppState.OpenRepo.Note(false, "Cannot read the whole alert: " + message)));
+                        Optional.of(AppState.OpenRepo.Note.refused("Cannot read the whole alert: " + message)));
             }
 
             /** Whether a fixing pull request is looked for: only Dependabot opens one. */
@@ -3571,14 +3563,7 @@ public sealed interface RepoPopup {
             }
 
             AlertPage scrolledTo(int row, int last) {
-                return new AlertPage(
-                        alert,
-                        Math.min(Math.max(row, 0), Math.max(0, last)),
-                        fixRequestId,
-                        readRequestId,
-                        fix,
-                        fixFailure,
-                        note);
+                return new AlertPage(alert, Clamp.to(row, last), fixRequestId, readRequestId, fix, fixFailure, note);
             }
 
             AlertPage withFix(FixingPull value) {
@@ -4232,7 +4217,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new branch row. */
@@ -4456,7 +4441,7 @@ public sealed interface RepoPopup {
             }
 
             public int clampedCursor() {
-                return Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+                return Clamp.index(cursor, choices.size());
             }
 
             /** The choice under the cursor, once git has counted what it loses. */
@@ -4472,7 +4457,7 @@ public sealed interface RepoPopup {
             }
 
             Deletion moved(int delta) {
-                int next = Math.min(Math.max(clampedCursor() + delta, 0), Math.max(0, choices.size() - 1));
+                int next = Clamp.index(clampedCursor() + delta, choices.size());
                 return new Deletion(requestId, branches, choices, lost, next, failure);
             }
 
@@ -5037,17 +5022,7 @@ public sealed interface RepoPopup {
 
         File scrolledTo(int row, int last) {
             return new File(
-                    requestId,
-                    path,
-                    text,
-                    failure,
-                    Math.min(Math.max(row, 0), Math.max(0, last)),
-                    column,
-                    commit,
-                    markdown,
-                    blaming,
-                    line,
-                    back);
+                    requestId, path, text, failure, Clamp.to(row, last), column, commit, markdown, blaming, line, back);
         }
 
         File shifted(int delta) {
@@ -5109,7 +5084,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, found.matches().size() - 1));
+            return Clamp.index(cursor, found.matches().size());
         }
 
         FindFile moved(int delta) {
@@ -5159,7 +5134,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, matches().size() - 1));
+            return Clamp.index(cursor, matches().size());
         }
 
         public Optional<GrepMatch> selected() {
@@ -5312,7 +5287,7 @@ public sealed interface RepoPopup {
         }
 
         public int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the editor is open and takes the keys as text: not while the confirmation or the call waits. */
@@ -5542,7 +5517,7 @@ public sealed interface RepoPopup {
 
         public Dispatch {
             fields = List.copyOf(fields);
-            focus = Math.min(Math.max(focus, 0), Math.max(0, fields.size() - 1));
+            focus = Clamp.index(focus, fields.size());
         }
 
         /**

@@ -1256,7 +1256,7 @@ public final class KeyMap {
                 hints.add(new Hint("space", "mark"));
             }
             // Behind, u leads the bar already
-            update.filter(ignored -> !git.behind())
+            update.filter(_ -> !git.behind())
                     .ifPresent(operation ->
                             hints.add(new Hint("u", operation.label().toLowerCase())));
             if (clone) {

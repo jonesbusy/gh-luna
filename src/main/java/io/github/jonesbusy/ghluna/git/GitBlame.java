@@ -29,7 +29,7 @@ final class GitBlame {
             if (header.matches()) {
                 sha = header.group(1);
                 line = Integer.parseInt(header.group(2));
-                details.computeIfAbsent(sha, ignored -> new Details());
+                details.computeIfAbsent(sha, _ -> new Details());
             } else if (sha != null && text.startsWith("\t")) {
                 add(ranges, line, sha, details.get(sha));
             } else if (sha != null) {

@@ -45,7 +45,7 @@ final class CloneChangeText {
                         ? "Remove the worktree " + remove.worktrees().getFirst().path() + " ("
                                 + remove.worktrees().getFirst().what() + ")?"
                         : "Remove " + remove.worktrees().size() + " worktrees?";
-            case CloneChange.PruneWorktrees ignored -> "Prune the worktrees whose folders are gone?";
+            case CloneChange.PruneWorktrees _ -> "Prune the worktrees whose folders are gone?";
         };
     }
 
@@ -57,8 +57,8 @@ final class CloneChangeText {
                         apply.pop()
                                 ? "On a conflict, git keeps the stash: fix the files, then drop it."
                                 : "The stash is kept: drop it once you no longer need it.");
-            case CloneChange.DropStash ignored -> Optional.of("The stash is lost: gh-luna cannot bring it back.");
-            case CloneChange.RemoveRemote ignored ->
+            case CloneChange.DropStash _ -> Optional.of("The stash is lost: gh-luna cannot bring it back.");
+            case CloneChange.RemoveRemote _ ->
                 Optional.of("Local branches that track it keep their commits, but no longer have an upstream.");
             case CloneChange.BlockRemote block ->
                 Optional.of(

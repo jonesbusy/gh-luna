@@ -353,7 +353,7 @@ public class Git {
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
             case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
-            case CloneChange.PruneWorktrees ignored -> {
+            case CloneChange.PruneWorktrees _ -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
             }
@@ -617,7 +617,7 @@ public class Git {
             return Optional.empty();
         }
         int number = Integer.parseInt(matcher.group(1));
-        return commit(repository, pullRef(number)).map(ignored -> number);
+        return commit(repository, pullRef(number)).map(_ -> number);
     }
 
     /** The commit {@code ref} points to, empty when the clone has no such ref. */
@@ -867,7 +867,7 @@ public class Git {
                 int slash = rest.indexOf('/');
                 String name = slash < 0 ? "" : rest.substring(slash + 1);
                 if (offered(name)) {
-                    remotes.computeIfAbsent(name, ignored -> new ArrayList<>()).add(rest.substring(0, slash));
+                    remotes.computeIfAbsent(name, _ -> new ArrayList<>()).add(rest.substring(0, slash));
                     // Refs come sorted: a branch only on remotes reads the tip of the first remote that has it
                     if (!tip.isEmpty()) {
                         remoteTips.putIfAbsent(name, tip);

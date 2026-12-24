@@ -34,12 +34,11 @@ public sealed interface RepoScope {
     /** Short label for the header and the context dialog. */
     static String label(RepoScope scope, Optional<String> login) {
         return switch (scope) {
-            case Personal ignored ->
-                login.map(name -> "personal (" + name + ")").orElse("personal");
+            case Personal _ -> login.map(name -> "personal (" + name + ")").orElse("personal");
             case Owner owner -> owner.login();
-            case Everything ignored -> "everything";
-            case Local ignored -> "local";
-            case Starred ignored -> "starred";
+            case Everything _ -> "everything";
+            case Local _ -> "local";
+            case Starred _ -> "starred";
         };
     }
 
@@ -49,13 +48,13 @@ public sealed interface RepoScope {
      */
     static boolean includes(RepoScope scope, RepoRef repo, Optional<String> login) {
         return switch (scope) {
-            case Personal ignored ->
+            case Personal _ ->
                 login.map(name -> repo.owner().equalsIgnoreCase(name)).orElse(true);
             case Owner owner ->
                 repo.owner().toLowerCase(Locale.ROOT).equals(owner.login().toLowerCase(Locale.ROOT));
-            case Everything ignored -> true;
-            case Local ignored -> true;
-            case Starred ignored -> false;
+            case Everything _ -> true;
+            case Local _ -> true;
+            case Starred _ -> false;
         };
     }
 }

@@ -220,7 +220,7 @@ public final class PullPlan {
         if (operation == PullOperation.ASSIGN || operation == PullOperation.UNASSIGN) {
             boolean assign = operation == PullOperation.ASSIGN;
             return login.filter(user -> pull.assigned(user) == assign)
-                    .map(ignored -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
+                    .map(_ -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
         }
         if (pull.state() != WorkItem.State.OPEN) {
             return Optional.of(
@@ -391,8 +391,8 @@ public final class PullPlan {
                             : name + " was closed without merging: its branch stays");
         }
         return switch (pull.headBranch()) {
-            case HeadBranch.Unknown ignored -> Optional.of("Could not read the branch " + pull.head() + ": press r");
-            case HeadBranch.Gone ignored -> Optional.of("The branch " + pull.head() + " is already deleted");
+            case HeadBranch.Unknown _ -> Optional.of("Could not read the branch " + pull.head() + ": press r");
+            case HeadBranch.Gone _ -> Optional.of("The branch " + pull.head() + " is already deleted");
             case HeadBranch.Present branch -> presentRefusal(pull, branch);
         };
     }

@@ -61,8 +61,7 @@ public final class IssuePlan {
             case ASSIGN, UNASSIGN -> {
                 boolean assign = operation == PullOperation.ASSIGN;
                 yield login.filter(user -> issue.get().assigned(user) == assign)
-                        .map(ignored ->
-                                assign ? "You are already assigned to " + name : "You are not assigned to " + name);
+                        .map(_ -> assign ? "You are already assigned to " + name : "You are not assigned to " + name);
             }
             case APPROVE,
                     WITHDRAW_REVIEW,

@@ -1337,7 +1337,7 @@ public final class AppModel {
 
     /** The feed's keyword could not be saved: it stays for this run, and the feed says why. */
     public void onFeedFilterUnsaved(String message) {
-        setFeed(state.feed().withNote(Optional.of(new Note(false, "Filter kept for this run only: " + message))));
+        setFeed(state.feed().withNote(Optional.of(Note.refused("Filter kept for this run only: " + message))));
     }
 
     /** Where the user is: a bulk note belongs to the place it was given on. */
@@ -1458,7 +1458,7 @@ public final class AppModel {
                         detail.proposed().isPresent() || detail.running().isPresent())
                 .orElseGet(this::movedOnFromReference);
         if (waits) {
-            referenceNote(new Note(false, WAIT));
+            referenceNote(Note.refused(WAIT));
             return Effect.NONE;
         }
         long id = nextId();
@@ -1488,11 +1488,10 @@ public final class AppModel {
             return;
         }
         switch (state.repoPopup().orElse(null)) {
-            case RepoPopup.ReleasePage page -> setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
+            case RepoPopup.ReleasePage page -> setRepoPopup(page.withNote(Optional.of(note)));
             case RepoPopup.Security security
             when security.page().isPresent() ->
-                setRepoPopup(
-                        Optional.of(security.withPage(security.page().map(page -> page.withNote(Optional.of(note))))));
+                setRepoPopup(security.withPage(security.page().map(page -> page.withNote(Optional.of(note)))));
             case null, default -> setOpen(open.withNote(Optional.of(note)));
         }
     }
@@ -1564,13 +1563,11 @@ public final class AppModel {
 
     public void onReferenceFailure(long requestId, String message) {
         answeredReference(requestId)
-                .ifPresent(read -> referenceNote(new Note(
-                        false,
-                        "Cannot open "
-                                + (read.target().repo().equals(read.repo())
-                                        ? ""
-                                        : read.target().repo().fullName())
-                                + "#" + read.target().number() + ": " + message)));
+                .ifPresent(read -> referenceNote(Note.refused("Cannot open "
+                        + (read.target().repo().equals(read.repo())
+                                ? ""
+                                : read.target().repo().fullName())
+                        + "#" + read.target().number() + ": " + message)));
     }
 
     /**
@@ -1774,7 +1771,7 @@ public final class AppModel {
                 .orElseGet(this::movedOnFromReference);
         setTextLinks(Optional.empty());
         if (waits) {
-            referenceNote(new Note(false, WAIT));
+            referenceNote(Note.refused(WAIT));
             return Effect.NONE;
         }
         if (row.item().isEmpty()) {
@@ -2443,14 +2440,14 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detailBusy(state.open())) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         List<Comment> rows = detail.get().conversation();
         int row = detail.get().clampedCursor();
         if (comment.isEmpty() && (rows.isEmpty() || detail.get().isDescription(row))) {
             updateDetail(current -> current.withNote(
-                    Optional.of(new Note(false, "Choose a comment first: the description is edited with e"))));
+                    Optional.of(Note.refused("Choose a comment first: the description is edited with e"))));
             return Effect.NONE;
         }
         Comment target = comment.orElseGet(() -> rows.get(row));
@@ -2463,7 +2460,7 @@ public final class AppModel {
         setReader(Optional.empty());
         if (popup.isEmpty()) {
             String reason = refusal.orElse("You cannot hide or delete " + target.author() + "'s comment");
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         updateDetail(current -> current.withProposed(Optional.empty())
@@ -2476,10 +2473,10 @@ public final class AppModel {
     private Effect moderateCommand(PullPopup.Moderate moderate, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(moderate.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(moderate.moved(1)));
-            case HOME -> setPopup(Optional.of(moderate.moved(-FAR)));
-            case END -> setPopup(Optional.of(moderate.moved(FAR)));
+            case MOVE_UP -> setPopup(moderate.moved(-1));
+            case MOVE_DOWN -> setPopup(moderate.moved(1));
+            case HOME -> setPopup(moderate.moved(-FAR));
+            case END -> setPopup(moderate.moved(FAR));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN ->
                 moderate.chosen()
@@ -2499,13 +2496,13 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detailBusy(state.open())) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         List<Comment> rows = detail.get().conversation();
         if (reader.isEmpty() && rows.isEmpty()) {
             String what = issueOpen() ? "the issue" : "the pull request";
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused("Still loading " + what))));
             return Effect.NONE;
         }
         int row = detail.get().clampedCursor();
@@ -2513,8 +2510,8 @@ public final class AppModel {
         boolean description = reader.map(AppState.Reader::description)
                 .orElseGet(() -> detail.get().isDescription(row));
         if (!description && target.nodeId().isBlank()) {
-            updateDetail(current -> current.withNote(
-                    Optional.of(new Note(false, "GitHub gave no id for this comment: refresh with r"))));
+            updateDetail(current ->
+                    current.withNote(Optional.of(Note.refused("GitHub gave no id for this comment: refresh with r"))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -2536,18 +2533,18 @@ public final class AppModel {
     private Effect reactCommand(PullPopup.React react, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(react.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(react.moved(1)));
-            case HOME -> setPopup(Optional.of(react.moved(-FAR)));
-            case END -> setPopup(Optional.of(react.moved(FAR)));
-            case MARK -> setPopup(Optional.of(react.toggled()));
+            case MOVE_UP -> setPopup(react.moved(-1));
+            case MOVE_DOWN -> setPopup(react.moved(1));
+            case HOME -> setPopup(react.moved(-FAR));
+            case END -> setPopup(react.moved(FAR));
+            case MARK -> setPopup(react.toggled());
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN -> {
                 if (!react.ready()) {
                     yield setPopup(Optional.empty());
                 }
                 PullPopup.React chosen = react.change().isPresent() ? react : react.toggled();
-                setPopup(Optional.of(chosen));
+                setPopup(chosen);
                 yield finishEdit(chosen.change(), PullOperation.REACT, "Your reactions are unchanged");
             }
             default -> Effect.NONE;
@@ -2584,7 +2581,7 @@ public final class AppModel {
     private Effect openCopilot() {
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (detailBusy(state.open())) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.COPILOT_REVIEW);
@@ -2596,7 +2593,7 @@ public final class AppModel {
         }
         if (refusal.isPresent()) {
             String reason = refusal.get();
-            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         List<Review> copilot = PullPlan.copilotReviews(pull.detail().orElseThrow());
@@ -2626,13 +2623,13 @@ public final class AppModel {
     private Effect openUpdate() {
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (detailBusy(state.open())) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.UPDATE_BRANCH);
         if (refusal.isPresent()) {
             String reason = refusal.get();
-            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         setReader(Optional.empty());
@@ -2649,13 +2646,13 @@ public final class AppModel {
     private Effect lockOrUnlock() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detailBusy(state.open())) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<Lock> lock = detail.lock();
         if (lock.isEmpty()) {
             String what = issueOpen() ? "the issue" : "the pull request";
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused("Still loading " + what))));
             return Effect.NONE;
         }
         if (lock.get().locked()) {
@@ -2682,10 +2679,10 @@ public final class AppModel {
     private Effect lockCommand(PullPopup.Lock lock, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(lock.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(lock.moved(1)));
-            case HOME -> setPopup(Optional.of(lock.moved(-FAR)));
-            case END -> setPopup(Optional.of(lock.moved(FAR)));
+            case MOVE_UP -> setPopup(lock.moved(-1));
+            case MOVE_DOWN -> setPopup(lock.moved(1));
+            case HOME -> setPopup(lock.moved(-FAR));
+            case END -> setPopup(lock.moved(FAR));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN -> proposeDetail(PullOperation.LOCK);
             default -> Effect.NONE;
@@ -2696,10 +2693,10 @@ public final class AppModel {
     private Effect updateCommand(PullPopup.Update update, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(update.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(update.moved(1)));
-            case HOME -> setPopup(Optional.of(update.moved(-FAR)));
-            case END -> setPopup(Optional.of(update.moved(FAR)));
+            case MOVE_UP -> setPopup(update.moved(-1));
+            case MOVE_DOWN -> setPopup(update.moved(1));
+            case HOME -> setPopup(update.moved(-FAR));
+            case END -> setPopup(update.moved(FAR));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN -> proposePull(PullOperation.UPDATE_BRANCH);
             default -> Effect.NONE;
@@ -2710,10 +2707,10 @@ public final class AppModel {
     private Effect copilotCommand(PullPopup.Copilot copilot, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(copilot.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(copilot.moved(1)));
-            case HOME -> setPopup(Optional.of(copilot.moved(-FAR)));
-            case END -> setPopup(Optional.of(copilot.moved(FAR)));
+            case MOVE_UP -> setPopup(copilot.moved(-1));
+            case MOVE_DOWN -> setPopup(copilot.moved(1));
+            case HOME -> setPopup(copilot.moved(-FAR));
+            case END -> setPopup(copilot.moved(FAR));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN -> proposeDetail(PullOperation.COPILOT_REVIEW);
             default -> Effect.NONE;
@@ -2735,7 +2732,7 @@ public final class AppModel {
         if (target.get().inline()) {
             setReader(Optional.empty());
             updateDetail(detail -> detail.withNote(Optional.of(
-                    new Note(false, "Reply to a diff comment on GitHub, in its thread: o opens the pull request"))));
+                    Note.refused("Reply to a diff comment on GitHub, in its thread: o opens the pull request"))));
             return Effect.NONE;
         }
         return openComposer(
@@ -2744,7 +2741,7 @@ public final class AppModel {
 
     /** The key c, or R: the comment composer, once the pull request or issue is on screen. */
     private Effect openComposer(PullPopup.Compose compose) {
-        return openEditor(ignored -> {
+        return openEditor(_ -> {
             setReader(Optional.empty());
             updateDetail(detail -> detail.withPopup(Optional.of(compose)));
             return Effect.NONE;
@@ -2770,7 +2767,7 @@ public final class AppModel {
      */
     private Effect openCommentEditor(Comment comment) {
         if (detailBusy(state.open())) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = !mine(comment)
@@ -2782,11 +2779,11 @@ public final class AppModel {
                                         : "A review's text is not edited as a comment: do it on GitHub")
                         : Optional.empty();
         if (refusal.isPresent()) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, refusal.get()))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         setReader(Optional.empty());
-        return openEditor(ignored -> {
+        return openEditor(_ -> {
             updateDetail(detail -> detail.withPopup(Optional.of(PullPopup.Body.editing(comment))));
             return Effect.NONE;
         });
@@ -2812,8 +2809,7 @@ public final class AppModel {
     /** The clipboard could not be read: the terminal's own paste key still works. */
     public void onClipboardUnread(boolean selection) {
         showNote(
-                new Note(
-                        false,
+                Note.refused(
                         selection
                                 ? "Cannot read the primary selection here: paste with the terminal's key"
                                 : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals"));
@@ -2850,19 +2846,19 @@ public final class AppModel {
             return typeIntoDispatch(dispatch, text);
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
-            return setRepoPopup(Optional.of(commit.withMessage(typed(commit.message(), commit.focus(), text))));
+            return setRepoPopup(commit.withMessage(typed(commit.message(), commit.focus(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
-            return setRepoPopup(Optional.of(tag.withMessage(typed(tag.message(), tag.focus(), text))));
+            return setRepoPopup(tag.withMessage(typed(tag.message(), tag.focus(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CommitCompose compose && compose.writing()) {
-            return setRepoPopup(Optional.of(compose.with(compose.edit().typed(text))));
+            return setRepoPopup(compose.with(compose.edit().typed(text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return typeIntoPull(pull, text);
         }
         return switch (state.detailPopup().orElse(null)) {
-            case PullPopup.Title title -> setPopup(Optional.of(title.typed(text.replaceAll("\\R+", " "))));
+            case PullPopup.Title title -> setPopup(title.typed(text.replaceAll("\\R+", " ")));
             case PullPopup.Body body -> bodyEdited(body.with(body.edit().typed(text)));
             // The preview is read-only: Ctrl+P or Esc goes back to the source first
             case PullPopup.Compose compose when compose.previewing() -> Effect.NONE;
@@ -2910,12 +2906,12 @@ public final class AppModel {
     private Effect titleCommand(PullPopup.Title title, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case FOLD -> setPopup(Optional.of(title.left()));
-            case UNFOLD -> setPopup(Optional.of(title.right()));
-            case HOME -> setPopup(Optional.of(title.home()));
-            case END -> setPopup(Optional.of(title.end()));
-            case BACKSPACE -> setPopup(Optional.of(title.backspace()));
-            case DELETE -> setPopup(Optional.of(title.delete()));
+            case FOLD -> setPopup(title.left());
+            case UNFOLD -> setPopup(title.right());
+            case HOME -> setPopup(title.home());
+            case END -> setPopup(title.end());
+            case BACKSPACE -> setPopup(title.backspace());
+            case DELETE -> setPopup(title.delete());
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN, SAVE ->
                 finishEdit(
@@ -2947,17 +2943,17 @@ public final class AppModel {
         TextEdit edit = body.edit();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(body.with(edit.up(width))));
-            case MOVE_DOWN -> setPopup(Optional.of(body.with(edit.down(width))));
-            case PAGE_UP -> setPopup(Optional.of(body.with(edit.up(width, page))));
-            case PAGE_DOWN -> setPopup(Optional.of(body.with(edit.down(width, page))));
-            case FOLD -> setPopup(Optional.of(body.with(edit.left())));
-            case UNFOLD -> setPopup(Optional.of(body.with(edit.right())));
-            case HOME -> setPopup(Optional.of(body.with(edit.home())));
-            case END -> setPopup(Optional.of(body.with(edit.end())));
-            case BACKSPACE -> setPopup(Optional.of(body.with(edit.backspace())));
-            case DELETE -> setPopup(Optional.of(body.with(edit.delete())));
-            case OPEN -> setPopup(Optional.of(body.with(edit.newline())));
+            case MOVE_UP -> setPopup(body.with(edit.up(width)));
+            case MOVE_DOWN -> setPopup(body.with(edit.down(width)));
+            case PAGE_UP -> setPopup(body.with(edit.up(width, page)));
+            case PAGE_DOWN -> setPopup(body.with(edit.down(width, page)));
+            case FOLD -> setPopup(body.with(edit.left()));
+            case UNFOLD -> setPopup(body.with(edit.right()));
+            case HOME -> setPopup(body.with(edit.home()));
+            case END -> setPopup(body.with(edit.end()));
+            case BACKSPACE -> setPopup(body.with(edit.backspace()));
+            case DELETE -> setPopup(body.with(edit.delete()));
+            case OPEN -> setPopup(body.with(edit.newline()));
             case SAVE ->
                 finishEdit(
                         body.change(),
@@ -2968,9 +2964,7 @@ public final class AppModel {
                                         ? "A comment cannot be blank: delete it with H"
                                         : "The comment is unchanged");
             case CLOSE_OVERLAY ->
-                body.changed() && !body.discarding()
-                        ? setPopup(Optional.of(body.askingToDiscard()))
-                        : setPopup(Optional.empty());
+                body.changed() && !body.discarding() ? setPopup(body.askingToDiscard()) : setPopup(Optional.empty());
             default -> Effect.NONE;
         };
     }
@@ -3003,11 +2997,11 @@ public final class AppModel {
             case BACKSPACE -> typing(compose.with(edit.backspace()));
             case DELETE -> typing(compose.with(edit.delete()));
             case OPEN -> typing(compose.with(edit.newline()));
-            case PREVIEW -> setPopup(Optional.of(compose.previewToggled()));
+            case PREVIEW -> setPopup(compose.previewToggled());
             case SAVE -> proposeComment(compose);
             case CLOSE_OVERLAY ->
                 compose.changed() && !compose.discarding()
-                        ? setPopup(Optional.of(compose.askingToDiscard()))
+                        ? setPopup(compose.askingToDiscard())
                         : setPopup(Optional.empty());
             default -> Effect.NONE;
         };
@@ -3027,11 +3021,11 @@ public final class AppModel {
                 - visible;
         OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
         if (moved.isPresent()) {
-            return setPopup(Optional.of(compose.previewAt(compose.preview().orElse(0) + moved.getAsInt(), last)));
+            return setPopup(compose.previewAt(compose.preview().orElse(0) + moved.getAsInt(), last));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case PREVIEW, CLOSE_OVERLAY -> setPopup(Optional.of(compose.previewToggled()));
+            case PREVIEW, CLOSE_OVERLAY -> setPopup(compose.previewToggled());
             case SAVE -> proposeComment(compose);
             default -> Effect.NONE;
         };
@@ -3040,7 +3034,7 @@ public final class AppModel {
     /** Ctrl+S in the composer: nothing to post keeps it open, so the reason shows beside the text it is about. */
     private Effect proposeComment(PullPopup.Compose compose) {
         if (compose.change().isEmpty()) {
-            updateDetail(detail -> detail.withNote(Optional.of(new Note(false, compose.nothingToPost()))));
+            updateDetail(detail -> detail.withNote(Optional.of(Note.refused(compose.nothingToPost()))));
             return Effect.NONE;
         }
         return proposeDetail(PullOperation.COMMENT);
@@ -3054,7 +3048,7 @@ public final class AppModel {
 
     /** An edit in the description editor. */
     private Effect bodyEdited(PullPopup body) {
-        setPopup(Optional.of(body));
+        setPopup(body);
         return readCompletion();
     }
 
@@ -3096,8 +3090,8 @@ public final class AppModel {
     /** Puts the editor back where it is shown: over the open pull request or issue, or over the repository. */
     private Effect setEditor(Completing editor) {
         return switch (editor) {
-            case PullPopup popup -> setPopup(Optional.of(popup));
-            case RepoPopup popup -> setRepoPopup(Optional.of(popup));
+            case PullPopup popup -> setPopup(popup);
+            case RepoPopup popup -> setRepoPopup(popup);
             default -> throw new IllegalStateException("An editor is a popup: " + editor);
         };
     }
@@ -3154,6 +3148,7 @@ public final class AppModel {
             return;
         }
         RepoWork work = state.open().work();
+        Optional<Completion.Choice> chosen = chosenCompletion();
         Stream.of(work.detail().flatMap(DetailScreen::popup), work.popup())
                 .flatMap(Optional::stream)
                 .filter(Completing.class::isInstance)
@@ -3161,6 +3156,31 @@ public final class AppModel {
                 .filter(editor -> asked.test(editor.completion()))
                 .findFirst()
                 .ifPresent(editor -> setEditor(editor.withCompletion(change.apply(editor.completion()))));
+        chosen.ifPresent(this::chooseCompletion);
+    }
+
+    /** The choice Enter would take, once the arrows moved to it. */
+    private Optional<Completion.Choice> chosenCompletion() {
+        return state.completingEditor()
+                .map(editor -> editor.completion().cursor())
+                .filter(cursor -> cursor > 0)
+                .flatMap(cursor -> state.completionOffer()
+                        .map(Completion.Offer::choices)
+                        .filter(choices -> cursor < choices.size())
+                        .map(choices -> choices.get(cursor)));
+    }
+
+    /** Back on {@code choice} after an answer added others above it: Enter must take the one the user moved to. */
+    private void chooseCompletion(Completion.Choice choice) {
+        List<String> labels = state.completionOffer().map(Completion.Offer::choices).orElse(List.of()).stream()
+                .map(Completion.Choice::label)
+                .toList();
+        int index = labels.indexOf(choice.label());
+        if (index >= 0) {
+            state.completingEditor()
+                    .ifPresent(editor ->
+                            setEditor(editor.withCompletion(editor.completion().withCursor(index))));
+        }
     }
 
     /**
@@ -3237,7 +3257,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startLabelChange(labels, labels.proposed().get());
-                case CLOSE_OVERLAY -> setPopup(Optional.of(labels.proposing(Optional.empty())));
+                case CLOSE_OVERLAY -> setPopup(labels.proposing(Optional.empty()));
                 default -> Effect.NONE;
             };
         }
@@ -3245,30 +3265,28 @@ public final class AppModel {
         String filter = labels.filter();
         if (labels.typing()) {
             return switch (command) {
-                case BACKSPACE ->
-                    filter.isEmpty() ? Effect.NONE : setPopup(Optional.of(labels.withFilter(withoutLast(filter))));
-                case CLOSE_OVERLAY -> setPopup(Optional.of(labels.withFilter("").typing(false)));
-                case OPEN -> labels.onNew() ? typedName(labels) : setPopup(Optional.of(labels.typing(false)));
-                case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
-                case MOVE_DOWN -> setPopup(Optional.of(labels.moved(1)));
-                case PAGE_UP -> setPopup(Optional.of(labels.moved(-page)));
-                case PAGE_DOWN -> setPopup(Optional.of(labels.moved(page)));
+                case BACKSPACE -> filter.isEmpty() ? Effect.NONE : setPopup(labels.withFilter(withoutLast(filter)));
+                case CLOSE_OVERLAY -> setPopup(labels.withFilter("").typing(false));
+                case OPEN -> labels.onNew() ? typedName(labels) : setPopup(labels.typing(false));
+                case MOVE_UP -> setPopup(labels.moved(-1));
+                case MOVE_DOWN -> setPopup(labels.moved(1));
+                case PAGE_UP -> setPopup(labels.moved(-page));
+                case PAGE_DOWN -> setPopup(labels.moved(page));
                 default -> Effect.NONE;
             };
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(labels.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(labels.moved(1)));
-            case PAGE_UP -> setPopup(Optional.of(labels.moved(-page)));
-            case PAGE_DOWN -> setPopup(Optional.of(labels.moved(page)));
-            case HOME -> setPopup(Optional.of(labels.moved(-FAR)));
-            case END -> setPopup(Optional.of(labels.moved(FAR)));
-            case MARK -> setPopup(Optional.of(labels.toggled()));
-            case START_FILTER -> labels.findable() ? setPopup(Optional.of(labels.typing(true))) : Effect.NONE;
+            case MOVE_UP -> setPopup(labels.moved(-1));
+            case MOVE_DOWN -> setPopup(labels.moved(1));
+            case PAGE_UP -> setPopup(labels.moved(-page));
+            case PAGE_DOWN -> setPopup(labels.moved(page));
+            case HOME -> setPopup(labels.moved(-FAR));
+            case END -> setPopup(labels.moved(FAR));
+            case MARK -> setPopup(labels.toggled());
+            case START_FILTER -> labels.findable() ? setPopup(labels.typing(true)) : Effect.NONE;
             case DELETE -> labels.editsRepository() ? proposeLabelDeletion(labels) : Effect.NONE;
-            case CLOSE_OVERLAY ->
-                filter.isEmpty() ? setPopup(Optional.empty()) : setPopup(Optional.of(labels.withFilter("")));
+            case CLOSE_OVERLAY -> filter.isEmpty() ? setPopup(Optional.empty()) : setPopup(labels.withFilter(""));
             case OPEN -> {
                 if (labels.onNew()) {
                     yield typedName(labels);
@@ -3295,14 +3313,14 @@ public final class AppModel {
         String name = labels.newName().orElseThrow();
         String owner = state.open().repo().owner();
         if (Reviewers.isTeam(name) && !name.substring(0, name.indexOf('/')).equalsIgnoreCase(owner)) {
-            return setPopup(Optional.of(labels.refused("Only a team of " + owner + " can review here")));
+            return setPopup(labels.refused("Only a team of " + owner + " can review here"));
         }
-        return setPopup(Optional.of(labels.withTyped(name)));
+        return setPopup(labels.withTyped(name));
     }
 
     private Effect proposeLabelCreation(PullPopup.Labels labels) {
         String name = labels.newName().orElseThrow();
-        return setPopup(Optional.of(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.creation(name)))));
+        return setPopup(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.creation(name))));
     }
 
     /** Delete on a label: the confirmation waits while GitHub counts the items that would lose it. */
@@ -3312,14 +3330,14 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setPopup(Optional.of(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.deletion(name.get(), id)))));
+        setPopup(labels.proposing(Optional.of(PullPopup.Labels.RepoLabel.deletion(name.get(), id))));
         return new Effect.CountLabelUses(id, state.open().repo(), name.get());
     }
 
     /** Enter in the confirmation of a label creation or deletion: the only place a repository's labels change. */
     private Effect startLabelChange(PullPopup.Labels labels, PullPopup.Labels.RepoLabel change) {
         long id = nextId();
-        setPopup(Optional.of(labels.started(id)));
+        setPopup(labels.started(id));
         RepoRef repo = state.open().repo();
         return change.create()
                 ? new Effect.CreateLabel(id, repo, change.name())
@@ -3355,18 +3373,18 @@ public final class AppModel {
                         .flatMap(PullPopup.Labels.RepoLabel::counting)
                         .filter(id -> id == requestId)
                         .isPresent())
-                .ifPresent(picker -> setPopup(Optional.of(picker.proposing(
-                        Optional.of(change.apply(picker.proposed().get()))))));
+                .ifPresent(picker -> setPopup(picker.proposing(
+                        Optional.of(change.apply(picker.proposed().get())))));
     }
 
     /** GitHub has created the label: it is ticked in the picker, and Enter puts it on the item. */
     public void onLabelCreated(long requestId, List<String> names, Map<String, Integer> colors) {
         runningLabelChange(requestId)
-                .ifPresent(picker -> setPopup(Optional.of(picker.created(
+                .ifPresent(picker -> setPopup(picker.created(
                         names,
                         colors,
                         "Created the label " + picker.proposed().orElseThrow().name() + " in "
-                                + state.open().repo().fullName()))));
+                                + state.open().repo().fullName())));
     }
 
     /**
@@ -3380,11 +3398,11 @@ public final class AppModel {
         }
         String name = picker.get().proposed().orElseThrow().name();
         boolean onItem = picker.get().current().contains(name);
-        setPopup(Optional.of(picker.get()
+        setPopup(picker.get()
                 .deleted(
                         name,
                         "Deleted the label " + name + " from "
-                                + state.open().repo().fullName())));
+                                + state.open().repo().fullName()));
         // GitHub took it off every item: the dashboard, read once, would show it until a refresh
         RepoRef repo = state.open().repo();
         setDashboard(state.dashboard()
@@ -3408,8 +3426,7 @@ public final class AppModel {
 
     /** GitHub refused the creation or the deletion: the labels stay as they were, with its reason. */
     public void onLabelRefused(long requestId, String message) {
-        runningLabelChange(requestId)
-                .ifPresent(picker -> setPopup(Optional.of(picker.refused("Not changed: " + message))));
+        runningLabelChange(requestId).ifPresent(picker -> setPopup(picker.refused("Not changed: " + message)));
     }
 
     private Optional<PullPopup.Labels> runningLabelChange(long requestId) {
@@ -3418,7 +3435,7 @@ public final class AppModel {
     }
 
     private Effect setDiff(PullPopup.Diff diff) {
-        return setPopup(Optional.of(diff));
+        return setPopup(diff);
     }
 
     /**
@@ -3477,14 +3494,13 @@ public final class AppModel {
                         : diff.reviewable() ? composeReview(diff, layout) : Effect.NONE;
             case EDIT_TITLE ->
                 ownNoteAt(diff, layout)
-                        .map(comment -> setRepoPopup(Optional.of(RepoPopup.CommitCompose.editing(
+                        .map(comment -> setRepoPopup(RepoPopup.CommitCompose.editing(
                                 state.open().work().popup().orElseThrow(),
                                 diff.commit().orElseThrow(),
-                                comment))))
+                                comment)))
                         .or(() -> ownRemarkAt(diff, layout).map(note -> editReview(diff, note)))
                         .or(() -> draftAt(diff, layout)
-                                .map(draft ->
-                                        setPopup(Optional.of(PullPopup.ReviewCompose.amending(pullPopup(), draft)))))
+                                .map(draft -> setPopup(PullPopup.ReviewCompose.amending(pullPopup(), draft))))
                         .orElse(Effect.NONE);
             case DELETE ->
                 ownNoteAt(diff, layout)
@@ -3502,8 +3518,8 @@ public final class AppModel {
             case REPLY ->
                 threadAt(diff, layout)
                         .filter(thread -> !thread.comments().isEmpty())
-                        .map(thread -> setPopup(
-                                Optional.of(PullPopup.ReviewCompose.replying(pullPopup(), reviewedSha(diff), thread))))
+                        .map(thread ->
+                                setPopup(PullPopup.ReviewCompose.replying(pullPopup(), reviewedSha(diff), thread)))
                         .orElse(Effect.NONE);
             case CLOSE ->
                 threadAt(diff, layout)
@@ -3823,7 +3839,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
-        return setPopup(Optional.of(PullPopup.Review.of(back)));
+        return setPopup(PullPopup.Review.of(back));
     }
 
     /**
@@ -3838,7 +3854,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> submitReview(review);
-                case CLOSE_OVERLAY -> setPopup(Optional.of(review.withProposed(false)));
+                case CLOSE_OVERLAY -> setPopup(review.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -3856,14 +3872,14 @@ public final class AppModel {
         List<PendingComment> pending = state.open().work().pull().orElseThrow().pending();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case NEXT_TAB, PREVIOUS_TAB -> setPopup(Optional.of(review.toggled()));
+            case NEXT_TAB, PREVIOUS_TAB -> setPopup(review.toggled());
             case SAVE ->
-                setPopup(Optional.of(reviewRefusal(review, pending)
+                setPopup(reviewRefusal(review, pending)
                         .map(review::withNote)
-                        .orElseGet(() -> review.withProposed(true))));
+                        .orElseGet(() -> review.withProposed(true)));
             case CLOSE_OVERLAY ->
                 review.text().isPresent() && !review.discarding()
-                        ? setPopup(Optional.of(review.askingToDiscard()))
+                        ? setPopup(review.askingToDiscard())
                         : setPopup(review.back());
             default -> Effect.NONE;
         };
@@ -3895,7 +3911,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setPopup(Optional.of(review.started(id)));
+        setPopup(review.started(id));
         return new Effect.SubmitReview(
                 id,
                 state.open().repo(),
@@ -3966,7 +3982,7 @@ public final class AppModel {
 
     /** GitHub refused the review: the popup stays with the reason, its text and the pending comments kept. */
     public void onReviewRefused(long requestId, String message) {
-        submitting(requestId).ifPresent(review -> setPopup(Optional.of(review.withNote(message))));
+        submitting(requestId).ifPresent(review -> setPopup(review.withNote(message)));
     }
 
     /** The diff a popup of the pull request shows: the whole diff, or the diff of one of its commits. */
@@ -3985,7 +4001,7 @@ public final class AppModel {
                 .map(Commit::sha)
                 .or(() -> pull.head().map(PullRequest::headSha))
                 .orElse("");
-        return setPopup(Optional.of(PullPopup.ReviewCompose.editing(pull.popup().orElseThrow(), commitId, note)));
+        return setPopup(PullPopup.ReviewCompose.editing(pull.popup().orElseThrow(), commitId, note));
     }
 
     /**
@@ -4139,11 +4155,11 @@ public final class AppModel {
         Optional<DiffText.Anchor> line = lines.map(DiffText.Lines::end)
                 .or(() -> diff.mark().isPresent() ? layout.anchorAt(diff.cursor()) : Optional.empty());
         RepoPopup back = state.open().work().popup().orElseThrow();
-        return setRepoPopup(Optional.of(RepoPopup.CommitCompose.of(
+        return setRepoPopup(RepoPopup.CommitCompose.of(
                 back,
                 diff.commit().orElseThrow(),
                 line,
-                diff.mark().isPresent() && lines.filter(DiffText.Lines::single).isEmpty())));
+                diff.mark().isPresent() && lines.filter(DiffText.Lines::single).isEmpty()));
     }
 
     /**
@@ -4162,12 +4178,12 @@ public final class AppModel {
         // on the lines of one commit
         boolean reviewable = diff.commit().isEmpty()
                 && pull.pending().stream().allMatch(draft -> draft.commitId().equals(commitId.get()));
-        return setPopup(Optional.of(PullPopup.ReviewCompose.of(
+        return setPopup(PullPopup.ReviewCompose.of(
                 pull.popup().orElseThrow(),
                 commitId.get(),
                 lines.get(),
                 reviewable,
-                !pull.pending().isEmpty())));
+                !pull.pending().isEmpty()));
     }
 
     /**
@@ -4182,7 +4198,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> postReviewComment(compose);
-                case CLOSE_OVERLAY -> setPopup(Optional.of(compose.withProposed(false)));
+                case CLOSE_OVERLAY -> setPopup(compose.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -4199,25 +4215,25 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case NEXT_TAB, PREVIOUS_TAB -> setPopup(Optional.of(compose.toggled()));
+            case NEXT_TAB, PREVIOUS_TAB -> setPopup(compose.toggled());
             case SAVE -> {
                 if (compose.text().isEmpty()) {
-                    yield setPopup(Optional.of(compose.withNote(
+                    yield setPopup(compose.withNote(
                             compose.editing().isPresent() || compose.amending().isPresent()
                                     ? "A comment cannot be empty: Delete in the diff deletes it"
-                                    : "Nothing to post: the comment is empty")));
+                                    : "Nothing to post: the comment is empty"));
                 }
                 if (compose.amending().isPresent() || compose.toReview()) {
                     yield keepForReview(compose);
                 }
                 yield compose.changed()
-                        ? setPopup(Optional.of(compose.withProposed(true)))
-                        : setPopup(Optional.of(compose.withNote("Nothing changed")));
+                        ? setPopup(compose.withProposed(true))
+                        : setPopup(compose.withNote("Nothing changed"));
             }
             case CLOSE_OVERLAY ->
                 compose.changed() && !compose.discarding()
-                        ? setPopup(Optional.of(compose.askingToDiscard()))
-                        : setPopup(Optional.of(compose.back()));
+                        ? setPopup(compose.askingToDiscard())
+                        : setPopup(compose.back());
             default -> Effect.NONE;
         };
     }
@@ -4237,7 +4253,7 @@ public final class AppModel {
             pending.add(new PendingComment(
                     nextId(), compose.commitId(), compose.lines().orElseThrow(), text));
         }
-        setPopup(Optional.of(compose.back()));
+        setPopup(compose.back());
         setPending(pending);
         updateDiff(
                 diff -> diff.commit().isEmpty() && diff.threads().isPresent(),
@@ -4251,7 +4267,7 @@ public final class AppModel {
     /** Enter in the confirmation of a review comment: the only place one is posted. */
     private Effect postReviewComment(PullPopup.ReviewCompose compose) {
         long id = nextId();
-        setPopup(Optional.of(compose.started(id)));
+        setPopup(compose.started(id));
         if (compose.replying().isPresent()) {
             return new Effect.ReplyToReview(
                     id,
@@ -4288,7 +4304,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setPopup(Optional.of(compose.back()));
+        setPopup(compose.back());
         Optional<PullPopup.Diff> shown = pullDiffOf(compose.back());
         Optional<Long> reading = shown.flatMap(PullPopup.Diff::threads).map(PullPopup.ReviewThreads::requestId);
         if (reading.isEmpty()) {
@@ -4320,7 +4336,7 @@ public final class AppModel {
         if (open != null
                 && open.work().pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.ReviewCompose compose
                 && compose.running().filter(id -> id == requestId).isPresent()) {
-            setPopup(Optional.of(compose.withNote(message)));
+            setPopup(compose.withNote(message));
         }
     }
 
@@ -4336,7 +4352,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> postCommitComment(compose);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(compose.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(compose.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -4345,26 +4361,26 @@ public final class AppModel {
         TextEdit edit = compose.edit();
         TextEdit next = edited(edit, command, width, page);
         if (next != null) {
-            return setRepoPopup(Optional.of(compose.with(next)));
+            return setRepoPopup(compose.with(next));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case SAVE -> {
                 if (compose.text().isEmpty()) {
-                    yield setRepoPopup(Optional.of(compose.withNote(
+                    yield setRepoPopup(compose.withNote(
                             compose.editing().isPresent()
                                     ? "A comment cannot be empty: Delete in the diff deletes it"
-                                    : "Nothing to post: the comment is empty")));
+                                    : "Nothing to post: the comment is empty"));
                 }
                 if (!compose.changed()) {
-                    yield setRepoPopup(Optional.of(compose.withNote("Nothing changed")));
+                    yield setRepoPopup(compose.withNote("Nothing changed"));
                 }
-                yield setRepoPopup(Optional.of(compose.withProposed(true)));
+                yield setRepoPopup(compose.withProposed(true));
             }
             case CLOSE_OVERLAY ->
                 compose.changed() && !compose.discarding()
-                        ? setRepoPopup(Optional.of(compose.askingToDiscard()))
-                        : setRepoPopup(Optional.of(compose.back()));
+                        ? setRepoPopup(compose.askingToDiscard())
+                        : setRepoPopup(compose.back());
             default -> Effect.NONE;
         };
     }
@@ -4372,7 +4388,7 @@ public final class AppModel {
     /** Enter in the confirmation of a comment on a commit: the only place one is posted. */
     private Effect postCommitComment(RepoPopup.CommitCompose compose) {
         long id = nextId();
-        setRepoPopup(Optional.of(compose.started(id)));
+        setRepoPopup(compose.started(id));
         if (compose.editing().isPresent()) {
             return new Effect.EditCommitComment(
                     id,
@@ -4397,7 +4413,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(compose.back()));
+        setRepoPopup(compose.back());
         Optional<PullPopup.Diff> shown = commitDiffOf(compose.back());
         if (shown.isEmpty() || shown.get().comments().isEmpty()) {
             return Effect.NONE;
@@ -4418,7 +4434,7 @@ public final class AppModel {
         if (open != null
                 && open.work().popup().orElse(null) instanceof RepoPopup.CommitCompose compose
                 && compose.running().filter(id -> id == requestId).isPresent()) {
-            setRepoPopup(Optional.of(compose.withNote(message)));
+            setRepoPopup(compose.withNote(message));
         }
     }
 
@@ -4585,28 +4601,28 @@ public final class AppModel {
                     commits.diff().get(),
                     command,
                     true,
-                    diff -> setPopup(Optional.of(commits.withDiff(Optional.of(diff)))),
-                    () -> setPopup(Optional.of(commits.withDiff(Optional.empty()))));
+                    diff -> setPopup(commits.withDiff(Optional.of(diff))),
+                    () -> setPopup(commits.withDiff(Optional.empty())));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(commits.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(commits.moved(1)));
-            case PAGE_UP -> setPopup(Optional.of(commits.moved(-DEFAULT_PAGE_ROWS)));
-            case PAGE_DOWN -> setPopup(Optional.of(commits.moved(DEFAULT_PAGE_ROWS)));
+            case MOVE_UP -> setPopup(commits.moved(-1));
+            case MOVE_DOWN -> setPopup(commits.moved(1));
+            case PAGE_UP -> setPopup(commits.moved(-DEFAULT_PAGE_ROWS));
+            case PAGE_DOWN -> setPopup(commits.moved(DEFAULT_PAGE_ROWS));
             case COPY_SHA -> copySha(commits.chosen());
-            case HOME -> setPopup(Optional.of(commits.moved(-FAR)));
-            case END -> setPopup(Optional.of(commits.moved(FAR)));
+            case HOME -> setPopup(commits.moved(-FAR));
+            case END -> setPopup(commits.moved(FAR));
             case OPEN ->
                 commits.chosen()
                         .map(commit -> {
                             long id = nextId();
                             long threads = nextId();
                             long checks = nextId();
-                            setPopup(Optional.of(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)
+                            setPopup(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)
                                     .withThreads(PullPopup.ReviewThreads.reading(
                                             threads, state.picker().login()))
-                                    .withAbout(PullPopup.About.reading(checks))))));
+                                    .withAbout(PullPopup.About.reading(checks)))));
                             RepoRef repo = state.open().repo();
                             return (Effect) new Effect.Batch(List.of(
                                     new Effect.LoadCommitDiff(id, repo, commit.sha()),
@@ -4643,7 +4659,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detail.running().isPresent()) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         boolean pull = detail instanceof PullScreen;
@@ -4655,7 +4671,7 @@ public final class AppModel {
                             : state.open().work().issue().orElseThrow().failure(IssueScreen.Part.LINKED))
                     .map(message -> "Cannot read " + part + ": " + message)
                     .orElse("Still asking GitHub for " + part);
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         List<Linked> items = linked.get();
@@ -4669,7 +4685,7 @@ public final class AppModel {
         if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {
             return follow(items.getFirst());
         }
-        return setPopup(Optional.of(new PullPopup.Links(items, 0)));
+        return setPopup(new PullPopup.Links(items, 0));
     }
 
     /** The linked items popup: Enter opens the one under the cursor here, o on GitHub. */
@@ -4685,12 +4701,12 @@ public final class AppModel {
                     : ((IssueScreen) detail).failure(IssueScreen.Part.LINKED);
             String reason = failure.map(message -> "Cannot read the linked issues: " + message)
                     .orElse("Still asking GitHub for the linked issues");
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
-        return openEditor(ignored -> {
+        return openEditor(_ -> {
             setReader(Optional.empty());
-            return setPopup(Optional.of(PullPopup.Relations.of()));
+            return setPopup(PullPopup.Relations.of());
         });
     }
 
@@ -4710,15 +4726,15 @@ public final class AppModel {
                 rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(relations.clampedCursor(size)));
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(relations.moved(-1, size)));
-            case MOVE_DOWN -> setPopup(Optional.of(relations.moved(1, size)));
-            case HOME, PAGE_UP -> setPopup(Optional.of(relations.moved(-FAR, size)));
-            case END, PAGE_DOWN -> setPopup(Optional.of(relations.moved(FAR, size)));
+            case MOVE_UP -> setPopup(relations.moved(-1, size));
+            case MOVE_DOWN -> setPopup(relations.moved(1, size));
+            case HOME, PAGE_UP -> setPopup(relations.moved(-FAR, size));
+            case END, PAGE_DOWN -> setPopup(relations.moved(FAR, size));
             case APPROVE ->
-                setPopup(Optional.of(relations.withAdd(Optional.of(
+                setPopup(relations.withAdd(Optional.of(
                         detail instanceof PullScreen
                                 ? PullPopup.Relations.Add.closing()
-                                : PullPopup.Relations.Add.of()))));
+                                : PullPopup.Relations.Add.of())));
             case DELETE, BACKSPACE ->
                 chosen.map(row -> proposeRelation(
                                 relations, new PullChange.Relate(state.open().repo(), false, row, Optional.empty())))
@@ -4743,7 +4759,7 @@ public final class AppModel {
         List<Linked> candidates = relationCandidates(add, detail, rows);
         PullPopup.Title query = add.query();
         return switch (command) {
-            case CLOSE_OVERLAY -> setPopup(Optional.of(relations.withAdd(Optional.empty())));
+            case CLOSE_OVERLAY -> setPopup(relations.withAdd(Optional.empty()));
             case NEXT_TAB -> setAdd(relations, add.switched(1));
             case PREVIOUS_TAB -> setAdd(relations, add.switched(-1));
             case MOVE_UP -> setAdd(relations, add.moved(-1, candidates.size()));
@@ -4766,8 +4782,8 @@ public final class AppModel {
                         && issue.head()
                                 .filter(head -> head.state() != WorkItem.State.OPEN)
                                 .isPresent()) {
-                    updateIssue(current -> current.withNote(Optional.of(
-                            new Note(false, "#" + issue.number() + " is already closed: reopen it first"))));
+                    updateIssue(current -> current.withNote(
+                            Optional.of(Note.refused("#" + issue.number() + " is already closed: reopen it first"))));
                     yield Effect.NONE;
                 }
                 Optional<Linked> replacing = other.relation() == Linked.Relation.PARENT
@@ -4789,21 +4805,21 @@ public final class AppModel {
     }
 
     private Effect setAdd(PullPopup.Relations relations, PullPopup.Relations.Add add) {
-        return setPopup(Optional.of(relations.withAdd(Optional.of(add))));
+        return setPopup(relations.withAdd(Optional.of(add)));
     }
 
     private Effect proposeRelation(PullPopup.Relations relations, PullChange.Relate change) {
-        setPopup(Optional.of(relations.withChange(Optional.of(change))));
+        setPopup(relations.withChange(Optional.of(change)));
         return proposeDetail(PullOperation.RELATE);
     }
 
     private Effect linksCommand(PullPopup.Links links, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(links.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(links.moved(1)));
-            case HOME, PAGE_UP -> setPopup(Optional.of(links.moved(-FAR)));
-            case END, PAGE_DOWN -> setPopup(Optional.of(links.moved(FAR)));
+            case MOVE_UP -> setPopup(links.moved(-1));
+            case MOVE_DOWN -> setPopup(links.moved(1));
+            case HOME, PAGE_UP -> setPopup(links.moved(-FAR));
+            case END, PAGE_DOWN -> setPopup(links.moved(FAR));
             case OPEN -> links.chosen().map(this::follow).orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 links.chosen()
@@ -4853,7 +4869,7 @@ public final class AppModel {
     private boolean notInStack(PullScreen pull) {
         if (pull.head().isEmpty()) {
             updatePull(current ->
-                    current.withNote(Optional.of(new Note(false, "Still asking GitHub for #" + pull.number()))));
+                    current.withNote(Optional.of(Note.refused("Still asking GitHub for #" + pull.number()))));
             return true;
         }
         if (pull.head().get().stack().isEmpty()) {
@@ -4933,7 +4949,7 @@ public final class AppModel {
     private Effect openStacked(int number, boolean fromPopup) {
         PullScreen from = state.open().work().pull().orElseThrow();
         if (from.running().isPresent()) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         if (number == from.number()) {
@@ -4953,10 +4969,10 @@ public final class AppModel {
                 popup.cursor() < rows.size() ? Optional.of(rows.get(popup.cursor())) : Optional.empty();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(popup.moved(-1, rows.size())));
-            case MOVE_DOWN -> setPopup(Optional.of(popup.moved(1, rows.size())));
-            case HOME, PAGE_UP -> setPopup(Optional.of(popup.moved(-FAR, rows.size())));
-            case END, PAGE_DOWN -> setPopup(Optional.of(popup.moved(FAR, rows.size())));
+            case MOVE_UP -> setPopup(popup.moved(-1, rows.size()));
+            case MOVE_DOWN -> setPopup(popup.moved(1, rows.size()));
+            case HOME, PAGE_UP -> setPopup(popup.moved(-FAR, rows.size()));
+            case END, PAGE_DOWN -> setPopup(popup.moved(FAR, rows.size()));
             case OPEN -> chosen.map(pull -> openStacked(pull.number(), true)).orElse(Effect.NONE);
             case REFRESH -> readStack(Optional.empty());
             case OPEN_BROWSER ->
@@ -5009,7 +5025,7 @@ public final class AppModel {
         boolean moving = asked.get().stack().move().isPresent();
         updatePull(pull -> pull.withStack(pull.stack().failed(message)));
         if (moving) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, "Cannot read the stack: " + message))));
+            updatePull(pull -> pull.withNote(Optional.of(Note.refused("Cannot read the stack: " + message))));
         }
     }
 
@@ -5032,7 +5048,7 @@ public final class AppModel {
      */
     private Effect openElsewhere(RepoRef repo, WorkItem.Kind kind, int number) {
         if (changeRunsInOpenRepo()) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         setReader(Optional.empty());
@@ -5090,8 +5106,7 @@ public final class AppModel {
      */
     private Effect finishEdit(Optional<PullChange> change, PullOperation operation, String unchanged) {
         if (change.isEmpty()) {
-            updateDetail(
-                    detail -> detail.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, unchanged))));
+            updateDetail(detail -> detail.withPopup(Optional.empty()).withNote(Optional.of(Note.refused(unchanged))));
             return Effect.NONE;
         }
         return proposeDetail(operation);
@@ -5162,7 +5177,7 @@ public final class AppModel {
             PullScreen pull = state.open().work().pull().orElseThrow();
             Optional<String> refusal = PullPlan.refusal(pull.detail(), PullOperation.REQUEST_REVIEWS);
             if (refusal.isPresent()) {
-                updatePull(current -> current.withNote(Optional.of(new Note(false, refusal.get()))));
+                updatePull(current -> current.withNote(Optional.of(Note.refused(refusal.get()))));
                 return Effect.NONE;
             }
             PullRequest head = pull.head().orElseThrow();
@@ -5178,11 +5193,11 @@ public final class AppModel {
         Optional<Editable> item = editable();
         if (item.isEmpty()) {
             String what = issueOpen() ? "the issue" : "the pull request";
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, "Still loading " + what))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused("Still loading " + what))));
             return Effect.NONE;
         }
         if (detailBusy(state.open())) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         updateDetail(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
@@ -5417,7 +5432,7 @@ public final class AppModel {
         state.open().work().popup().ifPresent(popup -> {
             RepoPopup changed = RepoPopup.behind(popup, change);
             if (changed != popup) {
-                setRepoPopup(Optional.of(changed));
+                setRepoPopup(changed);
             }
         });
     }
@@ -5486,6 +5501,10 @@ public final class AppModel {
             case RepoPopup.Compare compare -> compare.with(filled.apply(compare.commits()));
             default -> popup;
         });
+    }
+
+    private Effect setPopup(PullPopup popup) {
+        return setPopup(Optional.of(popup));
     }
 
     private Effect setPopup(Optional<? extends PullPopup> popup) {
@@ -5557,22 +5576,22 @@ public final class AppModel {
                     return Effect.NONE;
                 }
                 if (open.info().isEmpty()) {
-                    setOpen(open.withNote(Optional.of(new Note(false, "Still asking GitHub whether this is a fork"))));
+                    setOpen(open.withNote(Optional.of(Note.refused("Still asking GitHub whether this is a fork"))));
                     return Effect.NONE;
                 }
                 return switch (open.info().get()) {
                     case RepoInfo.Details details when details.fork() -> chooseUpstream(0, details);
-                    case RepoInfo.Details ignored -> {
-                        setOpen(open.withNote(Optional.of(new Note(false, "This is not a fork: it has no upstream"))));
+                    case RepoInfo.Details _ -> {
+                        setOpen(open.withNote(Optional.of(Note.refused("This is not a fork: it has no upstream"))));
                         yield Effect.NONE;
                     }
                     case RepoInfo.Unavailable unavailable -> {
                         setOpen(open.withNote(Optional.of(
-                                new Note(false, "Cannot tell whether this is a fork: " + unavailable.reason()))));
+                                Note.refused("Cannot tell whether this is a fork: " + unavailable.reason()))));
                         yield Effect.NONE;
                     }
                     case RepoInfo.Gone gone -> {
-                        setOpen(open.withNote(Optional.of(new Note(false, RepoPlan.goneWords(gone)))));
+                        setOpen(open.withNote(Optional.of(Note.refused(RepoPlan.goneWords(gone)))));
                         yield Effect.NONE;
                     }
                 };
@@ -5678,7 +5697,7 @@ public final class AppModel {
                 return setUpstream(Optional.of(new AppState.Upstream(
                         asked.requestId(), asked.fork(), List.of(), 0, Optional.of(WAIT), asked.kind())));
             }
-            setOpen(state.open().withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(state.open().withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         PickerState picker = state.picker();
@@ -5813,8 +5832,7 @@ public final class AppModel {
     /** The order at {@code index} of the popup: the cursor stays on the item it was on. */
     private void applySort(int index) {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security) {
-            setRepoPopup(Optional.of(
-                    security.withSort(AlertSort.choices(security.kind()).get(index))));
+            setRepoPopup(security.withSort(AlertSort.choices(security.kind()).get(index)));
             return;
         }
         if (state.screen() == Screen.PICKER) {
@@ -5878,31 +5896,30 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
-            return setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
+            return setRepoPopup(branches.withFilter(branches.filter() + text));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Workflows workflows && workflows.typing()) {
-            return setRepoPopup(Optional.of(workflows.withFilter(workflows.filter() + text, true)));
+            return setRepoPopup(workflows.withFilter(workflows.filter() + text, true));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             // A tag name has no space: in a clone, space marks the tag under the cursor for a deletion
             return text.equals(" ") && tags.local()
-                    ? setRepoPopup(Optional.of(tags.toggledMark()))
-                    : setRepoPopup(Optional.of(tags.withFilter(tags.filter() + text)));
+                    ? setRepoPopup(tags.toggledMark())
+                    : setRepoPopup(tags.withFilter(tags.filter() + text));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
-            return setRepoPopup(Optional.of(topics.withFilter(topics.filter() + text)));
+            return setRepoPopup(topics.withFilter(topics.filter() + text));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitDetails details && details.typing()) {
             RepoPopup.Config config = details.config().orElseThrow();
-            return setRepoPopup(Optional.of(details.with(config.withFilter(config.filter() + text))));
+            return setRepoPopup(details.with(config.withFilter(config.filter() + text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                 && clone.picking().isPresent()) {
-            return setRepoPopup(
-                    Optional.of(clone.pickerFiltered(clone.picking().get().filter() + text)));
+            return setRepoPopup(clone.pickerFiltered(clone.picking().get().filter() + text));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
-            return setRepoPopup(Optional.of(find.withFilter(find.filter() + text)));
+            return setRepoPopup(find.withFilter(find.filter() + text));
         }
         Optional<RepoPopup.LineInput> input = AppState.lineInput(state.repoPopup());
         if (input.isPresent()) {
@@ -5916,10 +5933,10 @@ public final class AppModel {
             return securityKeyword(security, security.filter().keyword() + text);
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
-            return setRepoPopup(Optional.of(search.withQuery(search.query() + text)));
+            return setRepoPopup(search.withQuery(search.query() + text));
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
-            return setPopup(Optional.of(labels.withFilter(labels.filter() + text)));
+            return setPopup(labels.withFilter(labels.filter() + text));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -5931,7 +5948,7 @@ public final class AppModel {
             // qualifier, where it starts the next word of the filter
             return text.equals(" ") && !branches.afterQualifier()
                     ? markBranch(branches)
-                    : setRepoPopup(Optional.of(branches.withFilter(branches.filter() + text)));
+                    : setRepoPopup(branches.withFilter(branches.filter() + text));
         }
         if (state.editingText()) {
             return paste(text);
@@ -6135,8 +6152,7 @@ public final class AppModel {
         OpenRepo changed = open.withWork(
                 pullRequests ? work.withPanes(grown, work.issues()) : work.withPanes(work.pulls(), grown));
         if (items instanceof Items.Failed failed) {
-            changed = changed.withNote(Optional.of(new Note(
-                    false,
+            changed = changed.withNote(Optional.of(Note.refused(
                     "Cannot read more " + (pullRequests ? "pull requests" : "issues") + ": " + failed.message())));
         }
         setOpen(changed);
@@ -6367,7 +6383,7 @@ public final class AppModel {
                         yield Effect.NONE;
                     }
                     if (detail.running().isPresent()) {
-                        updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+                        updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
                         yield Effect.NONE;
                     }
                     if (warnsOfPending(detail)) {
@@ -6578,8 +6594,7 @@ public final class AppModel {
         OpenRepo changed =
                 open.withWork(pullRequests ? work.withPanes(next, work.issues()) : work.withPanes(work.pulls(), next));
         if (more && answer instanceof Items.Failed failed) {
-            changed =
-                    changed.withNote(Optional.of(new Note(false, "Cannot search GitHub further: " + failed.message())));
+            changed = changed.withNote(Optional.of(Note.refused("Cannot search GitHub further: " + failed.message())));
         }
         setOpen(changed);
     }
@@ -6742,7 +6757,7 @@ public final class AppModel {
 
     /** The browser could not be started: the link is shown, so the user can open it by hand. */
     public void onBrowserFailure(String message) {
-        showNote(new Note(false, message));
+        showNote(Note.refused(message));
     }
 
     /** Shows a note on the screen on view: in its status line, or on the pull request or issue open. */
@@ -7033,7 +7048,7 @@ public final class AppModel {
 
     private Effect refuseBulk(String reason) {
         Dashboard dashboard = state.dashboard();
-        setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(new Note(false, reason)))));
+        setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(Note.refused(reason)))));
         return Effect.NONE;
     }
 
@@ -7067,13 +7082,13 @@ public final class AppModel {
         boolean dashboard = state.screen() == Screen.DASHBOARD;
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
-            return setListBulk(bulk.withNote(Optional.of(new Note(false, WAIT))));
+            return setListBulk(bulk.withNote(Optional.of(Note.refused(WAIT))));
         }
         List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
         if (items.isEmpty()) {
             Optional<WorkItem> selected = listSelected();
             if (selected.isEmpty()) {
-                return setListBulk(bulk.withNote(Optional.of(new Note(false, "Nothing selected"))));
+                return setListBulk(bulk.withNote(Optional.of(Note.refused("Nothing selected"))));
             }
             items = List.of(selected.get());
         }
@@ -7081,7 +7096,7 @@ public final class AppModel {
         if (items.stream().anyMatch(item -> !item.repo().equals(repo))) {
             String what = picking == Picking.LABELS ? "Labels" : "Assignees";
             return setListBulk(bulk.withNote(Optional.of(
-                    new Note(false, what + " change in one repository at a time: mark items of one repository"))));
+                    Note.refused(what + " change in one repository at a time: mark items of one repository"))));
         }
         long id = nextId();
         setListBulk(new Dashboard.Bulk(
@@ -7105,19 +7120,19 @@ public final class AppModel {
     private Effect proposeListDraft() {
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
-            return setListBulk(bulk.withNote(Optional.of(new Note(false, WAIT))));
+            return setListBulk(bulk.withNote(Optional.of(Note.refused(WAIT))));
         }
         List<WorkItem> items = state.screen() == Screen.DASHBOARD ? bulk.marked() : repoMarks();
         if (items.isEmpty()) {
             Optional<WorkItem> selected = listSelected();
             if (selected.isEmpty()) {
-                return setListBulk(bulk.withNote(Optional.of(new Note(false, "Nothing selected"))));
+                return setListBulk(bulk.withNote(Optional.of(Note.refused("Nothing selected"))));
             }
             items = List.of(selected.get());
         }
         Optional<String> refusal = draftRefusal(items);
         if (refusal.isPresent()) {
-            return setListBulk(bulk.withNote(Optional.of(new Note(false, refusal.get()))));
+            return setListBulk(bulk.withNote(Optional.of(Note.refused(refusal.get()))));
         }
         boolean drafts = items.stream().allMatch(WorkItem::draft);
         return setListBulk(bulk.proposing(drafts ? PullOperation.MARK_READY : PullOperation.CONVERT_TO_DRAFT, items));
@@ -7174,7 +7189,7 @@ public final class AppModel {
                 if (changed.isEmpty()) {
                     yield setListBulk(bulk.withLabels(Optional.empty())
                             .withNote(Optional.of(
-                                    new Note(false, "The " + labels.picking().plural() + " are unchanged"))));
+                                    Note.refused("The " + labels.picking().plural() + " are unchanged"))));
                 }
                 yield setListBulk(bulk.proposingLabels(labels.picking(), changed, labels.target()));
             }
@@ -7265,7 +7280,7 @@ public final class AppModel {
     private Effect refuseRepoBulk(String reason) {
         OpenRepo open = state.open();
         RepoWork work = open.work();
-        setOpen(open.withWork(work.withBulk(work.bulk().withNote(Optional.of(new Note(false, reason))))));
+        setOpen(open.withWork(work.withBulk(work.bulk().withNote(Optional.of(Note.refused(reason))))));
         return Effect.NONE;
     }
 
@@ -7901,7 +7916,7 @@ public final class AppModel {
         String reason = plan.cloneOffer().isPresent()
                 ? "Not cloned yet: press c to clone it"
                 : plan.blocked().orElse("Nothing to update");
-        Note note = plan.settled() && plan.cloneOffer().isEmpty() ? Note.info(reason) : new Note(false, reason);
+        Note note = plan.settled() && plan.cloneOffer().isEmpty() ? Note.info(reason) : Note.refused(reason);
         setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         return Effect.NONE;
     }
@@ -7925,7 +7940,7 @@ public final class AppModel {
             return proposeUpdate();
         }
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(open.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         List<RepoPlan.Offer> choices = RepoPlan.defaultBranchChoices(open);
@@ -7933,7 +7948,7 @@ public final class AppModel {
             return propose(RepoOperation.UPDATE_DEFAULT);
         }
         setOpen(open.withNote(Optional.empty()));
-        return setRepoPopup(Optional.of(new RepoPopup.DefaultBranch(choices, 0)));
+        return setRepoPopup(new RepoPopup.DefaultBranch(choices, 0));
     }
 
     /** The key t: runs a workflow on the actions tab, or proposes a draft toggle on a pull request or a list. */
@@ -7960,7 +7975,7 @@ public final class AppModel {
     private Effect propose(RepoOperation operation) {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(open.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         // Another proposal drops a picked branch waiting behind the confirm line, so Esc does not bring it back
@@ -7973,7 +7988,7 @@ public final class AppModel {
         if (refusal.isPresent()) {
             boolean settled = operation == RepoOperation.RESET && RepoPlan.alreadyReset(open)
                     || operation == RepoOperation.PULL && RepoPlan.alreadyPulled(open);
-            Note note = settled ? Note.info(refusal.get()) : new Note(false, refusal.get());
+            Note note = settled ? Note.info(refusal.get()) : Note.refused(refusal.get());
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(note)));
         } else {
             setOpen(open.withProposed(Optional.of(operation)).withNote(Optional.empty()));
@@ -7986,7 +8001,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = refusal(open, operation);
         if (refusal.isPresent()) {
-            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -8067,10 +8082,10 @@ public final class AppModel {
     private Effect defaultBranchCommand(RepoPopup.DefaultBranch choice, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(choice.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(choice.moved(1)));
-            case HOME -> setRepoPopup(Optional.of(choice.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(choice.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(choice.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(choice.moved(1));
+            case HOME -> setRepoPopup(choice.moved(-FAR));
+            case END -> setRepoPopup(choice.moved(FAR));
             case OPEN -> propose(choice.chosen().operation());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
@@ -8096,8 +8111,8 @@ public final class AppModel {
             return propose(RepoOperation.PUSH);
         }
         setOpen(open.withNote(Optional.empty()));
-        return setRepoPopup(Optional.of(RepoPopup.PushTarget.of(
-                remotes, git.blocked(), RepoPlan.pushRemote(open), Optional.empty(), Optional.empty())));
+        return setRepoPopup(RepoPopup.PushTarget.of(
+                remotes, git.blocked(), RepoPlan.pushRemote(open), Optional.empty(), Optional.empty()));
     }
 
     /**
@@ -8109,16 +8124,16 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startTargetTagPush(target);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(target.choosing(Optional.empty())));
+                case CLOSE_OVERLAY -> setRepoPopup(target.choosing(Optional.empty()));
                 default -> Effect.NONE;
             };
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(target.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(target.moved(1)));
-            case HOME -> setRepoPopup(Optional.of(target.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(target.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(target.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(target.moved(1));
+            case HOME -> setRepoPopup(target.moved(-FAR));
+            case END -> setRepoPopup(target.moved(FAR));
             case CLOSE_OVERLAY ->
                 target.back().isPresent() ? setRepoPopup(target.back()) : setRepoPopup(Optional.empty());
             case OPEN -> {
@@ -8128,7 +8143,7 @@ public final class AppModel {
                 }
                 String name = remote.get().name();
                 if (target.blocked().contains(name)) {
-                    yield setRepoPopup(Optional.of(target.withNote(new Note(false, RepoPlan.blockedWords(name)))));
+                    yield setRepoPopup(target.withNote(Note.refused(RepoPlan.blockedWords(name))));
                 }
                 if (target.tag().isPresent()) {
                     Tag tag = target.tag().get();
@@ -8137,16 +8152,16 @@ public final class AppModel {
                             .filter(tags -> tags.remote().equals(name))
                             .flatMap(tags -> RepoPlan.tagPushRefusal(tag, name));
                     yield refusal.isPresent()
-                            ? setRepoPopup(Optional.of(target.withNote(Note.info(refusal.get()))))
-                            : setRepoPopup(Optional.of(target.choosing(Optional.of(name))));
+                            ? setRepoPopup(target.withNote(Note.info(refusal.get())))
+                            : setRepoPopup(target.choosing(Optional.of(name)));
                 }
-                setRepoPopup(Optional.of(target.choosing(Optional.of(name))));
+                setRepoPopup(target.choosing(Optional.of(name)));
                 Effect proposed = propose(RepoOperation.PUSH);
                 // A refusal leaves the popup on screen, with the reason in it and no remote waiting
                 if (state.open().proposed().isEmpty()) {
                     Optional<Note> refused = state.open().note();
                     setOpen(state.open().withNote(Optional.empty()));
-                    setRepoPopup(Optional.of(refused.map(target::withNote).orElse(target)));
+                    setRepoPopup(refused.map(target::withNote).orElse(target));
                 }
                 yield proposed;
             }
@@ -8158,10 +8173,10 @@ public final class AppModel {
     private Effect startTargetTagPush(RepoPopup.PushTarget target) {
         Optional<Path> checkout = state.open().path();
         if (checkout.isEmpty() || target.back().isEmpty()) {
-            return setRepoPopup(Optional.of(target.choosing(Optional.empty())));
+            return setRepoPopup(target.choosing(Optional.empty()));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(target.back().get().started(id)));
+        setRepoPopup(target.back().get().started(id));
         return new Effect.PushTag(
                 id,
                 checkout.get(),
@@ -8174,13 +8189,13 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.createBranchRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
         int changes = open.git().map(git -> git.changed() + git.untracked()).orElse(0);
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.Stashes.loading(id, changes)));
+        setRepoPopup(RepoPopup.Stashes.loading(id, changes));
         return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.STASHES);
     }
 
@@ -8189,13 +8204,13 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.createBranchRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.Remotes.loading(
-                id, RepoPlan.remoteSuggestions(open, state.picker().login()), RepoPlan.namedRemote(open))));
+        setRepoPopup(RepoPopup.Remotes.loading(
+                id, RepoPlan.remoteSuggestions(open, state.picker().login()), RepoPlan.namedRemote(open)));
         return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.REMOTES);
     }
 
@@ -8204,18 +8219,18 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.createBranchRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.Worktrees.loading(id, open.path().orElseThrow())));
+        setRepoPopup(RepoPopup.Worktrees.loading(id, open.path().orElseThrow()));
         return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.WORKTREES);
     }
 
     /** Puts {@code list} back in whichever of the three popups is open. */
     private Effect setList(RepoPopup popup, RepoPopup.ListState<?> list) {
-        return setRepoPopup(Optional.of(withList(popup, list)));
+        return setRepoPopup(withList(popup, list));
     }
 
     @SuppressWarnings("unchecked")
@@ -8267,7 +8282,7 @@ public final class AppModel {
             case RepoPopup.Remotes remotes -> remotes.rows();
             default -> list.list().size();
         };
-        int cursor = Math.min(Math.max(list.cursor(), 0), Math.max(0, rows - 1));
+        int cursor = Clamp.index(list.cursor(), rows);
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case MOVE_UP -> Optional.of(setList(popup, list.movedTo(Math.max(0, cursor - 1))));
@@ -8283,13 +8298,13 @@ public final class AppModel {
 
     private Effect propose(RepoPopup popup, RepoPopup.ListState<?> list, CloneChange change) {
         if (state.open().running().isPresent()) {
-            return setList(popup, list.withNote(new Note(false, WAIT)));
+            return setList(popup, list.withNote(Note.refused(WAIT)));
         }
         return setList(popup, list.proposing(Optional.of(change)));
     }
 
     private Effect refuse(RepoPopup popup, RepoPopup.ListState<?> list, String reason) {
-        return setList(popup, list.withNote(new Note(false, reason)));
+        return setList(popup, list.withNote(Note.refused(reason)));
     }
 
     /** Enter in the confirmation: the only place a stash, a remote or a worktree changes. */
@@ -8305,7 +8320,7 @@ public final class AppModel {
             started = worktrees.withProgress(Optional.of(
                     new RepoPopup.Worktrees.Progress(0, remove.worktrees().size())));
         }
-        setRepoPopup(Optional.of(started));
+        setRepoPopup(started);
         return new Effect.ChangeClone(id, checkout.get(), change);
     }
 
@@ -8323,8 +8338,8 @@ public final class AppModel {
                             diff,
                             command,
                             false,
-                            changed -> setRepoPopup(Optional.of(stashes.withDiff(Optional.of(changed)))),
-                            () -> setRepoPopup(Optional.of(stashes.withDiff(Optional.empty()))));
+                            changed -> setRepoPopup(stashes.withDiff(Optional.of(changed))),
+                            () -> setRepoPopup(stashes.withDiff(Optional.empty())));
             };
         }
         RepoPopup.ListState<GitStash> list = stashes.list();
@@ -8334,7 +8349,7 @@ public final class AppModel {
         }
         if (list.input().isPresent()) {
             return switch (command) {
-                case COMPLETE, NEXT_TAB -> setRepoPopup(Optional.of(stashes.toggledUntracked()));
+                case COMPLETE, NEXT_TAB -> setRepoPopup(stashes.toggledUntracked());
                 case OPEN ->
                     propose(
                             stashes,
@@ -8353,7 +8368,7 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 long id = nextId();
-                setRepoPopup(Optional.of(stashes.withDiff(Optional.of(PullPopup.Diff.loading(id)))));
+                setRepoPopup(stashes.withDiff(Optional.of(PullPopup.Diff.loading(id))));
                 yield new Effect.LoadStashDiff(id, state.open().path().orElseThrow(), selected.get());
             }
             case APPROVE, SHOW_PICKER -> {
@@ -8391,12 +8406,12 @@ public final class AppModel {
                         yield setList(
                                 remotes,
                                 list.withInput(Optional.of(input))
-                                        .withNote(new Note(false, "Type a name: letters, digits, - _ or .")));
+                                        .withNote(Note.refused("Type a name: letters, digits, - _ or .")));
                     }
                     if (!GitRemote.validUrl(url)) {
                         yield setList(
                                 remotes,
-                                list.withNote(new Note(false, "Type the remote's address, without spaces"))
+                                list.withNote(Note.refused("Type the remote's address, without spaces"))
                                         .withInput(Optional.of(input.next())));
                     }
                     if (list.list().stream().anyMatch(remote -> remote.name().equals(name))) {
@@ -8576,7 +8591,7 @@ public final class AppModel {
                 return refuse(worktrees, list, refusal.get());
             }
         }
-        return setRepoPopup(Optional.of(worktrees.withMarks(List.of(worktree), !worktrees.isMarked(worktree))));
+        return setRepoPopup(worktrees.withMarks(List.of(worktree), !worktrees.isMarked(worktree)));
     }
 
     /**
@@ -8597,7 +8612,7 @@ public final class AppModel {
                     worktreeRefusal(worktrees, list.list().getFirst()).orElseThrow());
         }
         boolean all = removable.stream().allMatch(worktrees::isMarked);
-        return setRepoPopup(Optional.of(worktrees.withMarks(removable, !all)));
+        return setRepoPopup(worktrees.withMarks(removable, !all));
     }
 
     /** The overview moves to another worktree of the same repository, and reads it. */
@@ -8662,7 +8677,7 @@ public final class AppModel {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes
                 && stashes.diff().filter(diff -> diff.requestId() == requestId).isPresent()) {
-            setRepoPopup(Optional.of(stashes.withDiff(stashes.diff().map(change))));
+            setRepoPopup(stashes.withDiff(stashes.diff().map(change)));
         }
     }
 
@@ -8681,15 +8696,15 @@ public final class AppModel {
         }
         long id = nextId();
         Effect.CloneList kind = switch (popup.get()) {
-            case RepoPopup.Stashes ignored -> Effect.CloneList.STASHES;
-            case RepoPopup.Remotes ignored -> Effect.CloneList.REMOTES;
+            case RepoPopup.Stashes _ -> Effect.CloneList.STASHES;
+            case RepoPopup.Remotes _ -> Effect.CloneList.REMOTES;
             default -> Effect.CloneList.WORKTREES;
         };
         RepoPopup current = popup.get();
         if (current instanceof RepoPopup.Worktrees worktrees) {
             current = worktrees.withProgress(Optional.empty());
         }
-        setRepoPopup(Optional.of(withList(current, list.get().rereading(id, new Note(ok, message)))));
+        setRepoPopup(withList(current, list.get().rereading(id, new Note(ok, message))));
         List<Effect> effects = new ArrayList<>();
         effects.add(new Effect.ReadClone(id, state.open().path().orElseThrow(), kind));
         if (!isBusy(state.open())) {
@@ -8703,8 +8718,7 @@ public final class AppModel {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Worktrees worktrees
                 && worktrees.list().running().filter(id -> id == requestId).isPresent()) {
-            setRepoPopup(
-                    Optional.of(worktrees.withProgress(Optional.of(new RepoPopup.Worktrees.Progress(done, total)))));
+            setRepoPopup(worktrees.withProgress(Optional.of(new RepoPopup.Worktrees.Progress(done, total))));
         }
     }
 
@@ -8714,13 +8728,13 @@ public final class AppModel {
     private Effect openBranches() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(open.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         // Changes do not keep the picker closed: a new branch takes them along, only a switch refuses them
         Optional<String> refusal = RepoPlan.createBranchRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -8765,8 +8779,8 @@ public final class AppModel {
                 .popup()
                 .filter(RepoPopup.File.class::isInstance)
                 .map(RepoPopup.File.class::cast)
-                .ifPresent(file -> setRepoPopup(
-                        Optional.of(file.at(line, AppView.readerRows(height)).withBack(back))));
+                .ifPresent(file ->
+                        setRepoPopup(file.at(line, AppView.readerRows(height)).withBack(back)));
         return read;
     }
 
@@ -8785,7 +8799,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         setOpen(state.open().withNote(Optional.empty()));
-        return setRepoPopup(Optional.of(RepoPopup.FindFile.of(paths, readingRemoteFiles())));
+        return setRepoPopup(RepoPopup.FindFile.of(paths, readingRemoteFiles()));
     }
 
     /**
@@ -8796,20 +8810,16 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(find.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(find.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(find.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(find.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(find.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(find.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(find.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(find.moved(1));
+            case PAGE_UP -> setRepoPopup(find.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(find.moved(page));
+            case HOME -> setRepoPopup(find.moved(-FAR));
+            case END -> setRepoPopup(find.moved(FAR));
             case BACKSPACE ->
-                find.filter().isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(find.withFilter(withoutLast(find.filter()))));
+                find.filter().isEmpty() ? Effect.NONE : setRepoPopup(find.withFilter(withoutLast(find.filter())));
             case CLOSE_OVERLAY ->
-                find.filter().isEmpty()
-                        ? setRepoPopup(Optional.empty())
-                        : setRepoPopup(Optional.of(find.withFilter("")));
+                find.filter().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(find.withFilter(""));
             case OPEN ->
                 find.selected()
                         .map(match -> {
@@ -8831,7 +8841,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         setOpen(open.withNote(Optional.empty()));
-        return setRepoPopup(Optional.of(RepoPopup.Search.EMPTY));
+        return setRepoPopup(RepoPopup.Search.EMPTY);
     }
 
     /**
@@ -8842,18 +8852,16 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 3);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(search.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(search.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(search.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(search.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(search.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(search.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(search.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(search.moved(1));
+            case PAGE_UP -> setRepoPopup(search.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(search.moved(page));
+            case HOME -> setRepoPopup(search.moved(-FAR));
+            case END -> setRepoPopup(search.moved(FAR));
             case BACKSPACE ->
-                search.query().isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(search.withQuery(withoutLast(search.query()))));
+                search.query().isEmpty() ? Effect.NONE : setRepoPopup(search.withQuery(withoutLast(search.query())));
             case CLOSE_OVERLAY ->
-                search.query().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(search.cleared()));
+                search.query().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(search.cleared());
             case OPEN -> {
                 if (search.current()) {
                     yield search.selected()
@@ -8865,7 +8873,7 @@ public final class AppModel {
                 }
                 long id = nextId();
                 RepoPopup.Search next = search.searching(id);
-                setRepoPopup(Optional.of(next));
+                setRepoPopup(next);
                 yield new Effect.SearchFiles(
                         id, state.open().path().get(), next.searched().orElseThrow());
             }
@@ -8972,7 +8980,7 @@ public final class AppModel {
                         changes.diff(),
                         command,
                         false,
-                        diff -> setRepoPopup(Optional.of(new RepoPopup.Changes(diff))),
+                        diff -> setRepoPopup(new RepoPopup.Changes(diff)),
                         () -> setRepoPopup(Optional.empty()));
         };
     }
@@ -9008,7 +9016,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.commitRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         Set<String> changed = changedPaths();
@@ -9033,7 +9041,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startCommit(commit);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(commit.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(commit.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -9042,28 +9050,27 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case SAVE ->
                 message.title().text().isBlank()
-                        ? setRepoPopup(Optional.of(
-                                commit.focused(RepoPopup.Field.TITLE).withNote("A commit needs a message")))
-                        : setRepoPopup(Optional.of(commit.withProposed(true)));
+                        ? setRepoPopup(commit.focused(RepoPopup.Field.TITLE).withNote("A commit needs a message"))
+                        : setRepoPopup(commit.withProposed(true));
             case CLOSE_OVERLAY -> {
                 if (message.changed() && !message.discarding()) {
-                    yield setRepoPopup(Optional.of(commit.withMessage(message.askingToDiscard())));
+                    yield setRepoPopup(commit.withMessage(message.askingToDiscard()));
                 }
                 yield setRepoPopup(Optional.empty());
             }
             case NEXT_TAB, PREVIOUS_TAB ->
-                setRepoPopup(Optional.of(commit.focused(
-                        commit.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE)));
+                setRepoPopup(commit.focused(
+                        commit.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE));
             default -> {
                 if (commit.focus() == RepoPopup.Field.TITLE
                         && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
-                    yield setRepoPopup(Optional.of(commit.focused(RepoPopup.Field.BODY)));
+                    yield setRepoPopup(commit.focused(RepoPopup.Field.BODY));
                 }
                 if (commit.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
-                    yield setRepoPopup(Optional.of(commit.focused(RepoPopup.Field.TITLE)));
+                    yield setRepoPopup(commit.focused(RepoPopup.Field.TITLE));
                 }
                 yield editMessage(message, commit.focus(), command)
-                        .map(edited -> setRepoPopup(Optional.of(commit.withMessage(edited))))
+                        .map(edited -> setRepoPopup(commit.withMessage(edited)))
                         .orElse(Effect.NONE);
             }
         };
@@ -9074,10 +9081,10 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.commitRefusal(open);
         if (refusal.isPresent()) {
-            return setRepoPopup(Optional.of(commit.withNote(refusal.get())));
+            return setRepoPopup(commit.withNote(refusal.get()));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(commit.started(id)));
+        setRepoPopup(commit.started(id));
         return new Effect.CommitChanges(
                 id, open.path().orElseThrow(), commit.message().full(), commit.paths());
     }
@@ -9103,7 +9110,7 @@ public final class AppModel {
         if (open != null
                 && open.work().popup().orElse(null) instanceof RepoPopup.Commit commit
                 && commit.running().filter(id -> id == requestId).isPresent()) {
-            setRepoPopup(Optional.of(commit.withNote(message)));
+            setRepoPopup(commit.withNote(message));
         }
     }
 
@@ -9112,7 +9119,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> refusal = RepoPlan.pullRefusal(open);
         if (refusal.isPresent()) {
-            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             if (open.work().section() != Section.OVERVIEW) {
                 setOpen(state.open().withWork(state.open().work().withSection(Section.OVERVIEW)));
             }
@@ -9166,7 +9173,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> createPull(pull);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(pull.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(pull.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -9183,42 +9190,41 @@ public final class AppModel {
             case SAVE -> {
                 Optional<String> refusal = pull.refusal();
                 yield refusal.isPresent()
-                        ? setRepoPopup(Optional.of(pull.withNote(refusal.get())))
-                        : setRepoPopup(Optional.of(pull.withProposed(true)));
+                        ? setRepoPopup(pull.withNote(refusal.get()))
+                        : setRepoPopup(pull.withProposed(true));
             }
             case CLOSE_OVERLAY -> {
                 if (message.changed() && !message.discarding()) {
-                    yield setRepoPopup(Optional.of(pull.withMessage(message.askingToDiscard())));
+                    yield setRepoPopup(pull.withMessage(message.askingToDiscard()));
                 }
                 yield setRepoPopup(Optional.empty());
             }
-            case NEXT_TAB -> setRepoPopup(Optional.of(pull.focused(order.get((at + 1) % order.size()))));
-            case PREVIOUS_TAB ->
-                setRepoPopup(Optional.of(pull.focused(order.get(Math.floorMod(at - 1, order.size())))));
+            case NEXT_TAB -> setRepoPopup(pull.focused(order.get((at + 1) % order.size())));
+            case PREVIOUS_TAB -> setRepoPopup(pull.focused(order.get(Math.floorMod(at - 1, order.size()))));
             default -> {
                 if (pull.focus() == RepoPopup.Field.TARGET) {
                     yield switch (command) {
-                        case FOLD -> setRepoPopup(Optional.of(pull.switched(-1)));
-                        case UNFOLD -> setRepoPopup(Optional.of(pull.switched(1)));
-                        case OPEN, MOVE_DOWN -> setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BASE)));
-                        case MOVE_UP -> setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BODY)));
+                        case FOLD -> setRepoPopup(pull.switched(-1));
+                        case UNFOLD -> setRepoPopup(pull.switched(1));
+                        case OPEN, MOVE_DOWN -> setRepoPopup(pull.focused(RepoPopup.Field.BASE));
+                        case MOVE_UP -> setRepoPopup(pull.focused(RepoPopup.Field.BODY));
                         default -> Effect.NONE;
                     };
                 }
                 if (pull.focus() == RepoPopup.Field.BASE) {
                     if (command == Command.MOVE_UP) {
-                        yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.TARGET)));
+                        yield setRepoPopup(pull.focused(RepoPopup.Field.TARGET));
                     }
                     yield editLine(pull.base(), command)
-                            .map(base -> setRepoPopup(Optional.of(pull.withBase(base))))
+                            .map(base -> setRepoPopup(pull.withBase(base)))
                             .orElse(Effect.NONE);
                 }
                 if (pull.focus() == RepoPopup.Field.TITLE
                         && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
-                    yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.BODY)));
+                    yield setRepoPopup(pull.focused(RepoPopup.Field.BODY));
                 }
                 if (pull.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
-                    yield setRepoPopup(Optional.of(pull.focused(RepoPopup.Field.TITLE)));
+                    yield setRepoPopup(pull.focused(RepoPopup.Field.TITLE));
                 }
                 yield editMessage(message, pull.focus(), command)
                         .map(edited -> completingEdited(pull.withMessage(edited)))
@@ -9231,7 +9237,7 @@ public final class AppModel {
         return switch (pull.focus()) {
             case TARGET -> Effect.NONE;
             // A branch name has no spaces
-            case BASE -> setRepoPopup(Optional.of(pull.withBase(pull.base().typed(text.replaceAll("\\s+", "")))));
+            case BASE -> setRepoPopup(pull.withBase(pull.base().typed(text.replaceAll("\\s+", ""))));
             default -> completingEdited(pull.withMessage(typed(pull.message(), pull.focus(), text)));
         };
     }
@@ -9240,10 +9246,10 @@ public final class AppModel {
     private Effect createPull(RepoPopup.NewPull pull) {
         Optional<RepoPopup.NewPull.Target> target = pull.chosen();
         if (pull.refusal().isPresent() || target.isEmpty()) {
-            return setRepoPopup(Optional.of(pull.withProposed(false)));
+            return setRepoPopup(pull.withProposed(false));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(pull.started(id)));
+        setRepoPopup(pull.started(id));
         RepoPopup.Message message = pull.message();
         return new Effect.CreatePull(
                 id,
@@ -9329,7 +9335,7 @@ public final class AppModel {
         if (open != null
                 && open.work().popup().orElse(null) instanceof RepoPopup.NewPull pull
                 && pull.running().filter(id -> id == requestId).isPresent()) {
-            setRepoPopup(Optional.of(pull.withNote(message)));
+            setRepoPopup(pull.withNote(message));
         }
     }
 
@@ -9411,7 +9417,7 @@ public final class AppModel {
                 .flatMap(remote -> GitHubRemotes.fromUrl(remote.url()).stream())
                 .forEach(repo -> owners.add(repo.owner()));
         long id = nextId();
-        setRepoPopup(Optional.of(picker.withPulls(picker.pulls().requesting(id, names))));
+        setRepoPopup(picker.withPulls(picker.pulls().requesting(id, names)));
         return new Effect.LoadBranchPulls(id, repos, names, owners);
     }
 
@@ -9426,7 +9432,7 @@ public final class AppModel {
     private void updateBranchPulls(long requestId, UnaryOperator<RepoPopup.Branches.Pulls> change) {
         branchPicker()
                 .filter(picker -> picker.pulls().requestId() == requestId)
-                .ifPresent(picker -> setRepoPopup(Optional.of(picker.withPulls(change.apply(picker.pulls())))));
+                .ifPresent(picker -> setRepoPopup(picker.withPulls(change.apply(picker.pulls()))));
         // The picker is closed while a deletion runs: it comes back with the answer
         deletedFrom = deletedFrom.map(picker ->
                 picker.pulls().requestId() == requestId ? picker.withPulls(change.apply(picker.pulls())) : picker);
@@ -9453,8 +9459,8 @@ public final class AppModel {
                 .filter(branches -> branches.deletion()
                         .filter(deletion -> deletion.requestId() == requestId)
                         .isPresent())
-                .ifPresent(branches -> setRepoPopup(
-                        Optional.of(branches.withDeletion(branches.deletion().map(change)))));
+                .ifPresent(branches ->
+                        setRepoPopup(branches.withDeletion(branches.deletion().map(change))));
     }
 
     public void onBranchesFailure(long requestId, String message) {
@@ -9587,6 +9593,10 @@ public final class AppModel {
         };
     }
 
+    private Effect setRepoPopup(RepoPopup popup) {
+        return setRepoPopup(Optional.of(popup));
+    }
+
     private Effect setRepoPopup(Optional<? extends RepoPopup> popup) {
         OpenRepo open = state.open();
         setOpen(open.withWork(open.work().withPopup(popup.map(RepoPopup.class::cast))));
@@ -9632,7 +9642,7 @@ public final class AppModel {
     /** The key K on the pull requests tab: the repository's stacks, read each time it opens. Read-only. */
     private Effect openStacks() {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Stacks.loading(id, false)));
+        setRepoPopup(RepoPopup.Stacks.loading(id, false));
         return new Effect.LoadStacks(id, state.open().repo());
     }
 
@@ -9643,11 +9653,11 @@ public final class AppModel {
     private Effect stacksCommand(RepoPopup.Stacks stacks, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(stacks.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(stacks.moved(1)));
-            case HOME, PAGE_UP -> setRepoPopup(Optional.of(stacks.moved(-FAR)));
-            case END, PAGE_DOWN -> setRepoPopup(Optional.of(stacks.moved(FAR)));
-            case CHANGE_SCOPE -> setRepoPopup(Optional.of(stacks.withClosed(!stacks.closed())));
+            case MOVE_UP -> setRepoPopup(stacks.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(stacks.moved(1));
+            case HOME, PAGE_UP -> setRepoPopup(stacks.moved(-FAR));
+            case END, PAGE_DOWN -> setRepoPopup(stacks.moved(FAR));
+            case CHANGE_SCOPE -> setRepoPopup(stacks.withClosed(!stacks.closed()));
             case REFRESH -> readStacks(stacks);
             case OPEN_BROWSER ->
                 stacks.selected()
@@ -9664,8 +9674,8 @@ public final class AppModel {
     /** Reads the stacks again, the ones listed kept on screen until GitHub answers. */
     private Effect readStacks(RepoPopup.Stacks stacks) {
         long id = nextId();
-        setRepoPopup(Optional.of(new RepoPopup.Stacks(
-                id, stacks.stacks(), Optional.empty(), stacks.more(), stacks.cursor(), stacks.closed())));
+        setRepoPopup(new RepoPopup.Stacks(
+                id, stacks.stacks(), Optional.empty(), stacks.more(), stacks.cursor(), stacks.closed()));
         return new Effect.LoadStacks(id, state.open().repo());
     }
 
@@ -9728,7 +9738,7 @@ public final class AppModel {
             return openCloneGraph(Optional.empty(), Optional.empty());
         }
         if (branch.isEmpty()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            setOpen(open.withNote(Optional.of(Note.refused("GitHub has not named the default branch yet"))));
             return Effect.NONE;
         }
         return openHistory(branch.get());
@@ -9747,7 +9757,7 @@ public final class AppModel {
             }
             case RepoPopup.History history
             when history.reading().isPresent() -> {
-                setRepoPopup(Optional.of(history.reading(id)));
+                setRepoPopup(history.reading(id));
                 return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
             }
             case RepoPopup.Compare compare
@@ -9772,7 +9782,7 @@ public final class AppModel {
             }
             case RepoPopup.Changes changes
             when changes.diff().requestId() == OUTDATED -> {
-                setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
+                setRepoPopup(new RepoPopup.Changes(changes.diff().rereading(id)));
                 return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
             }
             case RepoPopup.Security security -> {
@@ -9780,7 +9790,7 @@ public final class AppModel {
             }
             case RepoPopup.Search search
             when search.requestId() == OUTDATED -> {
-                setRepoPopup(Optional.of(search.rereading(id)));
+                setRepoPopup(search.rereading(id));
                 return new Effect.SearchFiles(
                         id, state.open().path().orElseThrow(), search.searched().orElseThrow());
             }
@@ -9819,14 +9829,14 @@ public final class AppModel {
             security = security.withPage(Optional.of(page.get().lookingAgain(id)));
             effects.add(new Effect.LoadFixingPull(id, repo, alert));
         }
-        setRepoPopup(Optional.of(security.withFixes(security.fixes().interrupted())));
+        setRepoPopup(security.withFixes(security.fixes().interrupted()));
         effects.add(lookUpFixes());
         return Effect.all(effects);
     }
 
     private Effect openHistory(String branch) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.History.loading(id, nextId(), branch, graphShown)));
+        setRepoPopup(RepoPopup.History.loading(id, nextId(), branch, graphShown));
         return new Effect.LoadHistory(id, state.open().repo(), branch, 1);
     }
 
@@ -9850,8 +9860,8 @@ public final class AppModel {
                             shown,
                             command,
                             true,
-                            diff -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.of(diff))))),
-                            () -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.empty())))));
+                            diff -> setRepoPopup(history.with(commits.withDiff(Optional.of(diff)))),
+                            () -> setRepoPopup(history.with(commits.withDiff(Optional.empty()))));
             };
         }
         return switch (command) {
@@ -9864,7 +9874,7 @@ public final class AppModel {
             case TAGS -> openTags(commits.chosen(), Optional.of(history));
             case COPILOT -> {
                 graphShown = !history.graphShown();
-                yield setRepoPopup(Optional.of(history.withGraphShown(graphShown)));
+                yield setRepoPopup(history.withGraphShown(graphShown));
             }
             case MOVE_UP -> moveHistory(history, -1);
             case MOVE_DOWN -> moveHistory(history, 1);
@@ -9876,8 +9886,7 @@ public final class AppModel {
             case OPEN ->
                 commits.chosen()
                         .map(commit -> commitDiff(
-                                commit,
-                                diff -> setRepoPopup(Optional.of(history.with(commits.withDiff(Optional.of(diff)))))))
+                                commit, diff -> setRepoPopup(history.with(commits.withDiff(Optional.of(diff))))))
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 browse(commits.chosen()
@@ -9891,10 +9900,10 @@ public final class AppModel {
     private Effect moveHistory(RepoPopup.History history, int delta) {
         RepoPopup.History moved = history.with(history.commits().moved(delta));
         if (!moved.wantsMore()) {
-            return setRepoPopup(Optional.of(moved));
+            return setRepoPopup(moved);
         }
         long id = nextId();
-        setRepoPopup(Optional.of(moved.reading(id)));
+        setRepoPopup(moved.reading(id));
         return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
     }
 
@@ -9902,7 +9911,7 @@ public final class AppModel {
     private Effect openGitDetails() {
         OpenRepo open = state.open();
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.GitDetails.loading(id, open.path().isPresent())));
+        setRepoPopup(RepoPopup.GitDetails.loading(id, open.path().isPresent()));
         return new Effect.LoadStats(
                 id, open.repo(), open.path(), open.path().isPresent() ? RepoPlan.defaultBranch(open) : shownBranch());
     }
@@ -9923,17 +9932,17 @@ public final class AppModel {
         RepoPopup.Config config = details.shownConfig().get();
         int page = Math.max(1, AppView.readerRows(height) - 5);
         return switch (command) {
-            case MOVE_UP -> setRepoPopup(Optional.of(details.with(config.moved(-1))));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(details.with(config.moved(1))));
-            case PAGE_UP -> setRepoPopup(Optional.of(details.with(config.moved(-page))));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(details.with(config.moved(page))));
-            case HOME -> setRepoPopup(Optional.of(details.with(config.moved(-FAR))));
-            case END -> setRepoPopup(Optional.of(details.with(config.moved(FAR))));
-            case START_FILTER -> setRepoPopup(Optional.of(details.with(config.typing(true))));
-            case OPEN -> setRepoPopup(Optional.of(details.with(config.typing(false))));
+            case MOVE_UP -> setRepoPopup(details.with(config.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(details.with(config.moved(1)));
+            case PAGE_UP -> setRepoPopup(details.with(config.moved(-page)));
+            case PAGE_DOWN -> setRepoPopup(details.with(config.moved(page)));
+            case HOME -> setRepoPopup(details.with(config.moved(-FAR)));
+            case END -> setRepoPopup(details.with(config.moved(FAR)));
+            case START_FILTER -> setRepoPopup(details.with(config.typing(true)));
+            case OPEN -> setRepoPopup(details.with(config.typing(false)));
             case BACKSPACE ->
                 config.typing()
-                        ? setRepoPopup(Optional.of(details.with(config.withFilter(withoutLast(config.filter())))))
+                        ? setRepoPopup(details.with(config.withFilter(withoutLast(config.filter()))))
                         : Effect.NONE;
             case COPY_SHA ->
                 config.selected()
@@ -9941,8 +9950,7 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             case CLOSE_OVERLAY ->
                 config.typing() || !config.filter().isEmpty()
-                        ? setRepoPopup(
-                                Optional.of(details.with(config.withFilter("").typing(false))))
+                        ? setRepoPopup(details.with(config.withFilter("").typing(false)))
                         : setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
@@ -9953,11 +9961,11 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (details.config().isPresent()) {
-            return setRepoPopup(Optional.of(
-                    details.with(details.config().get().typing(false)).showing(!details.onConfig())));
+            return setRepoPopup(
+                    details.with(details.config().get().typing(false)).showing(!details.onConfig()));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(details.with(RepoPopup.Config.loading(id)).showing(true)));
+        setRepoPopup(details.with(RepoPopup.Config.loading(id)).showing(true));
         return new Effect.LoadGitSettings(id, state.open().path().orElseThrow());
     }
 
@@ -9975,7 +9983,7 @@ public final class AppModel {
                 && details.config()
                         .filter(config -> config.requestId() == requestId)
                         .isPresent()) {
-            setRepoPopup(Optional.of(details.with(change.apply(details.config().get()))));
+            setRepoPopup(details.with(change.apply(details.config().get())));
         }
     }
 
@@ -9992,7 +10000,7 @@ public final class AppModel {
     private Effect openCloneGraph(Optional<GitLog.Ref> only, Optional<RepoPopup.History> back) {
         long id = nextId();
         setOpen(state.open().withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.CloneGraph.loading(id, only, graphShown, back)));
+        setRepoPopup(RepoPopup.CloneGraph.loading(id, only, graphShown, back));
         return new Effect.LoadCloneGraph(id, state.open().path().orElseThrow(), only, 0);
     }
 
@@ -10016,8 +10024,8 @@ public final class AppModel {
                             shown,
                             command,
                             false,
-                            diff -> setRepoPopup(Optional.of(clone.with(commits.withDiff(Optional.of(diff))))),
-                            () -> setRepoPopup(Optional.of(clone.with(commits.withDiff(Optional.empty())))));
+                            diff -> setRepoPopup(clone.with(commits.withDiff(Optional.of(diff)))),
+                            () -> setRepoPopup(clone.with(commits.withDiff(Optional.empty()))));
             };
         }
         if (clone.picking().isPresent()) {
@@ -10035,10 +10043,10 @@ public final class AppModel {
                         .map(this::openHistory)
                         .orElse(Effect.NONE);
             }
-            case BRANCHES -> clone.refs().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(clone.pickerFiltered("")));
+            case BRANCHES -> clone.refs().isEmpty() ? Effect.NONE : setRepoPopup(clone.pickerFiltered(""));
             case COPILOT -> {
                 graphShown = !clone.graphShown();
-                yield setRepoPopup(Optional.of(clone.withGraphShown(graphShown)));
+                yield setRepoPopup(clone.withGraphShown(graphShown));
             }
             case MOVE_UP -> moveCloneGraph(clone, -1);
             case MOVE_DOWN -> moveCloneGraph(clone, 1);
@@ -10053,8 +10061,7 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 long id = nextId();
-                setRepoPopup(Optional.of(
-                        clone.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit.get()))))));
+                setRepoPopup(clone.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit.get())))));
                 yield new Effect.LoadLocalCommitDiff(
                         id, state.open().path().orElseThrow(), commit.get().sha());
             }
@@ -10072,19 +10079,18 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(clone.pickerMoved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(clone.pickerMoved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(clone.pickerMoved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(clone.pickerMoved(page)));
-            case HOME -> setRepoPopup(Optional.of(clone.pickerMoved(-FAR)));
-            case END -> setRepoPopup(Optional.of(clone.pickerMoved(FAR)));
+            case MOVE_UP -> setRepoPopup(clone.pickerMoved(-1));
+            case MOVE_DOWN -> setRepoPopup(clone.pickerMoved(1));
+            case PAGE_UP -> setRepoPopup(clone.pickerMoved(-page));
+            case PAGE_DOWN -> setRepoPopup(clone.pickerMoved(page));
+            case HOME -> setRepoPopup(clone.pickerMoved(-FAR));
+            case END -> setRepoPopup(clone.pickerMoved(FAR));
             case BACKSPACE ->
                 picker.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(clone.pickerFiltered(withoutLast(picker.filter()))));
+                        : setRepoPopup(clone.pickerFiltered(withoutLast(picker.filter())));
             case CLOSE_OVERLAY ->
-                setRepoPopup(Optional.of(
-                        picker.filter().isEmpty() ? clone.picking(Optional.empty()) : clone.pickerFiltered("")));
+                setRepoPopup(picker.filter().isEmpty() ? clone.picking(Optional.empty()) : clone.pickerFiltered(""));
             case OPEN -> {
                 List<Optional<GitLog.Ref>> choices = clone.choices();
                 if (choices.isEmpty()) {
@@ -10092,7 +10098,7 @@ public final class AppModel {
                 }
                 Optional<GitLog.Ref> chosen = choices.get(clone.pickerCursor());
                 yield chosen.equals(clone.only())
-                        ? setRepoPopup(Optional.of(clone.picking(Optional.empty())))
+                        ? setRepoPopup(clone.picking(Optional.empty()))
                         : openCloneGraph(chosen, clone.back());
             }
             default -> Effect.NONE;
@@ -10102,10 +10108,10 @@ public final class AppModel {
     private Effect moveCloneGraph(RepoPopup.CloneGraph clone, int delta) {
         RepoPopup.CloneGraph moved = clone.with(clone.commits().moved(delta));
         if (!moved.wantsMore()) {
-            return setRepoPopup(Optional.of(moved));
+            return setRepoPopup(moved);
         }
         long id = nextId();
-        setRepoPopup(Optional.of(moved.reading(id)));
+        setRepoPopup(moved.reading(id));
         return new Effect.LoadCloneGraph(
                 id, state.open().path().orElseThrow(), clone.only(), clone.pages() * GitLog.PAGE);
     }
@@ -10127,16 +10133,16 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> branch = RepoPlan.defaultBranch(open);
         if (branch.isEmpty()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            setOpen(open.withNote(Optional.of(Note.refused("GitHub has not named the default branch yet"))));
             return Effect.NONE;
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(
+        setRepoPopup(
                 back.isEmpty() && open.path().isEmpty()
                         ? RepoPopup.GitHubBranches.forOverview(
                                 id, branch.get(), shownBranch().orElse(branch.get()))
-                        : RepoPopup.GitHubBranches.loading(id, branch.get(), back)));
+                        : RepoPopup.GitHubBranches.loading(id, branch.get(), back));
         return new Effect.LoadGitHubBranches(id, open.repo(), branch.get());
     }
 
@@ -10149,19 +10155,19 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(branches.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(branches.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(branches.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(branches.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(branches.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(branches.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(branches.moved(1));
+            case PAGE_UP -> setRepoPopup(branches.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(branches.moved(page));
+            case HOME -> setRepoPopup(branches.moved(-FAR));
+            case END -> setRepoPopup(branches.moved(FAR));
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
+                        : setRepoPopup(branches.withFilter(withoutLast(branches.filter())));
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
-                        ? setRepoPopup(Optional.of(branches.withFilter("")))
+                        ? setRepoPopup(branches.withFilter(""))
                         : backTo(branches.comparing()
                                 .flatMap(RepoPopup.Comparing::compare)
                                 .<RepoPopup>map(RepoPopup.class::cast)
@@ -10216,12 +10222,12 @@ public final class AppModel {
         OpenRepo open = state.open();
         Optional<String> branch = RepoPlan.defaultBranch(open);
         if (branch.isEmpty()) {
-            setOpen(open.withNote(Optional.of(new Note(false, "GitHub has not named the default branch yet"))));
+            setOpen(open.withNote(Optional.of(Note.refused("GitHub has not named the default branch yet"))));
             return Effect.NONE;
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.GitHubBranches.comparing(id, branch.get(), history, comparing)));
+        setRepoPopup(RepoPopup.GitHubBranches.comparing(id, branch.get(), history, comparing));
         return new Effect.Batch(List.of(
                 new Effect.LoadGitHubBranches(id, open.repo(), branch.get()),
                 new Effect.LoadTags(id, open.repo(), Optional.empty())));
@@ -10230,7 +10236,7 @@ public final class AppModel {
     /** Compares {@code base...head} on GitHub; Esc goes back to {@code history}. */
     private Effect openCompare(String base, String head, RepoPopup.History history) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Compare.loading(id, nextId(), base, head, history)));
+        setRepoPopup(RepoPopup.Compare.loading(id, nextId(), base, head, history));
         return new Effect.LoadCompare(id, state.open().repo(), base, head);
     }
 
@@ -10259,8 +10265,8 @@ public final class AppModel {
                             shown,
                             command,
                             true,
-                            diff -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(diff))))),
-                            () -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.empty())))));
+                            diff -> setRepoPopup(compare.with(commits.withDiff(Optional.of(diff)))),
+                            () -> setRepoPopup(compare.with(commits.withDiff(Optional.empty()))));
             };
         }
         return switch (command) {
@@ -10280,14 +10286,13 @@ public final class AppModel {
             case OPEN ->
                 commits.chosen()
                         .map(commit -> commitDiff(
-                                commit,
-                                diff -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(diff)))))))
+                                commit, diff -> setRepoPopup(compare.with(commits.withDiff(Optional.of(diff))))))
                         .orElse(Effect.NONE);
             // The files came with the comparison: the diff of the whole of it needs no read
             case VIEW_DIFF ->
                 compare.comparison()
-                        .map(comparison -> setRepoPopup(Optional.of(compare.with(commits.withDiff(Optional.of(
-                                PullPopup.Diff.loading(compare.requestId()).withFiles(comparison.files())))))))
+                        .map(comparison -> setRepoPopup(compare.with(commits.withDiff(Optional.of(
+                                PullPopup.Diff.loading(compare.requestId()).withFiles(comparison.files()))))))
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
                 browse(commits.chosen()
@@ -10301,14 +10306,14 @@ public final class AppModel {
     private Effect moveCompare(RepoPopup.Compare compare, int delta) {
         RepoPopup.Compare moved = compare.with(compare.commits().moved(delta));
         if (!moved.wantsMore()) {
-            return setRepoPopup(Optional.of(moved));
+            return setRepoPopup(moved);
         }
         return readOlder(moved);
     }
 
     private Effect readOlder(RepoPopup.Compare compare) {
         long id = nextId();
-        setRepoPopup(Optional.of(compare.reading(id)));
+        setRepoPopup(compare.reading(id));
         Comparison comparison = compare.comparison().orElseThrow();
         return new Effect.LoadCompareCommits(
                 id,
@@ -10353,7 +10358,7 @@ public final class AppModel {
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Compare compare
                 && compare.reading().equals(Optional.of(requestId))) {
             RepoPopup.Compare changed = change.apply(compare);
-            setRepoPopup(Optional.of(changed));
+            setRepoPopup(changed);
             return Optional.of(changed);
         }
         return Optional.empty();
@@ -10369,7 +10374,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         long id = nextId();
         setOpen(open.withProposed(Optional.empty()).withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.Tags.loading(id, open.path().isPresent(), target, back)));
+        setRepoPopup(RepoPopup.Tags.loading(id, open.path().isPresent(), target, back));
         return new Effect.LoadTags(id, open.repo(), open.path());
     }
 
@@ -10386,7 +10391,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startTagPush(tags, tags.pushing().get());
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tags.proposing(Optional.empty())));
+                case CLOSE_OVERLAY -> setRepoPopup(tags.proposing(Optional.empty()));
                 default -> Effect.NONE;
             };
         }
@@ -10396,43 +10401,39 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(tags.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(tags.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(tags.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(tags.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(tags.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(tags.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(tags.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(tags.moved(1));
+            case PAGE_UP -> setRepoPopup(tags.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(tags.moved(page));
+            case HOME -> setRepoPopup(tags.moved(-FAR));
+            case END -> setRepoPopup(tags.moved(FAR));
             case BACKSPACE ->
-                tags.filter().isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(tags.withFilter(withoutLast(tags.filter()))));
+                tags.filter().isEmpty() ? Effect.NONE : setRepoPopup(tags.withFilter(withoutLast(tags.filter())));
             case CLOSE_OVERLAY ->
                 !tags.filter().isEmpty()
-                        ? setRepoPopup(Optional.of(tags.withFilter("")))
+                        ? setRepoPopup(tags.withFilter(""))
                         : backTo(tags.back().map(RepoPopup.class::cast));
             case OPEN -> {
                 if (tags.onNew()) {
-                    yield setRepoPopup(
-                            Optional.of(RepoPopup.NewTag.of(tags, tags.newName().orElseThrow())));
+                    yield setRepoPopup(RepoPopup.NewTag.of(tags, tags.newName().orElseThrow()));
                 }
-                Optional<Tag> chosen = tags.selected().filter(ignored -> tags.local());
+                Optional<Tag> chosen = tags.selected().filter(_ -> tags.local());
                 if (chosen.isEmpty()) {
                     yield Effect.NONE;
                 }
                 List<Remote> remotes =
                         state.open().git().map(GitStatus::remotes).orElse(List.of());
                 if (remotes.size() > 1) {
-                    yield setRepoPopup(Optional.of(RepoPopup.PushTarget.of(
-                            remotes, blockedRemotes(), tags.remote(), chosen, Optional.of(tags))));
+                    yield setRepoPopup(RepoPopup.PushTarget.of(
+                            remotes, blockedRemotes(), tags.remote(), chosen, Optional.of(tags)));
                 }
                 if (blockedRemotes().contains(tags.remote())) {
-                    yield setRepoPopup(
-                            Optional.of(tags.withNote(new Note(false, RepoPlan.blockedWords(tags.remote())))));
+                    yield setRepoPopup(tags.withNote(Note.refused(RepoPlan.blockedWords(tags.remote()))));
                 }
                 Optional<String> refusal = RepoPlan.tagPushRefusal(chosen.get(), tags.remote());
                 yield refusal.isPresent()
-                        ? setRepoPopup(Optional.of(tags.withNote(Note.info(refusal.get()))))
-                        : setRepoPopup(Optional.of(tags.proposing(chosen)));
+                        ? setRepoPopup(tags.withNote(Note.info(refusal.get())))
+                        : setRepoPopup(tags.proposing(chosen));
             }
             case DELETE -> offerTagDeletion(tags);
             default -> Effect.NONE;
@@ -10450,7 +10451,7 @@ public final class AppModel {
         }
         long id = nextId();
         RepoPopup.Tags.Deletion deletion = RepoPopup.Tags.Deletion.of(id, targets, tags.remote());
-        setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion))));
+        setRepoPopup(tags.withDeletion(Optional.of(deletion)));
         if (deletion.checked()) {
             return Effect.NONE;
         }
@@ -10471,21 +10472,20 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startTagDeletion(tags, deletion);
-                case CLOSE_OVERLAY ->
-                    setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(false)))));
+                case CLOSE_OVERLAY -> setRepoPopup(tags.withDeletion(Optional.of(deletion.withProposed(false))));
                 default -> Effect.NONE;
             };
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(-1)))));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(1)))));
-            case HOME -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(-FAR)))));
-            case END -> setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.moved(FAR)))));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tags.withDeletion(Optional.empty())));
+            case MOVE_UP -> setRepoPopup(tags.withDeletion(Optional.of(deletion.moved(-1))));
+            case MOVE_DOWN -> setRepoPopup(tags.withDeletion(Optional.of(deletion.moved(1))));
+            case HOME -> setRepoPopup(tags.withDeletion(Optional.of(deletion.moved(-FAR))));
+            case END -> setRepoPopup(tags.withDeletion(Optional.of(deletion.moved(FAR))));
+            case CLOSE_OVERLAY -> setRepoPopup(tags.withDeletion(Optional.empty()));
             case OPEN ->
                 deletion.selected().isPresent()
-                        ? setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(true)))))
+                        ? setRepoPopup(tags.withDeletion(Optional.of(deletion.withProposed(true))))
                         : Effect.NONE;
             default -> Effect.NONE;
         };
@@ -10496,10 +10496,10 @@ public final class AppModel {
         Optional<Path> checkout = state.open().path();
         Optional<RepoPopup.Tags.Choice> choice = deletion.selected();
         if (checkout.isEmpty() || choice.isEmpty()) {
-            return setRepoPopup(Optional.of(tags.withDeletion(Optional.of(deletion.withProposed(false)))));
+            return setRepoPopup(tags.withDeletion(Optional.of(deletion.withProposed(false))));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tags.started(id)));
+        setRepoPopup(tags.started(id));
         return new Effect.DeleteTags(id, checkout.get(), choice.get().deletions());
     }
 
@@ -10507,10 +10507,10 @@ public final class AppModel {
     private Effect startTagPush(RepoPopup.Tags tags, Tag tag) {
         Optional<Path> checkout = state.open().path();
         if (checkout.isEmpty()) {
-            return setRepoPopup(Optional.of(tags.proposing(Optional.empty())));
+            return setRepoPopup(tags.proposing(Optional.empty()));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tags.started(id)));
+        setRepoPopup(tags.started(id));
         return new Effect.PushTag(id, checkout.get(), tags.remote(), tag.name());
     }
 
@@ -10526,32 +10526,32 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startTag(tag);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(tag.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(tag.withProposed(false));
                 default -> Effect.NONE;
             };
         }
         RepoPopup.Message message = tag.message();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case SAVE -> tag.onGitHub() ? checkGitHubTag(tag) : setRepoPopup(Optional.of(tag.withProposed(true)));
+            case SAVE -> tag.onGitHub() ? checkGitHubTag(tag) : setRepoPopup(tag.withProposed(true));
             case CLOSE_OVERLAY -> {
                 if (message.changed() && !message.discarding()) {
-                    yield setRepoPopup(Optional.of(tag.withMessage(message.askingToDiscard())));
+                    yield setRepoPopup(tag.withMessage(message.askingToDiscard()));
                 }
-                yield setRepoPopup(Optional.of(tag.back()));
+                yield setRepoPopup(tag.back());
             }
             case NEXT_TAB, PREVIOUS_TAB ->
-                setRepoPopup(Optional.of(tag.focused(
-                        tag.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE)));
+                setRepoPopup(tag.focused(
+                        tag.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE));
             default -> {
                 if (tag.focus() == RepoPopup.Field.TITLE && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
-                    yield setRepoPopup(Optional.of(tag.focused(RepoPopup.Field.BODY)));
+                    yield setRepoPopup(tag.focused(RepoPopup.Field.BODY));
                 }
                 if (tag.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
-                    yield setRepoPopup(Optional.of(tag.focused(RepoPopup.Field.TITLE)));
+                    yield setRepoPopup(tag.focused(RepoPopup.Field.TITLE));
                 }
                 yield editMessage(message, tag.focus(), command)
-                        .map(edited -> setRepoPopup(Optional.of(tag.withMessage(edited))))
+                        .map(edited -> setRepoPopup(tag.withMessage(edited)))
                         .orElse(Effect.NONE);
             }
         };
@@ -10564,23 +10564,23 @@ public final class AppModel {
     private Effect checkGitHubTag(RepoPopup.NewTag tag) {
         Optional<String> branch = RepoPlan.defaultBranch(state.open());
         if (tag.target().isEmpty() && branch.isEmpty()) {
-            return setRepoPopup(Optional.of(tag.withNote("GitHub has not named the default branch yet")));
+            return setRepoPopup(tag.withNote("GitHub has not named the default branch yet"));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tag.checking(id)));
+        setRepoPopup(tag.checking(id));
         return new Effect.CheckGitHubTag(id, state.open().repo(), tag.name(), tag.target(), branch.orElse(""));
     }
 
     /** No tag on GitHub has the name: the tag is proposed on the commit GitHub named. */
     public void onGitHubTagFree(long requestId, Commit commit) {
-        checkingTag(requestId).ifPresent(tag -> setRepoPopup(Optional.of(tag.checked(commit))));
+        checkingTag(requestId).ifPresent(tag -> setRepoPopup(tag.checked(commit)));
     }
 
     /** GitHub has a tag of that name, beyond the ones listed: the form stays, saying so. */
     public void onGitHubTagTaken(long requestId) {
         checkingTag(requestId)
-                .ifPresent(tag -> setRepoPopup(
-                        Optional.of(tag.withNote(tag.name() + " is already a tag on GitHub: choose another name"))));
+                .ifPresent(tag ->
+                        setRepoPopup(tag.withNote(tag.name() + " is already a tag on GitHub: choose another name")));
     }
 
     private Optional<RepoPopup.NewTag> checkingTag(long requestId) {
@@ -10596,19 +10596,19 @@ public final class AppModel {
     private Effect startTag(RepoPopup.NewTag tag) {
         if (tag.onGitHub()) {
             if (tag.commit().isEmpty()) {
-                return setRepoPopup(Optional.of(tag.withProposed(false)));
+                return setRepoPopup(tag.withProposed(false));
             }
             long id = nextId();
-            setRepoPopup(Optional.of(tag.started(id)));
+            setRepoPopup(tag.started(id));
             return new Effect.CreateGitHubTag(
                     id, state.open().repo(), tag.name(), tag.commit().get().sha(), tag.annotation());
         }
         Optional<Path> checkout = state.open().path();
         if (checkout.isEmpty()) {
-            return setRepoPopup(Optional.of(tag.withNote("The tag needs a clone")));
+            return setRepoPopup(tag.withNote("The tag needs a clone"));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tag.started(id)));
+        setRepoPopup(tag.started(id));
         return new Effect.CreateTag(id, checkout.get(), tag.name(), tag.target().map(Commit::sha), tag.annotation());
     }
 
@@ -10639,7 +10639,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tag.back().reading(id, tag.name(), new Note(true, text))));
+        setRepoPopup(tag.back().reading(id, tag.name(), new Note(true, text)));
         return new Effect.LoadTags(id, open.repo(), open.path());
     }
 
@@ -10649,7 +10649,7 @@ public final class AppModel {
         if (open != null
                 && open.work().popup().orElse(null) instanceof RepoPopup.NewTag tag
                 && tag.running().filter(id -> id == requestId).isPresent()) {
-            setRepoPopup(Optional.of(tag.withNote(message)));
+            setRepoPopup(tag.withNote(message));
         }
     }
 
@@ -10660,7 +10660,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(tags.get().reading(id, name, new Note(true, text))));
+        setRepoPopup(tags.get().reading(id, name, new Note(true, text)));
         return Effect.all(
                 new Effect.LoadTags(id, state.open().repo(), state.open().path()), runsAfterPush());
     }
@@ -10668,7 +10668,7 @@ public final class AppModel {
     /** git refused the push: the tags stay as they are, with git's reason. */
     public void onTagPushRefused(long requestId, String message) {
         runningTagWrite(requestId)
-                .ifPresent(tags -> setRepoPopup(Optional.of(tags.withNote(new Note(false, "Not pushed: " + message)))));
+                .ifPresent(tags -> setRepoPopup(tags.withNote(Note.refused("Not pushed: " + message))));
     }
 
     /** GitHub said which of the tags a release uses: the ways through the remote may now be proposed. */
@@ -10688,8 +10688,8 @@ public final class AppModel {
                 && tags.deletion()
                         .filter(deletion -> deletion.requestId() == requestId)
                         .isPresent()) {
-            setRepoPopup(Optional.of(
-                    tags.withDeletion(Optional.of(change.apply(tags.deletion().get())))));
+            setRepoPopup(
+                    tags.withDeletion(Optional.of(change.apply(tags.deletion().get()))));
         }
     }
 
@@ -10703,7 +10703,7 @@ public final class AppModel {
      * The cursor stays on its tag, which may be one kept.
      */
     public Effect onTagDeletionRefused(long requestId, String message) {
-        return afterTagDeletion(requestId, new Note(false, "Not deleted: " + message), false);
+        return afterTagDeletion(requestId, Note.refused("Not deleted: " + message), false);
     }
 
     private Effect afterTagDeletion(long requestId, Note said, boolean deleted) {
@@ -10717,7 +10717,7 @@ public final class AppModel {
                         tags.deletion().get().tags().stream().map(Tag::name).toList())
                 : tags.selected().map(Tag::name);
         long id = nextId();
-        setRepoPopup(Optional.of(tags.reading(id, focus, said)));
+        setRepoPopup(tags.reading(id, focus, said));
         // GitHub turns the release of a deleted tag into a draft
         return Effect.all(
                 new Effect.LoadTags(id, state.open().repo(), state.open().path()),
@@ -10743,7 +10743,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         long id = nextId();
         setOpen(open.withProposed(Optional.empty()).withNote(Optional.empty()));
-        setRepoPopup(Optional.of(RepoPopup.Topics.loading(id)));
+        setRepoPopup(RepoPopup.Topics.loading(id));
         return new Effect.LoadTopics(id, open.repo());
     }
 
@@ -10759,7 +10759,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> startTopicChange(topics, topics.proposed().get());
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(topics.proposing(Optional.empty())));
+                case CLOSE_OVERLAY -> setRepoPopup(topics.proposing(Optional.empty()));
                 default -> Effect.NONE;
             };
         }
@@ -10767,25 +10767,24 @@ public final class AppModel {
         String filter = topics.filter();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(topics.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(topics.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(topics.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(topics.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(topics.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(topics.moved(FAR)));
-            case BACKSPACE ->
-                filter.isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(topics.withFilter(withoutLast(filter))));
+            case MOVE_UP -> setRepoPopup(topics.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(topics.moved(1));
+            case PAGE_UP -> setRepoPopup(topics.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(topics.moved(page));
+            case HOME -> setRepoPopup(topics.moved(-FAR));
+            case END -> setRepoPopup(topics.moved(FAR));
+            case BACKSPACE -> filter.isEmpty() ? Effect.NONE : setRepoPopup(topics.withFilter(withoutLast(filter)));
             case CLOSE_OVERLAY ->
-                filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(Optional.of(topics.withFilter("")));
+                filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(topics.withFilter(""));
             case OPEN ->
                 topics.onNew()
-                        ? setRepoPopup(Optional.of(topics.proposing(Optional.of(
-                                new RepoPopup.Topics.Change(topics.newName().orElseThrow(), true)))))
+                        ? setRepoPopup(topics.proposing(Optional.of(
+                                new RepoPopup.Topics.Change(topics.newName().orElseThrow(), true))))
                         : Effect.NONE;
             case DELETE ->
                 topics.selected()
-                        .map(topic -> setRepoPopup(
-                                Optional.of(topics.proposing(Optional.of(new RepoPopup.Topics.Change(topic, false))))))
+                        .map(topic ->
+                                setRepoPopup(topics.proposing(Optional.of(new RepoPopup.Topics.Change(topic, false)))))
                         .orElse(Effect.NONE);
             default -> Effect.NONE;
         };
@@ -10794,7 +10793,7 @@ public final class AppModel {
     /** Enter in the confirmation of a topic change: the only place a repository's topics change. */
     private Effect startTopicChange(RepoPopup.Topics topics, RepoPopup.Topics.Change change) {
         long id = nextId();
-        setRepoPopup(Optional.of(topics.started(id)));
+        setRepoPopup(topics.started(id));
         return new Effect.ChangeTopic(id, state.open().repo(), change.topic(), change.add());
     }
 
@@ -10810,7 +10809,7 @@ public final class AppModel {
     /** GitHub has the change: the popup and the overview both show the topics it now has. */
     public void onTopicChanged(long requestId, List<String> topics, String message) {
         runningTopicChange(requestId).ifPresent(popup -> {
-            setRepoPopup(Optional.of(popup.changed(topics, popup.proposed().orElseThrow(), message)));
+            setRepoPopup(popup.changed(topics, popup.proposed().orElseThrow(), message));
             if (state.open().info().orElse(null) instanceof RepoInfo.Details details) {
                 setOpen(state.open().withInfo(details.withTopics(topics)));
             }
@@ -10819,8 +10818,7 @@ public final class AppModel {
 
     /** GitHub refused the change: the topics stay as they were, with its reason. */
     public void onTopicRefused(long requestId, String message) {
-        runningTopicChange(requestId)
-                .ifPresent(popup -> setRepoPopup(Optional.of(popup.refused("Not changed: " + message))));
+        runningTopicChange(requestId).ifPresent(popup -> setRepoPopup(popup.refused("Not changed: " + message)));
     }
 
     private Optional<RepoPopup.Topics> runningTopicChange(long requestId) {
@@ -10851,14 +10849,14 @@ public final class AppModel {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.CloneGraph clone
                 && clone.back().filter(history -> history.waitsFor(requestId)).isPresent()) {
-            setRepoPopup(Optional.of(clone.withBack(change.apply(clone.back().get()))));
+            setRepoPopup(clone.withBack(change.apply(clone.back().get())));
             return Optional.empty();
         }
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
                 && history.waitsFor(requestId)) {
             RepoPopup.History changed = change.apply(history);
-            setRepoPopup(Optional.of(changed));
+            setRepoPopup(changed);
             return Optional.of(changed);
         }
         return Optional.empty();
@@ -10907,7 +10905,7 @@ public final class AppModel {
     /** The key W on a repository tab: the watch popup, with how the user watches the repository read again. */
     private Effect openWatch() {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Watch.loading(id)));
+        setRepoPopup(RepoPopup.Watch.loading(id));
         return new Effect.LoadWatch(id, state.open().repo());
     }
 
@@ -10927,18 +10925,18 @@ public final class AppModel {
             return switch (command) {
                 case OPEN -> {
                     long id = nextId();
-                    setRepoPopup(Optional.of(watch.started(id)));
+                    setRepoPopup(watch.started(id));
                     yield new Effect.Watch(id, state.open().repo(), watch.chosen());
                 }
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(watch.proposing(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(watch.proposing(false));
                 default -> Effect.NONE;
             };
         }
         return switch (command) {
-            case MOVE_UP -> setRepoPopup(Optional.of(watch.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(watch.moved(1)));
-            case HOME -> setRepoPopup(Optional.of(watch.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(watch.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(watch.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(watch.moved(1));
+            case HOME -> setRepoPopup(watch.moved(-FAR));
+            case END -> setRepoPopup(watch.moved(FAR));
             case OPEN -> {
                 if (!watch.read()) {
                     yield Effect.NONE;
@@ -10946,7 +10944,7 @@ public final class AppModel {
                 // With no state read, every state is a change: none is marked as the current one
                 yield watch.current().filter(watch.chosen()::equals).isPresent()
                         ? setRepoPopup(Optional.empty())
-                        : setRepoPopup(Optional.of(watch.proposing(true)));
+                        : setRepoPopup(watch.proposing(true));
             }
             // GitHub's own menu has the custom watch, releases only among them, which its API cannot set
             case OPEN_BROWSER ->
@@ -10962,12 +10960,12 @@ public final class AppModel {
         Optional<SecurityMemory> memory =
                 Optional.ofNullable(securityMemory.get(state.open().repo()));
         SecurityKind shown = memory.map(SecurityMemory::kind).orElse(kind);
-        setRepoPopup(Optional.of(RepoPopup.Security.loading(
+        setRepoPopup(RepoPopup.Security.loading(
                 shown,
                 id,
                 RepoPopup.Security.Choices.refusing(
                                 memory.map(SecurityMemory::refused).orElse(Set.of()))
-                        .over(state.open().work().section()))));
+                        .over(state.open().work().section())));
         return new Effect.LoadSecurityAlerts(id, state.open().repo(), shown);
     }
 
@@ -11002,8 +11000,7 @@ public final class AppModel {
             case START_FILTER ->
                 security.alerts().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(
-                                security.withFilter(security.filter().withTyping(true))));
+                        : setRepoPopup(security.withFilter(security.filter().withTyping(true)));
             // c includes the closed alerts of the kind, or not; the advisories list every state already
             case CHANGE_SCOPE -> {
                 if (security.kind() == SecurityKind.ADVISORIES) {
@@ -11012,7 +11009,7 @@ public final class AppModel {
                 long id = nextId();
                 RepoPopup.Security toggled =
                         security.withClosed(!security.closed()).rereading(id);
-                setRepoPopup(Optional.of(toggled));
+                setRepoPopup(toggled);
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), toggled.kind(), toggled.closed());
             }
             case MARK -> markSecurity(security);
@@ -11039,14 +11036,14 @@ public final class AppModel {
             case END -> moveSecurity(security, FAR);
             case REFRESH, REPLY -> {
                 long id = nextId();
-                setRepoPopup(Optional.of(security.rereading(id)));
+                setRepoPopup(security.rereading(id));
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
             }
             // Tab and Shift+Tab move between the kinds of alert, whatever their number
             case NEXT_TAB, PREVIOUS_TAB -> {
                 long id = nextId();
                 RepoPopup.Security switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
-                setRepoPopup(Optional.of(switched));
+                setRepoPopup(switched);
                 rememberSecurity();
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), switched.kind(), switched.closed());
             }
@@ -11059,8 +11056,7 @@ public final class AppModel {
             // Esc clears the keyword before it closes the popup; opened from the inbox, it goes back there
             case CLOSE_OVERLAY -> {
                 if (!security.filter().keyword().isEmpty()) {
-                    yield setRepoPopup(
-                            Optional.of(security.withFilter(security.filter().withKeyword("", false))));
+                    yield setRepoPopup(security.withFilter(security.filter().withKeyword("", false)));
                 }
                 setRepoPopup(Optional.empty());
                 yield security.fromInbox() ? closeOverlay() : Effect.NONE;
@@ -11080,14 +11076,14 @@ public final class AppModel {
             case COMPLETE ->
                 securityKeyword(
                         security, FilterQuery.complete(filter.keyword(), SecurityFilter.qualifiers(security.kind())));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withFilter(filter.withKeyword("", false))));
+            case CLOSE_OVERLAY -> setRepoPopup(security.withFilter(filter.withKeyword("", false)));
             // Ctrl+A marks what the keyword shows, as in the branch picker
             case MARK_ALL -> markAllSecurity(security);
             case MOVE_UP -> moveSecurity(security, -1);
             case MOVE_DOWN -> moveSecurity(security, 1);
             case OPEN -> {
                 RepoPopup.Security stopped = security.withFilter(filter.withTyping(false));
-                setRepoPopup(Optional.of(stopped));
+                setRepoPopup(stopped);
                 yield stopped.selected().map(this::openAlert).orElse(Effect.NONE);
             }
             default -> Effect.NONE;
@@ -11096,7 +11092,7 @@ public final class AppModel {
 
     /** The keyword typed in the security popup is now {@code keyword}: {@code has:fix} looks the fixes up. */
     private Effect securityKeyword(RepoPopup.Security security, String keyword) {
-        setRepoPopup(Optional.of(security.withFilter(security.filter().withKeyword(keyword, true))));
+        setRepoPopup(security.withFilter(security.filter().withKeyword(keyword, true)));
         return lookUpFixes();
     }
 
@@ -11114,7 +11110,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(security.withFixes(security.fixes().asking(id))));
+        setRepoPopup(security.withFixes(security.fixes().asking(id)));
         return new Effect.LoadAlertFixes(id, state.open().repo(), unknown.get());
     }
 
@@ -11147,10 +11143,10 @@ public final class AppModel {
     private Effect moveSecurity(RepoPopup.Security security, int delta) {
         RepoPopup.Security moved = security.moved(delta);
         if (!moved.wantsMore()) {
-            return setRepoPopup(Optional.of(moved));
+            return setRepoPopup(moved);
         }
         long id = nextId();
-        setRepoPopup(Optional.of(moved.growing(id)));
+        setRepoPopup(moved.growing(id));
         return new Effect.LoadMoreSecurityAlerts(
                 id, moved.kind(), moved.paging().next());
     }
@@ -11174,7 +11170,7 @@ public final class AppModel {
         }
         int index = known.indexOf(security.choices().copied().orElse(""));
         String chosen = known.get(index < 0 ? 0 : (index + 1) % known.size());
-        setRepoPopup(Optional.of(security.withChoices(security.choices().withCopied(Optional.of(chosen)))));
+        setRepoPopup(security.withChoices(security.choices().withCopied(Optional.of(chosen))));
         return new Effect.Copy(chosen, chosen + " of " + alert.reference());
     }
 
@@ -11188,18 +11184,18 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (!(alert.get() instanceof NumberedAlert)) {
-            return setRepoPopup(Optional.of(
-                    security.withNote(new Note(false, "An advisory cannot be marked: GitHub does not dismiss it"))));
+            return setRepoPopup(
+                    security.withNote(Note.refused("An advisory cannot be marked: GitHub does not dismiss it")));
         }
         Set<String> marked = new HashSet<>(security.marked());
         if (!marked.remove(alert.get().id())) {
             if (!alert.get().state().equals("open")) {
-                return setRepoPopup(Optional.of(security.withNote(new Note(
-                        false, alert.get().reference() + " is not open: only open alerts are marked to dismiss"))));
+                return setRepoPopup(security.withNote(Note.refused(
+                        alert.get().reference() + " is not open: only open alerts are marked to dismiss")));
             }
             marked.add(alert.get().id());
         }
-        return setRepoPopup(Optional.of(security.withMarked(marked)));
+        return setRepoPopup(security.withMarked(marked));
     }
 
     /** Ctrl+A: marks every open alert the keyword shows, or unmarks them all when every one is marked already. */
@@ -11218,7 +11214,7 @@ public final class AppModel {
         } else {
             marked.addAll(shown);
         }
-        return setRepoPopup(Optional.of(security.withMarked(marked)));
+        return setRepoPopup(security.withMarked(marked));
     }
 
     /**
@@ -11235,10 +11231,10 @@ public final class AppModel {
             if (open.isEmpty()) {
                 return Effect.NONE;
             }
-            return setRepoPopup(Optional.of(security.withDismissal(Optional.of(
+            return setRepoPopup(security.withDismissal(Optional.of(
                     open.size() == 1
                             ? RepoPopup.Security.Dismissal.of(open.getFirst())
-                            : RepoPopup.Security.Dismissal.of(open)))));
+                            : RepoPopup.Security.Dismissal.of(open))));
         }
         Optional<SecurityAlert> shown =
                 security.page().map(RepoPopup.Security.AlertPage::alert).or(security::selected);
@@ -11247,22 +11243,20 @@ public final class AppModel {
         }
         Optional<NumberedAlert> alert = security.dismissable();
         if (alert.isEmpty()) {
-            return setRepoPopup(Optional.of(security.withNote(
-                    new Note(false, "GitHub does not dismiss a security advisory: o opens it on GitHub"))));
+            return setRepoPopup(security.withNote(
+                    Note.refused("GitHub does not dismiss a security advisory: o opens it on GitHub")));
         }
         // x on a dismissed or resolved alert reopens it; GitHub reopens a fixed one itself
         if (!alert.get().state().equals("open")) {
             if (SecurityClient.reopenable(alert.get())) {
-                return setRepoPopup(Optional.of(
-                        security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.reopening(alert.get())))));
+                return setRepoPopup(
+                        security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.reopening(alert.get()))));
             }
-            return setRepoPopup(Optional.of(security.withNote(new Note(
-                    false,
+            return setRepoPopup(security.withNote(Note.refused(
                     alert.get().reference() + " is " + alert.get().state().replace('_', '-')
-                            + ": GitHub reopens it itself if the vulnerability comes back"))));
+                            + ": GitHub reopens it itself if the vulnerability comes back")));
         }
-        return setRepoPopup(
-                Optional.of(security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.of(alert.get())))));
+        return setRepoPopup(security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.of(alert.get()))));
     }
 
     /**
@@ -11337,7 +11331,7 @@ public final class AppModel {
     }
 
     private Effect setDismissal(RepoPopup.Security security, Optional<RepoPopup.Security.Dismissal> dismissal) {
-        return setRepoPopup(Optional.of(security.withDismissal(dismissal)));
+        return setRepoPopup(security.withDismissal(dismissal));
     }
 
     /** The comment of a dismissal, while it is typed. */
@@ -11370,21 +11364,20 @@ public final class AppModel {
                         ? open.withAlert(keptOver(dismissed, open.alert()))
                         : open);
         long id = nextId();
-        setRepoPopup(Optional.of(security.withDismissal(Optional.empty())
+        setRepoPopup(security.withDismissal(Optional.empty())
                 .withPage(page)
                 .rereading(id)
-                .withNote(new Note(true, words))));
+                .withNote(new Note(true, words)));
         return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
     }
 
     /** GitHub refused the dismissal: the confirmation closes, the alert stays as it was, and the note says why. */
     public void onAlertDismissFailure(long requestId, String message) {
         dismissing(requestId)
-                .ifPresent(security -> setRepoPopup(Optional.of(security.withDismissal(Optional.empty())
-                        .withNote(new Note(
-                                false,
+                .ifPresent(security -> setRepoPopup(security.withDismissal(Optional.empty())
+                        .withNote(Note.refused(
                                 (security.dismissal().orElseThrow().reopen() ? "Not reopened: " : "Not dismissed: ")
-                                        + message)))));
+                                        + message))));
     }
 
     /** One alert of several dismissed together answered: the popup counts it, and keeps why GitHub refused it. */
@@ -11413,14 +11406,14 @@ public final class AppModel {
         long id = nextId();
         RepoPopup.Security next = security.withMarked(Set.of()).rereading(id);
         if (dismissal.failures().isEmpty()) {
-            setRepoPopup(Optional.of(next.withDismissal(Optional.empty())
+            setRepoPopup(next.withDismissal(Optional.empty())
                     .withNote(new Note(
                             true,
                             "Dismissed " + dismissed + " "
                                     + dismissal.alert().kind().title() + ": "
-                                    + dismissal.reason().label()))));
+                                    + dismissal.reason().label())));
         } else {
-            setRepoPopup(Optional.of(next.withDismissal(Optional.of(dismissal.finished()))));
+            setRepoPopup(next.withDismissal(Optional.of(dismissal.finished())));
         }
         return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
     }
@@ -11488,21 +11481,19 @@ public final class AppModel {
         long id = nextId();
         return switch (alert) {
             case DependabotAlert dependabot -> {
-                setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id)))));
+                setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id))));
                 yield new Effect.LoadFixingPull(id, state.open().repo(), dependabot);
             }
             case CodeScanningAlert scanning -> {
-                setRepoPopup(
-                        Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
+                setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id))));
                 yield new Effect.LoadSecurityAlert(id, state.open().repo(), scanning.kind(), scanning.id());
             }
             case SecretScanningAlert secret -> {
-                setRepoPopup(
-                        Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
+                setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id))));
                 yield new Effect.LoadSecurityAlert(id, state.open().repo(), secret.kind(), secret.id());
             }
-            case SecurityAdvisory ignored ->
-                setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert)))));
+            case SecurityAdvisory _ ->
+                setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert))));
         };
     }
 
@@ -11524,27 +11515,27 @@ public final class AppModel {
                 command,
                 visible,
                 page.scroll(),
-                row -> setRepoPopup(Optional.of(security.withPage(Optional.of(page.scrolledTo(row, last))))));
+                row -> setRepoPopup(security.withPage(Optional.of(page.scrolledTo(row, last)))));
         if (linked.isPresent()) {
             return linked.get();
         }
         OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
         if (moved.isPresent()) {
-            return setRepoPopup(Optional.of(
-                    security.withPage(Optional.of(page.scrolledTo(page.scroll() + moved.getAsInt(), last)))));
+            return setRepoPopup(
+                    security.withPage(Optional.of(page.scrolledTo(page.scroll() + moved.getAsInt(), last))));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case OPEN ->
                 switch (page.alert()) {
-                    case DependabotAlert ignored -> openFix(security, page);
+                    case DependabotAlert _ -> openFix(security, page);
                     case CodeScanningAlert scanning -> openAlertFile(security, page, scanning);
                     case SecretScanningAlert secret -> openSecretLocation(security, page, secret);
-                    case SecurityAdvisory ignored -> Effect.NONE;
+                    case SecurityAdvisory _ -> Effect.NONE;
                 };
             case OPEN_BROWSER -> browse(page.alert().url());
             case COPY_SHA -> copyIdentifier(security, page.alert());
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
+            case CLOSE_OVERLAY -> setRepoPopup(security.withPage(Optional.empty()));
             default -> Effect.NONE;
         };
     }
@@ -11691,8 +11682,8 @@ public final class AppModel {
             RepoPopup.Security security, RepoPopup.Security.AlertPage page, CodeScanningAlert alert) {
         Optional<CodeScanningAlert.Instance> location = alert.location();
         if (location.isEmpty()) {
-            return setRepoPopup(Optional.of(security.withPage(
-                    Optional.of(page.withNote(Optional.of(new Note(false, "This alert points at no file")))))));
+            return setRepoPopup(security.withPage(
+                    Optional.of(page.withNote(Optional.of(Note.refused("This alert points at no file"))))));
         }
         CodeScanningAlert.Instance at = location.get();
         if (at.commitSha().isBlank()) {
@@ -11710,8 +11701,8 @@ public final class AppModel {
             RepoPopup.Security security, RepoPopup.Security.AlertPage page, SecretScanningAlert alert) {
         Optional<SecretScanningAlert.Location> first = alert.firstLocation();
         if (first.isEmpty()) {
-            return setRepoPopup(Optional.of(security.withPage(Optional.of(
-                    page.withNote(Optional.of(new Note(false, "GitHub names no place for this secret")))))));
+            return setRepoPopup(security.withPage(
+                    Optional.of(page.withNote(Optional.of(Note.refused("GitHub names no place for this secret"))))));
         }
         SecretScanningAlert.Location at = first.get();
         if (!at.inFile()) {
@@ -11729,7 +11720,7 @@ public final class AppModel {
         RepoPopup.File file = RepoPopup.File.onGitHub(id, path, commit, false)
                 .at(Math.max(0, line - 1), AppView.readerRows(height))
                 .withBack(Optional.of(security));
-        setRepoPopup(Optional.of(file));
+        setRepoPopup(file);
         return new Effect.ReadRemoteFile(id, state.open().repo(), path, commit);
     }
 
@@ -11768,8 +11759,7 @@ public final class AppModel {
                     .map(error -> "Dependabot opened no pull request: " + error)
                     .orElse("Dependabot has no pull request for this alert");
         }
-        return setRepoPopup(
-                Optional.of(security.withPage(Optional.of(page.withNote(Optional.of(new Note(false, text)))))));
+        return setRepoPopup(security.withPage(Optional.of(page.withNote(Optional.of(Note.refused(text))))));
     }
 
     /** The alerts of the security popup, for the read that asked for them. */
@@ -11815,15 +11805,14 @@ public final class AppModel {
                         .opened()
                         .filter(opened -> opened.readRequestId() == requestId)
                         .isPresent()) {
-            setRepoPopup(Optional.of(
-                    security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))));
+            setRepoPopup(security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert)));
             // A Dependabot alert's page looks for its fix; the others were read whole just now
             if (alert instanceof DependabotAlert) {
                 return openAlert(alert);
             }
             RepoPopup.Security shown =
                     (RepoPopup.Security) state.open().work().popup().orElseThrow();
-            return setRepoPopup(Optional.of(shown.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert)))));
+            return setRepoPopup(shown.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert))));
         }
         onPageAlert(requestId, alert);
         return Effect.NONE;
@@ -11845,9 +11834,8 @@ public final class AppModel {
                         .opened()
                         .filter(opened -> opened.readRequestId() == requestId)
                         .isPresent()) {
-            setRepoPopup(Optional.of(
-                    security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))
-                            .withNote(new Note(false, "Cannot read the alert the notification names: " + message))));
+            setRepoPopup(security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))
+                    .withNote(Note.refused("Cannot read the alert the notification names: " + message)));
             return;
         }
         updateRepoPopup(
@@ -11877,7 +11865,7 @@ public final class AppModel {
     /** The key w on the actions tab: the workflows of the repository, to narrow the runs to one. */
     private Effect openWorkflows() {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Workflows.loading(id)));
+        setRepoPopup(RepoPopup.Workflows.loading(id));
         return new Effect.LoadWorkflows(id, state.open().repo());
     }
 
@@ -11888,7 +11876,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Run.loading(id, run.get())));
+        setRepoPopup(RepoPopup.Run.loading(id, run.get()));
         return new Effect.Batch(List.of(
                 new Effect.LoadJobs(id, state.open().repo(), run.get().id()),
                 new Effect.LoadArtifacts(id, state.open().repo(), run.get().id(), Duration.ZERO)));
@@ -11902,21 +11890,18 @@ public final class AppModel {
         String filter = workflows.filter();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(workflows.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(workflows.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(workflows.moved(-DEFAULT_PAGE_ROWS)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(workflows.moved(DEFAULT_PAGE_ROWS)));
-            case HOME -> setRepoPopup(Optional.of(workflows.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(workflows.moved(FAR)));
-            case START_FILTER ->
-                workflows.workflows().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(workflows.typing(true)));
+            case MOVE_UP -> setRepoPopup(workflows.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(workflows.moved(1));
+            case PAGE_UP -> setRepoPopup(workflows.moved(-DEFAULT_PAGE_ROWS));
+            case PAGE_DOWN -> setRepoPopup(workflows.moved(DEFAULT_PAGE_ROWS));
+            case HOME -> setRepoPopup(workflows.moved(-FAR));
+            case END -> setRepoPopup(workflows.moved(FAR));
+            case START_FILTER -> workflows.workflows().isEmpty() ? Effect.NONE : setRepoPopup(workflows.typing(true));
             case BACKSPACE ->
-                filter.isEmpty()
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(workflows.withFilter(withoutLast(filter), true)));
+                filter.isEmpty() ? Effect.NONE : setRepoPopup(workflows.withFilter(withoutLast(filter), true));
             case CLOSE_OVERLAY -> {
                 if (workflows.typing() || !filter.isEmpty()) {
-                    yield setRepoPopup(Optional.of(workflows.withFilter("", false)));
+                    yield setRepoPopup(workflows.withFilter("", false));
                 }
                 yield setRepoPopup(Optional.empty());
             }
@@ -11946,25 +11931,25 @@ public final class AppModel {
 
     private Effect runCommand(RepoPopup.Run run, Command command) {
         if (run.log().isPresent()) {
-            return logCommand(run.log().get(), command, log -> setRepoPopup(Optional.of(run.withLog(log))));
+            return logCommand(run.log().get(), command, log -> setRepoPopup(run.withLog(log)));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(run.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(run.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(run.moved(-DEFAULT_PAGE_ROWS)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(run.moved(DEFAULT_PAGE_ROWS)));
-            case HOME -> setRepoPopup(Optional.of(run.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(run.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(run.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(run.moved(1));
+            case PAGE_UP -> setRepoPopup(run.moved(-DEFAULT_PAGE_ROWS));
+            case PAGE_DOWN -> setRepoPopup(run.moved(DEFAULT_PAGE_ROWS));
+            case HOME -> setRepoPopup(run.moved(-FAR));
+            case END -> setRepoPopup(run.moved(FAR));
             case OPEN ->
                 run.selected()
                         .map(job -> {
                             if (!run.stepsShown()) {
-                                return setRepoPopup(Optional.of(run.openSteps()));
+                                return setRepoPopup(run.openSteps());
                             }
                             long id = nextId();
-                            setRepoPopup(Optional.of(
-                                    run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step())))));
+                            setRepoPopup(
+                                    run.withLog(Optional.of(LogView.loading(id, job.name(), job.url(), run.step()))));
                             // A job that runs has no log yet: its steps are followed until it finishes
                             if (job.outcome() == Check.Outcome.PENDING) {
                                 return (Effect)
@@ -11975,12 +11960,12 @@ public final class AppModel {
                         })
                         .orElse(Effect.NONE);
             case OPEN_BROWSER -> browse(run.url());
-            case UNFOLD -> run.stepsShown() ? setRepoPopup(Optional.of(run.unfold())) : Effect.NONE;
-            case FOLD -> run.stepsShown() ? setRepoPopup(Optional.of(run.fold())) : Effect.NONE;
+            case UNFOLD -> run.stepsShown() ? setRepoPopup(run.unfold()) : Effect.NONE;
+            case FOLD -> run.stepsShown() ? setRepoPopup(run.fold()) : Effect.NONE;
             case REPLY -> run.selected().map(job -> proposeRerunJob(run, job)).orElse(Effect.NONE);
             case REFRESH -> {
                 long id = nextId();
-                setRepoPopup(Optional.of(run.requesting(id)));
+                setRepoPopup(run.requesting(id));
                 RepoRef repo = state.open().repo();
                 long runId = run.run().id();
                 yield new Effect.Batch(List.of(
@@ -11996,9 +11981,9 @@ public final class AppModel {
     /** The key R in the run popup: proposes to run the job under the cursor again, once it has finished. */
     private Effect proposeRerunJob(RepoPopup.Run run, RunJob job) {
         if (job.outcome() == Check.Outcome.PENDING) {
-            return setRepoPopup(Optional.of(run.withFailure(job.name() + " is still running")));
+            return setRepoPopup(run.withFailure(job.name() + " is still running"));
         }
-        return setRepoPopup(Optional.of(RepoPopup.RerunJob.of(run, job)));
+        return setRepoPopup(RepoPopup.RerunJob.of(run, job));
     }
 
     private Effect rerunJobCommand(RepoPopup.RerunJob rerun, Command command) {
@@ -12015,12 +12000,12 @@ public final class AppModel {
                 }
                 // Enter in the confirmation: the only place the actions tab re-runs a job
                 long id = nextId();
-                setRepoPopup(Optional.of(rerun.started(id)));
+                setRepoPopup(rerun.started(id));
                 yield new Effect.RerunJob(
                         id, state.open().repo(), rerun.job().id(), rerun.job().name());
             }
             case OPEN_BROWSER -> browse(rerun.job().url());
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(rerun.back()));
+            case CLOSE_OVERLAY -> setRepoPopup(rerun.back());
             default -> Effect.NONE;
         };
     }
@@ -12034,7 +12019,7 @@ public final class AppModel {
         setActions(state.open().work().actions().withNotice(Optional.of(message)));
         long id = nextId();
         RepoPopup.Run back = rerun.get().back();
-        setRepoPopup(Optional.of(back.requesting(id)));
+        setRepoPopup(back.requesting(id));
         // Read too early, the jobs and the run would still show the attempt that finished
         Effect jobs = new Effect.LoadJobs(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
         Effect artifacts =
@@ -12044,8 +12029,7 @@ public final class AppModel {
 
     /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
     public void onJobRerunRefused(long requestId, String message) {
-        runningRerun(requestId)
-                .ifPresent(rerun -> setRepoPopup(Optional.of(rerun.withFailure("Not started again: " + message))));
+        runningRerun(requestId).ifPresent(rerun -> setRepoPopup(rerun.withFailure("Not started again: " + message)));
     }
 
     private Optional<RepoPopup.RerunJob> runningRerun(long requestId) {
@@ -12077,7 +12061,7 @@ public final class AppModel {
 
     private Effect openDispatch(long workflowId, String name) {
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.Dispatch.loading(id, name, workflowId)));
+        setRepoPopup(RepoPopup.Dispatch.loading(id, name, workflowId));
         return new Effect.LoadDispatch(id, state.open().repo(), workflowId);
     }
 
@@ -12119,7 +12103,7 @@ public final class AppModel {
         if (dispatch.proposed()) {
             return switch (command) {
                 case OPEN -> startDispatch(dispatch);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(dispatch.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(dispatch.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -12137,41 +12121,39 @@ public final class AppModel {
             case OPEN ->
                 dispatch.focus() == last
                         ? proposeDispatch(dispatch)
-                        : setRepoPopup(Optional.of(dispatch.focusedOn(dispatch.focus() + 1)));
-            case NEXT_TAB, MOVE_DOWN ->
-                setRepoPopup(Optional.of(dispatch.focusedOn(Math.min(last, dispatch.focus() + 1))));
-            case PREVIOUS_TAB, MOVE_UP ->
-                setRepoPopup(Optional.of(dispatch.focusedOn(Math.max(0, dispatch.focus() - 1))));
+                        : setRepoPopup(dispatch.focusedOn(dispatch.focus() + 1));
+            case NEXT_TAB, MOVE_DOWN -> setRepoPopup(dispatch.focusedOn(Math.min(last, dispatch.focus() + 1)));
+            case PREVIOUS_TAB, MOVE_UP -> setRepoPopup(dispatch.focusedOn(Math.max(0, dispatch.focus() - 1)));
             case FOLD ->
-                setRepoPopup(Optional.of(dispatch.withFocused(
+                setRepoPopup(dispatch.withFocused(
                         field.choice()
                                 ? field.cycled(-1)
-                                : field.withText(field.text().left()))));
+                                : field.withText(field.text().left())));
             case UNFOLD ->
-                setRepoPopup(Optional.of(dispatch.withFocused(
+                setRepoPopup(dispatch.withFocused(
                         field.choice()
                                 ? field.cycled(1)
-                                : field.withText(field.text().right()))));
+                                : field.withText(field.text().right())));
             case HOME ->
                 field.choice()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(
-                                dispatch.withFocused(field.withText(field.text().home()))));
+                        : setRepoPopup(
+                                dispatch.withFocused(field.withText(field.text().home())));
             case END ->
                 field.choice()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(
-                                dispatch.withFocused(field.withText(field.text().end()))));
+                        : setRepoPopup(
+                                dispatch.withFocused(field.withText(field.text().end())));
             case BACKSPACE ->
                 field.choice()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(
-                                dispatch.withFocused(field.withText(field.text().backspace()))));
+                        : setRepoPopup(
+                                dispatch.withFocused(field.withText(field.text().backspace())));
             case DELETE ->
                 field.choice()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(
-                                dispatch.withFocused(field.withText(field.text().delete()))));
+                        : setRepoPopup(
+                                dispatch.withFocused(field.withText(field.text().delete())));
             default -> Effect.NONE;
         };
     }
@@ -12180,26 +12162,24 @@ public final class AppModel {
     private Effect typeIntoDispatch(RepoPopup.Dispatch dispatch, String text) {
         return dispatch.focused()
                 .map(field -> field.choice()
-                        ? (text.equals(" ")
-                                ? setRepoPopup(Optional.of(dispatch.withFocused(field.cycled(1))))
-                                : Effect.NONE)
-                        : setRepoPopup(Optional.of(dispatch.withFocused(
-                                field.withText(field.text().typed(text.replaceAll("\\R+", " ")))))))
+                        ? (text.equals(" ") ? setRepoPopup(dispatch.withFocused(field.cycled(1))) : Effect.NONE)
+                        : setRepoPopup(
+                                dispatch.withFocused(field.withText(field.text().typed(text.replaceAll("\\R+", " "))))))
                 .orElse(Effect.NONE);
     }
 
     /** Ctrl+S: the run waits for Enter in the confirmation, unless a field needs fixing first. */
     private Effect proposeDispatch(RepoPopup.Dispatch dispatch) {
         return dispatch.problem()
-                .map(problem -> setRepoPopup(
-                        Optional.of(dispatch.focusedOn(problem.field()).withNote(Optional.of(problem.message())))))
-                .orElseGet(() -> setRepoPopup(Optional.of(dispatch.withProposed(true))));
+                .map(problem ->
+                        setRepoPopup(dispatch.focusedOn(problem.field()).withNote(Optional.of(problem.message()))))
+                .orElseGet(() -> setRepoPopup(dispatch.withProposed(true)));
     }
 
     /** Enter in the confirmation: the only place a workflow is run. */
     private Effect startDispatch(RepoPopup.Dispatch dispatch) {
         long id = nextId();
-        setRepoPopup(Optional.of(dispatch.started(id)));
+        setRepoPopup(dispatch.started(id));
         return new Effect.Dispatch(id, state.open().repo(), dispatch.workflowId(), dispatch.ref(), dispatch.inputs());
     }
 
@@ -12243,7 +12223,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setRepoPopup(Optional.of(RepoPopup.ApproveRun.loading(id, run.get())));
+        setRepoPopup(RepoPopup.ApproveRun.loading(id, run.get()));
         return new Effect.LoadRunApproval(id, state.open().repo(), run.get());
     }
 
@@ -12261,7 +12241,7 @@ public final class AppModel {
                 }
                 // Enter in the confirmation: the only place the actions tab approves a run
                 long id = nextId();
-                setRepoPopup(Optional.of(approve.started(id)));
+                setRepoPopup(approve.started(id));
                 yield new Effect.ApproveRuns(
                         id, state.open().repo(), approve.approval().orElseThrow());
             }
@@ -12272,13 +12252,13 @@ public final class AppModel {
     }
 
     public void onRunApproval(long requestId, RunApproval approval) {
-        loadingApproval(requestId).ifPresent(approve -> setRepoPopup(Optional.of(approve.withApproval(approval))));
+        loadingApproval(requestId).ifPresent(approve -> setRepoPopup(approve.withApproval(approval)));
     }
 
     public void onRunApprovalFailure(long requestId, String message) {
         loadingApproval(requestId)
-                .ifPresent(approve -> setRepoPopup(
-                        Optional.of(approve.withFailure("Cannot read the pull request of this run: " + message))));
+                .ifPresent(approve ->
+                        setRepoPopup(approve.withFailure("Cannot read the pull request of this run: " + message)));
     }
 
     /** GitHub approved the run: the popup closes, and the runs are read again once GitHub has started it. */
@@ -12293,8 +12273,7 @@ public final class AppModel {
 
     /** GitHub refused the approval: the popup stays, with GitHub's reason. */
     public void onRunsApproveRefused(long requestId, String message) {
-        runningApproval(requestId)
-                .ifPresent(approve -> setRepoPopup(Optional.of(approve.withFailure("Not approved: " + message))));
+        runningApproval(requestId).ifPresent(approve -> setRepoPopup(approve.withFailure("Not approved: " + message)));
     }
 
     private Optional<RepoPopup.ApproveRun> loadingApproval(long requestId) {
@@ -12333,8 +12312,7 @@ public final class AppModel {
     /** GitHub refused the run: the form comes back as it was, with GitHub's reason. */
     public void onDispatchRefused(long requestId, String message) {
         runningDispatch(requestId)
-                .ifPresent(dispatch ->
-                        setRepoPopup(Optional.of(dispatch.withNote(Optional.of("Not started: " + message)))));
+                .ifPresent(dispatch -> setRepoPopup(dispatch.withNote(Optional.of("Not started: " + message))));
     }
 
     private Optional<RepoPopup.Dispatch> runningDispatch(long requestId) {
@@ -12363,7 +12341,7 @@ public final class AppModel {
 
     private Effect checksCommand(PullPopup.Checks checks, Command command) {
         if (checks.log().isPresent()) {
-            return logCommand(checks.log().get(), command, log -> setPopup(Optional.of(checks.withLog(log))));
+            return logCommand(checks.log().get(), command, log -> setPopup(checks.withLog(log)));
         }
         PullScreen pull = state.open().work().pull().orElseThrow();
         // The approval or the re-run waits for Enter over the checks: no other key reaches them meanwhile
@@ -12386,19 +12364,19 @@ public final class AppModel {
         int size = items.size();
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(checks.moved(-1, size)));
-            case MOVE_DOWN -> setPopup(Optional.of(checks.moved(1, size)));
-            case PAGE_UP -> setPopup(Optional.of(checks.moved(-DEFAULT_PAGE_ROWS, size)));
-            case PAGE_DOWN -> setPopup(Optional.of(checks.moved(DEFAULT_PAGE_ROWS, size)));
-            case HOME -> setPopup(Optional.of(checks.moved(-FAR, size)));
-            case END -> setPopup(Optional.of(checks.moved(FAR, size)));
+            case MOVE_UP -> setPopup(checks.moved(-1, size));
+            case MOVE_DOWN -> setPopup(checks.moved(1, size));
+            case PAGE_UP -> setPopup(checks.moved(-DEFAULT_PAGE_ROWS, size));
+            case PAGE_DOWN -> setPopup(checks.moved(DEFAULT_PAGE_ROWS, size));
+            case HOME -> setPopup(checks.moved(-FAR, size));
+            case END -> setPopup(checks.moved(FAR, size));
             // Enter reads the log of a GitHub Actions job; o shows any check where it lives
             case OPEN ->
                 selected.filter(check -> check.jobId().isPresent())
                         .map(check -> {
                             long id = nextId();
-                            setPopup(Optional.of(checks.withLog(
-                                    Optional.of(LogView.loading(id, check.name(), check.url(), OptionalInt.empty())))));
+                            setPopup(checks.withLog(
+                                    Optional.of(LogView.loading(id, check.name(), check.url(), OptionalInt.empty()))));
                             if (check.outcome() == Check.Outcome.PENDING) {
                                 return (Effect) new Effect.ReadJob(
                                         id, state.open().repo(), check.jobId().get());
@@ -12425,10 +12403,10 @@ public final class AppModel {
     private Effect proposeApproveRuns(PullPopup.Checks checks, PullScreen pull) {
         Optional<RunApproval> approval = pull.checks().flatMap(PullDetail.Checks::approval);
         if (approval.isEmpty()) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, "No workflow run waits for approval"))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused("No workflow run waits for approval"))));
             return Effect.NONE;
         }
-        setPopup(Optional.of(checks.withChange(Optional.of(new PullChange.ApproveRuns(approval.get())))));
+        setPopup(checks.withChange(Optional.of(new PullChange.ApproveRuns(approval.get()))));
         return proposePull(PullOperation.APPROVE_RUNS);
     }
 
@@ -12441,12 +12419,12 @@ public final class AppModel {
             String reason = check.checkRunId().isEmpty()
                     ? check.name() + " is a commit status: only the service that set it can run it again"
                     : check.name() + " is still running";
-            updatePull(current -> current.withNote(Optional.of(new Note(false, reason))));
+            updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         PullChange rerun = new PullChange.RerunCheck(
                 check.name(), check.jobId(), check.checkRunId().orElseThrow());
-        setPopup(Optional.of(checks.withChange(Optional.of(rerun))));
+        setPopup(checks.withChange(Optional.of(rerun)));
         return proposePull(PullOperation.RERUN_CHECK);
     }
 
@@ -12506,7 +12484,7 @@ public final class AppModel {
             runs.stream()
                     .filter(run -> run.id() == popup.run().id())
                     .findFirst()
-                    .ifPresent(run -> setRepoPopup(Optional.of(popup.withRun(run))));
+                    .ifPresent(run -> setRepoPopup(popup.withRun(run)));
         }
     }
 
@@ -12547,14 +12525,13 @@ public final class AppModel {
     public void onWatched(long requestId, Subscription state, String message) {
         runningWatch(requestId).ifPresent(watch -> {
             updateDetails(details -> details.withWatching(RepoInfo.Watching.of(state)));
-            setRepoPopup(Optional.of(watch.changed(state, message)));
+            setRepoPopup(watch.changed(state, message));
         });
     }
 
     /** GitHub refused the change: the popup stays on the state it has, with GitHub's reason. */
     public void onWatchRefused(long requestId, String message) {
-        runningWatch(requestId)
-                .ifPresent(watch -> setRepoPopup(Optional.of(watch.withFailure("Not changed: " + message))));
+        runningWatch(requestId).ifPresent(watch -> setRepoPopup(watch.withFailure("Not changed: " + message)));
     }
 
     private Optional<RepoPopup.Watch> runningWatch(long requestId) {
@@ -12615,7 +12592,7 @@ public final class AppModel {
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.RerunJob rerun
                 && rerun.back().requestId() == requestId) {
             RepoPopup.Run back = change.apply(rerun.back());
-            setRepoPopup(Optional.of(rerun.withBack(back)));
+            setRepoPopup(rerun.withBack(back));
             return;
         }
         updateRepoPopup(requestId, RepoPopup.Run.class, change);
@@ -12682,7 +12659,7 @@ public final class AppModel {
         RepoWork work = state.open().work();
         if (work.popup().orElse(null) instanceof RepoPopup.Run run
                 && run.log().filter(log -> log.requestId() == requestId).isPresent()) {
-            setRepoPopup(Optional.of(run.withLog(run.log().map(change))));
+            setRepoPopup(run.withLog(run.log().map(change)));
             return;
         }
         if (work.pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Checks checks
@@ -12768,7 +12745,7 @@ public final class AppModel {
         }
         setReleases(
                 failure.isPresent()
-                        ? grown.withNotice(Optional.of(new Note(false, "Cannot read older releases: " + failure.get())))
+                        ? grown.withNotice(Optional.of(Note.refused("Cannot read older releases: " + failure.get())))
                         : grown);
     }
 
@@ -12778,7 +12755,7 @@ public final class AppModel {
                 .work()
                 .releases()
                 .selected()
-                .map(release -> setRepoPopup(Optional.of(RepoPopup.ReleasePage.of(release))))
+                .map(release -> setRepoPopup(RepoPopup.ReleasePage.of(release)))
                 .orElse(Effect.NONE);
     }
 
@@ -12816,12 +12793,12 @@ public final class AppModel {
                 command,
                 visible,
                 page.scroll(),
-                row -> setRepoPopup(Optional.of((page.onFiles() ? page.switched() : page).scrolledTo(row, last))));
+                row -> setRepoPopup((page.onFiles() ? page.switched() : page).scrolledTo(row, last)));
         if (linked.isPresent()) {
             return linked.get();
         }
-        IntFunction<Effect> step = delta -> setRepoPopup(
-                Optional.of(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last)));
+        IntFunction<Effect> step = delta ->
+                setRepoPopup(page.onFiles() ? page.moved(delta) : page.scrolledTo(page.scroll() + delta, last));
         OptionalInt moved = scrollStep(command, Math.max(1, visible - 1));
         if (moved.isPresent()) {
             return step.apply(moved.getAsInt());
@@ -12829,7 +12806,7 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB ->
-                page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(Optional.of(page.switched()));
+                page.release().downloads().isEmpty() ? Effect.NONE : setRepoPopup(page.switched());
             case OPEN_BROWSER -> browse(page.release().url());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
@@ -12886,7 +12863,7 @@ public final class AppModel {
     }
 
     public void onReleaseFailure(long requestId, String message) {
-        updateReleases(requestId, tab -> tab.withNotice(Optional.of(new Note(false, message))));
+        updateReleases(requestId, tab -> tab.withNotice(Optional.of(Note.refused(message))));
     }
 
     /** Opens the release a notification links, unless the user already moved on to something else in the repository. */
@@ -12896,7 +12873,7 @@ public final class AppModel {
                 && work.section() == Section.RELEASES
                 && work.popup().isEmpty()
                 && !work.detailOpen()) {
-            setRepoPopup(Optional.of(RepoPopup.ReleasePage.of(release)));
+            setRepoPopup(RepoPopup.ReleasePage.of(release));
         }
     }
 
@@ -12922,10 +12899,10 @@ public final class AppModel {
     public void onCopied(Note note) {
         if (state.screen() == Screen.REPOSITORY
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
-            setRepoPopup(Optional.of(page.withNote(Optional.of(note))));
+            setRepoPopup(page.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security) {
-            setRepoPopup(Optional.of(security.withNote(note)));
+            setRepoPopup(security.withNote(note));
         } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
         } else {
@@ -12939,7 +12916,7 @@ public final class AppModel {
     private Effect openNewIssue() {
         OpenRepo open = state.open();
         if (isBusy(open)) {
-            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(open.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -12953,7 +12930,7 @@ public final class AppModel {
 
     /** The key n on an issue: the same flow, for an issue GitHub then adds as a sub-issue of this one. */
     private Effect openNewSubIssue() {
-        return openEditor(ignored -> {
+        return openEditor(_ -> {
             long id = nextId();
             OpenRepo open = state.open();
             int parent = open.work().issue().orElseThrow().number();
@@ -12989,7 +12966,7 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> createIssue(issue);
-                case CLOSE_OVERLAY -> setRepoPopup(Optional.of(issue.withProposed(false)));
+                case CLOSE_OVERLAY -> setRepoPopup(issue.withProposed(false));
                 default -> Effect.NONE;
             };
         }
@@ -12998,10 +12975,10 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(issue.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(issue.moved(1)));
-            case HOME -> setRepoPopup(Optional.of(issue.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(issue.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(issue.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(issue.moved(1));
+            case HOME -> setRepoPopup(issue.moved(-FAR));
+            case END -> setRepoPopup(issue.moved(FAR));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             case OPEN -> chooseTemplate(issue);
             case OPEN_BROWSER -> openContactLink(issue);
@@ -13017,8 +12994,7 @@ public final class AppModel {
         int row = issue.clampedCursor();
         List<IssueTemplate> choices = issue.choices();
         if (row < choices.size()) {
-            return setRepoPopup(
-                    Optional.of(issue.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(choices.get(row))))));
+            return setRepoPopup(issue.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(choices.get(row)))));
         }
         return Effect.NONE;
     }
@@ -13048,14 +13024,14 @@ public final class AppModel {
         }
         if (command == Command.SAVE) {
             if (draft.issue().isEmpty()) {
-                return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft.onTitle(true)))
-                        .withNote(Optional.of("An issue needs a title"))));
+                return setRepoPopup(issue.withDraft(Optional.of(draft.onTitle(true)))
+                        .withNote(Optional.of("An issue needs a title")));
             }
-            return setRepoPopup(Optional.of(issue.withProposed(true)));
+            return setRepoPopup(issue.withProposed(true));
         }
         if (command == Command.CLOSE_OVERLAY) {
             if (draft.changed() && !draft.discarding()) {
-                return setRepoPopup(Optional.of(issue.withDraft(Optional.of(draft.askingToDiscard()))));
+                return setRepoPopup(issue.withDraft(Optional.of(draft.askingToDiscard())));
             }
             boolean chooser = issue.rows() > 1;
             return setRepoPopup(chooser ? Optional.of(issue.withDraft(Optional.empty())) : Optional.empty());
@@ -13117,10 +13093,10 @@ public final class AppModel {
     private Effect createIssue(RepoPopup.NewIssue issue) {
         Optional<IssueDraft> draft = issue.draft().flatMap(RepoPopup.NewIssue.Draft::issue);
         if (draft.isEmpty()) {
-            return setRepoPopup(Optional.of(issue.withProposed(false)));
+            return setRepoPopup(issue.withProposed(false));
         }
         long id = nextId();
-        setRepoPopup(Optional.of(issue.started(id)));
+        setRepoPopup(issue.started(id));
         return new Effect.CreateIssue(id, state.open().repo(), draft.get(), issue.parent());
     }
 
@@ -13154,7 +13130,7 @@ public final class AppModel {
         String text = "Created #" + created.number() + dropped;
         Optional<Integer> parent = issue.get().parent();
         if (parent.isPresent() && issueOpen() && open.work().issue().get().number() == parent.get()) {
-            Note note = unlinked.map(reason -> new Note(false, text + "; not added as a sub-issue: " + reason))
+            Note note = unlinked.map(reason -> Note.refused(text + "; not added as a sub-issue: " + reason))
                     .orElseGet(() -> new Note(
                             true, "Created #" + created.number() + " as a sub-issue of #" + parent.get() + dropped));
             setOpen(open.withWork(open.work().withPopup(Optional.empty())));
@@ -13196,7 +13172,7 @@ public final class AppModel {
     /** GitHub refused the issue: the editor comes back with the text as it was, and GitHub's reason under it. */
     public void onIssueRefused(long requestId, String message) {
         runningNewIssue(requestId)
-                .ifPresent(issue -> setRepoPopup(Optional.of(issue.withNote(Optional.of("Not created: " + message)))));
+                .ifPresent(issue -> setRepoPopup(issue.withNote(Optional.of("Not created: " + message))));
     }
 
     private Optional<RepoPopup.NewIssue> runningNewIssue(long requestId) {
@@ -13222,27 +13198,23 @@ public final class AppModel {
         int page = Math.max(1, AppView.readerRows(height) - 2);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(branches.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(branches.moved(-page)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(branches.moved(page)));
-            case HOME -> setRepoPopup(Optional.of(branches.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(branches.moved(FAR)));
+            case MOVE_UP -> setRepoPopup(branches.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(branches.moved(1));
+            case PAGE_UP -> setRepoPopup(branches.moved(-page));
+            case PAGE_DOWN -> setRepoPopup(branches.moved(page));
+            case HOME -> setRepoPopup(branches.moved(-FAR));
+            case END -> setRepoPopup(branches.moved(FAR));
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(withoutLast(branches.filter()))));
+                        : setRepoPopup(branches.withFilter(withoutLast(branches.filter())));
             case CLOSE_OVERLAY ->
-                branches.filter().isEmpty()
-                        ? setRepoPopup(Optional.empty())
-                        : setRepoPopup(Optional.of(branches.withFilter("")));
+                branches.filter().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(branches.withFilter(""));
             case OPEN -> chooseBranch(branches);
             case DELETE -> offerDeletion(branches);
             case COMPLETE -> {
                 String completed = FilterQuery.complete(branches.filter(), branches.qualifiers());
-                yield completed.equals(branches.filter())
-                        ? Effect.NONE
-                        : setRepoPopup(Optional.of(branches.withFilter(completed)));
+                yield completed.equals(branches.filter()) ? Effect.NONE : setRepoPopup(branches.withFilter(completed));
             }
             case MARK_ALL -> markAllBranches(branches);
             default -> Effect.NONE;
@@ -13253,11 +13225,11 @@ public final class AppModel {
     private Effect deletionCommand(RepoPopup.Branches branches, RepoPopup.Branches.Deletion deletion, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(-1)))));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(1)))));
-            case HOME -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(-FAR)))));
-            case END -> setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion.moved(FAR)))));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(branches.withDeletion(Optional.empty())));
+            case MOVE_UP -> setRepoPopup(branches.withDeletion(Optional.of(deletion.moved(-1))));
+            case MOVE_DOWN -> setRepoPopup(branches.withDeletion(Optional.of(deletion.moved(1))));
+            case HOME -> setRepoPopup(branches.withDeletion(Optional.of(deletion.moved(-FAR))));
+            case END -> setRepoPopup(branches.withDeletion(Optional.of(deletion.moved(FAR))));
+            case CLOSE_OVERLAY -> setRepoPopup(branches.withDeletion(Optional.empty()));
             case OPEN -> deletion.selected().isPresent() ? propose(RepoOperation.DELETE_BRANCH) : Effect.NONE;
             default -> Effect.NONE;
         };
@@ -13272,7 +13244,7 @@ public final class AppModel {
         boolean marking = !branches.marked().contains(selected.get().name());
         Optional<String> refusal =
                 marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
-        return setRepoPopup(Optional.of(refusal.map(branches::withFailure).orElseGet(branches::toggledMark)));
+        return setRepoPopup(refusal.map(branches::withFailure).orElseGet(branches::toggledMark));
     }
 
     /**
@@ -13288,10 +13260,10 @@ public final class AppModel {
         RepoPopup.Branches marked = branches.markedAll(
                 branch -> RepoPlan.deleteBranchRefusal(open, branch).isEmpty());
         if (marked == branches) {
-            return setRepoPopup(Optional.of(branches.withFailure(
-                    RepoPlan.deleteBranchRefusal(open, shown.getFirst()).orElseThrow())));
+            return setRepoPopup(branches.withFailure(
+                    RepoPlan.deleteBranchRefusal(open, shown.getFirst()).orElseThrow()));
         }
-        return setRepoPopup(Optional.of(marked));
+        return setRepoPopup(marked);
     }
 
     /**
@@ -13306,19 +13278,19 @@ public final class AppModel {
         for (GitBranch branch : targets) {
             Optional<String> refusal = RepoPlan.deleteBranchRefusal(state.open(), branch);
             if (refusal.isPresent()) {
-                return setRepoPopup(Optional.of(branches.withFailure(refusal.get())));
+                return setRepoPopup(branches.withFailure(refusal.get()));
             }
         }
         long id = nextId();
         RepoPopup.Branches.Deletion deletion = RepoPopup.Branches.Deletion.of(id, targets, branches.current());
         if (deletion.choices().isEmpty()) {
             String name = targets.getFirst().name();
-            return setRepoPopup(Optional.of(branches.withFailure(
+            return setRepoPopup(branches.withFailure(
                     targets.size() == 1
                             ? "You are on " + name + ": switch to another branch to delete it"
-                            : "Nothing to delete: the marked branches are checked out, here or in a worktree")));
+                            : "Nothing to delete: the marked branches are checked out, here or in a worktree"));
         }
-        setRepoPopup(Optional.of(branches.withDeletion(Optional.of(deletion))));
+        setRepoPopup(branches.withDeletion(Optional.of(deletion)));
         return new Effect.CountLostCommits(
                 id,
                 state.open().path().orElseThrow(),
@@ -13329,7 +13301,7 @@ public final class AppModel {
 
     private Effect chooseBranch(RepoPopup.Branches branches) {
         if (branches.onNew()) {
-            setRepoPopup(Optional.of(branches.creating(branches.newName().orElseThrow())));
+            setRepoPopup(branches.creating(branches.newName().orElseThrow()));
             return propose(RepoOperation.CREATE_BRANCH);
         }
         Optional<String> selected = branches.selected().map(GitBranch::name);
@@ -13338,14 +13310,14 @@ public final class AppModel {
         }
         Optional<String> refusal = RepoPlan.switchRefusal(state.open());
         if (refusal.isPresent() && !selected.get().equals(branches.current())) {
-            return setRepoPopup(Optional.of(branches.withFailure(refusal.get())));
+            return setRepoPopup(branches.withFailure(refusal.get()));
         }
         if (selected.get().equals(branches.current())) {
             setRepoPopup(Optional.empty());
             setOpen(state.open().withNote(Optional.of(Note.info("Already on " + selected.get()))));
             return Effect.NONE;
         }
-        setRepoPopup(Optional.of(branches.withChosen(selected)));
+        setRepoPopup(branches.withChosen(selected));
         return propose(RepoOperation.SWITCH_BRANCH);
     }
 
@@ -13363,19 +13335,19 @@ public final class AppModel {
                         .size()
                 : file.lineCount();
         int last = rows - visible;
-        Optional<Effect> linked = linkCommand(
-                command, visible, file.scroll(), row -> setRepoPopup(Optional.of(file.scrolledTo(row, last))));
+        Optional<Effect> linked =
+                linkCommand(command, visible, file.scroll(), row -> setRepoPopup(file.scrolledTo(row, last)));
         if (linked.isPresent()) {
             return linked.get();
         }
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            return setRepoPopup(Optional.of(file.scrolledTo(file.scroll() + step.getAsInt(), last)));
+            return setRepoPopup(file.scrolledTo(file.scroll() + step.getAsInt(), last));
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
-            case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
+            case FOLD -> setRepoPopup(file.shifted(-SHIFT));
+            case UNFOLD -> setRepoPopup(file.shifted(SHIFT));
             case CLOSE_OVERLAY, OPEN -> backTo(file.back());
             case EDIT_TITLE -> editFile(file.path());
             case OPEN_BROWSER ->
@@ -13400,9 +13372,8 @@ public final class AppModel {
         OpenRepo open = state.open();
         long id = nextId();
         int top = Math.min(file.scroll(), Math.max(0, file.lineCount() - 1));
-        setRepoPopup(Optional.of(file.withBlaming(
-                        Optional.of(RepoPopup.Blaming.loading(id).withCursor(file.laidOut() ? 0 : top)))
-                .scrolledTo(file.laidOut() ? 0 : file.scroll(), file.lineCount() - AppView.readerRows(height))));
+        setRepoPopup(file.withBlaming(Optional.of(RepoPopup.Blaming.loading(id).withCursor(file.laidOut() ? 0 : top)))
+                .scrolledTo(file.laidOut() ? 0 : file.scroll(), file.lineCount() - AppView.readerRows(height)));
         return new Effect.LoadBlame(id, open.repo(), open.path(), file.path(), file.commit());
     }
 
@@ -13412,8 +13383,7 @@ public final class AppModel {
      */
     private Effect blameCommand(RepoPopup.File file, RepoPopup.Blaming blaming, Command command) {
         String repoUrl = "https://github.com/" + state.open().repo().fullName();
-        Function<RepoPopup.Blaming, Effect> set =
-                next -> setRepoPopup(Optional.of(file.withBlaming(Optional.of(next))));
+        Function<RepoPopup.Blaming, Effect> set = next -> setRepoPopup(file.withBlaming(Optional.of(next)));
         if (blaming.diff().isPresent()) {
             PullPopup.Diff shown = blaming.diff().get();
             return switch (command) {
@@ -13437,18 +13407,18 @@ public final class AppModel {
         int visible = AppView.readerRows(height);
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            int cursor = Math.min(Math.max(blaming.cursor() + step.getAsInt(), 0), Math.max(0, file.lineCount() - 1));
+            int cursor = Clamp.index(blaming.cursor() + step.getAsInt(), file.lineCount());
             int scroll = Math.min(file.scroll(), cursor);
             scroll = Math.max(scroll, cursor - visible + 1);
-            return setRepoPopup(Optional.of(file.withBlaming(Optional.of(blaming.withCursor(cursor)))
-                    .scrolledTo(scroll, file.lineCount() - visible)));
+            return setRepoPopup(file.withBlaming(Optional.of(blaming.withCursor(cursor)))
+                    .scrolledTo(scroll, file.lineCount() - visible));
         }
         Optional<Blame.Range> chosen = blaming.chosen().filter(Blame.Range::committed);
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case FOLD -> setRepoPopup(Optional.of(file.shifted(-SHIFT)));
-            case UNFOLD -> setRepoPopup(Optional.of(file.shifted(SHIFT)));
-            case BRANCHES, CLOSE_OVERLAY -> setRepoPopup(Optional.of(file.withBlaming(Optional.empty())));
+            case FOLD -> setRepoPopup(file.shifted(-SHIFT));
+            case UNFOLD -> setRepoPopup(file.shifted(SHIFT));
+            case BRANCHES, CLOSE_OVERLAY -> setRepoPopup(file.withBlaming(Optional.empty()));
             case EDIT_TITLE -> editFile(file.path());
             case OPEN_BROWSER ->
                 chosen.map(range -> browse(repoUrl + "/commit/" + range.commit().sha()))
@@ -13485,7 +13455,7 @@ public final class AppModel {
                 && file.blaming()
                         .filter(blaming -> blaming.requestId() == requestId)
                         .isPresent()) {
-            setRepoPopup(Optional.of(file.withBlaming(file.blaming().map(change))));
+            setRepoPopup(file.withBlaming(file.blaming().map(change)));
         }
     }
 
@@ -13531,7 +13501,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (failure.isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, failure.get()))));
+            setOpen(open.withNote(Optional.of(Note.refused(failure.get()))));
         }
         Effect shown = rereadClonePopup();
         // A read still running started before the edit: this one replaces it
@@ -13610,7 +13580,7 @@ public final class AppModel {
             return "Still asking GitHub whether this is a fork";
         }
         return switch (info.get()) {
-            case RepoInfo.Details ignored -> "This is not a fork: there is nothing to sync";
+            case RepoInfo.Details _ -> "This is not a fork: there is nothing to sync";
             case RepoInfo.Unavailable unavailable -> "Cannot tell whether this is a fork: " + unavailable.reason();
             case RepoInfo.Gone gone -> RepoPlan.goneWords(gone);
         };
@@ -13682,7 +13652,7 @@ public final class AppModel {
             setOpen(state.open().withGit(Optional.of(status)));
             // The stashes are listed before the status when both are read again after a stash or a pop
             if (state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes) {
-                setRepoPopup(Optional.of(stashes.withChanges(status.changed() + status.untracked())));
+                setRepoPopup(stashes.withChanges(status.changed() + status.untracked()));
             }
         }
     }
@@ -13708,7 +13678,7 @@ public final class AppModel {
         if (!isCurrent(requestId)) {
             return;
         }
-        OpenRepo open = state.open().withNote(Optional.of(new Note(false, message)));
+        OpenRepo open = state.open().withNote(Optional.of(Note.refused(message)));
         boolean free = open.running().isEmpty()
                 && open.proposed().isEmpty()
                 && open.work().section() == Section.OVERVIEW
@@ -13719,7 +13689,7 @@ public final class AppModel {
 
     public void onRepoFailure(long requestId, String message) {
         if (isCurrent(requestId)) {
-            setOpen(state.open().withNote(Optional.of(new Note(false, message))));
+            setOpen(state.open().withNote(Optional.of(Note.refused(message))));
         }
     }
 
@@ -13779,12 +13749,12 @@ public final class AppModel {
             case RepoPopup.File file
             when file.commit().isEmpty() -> {
                 long id = nextId();
-                setRepoPopup(Optional.of(file.rereading(id).withBack(file.back().map(AppModel::outdated))));
+                setRepoPopup(file.rereading(id).withBack(file.back().map(AppModel::outdated)));
                 yield new Effect.ReadFile(id, checkout.get(), file.path());
             }
             case RepoPopup.Changes changes -> {
                 long id = nextId();
-                setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
+                setRepoPopup(new RepoPopup.Changes(changes.diff().rereading(id)));
                 yield new Effect.LoadLocalDiff(id, checkout.get());
             }
             case null, default -> Effect.NONE;
@@ -13835,7 +13805,7 @@ public final class AppModel {
                         .isPresent()) {
             return false;
         }
-        updatePull(current -> current.withNote(Optional.of(new Note(false, dropsPending(pull)))));
+        updatePull(current -> current.withNote(Optional.of(Note.refused(dropsPending(pull)))));
         return true;
     }
 
@@ -13858,7 +13828,7 @@ public final class AppModel {
         }
         // The running change is only known to this screen: leaving it would drop its result or apply it elsewhere
         if (detail.running().isPresent()) {
-            updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         if (warnsOfPending(detail)) {
@@ -13912,7 +13882,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detailBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
+            updatePull(pull -> pull.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<PullDetail> detail = open.work().pull().get().detail();
@@ -13921,8 +13891,7 @@ public final class AppModel {
         }
         Optional<String> refusal = PullPlan.mergeRefusal(detail);
         if (refusal.isPresent()) {
-            updatePull(
-                    pull -> pull.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            updatePull(pull -> pull.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         List<MergeChoice> choices = PullPlan.mergeChoices(detail.orElseThrow());
@@ -13945,7 +13914,7 @@ public final class AppModel {
                         .map(merge -> "Stack #" + merge.stack() + " is still merging: wait for its result"));
         if (refusal.isPresent()) {
             updatePull(current ->
-                    current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+                    current.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         PullRequest head = pull.head().orElseThrow();
@@ -13962,10 +13931,10 @@ public final class AppModel {
     private Effect stackMergeCommand(PullPopup.StackMerge merge, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(merge.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(merge.moved(1)));
-            case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
-            case END -> setPopup(Optional.of(merge.moved(FAR)));
+            case MOVE_UP -> setPopup(merge.moved(-1));
+            case MOVE_DOWN -> setPopup(merge.moved(1));
+            case HOME -> setPopup(merge.moved(-FAR));
+            case END -> setPopup(merge.moved(FAR));
             case CLOSE_OVERLAY ->
                 setPopup(merge.confirming() ? Optional.of(merge.confirming(false)) : Optional.empty());
             case OPEN -> {
@@ -13974,7 +13943,7 @@ public final class AppModel {
                 }
                 yield merge.confirming()
                         ? startStackMerge(merge.chosen().get(), merge.headSha())
-                        : setPopup(Optional.of(merge.confirming(true)));
+                        : setPopup(merge.confirming(true));
             }
             default -> Effect.NONE;
         };
@@ -14002,8 +13971,8 @@ public final class AppModel {
                         .filter(merge -> !merge.done())
                         .map(merge -> "Stack #" + merge.stack() + " is still merging: wait for its result"));
         if (refusal.isPresent()) {
-            updatePull(current ->
-                    current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            updatePull(
+                    current -> current.withPopup(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         StackPlace place = pull.head().orElseThrow().stack().orElseThrow();
@@ -14108,10 +14077,10 @@ public final class AppModel {
     private Effect mergeCommand(PullPopup.Merge merge, Command command) {
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setPopup(Optional.of(merge.moved(-1)));
-            case MOVE_DOWN -> setPopup(Optional.of(merge.moved(1)));
-            case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
-            case END -> setPopup(Optional.of(merge.moved(FAR)));
+            case MOVE_UP -> setPopup(merge.moved(-1));
+            case MOVE_DOWN -> setPopup(merge.moved(1));
+            case HOME -> setPopup(merge.moved(-FAR));
+            case END -> setPopup(merge.moved(FAR));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN ->
                 merge.chosen()
@@ -14130,8 +14099,8 @@ public final class AppModel {
                         .filter(detail -> !detail.pull().headSha().equals(shownSha))
                         .map(detail -> "New commits arrived on #" + pull.number() + ": press m to look again"));
         if (refusal.isPresent()) {
-            updatePull(current ->
-                    current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            updatePull(
+                    current -> current.withPopup(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -14151,7 +14120,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (detailBusy(open)) {
-            updatePull(pull -> pull.withNote(Optional.of(new Note(false, WAIT))));
+            updatePull(pull -> pull.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = pullRefusal(open, operation);
@@ -14161,7 +14130,7 @@ public final class AppModel {
         updatePull(pull -> {
             PullScreen kept = edit ? pull : pull.withPopup(Optional.empty());
             return refusal.isPresent()
-                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
+                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get())))
                     : kept.withProposed(Optional.of(operation)).withNote(Optional.empty());
         });
         return Effect.NONE;
@@ -14201,7 +14170,7 @@ public final class AppModel {
         Optional<String> refusal = pullRefusal(open, operation);
         if (refusal.isPresent()) {
             updatePull(current ->
-                    current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+                    current.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
         Optional<PullChange> change = pull.change();
@@ -14209,7 +14178,7 @@ public final class AppModel {
         if (edit && change.isEmpty()) {
             updatePull(current -> current.withProposed(Optional.empty())
                     .withPopup(Optional.empty())
-                    .withNote(Optional.of(new Note(false, "Nothing to change"))));
+                    .withNote(Optional.of(Note.refused("Nothing to change"))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -14597,7 +14566,7 @@ public final class AppModel {
         if (pull.running().isEmpty() || !(pull.popup().orElse(null) instanceof PullPopup.Compose)) {
             return false;
         }
-        updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+        updatePull(current -> current.withNote(Optional.of(Note.refused(WAIT))));
         return true;
     }
 
@@ -14767,7 +14736,7 @@ public final class AppModel {
     private Effect proposeIssue(PullOperation operation) {
         OpenRepo open = state.open();
         if (detailBusy(open)) {
-            updateIssue(issue -> issue.withNote(Optional.of(new Note(false, WAIT))));
+            updateIssue(issue -> issue.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         IssueScreen issue = open.work().issue().orElseThrow();
@@ -14777,7 +14746,7 @@ public final class AppModel {
         updateIssue(current -> {
             IssueScreen kept = edit ? current : current.withPopup(Optional.empty());
             return refusal.isPresent()
-                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get())))
+                    ? kept.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get())))
                     : kept.withProposed(Optional.of(operation)).withNote(Optional.empty());
         });
         return Effect.NONE;
@@ -14801,7 +14770,7 @@ public final class AppModel {
             String reason = refusal.get();
             updateIssue(current -> current.withProposed(Optional.empty())
                     .withPopup(Optional.empty())
-                    .withNote(Optional.of(new Note(false, reason))));
+                    .withNote(Optional.of(Note.refused(reason))));
             return Effect.NONE;
         }
         long id = nextId();
@@ -15340,12 +15309,10 @@ public final class AppModel {
                         link.kind(), id, RepoPopup.Security.Choices.NONE.over(Section.OVERVIEW))
                 .withOpened(Optional.of(new RepoPopup.Security.Opened(link.id(), 0)));
         if (link.id().isEmpty()) {
-            security = security.withNote(new Note(
-                    false,
-                    "The notification names no alert: here are the "
-                            + link.kind().title()));
+            security = security.withNote(Note.refused("The notification names no alert: here are the "
+                    + link.kind().title()));
         }
-        setRepoPopup(Optional.of(security));
+        setRepoPopup(security);
         return new Effect.Batch(List.of(repository, new Effect.LoadSecurityAlerts(id, repo, link.kind())));
     }
 
@@ -15369,12 +15336,12 @@ public final class AppModel {
         String alertId = opened.get().alert().get();
         Optional<RepoPopup.Security> on = security.on(alertId);
         if (on.isPresent()) {
-            setRepoPopup(Optional.of(on.get().withOpened(opened.map(RepoPopup.Security.Opened::leftAlert))));
+            setRepoPopup(on.get().withOpened(opened.map(RepoPopup.Security.Opened::leftAlert)));
             return on.get().selected().map(this::openAlert).orElse(Effect.NONE);
         }
         long id = nextId();
-        setRepoPopup(Optional.of(security.withOpened(
-                Optional.of(new RepoPopup.Security.Opened(opened.get().alert(), id)))));
+        setRepoPopup(security.withOpened(
+                Optional.of(new RepoPopup.Security.Opened(opened.get().alert(), id))));
         return new Effect.LoadSecurityAlert(id, state.open().repo(), security.kind(), alertId);
     }
 
@@ -15422,7 +15389,7 @@ public final class AppModel {
 
     private Effect refuseInbox(String reason) {
         Inbox inbox = state.inbox();
-        setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(new Note(false, reason)))));
+        setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(Note.refused(reason)))));
         return Effect.NONE;
     }
 
@@ -15638,7 +15605,7 @@ public final class AppModel {
         }
         setFeed(state.feed().withNote(Optional.empty()));
         if (changeRunsInOpenRepo()) {
-            return feedNote(new Note(false, WAIT));
+            return feedNote(Note.refused(WAIT));
         }
         FeedEvent event = selected.get().newest();
         return switch (event.subject()) {
@@ -15651,7 +15618,7 @@ public final class AppModel {
             case FeedEvent.Subject.Repository repository -> openOverview(repository.repo(), Screen.FEED);
             case FeedEvent.Subject.Deleted deleted ->
                 feedNote(Note.info("The " + deleted.what() + " was deleted: there is nothing to open"));
-            case FeedEvent.Subject.Page ignored ->
+            case FeedEvent.Subject.Page _ ->
                 feedNote(Note.info("gh-luna has no screen for this: o opens it in your browser"));
         };
     }
@@ -15830,7 +15797,7 @@ public final class AppModel {
     private Effect proposeDeleteClone() {
         OpenRepo open = state.open();
         if (open.running().isPresent()) {
-            setOpen(open.withNote(Optional.of(new Note(false, WAIT))));
+            setOpen(open.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         Optional<String> refusal = RepoPlan.deleteCloneRefusal(open, state.picker());

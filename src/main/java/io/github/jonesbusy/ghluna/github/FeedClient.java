@@ -148,7 +148,7 @@ public class FeedClient {
         }
         String login = "/users/" + GitHubHttp.segment(login());
         return switch (source) {
-            case FeedSource.Mine ignored -> login + "/events";
+            case FeedSource.Mine _ -> login + "/events";
             case FeedSource.Organisation organisation ->
                 login + "/events/orgs/" + GitHubHttp.segment(organisation.login());
             default -> login + "/received_events";

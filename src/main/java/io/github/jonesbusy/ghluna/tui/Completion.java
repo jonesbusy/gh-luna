@@ -223,8 +223,8 @@ public record Completion(
             List<Choice> found = choices(word, participants, login, held, number);
             boolean wait = reading(word) || !word.mention() && search.looking(searchKey(word));
             Optional<String> why = word.mention()
-                    ? failure.filter(ignored -> people.isEmpty())
-                    : failure.filter(ignored -> items.isEmpty()).or(search::failure);
+                    ? failure.filter(_ -> people.isEmpty())
+                    : failure.filter(_ -> items.isEmpty()).or(search::failure);
             return found.isEmpty() && !wait && why.isEmpty()
                     ? Optional.empty()
                     : Optional.of(new Offer(word, found, wait, why));

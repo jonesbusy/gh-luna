@@ -333,8 +333,7 @@ public sealed interface PullPopup {
 
         /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
         Compose previewAt(int row, int last) {
-            return new Compose(
-                    replyTo, start, edit, false, OptionalInt.of(Math.max(0, Math.min(row, last))), completion);
+            return new Compose(replyTo, start, edit, false, OptionalInt.of(Clamp.to(row, last)), completion);
         }
 
         /**
@@ -581,7 +580,7 @@ public sealed interface PullPopup {
         }
 
         int clampedCursor() {
-            return Math.min(Math.max(cursor, 0), Math.max(0, rows() - 1));
+            return Clamp.index(cursor, rows());
         }
 
         /** Whether the cursor is on the new label row. */
@@ -706,7 +705,7 @@ public sealed interface PullPopup {
                     false,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.of(new AppState.OpenRepo.Note(false, message)));
+                    Optional.of(AppState.OpenRepo.Note.refused(message)));
         }
 
         /** What to add and remove, in the picker's order, or empty when the choice is what GitHub has. */
@@ -963,7 +962,7 @@ public sealed interface PullPopup {
          * among the {@code visible} ones.
          */
         Diff movedTo(int row, int visible, int total) {
-            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int at = Clamp.index(row, total);
             int top = Math.max(Math.min(scroll, at), at - Math.max(1, visible) + 1);
             return new Diff(
                     requestId,
@@ -982,7 +981,7 @@ public sealed interface PullPopup {
 
         /** The cursor on {@code row}, shown at the top as far as the rows below it fill the popup: a file's header. */
         Diff openedAt(int row, int visible, int total) {
-            int at = Math.min(Math.max(row, 0), Math.max(0, total - 1));
+            int at = Clamp.index(row, total);
             int top = Math.min(at, Math.max(0, total - visible));
             return new Diff(
                     requestId, files, failure, top, commit, conflicts, at, mark, comments, threads, viewed, about);
@@ -1629,7 +1628,7 @@ public sealed interface PullPopup {
 
         public StackMerge {
             methods = List.copyOf(methods);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, methods.size() - 1));
+            cursor = Clamp.index(cursor, methods.size());
         }
 
         StackMerge moved(int delta) {
@@ -1658,7 +1657,7 @@ public sealed interface PullPopup {
 
         /** The cursor moved by {@code delta}, within the {@code size} rows. */
         Stack moved(int delta, int size) {
-            return new Stack(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+            return new Stack(Clamp.index(cursor + delta, size));
         }
     }
 
@@ -1670,7 +1669,7 @@ public sealed interface PullPopup {
 
         public Links {
             items = List.copyOf(items);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, items.size() - 1));
+            cursor = Clamp.index(cursor, items.size());
         }
 
         Links moved(int delta) {
@@ -1702,8 +1701,7 @@ public sealed interface PullPopup {
 
         public Commits {
             commits = commits.map(List::copyOf);
-            cursor = Math.min(
-                    Math.max(cursor, 0), Math.max(0, commits.map(List::size).orElse(0) - 1));
+            cursor = Clamp.index(cursor, commits.map(List::size).orElse(0));
         }
 
         /**
@@ -1827,7 +1825,7 @@ public sealed interface PullPopup {
 
         public Moderate {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         /** One row: a hide with its reason, an unhide or a delete. */
@@ -1988,7 +1986,7 @@ public sealed interface PullPopup {
 
         public Merge {
             choices = List.copyOf(choices);
-            cursor = Math.min(Math.max(cursor, 0), Math.max(0, choices.size() - 1));
+            cursor = Clamp.index(cursor, choices.size());
         }
 
         /** {@code headSha} is the commit the popup was offered for: only that one is merged. */
@@ -2055,7 +2053,7 @@ public sealed interface PullPopup {
         }
 
         Checks moved(int delta, int size) {
-            return new Checks(Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)), log, change);
+            return new Checks(Clamp.index(cursor + delta, size), log, change);
         }
 
         /**
@@ -2190,12 +2188,11 @@ public sealed interface PullPopup {
         }
 
         public int clampedCursor(int size) {
-            return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+            return Clamp.index(cursor, size);
         }
 
         Relations moved(int delta, int size) {
-            return new Relations(
-                    Math.min(Math.max(clampedCursor(size) + delta, 0), Math.max(0, size - 1)), add, change);
+            return new Relations(Clamp.index(clampedCursor(size) + delta, size), add, change);
         }
 
         Relations withAdd(Optional<Add> value) {
@@ -2262,11 +2259,11 @@ public sealed interface PullPopup {
             }
 
             Add moved(int delta, int size) {
-                return new Add(relation, query, Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)));
+                return new Add(relation, query, Clamp.index(cursor + delta, size));
             }
 
             public int clampedCursor(int size) {
-                return Math.min(Math.max(cursor, 0), Math.max(0, size - 1));
+                return Clamp.index(cursor, size);
             }
 
             /** An issue, whatever its relation: a list can hold thousands, so they are told apart in a set. */

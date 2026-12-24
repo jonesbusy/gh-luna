@@ -51,8 +51,7 @@ public record ReadmeTile(
     }
 
     ReadmeTile scrolled(int delta, int last) {
-        return new ReadmeTile(
-                read, readme, failure, Math.min(Math.max(scroll + delta, 0), Math.max(0, last)), focused, links);
+        return new ReadmeTile(read, readme, failure, Clamp.to(scroll + delta, last), focused, links);
     }
 
     ReadmeTile withFocus(boolean value) {
