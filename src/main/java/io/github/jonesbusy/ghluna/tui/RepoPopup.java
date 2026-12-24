@@ -2467,11 +2467,12 @@ public sealed interface RepoPopup {
 
     /**
      * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, or every
-     * advisory, worst first, then one read in full over them once Enter opened it.
+     * advisory, worst first, then one read in full over them once Enter opened it. GitHub lists them a page at a time:
+     * the first page shows at once, and the next one is read as the cursor nears the end of the ones read.
      *
      * @param requestId id of the read of the alerts: an answer with another id is dropped
      * @param alerts empty while GitHub is asked for the first time; a refresh keeps the alerts read until it answers
-     * @param more whether GitHub holds more alerts than the ones read
+     * @param paging how far the alerts read reach, and the read of the next page while it runs
      * @param failure why the last read failed
      * @param cursor the alert under the cursor, by its place in {@link #alerts}; a new list keeps it on the same
      *     {@link SecurityAlert#id}
@@ -2484,7 +2485,7 @@ public sealed interface RepoPopup {
             SecurityKind kind,
             long requestId,
             Optional<List<SecurityAlert>> alerts,
-            boolean more,
+            Paging paging,
             Optional<String> failure,
             int cursor,
             Optional<AlertPage> page,
@@ -2499,8 +2500,37 @@ public sealed interface RepoPopup {
                 .thenComparing(alert -> alert.id().length(), Comparator.reverseOrder())
                 .thenComparing(SecurityAlert::id, Comparator.reverseOrder());
 
+        /**
+         * How far the alerts read reach.
+         *
+         * @param next the path of GitHub's next page, empty once the last page is read
+         * @param reading whether the list is read again and has not answered: no page is added to it meanwhile, since
+         *     the answer replaces it
+         * @param growing id of the read of the next page while it runs, 0 otherwise
+         * @param failure why the next page could not be read; it is not asked again until {@code r}
+         */
+        record Paging(Optional<String> next, boolean reading, long growing, Optional<String> failure) {
+
+            static final Paging NONE = new Paging(Optional.empty(), false, 0, Optional.empty());
+
+            static Paging of(SecurityClient.Listed listed) {
+                return new Paging(listed.next(), false, 0, Optional.empty());
+            }
+
+            /** Whether GitHub holds more alerts than the ones read. */
+            boolean more() {
+                return next.isPresent();
+            }
+
+            /** Whether the next page can be asked now. */
+            boolean canGrow() {
+                return next.isPresent() && !reading && growing == 0 && failure.isEmpty();
+            }
+        }
+
         public Security {
             alerts = alerts.map(List::copyOf);
+            paging = paging == null ? Paging.NONE : paging;
         }
 
         static Security loading(SecurityKind kind, long requestId) {
@@ -2508,12 +2538,17 @@ public sealed interface RepoPopup {
                     kind,
                     requestId,
                     Optional.empty(),
-                    false,
+                    Paging.NONE,
                     Optional.empty(),
                     0,
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty());
+        }
+
+        /** Whether GitHub holds more alerts than the ones read. */
+        boolean more() {
+            return paging.more();
         }
 
         /**
@@ -2525,25 +2560,117 @@ public sealed interface RepoPopup {
             return loading(kinds[Math.floorMod(kind.ordinal() + step, kinds.length)], id);
         }
 
-        /** A new read of the alerts: the ones read stay on screen until it answers. */
+        /**
+         * A new read of the first page of the alerts: the ones read stay on screen until it answers, and no later page
+         * is added to them meanwhile.
+         */
         Security rereading(long id) {
-            return new Security(kind, id, alerts, more, Optional.empty(), cursor, page, dismissal, note);
+            return new Security(
+                    kind,
+                    id,
+                    alerts,
+                    new Paging(paging.next(), true, 0, Optional.empty()),
+                    Optional.empty(),
+                    cursor,
+                    page,
+                    dismissal,
+                    note);
         }
 
-        /** The alerts GitHub listed, sorted; the cursor stays on the alert it was on, when it is still open. */
+        /** The first page GitHub listed, sorted; the cursor stays on the alert it was on, when it is still listed. */
         Security withAlerts(SecurityClient.Listed listed) {
-            List<SecurityAlert> sorted = listed.alerts().stream().sorted(ORDER).toList();
+            return listing(listed.alerts(), Paging.of(listed));
+        }
+
+        /** {@code value} sorted in place of the alerts, the cursor on the alert it was on when it is still there. */
+        private Security listing(List<SecurityAlert> value, Paging next) {
+            List<SecurityAlert> sorted = value.stream().sorted(ORDER).toList();
             Optional<String> id = selected().map(SecurityAlert::id);
             int index = id.map(kept ->
                             sorted.stream().map(SecurityAlert::id).toList().indexOf(kept))
                     .orElse(-1);
             int kept = index >= 0 ? index : Math.min(cursor, Math.max(0, sorted.size() - 1));
             return new Security(
-                    kind, requestId, Optional.of(sorted), listed.more(), Optional.empty(), kept, page, dismissal, note);
+                    kind, requestId, Optional.of(sorted), next, Optional.empty(), kept, page, dismissal, note);
         }
 
         Security withFailure(String message) {
-            return new Security(kind, requestId, alerts, more, Optional.of(message), cursor, page, dismissal, note);
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    new Paging(paging.next(), false, 0, paging.failure()),
+                    Optional.of(message),
+                    cursor,
+                    page,
+                    dismissal,
+                    note);
+        }
+
+        /**
+         * Whether the next page should be read now: GitHub has more, nothing is read already, and the cursor is within
+         * {@link Pane#LOOKAHEAD} rows of the end of the alerts read.
+         */
+        boolean wantsMore() {
+            return alerts.isPresent()
+                    && paging.canGrow()
+                    && cursor >= alerts.get().size() - Pane.LOOKAHEAD;
+        }
+
+        /** The next page is read under {@code id}. */
+        Security growing(long id) {
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    new Paging(paging.next(), false, id, Optional.empty()),
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    note);
+        }
+
+        /** Whether {@code id} is the read of the next page under way. */
+        boolean growsBy(long id) {
+            return paging.growing() != 0 && paging.growing() == id;
+        }
+
+        /**
+         * The next page GitHub listed, for the read {@code id}: its alerts join the ones read, each once, sorted with
+         * them, and the cursor stays on its alert. An answer to another read is dropped.
+         */
+        Security grown(long id, SecurityClient.Listed listed) {
+            if (!growsBy(id) || alerts.isEmpty()) {
+                return this;
+            }
+            Set<String> read = new HashSet<>();
+            List<SecurityAlert> all = new ArrayList<>();
+            for (SecurityAlert alert : alerts.get()) {
+                if (read.add(alert.id())) {
+                    all.add(alert);
+                }
+            }
+            listed.alerts().stream().filter(alert -> read.add(alert.id())).forEach(all::add);
+            Security grown = listing(all, Paging.of(listed));
+            return failure.isEmpty() ? grown : grown.withFailure(failure.get());
+        }
+
+        /** The next page could not be read: the alerts stay, and the last row says why until {@code r}. */
+        Security growFailed(long id, String message) {
+            if (!growsBy(id)) {
+                return this;
+            }
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    new Paging(paging.next(), false, 0, Optional.of(message)),
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    note);
         }
 
         /** A move clears the note: it was about the alert the cursor left. */
@@ -2553,7 +2680,7 @@ public sealed interface RepoPopup {
                     kind,
                     requestId,
                     alerts,
-                    more,
+                    paging,
                     failure,
                     Math.min(Math.max(cursor + delta, 0), last),
                     page,
@@ -2562,11 +2689,11 @@ public sealed interface RepoPopup {
         }
 
         Security withPage(Optional<AlertPage> value) {
-            return new Security(kind, requestId, alerts, more, failure, cursor, value, dismissal, note);
+            return new Security(kind, requestId, alerts, paging, failure, cursor, value, dismissal, note);
         }
 
         Security withDismissal(Optional<Dismissal> value) {
-            return new Security(kind, requestId, alerts, more, failure, cursor, page, value, Optional.empty());
+            return new Security(kind, requestId, alerts, paging, failure, cursor, page, value, Optional.empty());
         }
 
         /** A note under the list, or on the page when one is open. */
@@ -2576,14 +2703,14 @@ public sealed interface RepoPopup {
                         kind,
                         requestId,
                         alerts,
-                        more,
+                        paging,
                         failure,
                         cursor,
                         page.map(open -> open.withNote(Optional.of(value))),
                         dismissal,
                         note);
             }
-            return new Security(kind, requestId, alerts, more, failure, cursor, page, dismissal, Optional.of(value));
+            return new Security(kind, requestId, alerts, paging, failure, cursor, page, dismissal, Optional.of(value));
         }
 
         /**
@@ -2690,6 +2817,7 @@ public sealed interface RepoPopup {
          */
         boolean waitsFor(long id) {
             return id == requestId
+                    || growsBy(id)
                     || page.filter(open -> open.fixRequestId() == id || open.readRequestId() == id)
                             .isPresent();
         }

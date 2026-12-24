@@ -923,9 +923,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   the newest first: the severity with its symbol (`✗` critical and high, `!` medium, `·` low), the package, its
   ecosystem, the manifest from 100 columns, the advisory's summary and the alert's age. The line under the list names
   the manifest, the dependency's scope (runtime or development) and the advisory's GHSA and CVE identifiers of the
-  alert under the cursor. `r` reads them again, keeping the list on screen meanwhile; `o` opens the alert on GitHub. The
-  alerts are read 100 at a time, the pages one after the other (GitHub pages them with a cursor), up to 1000: past
-  them the count says `1000+ open`, and on the last alert the line under the list says the rest is on GitHub.
+  alert under the cursor. `o` opens the alert on GitHub. GitHub lists the alerts 100 at a time: the first page shows as
+  soon as it arrives, with no limit on how many follow. While GitHub has more, the count says so (`100+ open`) and the
+  row under the last alert says `↓ reads more`: moving the cursor within 30 rows of the end reads the next page (`⋯
+  Reading more`), which joins the list in its order, and a page that cannot be read says why there. `r` reads the first
+  page again, keeping the alerts on screen until it answers; a page that arrives for an earlier read, or for the kind
+  left with `Tab`, is dropped. Every kind of alert, and the advisories, are read the same way.
 - **Read one:** Enter shows the alert in full: its severity, package, state and age, the advisory's summary, its GHSA
   and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the

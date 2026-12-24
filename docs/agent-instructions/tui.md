@@ -187,8 +187,9 @@
   state marked and the note, since the repository's note line shows only on the overview.
 - `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `RepoPopup.Security`
   (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`): one section per `SecurityKind`, as tabs on its first
-  line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading them again with the list kept
-  (`Security.rereading`). `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order
+  line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading the first page again with the list
+  kept (`Security.rereading`, which marks `Paging.reading` so no later page joins the list it replaces). The next page
+  is read on movement (`AppModel.moveSecurity`, `Security.grown`), as the large-lists skill describes. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order
   (`Security.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
   its id. A code scanning alert's page reads the alert alone first (`Effect.LoadSecurityAlert`, its id in
   `AlertPage.readRequestId`, answered by `onSecurityAlert`), and Enter there opens its file in `RepoPopup.File` at the

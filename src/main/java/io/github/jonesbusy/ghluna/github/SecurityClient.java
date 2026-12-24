@@ -35,12 +35,6 @@ public class SecurityClient {
     /** Alerts per page, the most GitHub gives. */
     static final int PER_PAGE = 100;
 
-    /**
-     * Pages read at most, one after the other: Dependabot's list pages with a cursor, so they cannot be asked side by
-     * side, and code scanning's are read the same way. A repository with more open alerts shows the first ones, worst first, and says it holds more.
-     */
-    static final int MAX_PAGES = 10;
-
     /** Dependabot's pull requests a search reads to find the one that bumps the alert's package. */
     static final int SEARCHED_PULLS = 20;
 
@@ -52,14 +46,25 @@ public class SecurityClient {
     private static final Pattern GHSA_ID = Pattern.compile("GHSA(-[0-9a-zA-Z]{4}){3}");
 
     /**
-     * The alerts of one kind read for a repository.
+     * One page of the alerts of one kind, as GitHub listed it.
      *
-     * @param more whether GitHub holds more than the {@link #MAX_PAGES} pages read
+     * @param next the path of the page after it, from the {@code Link} header's {@code rel="next"}: empty on the last
+     *     page. Only a path on the API itself is kept, so the token never leaves it
      */
-    public record Listed(List<SecurityAlert> alerts, boolean more) {
+    public record Listed(List<SecurityAlert> alerts, Optional<String> next) {
 
         public Listed {
             alerts = List.copyOf(alerts);
+        }
+
+        /** A list with no page after it. */
+        public Listed(List<SecurityAlert> alerts) {
+            this(alerts, Optional.empty());
+        }
+
+        /** Whether GitHub holds more alerts than the ones read: the page after them is {@link #next}. */
+        public boolean more() {
+            return next.isPresent();
         }
     }
 
@@ -78,7 +83,8 @@ public class SecurityClient {
     }
 
     /**
-     * Blocking. The open alerts of {@code kind}, or every advisory whatever its state, in GitHub's order, newest first.
+     * Blocking. The first page of the open alerts of {@code kind}, or of every advisory whatever its state, in GitHub's
+     * order, newest first, with the path of the next page when there is one: {@link #more} reads it.
      */
     public Listed alerts(RepoRef repo, SecurityKind kind) throws IOException {
         return switch (kind) {
@@ -90,8 +96,7 @@ public class SecurityClient {
     }
 
     /**
-     * Blocking. The open Dependabot alerts of the repository, newest first: every page, one after the other, up to
-     * {@link #MAX_PAGES}. A refusal says what the token or the repository lacks.
+     * Blocking. The open Dependabot alerts of the repository, newest first: its first page. A refusal says what the token or the repository lacks.
      */
     public Listed dependabotAlerts(RepoRef repo) throws IOException {
         return listed(
@@ -101,8 +106,7 @@ public class SecurityClient {
     }
 
     /**
-     * Blocking. The open code scanning alerts of the repository, on its default branch, newest first: every page, one
-     * after the other, up to {@link #MAX_PAGES}. A refusal says what the token or the repository lacks, or that no tool
+     * Blocking. The open code scanning alerts of the repository, on its default branch, newest first: its first page. A refusal says what the token or the repository lacks, or that no tool
      * has analysed it yet.
      */
     public Listed codeScanningAlerts(RepoRef repo) throws IOException {
@@ -113,8 +117,7 @@ public class SecurityClient {
     }
 
     /**
-     * Blocking. The open secret scanning alerts of the repository, newest first: every page, one after the other, up to
-     * {@link #MAX_PAGES}. GitHub is asked to hide each secret ({@code hide_secret=true}), and its field is never read
+     * Blocking. The open secret scanning alerts of the repository, newest first: its first page. GitHub is asked to hide each secret ({@code hide_secret=true}), and its field is never read
      * anyway. A refusal says what the token or the repository lacks.
      */
     public Listed secretScanningAlerts(RepoRef repo) throws IOException {
@@ -127,7 +130,7 @@ public class SecurityClient {
 
     /**
      * Blocking. Every repository security advisory, whatever its state (triage, draft, published, closed, withdrawn),
-     * newest first: every page, one after the other, up to {@link #MAX_PAGES}. GitHub shows them to an admin or a
+     * newest first: its first page. GitHub shows them to an admin or a
      * security manager of the repository only; a refusal says so.
      */
     public Listed advisories(RepoRef repo) throws IOException {
@@ -237,21 +240,39 @@ public class SecurityClient {
         return alert.withLocations(places, more);
     }
 
-    /** Every page of a list of alerts, one after the other from the {@code Link} header, up to {@link #MAX_PAGES}. */
-    private Listed listed(SecurityKind kind, String path, Function<JsonNode, SecurityAlert> parse) throws IOException {
-        List<SecurityAlert> alerts = new ArrayList<>();
-        Optional<String> next = Optional.of(path);
-        int pages = 0;
-        while (next.isPresent() && pages < MAX_PAGES) {
-            GitHubHttp.Response answer = http.get(next.get());
-            if (!answer.ok()) {
-                throw refused(kind, answer, path);
-            }
-            answer.json().forEach(alert -> alerts.add(parse.apply(alert)));
-            pages++;
-            next = answer.link().flatMap(this::nextPage);
+    /**
+     * Blocking. The page of alerts of {@code kind} that {@code next} names, as {@link Listed#next} gave it: GitHub pages
+     * Dependabot's with a cursor, so a page can only be asked once the one before it named it. Only a path on the API
+     * itself is read.
+     */
+    public Listed more(SecurityKind kind, String next) throws IOException {
+        if (!next.startsWith("/") || next.startsWith("//")) {
+            throw new IOException("Not a page of " + kind.title() + " on GitHub's API");
         }
-        return new Listed(alerts, next.isPresent());
+        // Defensive: a secret's next page is asked with its value hidden too, whatever the link kept of the query
+        String path = kind == SecurityKind.SECRET_SCANNING && !next.contains("hide_secret=true")
+                ? next + (next.contains("?") ? "&" : "?") + "hide_secret=true"
+                : next;
+        return listed(
+                kind,
+                path,
+                switch (kind) {
+                    case DEPENDABOT -> SecurityClient::dependabotAlert;
+                    case CODE_SCANNING -> SecurityClient::codeScanningAlert;
+                    case SECRET_SCANNING -> SecurityClient::secretScanningAlert;
+                    case ADVISORIES -> SecurityClient::advisory;
+                });
+    }
+
+    /** One page of a list of alerts, with the next one the {@code Link} header names. */
+    private Listed listed(SecurityKind kind, String path, Function<JsonNode, SecurityAlert> parse) throws IOException {
+        GitHubHttp.Response answer = http.get(path);
+        if (!answer.ok()) {
+            throw refused(kind, answer, path);
+        }
+        List<SecurityAlert> alerts = new ArrayList<>();
+        answer.json().forEach(alert -> alerts.add(parse.apply(alert)));
+        return new Listed(alerts, answer.link().flatMap(this::nextPage));
     }
 
     /**

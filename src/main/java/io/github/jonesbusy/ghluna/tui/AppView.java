@@ -2126,6 +2126,9 @@ public final class AppView {
             spans.add(Span.styled(padLeft(age(since, now), ageWidth - 1), theme.label()));
             rows.add(selectable(spans, selected, inner));
         }
+        if (!alerts.isEmpty()) {
+            moreAlerts(popup).ifPresent(line -> rows.add(padded(line)));
+        }
         int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
         window(rows, popup.cursor(), room).forEach(row -> elements.add(lineElement(row)));
         if (!alerts.isEmpty()) {
@@ -2135,8 +2138,7 @@ public final class AppView {
         }
         elements.add(lineElement(Line.empty()));
         elements.add(lineElement(popup.selected()
-                .map(alert -> padded(line(
-                        alertAbout(alert, popup.more() && popup.cursor() == alerts.size() - 1), theme.label())))
+                .map(alert -> padded(line(alertAbout(alert), theme.label())))
                 .orElse(Line.empty())));
         String keys = (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser · esc close";
         String withTab = (alerts.isEmpty() ? "" : " enter read ·") + " tab kind · r refresh · o browser · esc close";
@@ -2234,8 +2236,27 @@ public final class AppView {
         };
     }
 
+    /**
+     * The row under the last alert read when GitHub has more: the next page is on its way, or reaching the end reads it,
+     * or why it could not be read. Nothing once the last page is read.
+     */
+    private Optional<Line> moreAlerts(RepoPopup.Security popup) {
+        RepoPopup.Security.Paging paging = popup.paging();
+        String noun = popup.kind().title();
+        if (paging.growing() != 0) {
+            return Optional.of(pending("Reading more " + noun));
+        }
+        if (paging.failure().isPresent()) {
+            return Optional.of(warning("Cannot read more: " + paging.failure().get() + " · r reads again"));
+        }
+        if (!paging.more() || paging.reading()) {
+            return Optional.empty();
+        }
+        return Optional.of(line("↓ reads more " + noun, theme.label()));
+    }
+
     /** The line under the alerts about the one under the cursor: where it is and which advisory it comes from. */
-    private static String alertAbout(SecurityAlert alert, boolean last) {
+    private static String alertAbout(SecurityAlert alert) {
         String about = switch (alert) {
             case DependabotAlert dependabot ->
                 Stream.of(
@@ -2268,7 +2289,7 @@ public final class AppView {
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
         };
-        return alert.reference() + (about.isEmpty() ? "" : " · " + about) + (last ? " · more on GitHub (o)" : "");
+        return alert.reference() + (about.isEmpty() ? "" : " · " + about);
     }
 
     /** Every severity carries a symbol, so it reads without colour. */

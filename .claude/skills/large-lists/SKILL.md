@@ -6,7 +6,8 @@ description: Make a gh-luna list fast and complete on a very large repository (k
 # Large lists in gh-luna
 
 The issues and pull requests tabs are the reference (`WorkClient.morePages`, `Pane.wantsMore`, `AppModel.growList`),
-and the releases tab follows them (`ReleasesTab.wantsMore`, `AppModel.growReleases`). Every paged REST list goes
+and the releases tab follows them (`ReleasesTab.wantsMore`, `AppModel.growReleases`), as does the security popup,
+whose pages GitHub names by cursor one at a time (`SecurityClient.more`, `Security.wantsMore`, `AppModel.moveSecurity`). Every paged REST list goes
 through `PagedList` (`read`, `more`): use it rather than read pages by hand. The repository list uses it to read the
 whole list, since the picker filters all of it. In a terminal, **never page by keys**: the list shows
 the newest items at once and grows on its own.

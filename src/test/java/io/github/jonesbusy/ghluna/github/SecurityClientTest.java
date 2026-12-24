@@ -127,7 +127,7 @@ class SecurityClientTest {
     }
 
     @Test
-    void followsTheNextPageByItsCursor() throws IOException {
+    void readsTheFirstPageAloneThenTheNextOneByItsCursor() throws IOException {
         String next = "/repositories/1/dependabot/alerts?state=open&per_page=100&after=Y3Vyc29y";
         replies.put(
                 ALERTS,
@@ -136,11 +136,70 @@ class SecurityClientTest {
                         "[" + alert(5, "high", "lodash") + "]",
                         Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
         reply("GET " + next, 200, "[" + alert(4, "low", "minimist") + "]");
-        SecurityClient.Listed listed = client().dependabotAlerts(REPO);
+        SecurityClient.Listed first = client().dependabotAlerts(REPO);
         assertEquals(
-                List.of("5", "4"),
-                listed.alerts().stream().map(SecurityAlert::id).toList());
-        assertFalse(listed.more());
+                List.of("5"), first.alerts().stream().map(SecurityAlert::id).toList());
+        assertEquals(Optional.of(next), first.next());
+        assertEquals(List.of(ALERTS), requests);
+
+        SecurityClient.Listed second =
+                client().more(SecurityKind.DEPENDABOT, first.next().orElseThrow());
+        assertEquals(
+                List.of("4"), second.alerts().stream().map(SecurityAlert::id).toList());
+        assertFalse(second.more());
+        assertEquals(List.of(ALERTS, "GET " + next), requests);
+    }
+
+    @Test
+    void everyKindReadsItsNextPageTheSameWay() throws IOException {
+        String scanning = "/repos/octocat/gh-luna/code-scanning/alerts?state=open&per_page=100&page=2";
+        reply("GET " + scanning, 200, "[{\"number\": 9, \"state\": \"open\", \"rule\": {\"id\": \"js/zipslip\"}}]");
+        assertEquals(
+                "js/zipslip",
+                assertInstanceOf(
+                                CodeScanningAlert.class,
+                                client().more(SecurityKind.CODE_SCANNING, scanning)
+                                        .alerts()
+                                        .getFirst())
+                        .ruleId());
+
+        String advisories = "/repos/octocat/gh-luna/security-advisories?per_page=100&after=abc";
+        reply("GET " + advisories, 200, "[{\"ghsa_id\": \"GHSA-aaaa-bbbb-cccc\", \"state\": \"draft\"}]");
+        assertEquals(
+                "GHSA-aaaa-bbbb-cccc",
+                client().more(SecurityKind.ADVISORIES, advisories)
+                        .alerts()
+                        .getFirst()
+                        .id());
+    }
+
+    @Test
+    void aSecretsNextPageIsAskedWithTheSecretHidden() throws IOException {
+        String kept = "/repos/octocat/gh-luna/secret-scanning/alerts?state=open&per_page=100&page=2";
+        reply("GET " + kept + "&hide_secret=true", 200, "[{\"number\": 3, \"state\": \"open\"}]");
+        assertEquals(
+                "3",
+                client().more(SecurityKind.SECRET_SCANNING, kept)
+                        .alerts()
+                        .getFirst()
+                        .id());
+        assertEquals(List.of("GET " + kept + "&hide_secret=true"), requests);
+    }
+
+    @Test
+    void aNextPageThatIsNotAPathOnTheApiIsNotRead() {
+        assertThrows(
+                IOException.class, () -> client().more(SecurityKind.DEPENDABOT, "https://example.com/alerts?after=x"));
+        assertThrows(IOException.class, () -> client().more(SecurityKind.DEPENDABOT, "//example.com/alerts"));
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void aRefusedNextPageSaysWhatToFix() {
+        String next = "/repositories/1/dependabot/alerts?after=gone";
+        reply("GET " + next, 403, "{\"message\":\"Dependabot alerts are disabled for this repository.\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().more(SecurityKind.DEPENDABOT, next));
+        assertTrue(refused.getMessage().contains("Turn them on"));
     }
 
     @Test
@@ -152,17 +211,6 @@ class SecurityClientTest {
                 Optional.of("/repositories/1/dependabot/alerts?after=x"),
                 client().nextPage("<" + endpoint() + "/repositories/1/dependabot/alerts?after=x>; rel=\"next\""));
         assertEquals(Optional.empty(), client().nextPage("<" + endpoint() + "/x?before=y>; rel=\"prev\""));
-    }
-
-    @Test
-    void stopsAfterTheLastPageItReadsAndSaysThereIsMore() throws IOException {
-        String next = "/repositories/1/dependabot/alerts?after=again";
-        Map<String, String> link = Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"");
-        replies.put(ALERTS, new Reply(200, "[" + alert(1, "low", "a") + "]", link));
-        replies.put("GET " + next, new Reply(200, "[" + alert(2, "low", "b") + "]", link));
-        SecurityClient.Listed listed = client().dependabotAlerts(REPO);
-        assertTrue(listed.more());
-        assertEquals(SecurityClient.MAX_PAGES, requests.size());
     }
 
     @Test
@@ -371,7 +419,7 @@ class SecurityClientTest {
     }
 
     @Test
-    void codeScanningFollowsTheNextPage() throws IOException {
+    void codeScanningReadsItsNextPageWhenAsked() throws IOException {
         String next = "/repositories/1/code-scanning/alerts?state=open&per_page=100&page=2";
         replies.put(
                 CODE_SCANNING,
@@ -380,9 +428,12 @@ class SecurityClientTest {
                         "[" + scanning(5, "high", "error") + "]",
                         Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
         reply("GET " + next, 200, "[" + scanning(4, "low", "note") + "]");
+        SecurityClient.Listed first = client().codeScanningAlerts(REPO);
         assertEquals(
-                List.of("5", "4"),
-                client().codeScanningAlerts(REPO).alerts().stream()
+                List.of("5"), first.alerts().stream().map(SecurityAlert::id).toList());
+        assertEquals(
+                List.of("4"),
+                client().more(SecurityKind.CODE_SCANNING, first.next().orElseThrow()).alerts().stream()
                         .map(SecurityAlert::id)
                         .toList());
     }
@@ -693,7 +744,7 @@ class SecurityClientTest {
     }
 
     @Test
-    void advisoriesFollowTheNextPage() throws IOException {
+    void advisoriesReadTheirNextPageWhenAsked() throws IOException {
         String next = "/repositories/1/security-advisories?per_page=100&after=Y3Vyc29y";
         replies.put(
                 ADVISORIES,
@@ -702,9 +753,13 @@ class SecurityClientTest {
                         "[" + advisory("GHSA-abcd-efgh-ijkl", "published", "high") + "]",
                         Map.of("Link", "<" + endpoint() + next + ">; rel=\"next\"")));
         reply("GET " + next, 200, "[" + advisory("GHSA-mnop-qrst-uvwx", "closed", "low") + "]");
+        SecurityClient.Listed first = client().advisories(REPO);
         assertEquals(
-                List.of("GHSA-abcd-efgh-ijkl", "GHSA-mnop-qrst-uvwx"),
-                client().advisories(REPO).alerts().stream()
+                List.of("GHSA-abcd-efgh-ijkl"),
+                first.alerts().stream().map(SecurityAlert::id).toList());
+        assertEquals(
+                List.of("GHSA-mnop-qrst-uvwx"),
+                client().more(SecurityKind.ADVISORIES, first.next().orElseThrow()).alerts().stream()
                         .map(SecurityAlert::id)
                         .toList());
     }
