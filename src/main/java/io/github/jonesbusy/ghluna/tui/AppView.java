@@ -42,6 +42,7 @@ import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
+import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.Comparison;
@@ -2032,10 +2033,7 @@ public final class AppView {
             List<Span> spans = new ArrayList<>();
             spans.add(marker(selected));
             spans.add(Span.styled(
-                    pad(
-                            severitySymbol(alert.severity()) + " "
-                                    + alert.severity().label(),
-                            severityWidth),
+                    pad(severitySymbol(alert.severity()) + " " + alert.severityLabel(), severityWidth),
                     severityStyle(alert.severity())));
             switch (alert) {
                 case DependabotAlert dependabot -> {
@@ -2045,6 +2043,17 @@ public final class AppView {
                     }
                     if (manifestWidth > 0) {
                         spans.add(Span.styled(fit(dependabot.manifest(), manifestWidth - 1) + " ", theme.label()));
+                    }
+                }
+                // The same columns: the rule for the package, the tool for the ecosystem, the place for the manifest
+                case CodeScanningAlert scanning -> {
+                    spans.add(Span.styled(fit(scanning.ruleId(), packageWidth - 1) + " ", Style.EMPTY.bold()));
+                    if (ecosystemWidth > 0) {
+                        spans.add(Span.styled(fit(scanning.toolName(), ecosystemWidth - 1) + " ", theme.label()));
+                    }
+                    if (manifestWidth > 0) {
+                        spans.add(
+                                Span.styled(fit(scanning.instance().place(), manifestWidth - 1) + " ", theme.label()));
                     }
                 }
             }
@@ -2064,11 +2073,9 @@ public final class AppView {
                 .map(alert -> padded(line(
                         alertAbout(alert, popup.more() && popup.cursor() == alerts.size() - 1), theme.label())))
                 .orElse(Line.empty())));
-        elements.add(lineElement(line(
-                alerts.isEmpty()
-                        ? " r refresh · o browser · esc close"
-                        : " enter read · r refresh · o browser · esc close",
-                theme.label())));
+        String keys = (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser · esc close";
+        String withTab = (alerts.isEmpty() ? "" : " enter read ·") + " tab kind · r refresh · o browser · esc close";
+        elements.add(lineElement(line(withTab.length() <= inner ? withTab : keys, theme.label())));
         return dialog(" Security ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -2085,6 +2092,10 @@ public final class AppView {
                                 dependabot.scope(),
                                 dependabot.ghsaId(),
                                 dependabot.cveId().orElse(""))
+                        .filter(part -> !part.isBlank())
+                        .collect(Collectors.joining(" · "));
+            case CodeScanningAlert scanning ->
+                Stream.of(scanning.instance().place(), scanning.instance().shortRef(), scanning.tool())
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
         };
@@ -2119,6 +2130,7 @@ public final class AppView {
         int inner = readerWidth(width) - 4;
         List<Line> facts = switch (alert) {
             case DependabotAlert dependabot -> dependabotFacts(dependabot, page, inner, now);
+            case CodeScanningAlert scanning -> codeScanningFacts(scanning, inner, now);
         };
         List<Element> elements = new ArrayList<>();
         List<Line> top = new ArrayList<>(facts);
@@ -2133,20 +2145,22 @@ public final class AppView {
         int start = Math.min(Math.max(0, page.scroll()), Math.max(0, rows.size() - visible));
         int end = Math.min(rows.size(), start + visible);
         List<Line> text = new ArrayList<>();
-        if (rows.isEmpty()) {
-            text.add(line(" No description.", theme.label()));
-        }
-        for (CommentText.Row row : rows.subList(start, end)) {
-            text.add(indented(rowSpans(row)));
+        if (page.reading() && AppModel.alertDescription(alert).isBlank()) {
+            text.add(padded(pending("Asking GitHub for the rule's help")));
+        } else {
+            if (rows.isEmpty()) {
+                text.add(line(" No description.", theme.label()));
+            }
+            for (CommentText.Row row : rows.subList(start, end)) {
+                text.add(indented(rowSpans(row)));
+            }
         }
         elements.add(lines(text, visible));
         String position = rows.size() > visible ? " · %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-        boolean pull = page.fix().flatMap(FixingPull::pull).isPresent();
+        String enter = alertEnter(page).map(label -> " enter " + label + " ·").orElse("");
         elements.add(lineElement(page.note()
                 .map(note -> padded(noteLine(note)))
-                .orElseGet(() -> line(
-                        (pull ? " enter pull request · " : " ") + "↑↓ scroll · o browser · esc back" + position,
-                        theme.label()))));
+                .orElseGet(() -> line(enter + " ↑↓ scroll · o browser · esc back" + position, theme.label()))));
         String title = alert.kind().label() + " alert #" + alert.number();
         return dialog(" " + title + " ", elements.toArray(Element[]::new))
                 .rounded()
@@ -2190,6 +2204,66 @@ public final class AppView {
         fix.add(Span.styled(pad("Fix", 12), key));
         fix.addAll(fixSpans(page));
         facts.add(padded(Line.from(fix)));
+        return facts;
+    }
+
+    /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
+    static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
+        return switch (page.alert()) {
+            case DependabotAlert ignored -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
+            case CodeScanningAlert scanning -> scanning.location().map(at -> "file");
+        };
+    }
+
+    /**
+     * A code scanning alert's facts: its severity and rule, the rule's description, the tool and the severities, the
+     * weaknesses and tags, where it was last found and what the tool said there.
+     */
+    private List<Line> codeScanningFacts(CodeScanningAlert alert, int inner, Instant now) {
+        List<Line> facts = new ArrayList<>();
+        Style key = theme.label();
+        facts.add(padded(Line.from(
+                Span.styled(
+                        severitySymbol(alert.severity()) + " " + alert.severityLabel(),
+                        severityStyle(alert.severity())),
+                Span.styled(" · ", key),
+                Span.styled(alert.ruleId(), Style.EMPTY.bold()),
+                Span.styled(" · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
+        String summary = alert.summary().isBlank() ? alert.ruleName() : alert.summary();
+        facts.add(padded(line(fit(summary, inner).stripTrailing(), Style.EMPTY.bold())));
+        List<String> severities = new ArrayList<>();
+        if (!alert.ruleSeverity().isBlank()) {
+            severities.add("rule " + alert.ruleSeverity().toLowerCase(Locale.ROOT));
+        }
+        if (!alert.securitySeverity().isBlank()) {
+            severities.add("security " + alert.securitySeverity().toLowerCase(Locale.ROOT));
+        }
+        facts.add(padded(Line.from(
+                Span.styled(pad("Tool", 12), key),
+                Span.raw(alert.tool().isBlank() ? "unknown" : alert.tool()),
+                Span.styled(severities.isEmpty() ? "" : "   Severity ", key),
+                Span.raw(String.join(" · ", severities)))));
+        List<String> tags = new ArrayList<>(alert.cwes());
+        tags.addAll(alert.otherTags());
+        facts.add(padded(Line.from(
+                Span.styled(pad("Tags", 12), key),
+                Span.raw(fit(tags.isEmpty() ? "none" : String.join(" · ", tags), Math.max(1, inner - 12))
+                        .stripTrailing()))));
+        CodeScanningAlert.Instance at = alert.instance();
+        String commit = at.commitSha().length() > 7 ? at.commitSha().substring(0, 7) : at.commitSha();
+        facts.add(padded(Line.from(
+                Span.styled(pad("Location", 12), key),
+                Span.styled(at.place().isBlank() ? "no file" : at.place(), Style.EMPTY.fg(theme.reference())),
+                Span.styled(
+                        Stream.of(at.shortRef(), commit)
+                                .filter(part -> !part.isBlank())
+                                .map(part -> " · " + part)
+                                .collect(Collectors.joining()),
+                        key))));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Message", 12), key),
+                Span.raw(fit(at.message().isBlank() ? "none" : at.message().strip(), Math.max(1, inner - 12))
+                        .stripTrailing()))));
         return facts;
     }
 
@@ -5860,10 +5934,7 @@ public final class AppView {
                 case RepoPopup.Workflows ignored -> KeyMap.WORKFLOW_HINTS;
                 case RepoPopup.Security security ->
                     security.page().isPresent()
-                            ? KeyMap.alertHints(security.page()
-                                    .flatMap(RepoPopup.Security.AlertPage::fix)
-                                    .flatMap(FixingPull::pull)
-                                    .isPresent())
+                            ? KeyMap.alertHints(alertEnter(security.page().get()))
                             : security.alerts()
                                             .filter(alerts -> !alerts.isEmpty())
                                             .isPresent()

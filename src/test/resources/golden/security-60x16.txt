@@ -1,7 +1,7 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
 ╭ Local clone ─────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────╮ │
-│ │ Dependabot  4 open                                   │ │
+│ │ Dependabot  Code scanning  4 open                    │ │
 │ │                                                      │ │
 ╰─│› ✗ critical lodash    Prototype pollution ...  1mo   │─╯
 ╭ │  ✗ high     requests  Prototype pollution ...   1y   │─╮
@@ -13,4 +13,4 @@
 │ ╰──────────────────────────────────────────────────────╯ │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  enter  read  ↑↓  choose  r  refresh  esc  close  q  quit ⋯
+  enter  read  ↑↓  choose  tab  kind  esc  close  q  quit  ⋯

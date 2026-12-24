@@ -180,13 +180,20 @@
 - `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `RepoPopup.Security`
   (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`): one section per `SecurityKind`, as tabs on its first
   line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading them again with the list kept
-  (`Security.rereading`). Enter opens `Security.AlertPage` over the list; for a Dependabot alert it runs
+  (`Security.rereading`). `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order
+  (`Security.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
+  its id. A code scanning alert's page reads the alert alone first (`Effect.LoadSecurityAlert`, its id in
+  `AlertPage.readRequestId`, answered by `onSecurityAlert`), and Enter there opens its file in `RepoPopup.File` at the
+  alert's commit and first line (`openAlertFile`), with the popup as its `back`; when Esc comes back while the read is
+  still pending, its dropped answer is asked for again (`backTo`). What Enter does on a page is `AppView.alertEnter`,
+  for both the hint and the key line. Enter opens `Security.AlertPage` over the list; for a Dependabot alert it runs
   `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `Security.waitsFor`). Enter on the page
   opens the fixing pull request as Enter on the pull requests tab does, the popup kept in `RepoWork.popup`: hidden by
   `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it. The page's description is
   laid out by `CommentText` and scrolled within `AppView.alertTextRows`. A new kind of alert adds a `SecurityKind`, a
-  `SecurityAlert` record and a case in each `switch` on them (`SecurityClient.alerts`, `AppModel.alertDescription`,
-  `AppModel.securityUrl`, `AppView.securityDialog`, `alertAbout` and `alertDialog`).
+  `SecurityAlert` record and a case in each `switch` on them (`SecurityClient.alerts` and `alert`,
+  `AppModel.alertDescription`, `openAlert` and `alertCommand`, `AppModel.securityUrl`, `AppView.securityDialog`,
+  `alertAbout`, `alertDialog` and `alertEnter`).
 - `T` (`Command.TAGS`, which is `DRAFT` off the overview) opens `RepoPopup.Tags` on any overview, cloned or not, and
   in `RepoPopup.History`, where it keeps the history in `back` and, in a clone, the commit under the cursor in
   `target`. `Effect.LoadTags` reads the clone's tags (`onLocalTags`, with `Tag.Remote` from the push remote) or

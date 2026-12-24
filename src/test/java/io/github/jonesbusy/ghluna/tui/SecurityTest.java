@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.AlertSeverity;
+import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
@@ -21,7 +22,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * $ opens the security alerts of a repository from any of its tabs: Dependabot's open alerts, worst first, Enter reads
- * one in full and looks for the pull request that fixes it, and Enter there opens that pull request here.
+ * one in full and looks for the pull request that fixes it, and Enter there opens that pull request here. Tab shows the
+ * code scanning alerts, where Enter on an alert opens its file at its lines.
  */
 class SecurityTest {
 
@@ -267,5 +269,292 @@ class SecurityTest {
         model.onFixingPull(fix.requestId(), FixingPull.NONE);
         model.update(Command.OPEN);
         ScreensGoldenTest.assertGolden("security-alert-no-fix-80x24.txt", model, 80, 24);
+    }
+
+    private static final String COMMIT = "39406e42cb832f683daa691dd652a8dc36ee8930";
+
+    static CodeScanningAlert scanning(
+            int number, String securitySeverity, String ruleSeverity, String rule, String path, int line, int daysAgo) {
+        return new CodeScanningAlert(
+                number,
+                "open",
+                AlertSeverity.ofCodeScanning(securitySeverity, ruleSeverity),
+                rule,
+                rule,
+                ruleSeverity,
+                securitySeverity,
+                "Unsafe use of " + rule,
+                "",
+                List.of("security", "external/cwe/cwe-022"),
+                "CodeQL",
+                "2.19.0",
+                new CodeScanningAlert.Instance(
+                        "refs/heads/main",
+                        COMMIT,
+                        path,
+                        line,
+                        line + 2,
+                        "Unsanitized archive entry flows to a file system call."),
+                NOW.minusSeconds(daysAgo * 86_400L),
+                "https://github.com/octocat/gh-luna/security/code-scanning/" + number);
+    }
+
+    private static final List<SecurityAlert> SCANNING = List.of(
+            scanning(7, "", "warning", "js/unused-local-variable", "src/app.js", 30, 3),
+            scanning(9, "critical", "error", "js/zipslip", "src/unzip.js", 12, 20),
+            scanning(8, "medium", "warning", "js/regex/missing-anchor", "src/routes/index.js", 4, 1));
+
+    /** The help the alert read alone adds to the one from the list. */
+    private static CodeScanningAlert withHelp(CodeScanningAlert alert) {
+        return new CodeScanningAlert(
+                alert.number(),
+                alert.state(),
+                alert.severity(),
+                alert.ruleId(),
+                alert.ruleName(),
+                alert.ruleSeverity(),
+                alert.securitySeverity(),
+                alert.summary(),
+                "# Arbitrary file access during archive extraction\n\nExtracting files from a malicious archive"
+                        + " without validating the paths can write outside the destination folder.\n\n"
+                        + "## Recommendation\n\nCheck that each path stays under the destination.",
+                alert.tags(),
+                alert.toolName(),
+                alert.toolVersion(),
+                alert.instance(),
+                alert.createdAt(),
+                alert.url());
+    }
+
+    /** The popup on the code scanning tab with {@link #SCANNING} read. */
+    private static AppModel scanned() {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SCANNING, false));
+        return model;
+    }
+
+    @Test
+    void tabShowsTheNextKindAndComesRoundShiftTabTheOneBefore() {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts next =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        assertEquals(SecurityKind.CODE_SCANNING, next.kind());
+        assertEquals(PullFixtures.GH_LUNA, next.repo());
+        assertEquals(SecurityKind.CODE_SCANNING, popup(model).kind());
+        assertTrue(popup(model).alerts().isEmpty());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "kind")));
+
+        SecurityKind[] kinds = SecurityKind.values();
+        for (int step = 0; step < kinds.length; step++) {
+            model.update(Command.NEXT_TAB);
+        }
+        assertEquals(SecurityKind.CODE_SCANNING, popup(model).kind());
+        Effect.LoadSecurityAlerts back =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        assertEquals(SecurityKind.DEPENDABOT, back.kind());
+        Effect.LoadSecurityAlerts last =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        assertEquals(kinds[kinds.length - 1], last.kind());
+    }
+
+    @Test
+    void theAlertsOfTheKindLeftAreDropped() {
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts dependabot = open(model);
+        Effect.LoadSecurityAlerts scanning =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        model.onSecurityAlerts(dependabot.requestId(), new SecurityClient.Listed(ALERTS, false));
+        assertTrue(popup(model).alerts().isEmpty());
+        model.onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(SCANNING, false));
+        assertEquals(List.of(9, 8, 7), numbers(popup(model)));
+    }
+
+    @Test
+    void refreshAndBrowserActOnTheKindShown() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlerts again =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
+        assertEquals(SecurityKind.CODE_SCANNING, again.kind());
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning/9"),
+                model.update(Command.OPEN_BROWSER));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of(), false));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning"),
+                model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void tabDoesNothingOnAnAlert() {
+        AppModel model = scanned();
+        model.update(Command.OPEN);
+        assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
+        assertEquals(SecurityKind.CODE_SCANNING, popup(model).kind());
+    }
+
+    @Test
+    void enterReadsTheCodeScanningAlertAloneForItsRulesHelp() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertEquals(SecurityKind.CODE_SCANNING, read.kind());
+        assertEquals(9, read.number());
+        assertTrue(popup(model).page().orElseThrow().reading());
+        assertEquals(
+                new KeyMap.Hint("enter", "file"),
+                AppView.hintsFor(model.state()).getFirst());
+
+        CodeScanningAlert full = withHelp((CodeScanningAlert) SCANNING.get(1));
+        model.onSecurityAlert(read.requestId() + 100, full);
+        assertTrue(popup(model).page().orElseThrow().reading());
+        model.onSecurityAlert(read.requestId(), full);
+        assertEquals(full, popup(model).page().orElseThrow().alert());
+        assertTrue(!popup(model).page().orElseThrow().reading());
+    }
+
+    @Test
+    void aReadAloneThatFailsKeepsTheListsAlertAndSaysWhy() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlertFailure(read.requestId(), "HTTP 502");
+        RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
+        assertEquals(9, page.alert().number());
+        assertEquals(
+                Optional.of("Cannot read the whole alert: HTTP 502"),
+                page.note().map(AppState.OpenRepo.Note::text));
+    }
+
+    @Test
+    void enterOnTheAlertOpensItsFileAtItsCommitAndLineAndEscComesBack() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+
+        Effect.ReadRemoteFile file = assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
+        assertEquals(new Effect.ReadRemoteFile(file.requestId(), PullFixtures.GH_LUNA, "src/unzip.js", COMMIT), file);
+        RepoPopup.File viewer =
+                assertInstanceOf(RepoPopup.File.class, model.state().repoPopup().orElseThrow());
+        assertEquals(11, viewer.line().getAsInt());
+        assertEquals(Optional.of(COMMIT), viewer.commit());
+        model.onFile(file.requestId(), "line\n".repeat(40));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/blob/" + COMMIT + "/src/unzip.js#L12"),
+                model.update(Command.OPEN_BROWSER));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(9, popup(model).page().orElseThrow().alert().number());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back")));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).page().isEmpty());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+    }
+
+    @Test
+    void theReadDroppedWhileTheFileShowedIsAskedAgainOnTheWayBack() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+        Effect.LoadSecurityAlert again =
+                assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.CLOSE_OVERLAY));
+        assertEquals(9, again.number());
+        assertTrue(popup(model).waitsFor(again.requestId()));
+    }
+
+    @Test
+    void withoutACommitTheFileOpensOnGitHubAtItsLines() {
+        AppModel model = scanned();
+        CodeScanningAlert alert = (CodeScanningAlert) SCANNING.get(1);
+        CodeScanningAlert.Instance at = alert.instance();
+        CodeScanningAlert noCommit = new CodeScanningAlert(
+                alert.number(),
+                alert.state(),
+                alert.severity(),
+                alert.ruleId(),
+                alert.ruleName(),
+                alert.ruleSeverity(),
+                alert.securitySeverity(),
+                alert.summary(),
+                "",
+                alert.tags(),
+                alert.toolName(),
+                alert.toolVersion(),
+                new CodeScanningAlert.Instance(at.ref(), "", at.path(), 12, 14, at.message()),
+                alert.createdAt(),
+                alert.url());
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), noCommit);
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/blob/main/src/unzip.js#L12-L14"),
+                model.update(Command.OPEN));
+    }
+
+    @Test
+    void anAlertWithoutAFileSaysSo() {
+        AppModel model = scanned();
+        CodeScanningAlert alert = (CodeScanningAlert) SCANNING.get(1);
+        CodeScanningAlert nowhere = new CodeScanningAlert(
+                alert.number(),
+                alert.state(),
+                alert.severity(),
+                alert.ruleId(),
+                alert.ruleName(),
+                alert.ruleSeverity(),
+                alert.securitySeverity(),
+                alert.summary(),
+                "",
+                alert.tags(),
+                alert.toolName(),
+                alert.toolVersion(),
+                CodeScanningAlert.Instance.NONE,
+                alert.createdAt(),
+                alert.url());
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), nowhere);
+        assertEquals(
+                new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(
+                Optional.of("This alert points at no file"),
+                popup(model).page().orElseThrow().note().map(AppState.OpenRepo.Note::text));
+    }
+
+    @Test
+    void codeScanning80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-code-scanning-80x24.txt", scanned(), 80, 24);
+    }
+
+    @Test
+    void codeScanning120x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-code-scanning-120x24.txt", scanned(), 120, 24);
+    }
+
+    @Test
+    void codeScanning60x16() throws IOException {
+        ScreensGoldenTest.assertGolden("security-code-scanning-60x16.txt", scanned(), 60, 16);
+    }
+
+    @Test
+    void noAnalysis80x24() throws IOException {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        model.onSecurityAlertsFailure(
+                load.requestId(),
+                "no analysis found: no tool has analysed the repository yet. Set up code scanning (CodeQL's default"
+                        + " setup, say) in its security settings on GitHub.");
+        ScreensGoldenTest.assertGolden("security-code-scanning-refused-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void codeScanningAlert80x24() throws IOException {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        ScreensGoldenTest.assertGolden("security-code-scanning-alert-reading-80x24.txt", model, 80, 24);
+        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+        ScreensGoldenTest.assertGolden("security-code-scanning-alert-80x24.txt", model, 80, 24);
+        ScreensGoldenTest.assertGolden("security-code-scanning-alert-60x16.txt", model, 60, 16);
     }
 }

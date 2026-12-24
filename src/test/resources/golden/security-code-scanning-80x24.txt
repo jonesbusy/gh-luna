@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning  3 open                                        │ │
+│ │                                                                          │ │
+│ │› ✗ critical js/zipslip    CodeQL   Unsafe use of js/zipslip        20d   │ │
+╰─│  ! medium   js/regex/m... CodeQL   Unsafe use of js/regex/miss...   1d   │─╯
+╭ │  ! warning  js/unused-... CodeQL   Unsafe use of js/unused-loc...   3d   │─╮
+│ │                                                                          │ │
+│ │ #9 · src/unzip.js:12-14 · main · CodeQL 2.19.0                           │ │
+│ │ enter read · tab kind · r refresh · o browser · esc close                │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  tab  kind  r  refresh  esc  close  q  quit ⋯ loading

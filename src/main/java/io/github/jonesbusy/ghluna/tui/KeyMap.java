@@ -1658,10 +1658,11 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The security popup ($): its alerts, Enter reads one in full. */
+    /** The security popup ($): its alerts, Enter reads one in full, Tab shows another kind. */
     public static final List<Hint> SECURITY_HINTS = List.of(
             new Hint("enter", "read"),
             new Hint("↑↓", "choose"),
+            new Hint("tab", "kind"),
             new Hint("r", "refresh"),
             new Hint("o", "browser"),
             new Hint("esc", "close"),
@@ -1669,14 +1670,19 @@ public final class KeyMap {
 
     /** The security popup while GitHub is asked for the alerts, or has none. */
     public static final List<Hint> SECURITY_EMPTY_HINTS = List.of(
-            new Hint("r", "refresh"), new Hint("o", "browser"), new Hint("esc", "close"), new Hint("q", "quit"));
+            new Hint("tab", "kind"),
+            new Hint("r", "refresh"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
 
-    /** One alert read in full: Enter opens the pull request that fixes it, when there is one. */
-    public static List<Hint> alertHints(boolean pull) {
+    /**
+     * One alert read in full: Enter opens what {@code enter} names, when there is something to open: the pull request
+     * that fixes it, or the file a code scanning alert points at.
+     */
+    public static List<Hint> alertHints(Optional<String> enter) {
         List<Hint> hints = new ArrayList<>();
-        if (pull) {
-            hints.add(new Hint("enter", "pull request"));
-        }
+        enter.ifPresent(label -> hints.add(new Hint("enter", label)));
         hints.add(new Hint("↑↓", "scroll"));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("esc", "back"));
@@ -1817,7 +1823,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O l T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("L", "Overview: the repository's topics"),
-                            new Hint("$", "Repository: its security alerts (Dependabot)"),
+                            new Hint("$", "Repository: security alerts (Tab: kind)"),
                             new Hint("y", "Copy the full hash of a commit"),
                             new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),

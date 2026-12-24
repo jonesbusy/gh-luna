@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Code scanning alert #9 ──────────────────────────────────────────────────╮─╮
+│ │ ✗ critical · js/zipslip · open · opened 20d ago                          │ │
+│ │ Unsafe use of js/zipslip                                                 │ │
+│ │ Tool        CodeQL 2.19.0   Severity rule error · security critical      │ │
+╰─│ Tags        CWE-022 · security                                           │─╯
+╭ │ Location    src/unzip.js:12-14 · main · 39406e4                          │─╮
+│ │ Message     Unsanitized archive entry flows to a file system call.       │ │
+│ │                                                                          │ │
+│ │ Arbitrary file access during archive extraction                          │ │
+│ │                                                                          │ │
+╰─│ Extracting files from a malicious archive without validating the paths   │─╯
+╭ │ can write outside the destination folder.                                │─╮
+│ │                                                                          │ │
+│ │ Recommendation                                                           │ │
+│ │                                                                          │ │
+│ │ Check that each path stays under the destination.                        │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter file · ↑↓ scroll · o browser · esc back                            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  file  ↑↓  scroll  o  browser  O  copy  esc  back  q  quit    ⋯ loading

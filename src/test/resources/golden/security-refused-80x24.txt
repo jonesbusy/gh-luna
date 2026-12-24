@@ -6,14 +6,14 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot                                                               │ │
+│ │ Dependabot  Code scanning                                                │ │
 │ │                                                                          │ │
 │ │ ✗ Cannot read the Dependabot alerts: The token cannot read Dependabot    │ │
 ╰─│ alerts: it needs the security_events scope (with gh: gh auth refresh -s  │─╯
 ╭ │ security_events)                                                         │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ r refresh · o browser · esc close                                        │ │
+│ │ tab kind · r refresh · o browser · esc close                             │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  r  refresh  o  browser  O  copy  esc  close  q  quit                ⋯ loading
+  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit     ⋯ loading

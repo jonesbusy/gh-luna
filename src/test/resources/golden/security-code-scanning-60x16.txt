@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      not cloned yet                                 │
+│ ╭ Security ────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning  3 open                    │ │
+╰─│                                                      │─╯
+╭ │› ✗ critical js/zip... Unsafe use of js/zip...  20d   │─╮
+│ │  ! medium   js/reg... Unsafe use of js/reg...   1d   │ │
+│ │  ! warning  js/unu... Unsafe use of js/unu...   3d   │ │
+│ │                                                      │ │
+╰─│ #9 · src/unzip.js:12-14 · main · CodeQL 2.19.0       │─╯
+╭ │ enter read · r refresh · o browser · esc close       │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  tab  kind  esc  close  q  quit  ⋯

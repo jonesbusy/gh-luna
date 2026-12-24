@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning                                                │ │
+│ │                                                                          │ │
+│ │ ✗ Cannot read the code scanning alerts: no analysis found: no tool has   │ │
+╰─│ analysed the repository yet. Set up code scanning (CodeQL's default      │─╯
+╭ │ setup, say) in its security settings on GitHub.                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit     ⋯ loading

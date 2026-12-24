@@ -914,6 +914,17 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the
   arrows scroll. `o` opens the alert on GitHub, `Esc` goes back to the list.
+- **Code scanning:** `Tab` (or `Shift+Tab`) moves to the next kind of alert, coming round after the last, and reads
+  its alerts. The code scanning tab lists the open alerts of the repository's default branch, worst first: the severity
+  (the rule's security severity, critical to low, when it has one, otherwise its own: an `error` sorts with high, a
+  `warning` with medium, a `note` with low, and shows its word), the rule, the tool, the file and its lines from 100
+  columns, the rule's description and the alert's age. The line under the list names the file and lines, the branch
+  and the tool's version. Enter reads the alert alone, which says more than the list: its severity, rule and state, the
+  rule's description, the tool and its version, the rule's and the security severity, its CWEs and other tags, where it
+  was last found (the file and lines, the branch or pull request, the commit) and the tool's message there, then the
+  rule's help, laid out from Markdown. Enter on it opens the file in the file viewer at the alert's commit, its first
+  line marked (`o` there opens it on GitHub at that line, `Esc` comes back to the alert); without a commit, it opens
+  on GitHub at the alert's branch with its lines marked.
 - **Open the fix:** the page looks for the pull request that fixes the alert: the one GitHub links to it (Dependabot's
   security update), or else Dependabot's latest pull request that names the package in its title, found by a search
   and marked `found by search`, an open one first. Enter opens it on the pull request screen, as Enter on the pull
@@ -922,8 +933,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **When GitHub refuses:** the popup says what is missing instead of a bare error. Dependabot alerts turned off for
   the repository: turn them on in its security settings. A classic token without the `security_events` scope: `gh
   auth refresh -s security_events` adds it. Any other refusal names the scope, the fine-grained permission
-  (`Dependabot alerts: Read-only`) and the access GitHub asks for (write access to the repository or more). See
-  [Authentication](configuration.md#authentication).
+  (`Dependabot alerts: Read-only`, `Code scanning alerts: Read-only`) and the access GitHub asks for (write access to
+  the repository or more). For code scanning, a repository no tool has analysed yet (`no analysis found`) says to set
+  up code scanning, CodeQL's default setup say, and one without GitHub Code Security (`Advanced Security must be
+  enabled`) says to turn it on. See [Authentication](configuration.md#authentication).
 - **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert.
 
 ## Bulk changes
