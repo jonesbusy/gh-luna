@@ -180,11 +180,14 @@
   first 3000 only, so past them `RunApproval.allFilesRead` is false) to warn about a change under `.github/`; unreadable
   files are unknown, never "no change". A run from a fork lists no pull request, so the actions tab finds it with `GET
   .../pulls?head={fork owner}:{branch}`. A finished job is re-run with `POST .../actions/jobs/{id}/rerun`
-  (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull request, only after a confirmation. A
+  (`ActionsClient.rerunJob`), from the run popup or the checks popup of a pull request, only after a confirmation; a
+  finished run's failed jobs with `POST .../actions/runs/{id}/rerun-failed-jobs` (`ActionsClient.rerunFailedJobs`)
+  and all its jobs with `POST .../actions/runs/{id}/rerun` (`ActionsClient.rerunRun`), from the run popup or the tab. A
   check run of another app is asked again with `POST .../check-runs/{id}/rerequest` (`PullClient.rerequestCheck`):
-  GitHub refuses it to OAuth apps and classic tokens, and the refusal is shown as GitHub words it. There is no re-run of
-  a whole workflow and no cancel: adding one is a write, so update the scope in `docs/features.md#what-gh-luna-writes`
-  first.
+  GitHub refuses it to OAuth apps and classic tokens, and the refusal is shown as GitHub words it. A queued or running
+  run is cancelled with `POST .../actions/runs/{id}/cancel` (`ActionsClient.cancelRun`), only after a confirmation:
+  GitHub answers 202 and stops it later, and a 409 (finished) or 403 keeps GitHub's message. No force-cancel: adding it,
+  or any other write, means updating the scope in `docs/features.md#what-gh-luna-writes` first.
 - Subscriptions are GraphQL's `SubscriptionState` (`Subscription`: subscribed, unsubscribed, ignored), the only states
   `updateSubscription` sets: GitHub's custom watch (releases only, say) is not in its API, so never fake one. A pull
   request's or an issue's is read beside its head (`PullClient.subscription`, `issueOrPullRequest { viewerSubscription

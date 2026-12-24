@@ -329,6 +329,14 @@ public class ActionsClient {
         http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/rerun", Optional.empty());
     }
 
+    /**
+     * Blocking. Cancels a queued or running run, after the user confirmed it. GitHub answers 202 and stops its jobs a
+     * few seconds later; it answers 409 for a run that already finished.
+     */
+    public void cancelRun(RepoRef repo, long runId) throws IOException {
+        http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/cancel", Optional.empty());
+    }
+
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }

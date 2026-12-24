@@ -811,4 +811,16 @@ class KeyMapTest {
         assertEquals(Command.COLLAPSE_ALL, KeyMap.actionFor(KeyEvent.ofChar('-'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('-'), KeyMap.actionFor(KeyEvent.ofChar('-'), KeyMap.Mode.FILTER));
     }
+
+    @Test
+    void xCancelsARunAfterEnterOnTheTabAndInTheRunPopup() {
+        assertEquals(Command.CLOSE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));
+        List<KeyMap.Hint> run = KeyMap.withCancelRun(KeyMap.RUN_HINTS);
+        assertEquals(new KeyMap.Hint("x", "cancel"), run.get(run.indexOf(new KeyMap.Hint("enter", "steps")) + 1));
+        List<KeyMap.Hint> steps = KeyMap.withCancelRun(KeyMap.RUN_STEP_HINTS);
+        assertEquals(new KeyMap.Hint("x", "cancel"), steps.get(steps.indexOf(new KeyMap.Hint("enter", "log")) + 1));
+        // x means nothing else on either screen: no other hint of theirs uses it
+        assertTrue(KeyMap.RUN_HINTS.stream().noneMatch(hint -> hint.key().equals("x")));
+        assertTrue(KeyMap.RUN_STEP_HINTS.stream().noneMatch(hint -> hint.key().equals("x")));
+    }
 }

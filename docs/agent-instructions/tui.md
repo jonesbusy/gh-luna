@@ -195,7 +195,14 @@
   nothing until `back` has its jobs (`updateRun` feeds `back`). Enter proposes the choice, as the watch popup does;
   Enter in the confirmation runs `Effect.RerunJob` or `Effect.RerunRun`. Esc goes back to the choices, then to the run
   or the tab. `AppModel.rerunRefusal` refuses a run that has not finished. GitHub's acceptance (`onRerun`) shows `back`
-  with `WorkflowRun.queuedAgain` and reads it, its jobs and the runs again after `DISPATCH_DELAY`. `RepoPopup.ApproveRun` (`a` on a run that
+  with `WorkflowRun.queuedAgain` and reads it, its jobs and the runs again after `DISPATCH_DELAY`.
+  `RepoPopup.CancelRun` (`x` on a run that `WorkflowRun.cancellable`, on the tab or in `RepoPopup.Run`, `back` holding
+  the run popup when it came from one) is proposed until Enter (`KeyMap.CANCEL_RUN_HINTS`: Esc is *keep running*), and
+  Esc goes back to `back` or the tab; `updateRun` feeds `back` meanwhile. Once GitHub accepts, the run becomes
+  `WorkflowRun.asCancelling`, and `WorkflowRun.after` keeps it so across reads of the same attempt until GitHub says it
+  finished: `onRuns` (`runsWhileCancelling`) and `onRun` read it again every `FOLLOW_INTERVAL` while it is cancelling,
+  the runs only while the actions tab is shown, and `jobsOnceCancelled` reads the popup's jobs once more, under a new
+  request id, when either answer first shows it finished. `RepoPopup.ApproveRun` (`a` on a run that
   `WorkflowRun.awaitsApproval`) reads the run's pull request first, then is proposed until Enter. Both approvals word
   their confirmation with `RunApprovalText`, red when the pull request changes `.github/`.
 - `W` (`Command.WATCH`; `w` stays `RESET`) on a pull request or an issue proposes `PullPlan.subscriptionToggle` of

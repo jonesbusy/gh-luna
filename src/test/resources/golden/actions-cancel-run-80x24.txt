@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ Workflow runs 3 ─────────────────────────────────────────────────────────────╮
+│   ✗ CI             Fix the parser                          main          5m  │
+│ › ⋯ Docs           Publish the docs                        main         12m  │
+│   ✓ CI             Add the actions tab                     main          3h  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Cancel the run Docs #102 “Publish the docs” on main in     │       │
+│       │ octocat/gh-luna?                                             │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  keep running                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ Docs #102  Publish the docs                                                  │
+│ ⋯ in progress · push · main · by alice · 12m ago                             │
+│ https://github.com/octocat/gh-luna/actions/runs/102                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  keep running  q  quit                            ✓ 13:00

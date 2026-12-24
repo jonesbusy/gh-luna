@@ -215,6 +215,26 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /**
+     * The keys of the actions tab or of a run, with x after Enter while the run can be cancelled: it is queued or runs.
+     */
+    public static List<Hint> withCancelRun(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        int enter = 0;
+        while (enter < next.size() && !next.get(enter).key().equals("enter")) {
+            enter++;
+        }
+        next.add(enter < next.size() ? enter + 1 : 0, new Hint("x", "cancel"));
+        return List.copyOf(next);
+    }
+
+    /** What Esc does on the cancel of a run: it leaves the run alone. */
+    public static final String KEEP_RUNNING = "keep running";
+
+    /** The confirmation of the cancel of a run: Esc keeps it running, rather than a "cancel" that reads as Enter's. */
+    public static final List<Hint> CANCEL_RUN_HINTS =
+            List.of(new Hint("enter", "confirm"), new Hint("esc", KEEP_RUNNING), new Hint("q", "quit"));
+
     /** The checks popup: the jobs' keys, and a when workflow runs wait for a maintainer to approve them. */
     public static List<Hint> checksHints(boolean held) {
         if (!held) {
