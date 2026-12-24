@@ -77,6 +77,10 @@ class SecretNeverShownTest {
                                 + SecretScanningFixtures.resolved(5) + "]"));
         replies.put(BASE + "/5?hide_secret=true", new Reply(200, SecretScanningFixtures.resolved(5)));
         replies.put(BASE + "/5/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
+        // Reopening it answers the alert with its secret and the old resolution comment
+        replies.put(
+                "PATCH " + BASE + "/5?hide_secret=true",
+                new Reply(200, SecretScanningFixtures.alert(5, "active", false)));
         replies.put(BASE + "/3/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
         replies.put(BASE + "/4?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(4, "unknown", false)));
         replies.put(
@@ -272,6 +276,16 @@ class SecretNeverShownTest {
         model.onSecurityAlert(read.requestId(), full);
         assertNoFrameShowsIt("the resolved alert's page", model);
         assertTrue(ScreensGoldenTest.frame(model, 120, 24).contains("Resolved"), "the page says how it was resolved");
+
+        // Reopened from its page: the confirmation, the call under way and GitHub's answer
+        model.update(Command.CLOSE);
+        assertNoFrameShowsIt("the reopening's confirmation", model);
+        Effect.ReopenAlert reopen = assertInstanceOf(Effect.ReopenAlert.class, model.update(Command.OPEN));
+        assertNoFrameShowsIt("the reopening under way", model);
+        SecurityAlert reopened = client.reopen(PullFixtures.GH_LUNA, reopen.alert());
+        assertHidden("the reopening's answer", reopened.toString());
+        model.onAlertReopened(reopen.requestId(), (SecretScanningAlert) reopened);
+        assertNoFrameShowsIt("the reopened alert", model);
     }
 
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */

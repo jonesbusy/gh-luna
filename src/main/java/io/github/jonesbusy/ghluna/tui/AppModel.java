@@ -626,6 +626,12 @@ public final class AppModel {
         record LoadSecurityAlert(long requestId, RepoRef repo, SecurityKind kind, String id) implements Effect {}
 
         /**
+         * Reopens a dismissed or resolved alert, once the user confirmed it in the security popup. Reported through
+         * {@link #onAlertReopened} or {@link #onAlertReopenFailure}.
+         */
+        record ReopenAlert(long requestId, RepoRef repo, NumberedAlert alert) implements Effect {}
+
+        /**
          * Dismisses an open alert with a reason and an optional comment, once the user confirmed it in the security
          * popup. Reported through {@link #onAlertDismissed} or {@link #onAlertDismissFailure}.
          */
@@ -10464,11 +10470,16 @@ public final class AppModel {
             return setRepoPopup(Optional.of(security.withNote(
                     new Note(false, "GitHub does not dismiss a security advisory: o opens it on GitHub"))));
         }
+        // x on a dismissed or resolved alert reopens it; GitHub reopens a fixed one itself
         if (!alert.get().state().equals("open")) {
+            if (SecurityClient.reopenable(alert.get())) {
+                return setRepoPopup(Optional.of(
+                        security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.reopening(alert.get())))));
+            }
             return setRepoPopup(Optional.of(security.withNote(new Note(
                     false,
-                    alert.get().reference() + " is " + alert.get().state().replace('_', ' ')
-                            + ": only an open alert can be dismissed"))));
+                    alert.get().reference() + " is " + alert.get().state().replace('_', '-')
+                            + ": GitHub reopens it itself if the vulnerability comes back"))));
         }
         return setRepoPopup(
                 Optional.of(security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.of(alert.get())))));
@@ -10513,11 +10524,21 @@ public final class AppModel {
                     case OPEN -> {
                         long id = nextId();
                         setDismissal(security, Optional.of(dismissal.started(id)));
-                        yield new Effect.DismissAlert(
-                                id, state.open().repo(), dismissal.alert(), dismissal.reason(), dismissal.note());
+                        yield dismissal.reopen()
+                                ? new Effect.ReopenAlert(id, state.open().repo(), dismissal.alert())
+                                : new Effect.DismissAlert(
+                                        id,
+                                        state.open().repo(),
+                                        dismissal.alert(),
+                                        dismissal.reason(),
+                                        dismissal.note());
                     }
+                    // A reopening has no step before its confirmation: Esc gives it up
                     case CLOSE_OVERLAY ->
-                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
+                        dismissal.reopen()
+                                ? setDismissal(security, Optional.empty())
+                                : setDismissal(
+                                        security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
                     default -> Effect.NONE;
                 };
             case RUNNING -> Effect.NONE;
@@ -10549,8 +10570,10 @@ public final class AppModel {
         }
         RepoPopup.Security security = waiting.get();
         RepoPopup.Security.Dismissal dismissal = security.dismissal().orElseThrow();
-        String words = "Dismissed " + dismissal.alert().reference() + ": "
-                + dismissal.reason().label() + (dismissal.note().isPresent() ? ", with a comment" : "");
+        String words = dismissal.reopen()
+                ? "Reopened " + dismissal.alert().reference()
+                : "Dismissed " + dismissal.alert().reference() + ": "
+                        + dismissal.reason().label() + (dismissal.note().isPresent() ? ", with a comment" : "");
         Optional<RepoPopup.Security.AlertPage> page = security.page()
                 .map(open -> open.alert().id().equals(dismissed.id())
                         ? open.withAlert(keptOver(dismissed, open.alert()))
@@ -10567,7 +10590,23 @@ public final class AppModel {
     public void onAlertDismissFailure(long requestId, String message) {
         dismissing(requestId)
                 .ifPresent(security -> setRepoPopup(Optional.of(security.withDismissal(Optional.empty())
-                        .withNote(new Note(false, "Not dismissed: " + message)))));
+                        .withNote(new Note(
+                                false,
+                                (security.dismissal().orElseThrow().reopen() ? "Not reopened: " : "Not dismissed: ")
+                                        + message)))));
+    }
+
+    /**
+     * GitHub reopened the alert: the page shows it open, the alerts are read again, and a note says so. An answer for
+     * an earlier reopening is dropped.
+     */
+    public Effect onAlertReopened(long requestId, NumberedAlert reopened) {
+        return onAlertDismissed(requestId, reopened);
+    }
+
+    /** GitHub refused to reopen the alert: it stays as it was, and the note says why. */
+    public void onAlertReopenFailure(long requestId, String message) {
+        onAlertDismissFailure(requestId, message);
     }
 
     private Optional<RepoPopup.Security> dismissing(long requestId) {

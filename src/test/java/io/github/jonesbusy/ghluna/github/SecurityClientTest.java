@@ -1046,6 +1046,61 @@ class SecurityClientTest {
         assertFalse(resolved.toString().contains(SecretScanningFixtures.SECRET_PART));
     }
 
+    // Reopening a dismissed or resolved alert: the other write, after the user confirmed it
+
+    @Test
+    void reopensEachKindWithAStateOpenOnItsOwnPath() throws IOException {
+        String dependabot = "PATCH /repos/octocat/gh-luna/dependabot/alerts/5";
+        String scanning = "PATCH /repos/octocat/gh-luna/code-scanning/alerts/9";
+        String secret = "PATCH /repos/octocat/gh-luna/secret-scanning/alerts/3?hide_secret=true";
+        reply(dependabot, 200, alert(5, "high", "lodash"));
+        reply(scanning, 200, scanning(9, "critical", "error"));
+        reply(secret, 200, SecretScanningFixtures.alert(3, "active", false));
+        DependabotAlert dismissed = SecurityClient.dependabotAlert(
+                json(alert(5, "high", "lodash").replace("\"state\": \"open\"", "\"state\": \"dismissed\"")));
+        CodeScanningAlert dismissedScan = SecurityClient.codeScanningAlert(
+                json(scanning(9, "critical", "error").replace("\"state\": \"open\"", "\"state\": \"dismissed\"")));
+        SecretScanningAlert resolved = SecurityClient.secretScanningAlert(json(SecretScanningFixtures.resolved(3)));
+
+        assertEquals("open", client().reopen(REPO, dismissed).state());
+        assertEquals("open", client().reopen(REPO, dismissedScan).state());
+        NumberedAlert reopened = client().reopen(REPO, resolved);
+        assertEquals("open", reopened.state());
+        assertFalse(reopened.toString().contains(SecretScanningFixtures.SECRET_PART));
+
+        assertEquals(List.of(dependabot, scanning, secret), requests);
+        for (String body : bodies) {
+            assertEquals(json("{\"state\":\"open\"}"), json(body));
+        }
+    }
+
+    @Test
+    void aFixedOrOpenAlertIsNotReopenedAndNothingReachesGitHub() throws IOException {
+        DependabotAlert fixed = SecurityClient.dependabotAlert(
+                json(alert(5, "high", "lodash").replace("\"state\": \"open\"", "\"state\": \"fixed\"")));
+        DependabotAlert auto = SecurityClient.dependabotAlert(
+                json(alert(5, "high", "lodash").replace("\"state\": \"open\"", "\"state\": \"auto_dismissed\"")));
+        DependabotAlert open = SecurityClient.dependabotAlert(json(alert(5, "high", "lodash")));
+        for (DependabotAlert alert : List.of(fixed, auto, open)) {
+            assertFalse(SecurityClient.reopenable(alert));
+            assertThrows(IOException.class, () -> client().reopen(REPO, alert));
+        }
+        assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void aRefusedReopeningNamesTheWriteScopeAndPermission() throws IOException {
+        String path = "PATCH /repos/octocat/gh-luna/dependabot/alerts/5";
+        reply(path, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
+        DependabotAlert dismissed = SecurityClient.dependabotAlert(
+                json(alert(5, "high", "lodash").replace("\"state\": \"open\"", "\"state\": \"dismissed\"")));
+        IOException refused = assertThrows(IOException.class, () -> client().reopen(REPO, dismissed));
+        assertTrue(refused.getMessage().startsWith("GitHub refused to reopen the Dependabot alerts"));
+        assertTrue(refused.getMessage().contains("security_events (or repo)"));
+        assertTrue(refused.getMessage().contains("Read and write"));
+        assertFalse(refused.getMessage().contains(TOKEN.value()));
+    }
+
     @Test
     void aReasonOfAnotherKindOrATooLongCommentNeverReachesGitHub() throws IOException {
         DependabotAlert open = SecurityClient.dependabotAlert(json(alert(5, "high", "lodash")));

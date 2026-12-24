@@ -1704,6 +1704,23 @@ public final class KeyMap {
             new Hint("r", "refresh"),
             new Hint("q", "quit"));
 
+    /**
+     * As {@link #securityHints(boolean, boolean)}, with what x does to the alert under the cursor: dismiss an open
+     * one, reopen a closed one, nothing on an advisory or a fixed alert.
+     */
+    public static List<Hint> securityHints(boolean numbered, boolean filtered, Optional<String> x) {
+        List<Hint> hints = new ArrayList<>(securityHints(numbered, filtered));
+        int index = hints.indexOf(new Hint("x", "dismiss"));
+        if (index >= 0) {
+            if (x.isPresent()) {
+                hints.set(index, new Hint("x", x.get()));
+            } else {
+                hints.remove(index);
+            }
+        }
+        return List.copyOf(hints);
+    }
+
     /** The keyword of the security popup while it is typed: Tab completes a qualifier, Enter reads the alert. */
     public static final List<Hint> SECURITY_FILTER_HINTS = List.of(
             new Hint("type", "to filter"),
@@ -1738,12 +1755,15 @@ public final class KeyMap {
 
     /** As {@link #alertHints(Optional)}, with x when it dismisses the alert: an open one, not an advisory. */
     public static List<Hint> alertHints(Optional<String> enter, boolean dismissable) {
+        return alertHints(enter, dismissable ? Optional.of("dismiss") : Optional.empty());
+    }
+
+    /** As {@link #alertHints(Optional)}, with what x does to the alert: dismiss an open one, reopen a closed one. */
+    public static List<Hint> alertHints(Optional<String> enter, Optional<String> x) {
         List<Hint> hints = new ArrayList<>();
         enter.ifPresent(label -> hints.add(new Hint("enter", label)));
         hints.add(new Hint("↑↓", "scroll"));
-        if (dismissable) {
-            hints.add(new Hint("x", "dismiss"));
-        }
+        x.ifPresent(label -> hints.add(new Hint("x", label)));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("esc", "back"));
         hints.add(new Hint("q", "quit"));

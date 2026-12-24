@@ -227,7 +227,9 @@
   request id, puts GitHub's answer on the page with what it leaves out kept (`keptOver`: a secret's places, a rule's
   help), notes `Dismissed #n: reason` and returns a new `LoadSecurityAlerts` (`Security.rereading`), so the alert
   leaves the open list; `onAlertDismissFailure` closes the steps and notes `Not dismissed: …`. While a dismissal is
-  under way the popup is no longer `readOnly()`.
+  under way the popup is no longer `readOnly()`. `x` on a dismissed or resolved alert starts `Dismissal.reopening` instead: no reason nor
+  comment, straight to `CONFIRM`, where Esc gives it up and Enter returns `Effect.ReopenAlert`; its answer goes through
+  the same `onAlertDismissed` steps (`onAlertReopened`), worded `Reopened #n`, and `AppView.reopenQuestion` asks it.
 - **Never show a secret.** A secret scanning alert holds no secret (`SecretScanningAlert` has no field for it), and no
   view, note, hint or message may add one: show the kind of secret (`typeName`, `secretType`) and where it was found,
   never a value, a snippet or a comment that may repeat it. Opening the file at a place is the user's own content.

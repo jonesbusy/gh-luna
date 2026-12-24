@@ -223,12 +223,10 @@ class DismissAlertTest {
                 page.note());
         assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "dismiss")));
 
-        // A closed alert is not dismissed again
+        // A dismissed alert is not dismissed again: x proposes reopening it
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "reopen")));
         assertEquals(Effect.NONE, model.update(Command.CLOSE));
-        assertTrue(popup(model).dismissal().isEmpty());
-        assertEquals(
-                "#5 is dismissed: only an open alert can be dismissed",
-                popup(model).page().orElseThrow().note().orElseThrow().text());
+        assertTrue(popup(model).dismissal().orElseThrow().reopen());
     }
 
     @Test

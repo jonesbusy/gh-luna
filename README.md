@@ -41,9 +41,11 @@ confirm it.
   the file at that line, or the issue or comment on GitHub. The secret itself is never shown. The advisories tab lists
   the repository's own security advisories in every state (triage, draft, published, closed), for its admins and
   security managers, with who reported each (a credited reporter or finder, or the author of a private report):
-  Enter reads one with its description, CVSS score, CWEs, vulnerable and patched packages and credits. `/` filters each kind with its own qualifiers (`severity:`, `package:`, `has:fix`, `rule:`, `validity:`,
-  `state:`…) and `S` sorts it (newest, package, rule, provider…); `c` lists the dismissed, fixed and resolved alerts too. `x` dismisses an open alert with GitHub's reason for
-  its kind and an optional comment, after a confirmation that names them; the only change the popup makes.
+  Enter reads one with its description, CVSS score, CWEs, vulnerable and patched packages and credits. `/` filters each
+  kind with its own qualifiers (`severity:`, `package:`, `has:fix`, `rule:`, `validity:`, `state:`…) and `S` sorts it
+  (newest, package, rule, provider…); `c` lists the dismissed, fixed and resolved alerts too. `x` dismisses an open
+  alert with GitHub's reason for its kind and an optional comment, or reopens a dismissed or resolved one, each after a
+  confirmation that names it; the only changes the popup makes.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`l`, then `b` to pick the branch, with how far each is ahead of and

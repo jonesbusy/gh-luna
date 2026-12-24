@@ -83,6 +83,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
 import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -2308,6 +2309,32 @@ public final class AppView {
                 + "?";
     }
 
+    /**
+     * The question the confirmation of a reopening asks: the kind, the number, the repository and how it was closed,
+     * never a secret's resolution comment.
+     */
+    static String reopenQuestion(RepoRef repo, NumberedAlert alert) {
+        String kind = alert.kind() == SecurityKind.DEPENDABOT
+                ? alert.kind().singular()
+                : alert.kind().singular().toLowerCase(Locale.ROOT);
+        Optional<String> how = switch (alert) {
+            case DependabotAlert dependabot -> dependabot.closure().map(closure -> closedWords(closure, alert));
+            case CodeScanningAlert scanning -> scanning.closure().map(closure -> closedWords(closure, alert));
+            case SecretScanningAlert secret ->
+                secret.resolution()
+                        .map(resolution -> "resolved as \u201c" + resolution.label() + "\u201d"
+                                + (resolution.by().isBlank() ? "" : " by " + resolution.by()));
+        };
+        return "Reopen the " + kind + " " + alert.reference() + " in " + repo.fullName() + ", "
+                + how.orElse(alert.state().replace('_', '-')) + "?";
+    }
+
+    private static String closedWords(AlertClosure closure, NumberedAlert alert) {
+        return "dismissed"
+                + (closure.reason().isBlank() ? "" : " as \u201c" + closure.reasonLabel(alert.kind()) + "\u201d")
+                + (closure.by().isBlank() ? "" : " by " + closure.by());
+    }
+
     /** The width of the column of an advisory's GHSA identifier, which has 19 characters, and a space. */
     private static final int ADVISORY_ID = 20;
 
@@ -2613,6 +2640,16 @@ public final class AppView {
     /** Whether x dismisses {@code alert}: an open alert of the three numbered kinds. */
     static boolean dismissable(SecurityAlert alert) {
         return alert instanceof NumberedAlert && alert.state().equals("open");
+    }
+
+    /** What x does to {@code alert}: dismiss an open one, reopen a dismissed or resolved one, else nothing. */
+    static Optional<String> alertX(SecurityAlert alert) {
+        if (dismissable(alert)) {
+            return Optional.of("dismiss");
+        }
+        return alert instanceof NumberedAlert numbered && SecurityClient.reopenable(numbered)
+                ? Optional.of("reopen")
+                : Optional.empty();
     }
 
     static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
@@ -6586,13 +6623,14 @@ public final class AppView {
                     security.page().isPresent()
                             ? KeyMap.alertHints(
                                     alertEnter(security.page().get()),
-                                    dismissable(security.page().get().alert()))
+                                    alertX(security.page().get().alert()))
                             : !security.allRows().isEmpty() && security.rows().isEmpty()
                                     ? KeyMap.SECURITY_NO_MATCH_HINTS
                                     : !security.allRows().isEmpty()
                                             ? KeyMap.securityHints(
                                                     security.kind() != SecurityKind.ADVISORIES,
-                                                    !security.filter().keyword().isEmpty())
+                                                    !security.filter().keyword().isEmpty(),
+                                                    security.selected().flatMap(AppView::alertX))
                                             : KeyMap.SECURITY_EMPTY_HINTS;
                 case RepoPopup.Run run ->
                     run.log().isPresent()
@@ -7839,14 +7877,24 @@ public final class AppView {
                     && security.dismissal()
                             .filter(RepoPopup.Security.Dismissal::proposed)
                             .isPresent()) {
-                question.add(questionLine(
-                        dismissalQuestion(open.repo(), security.dismissal().get())));
-                question.add(line(
-                        security.dismissal().get().alert() instanceof SecretScanningAlert
-                                ? "GitHub closes it as resolved; it can be reopened there. The secret stays valid until"
-                                        + " it is revoked."
-                                : "GitHub closes it as dismissed; it can be reopened there.",
-                        theme.label()));
+                RepoPopup.Security.Dismissal dismissal = security.dismissal().get();
+                if (dismissal.reopen()) {
+                    question.add(questionLine(reopenQuestion(open.repo(), dismissal.alert())));
+                    question.add(line(
+                            dismissal.alert() instanceof SecretScanningAlert
+                                    ? "GitHub lists it as open again. Revoke the secret with its provider: reopening"
+                                            + " it does not."
+                                    : "GitHub lists it as open again; x can dismiss it again.",
+                            theme.label()));
+                } else {
+                    question.add(questionLine(dismissalQuestion(open.repo(), dismissal)));
+                    question.add(line(
+                            dismissal.alert() instanceof SecretScanningAlert
+                                    ? "GitHub closes it as resolved; c lists it and x reopens it. The secret stays"
+                                            + " valid until it is revoked."
+                                    : "GitHub closes it as dismissed; c lists it and x reopens it.",
+                            theme.label()));
+                }
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {
                 question.add(questionLine(watchQuestion(open.repo(), watch.chosen())));
             } else if (work.popup().orElse(null) instanceof RepoPopup.RerunJob rerun && rerun.proposed()) {

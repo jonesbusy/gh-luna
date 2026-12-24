@@ -3015,8 +3015,10 @@ public sealed interface RepoPopup {
          * @param cursor the reason under the cursor, among {@link #reasons()}
          * @param comment what was typed, at most {@link DismissReason#MAX_COMMENT} characters
          * @param requestId id of the dismissal while GitHub makes it, 0 before
+         * @param reopen whether it reopens a dismissed or resolved alert instead ({@code x} on a closed one): it goes
+         *     straight to its confirmation
          */
-        record Dismissal(NumberedAlert alert, Step step, int cursor, String comment, long requestId) {
+        record Dismissal(NumberedAlert alert, Step step, int cursor, String comment, long requestId, boolean reopen) {
 
             /** Where the dismissal is: Esc goes back one step, from the reason it gives up. */
             enum Step {
@@ -3033,7 +3035,15 @@ public sealed interface RepoPopup {
             }
 
             static Dismissal of(NumberedAlert alert) {
-                return new Dismissal(alert, Step.REASON, 0, "", 0);
+                return new Dismissal(alert, Step.REASON, 0, "", 0, false);
+            }
+
+            /**
+             * The reopening of a dismissed or resolved alert: it takes no reason nor comment, so it starts at its
+             * confirmation, and Esc there gives it up.
+             */
+            static Dismissal reopening(NumberedAlert alert) {
+                return new Dismissal(alert, Step.CONFIRM, 0, "", 0, true);
             }
 
             /** The reasons GitHub takes for the alert's kind, in the order its own menu lists them. */
@@ -3052,11 +3062,11 @@ public sealed interface RepoPopup {
             }
 
             Dismissal moved(int delta) {
-                return new Dismissal(alert, step, cursor + delta, comment, requestId);
+                return new Dismissal(alert, step, cursor + delta, comment, requestId, reopen);
             }
 
             Dismissal at(Step value) {
-                return new Dismissal(alert, value, cursor, comment, 0);
+                return new Dismissal(alert, value, cursor, comment, 0, reopen);
             }
 
             /** Text typed into the comment, on one line, cut at {@link DismissReason#MAX_COMMENT} characters. */
@@ -3066,15 +3076,15 @@ public sealed interface RepoPopup {
                 if (length > DismissReason.MAX_COMMENT) {
                     joined = joined.substring(0, joined.offsetByCodePoints(0, DismissReason.MAX_COMMENT));
                 }
-                return new Dismissal(alert, step, cursor, joined, requestId);
+                return new Dismissal(alert, step, cursor, joined, requestId, reopen);
             }
 
             Dismissal erased() {
-                return new Dismissal(alert, step, cursor, AppModel.withoutLast(comment), requestId);
+                return new Dismissal(alert, step, cursor, AppModel.withoutLast(comment), requestId, reopen);
             }
 
             Dismissal started(long id) {
-                return new Dismissal(alert, Step.RUNNING, cursor, comment, id);
+                return new Dismissal(alert, Step.RUNNING, cursor, comment, id, reopen);
             }
 
             public boolean typing() {
