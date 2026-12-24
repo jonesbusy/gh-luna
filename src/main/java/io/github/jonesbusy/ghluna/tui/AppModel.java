@@ -2772,13 +2772,24 @@ public final class AppModel {
         return typing ? new Effect.ReadClipboard(selection) : Effect.NONE;
     }
 
-    /** The clipboard could not be read: the terminal's own paste key still works. */
+    /**
+     * The clipboard could not be read: the terminal's own paste key still works. An editor over the repository says so
+     * itself, as it covers the repository's note.
+     */
     public void onClipboardUnread(boolean selection) {
-        showNote(
-                Note.refused(
-                        selection
-                                ? "Cannot read the primary selection here: paste with the terminal's key"
-                                : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals"));
+        String reason = selection
+                ? "Cannot read the primary selection here: paste with the terminal's key"
+                : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals";
+        switch (state.repoPopup().orElse(null)) {
+            case RepoPopup.NewIssue issue when issue.writing() -> setRepoPopup(issue.withNote(Optional.of(reason)));
+            case RepoPopup.NewPull pull when pull.writing() -> setRepoPopup(pull.withNote(reason));
+            case RepoPopup.Commit commit when commit.writing() -> setRepoPopup(commit.withNote(reason));
+            case RepoPopup.NewTag tag when tag.writing() -> setRepoPopup(tag.withNote(reason));
+            case RepoPopup.CommitCompose compose when compose.writing() -> setRepoPopup(compose.withNote(reason));
+            case RepoPopup.Dispatch dispatch
+            when dispatch.writing() -> setRepoPopup(dispatch.withNote(Optional.of(reason)));
+            case null, default -> showNote(Note.refused(reason));
+        }
     }
 
     /**

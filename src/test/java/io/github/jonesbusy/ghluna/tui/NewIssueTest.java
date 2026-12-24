@@ -328,4 +328,13 @@ class NewIssueTest {
         model.update(new Action.Paste("first\nsecond"));
         assertEquals("first second", draft(model).title().text());
     }
+
+    @Test
+    void aClipboardThatCannotBeReadSaysSoInTheEditor() {
+        AppModel model = chooser(IssueTemplates.none("octocat/gh-luna"));
+        assertEquals(new Effect.ReadClipboard(false), model.update(Command.PASTE));
+        model.onClipboardUnread(false);
+        assertTrue(frame(model).contains("Cannot read the clipboard here"), frame(model));
+        assertTrue(popup(model).writing());
+    }
 }
