@@ -13,6 +13,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -35,6 +36,12 @@ class StackClientTest {
     private HttpServer server;
     private final Map<String, Reply> replies = new HashMap<>();
     private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    private final List<String> graphql = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> links = new HashMap<>();
+
+    private String endpoint() {
+        return "http://127.0.0.1:" + server.getAddress().getPort();
+    }
 
     @BeforeEach
     void startServer() throws IOException {
@@ -43,6 +50,14 @@ class StackClientTest {
             String query = exchange.getRequestURI().getRawQuery();
             String key = exchange.getRequestURI().getRawPath() + (query == null ? "" : "?" + query);
             asked.add(key);
+            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (key.equals("/graphql")) {
+                key = "/graphql";
+                graphql.add(body);
+            }
+            if (links.containsKey(key)) {
+                exchange.getResponseHeaders().add("Link", links.get(key).replace("{endpoint}", endpoint()));
+            }
             Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -183,5 +198,57 @@ class StackClientTest {
                 Optional.empty(),
                 StackClient.place(GitHubHttp.JSON.readTree("{\"stack\":{\"number\":1,\"position\":4,\"size\":3}}")),
                 "a place outside the stack is no place");
+    }
+
+    private static String listed(int number, boolean open, String created, int top) {
+        return """
+                {"number":%d,"base":{"ref":"main"},"open":%b,"created_at":"%s","pull_requests":[
+                  {"number":%d,"state":"%s","draft":false,"merged_at":%s,"head":{"ref":"feat/%4$d","sha":"s"}}]}""".formatted(
+                number, open, created, top, open ? "open" : "closed", open ? "null" : "\"2026-12-20T10:00:00Z\"");
+    }
+
+    @Test
+    void theRepositorysStacksAreReadPageAfterPageWithTheirTopTitles() throws IOException {
+        replies.put(STACKS + "?per_page=100", new Reply(200, "[" + listed(7, true, "2026-12-20T10:00:00Z", 13) + "]"));
+        links.put(STACKS + "?per_page=100", "<{endpoint}" + STACKS + "?per_page=100&page=2>; rel=\"next\"");
+        replies.put(
+                STACKS + "?per_page=100&page=2",
+                new Reply(200, "[" + listed(5, false, "2026-12-01T10:00:00Z", 9) + "]"));
+        replies.put("/graphql", new Reply(200, """
+                {"data":{"repository":{"p13":{"title":"Screen","author":{"login":"alice"}},"p9":null}}}"""));
+
+        StackClient.Listed listed = client().stacks(REPO);
+
+        assertEquals(
+                List.of(7, 5),
+                listed.stacks().stream().map(entry -> entry.stack().number()).toList());
+        assertFalse(listed.more());
+        StackClient.Entry first = listed.stacks().getFirst();
+        assertEquals("Screen", first.topTitle());
+        assertEquals("alice", first.topAuthor());
+        assertEquals(Instant.parse("2026-12-20T10:00:00Z"), first.createdAt());
+        assertEquals("", listed.stacks().get(1).topTitle(), "a title GitHub did not give stays empty");
+        assertEquals(1, graphql.size(), "one query for every top pull request");
+    }
+
+    @Test
+    void aNextPageElsewhereThanTheApiIsNotFollowed() throws IOException {
+        replies.put(STACKS + "?per_page=100", new Reply(200, "[" + listed(7, true, "2026-12-20T10:00:00Z", 13) + "]"));
+        links.put(STACKS + "?per_page=100", "<https://evil.example/repos/octocat/gh-luna/stacks?page=2>; rel=\"next\"");
+        replies.put("/graphql", new Reply(200, "{\"data\":{\"repository\":{}}}"));
+
+        StackClient.Listed listed = client().stacks(REPO);
+
+        assertEquals(1, listed.stacks().size());
+        assertTrue(asked.stream().noneMatch(path -> path.contains("evil")));
+    }
+
+    @Test
+    void aRefusedListSaysWhatIsMissing() {
+        replies.put(STACKS + "?per_page=100", new Reply(403, "{\"message\":\"Resource not accessible\"}"));
+
+        IOException refused = assertThrows(IOException.class, () -> client().stacks(REPO));
+
+        assertTrue(refused.getMessage().contains("\"Pull requests\" read permission"), refused.getMessage());
     }
 }

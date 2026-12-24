@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull requests 1 ─────────────────────────────────────────────────────────────╮
+│ › ● #42    Add the thing              alice     feature        open      11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│╭ Stacks of pull requests ───────────────────────────────────────────────────╮│
+││› #430   main        1/2     Merge a stack                  alice       4h  ││
+││  #420   main        1/3     Show the security doctor       alice       1d  ││
+││                                                                            ││
+││1 merged or closed stack hidden: c shows them                               ││
+││                                                                            ││
+││  enter  open    c  show merged    r  refresh    esc  close                 ││
+│╰────────────────────────────────────────────────────────────────────────────╯│
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ open · pull request · octocat/gh-luna · by alice · 11d ago                   │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  c  show merged  esc  close  q  quit        ⋯ loading

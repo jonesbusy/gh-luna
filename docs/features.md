@@ -571,6 +571,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   stack** on GitHub, fixes it: gh-luna does not rebase. The stack is one read-only call, `GET .../stacks/{number}`,
   made the first time `S`, `[` or `]` asks for it. Creating, extending, reordering and dissolving a stack stay with
   `gh stack` and GitHub.
+- **A repository's stacks:** `K` on the pull requests tab lists the repository's stacks (`GET .../stacks`, every page
+  one after the other, a `Link` to anywhere but the API never followed), open ones first and newest first: the stack's
+  number, its base branch, how many of its pull requests are merged out of all, the top pull request's title and author
+  (one GraphQL query for all of them, since GitHub's list gives only numbers), and its age. Merged and closed stacks
+  show once `c` asks for them. `Enter` opens the top pull request with its stack popup, `Esc` comes back to the list.
 - **Merge a stack:** GitHub merges a stacked pull request only with its asynchronous merge API, which takes every
   unmerged pull request below it along, whole or not at all. `m` on a stacked pull request reads the stack again and
   offers the merge methods the repository allows; GitHub supports neither admin merge nor auto-merge for a stack, and

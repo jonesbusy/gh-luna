@@ -31,6 +31,7 @@ import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
+import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -841,7 +842,92 @@ public sealed interface RepoPopup {
                 || this instanceof Workflows
                 || this instanceof Run
                 || this instanceof ReleasePage
+                || this instanceof Stacks
                 || this instanceof Security security && security.dismissal().isEmpty();
+    }
+
+    /**
+     * The stacks of pull requests of the repository, from {@code K} on the pull requests tab: open ones first, merged or
+     * closed ones once {@code c} asks for them. Enter opens the stack popup over its top pull request.
+     *
+     * @param requestId the read the answer must carry
+     * @param stacks empty while GitHub is asked
+     * @param more whether GitHub holds more than were read
+     * @param cursor the row under the cursor, among the stacks shown
+     * @param closed whether the stacks no longer open show too
+     */
+    record Stacks(
+            long requestId,
+            Optional<List<StackClient.Entry>> stacks,
+            Optional<String> failure,
+            boolean more,
+            int cursor,
+            boolean closed)
+            implements RepoPopup {
+
+        public Stacks {
+            stacks = stacks.map(List::copyOf);
+            cursor = Math.max(0, cursor);
+        }
+
+        static Stacks loading(long requestId, boolean closed) {
+            return new Stacks(requestId, Optional.empty(), Optional.empty(), false, 0, closed);
+        }
+
+        /** The stacks shown: the open ones, newest first, then the others when {@code closed} asks for them. */
+        List<StackClient.Entry> shown() {
+            List<StackClient.Entry> all = stacks.orElse(List.of());
+            List<StackClient.Entry> shown = new ArrayList<>();
+            all.stream()
+                    .filter(entry -> entry.stack().open())
+                    .sorted(Comparator.comparing(StackClient.Entry::createdAt).reversed())
+                    .forEach(shown::add);
+            if (closed) {
+                all.stream()
+                        .filter(entry -> !entry.stack().open())
+                        .sorted(Comparator.comparing(StackClient.Entry::createdAt)
+                                .reversed())
+                        .forEach(shown::add);
+            }
+            return shown;
+        }
+
+        /** How many stacks {@code closed} hides. */
+        int hidden() {
+            return closed
+                    ? 0
+                    : (int) stacks.orElse(List.of()).stream()
+                            .filter(entry -> !entry.stack().open())
+                            .count();
+        }
+
+        Optional<StackClient.Entry> selected() {
+            List<StackClient.Entry> shown = shown();
+            return shown.isEmpty() ? Optional.empty() : Optional.of(shown.get(Math.min(cursor, shown.size() - 1)));
+        }
+
+        Stacks moved(int delta) {
+            int size = shown().size();
+            return new Stacks(
+                    requestId,
+                    stacks,
+                    failure,
+                    more,
+                    Math.min(Math.max(cursor + delta, 0), Math.max(0, size - 1)),
+                    closed);
+        }
+
+        Stacks withClosed(boolean value) {
+            return new Stacks(requestId, stacks, failure, more, 0, value);
+        }
+
+        Stacks answered(StackClient.Listed listed) {
+            return new Stacks(requestId, Optional.of(listed.stacks()), Optional.empty(), listed.more(), cursor, closed);
+        }
+
+        Stacks failed(String message) {
+            return new Stacks(requestId, stacks, Optional.of(message), more, cursor, closed);
+        }
     }
 
     /**

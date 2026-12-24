@@ -81,7 +81,8 @@ confirm it.
   and base under the list (`stack #397 · 3 of 5 · into main`); `/is:stacked` lists only those. `S` on one shows its
   stack from the top to the bottom, says when it needs a rebase, and opens any of its pull requests; `[` and `]` go to
   the one below or above. `m` merges it with the pull requests below it, through GitHub's asynchronous merge, after a
-  question that names them all, and follows the merge while you keep working.
+  question that names them all, and follows the merge while you keep working. `K` on the pull requests tab lists the
+  repository's stacks.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
 - **Issues:** read, comment (and edit your own comments), label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a

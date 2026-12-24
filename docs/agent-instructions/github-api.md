@@ -150,7 +150,11 @@
   result has no `stack` field: no request per row. A null field is no stack, never an error. A whole `Stack`, its pull
   requests from the bottom to the top as GitHub lists them, is `GET .../stacks/{number}` (`StackClient.stack`); the
   stack of a pull request known by its number alone is `GET .../stacks?pull_request={n}`, then that stack
-  (`StackClient.stackOf`). GitHub gives no rebase state: `Stack.needsRebase` lists the open pull requests whose
+  (`StackClient.stackOf`). The repository's stacks are `GET .../stacks?per_page=100` (`StackClient.stacks`), the
+  pages one after the other from `Link` up to `StackClient.MAX_PAGES`, a next page elsewhere than the endpoint never
+  followed; the list gives each pull request's number, state and head only, so the top ones' titles and authors are
+  one aliased GraphQL query per `TITLES_PER_QUERY`, whose failure leaves them empty. GitHub's `state` filter is
+  ignored: open and merged stacks come together. GitHub gives no rebase state: `Stack.needsRebase` lists the open pull requests whose
   recorded `base.sha` is no longer the head of the open one below them. A refusal (`StackClient.refused`) keeps GitHub's message and names the fine-grained "Pull
   requests" read permission. Creating, extending, reordering and dissolving a stack stay with `gh stack` and GitHub.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to

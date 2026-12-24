@@ -71,6 +71,7 @@ import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Stack;
+import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -276,6 +277,9 @@ public final class AppModel {
 
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
+
+        /** The stacks of the repository, for the stacks popup: {@link #onStacks}. Read-only. */
+        record LoadStacks(long requestId, RepoRef repo) implements Effect {}
 
         /** The stack numbered {@code stack}, for the pull request on screen: {@link #onStack}. Read-only. */
         record LoadStack(long requestId, RepoRef repo, int stack) implements Effect {}
@@ -2075,7 +2079,13 @@ public final class AppModel {
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
-            case RELATIONS -> popupAllowed() && (issueOpen() || pullOpen()) ? openRelations() : Effect.NONE;
+            case RELATIONS -> {
+                if (popupAllowed() && (issueOpen() || pullOpen())) {
+                    yield openRelations();
+                }
+                // K on the pull requests tab lists the repository's stacks: a list has no relationships
+                yield repoPullList() && !state.helpVisible() ? openStacks() : Effect.NONE;
+            }
             case CHECKS -> popupAllowed() && pullOpen() ? openChecks() : onOverview() ? openCommit() : Effect.NONE;
             case PUSH -> {
                 if (repoIssueList()) {
@@ -4629,8 +4639,8 @@ public final class AppModel {
                 .work()
                 .pull()
                 .flatMap(pull -> pull.stack().stack())
-                .filter(stack ->
-                        place.filter(at -> at.stack() == stack.number()).isPresent());
+                // Before the head arrives, the stack read is the one the stacks popup opened the pull request for
+                .filter(stack -> place.isEmpty() || place.get().stack() == stack.number());
     }
 
     /**
@@ -9276,6 +9286,7 @@ public final class AppModel {
                     case RepoPopup.Stashes stashes -> stashes.list().requestId() == requestId;
                     case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
                     case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
+                    case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
                 })
                 .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
     }
@@ -9318,7 +9329,74 @@ public final class AppModel {
             case RepoPopup.Stashes stashes -> stashesCommand(stashes, command);
             case RepoPopup.Remotes remotes -> remotesCommand(remotes, command);
             case RepoPopup.Worktrees worktrees -> worktreesCommand(worktrees, command);
+            case RepoPopup.Stacks stacks -> stacksCommand(stacks, command);
         };
+    }
+
+    /** The key K on the pull requests tab: the repository's stacks, read each time it opens. Read-only. */
+    private Effect openStacks() {
+        long id = nextId();
+        setRepoPopup(Optional.of(RepoPopup.Stacks.loading(id, false)));
+        return new Effect.LoadStacks(id, state.open().repo());
+    }
+
+    /**
+     * The stacks popup: the arrows move, c shows or hides the stacks no longer open, r reads them again, o opens the top
+     * pull request on GitHub, and Enter opens the stack popup over it. Esc closes.
+     */
+    private Effect stacksCommand(RepoPopup.Stacks stacks, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setRepoPopup(Optional.of(stacks.moved(-1)));
+            case MOVE_DOWN -> setRepoPopup(Optional.of(stacks.moved(1)));
+            case HOME, PAGE_UP -> setRepoPopup(Optional.of(stacks.moved(-FAR)));
+            case END, PAGE_DOWN -> setRepoPopup(Optional.of(stacks.moved(FAR)));
+            case CHANGE_SCOPE -> setRepoPopup(Optional.of(stacks.withClosed(!stacks.closed())));
+            case REFRESH -> {
+                long id = nextId();
+                setRepoPopup(Optional.of(new RepoPopup.Stacks(
+                        id, stacks.stacks(), Optional.empty(), stacks.more(), stacks.cursor(), stacks.closed())));
+                yield new Effect.LoadStacks(id, state.open().repo());
+            }
+            case OPEN_BROWSER ->
+                stacks.selected()
+                        .flatMap(entry -> entry.stack().top())
+                        .<Effect>map(top -> new Effect.OpenUrl(
+                                "https://github.com/" + state.open().repo().fullName() + "/pull/" + top.number()))
+                        .orElse(Effect.NONE);
+            case OPEN -> stacks.selected().map(this::openStackOf).orElse(Effect.NONE);
+            case CLOSE_OVERLAY, RELATIONS -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * Opens the top pull request of a stack with the stack popup over it, the stack read again. The stacks popup waits
+     * under the pull request: Esc closes the stack popup, then the pull request, and comes back to it.
+     */
+    private Effect openStackOf(StackClient.Entry entry) {
+        Optional<Stack.Pull> top = entry.stack().top();
+        if (top.isEmpty()) {
+            return Effect.NONE;
+        }
+        long stackId = nextId();
+        PullScreen screen = PullScreen.opening(top.get().number(), false)
+                .withPopup(Optional.of(new PullPopup.Stack(0)))
+                .withStack(StackRead.NONE.requesting(stackId, Optional.empty()));
+        OpenRepo open = state.open();
+        setOpen(open.withWork(open.work().withPull(Optional.of(screen))));
+        return new Effect.Batch(List.of(
+                loadPull(PullScreen.Part.all()),
+                new Effect.LoadStack(stackId, open.repo(), entry.stack().number())));
+    }
+
+    /** GitHub's stacks for the stacks popup: dropped when the popup was closed or read again since. */
+    public void onStacks(long requestId, StackClient.Listed listed) {
+        updateRepoPopup(requestId, RepoPopup.Stacks.class, stacks -> stacks.answered(listed));
+    }
+
+    public void onStacksFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Stacks.class, stacks -> stacks.failed(message));
     }
 
     private Effect editLabels() {

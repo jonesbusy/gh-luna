@@ -87,6 +87,7 @@ import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Stack;
+import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -408,6 +409,7 @@ public final class AppView {
                                     : stashesDialog(stashes, width, height, now);
                         case RepoPopup.Remotes remotes -> remotesDialog(remotes, width, height);
                         case RepoPopup.Worktrees worktrees -> worktreesDialog(worktrees, width, height);
+                        case RepoPopup.Stacks stacks -> stacksDialog(stacks, width, height, now);
                     });
         }
         if (state.screen() == Screen.PICKER && state.picker().context().open()) {
@@ -6618,6 +6620,7 @@ public final class AppView {
                                             .anyMatch(worktree ->
                                                     worktree.prunable().isPresent()),
                                     worktrees.marked().size()));
+                case RepoPopup.Stacks stacks -> KeyMap.stacksHints(stacks.closed());
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
                 case RepoPopup.File file ->
@@ -10646,9 +10649,9 @@ public final class AppView {
         int inner = dialogWidth - 4;
         StackRead read = pull.stack();
         Optional<StackPlace> place = pull.head().flatMap(PullRequest::stack);
-        Optional<Stack> stack = read.stack()
-                .filter(value ->
-                        place.filter(at -> at.stack() == value.number()).isPresent());
+        // Before the head arrives, the stack read is the one the stacks popup opened the pull request for
+        Optional<Stack> stack =
+                read.stack().filter(value -> place.isEmpty() || place.get().stack() == value.number());
         List<Line> rows = new ArrayList<>();
         Optional<Line> base = Optional.empty();
         List<Line> notes = new ArrayList<>();
@@ -10738,8 +10741,86 @@ public final class AppView {
         all.add(keys);
         String title = place.map(at -> " Stack #" + at.stack() + " · #" + pull.number() + " is " + at.position()
                         + " of " + at.size() + " ")
+                .or(() -> stack.map(value -> " Stack #" + value.number() + " "))
                 .orElse(" Stack ");
         return dialog(title, lines(all))
+                .rounded()
+                .borderColor(theme.accent())
+                .width(dialogWidth)
+                .length(all.size() + 2);
+    }
+
+    /**
+     * The repository's stacks: number, base branch, merged pull requests out of all, the top pull request's title and
+     * author, and the stack's age. Open stacks first; the others once {@code c} asks for them.
+     */
+    private Element stacksDialog(RepoPopup.Stacks popup, int width, int height, Instant now) {
+        int dialogWidth = Math.min(Math.max(confirmWidth(width), 80), width - 2);
+        int inner = dialogWidth - 4;
+        List<Line> rows = new ArrayList<>();
+        List<StackClient.Entry> shown = popup.shown();
+        int baseWidth = Math.min(16, Math.max(6, inner / 6));
+        int authorWidth = Math.min(14, Math.max(8, inner / 7));
+        int titleWidth = Math.max(8, inner - 2 - 7 - baseWidth - 8 - authorWidth - AGE_WIDTH);
+        for (int index = 0; index < shown.size(); index++) {
+            StackClient.Entry entry = shown.get(index);
+            Stack stack = entry.stack();
+            boolean selected = index == Math.min(popup.cursor(), shown.size() - 1);
+            String title = entry.topTitle().isEmpty()
+                    ? stack.top().map(top -> "#" + top.number()).orElse("")
+                    : entry.topTitle();
+            rows.add(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.styled(pad("#" + stack.number(), 7), Style.EMPTY.bold()),
+                            Span.styled(pad(fit(stack.base(), baseWidth - 1), baseWidth), referenceStyle()),
+                            Span.styled(
+                                    pad(stack.merged() + "/" + stack.size(), 8),
+                                    stack.complete() ? Style.EMPTY.fg(theme.merged()) : theme.label()),
+                            Span.raw(pad(fit(title, titleWidth - 1), titleWidth)),
+                            Span.styled(pad(fit(entry.topAuthor(), authorWidth - 1), authorWidth), theme.label()),
+                            Span.styled(padLeft(age(entry.createdAt(), now), AGE_WIDTH), theme.label())),
+                    selected,
+                    inner));
+        }
+        List<Line> notes = new ArrayList<>();
+        if (popup.stacks().isEmpty()) {
+            notes.add(popup.failure()
+                    .map(message -> failure("Cannot read the stacks: " + message))
+                    .orElseGet(() -> pending("Asking GitHub for the stacks")));
+        } else {
+            if (shown.isEmpty()) {
+                notes.add(line(popup.hidden() > 0 ? "No open stack" : "No stack of pull requests", theme.label()));
+            }
+            if (popup.hidden() > 0) {
+                notes.add(line(
+                        plural(String.valueOf(popup.hidden()), "merged or closed stack") + " hidden: c shows them",
+                        theme.label()));
+            }
+            if (popup.more()) {
+                notes.add(line("GitHub holds more stacks than were read", Style.EMPTY.fg(theme.warning())));
+            }
+            popup.failure().ifPresent(message -> notes.add(failure("Cannot read the stacks again: " + message)));
+        }
+        Line keys = padded(Line.from(
+                Span.styled(" enter ", theme.keyChip()),
+                Span.styled(" open   ", theme.keyLabel()),
+                Span.styled(" c ", theme.keyChip()),
+                Span.styled(popup.closed() ? " open only   " : " show merged   ", theme.keyLabel()),
+                Span.styled(" r ", theme.keyChip()),
+                Span.styled(" refresh   ", theme.keyLabel()),
+                Span.styled(" esc ", theme.keyChip()),
+                Span.styled(" close", theme.keyLabel())));
+        int fixed = notes.size() + (notes.isEmpty() || rows.isEmpty() ? 0 : 1) + 2;
+        int room = Math.max(1, height - 2 - 2 - fixed);
+        List<Line> all = new ArrayList<>(window(rows, popup.cursor(), room));
+        if (!notes.isEmpty() && !rows.isEmpty()) {
+            all.add(Line.empty());
+        }
+        all.addAll(notes);
+        all.add(Line.empty());
+        all.add(keys);
+        return dialog(" Stacks of pull requests ", lines(all))
                 .rounded()
                 .borderColor(theme.accent())
                 .width(dialogWidth)

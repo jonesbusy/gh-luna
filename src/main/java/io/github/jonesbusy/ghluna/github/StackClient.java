@@ -1,33 +1,170 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * The stacks of pull requests of a repository, read-only: one stack by its number, and the stack of a pull request.
+ * The stacks of pull requests of a repository, read-only: all of them, one by its number, and the stack of a pull
+ * request.
  * Creating, extending, reordering and dissolving a stack stay with {@code gh stack} and GitHub.
  */
 @Singleton
 public class StackClient {
 
+    /** Stacks per page, the most GitHub gives. */
+    static final int PER_PAGE = 100;
+
+    /**
+     * Pages read at most, one after the other: a repository holds far fewer stacks than pull requests, so the list is
+     * read whole before it shows, and one with more says so.
+     */
+    static final int MAX_PAGES = 10;
+
+    /** Pull requests whose title and author one GraphQL query asks, each an alias. */
+    static final int TITLES_PER_QUERY = 100;
+
+    private static final Pattern NEXT = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
+
+    /**
+     * A stack of the repository's list: GitHub's list gives each pull request's number, state and head only, so the
+     * top one's title and author are read apart, and are empty when that read failed.
+     *
+     * @param createdAt when the stack was made
+     */
+    public record Entry(Stack stack, Instant createdAt, String topTitle, String topAuthor) {
+
+        public Entry {
+            topTitle = topTitle == null ? "" : topTitle;
+            topAuthor = topAuthor == null ? "" : topAuthor;
+        }
+    }
+
+    /**
+     * The stacks of a repository, in GitHub's order.
+     *
+     * @param more whether GitHub holds more than the {@link #MAX_PAGES} pages read
+     */
+    public record Listed(List<Entry> stacks, boolean more) {
+
+        public Listed {
+            stacks = List.copyOf(stacks);
+        }
+    }
+
     private final GitHubHttp http;
+    private final String endpoint;
 
     @Inject
     public StackClient(TokenSource tokens) {
         this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this.endpoint = GitHubViewerClient.DEFAULT_ENDPOINT;
     }
 
     StackClient(Supplier<Optional<Token>> tokens, String endpoint) {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
+        this.endpoint = endpoint;
+    }
+
+    /**
+     * Blocking. Every stack of the repository, open or merged, one page after the other from the {@code Link} header
+     * up to {@link #MAX_PAGES}, then the title and the author of each top pull request in one GraphQL query per {@link
+     * #TITLES_PER_QUERY}. A link elsewhere than the API is never followed.
+     */
+    public Listed stacks(RepoRef repo) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/stacks?per_page=" + PER_PAGE;
+        List<JsonNode> found = new ArrayList<>();
+        Optional<String> next = Optional.of(path);
+        int pages = 0;
+        while (next.isPresent() && pages < MAX_PAGES) {
+            GitHubHttp.Response answer = http.get(next.get());
+            if (!answer.ok()) {
+                throw refused(answer, path, "stacks of " + repo.fullName());
+            }
+            answer.json().forEach(found::add);
+            pages++;
+            next = answer.link().flatMap(this::nextPage);
+        }
+        List<Stack> stacks = found.stream().map(StackClient::stack).toList();
+        Map<Integer, String[]> tops = titles(
+                repo,
+                stacks.stream()
+                        .flatMap(stack -> stack.top().stream())
+                        .map(Stack.Pull::number)
+                        .toList());
+        List<Entry> entries = new ArrayList<>();
+        for (int index = 0; index < stacks.size(); index++) {
+            Stack stack = stacks.get(index);
+            String[] top = stack.top().map(pull -> tops.get(pull.number())).orElse(null);
+            entries.add(new Entry(
+                    stack,
+                    Json.instant(found.get(index), "created_at"),
+                    top == null ? "" : top[0],
+                    top == null ? "" : top[1]));
+        }
+        return new Listed(entries, next.isPresent());
+    }
+
+    /**
+     * The title and the author's login of each pull request, by number, read with aliases ({@code p42:
+     * pullRequest(number: 42)}). A failed query leaves its pull requests out: the list still shows.
+     */
+    private Map<Integer, String[]> titles(RepoRef repo, List<Integer> numbers) {
+        Map<Integer, String[]> titles = new HashMap<>();
+        for (int from = 0; from < numbers.size(); from += TITLES_PER_QUERY) {
+            List<Integer> chunk = numbers.subList(from, Math.min(numbers.size(), from + TITLES_PER_QUERY));
+            StringBuilder fields = new StringBuilder();
+            chunk.forEach(number -> fields.append(" p")
+                    .append(number)
+                    .append(": pullRequest(number: ")
+                    .append(number)
+                    .append(") { title author { login } }"));
+            ObjectNode request = GitHubHttp.JSON.createObjectNode();
+            request.put(
+                    "query",
+                    "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {" + fields
+                            + " } }");
+            request.putObject("variables").put("owner", repo.owner()).put("name", repo.name());
+            try {
+                JsonNode repository = http.send("POST", "/graphql", Optional.of(request))
+                        .path("data")
+                        .path("repository");
+                for (int number : chunk) {
+                    JsonNode pull = repository.path("p" + number);
+                    if (pull.isObject()) {
+                        String login = Json.text(pull.path("author"), "login");
+                        titles.put(number, new String[] {Json.text(pull, "title"), login.isEmpty() ? "ghost" : login});
+                    }
+                }
+            } catch (IOException | RuntimeException failure) {
+                // The stacks show without these titles rather than not at all
+            }
+        }
+        return titles;
+    }
+
+    /** The path of the {@code rel="next"} page, relative to the endpoint; a link elsewhere is not followed. */
+    Optional<String> nextPage(String link) {
+        Matcher next = NEXT.matcher(link);
+        if (!next.find()) {
+            return Optional.empty();
+        }
+        String url = next.group(1);
+        return url.startsWith(endpoint + "/") ? Optional.of(url.substring(endpoint.length())) : Optional.empty();
     }
 
     /** Blocking. The stack numbered {@code number}, its pull requests from the bottom to the top. */
