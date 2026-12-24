@@ -969,6 +969,10 @@ public final class KeyMap {
     public static final List<Hint> CLOSING_ADD_HINTS = List.of(
             new Hint("type", "issue"), new Hint("↑↓", "choose"), new Hint("enter", "add"), new Hint("esc", "back"));
 
+    /** The stack merge popup's bar, before Enter asks the question. */
+    public static final List<Hint> STACK_MERGE_HINTS = List.of(
+            new Hint("↑↓", "method"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
     /** The stack popup's bar: Enter opens the pull request under the cursor here. */
     public static final List<Hint> STACK_HINTS = List.of(
             new Hint("↑↓", "choose"),

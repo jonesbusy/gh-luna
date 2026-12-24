@@ -33,7 +33,12 @@
   .../pulls/{n}/reviews/{id}/dismissals` on their latest approval or change request, then, after an approval only,
   `POST .../pulls/{n}/requested_reviewers` with their own login, in `PullClient.withdrawReview`), merge (`PUT
   .../pulls/{n}/merge`, with the `merge_method`
-  chosen in the merge popup), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
+  chosen in the merge popup, never for a stacked pull request: `PullPlan.refusal` refuses it, in a list too), the merge
+  of a stacked pull request (`PUT .../pulls/{n}/merge-async` in `PullClient.mergeAsync`, with `merge_method`,
+  `merge_action: default` and the `sha` the user saw; GitHub takes the open pull requests below it along; 200, 202 and
+  409 carry `{status, details}`, a 400 is final, a 404 says the repository has no asynchronous merge; then `GET
+  .../merge-async/{uuid}`, `PullClient.asyncMergeResult`, read into `AsyncMerge`, until it is no longer `pending`: a
+  result is kept 24 hours, past them a 404 is `EXPIRED`), auto-merge on and off (GraphQL `enablePullRequestAutoMerge` with `expectedHeadOid`, and
   `disablePullRequestAutoMerge`, in `PullClient`: REST has no call for them), branch update (GraphQL
   `updatePullRequestBranch` with `expectedHeadOid` and the `UpdateMethod`, in `PullClient.updateBranch`: REST's
   `update-branch` cannot rebase), deleting the head branch of a merged pull request (GraphQL `deleteRef` in

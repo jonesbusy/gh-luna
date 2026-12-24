@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AlertClosure;
+import io.github.jonesbusy.ghluna.github.AsyncMerge;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -43,6 +44,7 @@ import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
@@ -277,6 +279,17 @@ public final class AppModel {
 
         /** The stack numbered {@code stack}, for the pull request on screen: {@link #onStack}. Read-only. */
         record LoadStack(long requestId, RepoRef repo, int stack) implements Effect {}
+
+        /**
+         * Merges a stacked pull request with GitHub's asynchronous merge API, the pull requests below it along, at the
+         * head the user saw: {@link #onStackMerge}. A write, confirmed in the stack merge popup.
+         */
+        record MergeStack(long requestId, RepoRef repo, int number, String headSha, MergeMethod method)
+                implements Effect {}
+
+        /** Asks again, after {@code delay}, where the asynchronous merge {@code uuid} stands: {@link #onStackMerge}. */
+        record PollStackMerge(long requestId, RepoRef repo, int number, String uuid, Duration delay)
+                implements Effect {}
 
         /** How many issues and pull requests carry a label, before its deletion: {@link #onLabelUses}. Read-only. */
         record CountLabelUses(long requestId, RepoRef repo, String name) implements Effect {}
@@ -1030,6 +1043,17 @@ public final class AppModel {
     /** The kind a repository's security popup last showed, and the kinds GitHub refused there. */
     private record SecurityMemory(SecurityKind kind, Set<SecurityKind> refused) {}
 
+    /** The stack merge GitHub runs, followed whatever the screen, or its result until the next key. */
+    private Optional<StackMerge> stackMerge = Optional.empty();
+
+    /** How long a stack merge waits between two questions to GitHub: often first, then less, as a merge takes time. */
+    static final Duration STACK_POLL = Duration.ofSeconds(2);
+
+    static final Duration STACK_POLL_LATER = Duration.ofSeconds(5);
+
+    /** The questions asked at {@link #STACK_POLL} before slowing to {@link #STACK_POLL_LATER}. */
+    static final int STACK_POLLS_SOON = 15;
+
     /** The branch picker a deletion closed, until the picker comes back after it with the pull requests it found. */
     private Optional<RepoPopup.Branches> deletedFrom = Optional.empty();
 
@@ -1097,7 +1121,7 @@ public final class AppModel {
     }
 
     public AppState state() {
-        return state.withMouseReleased(mouseReleased);
+        return state.withMouseReleased(mouseReleased).withStackMerge(stackMerge);
     }
 
     /** Whether the terminal should leave the mouse to its own text selection. */
@@ -1139,7 +1163,12 @@ public final class AppModel {
         }
         Place before = place();
         Screen home = state.home();
+        // A finished stack merge was on screen: the key read it, so it goes
+        Optional<StackMerge> seen = stackMerge.filter(StackMerge::done);
         Effect effect = withFeedFilterSaved(act(action, pageRows));
+        if (seen.isPresent() && stackMerge.equals(seen)) {
+            stackMerge = Optional.empty();
+        }
         if (!place().equals(before)) {
             dropBulkNote(before);
         }
@@ -2663,6 +2692,7 @@ public final class AppModel {
             case PullPopup.Commits commits -> commitsCommand(commits, command);
             case PullPopup.Links links -> linksCommand(links, command);
             case PullPopup.Stack stack -> stackCommand(stack, command);
+            case PullPopup.StackMerge merge -> stackMergeCommand(merge, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.React react -> reactCommand(react, command);
@@ -13443,6 +13473,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<PullDetail> detail = open.work().pull().get().detail();
+        if (detail.filter(value -> value.pull().stack().isPresent()).isPresent()) {
+            return proposeStackMerge();
+        }
         Optional<String> refusal = PullPlan.mergeRefusal(detail);
         if (refusal.isPresent()) {
             updatePull(
@@ -13455,6 +13488,135 @@ public final class AppModel {
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(PullPopup.Merge.of(choices, headSha))));
         return Effect.NONE;
+    }
+
+    /**
+     * The key m on a stacked pull request: the methods the repository allows, read with the stack the merge takes
+     * along. GitHub supports neither admin merge nor auto-merge for a stack, so neither is offered.
+     */
+    private Effect proposeStackMerge() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        Optional<String> refusal = PullPlan.stackMergeRefusal(pull.detail())
+                .or(() -> stackMerge
+                        .filter(merge -> !merge.done())
+                        .map(merge -> "Stack #" + merge.stack() + " is still merging: wait for its result"));
+        if (refusal.isPresent()) {
+            updatePull(current ->
+                    current.withProposed(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        PullRequest head = pull.head().orElseThrow();
+        updatePull(current -> current.withNote(Optional.empty())
+                .withPopup(Optional.of(new PullPopup.StackMerge(head.settings().methods(), 0, head.headSha(), false))));
+        // Always read again: the merge must name what is unmerged below it now
+        return readStack(Optional.empty());
+    }
+
+    /**
+     * The stack merge popup: the arrows choose a method, Enter asks the question that names every pull request the merge
+     * takes, and a second Enter merges. Esc goes back from the question, then closes.
+     */
+    private Effect stackMergeCommand(PullPopup.StackMerge merge, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(Optional.of(merge.moved(-1)));
+            case MOVE_DOWN -> setPopup(Optional.of(merge.moved(1)));
+            case HOME -> setPopup(Optional.of(merge.moved(-FAR)));
+            case END -> setPopup(Optional.of(merge.moved(FAR)));
+            case CLOSE_OVERLAY ->
+                setPopup(merge.confirming() ? Optional.of(merge.confirming(false)) : Optional.empty());
+            case OPEN -> {
+                if (merge.chosen().isEmpty() || stackTaken().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                yield merge.confirming()
+                        ? startStackMerge(merge.chosen().get(), merge.headSha())
+                        : setPopup(Optional.of(merge.confirming(true)));
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** What a merge of the pull request on screen takes, bottom first, once its stack is read; empty before. */
+    private Optional<List<Integer>> stackTaken() {
+        int number = state.open().work().pull().orElseThrow().number();
+        return stackRead()
+                .filter(stack ->
+                        !state.open().work().pull().orElseThrow().stack().reading())
+                .map(stack -> stack.mergedWith(number).stream()
+                        .map(Stack.Pull::number)
+                        .toList())
+                .filter(numbers -> !numbers.isEmpty());
+    }
+
+    private Effect startStackMerge(MergeMethod method, String shownSha) {
+        OpenRepo open = state.open();
+        PullScreen pull = open.work().pull().orElseThrow();
+        Optional<String> refusal = PullPlan.stackMergeRefusal(pull.detail())
+                .or(() -> pull.detail()
+                        .filter(detail -> !detail.pull().headSha().equals(shownSha))
+                        .map(detail -> "New commits arrived on #" + pull.number() + ": press m to look again"))
+                .or(() -> stackMerge
+                        .filter(merge -> !merge.done())
+                        .map(merge -> "Stack #" + merge.stack() + " is still merging: wait for its result"));
+        if (refusal.isPresent()) {
+            updatePull(current ->
+                    current.withPopup(Optional.empty()).withNote(Optional.of(new Note(false, refusal.get()))));
+            return Effect.NONE;
+        }
+        StackPlace place = pull.head().orElseThrow().stack().orElseThrow();
+        long id = nextId();
+        stackMerge = Optional.of(StackMerge.started(
+                id, open.repo(), pull.number(), place.stack(), stackTaken().orElseThrow(), place.base(), method));
+        updatePull(current -> current.withPopup(Optional.empty()).withNote(Optional.empty()));
+        return new Effect.MergeStack(id, open.repo(), pull.number(), shownSha, method);
+    }
+
+    /**
+     * GitHub's answer for the stack merge: a pending one is asked again later, off the UI thread; a final one reads
+     * again what it changed, the lists and the pull request on screen with its stack, if the user is still in that
+     * repository. An answer for another merge is dropped.
+     */
+    public Effect onStackMerge(long requestId, AsyncMerge answer) {
+        Optional<StackMerge> asked = stackMerge.filter(merge -> merge.requestId() == requestId);
+        if (asked.isEmpty()) {
+            return Effect.NONE;
+        }
+        StackMerge merge = asked.get().answered(answer);
+        stackMerge = Optional.of(merge);
+        if (!merge.done()) {
+            Duration delay = merge.polls() <= STACK_POLLS_SOON ? STACK_POLL : STACK_POLL_LATER;
+            return new Effect.PollStackMerge(
+                    requestId, merge.repo(), merge.number(), answer.uuid().orElseThrow(), delay);
+        }
+        if (merge.status() != AsyncMerge.Status.MERGED && merge.status() != AsyncMerge.Status.ENQUEUED) {
+            return Effect.NONE;
+        }
+        return rereadAfterStackMerge(merge);
+    }
+
+    /** The stack merge could not be asked or followed: it says why, and that nothing was merged by gh-luna's call. */
+    public void onStackMergeFailure(long requestId, String message) {
+        stackMerge = stackMerge
+                .filter(merge -> merge.requestId() == requestId)
+                .map(merge -> merge.failed(message))
+                .or(() -> stackMerge);
+    }
+
+    /** After a merge: the lists of its repository, and the pull request on screen with its stack, when they show it. */
+    private Effect rereadAfterStackMerge(StackMerge merge) {
+        if (!state.open().repo().equals(merge.repo())) {
+            return Effect.NONE;
+        }
+        List<Effect> effects = new ArrayList<>(List.of(loadWork()));
+        Optional<PullScreen> pull = state.open().work().pull();
+        if (pull.isPresent() && pull.get().running().isEmpty()) {
+            effects.add(loadPull(PullScreen.Part.all()));
+            if (pull.get().stack().asked()) {
+                effects.add(readStack(Optional.empty()));
+            }
+        }
+        return new Effect.Batch(effects);
     }
 
     /** The merge popup is its own confirmation: Enter starts the merge under the cursor, checked again first. */

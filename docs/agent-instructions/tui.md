@@ -349,6 +349,13 @@
   `StackRead.move` holds a move asked before the stack arrived. `openStacked` keeps the screen left in `back`, with
   the popup when Enter opened from it, and carries the stack over; Esc back to a screen that had read its stack reads
   it again (`closeDetail`). `AppView.backName` names the stack in the Esc hint.
+- `m` on a stacked pull request opens `PullPopup.StackMerge` instead of `PullPopup.Merge`: the methods only, then
+  `confirming` asks the question naming `Stack.mergedWith`, read again on `m`. Enter runs `Effect.MergeStack`; a
+  pending answer returns `Effect.PollStackMerge` (`STACK_POLL`, then `STACK_POLL_LATER`), which `GhLunaApp` waits for
+  on its own thread. The merge lives in `AppModel.stackMerge`, outside the screens, so its answer is matched by its id
+  wherever the user is; `AppModel.state()` hands it to the view, which draws `StackMerge.summary` above the status bar
+  until the next key. Never send a stacked pull request to `RunPull`'s merge: `PullPlan.refusal` refuses every merge
+  operation for one.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - Every proposal (pull request, issue, overview, bulk) is asked in one confirmation popup (`AppView.confirmDialog`).
