@@ -416,4 +416,25 @@ class SecurityFilterTest {
                 List.of(5, 6, 3, 4),
                 Effects.find(pasted, Effect.LoadAlertFixes.class).numbers());
     }
+
+    @Test
+    void theFixesKnownKeepFilteringWhileTheyAreReadAgain() {
+        AppModel model = listed();
+        model.update(Command.START_FILTER);
+        Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
+        model.onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
+        model.update(Command.MOVE_DOWN);
+
+        Effect.LoadSecurityAlerts again =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
+        assertEquals(List.of("5", "3"), ids(model));
+        Effect.LoadAlertFixes fresh = Effects.find(
+                model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)),
+                Effect.LoadAlertFixes.class);
+        assertEquals(List.of("5", "3"), ids(model), "nothing blinks while GitHub is asked again");
+        assertEquals(List.of(5, 6, 3, 4), fresh.numbers());
+
+        model.onAlertFixes(fresh.requestId(), Map.of(5, false, 6, true, 3, true, 4, false));
+        assertEquals(List.of("6", "3"), ids(model));
+    }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.RepoInfo.Details;
 import io.github.jonesbusy.ghluna.github.RepoListing;
@@ -282,5 +283,13 @@ class RepoActionTest {
         assertTrue(frame.contains("Delete octocat/fork on GitHub?"), frame);
         assertTrue(frame.contains("cannot be undone"), frame);
         assertTrue(frame.contains("> octo"), frame);
+    }
+
+    @Test
+    void aDeletedForkLeavesWhatGitHubsSearchFoundToo() {
+        FoundRepos found = new FoundRepos(List.of(MY_FORK, UPSTREAM), Map.of(), Map.of(), Map.of(), 2);
+        PickerSearch search = PickerSearch.NONE.searching("fork", 1).answered(1, found);
+
+        assertEquals(List.of(UPSTREAM), search.without(List.of(MY_FORK)).reposFor("fork"));
     }
 }

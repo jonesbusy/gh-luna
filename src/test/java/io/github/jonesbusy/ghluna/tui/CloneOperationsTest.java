@@ -225,4 +225,17 @@ class CloneOperationsTest {
                 Optional.of("A binary file: nothing to show"),
                 ((RepoPopup.File) model.state().repoPopup().orElseThrow()).failure());
     }
+
+    @Test
+    void theDiffOnScreenIsReadAgainOnceAnOperationEnds() {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 2, 0, 3, 1));
+        model.update(Command.RESET);
+        Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
+        Effect.LoadLocalDiff before = assertInstanceOf(Effect.LoadLocalDiff.class, model.update(Command.VIEW_DIFF));
+
+        Effect after = model.onOperationDone(
+                new OperationResult(run.requestId(), RepoOperation.RESET, true, "Reset.", Optional.empty()));
+
+        assertTrue(Effects.find(after, Effect.LoadLocalDiff.class).requestId() > before.requestId());
+    }
 }

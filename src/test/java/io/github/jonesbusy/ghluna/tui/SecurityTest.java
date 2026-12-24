@@ -1032,4 +1032,20 @@ class SecurityTest {
         ScreensGoldenTest.assertGolden("security-advisory-120x24.txt", model, 120, 24);
         ScreensGoldenTest.assertGolden("security-advisory-60x16.txt", model, 60, 16);
     }
+
+    @Test
+    void aListReadAgainWhileAFileShowedIsAskedOnTheWayBack() {
+        AppModel model = scanned();
+        Effect.LoadSecurityAlerts again =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
+        model.update(Command.OPEN);
+        assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
+
+        Effect back = model.update(Command.CLOSE_OVERLAY);
+
+        Effect.LoadSecurityAlerts asked = Effects.find(back, Effect.LoadSecurityAlerts.class);
+        model.onSecurityAlerts(asked.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
+        assertEquals(1, popup(model).allRows().size());
+    }
 }

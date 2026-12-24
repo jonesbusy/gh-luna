@@ -149,4 +149,17 @@ class PullLoadingTest {
         assertTrue(pull(model).head().isPresent(), "the last answer stays while GitHub is read again");
         assertTrue(pull(model).loading(Part.HEAD));
     }
+
+    @Test
+    void theItemsNewCommentsMentionAreLookedUpEvenWhenTheHeadFailsLast() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        long id = PullFixtures.openedPull(model.update(Command.REFRESH));
+        model.onPullReviews(id, 42, List.of());
+        model.onPullComments(id, 42, List.of(PullFixtures.comment("dave", "See #9", "2026-12-12T09:00:00Z")));
+
+        Effect.ResolveMentions asked =
+                assertInstanceOf(Effect.ResolveMentions.class, model.onPullFailure(id, 42, "HTTP 502"));
+
+        assertEquals(9, asked.references().getFirst().number());
+    }
 }

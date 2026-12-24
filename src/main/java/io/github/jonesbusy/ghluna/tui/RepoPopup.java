@@ -70,18 +70,35 @@ import java.util.stream.Stream;
  */
 public sealed interface RepoPopup {
 
-    /** The popup a commit comment is written over, or {@code popup} itself. */
+    /** The popup a commit comment, a new tag or a push is asked over, or {@code popup} itself. */
     static RepoPopup behind(RepoPopup popup) {
-        return popup instanceof CommitCompose compose ? behind(compose.back()) : popup;
+        return switch (popup) {
+            case CommitCompose compose -> behind(compose.back());
+            case NewTag tag -> tag.back();
+            case PushTarget target
+            when target.back().isPresent() -> target.back().get();
+            default -> popup;
+        };
     }
 
     /** {@code popup} with {@code change} made to {@link #behind} it: the same object when it changes nothing. */
     static RepoPopup behind(RepoPopup popup, UnaryOperator<RepoPopup> change) {
-        if (!(popup instanceof CommitCompose compose)) {
+        RepoPopup before = behind(popup);
+        if (before == popup) {
             return change.apply(popup);
         }
-        RepoPopup back = behind(compose.back(), change);
-        return back == compose.back() ? compose : compose.withBack(back);
+        RepoPopup after = change.apply(before);
+        return after == before ? popup : over(popup, after);
+    }
+
+    /** {@code popup} with {@code value} {@link #behind} it. */
+    private static RepoPopup over(RepoPopup popup, RepoPopup value) {
+        return switch (popup) {
+            case CommitCompose compose -> compose.withBack(over(compose.back(), value));
+            case NewTag tag when value instanceof Tags tags -> tag.withBack(tags);
+            case PushTarget target when value instanceof Tags tags -> target.withBack(tags);
+            default -> value;
+        };
     }
 
     /**
@@ -452,6 +469,11 @@ public sealed interface RepoPopup {
             remotes = List.copyOf(remotes);
             blocked = Set.copyOf(blocked);
             cursor = Math.min(Math.max(cursor, 0), Math.max(0, remotes.size() - 1));
+        }
+
+        /** Over {@code value}: the tags, changed by an answer that came meanwhile. */
+        PushTarget withBack(Tags value) {
+            return new PushTarget(remotes, blocked, cursor, tag, Optional.of(value), chosen, note);
         }
 
         /** The remotes with {@code first} on top, where the cursor starts. */
@@ -2465,6 +2487,11 @@ public sealed interface RepoPopup {
             Optional<io.github.jonesbusy.ghluna.github.Commit> commit)
             implements RepoPopup {
 
+        /** Over {@code value}: the tags, changed by an answer that came meanwhile. */
+        NewTag withBack(Tags value) {
+            return new NewTag(value, name, message, focus, proposed, running, note, commit);
+        }
+
         static NewTag of(Tags back, String name) {
             return new NewTag(
                     back,
@@ -2792,29 +2819,45 @@ public sealed interface RepoPopup {
          * GitHub's list does not say.
          *
          * @param known whether each alert looked up, by its id, has one
+         * @param outdated whether the alerts were read again since: what is known filters them until it is asked again
          * @param requestId id of the lookup while it runs, 0 otherwise
          * @param failure why the lookup failed; it is not asked again until {@code r}
          */
-        record Fixes(Map<String, Boolean> known, long requestId, Optional<String> failure) {
+        record Fixes(Map<String, Boolean> known, boolean outdated, long requestId, Optional<String> failure) {
 
-            static final Fixes NONE = new Fixes(Map.of(), 0, Optional.empty());
+            static final Fixes NONE = new Fixes(Map.of(), false, 0, Optional.empty());
 
             public Fixes {
                 known = Map.copyOf(known);
             }
 
             Fixes asking(long id) {
-                return new Fixes(known, id, Optional.empty());
+                return new Fixes(known, outdated, id, Optional.empty());
+            }
+
+            /** The alerts are read again: what is known is asked again too, and stays until the answer. */
+            Fixes rereading() {
+                return new Fixes(known, true, 0, Optional.empty());
+            }
+
+            /** The lookup under way lost its answer: it may be asked again. */
+            Fixes interrupted() {
+                return new Fixes(known, outdated, 0, failure);
+            }
+
+            /** Whether the alert {@code id} was looked up since the alerts were read. */
+            boolean knows(String id) {
+                return !outdated && known.containsKey(id);
             }
 
             Fixes answered(Map<String, Boolean> found) {
-                Map<String, Boolean> next = new HashMap<>(known);
+                Map<String, Boolean> next = outdated ? new HashMap<>() : new HashMap<>(known);
                 next.putAll(found);
-                return new Fixes(next, 0, Optional.empty());
+                return new Fixes(next, false, 0, Optional.empty());
             }
 
             Fixes failed(String message) {
-                return new Fixes(known, 0, Optional.of(message));
+                return new Fixes(known, outdated, 0, Optional.of(message));
             }
         }
 
@@ -2998,7 +3041,7 @@ public sealed interface RepoPopup {
 
         /**
          * A new read of the first page of the alerts: the ones read stay on screen until it answers, and no later page
-         * is added to them meanwhile. What the fixes lookup said is asked again.
+         * is added to them meanwhile. What the fixes lookup said is asked again once it does.
          */
         Security rereading(long id) {
             return new Security(
@@ -3012,7 +3055,7 @@ public sealed interface RepoPopup {
                     dismissal,
                     note,
                     choices,
-                    Fixes.NONE);
+                    fixes.rereading());
         }
 
         /** The first page GitHub listed, sorted; the cursor stays on the alert it was on, when it is still listed. */
@@ -3209,7 +3252,7 @@ public sealed interface RepoPopup {
                 return Optional.empty();
             }
             List<Integer> numbers = allRows().stream()
-                    .filter(alert -> !fixes.known().containsKey(alert.id()))
+                    .filter(alert -> !fixes.knows(alert.id()))
                     .filter(NumberedAlert.class::isInstance)
                     .map(alert -> ((NumberedAlert) alert).number())
                     .toList();
@@ -3486,6 +3529,11 @@ public sealed interface RepoPopup {
             /** The same read asked again under {@code id}: its answer came while the page was hidden, and was dropped. */
             AlertPage rereading(long id) {
                 return new AlertPage(alert, scroll, fixRequestId, id, fix, fixFailure, note);
+            }
+
+            /** The search of the fixing pull request asked again under {@code id}, for the same reason. */
+            AlertPage lookingAgain(long id) {
+                return new AlertPage(alert, scroll, id, readRequestId, fix, fixFailure, note);
             }
 
             /** Whether the read of the alert alone has not answered yet. */

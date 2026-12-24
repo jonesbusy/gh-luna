@@ -1262,13 +1262,13 @@ public final class GhLunaApp extends ToolkitApp {
             part(
                     () -> pulls.timeline(load.repo(), number),
                     events -> model.onPullEvents(id, number, events),
-                    message -> model.onPullFailure(id, number, PullScreen.Part.EVENTS, message));
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.EVENTS, message)));
         }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
                     () -> pulls.pullLinks(load.repo(), number),
                     linked -> model.onPullLinked(id, number, linked),
-                    message -> model.onPullFailure(id, number, PullScreen.Part.LINKED, message));
+                    message -> run(model.onPullFailure(id, number, PullScreen.Part.LINKED, message)));
         }
         if (parts.contains(PullScreen.Part.HEAD)) {
             background("gh-luna-pull", () -> {
@@ -1278,9 +1278,9 @@ public final class GhLunaApp extends ToolkitApp {
                 } catch (IOException | RuntimeException failure) {
                     String message = messageOf(failure);
                     post(() -> {
-                        model.onPullFailure(id, number, message);
+                        run(model.onPullFailure(id, number, message));
                         if (parts.contains(PullScreen.Part.CHECKS)) {
-                            model.onPullFailure(id, number, PullScreen.Part.CHECKS, message);
+                            run(model.onPullFailure(id, number, PullScreen.Part.CHECKS, message));
                         }
                     });
                     return;
@@ -1309,13 +1309,13 @@ public final class GhLunaApp extends ToolkitApp {
             part(
                     () -> pulls.issueLinks(load.repo(), number),
                     linked -> model.onIssueLinked(id, number, linked),
-                    message -> model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message));
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message)));
         }
         if (load.parts().contains(IssueScreen.Part.EVENTS)) {
             part(
                     () -> pulls.timeline(load.repo(), number),
                     events -> model.onIssueEvents(id, number, events),
-                    message -> model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message));
+                    message -> run(model.onIssueFailure(id, number, IssueScreen.Part.EVENTS, message)));
         }
         if (load.parts().contains(IssueScreen.Part.COMMENTS)) {
             part(
@@ -2471,7 +2471,7 @@ public final class GhLunaApp extends ToolkitApp {
             post(() -> model.onPullChecks(load.requestId(), load.number(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message));
+            post(() -> run(model.onPullFailure(load.requestId(), load.number(), PullScreen.Part.CHECKS, message)));
         }
     }
 

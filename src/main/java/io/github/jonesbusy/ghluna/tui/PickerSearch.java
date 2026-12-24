@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,6 +93,22 @@ public record PickerSearch(
             return this;
         }
         return new PickerSearch(keyword, found, OptionalLong.empty(), Optional.of(message));
+    }
+
+    /** Without {@code repos}, deleted on GitHub: its search still finds them for a while. */
+    public PickerSearch without(Collection<RepoRef> repos) {
+        return new PickerSearch(
+                keyword,
+                found.map(answer -> new FoundRepos(
+                        answer.repos().stream()
+                                .filter(repo -> !repos.contains(repo))
+                                .toList(),
+                        answer.flags(),
+                        answer.pushed(),
+                        answer.stars(),
+                        answer.total())),
+                searching,
+                failure);
     }
 
     private boolean awaits(long requestId) {

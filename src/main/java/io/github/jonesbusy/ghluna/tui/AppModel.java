@@ -8557,7 +8557,10 @@ public final class AppModel {
                 .withGit(Optional.empty())
                 .withProposed(Optional.empty())
                 .withNote(Optional.of(Note.info("On the worktree " + worktree.path())))
-                .withWork(open.work().withPopup(Optional.empty())));
+                // The files marked are those of the folder left: a commit here would name them
+                .withWork(open.work()
+                        .withPopup(Optional.empty())
+                        .withFiles(open.work().files().withoutMarks())));
         return reloadRepo();
     }
 
@@ -9492,49 +9495,46 @@ public final class AppModel {
         updateRepoPopup(requestId, RepoPopup.File.class, file -> file.withFailure(message));
     }
 
+    /** Changes the popup that waits for {@code requestId}, even while another is written over it. */
     private <T extends RepoPopup> void updateRepoPopup(long requestId, Class<T> kind, UnaryOperator<T> change) {
-        if (state.open() == null) {
-            return;
-        }
-        state.open()
-                .work()
-                .popup()
-                .filter(kind::isInstance)
-                .map(kind::cast)
-                .filter(popup -> switch (popup) {
-                    case RepoPopup.Branches branches -> branches.requestId() == requestId;
-                    case RepoPopup.File file -> file.requestId() == requestId;
-                    case RepoPopup.Changes changes -> changes.diff().requestId() == requestId;
-                    case RepoPopup.NewPull pull -> pull.requestId() == requestId;
-                    case RepoPopup.Commit ignored -> false;
-                    case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
-                    case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
-                    case RepoPopup.Run run -> run.requestId() == requestId;
-                    case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
-                    case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
-                    case RepoPopup.ReleasePage ignored -> false;
-                    case RepoPopup.RerunJob ignored -> false;
-                    case RepoPopup.Watch watch -> watch.requestId() == requestId;
-                    case RepoPopup.Security security -> security.waitsFor(requestId);
-                    case RepoPopup.History history -> history.commits().requestId() == requestId;
-                    case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
-                    case RepoPopup.GitDetails details -> details.requestId() == requestId;
-                    case RepoPopup.Compare compare -> compare.requestId() == requestId;
-                    case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
-                    case RepoPopup.Tags tags -> tags.requestId() == requestId;
-                    case RepoPopup.NewTag ignored -> false;
-                    case RepoPopup.CommitCompose ignored -> false;
-                    case RepoPopup.Topics topics -> topics.requestId() == requestId;
-                    case RepoPopup.FindFile ignored -> false;
-                    case RepoPopup.Search search -> search.requestId() == requestId;
-                    case RepoPopup.DefaultBranch ignored -> false;
-                    case RepoPopup.PushTarget ignored -> false;
-                    case RepoPopup.Stashes stashes -> stashes.list().requestId() == requestId;
-                    case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
-                    case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
-                    case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
-                })
-                .ifPresent(popup -> setRepoPopup(Optional.of(change.apply(popup))));
+        updateRepoPopup(
+                popup -> kind.isInstance(popup) && waitsFor(popup, requestId) ? change.apply(kind.cast(popup)) : popup);
+    }
+
+    private static boolean waitsFor(RepoPopup popup, long requestId) {
+        return switch (popup) {
+            case RepoPopup.Branches branches -> branches.requestId() == requestId;
+            case RepoPopup.File file -> file.requestId() == requestId;
+            case RepoPopup.Changes changes -> changes.diff().requestId() == requestId;
+            case RepoPopup.NewPull pull -> pull.requestId() == requestId;
+            case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
+            case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
+            case RepoPopup.Run run -> run.requestId() == requestId;
+            case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
+            case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
+            case RepoPopup.Watch watch -> watch.requestId() == requestId;
+            case RepoPopup.Security security -> security.waitsFor(requestId);
+            case RepoPopup.History history -> history.commits().requestId() == requestId;
+            case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
+            case RepoPopup.GitDetails details -> details.requestId() == requestId;
+            case RepoPopup.Compare compare -> compare.requestId() == requestId;
+            case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
+            case RepoPopup.Tags tags -> tags.requestId() == requestId;
+            case RepoPopup.Topics topics -> topics.requestId() == requestId;
+            case RepoPopup.Search search -> search.requestId() == requestId;
+            case RepoPopup.Stashes stashes -> stashes.list().requestId() == requestId;
+            case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
+            case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
+            case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
+            case RepoPopup.Commit _,
+                    RepoPopup.ReleasePage _,
+                    RepoPopup.RerunJob _,
+                    RepoPopup.NewTag _,
+                    RepoPopup.CommitCompose _,
+                    RepoPopup.FindFile _,
+                    RepoPopup.DefaultBranch _,
+                    RepoPopup.PushTarget _ -> false;
+        };
     }
 
     private Effect setRepoPopup(Optional<? extends RepoPopup> popup) {
@@ -9725,16 +9725,8 @@ public final class AppModel {
                 setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
                 return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
             }
-            // The alert's read answered while its file was shown, and was dropped
-            case RepoPopup.Security security
-            when security.page().filter(RepoPopup.Security.AlertPage::reading).isPresent() -> {
-                RepoPopup.Security.AlertPage page = security.page().get();
-                setRepoPopup(Optional.of(security.withPage(Optional.of(page.rereading(id)))));
-                return new Effect.LoadSecurityAlert(
-                        id,
-                        state.open().repo(),
-                        page.alert().kind(),
-                        page.alert().id());
+            case RepoPopup.Security security -> {
+                return backToSecurity(security);
             }
             case RepoPopup.Search search
             when search.requestId() == OUTDATED -> {
@@ -9746,6 +9738,40 @@ public final class AppModel {
                 return setRepoPopup(popup);
             }
         }
+    }
+
+    /** The security popup again: what answered while a file or another repository was shown was dropped, and is asked again. */
+    private Effect backToSecurity(RepoPopup.Security shown) {
+        RepoRef repo = state.open().repo();
+        RepoPopup.Security security = shown;
+        List<Effect> effects = new ArrayList<>();
+        if (security.paging().reading()
+                || (security.alerts().isEmpty() && security.failure().isEmpty())) {
+            long id = nextId();
+            security = security.rereading(id);
+            effects.add(new Effect.LoadSecurityAlerts(id, repo, security.kind(), security.closed()));
+        } else if (security.paging().growing() != 0) {
+            long id = nextId();
+            security = security.growing(id);
+            effects.add(new Effect.LoadMoreSecurityAlerts(
+                    id, security.kind(), security.paging().next()));
+        }
+        Optional<RepoPopup.Security.AlertPage> page = security.page();
+        if (page.isPresent() && page.get().reading()) {
+            long id = nextId();
+            security = security.withPage(Optional.of(page.get().rereading(id)));
+            SecurityAlert alert = page.get().alert();
+            effects.add(new Effect.LoadSecurityAlert(id, repo, alert.kind(), alert.id()));
+        } else if (page.isPresent()
+                && page.get().lookingForFix()
+                && page.get().alert() instanceof DependabotAlert alert) {
+            long id = nextId();
+            security = security.withPage(Optional.of(page.get().lookingAgain(id)));
+            effects.add(new Effect.LoadFixingPull(id, repo, alert));
+        }
+        setRepoPopup(Optional.of(security.withFixes(security.fixes().interrupted())));
+        effects.add(lookUpFixes());
+        return Effect.all(effects);
     }
 
     private Effect openHistory(String branch) {
@@ -10585,7 +10611,8 @@ public final class AppModel {
         }
         long id = nextId();
         setRepoPopup(Optional.of(tags.get().reading(id, name, new Note(true, text))));
-        return new Effect.LoadTags(id, state.open().repo(), state.open().path());
+        return Effect.all(
+                new Effect.LoadTags(id, state.open().repo(), state.open().path()), runsAfterPush());
     }
 
     /** git refused the push: the tags stay as they are, with git's reason. */
@@ -10641,7 +10668,10 @@ public final class AppModel {
                 : tags.selected().map(Tag::name);
         long id = nextId();
         setRepoPopup(Optional.of(tags.reading(id, focus, said)));
-        return new Effect.LoadTags(id, state.open().repo(), state.open().path());
+        // GitHub turns the release of a deleted tag into a draft
+        return Effect.all(
+                new Effect.LoadTags(id, state.open().repo(), state.open().path()),
+                state.open().work().releases().asked() ? loadReleases() : Effect.NONE);
     }
 
     private Optional<RepoPopup.Tags> runningTagWrite(long requestId) {
@@ -10806,6 +10836,10 @@ public final class AppModel {
     }
 
     /** Reads the runs again once GitHub has had time to start the one just asked for. The notice stays. */
+    private Effect runsAfterPush() {
+        return state.open().work().actions().asked() ? loadRunsLater() : Effect.NONE;
+    }
+
     private Effect loadRunsLater() {
         long id = nextId();
         ActionsTab actions = state.open().work().actions();
@@ -13454,18 +13488,9 @@ public final class AppModel {
         if (failure.isPresent()) {
             setOpen(open.withNote(Optional.of(new Note(false, failure.get()))));
         }
-        List<Effect> effects = new ArrayList<>();
-        if (open.work().popup().orElse(null) instanceof RepoPopup.File file
-                && file.path().equals(path)) {
-            long id = nextId();
-            setRepoPopup(Optional.of(file.rereading(id).withBack(file.back().map(AppModel::outdated))));
-            effects.add(new Effect.ReadFile(id, checkout, path));
-        }
+        Effect shown = rereadClonePopup();
         // A read still running started before the edit: this one replaces it
-        if (!isBusy(state.open())) {
-            effects.add(reloadRepo());
-        }
-        return Effect.all(effects);
+        return Effect.all(shown, isBusy(state.open()) ? Effect.NONE : reloadRepo());
     }
 
     /** Columns ← and → shift a file sideways. */
@@ -13683,7 +13708,10 @@ public final class AppModel {
                     .orElse(details));
             return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
-        Effect reload = reloadRepo();
+        Effect reload = Effect.all(
+                reloadRepo(),
+                rereadClonePopup(),
+                result.ok() && result.operation() == RepoOperation.PUSH ? runsAfterPush() : Effect.NONE);
         // A cleanup deletes one branch after another: the picker comes back with what is left,
         // unless the user went to something else while git ran
         if (result.operation() == RepoOperation.DELETE_BRANCH
@@ -13699,10 +13727,32 @@ public final class AppModel {
                     .withWork(state.open()
                             .work()
                             .withPopup(Optional.of(RepoPopup.Branches.reloading(id, current, before)))));
-            return new Effect.Batch(List.of(
-                    reload, new Effect.LoadBranches(id, state.open().path().orElseThrow())));
+            return Effect.all(
+                    reload, new Effect.LoadBranches(id, state.open().path().orElseThrow()));
         }
         return reload;
+    }
+
+    /** The file or the diff of the clone on screen, read again: the change that just ended may have rewritten it. */
+    private Effect rereadClonePopup() {
+        Optional<Path> checkout = state.open().path();
+        if (checkout.isEmpty()) {
+            return Effect.NONE;
+        }
+        return switch (state.open().work().popup().orElse(null)) {
+            case RepoPopup.File file
+            when file.commit().isEmpty() -> {
+                long id = nextId();
+                setRepoPopup(Optional.of(file.rereading(id).withBack(file.back().map(AppModel::outdated))));
+                yield new Effect.ReadFile(id, checkout.get(), file.path());
+            }
+            case RepoPopup.Changes changes -> {
+                long id = nextId();
+                setRepoPopup(Optional.of(new RepoPopup.Changes(changes.diff().rereading(id))));
+                yield new Effect.LoadLocalDiff(id, checkout.get());
+            }
+            case null, default -> Effect.NONE;
+        };
     }
 
     /**
@@ -14363,8 +14413,8 @@ public final class AppModel {
     }
 
     /** The pull request itself could not be read. */
-    public void onPullFailure(long requestId, int number, String message) {
-        onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
+    public Effect onPullFailure(long requestId, int number, String message) {
+        return onPullFailure(requestId, number, PullScreen.Part.HEAD, message);
     }
 
     public Effect onPullFailure(long requestId, int number, PullScreen.Part part, String message) {
@@ -15900,6 +15950,10 @@ public final class AppModel {
             }
             setPicker(state.picker().withoutClones(deleted));
             return reloadList();
+        }
+        if (bulk.change() == RepoAction.Change.DELETE_FORKS) {
+            PickerState shown = state.picker();
+            setPicker(shown.withSearch(shown.search().without(changed)).anchoredTo(shown));
         }
         if (onIt && state.screen() == Screen.REPOSITORY) {
             return new Effect.Batch(List.of(reloadList(), reloadRepo()));
