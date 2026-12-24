@@ -104,7 +104,8 @@ confirm it.
   back), a commit opens in the browser; in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in
   the browser. Release notes, security alerts and advisories, Markdown files and the README tile work the same way:
   a click opens a reference in gh-luna, `]` and `[` choose one from the keyboard, and `Esc` comes back to the same
-  place.
+  place. `J` in any of these texts, and in the comment popup, lists the issues and pull requests it links to, each once
+  with its state and title, to open one in gh-luna or in the browser.
 - **Mentions and references while writing:** in every Markdown editor (a comment, a description, a review and its line
   comments, a new issue or pull request), `@` lists the conversation's participants and the users who can be assigned,
   and `#` the repository's issues and pull requests, filtered as you type. A number or words that match none of them
@@ -181,6 +182,7 @@ Then:
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
 | `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file or the README; `Enter` opens a `#12` in gh-luna |
+| `J` | Pull request or issue: its linked and mentioned items. In a text with links: the issues and pull requests it links to |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 

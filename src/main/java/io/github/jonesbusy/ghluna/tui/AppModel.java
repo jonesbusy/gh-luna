@@ -1334,6 +1334,10 @@ public final class AppModel {
         if ((state.quitAsked() || state.doctor().isPresent()) && !(action instanceof Command)) {
             return Effect.NONE;
         }
+        // The text under the list of its links must not move, nor open a link, while the list covers it
+        if (!(action instanceof Command) && TextLinks.shown(state, width).isPresent()) {
+            return Effect.NONE;
+        }
         return switch (action) {
             case Command command
             when command == Command.PASTE || command == Command.PASTE_SELECTION ->
@@ -1546,9 +1550,32 @@ public final class AppModel {
 
     /** GitHub said what the references of the conversation are: kept unless the user has left the item since. */
     public void onMentions(long requestId, List<Linked> mentioned) {
+        if (textLinksAsked(requestId)) {
+            setTextLinks(state.open().work().textLinks().map(list -> list.answered(requestId, mentioned)));
+            return;
+        }
         if (state.open() != null && state.open().work().detail().isPresent()) {
             updateDetail(current -> current.withMentions(current.mentions().answered(requestId, mentioned)));
         }
+    }
+
+    /** The references could not be read: a text's list keeps its rows without titles, with {@code message}. */
+    public void onMentionsFailure(long requestId, String message) {
+        if (textLinksAsked(requestId)) {
+            setTextLinks(state.open().work().textLinks().map(list -> list.failed(requestId, message)));
+            return;
+        }
+        onMentionsFailure(requestId);
+    }
+
+    /** Whether {@code requestId} is the read the list of a text's links waits for: one closed since is dropped. */
+    private boolean textLinksAsked(long requestId) {
+        return state.open() != null
+                && state.open()
+                        .work()
+                        .textLinks()
+                        .filter(list -> list.requestId() == requestId)
+                        .isPresent();
     }
 
     /** The references could not be read: J lists the linked items alone, and a later read of the item tries again. */
@@ -1619,8 +1646,91 @@ public final class AppModel {
                         .orElse(Effect.NONE));
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
+            case LINKED ->
+                Optional.of(openTextLinks(TextLinks.of(
+                        text.get().place(),
+                        TextLinks.name(state),
+                        text.get().links(),
+                        state.open().repo(),
+                        Optional.empty(),
+                        List.of())));
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * The key J on a text with links: its one issue or pull request of this repository opens at once, as on a pull
+     * request's screen; otherwise the list opens, with a note when the text links to none, and GitHub is asked what the
+     * first ones are.
+     */
+    private Effect openTextLinks(TextLinks list) {
+        if (list.rows().size() == 1
+                && list.rows().getFirst().reference().repo().equals(state.open().repo())) {
+            return openTextLink(list.rows().getFirst());
+        }
+        return askTextLinks(list);
+    }
+
+    /**
+     * The list of a text's links: the arrows choose, Enter opens the item here, o on GitHub (O copies its link), and Esc
+     * closes the list onto the text as it was.
+     */
+    private Effect textLinksCommand(TextLinks list, Command command, int pageRows) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> askTextLinks(list.moved(-1));
+            case MOVE_DOWN -> askTextLinks(list.moved(1));
+            case PAGE_UP -> askTextLinks(list.moved(-pageRows));
+            case PAGE_DOWN -> askTextLinks(list.moved(pageRows));
+            case HOME -> askTextLinks(list.moved(-FAR));
+            case END -> askTextLinks(list.moved(FAR));
+            case OPEN -> list.chosen().map(this::openTextLink).orElseGet(() -> setTextLinks(Optional.empty()));
+            case OPEN_BROWSER ->
+                list.chosen().<Effect>map(row -> new Effect.OpenUrl(row.link())).orElse(Effect.NONE);
+            case CLOSE_OVERLAY, LINKED -> setTextLinks(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The list as it now is, with GitHub asked about the next references once the cursor nears them. */
+    private Effect askTextLinks(TextLinks list) {
+        List<ItemRef> wanted = list.wanted();
+        if (wanted.isEmpty()) {
+            return setTextLinks(Optional.of(list));
+        }
+        long id = nextId();
+        setTextLinks(Optional.of(list.asking(id, wanted)));
+        return new Effect.ResolveMentions(id, wanted);
+    }
+
+    /**
+     * Opens an item of the list in place of the text, as Enter on its link does: Esc then comes back to the text, not to
+     * the list. An item GitHub has not said the kind of is asked first, as a link is.
+     */
+    private Effect openTextLink(TextLinks.Row row) {
+        Optional<DetailScreen> shown = state.open().work().detail();
+        boolean waits = shown.map(detail ->
+                        detail.proposed().isPresent() || detail.running().isPresent())
+                .orElseGet(this::movedOnFromReference);
+        setTextLinks(Optional.empty());
+        if (waits) {
+            referenceNote(new Note(false, WAIT));
+            return Effect.NONE;
+        }
+        if (row.item().isEmpty()) {
+            return openReference(row.reference());
+        }
+        ItemRef target = row.reference();
+        WorkItem.Kind kind = row.item().get().kind();
+        setReader(Optional.empty());
+        return shown.isPresent()
+                ? openItem(target.repo(), kind, target.number())
+                : openOverPage(target.repo(), kind, target.number());
+    }
+
+    private Effect setTextLinks(Optional<TextLinks> value) {
+        setOpen(state.open().withWork(state.open().work().withTextLinks(value)));
+        return Effect.NONE;
     }
 
     private Effect setLink(ChosenLink value) {
@@ -1879,6 +1989,11 @@ public final class AppModel {
         }
         if (state.sortMenu().isPresent()) {
             return sortMenuCommand(command);
+        }
+        // The list J opened over a text takes the keys before the comment popup, the page and the README under it
+        Optional<TextLinks> textLinks = TextLinks.shown(state, width);
+        if (textLinks.isPresent()) {
+            return textLinksCommand(textLinks.get(), command, pageRows);
         }
         if (state.reader().isPresent()) {
             return readerCommand(command);
@@ -2228,8 +2343,30 @@ public final class AppModel {
             case MODERATE ->
                 !reader.description() && popupAllowed() ? openModerate(Optional.of(reader.comment())) : Effect.NONE;
             case REACT -> popupAllowed() ? openReactions(Optional.of(reader)) : Effect.NONE;
+            case LINKED -> openReaderLinks(reader, links);
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * J in the comment popup: the issues and pull requests of that text alone, without the item on screen, with what the
+     * conversation's mentions already say of them, so only the others are asked.
+     */
+    private Effect openReaderLinks(AppState.Reader reader, List<CommentText.Link> links) {
+        Optional<DetailScreen> detail = state.open().work().detail();
+        if (detail.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoRef repo = state.open().repo();
+        List<Linked> known = new ArrayList<>(detail.get().mentions().items().orElse(List.of()));
+        detail.get().reachable().ifPresent(known::addAll);
+        return openTextLinks(TextLinks.of(
+                TextLinks.readerPlace(repo, detail.get().number(), reader),
+                TextLinks.name(state),
+                links,
+                repo,
+                Optional.of(new ItemRef(repo, detail.get().number())),
+                known));
     }
 
     private Effect toggleStale() {

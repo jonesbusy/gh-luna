@@ -62,6 +62,15 @@
   of its links into `RepoWork.link` (`ChosenLink`, which holds only in its `place`), through `AppModel.linkCommand`,
   which each page's handler asks first, and `AppView.withTextLinks` adds the hints. A new text with links joins
   `LinkedText.of` and marks its rows with `AppView.markedSpans`.
+  `J` there (`LINKED` in `linkCommand`, and `readerCommand` for the comment popup) opens `RepoWork.textLinks`
+  (`TextLinks`), not `PullPopup.Links`: the text's issues and pull requests, each once, without the item on screen,
+  tied to its `place` as `ChosenLink` is (`TextLinks.readerPlace` for the comment popup), so the text underneath stays
+  untouched. `TextLinks.shown` decides whether it shows; `AppModel.dispatch` gives it the keys before the comment
+  popup, the page and the README, `act` drops clicks under it, and `AppView.withTextLinksList` draws it over them.
+  It asks `Effect.ResolveMentions` under its own id, `PullClient.MENTIONS_LIMIT` references at a time
+  (`TextLinks.wanted`, as the cursor nears the rows not asked); `onMentions` and `onMentionsFailure` match that id
+  first, so an answer for a list closed since is dropped, and a failure keeps the rows. Enter opens a row GitHub
+  answered through `openItem` or `openOverPage`, any other through `openReference`, after the same checks as a click.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. A job that runs
   shows its steps in the same view, followed by `LogView.live` (`AppModel.onJob`, `onJobDue`) until it finishes, then its log. The workflow
