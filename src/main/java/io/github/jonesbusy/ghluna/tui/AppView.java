@@ -10540,15 +10540,6 @@ public final class AppView {
         return new KeyMap.DiffSpot(thread, viewed, true);
     }
 
-    /**
-     * The key line of a diff, from its keys, most useful first and Esc last: {@code c comment} after the range where
-     * the commit or the pull request takes comments, Esc dropping the range while one is marked. The least useful go first when the line
-     * is wider than {@code room}; the first key and Esc always stay.
-     */
-    static String diffKeys(List<String> keys, PullPopup.Diff diff, boolean onOwnComment, int room) {
-        return diffKeys(keys, diff, onOwnComment, KeyMap.DiffSpot.NONE, room);
-    }
-
     static String diffKeys(
             List<String> keys, PullPopup.Diff diff, boolean onOwnComment, KeyMap.DiffSpot spot, int room) {
         List<String> parts = new ArrayList<>();

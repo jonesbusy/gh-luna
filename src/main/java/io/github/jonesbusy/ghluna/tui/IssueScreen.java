@@ -319,7 +319,6 @@ public record IssueScreen(
                 events);
     }
 
-    @Override
     public IssueScreen withBack(Optional<DetailScreen> value) {
         return new IssueScreen(
                 number,
@@ -525,7 +524,6 @@ public record IssueScreen(
         return head.isPresent() && !loading.containsKey(Part.HEAD) && !loading.containsKey(Part.COMMENTS);
     }
 
-    @Override
     public IssueScreen withLeft(Optional<AppState.OpenRepo> value) {
         return new IssueScreen(
                 number,

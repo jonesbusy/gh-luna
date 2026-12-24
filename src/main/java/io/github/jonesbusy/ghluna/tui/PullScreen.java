@@ -440,7 +440,6 @@ public record PullScreen(
                 stack);
     }
 
-    @Override
     public PullScreen withBack(Optional<DetailScreen> value) {
         return new PullScreen(
                 number,
@@ -743,7 +742,6 @@ public record PullScreen(
                 && !loading.containsKey(Part.REVIEWS);
     }
 
-    @Override
     public PullScreen withLeft(Optional<AppState.OpenRepo> value) {
         return new PullScreen(
                 number,

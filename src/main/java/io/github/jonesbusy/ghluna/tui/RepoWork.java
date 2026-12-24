@@ -73,10 +73,6 @@ public record RepoWork(
         return section == Section.PULLS || section == Section.ISSUES;
     }
 
-    public RepoWork next() {
-        return withSection(section.next());
-    }
-
     public RepoWork withSection(Section value) {
         return new RepoWork(
                 value,

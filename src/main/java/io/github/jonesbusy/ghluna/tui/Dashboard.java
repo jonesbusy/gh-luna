@@ -146,11 +146,6 @@ public record Dashboard(
                     marked, Optional.of(new Proposal(operation, items)), running, Optional.empty(), Optional.empty());
         }
 
-        /** A label change chosen in the picker, which waits behind the confirmation so Esc goes back to it. */
-        public Bulk proposingLabels(List<WorkItem> items, List<String> target) {
-            return proposingLabels(Picking.LABELS, items, target);
-        }
-
         /** A label or assignee change chosen in its picker, which waits behind the confirmation as above. */
         public Bulk proposingLabels(Picking picking, List<WorkItem> items, List<String> target) {
             return new Bulk(

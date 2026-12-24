@@ -156,10 +156,6 @@ public sealed interface PullPopup {
             this(original, edit, discarding, comment, Completion.NONE);
         }
 
-        Body(String original, TextEdit edit, boolean discarding) {
-            this(original, edit, discarding, Optional.empty());
-        }
-
         static Body of(String description) {
             return new Body(description, TextEdit.of(description), false, Optional.empty());
         }
@@ -246,10 +242,6 @@ public sealed interface PullPopup {
 
         Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
             this(replyTo, start, edit, discarding, preview, Completion.NONE);
-        }
-
-        Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding) {
-            this(replyTo, start, edit, discarding, OptionalInt.empty());
         }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
@@ -592,11 +584,6 @@ public sealed interface PullPopup {
         Optional<String> selected() {
             List<String> shown = shown();
             return shown.isEmpty() || onNew() ? Optional.empty() : Optional.of(shown.get(clampedCursor()));
-        }
-
-        /** Whether a creation or deletion waits for Enter or runs: the picker then takes no other key. */
-        boolean busy() {
-            return proposed.isPresent() || running.isPresent();
         }
 
         Labels moved(int delta) {
@@ -1720,11 +1707,6 @@ public sealed interface PullPopup {
                 Map<String, CheckRollup> all = new HashMap<>(read);
                 all.putAll(answer);
                 return new Rollups(requestId, all);
-            }
-
-            /** Whether some commit has checks: only then do the lists show the column. */
-            boolean any() {
-                return read.values().stream().anyMatch(CheckRollup::any);
             }
         }
 

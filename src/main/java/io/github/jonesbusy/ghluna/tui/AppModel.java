@@ -1040,39 +1040,6 @@ public final class AppModel {
             public Run {
                 deletions = List.copyOf(deletions);
             }
-
-            Run(
-                    long requestId,
-                    RepoOperation operation,
-                    RepoRef repo,
-                    Optional<Path> path,
-                    Path root,
-                    String defaultBranch,
-                    Optional<String> branch,
-                    List<BranchDeletion> deletions) {
-                this(
-                        requestId,
-                        operation,
-                        repo,
-                        path,
-                        root,
-                        defaultBranch,
-                        branch,
-                        deletions,
-                        Optional.empty(),
-                        Optional.empty());
-            }
-
-            Run(
-                    long requestId,
-                    RepoOperation operation,
-                    RepoRef repo,
-                    Optional<Path> path,
-                    Path root,
-                    String defaultBranch,
-                    Optional<String> branch) {
-                this(requestId, operation, repo, path, root, defaultBranch, branch, List.of());
-            }
         }
 
         record Batch(List<Effect> effects) implements Effect {}

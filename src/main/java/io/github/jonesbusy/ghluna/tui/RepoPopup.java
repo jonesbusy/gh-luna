@@ -401,10 +401,6 @@ public sealed interface RepoPopup {
             return withValue(values.get(field) + Character.toString(codePoint));
         }
 
-        LineInput typed(String text) {
-            return withValue(values.get(field) + text.replaceAll("[\\r\\n\\t]", ""));
-        }
-
         LineInput erased() {
             return withValue(AppModel.withoutLast(values.get(field)));
         }
@@ -604,11 +600,6 @@ public sealed interface RepoPopup {
         public Optional<LineInput> typed() {
             return proposed.isPresent() ? Optional.empty() : input;
         }
-
-        /** Whether the keys are commands: nothing typed, proposed or running. */
-        public boolean browsing() {
-            return input.isEmpty() && proposed.isEmpty() && running.isEmpty();
-        }
     }
 
     /**
@@ -774,10 +765,6 @@ public sealed interface RepoPopup {
 
         Worktrees with(ListState<GitWorktree> value) {
             return new Worktrees(value, branches, here, hereReal, real, marked, progress);
-        }
-
-        Worktrees withBranches(List<String> value) {
-            return new Worktrees(list, value, here, hereReal, real, marked, progress);
         }
 
         Worktrees withMarked(List<Path> value) {
@@ -2864,10 +2851,6 @@ public sealed interface RepoPopup {
             fixes = fixes == null ? Fixes.NONE : fixes;
         }
 
-        static Security loading(SecurityKind kind, long requestId) {
-            return loading(kind, requestId, Choices.NONE);
-        }
-
         static Security loading(SecurityKind kind, long requestId, Choices choices) {
             return new Security(
                     kind,
@@ -3995,21 +3978,6 @@ public sealed interface RepoPopup {
             pulls = pulls == null ? Pulls.NONE : pulls;
         }
 
-        /** A picker with no pull request asked yet. */
-        public Branches(
-                long requestId,
-                Optional<List<GitBranch>> branches,
-                String current,
-                String filter,
-                int cursor,
-                Optional<String> failure,
-                Optional<String> chosen,
-                boolean create,
-                List<String> marked,
-                Optional<Deletion> deletion) {
-            this(requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, Pulls.NONE);
-        }
-
         /**
          * The pull requests GitHub has from the branches, by branch: a branch asked with none has no entry. A refresh
          * keeps what was found until the new answer replaces it.
@@ -4920,10 +4888,6 @@ public sealed interface RepoPopup {
                     blaming,
                     OptionalInt.empty(),
                     Optional.empty());
-        }
-
-        static File loading(long requestId, String path) {
-            return loading(requestId, path, false);
         }
 
         /** A file of the clone, laid out from Markdown when {@code markdown}. */

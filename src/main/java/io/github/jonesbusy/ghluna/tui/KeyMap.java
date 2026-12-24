@@ -1712,14 +1712,10 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
-    /** The security popup on alerts x dismisses: Dependabot's, code scanning's and secret scanning's, not advisories. */
-    public static List<Hint> securityHints(boolean dismissable) {
-        return securityHints(dismissable, false);
-    }
-
     /**
-     * As {@link #securityHints(boolean)}, with {@code /} to filter the alerts read, and Esc clearing the keyword when
-     * {@code filtered}.
+     * The security popup, with {@code /} to filter the alerts read, and Esc clearing the keyword when {@code filtered}.
+     * {@code dismissable} is for the alerts x dismisses: Dependabot's, code scanning's and secret scanning's, not
+     * advisories.
      */
     public static List<Hint> securityHints(boolean dismissable, boolean filtered) {
         List<Hint> hints = new ArrayList<>(SECURITY_HINTS);
@@ -1789,18 +1785,9 @@ public final class KeyMap {
 
     /**
      * One alert read in full: Enter opens what {@code enter} names, when there is something to open: the pull request
-     * that fixes it, or the file a code scanning alert points at.
+     * that fixes it, or the file a code scanning alert points at. {@code x} is what x does to it: dismiss an open one,
+     * reopen a closed one, nothing on an advisory.
      */
-    public static List<Hint> alertHints(Optional<String> enter) {
-        return alertHints(enter, false);
-    }
-
-    /** As {@link #alertHints(Optional)}, with x when it dismisses the alert: an open one, not an advisory. */
-    public static List<Hint> alertHints(Optional<String> enter, boolean dismissable) {
-        return alertHints(enter, dismissable ? Optional.of("dismiss") : Optional.empty());
-    }
-
-    /** As {@link #alertHints(Optional)}, with what x does to the alert: dismiss an open one, reopen a closed one. */
     public static List<Hint> alertHints(Optional<String> enter, Optional<String> x) {
         List<Hint> hints = new ArrayList<>();
         enter.ifPresent(label -> hints.add(new Hint("enter", label)));

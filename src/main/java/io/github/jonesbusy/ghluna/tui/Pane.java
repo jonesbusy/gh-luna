@@ -24,10 +24,6 @@ public record Pane(Items items, int cursor, ListFilter filter, OptionalLong grow
         this(items, cursor, filter, OptionalLong.empty(), Found.NONE);
     }
 
-    public Pane(Items items, int cursor, ListFilter filter, OptionalLong growing) {
-        this(items, cursor, filter, growing, Found.NONE);
-    }
-
     public static Pane loading() {
         return new Pane(new Items.Loading(), 0, ListFilter.initial());
     }

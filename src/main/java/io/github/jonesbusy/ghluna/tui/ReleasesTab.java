@@ -196,11 +196,6 @@ public record ReleasesTab(
                 paging.reading(true));
     }
 
-    /** New releases keep the cursor on the release it was on, when it is still listed. */
-    ReleasesTab withReleases(List<Release> value) {
-        return withReleases(value, Optional.empty(), Paging.NONE);
-    }
-
     /**
      * One report of a read: the releases, a notice when they are a saved copy GitHub could not replace, and how far back
      * they reach. The tab is loading until the last report of the read. The cursor stays on its release.
