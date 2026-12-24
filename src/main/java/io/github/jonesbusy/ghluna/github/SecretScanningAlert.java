@@ -44,6 +44,23 @@ public record SecretScanningAlert(
         String url)
         implements NumberedAlert {
 
+    /**
+     * The generic patterns, which GitHub lists only when they are named: private keys, authentication headers, connection
+     * strings, and the passwords its AI found. A type GitHub adds later is missing until it is added here.
+     */
+    public static final List<String> GENERIC_TYPES = List.of(
+            "ec_private_key",
+            "generic_private_key",
+            "http_basic_authentication_header",
+            "http_bearer_authentication_header",
+            "mongodb_connection_string",
+            "mysql_connection_url",
+            "openssh_private_key",
+            "pgp_private_key",
+            "postgres_connection_string",
+            "rsa_private_key",
+            "password");
+
     /** Push protection blocked the secret, and {@code by} pushed it anyway at {@code at}. */
     public record Bypass(String by, Instant at) {}
 
@@ -132,6 +149,11 @@ public record SecretScanningAlert(
             flags.add("in other repositories");
         }
         return flags;
+    }
+
+    /** Whether it is a generic secret, which GitHub lists apart from the default patterns and never checks. */
+    public boolean generic() {
+        return GENERIC_TYPES.contains(secretType);
     }
 
     /** The name of the kind of secret, GitHub's identifier when it gives no name. */

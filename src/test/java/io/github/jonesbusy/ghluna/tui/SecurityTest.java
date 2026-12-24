@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -757,6 +758,36 @@ class SecurityTest {
         model.onSecurityAlert(read.requestId(), everyPlace());
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-60x16.txt", model, 60, 16);
+    }
+
+    /** A generic secret, which GitHub lists apart, beside {@link #SECRETS}: its page says it is generic. */
+    @Test
+    void genericSecret80x24() throws IOException {
+        AppModel model = listed();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        SecretScanningAlert generic = secret(
+                6,
+                "http_basic_authentication_header",
+                "HTTP basic authentication header",
+                "Generic",
+                "unknown",
+                false,
+                false,
+                List.of(IN_FILE),
+                2);
+        List<SecurityAlert> all = new ArrayList<>(SECRETS);
+        all.add(generic);
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(all));
+        assertEquals(List.of(4, 3, 6, 2), numbers(popup(model)));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        ScreensGoldenTest.assertGolden("security-secret-scanning-generic-80x24.txt", model, 80, 24);
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertEquals("6", read.id());
+        model.onSecurityAlert(read.requestId(), generic);
+        ScreensGoldenTest.assertGolden("security-secret-scanning-generic-alert-80x24.txt", model, 80, 24);
     }
 
     static SecurityAdvisory advisory(String ghsa, AlertSeverity severity, String state, String cve, int daysAgo) {

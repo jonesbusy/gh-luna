@@ -16,10 +16,12 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
@@ -28,6 +30,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * A repository's security alerts and advisories, one {@link SecurityKind} at a time, one read alone, and the pull request
@@ -53,23 +56,41 @@ public class SecurityClient {
     /**
      * One page of the alerts of one kind, as GitHub listed it.
      *
-     * @param next the path of the page after it, from the {@code Link} header's {@code rel="next"}: empty on the last
-     *     page. Only a path on the API itself is kept, so the token never leaves it
+     * @param next the path of the page after it, from the {@code Link} header's {@code rel="next"}, one for each list
+     *     that has more: secret scanning lists its default and its generic secrets apart, each paged on its own. Empty
+     *     once every list is read. Only a path on the API itself is kept, so the token never leaves it
      */
-    public record Listed(List<SecurityAlert> alerts, Optional<String> next) {
+    public record Listed(List<SecurityAlert> alerts, List<String> next) {
 
         public Listed {
             alerts = List.copyOf(alerts);
+            next = List.copyOf(next);
         }
 
         /** A list with no page after it. */
         public Listed(List<SecurityAlert> alerts) {
-            this(alerts, Optional.empty());
+            this(alerts, List.of());
         }
 
-        /** Whether GitHub holds more alerts than the ones read: the page after them is {@link #next}. */
+        /** One list's page, with the path of the one after it when there is one. */
+        public Listed(List<SecurityAlert> alerts, Optional<String> next) {
+            this(alerts, next.stream().toList());
+        }
+
+        /** Whether GitHub holds more alerts than the ones read: the pages after them are {@link #next}. */
         public boolean more() {
-            return next.isPresent();
+            return !next.isEmpty();
+        }
+
+        /** The alerts of both, each once, and the pages after each. */
+        Listed and(Listed other) {
+            Set<String> read = new HashSet<>();
+            List<SecurityAlert> all = new ArrayList<>();
+            Stream.concat(alerts.stream(), other.alerts.stream())
+                    .filter(alert -> read.add(alert.id()))
+                    .forEach(all::add);
+            return new Listed(
+                    all, Stream.concat(next.stream(), other.next.stream()).toList());
         }
     }
 
@@ -155,11 +176,17 @@ public class SecurityClient {
         return secretScanningAlerts(repo, false);
     }
 
+    /**
+     * GitHub lists the default patterns alone unless {@code secret_type} names others, and then only the ones it names:
+     * the generic secrets are a second list, with its own pages.
+     */
     private Listed secretScanningAlerts(RepoRef repo, boolean closed) throws IOException {
-        return listed(
-                SecurityKind.SECRET_SCANNING,
-                "/repos/" + repo.fullName() + "/secret-scanning/alerts" + states(closed) + "&hide_secret=true",
-                SecurityClient::secretScanningAlert);
+        String path = "/repos/" + repo.fullName() + "/secret-scanning/alerts" + states(closed) + "&hide_secret=true";
+        return listed(SecurityKind.SECRET_SCANNING, path, SecurityClient::secretScanningAlert)
+                .and(listed(
+                        SecurityKind.SECRET_SCANNING,
+                        path + "&secret_type=" + String.join(",", SecretScanningAlert.GENERIC_TYPES),
+                        SecurityClient::secretScanningAlert));
     }
 
     /**
@@ -354,6 +381,18 @@ public class SecurityClient {
         answer.json().forEach(place -> places.add(location(text(place, "type"), place.path("details"))));
         boolean more = answer.link().flatMap(this::nextPage).isPresent();
         return alert.withLocations(places, more);
+    }
+
+    /**
+     * Blocking. The pages of alerts of {@code kind} that {@code next} names, as {@link Listed#next} gave them, one for
+     * each list that has more, read in turn and joined. Only a path on the API itself is read.
+     */
+    public Listed more(SecurityKind kind, List<String> next) throws IOException {
+        Listed read = new Listed(List.of());
+        for (String page : next) {
+            read = read.and(more(kind, page));
+        }
+        return read;
     }
 
     /**

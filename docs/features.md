@@ -991,7 +991,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Filter them:** `/` filters the alerts of the kind shown, as the other lists do: each word must appear in what the
   row or the line under it shows, `-` excludes, double quotes keep spaces together, and each kind has qualifiers close
   to GitHub's own alert filters (`severity:`, `package:`, `scope:development`, `has:patch`, `has:fix` for Dependabot;
-  `tool:`, `rule:`, `path:`, `cwe:` for code scanning; `validity:`, `provider:`, `is:bypassed` for secret scanning;
+  `tool:`, `rule:`, `path:`, `cwe:` for code scanning; `validity:`, `provider:`, `is:bypassed`, `is:generic` for secret scanning;
   `state:`, `is:private`, `cve:` for advisories; the full list is in
   [Filtering and sorting](configuration.md#filtering-and-sorting)). While you type, the filter line lists the kind's
   qualifiers and `Tab` completes the word; `Tab` switches the kind only when no filter is typed. The count says how
@@ -1029,12 +1029,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   line marked (`o` there opens it on GitHub at that line, `Esc` comes back to the alert); without a commit, it opens
   on GitHub at the alert's branch with its lines marked.
 - **Secret scanning:** the next tab lists the open secret scanning alerts, the credentials (tokens, keys) GitHub found
-  in the repository. GitHub gives them no severity, so the list sorts them by the secret's validity: an `active` one,
+  in the repository, with the generic ones GitHub's own page shows under *Generic*: private keys, HTTP authentication
+  headers, database connection strings and the passwords its AI found. GitHub lists those only when their types are
+  named, so gh-luna reads them apart and pages each list on its own, in one list for the count, the sort and the filter
+  (`is:generic` keeps them); a generic type GitHub adds later is missing until gh-luna names it too. GitHub gives them no severity, so the list sorts them by the secret's validity: an `active` one,
   which its provider still accepts, as high, one never checked (`unknown`) as medium, an `inactive` one as low, and a
   publicly leaked one a step worse; the column shows the validity. Then the kind of secret, its provider, the first
   place it was found from 100 columns (a file and line, or an issue, a pull request, a comment, the wiki), what makes it
-  worse (`push protection bypassed`, `publicly leaked`, `in other repositories`) and its age. The line under the list
-  names GitHub's identifier of the kind of secret, the place, and who pushed it past push protection. Enter reads the
+  worse (`push protection bypassed`, `publicly leaked`, `in other repositories`) and its age. A generic secret's provider
+  is `Generic`, and GitHub never checks its validity, so it shows as `unknown`. The line under the list
+  names GitHub's identifier of the kind of secret, `generic` for a generic one, the place, and who pushed it past push protection. Enter reads the
   alert alone with every place it was found (the first 100): its kind and identifier, the provider, the validity, when
   GitHub last updated it, who bypassed push protection and when, whether it leaked publicly or into other
   repositories, how it was closed for a resolved one, then each place, a file with its line and commit or a link to the

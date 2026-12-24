@@ -2489,6 +2489,7 @@ public final class AppView {
             case SecretScanningAlert secret ->
                 Stream.of(
                                 secret.secretType(),
+                                secret.generic() ? "generic" : "",
                                 secret.firstLocation()
                                         .map(SecretScanningAlert.Location::place)
                                         .orElse(""),
@@ -2875,7 +2876,10 @@ public final class AppView {
                 Span.styled(" · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
         facts.add(padded(Line.from(
                 Span.styled(pad("Type", 12), key),
-                Span.raw(fit(alert.secretType().isBlank() ? "unknown" : alert.secretType(), Math.max(1, inner - 12))
+                Span.raw(fit(
+                                (alert.secretType().isBlank() ? "unknown" : alert.secretType())
+                                        + (alert.generic() ? " · generic" : ""),
+                                Math.max(1, inner - 12))
                         .stripTrailing()))));
         facts.add(padded(Line.from(
                 Span.styled(pad("Provider", 12), key),

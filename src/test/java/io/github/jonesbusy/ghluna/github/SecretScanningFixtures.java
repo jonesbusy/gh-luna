@@ -55,6 +55,20 @@ public final class SecretScanningFixtures {
     }
 
     /**
+     * An open generic secret, an HTTP basic authentication header, as GitHub lists it only when its type is named: no
+     * provider of its own, a validity GitHub never checks, and the secret in the same fields as {@link #alert}.
+     */
+    public static String generic(int number) {
+        return alert(number, "unknown", false)
+                .replace("\"github_personal_access_token\"", "\"http_basic_authentication_header\"")
+                .replace("\"GitHub Personal Access Token\"", "\"HTTP basic authentication header\"")
+                .replace(
+                        "\"provider\": \"GitHub\", \"provider_slug\": \"github\"",
+                        "\"provider\": \"Generic\", \"provider_slug\": \"generic\"")
+                .replace("\"publicly_leaked\": true", "\"publicly_leaked\": false");
+    }
+
+    /**
      * The answer of a dismissal: the alert resolved as a false positive, the secret still in {@code secret}, in the
      * comments (the resolution's echoes the one sent) and in the metadata.
      */

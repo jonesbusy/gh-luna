@@ -145,6 +145,7 @@ class SecurityClientTest {
         reply("GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100", 200, "[]");
         reply("GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100", 200, "[]");
         reply("GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true", 200, "[]");
+        reply("GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true" + GENERIC, 200, "[]");
         reply(ADVISORIES, 200, "[]");
         for (SecurityKind kind : SecurityKind.values()) {
             client().alerts(REPO, kind, true);
@@ -154,6 +155,7 @@ class SecurityClientTest {
                         "GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100",
                         "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true",
+                        "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true" + GENERIC,
                         ADVISORIES),
                 requests);
     }
@@ -226,11 +228,10 @@ class SecurityClientTest {
         SecurityClient.Listed first = client().dependabotAlerts(REPO);
         assertEquals(
                 List.of("5"), first.alerts().stream().map(SecurityAlert::id).toList());
-        assertEquals(Optional.of(next), first.next());
+        assertEquals(List.of(next), first.next());
         assertEquals(List.of(ALERTS), requests);
 
-        SecurityClient.Listed second =
-                client().more(SecurityKind.DEPENDABOT, first.next().orElseThrow());
+        SecurityClient.Listed second = client().more(SecurityKind.DEPENDABOT, first.next());
         assertEquals(
                 List.of("4"), second.alerts().stream().map(SecurityAlert::id).toList());
         assertFalse(second.more());
@@ -549,7 +550,7 @@ class SecurityClientTest {
                 List.of("5"), first.alerts().stream().map(SecurityAlert::id).toList());
         assertEquals(
                 List.of("4"),
-                client().more(SecurityKind.CODE_SCANNING, first.next().orElseThrow()).alerts().stream()
+                client().more(SecurityKind.CODE_SCANNING, first.next()).alerts().stream()
                         .map(SecurityAlert::id)
                         .toList());
     }
@@ -604,6 +605,13 @@ class SecurityClientTest {
 
     private static final String SECRET_SCANNING =
             "GET /repos/octocat/gh-luna/secret-scanning/alerts?state=open&per_page=100&hide_secret=true";
+    /** The generic types, which GitHub lists only when they are named. */
+    private static final String GENERIC = "&secret_type=ec_private_key,generic_private_key,"
+            + "http_basic_authentication_header,http_bearer_authentication_header,mongodb_connection_string,"
+            + "mysql_connection_url,openssh_private_key,pgp_private_key,postgres_connection_string,rsa_private_key,"
+            + "password";
+
+    private static final String SECRET_GENERIC = SECRET_SCANNING + GENERIC;
     private static final String SECRET_ALERT = "GET /repos/octocat/gh-luna/secret-scanning/alerts/3?hide_secret=true";
     private static final String SECRET_LOCATIONS =
             "GET /repos/octocat/gh-luna/secret-scanning/alerts/3/locations?per_page=100";
@@ -611,8 +619,9 @@ class SecurityClientTest {
     @Test
     void readsASecretScanningAlertWithoutItsSecret() throws IOException {
         reply(SECRET_SCANNING, 200, "[" + SecretScanningFixtures.alert(3, "active", true) + "]");
+        reply(SECRET_GENERIC, 200, "[]");
         SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
-        assertEquals(List.of(SECRET_SCANNING), requests);
+        assertEquals(List.of(SECRET_SCANNING, SECRET_GENERIC), requests);
         SecretScanningAlert alert =
                 assertInstanceOf(SecretScanningAlert.class, listed.alerts().getFirst());
         assertEquals(3, alert.number());
@@ -635,6 +644,101 @@ class SecurityClientTest {
         assertEquals(Instant.parse("2026-12-10T09:00:00Z"), alert.updatedAt());
         assertEquals("https://github.com/octocat/gh-luna/security/secret-scanning/3", alert.url());
         assertFalse(alert.toString().contains(SecretScanningFixtures.SECRET_PART), "the record holds the secret");
+    }
+
+    @Test
+    void theGenericSecretsAreASecondReadThatNamesTheirTypes() throws IOException {
+        reply(SECRET_SCANNING, 200, "[" + SecretScanningFixtures.alert(3, "active", true) + "]");
+        reply(SECRET_GENERIC, 200, "[" + SecretScanningFixtures.generic(6) + "]");
+        SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
+        assertEquals(List.of(SECRET_SCANNING, SECRET_GENERIC), requests);
+        assertEquals(
+                List.of("3", "6"),
+                listed.alerts().stream().map(SecurityAlert::id).toList());
+        assertFalse(listed.more());
+        assertFalse(((SecretScanningAlert) listed.alerts().getFirst()).generic());
+        SecretScanningAlert generic =
+                assertInstanceOf(SecretScanningAlert.class, listed.alerts().get(1));
+        assertTrue(generic.generic());
+        assertEquals("http_basic_authentication_header", generic.secretType());
+        assertEquals("Generic", generic.provider());
+        assertEquals("unknown", generic.severityLabel());
+        assertEquals(AlertSeverity.MEDIUM, generic.severity());
+        assertFalse(generic.toString().contains(SecretScanningFixtures.SECRET_PART), "the record holds the secret");
+    }
+
+    @Test
+    void withTheClosedOnesTheGenericSecretsAreReadInEveryStateToo() throws IOException {
+        String all = "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true";
+        reply(all, 200, "[]");
+        reply(all + GENERIC, 200, "[" + SecretScanningFixtures.generic(6).replace("\"open\"", "\"resolved\"") + "]");
+        SecurityClient.Listed listed = client().alerts(REPO, SecurityKind.SECRET_SCANNING, true);
+        assertEquals(List.of(all, all + GENERIC), requests);
+        assertEquals("resolved", listed.alerts().getFirst().state());
+    }
+
+    @Test
+    void eachListOfSecretsReadsItsOwnNextPage() throws IOException {
+        String defaults = "/repositories/1/secret-scanning/alerts?state=open&per_page=100&hide_secret=true&page=2";
+        String generic =
+                "/repositories/1/secret-scanning/alerts?state=open&per_page=100&hide_secret=true" + GENERIC + "&page=2";
+        String lastGeneric = generic.replace("page=2", "page=3");
+        replies.put(
+                SECRET_SCANNING,
+                new Reply(
+                        200,
+                        "[" + SecretScanningFixtures.alert(9, "active", false) + "]",
+                        Map.of("Link", "<" + endpoint() + defaults + ">; rel=\"next\"")));
+        replies.put(
+                SECRET_GENERIC,
+                new Reply(
+                        200,
+                        "[" + SecretScanningFixtures.generic(7) + "]",
+                        Map.of("Link", "<" + endpoint() + generic + ">; rel=\"next\"")));
+        reply("GET " + defaults, 200, "[" + SecretScanningFixtures.alert(8, "active", false) + "]");
+        replies.put(
+                "GET " + generic,
+                new Reply(
+                        200,
+                        "[" + SecretScanningFixtures.generic(6) + "]",
+                        Map.of("Link", "<" + endpoint() + lastGeneric + ">; rel=\"next\"")));
+        reply("GET " + lastGeneric, 200, "[" + SecretScanningFixtures.generic(5) + "]");
+
+        SecurityClient.Listed first = client().alerts(REPO, SecurityKind.SECRET_SCANNING);
+        assertEquals(List.of(defaults, generic), first.next());
+        SecurityClient.Listed second = client().more(SecurityKind.SECRET_SCANNING, first.next());
+        assertEquals(
+                List.of("8", "6"),
+                second.alerts().stream().map(SecurityAlert::id).toList());
+        assertEquals(List.of(lastGeneric), second.next());
+        SecurityClient.Listed third = client().more(SecurityKind.SECRET_SCANNING, second.next());
+        assertEquals(
+                List.of("5"), third.alerts().stream().map(SecurityAlert::id).toList());
+        assertFalse(third.more());
+        assertEquals(
+                List.of(SECRET_SCANNING, SECRET_GENERIC, "GET " + defaults, "GET " + generic, "GET " + lastGeneric),
+                requests);
+    }
+
+    @Test
+    void aGenericSecretsNextPageIsAskedWithTheSecretHidden() throws IOException {
+        String kept = "/repositories/1/secret-scanning/alerts?state=open&per_page=100" + GENERIC + "&page=2";
+        reply("GET " + kept + "&hide_secret=true", 200, "[" + SecretScanningFixtures.generic(6) + "]");
+        SecurityClient.Listed page = client().more(SecurityKind.SECRET_SCANNING, List.of(kept));
+        assertEquals("6", page.alerts().getFirst().id());
+        assertEquals(List.of("GET " + kept + "&hide_secret=true"), requests);
+    }
+
+    @Test
+    void aRefusedGenericReadFailsTheListAndNeverCarriesTheSecret() {
+        reply(SECRET_SCANNING, 200, "[]");
+        reply(
+                SECRET_GENERIC,
+                500,
+                "{\"message\":\"Server Error\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().secretScanningAlerts(REPO));
+        assertFalse(refused.getMessage().contains(SecretScanningFixtures.SECRET_PART), refused.getMessage());
+        assertFalse(refused.getMessage().contains(TOKEN.value()));
     }
 
     @Test
@@ -747,6 +851,7 @@ class SecurityClientTest {
     @Test
     void noOpenSecretIsAnEmptyList() throws IOException {
         reply(SECRET_SCANNING, 200, "[]");
+        reply(SECRET_GENERIC, 200, "[]");
         assertEquals(List.of(), client().secretScanningAlerts(REPO).alerts());
     }
 
@@ -929,7 +1034,7 @@ class SecurityClientTest {
                 first.alerts().stream().map(SecurityAlert::id).toList());
         assertEquals(
                 List.of("GHSA-mnop-qrst-uvwx"),
-                client().more(SecurityKind.ADVISORIES, first.next().orElseThrow()).alerts().stream()
+                client().more(SecurityKind.ADVISORIES, first.next()).alerts().stream()
                         .map(SecurityAlert::id)
                         .toList());
     }

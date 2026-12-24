@@ -2596,15 +2596,15 @@ public sealed interface RepoPopup {
         /**
          * How far the alerts read reach.
          *
-         * @param next the path of GitHub's next page, empty once the last page is read
+         * @param next the path of GitHub's next page of each list that has more, empty once the last page is read
          * @param reading whether the list is read again and has not answered: no page is added to it meanwhile, since
          *     the answer replaces it
          * @param growing id of the read of the next page while it runs, 0 otherwise
          * @param failure why the next page could not be read; it is not asked again until {@code r}
          */
-        record Paging(Optional<String> next, boolean reading, long growing, Optional<String> failure) {
+        record Paging(List<String> next, boolean reading, long growing, Optional<String> failure) {
 
-            static final Paging NONE = new Paging(Optional.empty(), false, 0, Optional.empty());
+            static final Paging NONE = new Paging(List.of(), false, 0, Optional.empty());
 
             static Paging of(SecurityClient.Listed listed) {
                 return new Paging(listed.next(), false, 0, Optional.empty());
@@ -2612,12 +2612,12 @@ public sealed interface RepoPopup {
 
             /** Whether GitHub holds more alerts than the ones read. */
             boolean more() {
-                return next.isPresent();
+                return !next.isEmpty();
             }
 
             /** Whether the next page can be asked now. */
             boolean canGrow() {
-                return next.isPresent() && !reading && growing == 0 && failure.isEmpty();
+                return !next.isEmpty() && !reading && growing == 0 && failure.isEmpty();
             }
         }
 
