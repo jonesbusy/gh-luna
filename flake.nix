@@ -1,7 +1,7 @@
 {
   description = "gh-luna: a read-only terminal UI for GitHub pull requests and issues";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
 
   # Pinned to a GitHub release: version and the sha256 of each platform's archive (SHA256SUMS of the release).
   # Renovate updates both (see .github/renovate.json). Keep one line per platform.
