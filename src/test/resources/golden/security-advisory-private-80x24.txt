@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Security advisory GHSA-mnop-qrst-uvwx ───────────────────────────────────╮─╮
+│ │ ! medium · triage · created 3d ago · updated 1d ago                      │ │
+│ │ Path traversal in the archive reader                                     │ │
+│ │ GHSA-mnop-qrst-uvwx · CVSS 9.1 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I... │ │
+╰─│ Weaknesses  CWE-22 Path Traversal                                        │─╯
+╭ │ Package     io.github.jonesbusy:gh-luna (maven) < 1.2.3 · patched 1.2....│─╮
+│ │ Reported by @eve · reported privately                                    │ │
+│ │ People      by eve                                                       │ │
+│ │                                                                          │ │
+│ │ Impact                                                                   │ │
+╰─│                                                                          │─╯
+╭ │ A crafted archive writes files outside the folder it is extracted to.    │─╮
+│ │                                                                          │ │
+│ │ Patches                                                                  │ │
+│ │                                                                          │ │
+│ │ Upgrade to 1.2.3.                                                        │ │
+│ │                                                                          │ │
+│ │ Vulnerable packages                                                      │ │
+│ │                                                                          │ │
+│ │ • io.github.jonesbusy:gh-luna (maven): vulnerable < 1.2.3, patched       │ │
+│ │ ↑↓ scroll · o browser · esc back · 1–11 of 17                            │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                 ⋯ loading

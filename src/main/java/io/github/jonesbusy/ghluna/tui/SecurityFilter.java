@@ -72,7 +72,9 @@ final class SecurityFilter {
                             "is:private",
                             "cve:",
                             "ecosystem:",
-                            "package:"))
+                            "package:",
+                            "reporter:",
+                            "credit:"))
             .toList();
 
     private SecurityFilter() {}
@@ -138,7 +140,11 @@ final class SecurityFilter {
                         secret.bypass().map(SecretScanningAlert.Bypass::by).orElse(""));
             case SecurityAdvisory advisory ->
                 Stream.concat(
-                        Stream.of(advisory.cveId(), advisory.state()),
+                        Stream.concat(
+                                Stream.of(advisory.cveId(), advisory.state()),
+                                Stream.concat(
+                                        advisory.reporters().stream(),
+                                        advisory.credits().stream().map(SecurityAdvisory.Credit::login))),
                         advisory.vulnerabilities().stream().map(SecurityAdvisory.Vulnerability::packageLabel));
         };
         return Stream.concat(common, own);
@@ -208,6 +214,15 @@ final class SecurityFilter {
                     case "package" ->
                         Optional.of(advisory.vulnerabilities().stream()
                                 .anyMatch(vulnerability -> contains(vulnerability.name(), value)));
+                    // A finder reports too: reporter: matches either part, and the author of a private report
+                    case "reporter" ->
+                        Optional.of(advisory.reporters().stream().anyMatch(login -> named(login, value))
+                                || advisory.credits().stream()
+                                        .filter(credit -> credit.type().equals("reporter")
+                                                || credit.type().equals("finder"))
+                                        .anyMatch(credit -> named(credit.login(), value)));
+                    case "credit" ->
+                        Optional.of(advisory.credits().stream().anyMatch(credit -> named(credit.login(), value)));
                     default -> Optional.empty();
                 };
         };

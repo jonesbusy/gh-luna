@@ -10627,7 +10627,7 @@ public final class AppModel {
      * repository, and Enter never opens the browser.
      */
     private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
-        int visible = AppView.alertTextRows(height);
+        int visible = AppView.alertTextRows(height, page.alert());
         int last = CommentText.layout(
                                 alertDescription(page.alert()),
                                 AppView.readerTextWidth(width),
@@ -10716,10 +10716,22 @@ public final class AppModel {
             advisory.credits()
                     .forEach(credit -> text.append("- @")
                             .append(credit.login())
-                            .append(credit.type().isBlank() ? "" : " (" + credit.typeLabel() + ")")
+                            .append(creditPart(credit))
                             .append('\n'));
         }
         return text.toString();
+    }
+
+    /** A credit's part and whether they took it, as the advisory's page lists it: {@code  (reporter, accepted)}. */
+    private static String creditPart(SecurityAdvisory.Credit credit) {
+        List<String> words = new ArrayList<>();
+        if (!credit.type().isBlank()) {
+            words.add(credit.typeLabel());
+        }
+        if (!credit.state().isBlank()) {
+            words.add(credit.state());
+        }
+        return words.isEmpty() ? "" : " (" + String.join(", ", words) + ")";
     }
 
     /**

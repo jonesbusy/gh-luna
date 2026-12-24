@@ -92,7 +92,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup (`$`), Dependabot | `severity:` (`critical`, `high`, `medium` or `moderate`, `low`), `ecosystem:`, `package:`, `manifest:`, `scope:` (`runtime`, `development`), `has:patch` (a patched version exists), `has:fix` (GitHub links a fixing pull request: asked once the filter names it) |
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`. The secret is never matched: the filter sees only what the rows show |
-| Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:` |
+| Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -113,7 +113,7 @@ default order, then to the alert's number, so the list never jumps between reads
 | Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest |
 | Security popup, code scanning | Severity, newest, oldest, rule, file (then line), tool |
 | Security popup, secret scanning | Validity (the severity gh-luna gives a secret), newest, oldest, kind of secret, provider |
-| Security popup, advisories | Severity, recently updated, newest published (unpublished last), state (triage, draft, published, closed, withdrawn), GHSA |
+| Security popup, advisories | Severity, recently updated, newest published (unpublished last), state (triage, draft, published, closed, withdrawn), GHSA, reporter (nobody known last) |
 
 In the default order, a repository's open pinned issues (GitHub allows three) come first in its issues tab, as on
 GitHub. Their status column reads `pinned`, so you can see why they break the order.
