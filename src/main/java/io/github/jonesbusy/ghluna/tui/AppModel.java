@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
+import io.github.jonesbusy.ghluna.github.AlertClosure;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
@@ -587,7 +588,13 @@ public final class AppModel {
          * The first page of the open security alerts of one kind of a repository, or of its advisories, reported through
          * {@link #onSecurityAlerts} or {@link #onSecurityAlertsFailure}. Read-only.
          */
-        record LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind) implements Effect {}
+        record LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind, boolean closed) implements Effect {
+
+            /** The open alerts only. */
+            public LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind) {
+                this(requestId, repo, kind, false);
+            }
+        }
 
         /**
          * The page of security alerts GitHub named {@code next}, after the ones the popup holds, reported through {@link
@@ -10303,6 +10310,17 @@ public final class AppModel {
                         ? Effect.NONE
                         : setRepoPopup(Optional.of(
                                 security.withFilter(security.filter().withTyping(true))));
+            // c includes the closed alerts of the kind, or not; the advisories list every state already
+            case CHANGE_SCOPE -> {
+                if (security.kind() == SecurityKind.ADVISORIES) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                RepoPopup.Security toggled =
+                        security.withClosed(!security.closed()).rereading(id);
+                setRepoPopup(Optional.of(toggled));
+                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), toggled.kind(), toggled.closed());
+            }
             // S offers the kind's orders in the popup the other lists use
             case SORT -> {
                 List<AlertSort> choices = AlertSort.choices(security.kind());
@@ -10322,14 +10340,14 @@ public final class AppModel {
             case REFRESH, REPLY -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(security.rereading(id)));
-                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind());
+                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
             }
             // Tab and Shift+Tab move between the kinds of alert, whatever their number
             case NEXT_TAB, PREVIOUS_TAB -> {
                 long id = nextId();
                 RepoPopup.Security switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
                 setRepoPopup(Optional.of(switched));
-                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), switched.kind());
+                yield new Effect.LoadSecurityAlerts(id, state.open().repo(), switched.kind(), switched.closed());
             }
             case OPEN -> security.selected().map(this::openAlert).orElse(Effect.NONE);
             case OPEN_BROWSER ->
@@ -10542,7 +10560,7 @@ public final class AppModel {
                 .withPage(page)
                 .rereading(id)
                 .withNote(new Note(true, words))));
-        return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind());
+        return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
     }
 
     /** GitHub refused the dismissal: the confirmation closes, the alert stays as it was, and the note says why. */
@@ -10665,8 +10683,8 @@ public final class AppModel {
     /** The text the page lays out under the alert's facts. */
     static String alertDescription(SecurityAlert alert) {
         return switch (alert) {
-            case DependabotAlert dependabot -> dependabot.description();
-            case CodeScanningAlert scanning -> scanning.description();
+            case DependabotAlert dependabot -> withClosureComment(dependabot.closure(), dependabot.description());
+            case CodeScanningAlert scanning -> withClosureComment(scanning.closure(), scanning.description());
             case SecretScanningAlert secret -> secretDescription(secret);
             case SecurityAdvisory advisory -> advisoryDescription(advisory);
         };
@@ -10720,6 +10738,17 @@ public final class AppModel {
                             .append('\n'));
         }
         return text.toString();
+    }
+
+    /**
+     * The comment a dismissal left, above the alert's own text: the words of the person who dismissed it. A secret
+     * scanning alert's resolution comment is never read, since it may repeat the secret.
+     */
+    private static String withClosureComment(Optional<AlertClosure> closure, String text) {
+        return closure.map(AlertClosure::comment)
+                .filter(comment -> !comment.isBlank())
+                .map(comment -> "## Dismissal comment\n\n" + comment.strip() + "\n\n" + text)
+                .orElse(text);
     }
 
     /** A credit's part and whether they took it, as the advisory's page lists it: {@code  (reporter, accepted)}. */

@@ -39,7 +39,10 @@ final class SecurityFilter {
                             "has:fix",
                             "is:direct",
                             "is:transitive",
-                            "epss:"))
+                            "epss:",
+                            "is:open",
+                            "is:dismissed",
+                            "is:fixed"))
             .toList();
 
     private static final List<String> CODE_SCANNING = Stream.concat(
@@ -53,7 +56,10 @@ final class SecurityFilter {
                             "path:",
                             "tag:",
                             "cwe:",
-                            "branch:"))
+                            "branch:",
+                            "is:open",
+                            "is:dismissed",
+                            "is:fixed"))
             .toList();
 
     private static final List<String> SECRET_SCANNING = List.of(
@@ -64,7 +70,9 @@ final class SecurityFilter {
             "type:",
             "is:bypassed",
             "is:public",
-            "is:multi-repo");
+            "is:multi-repo",
+            "is:open",
+            "is:resolved");
 
     private static final List<String> ADVISORIES = Stream.concat(
                     SEVERITIES.stream(),
@@ -178,7 +186,7 @@ final class SecurityFilter {
                     case "is" ->
                         switch (value) {
                             case "direct", "transitive" -> Optional.of(named(dependabot.relationship(), value));
-                            default -> Optional.empty();
+                            default -> closedState(alert, value);
                         };
                     // A percentage, as the list shows it: epss:>1 keeps a chance above 1%; unrated never matches
                     case "epss" -> epss(dependabot, value);
@@ -193,6 +201,7 @@ final class SecurityFilter {
                     case "tag" -> Optional.of(scanning.tags().stream().anyMatch(tag -> contains(tag, value)));
                     case "cwe" -> Optional.of(scanning.cwes().stream().anyMatch(cwe -> sameCwe(cwe, value)));
                     case "branch" -> Optional.of(contains(scanning.instance().shortRef(), value));
+                    case "is" -> closedState(alert, value);
                     default -> Optional.empty();
                 };
             case SecretScanningAlert secret ->
@@ -206,7 +215,7 @@ final class SecurityFilter {
                             case "bypassed" -> Optional.of(secret.bypass().isPresent());
                             case "public" -> Optional.of(secret.publiclyLeaked());
                             case "multi-repo" -> Optional.of(secret.multiRepo());
-                            default -> Optional.empty();
+                            default -> closedState(alert, value);
                         };
                     default -> Optional.empty();
                 };
@@ -237,6 +246,19 @@ final class SecurityFilter {
                         Optional.of(advisory.credits().stream().anyMatch(credit -> named(credit.login(), value)));
                     default -> Optional.empty();
                 };
+        };
+    }
+
+    /**
+     * {@code is:open}, {@code is:dismissed} (one Dependabot dismissed itself too), {@code is:fixed} and {@code
+     * is:resolved}, by GitHub's state.
+     */
+    private static Optional<Boolean> closedState(SecurityAlert alert, String value) {
+        String state = alert.state();
+        return switch (value) {
+            case "open", "fixed", "resolved" -> Optional.of(state.equals(value));
+            case "dismissed" -> Optional.of(state.equals("dismissed") || state.equals("auto_dismissed"));
+            default -> Optional.empty();
         };
     }
 

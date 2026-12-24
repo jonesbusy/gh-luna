@@ -931,6 +931,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   Reading more`), which joins the list in its order, and a page that cannot be read says why there. `r` reads the first
   page again, keeping the alerts on screen until it answers; a page that arrives for an earlier read, or for the kind
   left with `Tab`, is dropped. Every kind of alert, and the advisories, are read the same way.
+- **Closed alerts:** `c` lists the closed alerts of the kind shown too, or the open ones only again, as `c` does on the
+  pull requests and issues tabs: dismissed, fixed and auto-dismissed Dependabot alerts, dismissed and fixed code
+  scanning alerts, resolved secret scanning alerts. GitHub lists every state in one list when none is asked, so they
+  page as the open ones do. The count says `12 open, 30 closed`, a column after the severity says how each was closed,
+  and closed alerts sort after the open ones in the default order. The page of a dismissed Dependabot or code scanning
+  alert says by whom, when and why it was dismissed, its comment above the text; a fixed one says when; a resolved
+  secret says by whom, when and why, never its comment, which may repeat the secret. `/` knows `is:open`,
+  `is:dismissed`, `is:fixed` and `is:resolved`. Each kind keeps its choice while the popup is open; the advisories are
+  listed in every state already, so `c` does nothing there. A closed alert is not dismissed again.
 - **Filter them:** `/` filters the alerts of the kind shown, as the other lists do: each word must appear in what the
   row or the line under it shows, `-` excludes, double quotes keep spaces together, and each kind has qualifiers close
   to GitHub's own alert filters (`severity:`, `package:`, `scope:development`, `has:patch`, `has:fix` for Dependabot;

@@ -68,6 +68,15 @@ class SecretNeverShownTest {
                         "[" + SecretScanningFixtures.alert(3, "active", true) + ","
                                 + SecretScanningFixtures.alert(4, "unknown", false) + "]"));
         replies.put(BASE + "/3?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(3, "active", true)));
+        // With the closed alerts, a resolved one whose comment holds the secret
+        replies.put(
+                BASE + "?per_page=100&hide_secret=true",
+                new Reply(
+                        200,
+                        "[" + SecretScanningFixtures.alert(4, "unknown", false) + ","
+                                + SecretScanningFixtures.resolved(5) + "]"));
+        replies.put(BASE + "/5?hide_secret=true", new Reply(200, SecretScanningFixtures.resolved(5)));
+        replies.put(BASE + "/5/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
         replies.put(BASE + "/3/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
         replies.put(BASE + "/4?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(4, "unknown", false)));
         replies.put(
@@ -237,6 +246,32 @@ class SecretNeverShownTest {
         popup = (RepoPopup.Security) model.state().repoPopup().orElseThrow();
         assertTrue(popup.rows().size() == 2, "the kind of secret matches");
         assertNoFrameShowsIt("the filtered list", model);
+    }
+
+    /** A resolved alert, listed with c, keeps its resolution comment (which repeats the secret) off every screen. */
+    @Test
+    void theSecretReachesNoScreenOfAResolvedAlertListedWithTheClosedOnes() throws IOException {
+        SecurityClient client = client();
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+        Effect.LoadSecurityAlerts closed =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.CHANGE_SCOPE));
+        SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, closed.kind(), closed.closed());
+        assertTrue(listed.alerts().size() == 2, "the open and the resolved alert are read");
+        for (SecurityAlert alert : listed.alerts()) {
+            assertHidden("a listed alert", alert.toString());
+        }
+        model.onSecurityAlerts(closed.requestId(), listed);
+        assertNoFrameShowsIt("the list with a resolved alert", model);
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertTrue(read.id().equals("5"), "the resolved alert is read");
+        SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.id());
+        assertHidden("the resolved alert", full.toString());
+        model.onSecurityAlert(read.requestId(), full);
+        assertNoFrameShowsIt("the resolved alert's page", model);
+        assertTrue(ScreensGoldenTest.frame(model, 120, 24).contains("Resolved"), "the page says how it was resolved");
     }
 
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */

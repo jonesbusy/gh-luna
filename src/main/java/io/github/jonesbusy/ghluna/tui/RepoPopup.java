@@ -2498,8 +2498,10 @@ public sealed interface RepoPopup {
             Fixes fixes)
             implements RepoPopup {
 
-        /** Worst first, then newest first, as GitHub's security tab sorts them. */
-        static final Comparator<SecurityAlert> ORDER = Comparator.comparing(SecurityAlert::severity)
+        /** Open ones first, then worst first, then newest first, as GitHub's security tab sorts them. */
+        static final Comparator<SecurityAlert> ORDER = Comparator.comparing((SecurityAlert alert) ->
+                        alert instanceof NumberedAlert && !alert.state().equals("open"))
+                .thenComparing(SecurityAlert::severity)
                 .thenComparing(SecurityAlert::createdAt, Comparator.reverseOrder())
                 // An alert's number as text: the longer one is the larger
                 .thenComparing(alert -> alert.id().length(), Comparator.reverseOrder())
@@ -2538,14 +2540,27 @@ public sealed interface RepoPopup {
          *
          * @param filters the keyword of each kind; one never typed is empty
          * @param sorts the order of each kind; one never chosen is {@link AlertSort#SEVERITY}
+         * @param closed the kinds whose closed alerts are listed too ({@code c})
          */
-        record Choices(Map<SecurityKind, ListFilter> filters, Map<SecurityKind, AlertSort> sorts) {
+        record Choices(
+                Map<SecurityKind, ListFilter> filters, Map<SecurityKind, AlertSort> sorts, Set<SecurityKind> closed) {
 
-            static final Choices NONE = new Choices(Map.of(), Map.of());
+            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of());
 
             public Choices {
                 filters = Map.copyOf(filters);
                 sorts = Map.copyOf(sorts);
+                closed = Set.copyOf(closed);
+            }
+
+            Choices withClosed(SecurityKind kind, boolean value) {
+                Set<SecurityKind> next = new HashSet<>(closed);
+                if (value) {
+                    next.add(kind);
+                } else {
+                    next.remove(kind);
+                }
+                return new Choices(filters, sorts, next);
             }
 
             ListFilter filter(SecurityKind kind) {
@@ -2559,20 +2574,20 @@ public sealed interface RepoPopup {
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next, sorts);
+                return new Choices(next, sorts, closed);
             }
 
             Choices withSort(SecurityKind kind, AlertSort value) {
                 Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
                 next.put(kind, value);
-                return new Choices(filters, next);
+                return new Choices(filters, next, closed);
             }
 
             /** The same choices with no keyword being typed: Tab left the kind. */
             Choices stoppedTyping() {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
-                return new Choices(next, sorts);
+                return new Choices(next, sorts, closed);
             }
         }
 
@@ -2651,6 +2666,27 @@ public sealed interface RepoPopup {
         /** Every alert read, before the keyword. */
         List<SecurityAlert> allRows() {
             return alerts.orElse(List.of());
+        }
+
+        /** Whether the closed alerts of the kind shown are listed too. */
+        boolean closed() {
+            return choices.closed().contains(kind);
+        }
+
+        /** The closed alerts of the kind shown listed too, or not: the list read is asked again by the caller. */
+        Security withClosed(boolean value) {
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    paging,
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    note,
+                    choices.withClosed(kind, value),
+                    fixes);
         }
 
         /** The order of the kind shown. */

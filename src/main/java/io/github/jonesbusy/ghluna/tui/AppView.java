@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
+import io.github.jonesbusy.ghluna.github.AlertClosure;
 import io.github.jonesbusy.ghluna.github.AlertSeverity;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -2022,7 +2023,13 @@ public final class AppView {
 
     /** The rows of {@code alert}'s facts, the blank line under them included. */
     private static int factRows(SecurityAlert alert) {
-        return alert instanceof SecurityAdvisory ? ALERT_FACT_ROWS + 1 : ALERT_FACT_ROWS;
+        int facts = switch (alert) {
+            case DependabotAlert dependabot -> 6 + (dependabot.closure().isPresent() ? 1 : 0);
+            case CodeScanningAlert scanning -> 6 + (scanning.closure().isPresent() ? 1 : 0);
+            case SecretScanningAlert secret -> 6 + (secret.resolution().isPresent() ? 1 : 0);
+            case SecurityAdvisory ignored -> 7;
+        };
+        return Math.max(ALERT_FACT_ROWS, facts + 1);
     }
 
     /** The facts above an alert's description, the blank line under them included. */
@@ -2046,9 +2053,7 @@ public final class AppView {
         // by package"
         Optional<String> count = popup.alerts()
                 .map(all -> (filter.keyword().isEmpty() ? "" : alerts.size() + " of ")
-                        + all.size()
-                        + (popup.more() ? "+" : "")
-                        + (shown.openOnly() ? " open" : " in all")
+                        + alertCount(all, popup.closed(), popup.more(), shown)
                         + (popup.sort() == AlertSort.SEVERITY
                                 ? ""
                                 : " · by " + popup.sort().label(shown)));
@@ -2097,7 +2102,9 @@ public final class AppView {
         // An advisory's state: "published" and "withdrawn" whole
         int ecosystemWidth = inner >= 60 ? (shown == SecurityKind.ADVISORIES ? 10 : 9) : 0;
         // A CVE identifier takes 14 to 16 characters: the advisories' column leaves the rest to the summary
-        int manifestWidth = wide ? (shown == SecurityKind.ADVISORIES ? 17 : 26) : 0;
+        // How a closed alert was closed, while c lists them: "dismissed", "fixed", "resolved"
+        int stateWidth = popup.closed() && shown.openOnly() ? 11 : 0;
+        int manifestWidth = wide ? (shown == SecurityKind.ADVISORIES ? 17 : stateWidth > 0 ? 18 : 26) : 0;
         // Who reported an advisory, from 80 columns: it goes after the CVE when space is short
         int reporterWidth = shown == SecurityKind.ADVISORIES && inner >= 70 ? (wide ? 16 : 12) : 0;
         // A Dependabot alert's EPSS from 100 columns: "0.4%"
@@ -2114,6 +2121,7 @@ public final class AppView {
                         - manifestWidth
                         - reporterWidth
                         - epssWidth
+                        - stateWidth
                         - ageWidth);
         for (int index = 0; index < alerts.size(); index++) {
             SecurityAlert alert = alerts.get(index);
@@ -2123,6 +2131,11 @@ public final class AppView {
             spans.add(Span.styled(
                     pad(severitySymbol(alert.severity()) + " " + alert.severityLabel(), severityWidth),
                     severityStyle(alert.severity())));
+            if (stateWidth > 0) {
+                spans.add(Span.styled(
+                        fit(alert.state().equals("open") ? "" : alert.state().replace('_', '-'), stateWidth - 1) + " ",
+                        theme.label()));
+            }
             switch (alert) {
                 case DependabotAlert dependabot -> {
                     spans.add(Span.styled(fit(dependabot.packageName(), packageWidth - 1) + " ", Style.EMPTY.bold()));
@@ -2305,6 +2318,22 @@ public final class AppView {
             case "triage", "draft" -> Style.EMPTY.fg(theme.warning());
             default -> theme.label();
         };
+    }
+
+    /**
+     * How many alerts were read: {@code 40 open}, or with the closed ones {@code 12 open, 30 closed}, a {@code +} when
+     * GitHub has more; the advisories are counted {@code in all}.
+     */
+    private static String alertCount(List<SecurityAlert> all, boolean closed, boolean more, SecurityKind kind) {
+        String plus = more ? "+" : "";
+        if (!kind.openOnly()) {
+            return all.size() + plus + " in all";
+        }
+        if (!closed) {
+            return all.size() + plus + " open";
+        }
+        long open = all.stream().filter(alert -> alert.state().equals("open")).count();
+        return open + " open, " + (all.size() - open) + plus + " closed";
     }
 
     /**
@@ -2547,7 +2576,37 @@ public final class AppView {
         fix.add(Span.styled(pad("Fix", 12), key));
         fix.addAll(fixSpans(page));
         facts.add(padded(Line.from(fix)));
+        alert.closure().ifPresent(closure -> facts.add(closureLine(closure, alert.kind(), inner, now)));
         return facts;
+    }
+
+    /**
+     * How a Dependabot or code scanning alert was closed, under its facts: {@code Dismissed  Risk is tolerable to this
+     * project · by octocat 3d ago}, or {@code Fixed  2d ago}. Its comment opens the text under them.
+     */
+    private Line closureLine(AlertClosure closure, SecurityKind kind, int inner, Instant now) {
+        boolean auto = closure.state().equals("auto_dismissed");
+        String label = auto
+                ? "Dismissed"
+                : closure.state().substring(0, 1).toUpperCase(Locale.ROOT)
+                        + closure.state().substring(1);
+        List<String> words = new ArrayList<>();
+        if (auto) {
+            words.add("by Dependabot itself");
+        }
+        if (!closure.reason().isBlank()) {
+            words.add(closure.reasonLabel(kind));
+        }
+        String when = (closure.by().isBlank() ? "" : "by " + closure.by() + " ")
+                + (closure.at().equals(Instant.EPOCH) ? "" : ago(closure.at(), now));
+        if (!when.isBlank()) {
+            words.add(when.strip());
+        }
+        return padded(Line.from(
+                Span.styled(pad(label, 12), theme.label()),
+                Span.raw(
+                        fit(words.isEmpty() ? closure.stateLabel() : String.join(" · ", words), Math.max(1, inner - 12))
+                                .stripTrailing())));
     }
 
     /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
@@ -2791,6 +2850,7 @@ public final class AppView {
                 Span.styled(pad("Message", 12), key),
                 Span.raw(fit(at.message().isBlank() ? "none" : at.message().strip(), Math.max(1, inner - 12))
                         .stripTrailing()))));
+        alert.closure().ifPresent(closure -> facts.add(closureLine(closure, alert.kind(), inner, now)));
         return facts;
     }
 

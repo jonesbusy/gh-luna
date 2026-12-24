@@ -137,6 +137,69 @@ class SecurityClientTest {
     }
 
     @Test
+    void withTheClosedOnesEveryKindIsAskedWithoutAStateInOneList() throws IOException {
+        reply("GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100", 200, "[]");
+        reply("GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100", 200, "[]");
+        reply("GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true", 200, "[]");
+        reply(ADVISORIES, 200, "[]");
+        for (SecurityKind kind : SecurityKind.values()) {
+            client().alerts(REPO, kind, true);
+        }
+        assertEquals(
+                List.of(
+                        "GET /repos/octocat/gh-luna/dependabot/alerts?per_page=100",
+                        "GET /repos/octocat/gh-luna/code-scanning/alerts?per_page=100",
+                        "GET /repos/octocat/gh-luna/secret-scanning/alerts?per_page=100&hide_secret=true",
+                        ADVISORIES),
+                requests);
+    }
+
+    @Test
+    void aDismissedDependabotAlertSaysWhoDismissedItWhenWhyAndWithWhichComment() throws IOException {
+        DependabotAlert alert = SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree("""
+                {"number": 7, "state": "dismissed", "dismissed_by": {"login": "octocat"},
+                 "dismissed_at": "2026-12-10T10:00:00Z", "dismissed_reason": "tolerable_risk",
+                 "dismissed_comment": "Only used by the build."}
+                """));
+        AlertClosure closure = alert.closure().orElseThrow();
+        assertEquals(
+                new AlertClosure(
+                        "dismissed",
+                        "octocat",
+                        Instant.parse("2026-12-10T10:00:00Z"),
+                        "tolerable_risk",
+                        "Only used by the build."),
+                closure);
+        assertEquals("Risk is tolerable to this project", closure.reasonLabel(SecurityKind.DEPENDABOT));
+        DependabotAlert fixed = SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree(
+                "{\"number\": 8, \"state\": \"fixed\", \"fixed_at\": \"2026-12-11T10:00:00Z\"}"));
+        assertEquals(
+                Optional.of(new AlertClosure("fixed", "", Instant.parse("2026-12-11T10:00:00Z"), "", "")),
+                fixed.closure());
+        DependabotAlert auto = SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree(
+                "{\"number\": 9, \"state\": \"auto_dismissed\", \"auto_dismissed_at\": \"2026-12-11T10:00:00Z\"}"));
+        assertEquals("auto-dismissed", auto.closure().orElseThrow().stateLabel());
+        assertEquals(
+                Optional.empty(),
+                SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree("{\"state\": \"open\"}"))
+                        .closure());
+    }
+
+    @Test
+    void aDismissedCodeScanningAlertSaysHowItWasClosed() throws IOException {
+        CodeScanningAlert alert = SecurityClient.codeScanningAlert(GitHubHttp.JSON.readTree("""
+                {"number": 9, "state": "dismissed", "dismissed_by": {"login": "hubot"},
+                 "dismissed_at": "2026-12-10T10:00:00Z", "dismissed_reason": "won't fix",
+                 "dismissed_comment": "Legacy code."}
+                """));
+        assertEquals("Won't fix", alert.closure().orElseThrow().reasonLabel(SecurityKind.CODE_SCANNING));
+        assertEquals("hubot", alert.closure().orElseThrow().by());
+        assertEquals(
+                "Legacy code.",
+                alert.withDescription("help").closure().orElseThrow().comment());
+    }
+
+    @Test
     void anAlertWithNoPatchNoCveAndNoCvssKeepsThemEmpty() {
         DependabotAlert alert = SecurityClient.dependabotAlert(GitHubHttp.JSON.createObjectNode());
         assertEquals(AlertSeverity.UNKNOWN, alert.severity());
