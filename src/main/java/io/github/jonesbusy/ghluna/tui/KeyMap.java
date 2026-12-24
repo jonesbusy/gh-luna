@@ -1668,6 +1668,24 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The security popup on alerts x dismisses: Dependabot's, code scanning's and secret scanning's, not advisories. */
+    public static List<Hint> securityHints(boolean dismissable) {
+        if (!dismissable) {
+            return SECURITY_HINTS;
+        }
+        List<Hint> hints = new ArrayList<>(SECURITY_HINTS);
+        hints.add(1, new Hint("x", "dismiss"));
+        return List.copyOf(hints);
+    }
+
+    /** The reasons of a dismissal: Enter takes the one under the cursor, Esc gives up. */
+    public static final List<Hint> CHOICE_HINTS_BACK = List.of(
+            new Hint("enter", "choose"), new Hint("↑↓", "move"), new Hint("esc", "back"), new Hint("q", "quit"));
+
+    /** The comment of a dismissal, which may stay empty: the keys are text, Enter goes on to the confirmation. */
+    public static final List<Hint> DISMISS_COMMENT_HINTS =
+            List.of(new Hint("type", "a comment"), new Hint("enter", "next"), new Hint("esc", "back"));
+
     /** The security popup while GitHub is asked for the alerts, or has none. */
     public static final List<Hint> SECURITY_EMPTY_HINTS = List.of(
             new Hint("tab", "kind"),
@@ -1681,9 +1699,17 @@ public final class KeyMap {
      * that fixes it, or the file a code scanning alert points at.
      */
     public static List<Hint> alertHints(Optional<String> enter) {
+        return alertHints(enter, false);
+    }
+
+    /** As {@link #alertHints(Optional)}, with x when it dismisses the alert: an open one, not an advisory. */
+    public static List<Hint> alertHints(Optional<String> enter, boolean dismissable) {
         List<Hint> hints = new ArrayList<>();
         enter.ifPresent(label -> hints.add(new Hint("enter", label)));
         hints.add(new Hint("↑↓", "scroll"));
+        if (dismissable) {
+            hints.add(new Hint("x", "dismiss"));
+        }
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("esc", "back"));
         hints.add(new Hint("q", "quit"));
@@ -1823,7 +1849,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O l T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("L", "Overview: the repository's topics"),
-                            new Hint("$", "Repository: security alerts (Tab: kind)"),
+                            new Hint("$", "Repository: security alerts; x dismisses one"),
                             new Hint("y", "Copy the full hash of a commit"),
                             new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),

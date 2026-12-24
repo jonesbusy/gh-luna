@@ -41,7 +41,8 @@ confirm it.
   the file at that line, or the issue or comment on GitHub. The secret itself is never shown. The advisories tab lists
   the repository's own security advisories in every state (triage, draft, published, closed), for its admins and
   security managers: Enter reads one with its description, CVSS score, CWEs, vulnerable and patched packages and
-  credits. Read-only.
+  credits. `x` dismisses an open alert with GitHub's reason for its kind and an optional comment, after a confirmation
+  that names them; the only change the popup makes.
 - **Repositories:** local clones merged with every repository your token can reach. Clone, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`l`, then `b` to pick the branch, with how far each is ahead of and
@@ -163,7 +164,7 @@ Then:
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity |
-| `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches |
+| `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |

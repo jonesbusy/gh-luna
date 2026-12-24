@@ -102,6 +102,26 @@ public record CodeScanningAlert(
         return tags.stream().filter(tag -> !tag.startsWith("external/cwe/")).toList();
     }
 
+    /** The same alert with the rule's help {@code value}, which an answer without it leaves out. */
+    public CodeScanningAlert withDescription(String value) {
+        return new CodeScanningAlert(
+                number,
+                state,
+                severity,
+                ruleId,
+                ruleName,
+                ruleSeverity,
+                securitySeverity,
+                summary,
+                value,
+                tags,
+                toolName,
+                toolVersion,
+                instance,
+                createdAt,
+                url);
+    }
+
     /** The file the alert points at, when it points at one. */
     public Optional<Instance> location() {
         return Optional.of(instance).filter(found -> !found.path().isBlank());

@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
+import io.github.jonesbusy.ghluna.github.DismissReason;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FeedSource;
@@ -42,6 +43,7 @@ import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Notification;
+import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -597,6 +599,14 @@ public final class AppModel {
          * {@link #onSecurityAlert} or {@link #onSecurityAlertFailure}. Read-only.
          */
         record LoadSecurityAlert(long requestId, RepoRef repo, SecurityKind kind, String id) implements Effect {}
+
+        /**
+         * Dismisses an open alert with a reason and an optional comment, once the user confirmed it in the security
+         * popup. Reported through {@link #onAlertDismissed} or {@link #onAlertDismissFailure}.
+         */
+        record DismissAlert(
+                long requestId, RepoRef repo, NumberedAlert alert, DismissReason reason, Optional<String> comment)
+                implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
         record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
@@ -5264,6 +5274,10 @@ public final class AppModel {
         Optional<RepoPopup.LineInput> input = AppState.lineInput(state.repoPopup());
         if (input.isPresent()) {
             return setLineInput(input.get().typed(codePoint));
+        }
+        Optional<RepoPopup.Security> dismissing = typingDismissal();
+        if (dismissing.isPresent()) {
+            return setDismissal(dismissing.get(), dismissing.get().dismissal().map(dismissal -> dismissal.typed(text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
             return setRepoPopup(Optional.of(search.withQuery(search.query() + text)));
@@ -10123,6 +10137,12 @@ public final class AppModel {
      * the one under the cursor on GitHub, or the repository's security tab. Esc closes.
      */
     private Effect securityCommand(RepoPopup.Security security, Command command) {
+        if (security.dismissal().isPresent()) {
+            return dismissalCommand(security, security.dismissal().get(), command);
+        }
+        if (command == Command.CLOSE) {
+            return proposeDismissal(security);
+        }
         if (security.page().isPresent()) {
             return alertCommand(security, security.page().get(), command);
         }
@@ -10154,6 +10174,155 @@ public final class AppModel {
                         .orElse(securityUrl(security.kind())));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * x on an alert, in the list or on its page: its dismissal starts with the reason GitHub takes for its kind. Only an
+     * open alert of the three numbered kinds is dismissed; an advisory is not, and a note says why.
+     */
+    private Effect proposeDismissal(RepoPopup.Security security) {
+        Optional<SecurityAlert> shown =
+                security.page().map(RepoPopup.Security.AlertPage::alert).or(security::selected);
+        if (shown.isEmpty()) {
+            return Effect.NONE;
+        }
+        Optional<NumberedAlert> alert = security.dismissable();
+        if (alert.isEmpty()) {
+            return setRepoPopup(Optional.of(security.withNote(
+                    new Note(false, "GitHub does not dismiss a security advisory: o opens it on GitHub"))));
+        }
+        if (!alert.get().state().equals("open")) {
+            return setRepoPopup(Optional.of(security.withNote(new Note(
+                    false,
+                    alert.get().reference() + " is " + alert.get().state().replace('_', ' ')
+                            + ": only an open alert can be dismissed"))));
+        }
+        return setRepoPopup(
+                Optional.of(security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.of(alert.get())))));
+    }
+
+    /**
+     * The dismissal under way: the arrows choose the reason and Enter takes it, then the comment is typed and Enter
+     * proposes the dismissal, which Enter alone sends. Esc goes back one step, and from the reason gives up. While
+     * GitHub makes it, only q answers.
+     */
+    private Effect dismissalCommand(
+            RepoPopup.Security security, RepoPopup.Security.Dismissal dismissal, Command command) {
+        if (dismissal.running()) {
+            return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
+        }
+        return switch (dismissal.step()) {
+            case REASON ->
+                switch (command) {
+                    case QUIT -> Effect.QUIT;
+                    case MOVE_UP -> setDismissal(security, Optional.of(dismissal.moved(-1)));
+                    case MOVE_DOWN -> setDismissal(security, Optional.of(dismissal.moved(1)));
+                    case HOME -> setDismissal(security, Optional.of(dismissal.moved(-FAR)));
+                    case END -> setDismissal(security, Optional.of(dismissal.moved(FAR)));
+                    case OPEN ->
+                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
+                    case CLOSE_OVERLAY -> setDismissal(security, Optional.empty());
+                    default -> Effect.NONE;
+                };
+            // The keys are text here: q is a letter of the comment
+            case COMMENT ->
+                switch (command) {
+                    case BACKSPACE -> setDismissal(security, Optional.of(dismissal.erased()));
+                    case OPEN ->
+                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.CONFIRM)));
+                    case CLOSE_OVERLAY ->
+                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.REASON)));
+                    default -> Effect.NONE;
+                };
+            case CONFIRM ->
+                switch (command) {
+                    case QUIT -> Effect.QUIT;
+                    case OPEN -> {
+                        long id = nextId();
+                        setDismissal(security, Optional.of(dismissal.started(id)));
+                        yield new Effect.DismissAlert(
+                                id, state.open().repo(), dismissal.alert(), dismissal.reason(), dismissal.note());
+                    }
+                    case CLOSE_OVERLAY ->
+                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
+                    default -> Effect.NONE;
+                };
+            case RUNNING -> Effect.NONE;
+        };
+    }
+
+    private Effect setDismissal(RepoPopup.Security security, Optional<RepoPopup.Security.Dismissal> dismissal) {
+        return setRepoPopup(Optional.of(security.withDismissal(dismissal)));
+    }
+
+    /** The comment of a dismissal, while it is typed. */
+    private Optional<RepoPopup.Security> typingDismissal() {
+        return state.repoPopup()
+                .filter(RepoPopup.Security.class::isInstance)
+                .map(RepoPopup.Security.class::cast)
+                .filter(security -> security.dismissal()
+                        .filter(RepoPopup.Security.Dismissal::typing)
+                        .isPresent());
+    }
+
+    /**
+     * GitHub dismissed the alert: the page shows it as GitHub now has it, keeping what its answer leaves out (the places
+     * a secret was found, a rule's help), the alerts are read again so it leaves the open ones, and a note says so.
+     */
+    public Effect onAlertDismissed(long requestId, NumberedAlert dismissed) {
+        Optional<RepoPopup.Security> waiting = dismissing(requestId);
+        if (waiting.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoPopup.Security security = waiting.get();
+        RepoPopup.Security.Dismissal dismissal = security.dismissal().orElseThrow();
+        String words = "Dismissed " + dismissal.alert().reference() + ": "
+                + dismissal.reason().label() + (dismissal.note().isPresent() ? ", with a comment" : "");
+        Optional<RepoPopup.Security.AlertPage> page = security.page()
+                .map(open -> open.alert().id().equals(dismissed.id())
+                        ? open.withAlert(keptOver(dismissed, open.alert()))
+                        : open);
+        long id = nextId();
+        setRepoPopup(Optional.of(security.withDismissal(Optional.empty())
+                .withPage(page)
+                .rereading(id)
+                .withNote(new Note(true, words))));
+        return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind());
+    }
+
+    /** GitHub refused the dismissal: the confirmation closes, the alert stays as it was, and the note says why. */
+    public void onAlertDismissFailure(long requestId, String message) {
+        dismissing(requestId)
+                .ifPresent(security -> setRepoPopup(Optional.of(security.withDismissal(Optional.empty())
+                        .withNote(new Note(false, "Not dismissed: " + message)))));
+    }
+
+    private Optional<RepoPopup.Security> dismissing(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Security.class::isInstance)
+                .map(RepoPopup.Security.class::cast)
+                .filter(security -> security.dismissal()
+                        .filter(RepoPopup.Security.Dismissal::running)
+                        .filter(dismissal -> dismissal.requestId() == requestId)
+                        .isPresent());
+    }
+
+    /** The alert GitHub answered with, and what its answer leaves out that the page had read. */
+    private static SecurityAlert keptOver(NumberedAlert dismissed, SecurityAlert shown) {
+        return switch (dismissed) {
+            case SecretScanningAlert secret
+            when shown instanceof SecretScanningAlert read ->
+                secret.withLocations(read.locations(), read.moreLocations());
+            case CodeScanningAlert scanning
+            when scanning.description().isBlank() && shown instanceof CodeScanningAlert read ->
+                scanning.withDescription(read.description());
+            default -> dismissed;
         };
     }
 

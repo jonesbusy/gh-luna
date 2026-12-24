@@ -54,6 +54,7 @@ import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
+import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -745,6 +746,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-security-alert").start(() -> loadSecurityAlert(load));
             case AppModel.Effect.LoadFixingPull load ->
                 Thread.ofVirtual().name("gh-luna-fixing-pull").start(() -> loadFixingPull(load));
+            case AppModel.Effect.DismissAlert dismiss ->
+                Thread.ofVirtual().name("gh-luna-dismiss-alert").start(() -> dismissAlert(dismiss));
             case AppModel.Effect.LoadJobs load ->
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
             case AppModel.Effect.LoadArtifacts load ->
@@ -2527,6 +2530,17 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onSecurityAlertFailure(load.requestId(), message));
+        }
+    }
+
+    private void dismissAlert(AppModel.Effect.DismissAlert dismiss) {
+        try {
+            NumberedAlert dismissed =
+                    security.dismiss(dismiss.repo(), dismiss.alert(), dismiss.reason(), dismiss.comment());
+            post(() -> run(model.onAlertDismissed(dismiss.requestId(), dismissed)));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onAlertDismissFailure(dismiss.requestId(), message));
         }
     }
 

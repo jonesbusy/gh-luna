@@ -49,8 +49,10 @@ class SecretNeverShownTest {
     void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.createContext("/", exchange -> {
-            Reply reply = replies.getOrDefault(
-                    exchange.getRequestURI().toString(), new Reply(404, "{\"message\":\"Not Found\"}"));
+            // A read is known by its address alone, a change by its method too
+            String method = exchange.getRequestMethod();
+            String key = (method.equals("GET") ? "" : method + " ") + exchange.getRequestURI();
+            Reply reply = replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"));
             byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(reply.status(), bytes.length == 0 ? -1 : bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -70,6 +72,14 @@ class SecretNeverShownTest {
         replies.put(
                 BASE + "/4/locations?per_page=100",
                 new Reply(502, "{\"message\":\"Bad Gateway\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}"));
+        // The dismissal's answer holds the secret and echoes the comment; the other alert's refusal holds it too
+        replies.put("PATCH " + BASE + "/3?hide_secret=true", new Reply(200, SecretScanningFixtures.resolved(3)));
+        replies.put(
+                "PATCH " + BASE + "/4?hide_secret=true",
+                new Reply(
+                        422,
+                        "{\"message\":\"Validation Failed\",\"secret\":\"" + SecretScanningFixtures.SECRET
+                                + "\",\"resolution_comment\":\"" + SecretScanningFixtures.SECRET + "\"}"));
     }
 
     @AfterEach
@@ -151,6 +161,53 @@ class SecretNeverShownTest {
         assertHidden("the error's text", refused.toString());
         model.onSecurityAlertFailure(failing.requestId(), refused.getMessage());
         assertNoFrameShowsIt("the failed alert", model);
+    }
+
+    @Test
+    void theSecretReachesNeitherTheDismissalNorItsAnswerNorItsRefusal() throws IOException {
+        SecurityClient client = client();
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+
+        // The alert read alone, then dismissed from its page: every step drawn
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), client.alert(PullFixtures.GH_LUNA, read.kind(), read.id()));
+        model.update(Command.CLOSE);
+        assertNoFrameShowsIt("the reasons", model);
+        model.update(Command.OPEN);
+        "rotated".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertNoFrameShowsIt("the comment", model);
+        model.update(Command.OPEN);
+        assertNoFrameShowsIt("the confirmation", model);
+        Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
+        assertNoFrameShowsIt("the dismissal under way", model);
+        SecurityAlert resolved =
+                client.dismiss(PullFixtures.GH_LUNA, dismiss.alert(), dismiss.reason(), dismiss.comment());
+        assertHidden("the dismissal's answer", resolved.toString());
+        assertTrue(resolved.state().equals("resolved"), "the answer is read");
+        model.onAlertDismissed(dismiss.requestId(), (SecretScanningAlert) resolved);
+        assertNoFrameShowsIt("the resolved alert", model);
+        model.update(Command.CLOSE_OVERLAY);
+
+        // The other alert, whose dismissal GitHub refuses with the secret in its body
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.CLOSE);
+        model.update(Command.OPEN);
+        model.update(Command.OPEN);
+        Effect.DismissAlert refusedDismissal = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
+        assertTrue(refusedDismissal.alert().id().equals("4"), "the other alert is dismissed");
+        IOException refused = assertThrows(
+                IOException.class,
+                () -> client.dismiss(
+                        PullFixtures.GH_LUNA,
+                        refusedDismissal.alert(),
+                        refusedDismissal.reason(),
+                        refusedDismissal.comment()));
+        assertHidden("the refusal", refused.getMessage());
+        assertHidden("the refusal's text", refused.toString());
+        model.onAlertDismissFailure(refusedDismissal.requestId(), refused.getMessage());
+        assertNoFrameShowsIt("the refused dismissal", model);
     }
 
     /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */

@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ ✗ Dependabot has no pull request for this alert                          │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  o  browser  O  copy  esc  back  q  quit                 ⋯ loading
+  ↑↓  scroll  x  dismiss  o  browser  O  copy  esc  back  q  quit     ⋯ loading

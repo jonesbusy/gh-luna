@@ -13,4 +13,4 @@
 │ │ validating the paths can write outside the           │ │
 │ │ enter file · ↑↓ scroll · o browser · esc back · 1–...│ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
-  enter  file  ↑↓  scroll  o  browser  esc  back  q  quit  ⋯
+  enter  file  ↑↓  scroll  x  dismiss  esc  back  q  quit  ⋯

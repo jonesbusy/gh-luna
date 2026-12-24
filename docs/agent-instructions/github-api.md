@@ -108,7 +108,8 @@
   ids (`GET .../issues/{n}`, refusing a pull request), then `POST .../issues/{parent}/sub_issues` (with
   `replace_parent` for a new parent) or `DELETE .../issues/{parent}/sub_issue`, and `POST
   .../issues/{blocked}/dependencies/blocked_by` or `DELETE .../dependencies/blocked_by/{blocker id}`, always on the
-  parent or on the blocked issue.
+  parent or on the blocked issue. A security alert is dismissed (`SecurityClient.dismiss`, below): `PATCH` on a
+  Dependabot, code scanning or secret scanning alert, never on an advisory.
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch, checking out a pull request, reset, and creating and pushing a tag in a clone are local `git` commands,
@@ -201,7 +202,7 @@
   links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page
   links them, and left out for a draft. There is no write: creating, editing or deleting a release needs an update to
   the scope in `docs/features.md#what-gh-luna-writes` first.
-- Security alerts are read only, in `SecurityClient`, one `SecurityKind` at a time (`SecurityClient.alerts`, a
+- Security alerts are read in `SecurityClient`, one `SecurityKind` at a time (`SecurityClient.alerts`, a
   `switch` on the kind). Dependabot's are `GET /repos/{repo}/dependabot/alerts?state=open`, 100 a page: GitHub pages
   them with a cursor (`after`), so the pages are read one after the other from the `Link` header's `rel="next"`, up to
   `SecurityClient.MAX_PAGES`, and only a next link on the endpoint itself is followed (`nextPage`), so the token never
@@ -238,8 +239,16 @@
   for an advisory; `alert` checks it (digits, or `GHSA-xxxx-xxxx-xxxx`) before it goes in a path. The advisories need
   admin access or the security manager role, and a classic token with `repo` (or `repository_advisories:read`), not
   `security_events`: `SecurityKind.scope()` names it in `refused`. A draft's description may be private: show it,
-  never log it. Dismissing an alert is a write: update the scope in `docs/features.md#what-gh-luna-writes` first.
-  Advisories are not dismissed: GitHub closes them through an edit, which gh-luna does not make.
+  never log it. The one write is `SecurityClient.dismiss`, after the user confirmed it in the popup: it takes a
+  `NumberedAlert` (so an advisory cannot be passed) and a `DismissReason` of the same kind (`DismissReason.value()` is
+  GitHub's word), and sends `PATCH .../dependabot/alerts/{n}` or `.../code-scanning/alerts/{n}` with `state`
+  `dismissed`, `dismissed_reason` and `dismissed_comment`, or `PATCH .../secret-scanning/alerts/{n}?hide_secret=true`
+  with `state` `resolved`, `resolution` and `resolution_comment`; the comment is left out when empty and refused past
+  `DismissReason.MAX_COMMENT` (280) before any request. The answer is read by the same parsers as a read
+  (`secretScanningAlert` for a secret, which never reads `secret` or the comment GitHub echoes). A refusal goes through
+  `refused(kind, answer, path, true)`, which names the same scope (`security_events`, or `repo`), the fine-grained
+  permission set to `Read and write` and the access; any other is GitHub's message. Advisories are not dismissed:
+  GitHub closes them through an edit, which gh-luna does not make, and nothing reopens an alert.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.

@@ -26,6 +26,10 @@ class KeyMapTest {
         assertEquals(new Action.Type('!'), KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.FILTER));
         assertEquals(Command.SECURITY, KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('$'), KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.FILTER));
+        // x closes a pull request or an issue, and dismisses an alert in the security popup; its comment takes it as
+        // text
+        assertEquals(Command.CLOSE, KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('x'), KeyMap.actionFor(KeyEvent.ofChar('x'), KeyMap.Mode.FILTER));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
         assertEquals(Command.PUSH, KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
         assertEquals(Command.START_FILTER, KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));

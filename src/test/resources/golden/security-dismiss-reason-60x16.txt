@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      not cloned yet                                 │
+│ ╭ Dismiss in octocat/gh-luna ──────────────────────────╮ │
+│ │ Dependabot alert #5: Prototype pollution in lodash   │ │
+╰─│                                                      │─╯
+╭ │ Why dismiss it?                                      │─╮
+│ │  A fix has already been started                      │ │
+│ │› No bandwidth to fix this                            │ │
+│ │  Risk is tolerable to this project                   │ │
+╰─│  This alert is inaccurate or incorrect               │─╯
+╭ │  Vulnerable code is not actually used                │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  choose  ↑↓  move  esc  back  q  quit              ⋯

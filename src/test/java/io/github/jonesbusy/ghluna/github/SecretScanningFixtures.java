@@ -54,6 +54,19 @@ public final class SecretScanningFixtures {
                 """.formatted(number, number, number, number, SECRET, SECRET, validity, bypassed, SECRET, SECRET);
     }
 
+    /**
+     * The answer of a dismissal: the alert resolved as a false positive, the secret still in {@code secret}, in the
+     * comments (the resolution's echoes the one sent) and in the metadata.
+     */
+    public static String resolved(int number) {
+        return alert(number, "active", false)
+                .replace("\"state\": \"open\"", "\"state\": \"resolved\"")
+                .replace(
+                        "\"resolution\": null, \"resolved_at\": null, \"resolved_by\": null",
+                        "\"resolution\": \"false_positive\", \"resolved_at\": \"2026-12-12T12:00:00Z\","
+                                + " \"resolved_by\": {\"login\": \"octocat\"}");
+    }
+
     /** The first page of an alert's places: a commit, an issue comment and a pull request body. */
     public static String locations() {
         return """
