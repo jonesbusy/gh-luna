@@ -204,15 +204,18 @@
   the scope in `docs/features.md#what-gh-luna-writes` first.
 - Security alerts are read in `SecurityClient`, one `SecurityKind` at a time (`SecurityClient.alerts`, a
   `switch` on the kind). Dependabot's are `GET /repos/{repo}/dependabot/alerts?state=open`, 100 a page: GitHub pages
-  them with a cursor (`after`), so the pages are read one after the other from the `Link` header's `rel="next"`, up to
-  `SecurityClient.MAX_PAGES`, and only a next link on the endpoint itself is followed (`nextPage`), so the token never
-  leaves the API. A refusal goes through `SecurityClient.refused`, which says what to fix (alerts turned off, a classic
+  them with a cursor (`after`), so a page can only be asked once the one before it named it. `SecurityClient.alerts`
+  reads the first page alone and returns it with the `Link` header's `rel="next"` (`Listed.next`), so it shows at
+  once; `SecurityClient.more` reads the page it names when the popup's cursor nears the end (`Security.wantsMore`,
+  `Effect.LoadMoreSecurityAlerts`, matched by `Security.Paging.growing`), with no cap: GitHub sets none. Only a next
+  link on the endpoint itself is kept (`nextPage`), and `more` reads nothing but a path on it, so the token never
+  leaves the API; a secret's next page is asked with `hide_secret=true` whatever the link kept. A refusal goes through `SecurityClient.refused`, which says what to fix (alerts turned off, a classic
   token without `security_events`, the fine-grained permission, the access) and keeps GitHub's message, never the
   token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`. The pull
   request that fixes a Dependabot alert (`SecurityClient.fixingPull`) is GraphQL's `vulnerabilityAlert(number:) {
   dependabotUpdate { pullRequest error } }`, which REST does not give; failing that, a search of Dependabot's pull
   requests that name the package in their title (`FixingPull.searched`). Code scanning's are `GET
-  /repos/{repo}/code-scanning/alerts?state=open`, paged the same way (`SecurityClient.listed`), as `CodeScanningAlert`:
+  /repos/{repo}/code-scanning/alerts?state=open`, paged the same way, as `CodeScanningAlert`:
   its severity is the rule's `security_severity_level` when it has one, otherwise the rule's `severity` (`error`,
   `warning`, `note`), mapped by `AlertSeverity.ofCodeScanning` while `severityLabel` keeps GitHub's word. The list
   leaves out the rule's `help`, so the page reads the alert alone (`SecurityClient.alert`, `GET

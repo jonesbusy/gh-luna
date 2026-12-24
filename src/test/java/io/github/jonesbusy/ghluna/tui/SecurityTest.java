@@ -79,7 +79,7 @@ class SecurityTest {
     private static AppModel listed() {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = open(model);
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS, false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -121,9 +121,9 @@ class SecurityTest {
         Effect.LoadSecurityAlerts first = open(model);
         model.update(Command.CLOSE_OVERLAY);
         Effect.LoadSecurityAlerts second = open(model);
-        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(ALERTS, false));
+        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(ALERTS));
         assertTrue(popup(model).alerts().isEmpty());
-        model.onSecurityAlerts(second.requestId(), new SecurityClient.Listed(ALERTS.subList(0, 1), false));
+        model.onSecurityAlerts(second.requestId(), new SecurityClient.Listed(ALERTS.subList(0, 1)));
         assertEquals(List.of(3), numbers(popup(model)));
     }
 
@@ -134,7 +134,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(List.of(5, 6, 3, 4), numbers(popup(model)));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4), false));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4)));
         assertEquals("6", popup(model).selected().orElseThrow().id());
     }
 
@@ -238,7 +238,7 @@ class SecurityTest {
     @Test
     void noOpenAlerts80x24() throws IOException {
         AppModel model = repository();
-        model.onSecurityAlerts(open(model).requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(open(model).requestId(), new SecurityClient.Listed(List.of()));
         ScreensGoldenTest.assertGolden("security-none-80x24.txt", model, 80, 24);
     }
 
@@ -336,7 +336,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SCANNING, false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SCANNING));
         return model;
     }
 
@@ -370,9 +370,9 @@ class SecurityTest {
         Effect.LoadSecurityAlerts dependabot = open(model);
         Effect.LoadSecurityAlerts scanning =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(dependabot.requestId(), new SecurityClient.Listed(ALERTS, false));
+        model.onSecurityAlerts(dependabot.requestId(), new SecurityClient.Listed(ALERTS));
         assertTrue(popup(model).alerts().isEmpty());
-        model.onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(SCANNING, false));
+        model.onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(SCANNING));
         assertEquals(List.of(9, 8, 7), numbers(popup(model)));
     }
 
@@ -385,7 +385,7 @@ class SecurityTest {
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning/9"),
                 model.update(Command.OPEN_BROWSER));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning"),
                 model.update(Command.OPEN_BROWSER));
@@ -632,7 +632,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
         assertEquals(SecurityKind.SECRET_SCANNING, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SECRETS, false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SECRETS));
         return model;
     }
 
@@ -656,7 +656,7 @@ class SecurityTest {
         model.update(Command.NEXT_TAB);
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/secret-scanning"),
                 model.update(Command.OPEN_BROWSER));
@@ -803,7 +803,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
         assertEquals(SecurityKind.ADVISORIES, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ADVISORIES, false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ADVISORIES));
         return model;
     }
 
@@ -826,7 +826,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(SecurityKind.ADVISORIES, again.kind());
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ADVISORIES.subList(0, 2), false));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ADVISORIES.subList(0, 2)));
         assertEquals(
                 "GHSA-mnop-qrst-uvwx", popup(model).selected().orElseThrow().id());
     }
@@ -860,7 +860,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories"),
                 model.update(Command.OPEN_BROWSER));
@@ -886,7 +886,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         ScreensGoldenTest.assertGolden("security-advisories-none-80x24.txt", model, 80, 24);
     }
 

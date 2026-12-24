@@ -583,10 +583,16 @@ public final class AppModel {
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
         /**
-         * The open security alerts of one kind of a repository, or its advisories, reported through {@link #onSecurityAlerts} or {@link
-         * #onSecurityAlertsFailure}. Read-only.
+         * The first page of the open security alerts of one kind of a repository, or of its advisories, reported through
+         * {@link #onSecurityAlerts} or {@link #onSecurityAlertsFailure}. Read-only.
          */
         record LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind) implements Effect {}
+
+        /**
+         * The page of security alerts GitHub named {@code next}, after the ones the popup holds, reported through {@link
+         * #onMoreSecurityAlerts} or {@link #onMoreSecurityAlertsFailure}. Read-only.
+         */
+        record LoadMoreSecurityAlerts(long requestId, SecurityKind kind, String next) implements Effect {}
 
         /**
          * The pull request that fixes a Dependabot alert, reported through {@link #onFixingPull} or {@link
@@ -10269,12 +10275,12 @@ public final class AppModel {
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;
-            case MOVE_UP -> setRepoPopup(Optional.of(security.moved(-1)));
-            case MOVE_DOWN -> setRepoPopup(Optional.of(security.moved(1)));
-            case PAGE_UP -> setRepoPopup(Optional.of(security.moved(-DEFAULT_PAGE_ROWS)));
-            case PAGE_DOWN -> setRepoPopup(Optional.of(security.moved(DEFAULT_PAGE_ROWS)));
-            case HOME -> setRepoPopup(Optional.of(security.moved(-FAR)));
-            case END -> setRepoPopup(Optional.of(security.moved(FAR)));
+            case MOVE_UP -> moveSecurity(security, -1);
+            case MOVE_DOWN -> moveSecurity(security, 1);
+            case PAGE_UP -> moveSecurity(security, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveSecurity(security, DEFAULT_PAGE_ROWS);
+            case HOME -> moveSecurity(security, -FAR);
+            case END -> moveSecurity(security, FAR);
             case REFRESH, REPLY -> {
                 long id = nextId();
                 setRepoPopup(Optional.of(security.rereading(id)));
@@ -10296,6 +10302,21 @@ public final class AppModel {
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The cursor moved in the security popup: near the end of the alerts read, GitHub's next page is asked, as the
+     * other lists grow.
+     */
+    private Effect moveSecurity(RepoPopup.Security security, int delta) {
+        RepoPopup.Security moved = security.moved(delta);
+        if (!moved.wantsMore()) {
+            return setRepoPopup(Optional.of(moved));
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(moved.growing(id)));
+        return new Effect.LoadMoreSecurityAlerts(
+                id, moved.kind(), moved.paging().next().orElseThrow());
     }
 
     /**
@@ -10715,6 +10736,16 @@ public final class AppModel {
                 requestId,
                 RepoPopup.Security.class,
                 popup -> popup.requestId() == requestId ? popup.withAlerts(listed) : popup);
+    }
+
+    /** The next page of alerts, for the read that asked for it: it joins the alerts read. */
+    public void onMoreSecurityAlerts(long requestId, SecurityClient.Listed listed) {
+        updateRepoPopup(requestId, RepoPopup.Security.class, popup -> popup.grown(requestId, listed));
+    }
+
+    /** The next page could not be read: the alerts read stay, and the last row says why. */
+    public void onMoreSecurityAlertsFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.Security.class, popup -> popup.growFailed(requestId, message));
     }
 
     /** The alerts could not be read: the reason shows, under the alerts of an earlier read when there were some. */

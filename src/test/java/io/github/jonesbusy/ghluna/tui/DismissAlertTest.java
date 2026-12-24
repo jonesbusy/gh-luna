@@ -53,7 +53,7 @@ class DismissAlertTest {
         while (load.kind() != kind) {
             load = assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
         }
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts, false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts));
         return model;
     }
 
@@ -145,7 +145,7 @@ class DismissAlertTest {
                 security.note());
         // The list stays until GitHub answers again, without the dismissed alert
         assertEquals(2, security.alerts().orElseThrow().size());
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2), false));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
         assertEquals(
                 List.of("3"),
                 popup(model).alerts().orElseThrow().stream()
@@ -445,7 +445,7 @@ class DismissAlertTest {
         Effect.LoadSecurityAlerts again = assertInstanceOf(
                 Effect.LoadSecurityAlerts.class,
                 model.onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2), false));
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
         ScreensGoldenTest.assertGolden("security-dismissed-80x24.txt", model, 80, 24);
     }
 }

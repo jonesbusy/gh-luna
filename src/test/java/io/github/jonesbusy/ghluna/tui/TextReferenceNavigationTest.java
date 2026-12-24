@@ -268,11 +268,11 @@ class TextReferenceNavigationTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadSecurityAlerts first =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(List.of(), false));
+        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(List.of()));
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
         assertEquals(SecurityKind.ADVISORIES, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(advisory(description)), false));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(advisory(description))));
         model.update(Command.OPEN);
         alertPage(model);
         return model;

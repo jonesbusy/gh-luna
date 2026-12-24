@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  100+ open        │ │
+│ │                                                                          │ │
+│ │  ! medium   pkg1013       npm      Prototype pollution in pkg1013  6mo   │ │
+╰─│  ! medium   pkg1012       npm      Prototype pollution in pkg1012  6mo   │─╯
+╭ │  ! medium   pkg1011       npm      Prototype pollution in pkg1011  6mo   │─╮
+│ │  ! medium   pkg1010       npm      Prototype pollution in pkg1010  6mo   │ │
+│ │  ! medium   pkg1009       npm      Prototype pollution in pkg1009  6mo   │ │
+│ │  ! medium   pkg1008       npm      Prototype pollution in pkg1008  6mo   │ │
+│ │  ! medium   pkg1007       npm      Prototype pollution in pkg1007  6mo   │ │
+╰─│  ! medium   pkg1006       npm      Prototype pollution in pkg1006  6mo   │─╯
+╭ │  ! medium   pkg1005       npm      Prototype pollution in pkg1005  6mo   │─╮
+│ │  ! medium   pkg1004       npm      Prototype pollution in pkg1004  6mo   │ │
+│ │  ! medium   pkg1003       npm      Prototype pollution in pkg1003  6mo   │ │
+│ │  ! medium   pkg1002       npm      Prototype pollution in pkg1002  6mo   │ │
+│ │  ! medium   pkg1001       npm      Prototype pollution in pkg1001  6mo   │ │
+│ │› ! medium   pkg1000       npm      Prototype pollution in pkg1000  6mo   │ │
+│ │ ⋯ Reading more Dependabot alerts                                         │ │
+│ │                                                                          │ │
+│ │ #1000 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203│ │
+│ │ enter read · tab kind · r refresh · o browser · esc close                │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  read  x  dismiss  ↑↓  choose  tab  kind  esc  close  q  quit ⋯ loading
