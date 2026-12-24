@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoLister;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -70,6 +71,9 @@ public class GhLunaCommand implements Callable<Integer> {
 
     @Inject
     ReleasesClient releases;
+
+    @Inject
+    SecurityClient security;
 
     @Inject
     NotificationsClient notifications;
@@ -139,6 +143,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         pulls,
                         actions,
                         releases,
+                        security,
                         notifications,
                         feed,
                         contents,

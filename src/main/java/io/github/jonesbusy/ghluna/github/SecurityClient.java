@@ -1,0 +1,287 @@
+package io.github.jonesbusy.ghluna.github;
+
+import static io.github.jonesbusy.ghluna.github.GitHubHttp.JSON;
+import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.text;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.auth.TokenSource;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
+import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * A repository's security alerts, one {@link SecurityKind} at a time, and the pull request that fixes a Dependabot
+ * alert. Read-only: it makes no change.
+ */
+@Singleton
+public class SecurityClient {
+
+    /** Alerts per page, the most GitHub gives. */
+    static final int PER_PAGE = 100;
+
+    /**
+     * Pages read at most, one after the other: Dependabot's list pages with a cursor, so they cannot be asked side by
+     * side. A repository with more open alerts shows the first ones, worst first, and says it holds more.
+     */
+    static final int MAX_PAGES = 10;
+
+    /** Dependabot's pull requests a search reads to find the one that bumps the alert's package. */
+    static final int SEARCHED_PULLS = 20;
+
+    private static final Pattern NEXT = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
+
+    /**
+     * The alerts of one kind read for a repository.
+     *
+     * @param more whether GitHub holds more than the {@link #MAX_PAGES} pages read
+     */
+    public record Listed(List<SecurityAlert> alerts, boolean more) {
+
+        public Listed {
+            alerts = List.copyOf(alerts);
+        }
+    }
+
+    private final GitHubHttp http;
+    private final String endpoint;
+
+    @Inject
+    public SecurityClient(TokenSource tokens) {
+        this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this.endpoint = GitHubViewerClient.DEFAULT_ENDPOINT;
+    }
+
+    SecurityClient(Supplier<Optional<Token>> tokens, String endpoint) {
+        this.http = new GitHubHttp(tokens, () -> {}, endpoint);
+        this.endpoint = endpoint;
+    }
+
+    /** Blocking. The open alerts of {@code kind}, in GitHub's order, newest first. */
+    public Listed alerts(RepoRef repo, SecurityKind kind) throws IOException {
+        return switch (kind) {
+            case DEPENDABOT -> dependabotAlerts(repo);
+        };
+    }
+
+    /**
+     * Blocking. The open Dependabot alerts of the repository, newest first: every page, one after the other, up to
+     * {@link #MAX_PAGES}. A refusal says what the token or the repository lacks.
+     */
+    public Listed dependabotAlerts(RepoRef repo) throws IOException {
+        String path = "/repos/" + repo.fullName() + "/dependabot/alerts?state=open&per_page=" + PER_PAGE;
+        List<SecurityAlert> alerts = new ArrayList<>();
+        Optional<String> next = Optional.of(path);
+        int pages = 0;
+        while (next.isPresent() && pages < MAX_PAGES) {
+            GitHubHttp.Response answer = http.get(next.get());
+            if (!answer.ok()) {
+                throw refused(SecurityKind.DEPENDABOT, answer, path);
+            }
+            answer.json().forEach(alert -> alerts.add(dependabotAlert(alert)));
+            pages++;
+            next = answer.link().flatMap(this::nextPage);
+        }
+        return new Listed(alerts, next.isPresent());
+    }
+
+    /**
+     * The path of the {@code rel="next"} page a {@code Link} header names, relative to the endpoint. A link elsewhere is
+     * not followed, so the token never leaves GitHub's API.
+     */
+    Optional<String> nextPage(String link) {
+        Matcher next = NEXT.matcher(link);
+        if (!next.find()) {
+            return Optional.empty();
+        }
+        String url = next.group(1);
+        return url.startsWith(endpoint + "/") ? Optional.of(url.substring(endpoint.length())) : Optional.empty();
+    }
+
+    /**
+     * Why GitHub refused a list of alerts, in words that say what to fix: the token's scope or permission, the
+     * repository's settings, or the user's access. GitHub's own reason is kept, and the token never is.
+     */
+    static IOException refused(SecurityKind kind, GitHubHttp.Response answer, String path) {
+        String message = answer.message();
+        String lower = message.toLowerCase(Locale.ROOT);
+        String what = kind.title();
+        if (lower.contains("disabled") || lower.contains("not enabled")) {
+            return new IOException(message.strip() + " Turn them on in the repository's security settings on GitHub.");
+        }
+        if (answer.status() == 403) {
+            boolean classic = answer.scopes().isPresent();
+            if (classic
+                    && !hasScope(answer.scopes().get(), "security_events")
+                    && !hasScope(answer.scopes().get(), "repo")) {
+                return new IOException("The token cannot read " + what
+                        + ": it needs the security_events scope (with gh: gh auth refresh -s security_events)");
+            }
+            return new IOException("GitHub refused the " + what + (message.isEmpty() ? "" : " (" + message + ")")
+                    + ": a classic token needs the security_events scope, a fine-grained token the \"" + what
+                    + "\" read permission, and you need write access to the repository");
+        }
+        if (answer.status() == 404) {
+            return new IOException("GitHub shows no " + what + " here (HTTP 404): they need write access to the"
+                    + " repository, and a token with the security_events scope or the \"" + what
+                    + "\" read permission");
+        }
+        return GitHubHttp.listFailure(answer, path);
+    }
+
+    private static boolean hasScope(String scopes, String scope) {
+        for (String granted : scopes.split(",")) {
+            if (granted.strip().equals(scope)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static DependabotAlert dependabotAlert(JsonNode alert) {
+        JsonNode dependency = alert.path("dependency");
+        JsonNode advisory = alert.path("security_advisory");
+        JsonNode vulnerability = alert.path("security_vulnerability");
+        String severity = text(vulnerability, "severity");
+        List<String> ids = new ArrayList<>();
+        String ghsa = text(advisory, "ghsa_id");
+        if (!ghsa.isEmpty()) {
+            ids.add(ghsa);
+        }
+        String cve = text(advisory, "cve_id");
+        if (!cve.isEmpty()) {
+            ids.add(cve);
+        }
+        return new DependabotAlert(
+                alert.path("number").asInt(),
+                text(alert, "state"),
+                AlertSeverity.of(severity.isEmpty() ? text(advisory, "severity") : severity),
+                text(dependency.path("package"), "name"),
+                text(dependency.path("package"), "ecosystem"),
+                text(dependency, "manifest_path"),
+                text(dependency, "scope"),
+                text(advisory, "summary"),
+                text(advisory, "description"),
+                ids,
+                text(vulnerability, "vulnerable_version_range"),
+                Optional.of(text(vulnerability.path("first_patched_version"), "identifier"))
+                        .filter(version -> !version.isEmpty()),
+                cvss(advisory),
+                instant(alert, "created_at"),
+                text(alert, "html_url"));
+    }
+
+    /** The newest CVSS rating the advisory has: version 4, then 3, then the older single field. */
+    private static Optional<DependabotAlert.Cvss> cvss(JsonNode advisory) {
+        JsonNode severities = advisory.path("cvss_severities");
+        for (JsonNode rating : List.of(severities.path("cvss_v4"), severities.path("cvss_v3"), advisory.path("cvss"))) {
+            double score = rating.path("score").asDouble(0);
+            String vector = text(rating, "vector_string");
+            if (score > 0 || !vector.isEmpty()) {
+                return Optional.of(new DependabotAlert.Cvss(score, vector));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Blocking. The pull request that fixes a Dependabot alert: the one GitHub links to it (GraphQL's {@code
+     * dependabotUpdate}, which REST does not give), otherwise Dependabot's latest pull request that names the package in
+     * its title, found by a search, open ones first. Without either, why Dependabot opened none, when GitHub said.
+     */
+    public FixingPull fixingPull(RepoRef repo, DependabotAlert alert) throws IOException {
+        Optional<String> error = Optional.empty();
+        try {
+            JsonNode update = dependabotUpdate(repo, alert.number());
+            JsonNode pull = update.path("pullRequest");
+            if (pull.isObject()) {
+                return FixingPull.linked(pull(pull));
+            }
+            error = Optional.of(text(update.path("error"), "title")).filter(title -> !title.isEmpty());
+        } catch (ViewerClient.RejectedTokenException | SignInRequired token) {
+            throw token;
+        } catch (IOException unreadable) {
+            // GraphQL may not know the alert (a token without its permission there): the search can still find it
+        }
+        Optional<FixingPull.Pull> found = searchPull(repo, alert.packageName());
+        if (found.isPresent()) {
+            return FixingPull.found(found.get());
+        }
+        return error.map(FixingPull::failed).orElse(FixingPull.NONE);
+    }
+
+    private JsonNode dependabotUpdate(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = JSON.createObjectNode();
+        variables.put("owner", repo.owner());
+        variables.put("name", repo.name());
+        variables.put("number", number);
+        ObjectNode body = JSON.createObjectNode();
+        body.put("query", """
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    vulnerabilityAlert(number: $number) {
+                      dependabotUpdate {
+                        pullRequest { number title state url }
+                        error { title }
+                      }
+                    }
+                  }
+                }""");
+        body.set("variables", variables);
+        JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+        JsonNode errors = reply.path("errors");
+        if (errors.isArray() && !errors.isEmpty()) {
+            throw new IOException(errors.get(0).path("message").asText("GitHub refused the query"));
+        }
+        return reply.path("data").path("repository").path("vulnerabilityAlert").path("dependabotUpdate");
+    }
+
+    private static FixingPull.Pull pull(JsonNode pull) {
+        return new FixingPull.Pull(
+                pull.path("number").asInt(),
+                text(pull, "title"),
+                text(pull, "state").toLowerCase(Locale.ROOT),
+                text(pull, "url"));
+    }
+
+    /** Dependabot's newest pull request whose title names the package, an open one first. */
+    private Optional<FixingPull.Pull> searchPull(RepoRef repo, String packageName) throws IOException {
+        if (packageName.isBlank()) {
+            return Optional.empty();
+        }
+        String terms = "repo:" + repo.fullName() + " is:pr author:app/dependabot in:title \""
+                + packageName.replace("\"", "") + "\"";
+        String path = "/search/issues?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8)
+                + "&sort=created&order=desc&per_page=" + SEARCHED_PULLS;
+        GitHubHttp.Response answer = http.get(path);
+        if (!answer.ok()) {
+            throw GitHubHttp.searchFailure(answer, path);
+        }
+        List<FixingPull.Pull> pulls = new ArrayList<>();
+        String name = packageName.toLowerCase(Locale.ROOT);
+        for (JsonNode item : answer.json().path("items")) {
+            String title = text(item, "title");
+            if (!title.toLowerCase(Locale.ROOT).contains(name)) {
+                continue;
+            }
+            String state = item.path("pull_request").hasNonNull("merged_at") ? "merged" : text(item, "state");
+            pulls.add(new FixingPull.Pull(item.path("number").asInt(), title, state, text(item, "html_url")));
+        }
+        return pulls.stream()
+                .filter(pull -> pull.state().equals("open"))
+                .findFirst()
+                .or(() -> pulls.stream().findFirst());
+    }
+}

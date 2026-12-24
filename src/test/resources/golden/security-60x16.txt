@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────╮ │
+│ │ Dependabot  4 open                                   │ │
+│ │                                                      │ │
+╰─│› ✗ critical lodash    Prototype pollution ...  1mo   │─╯
+╭ │  ✗ high     requests  Prototype pollution ...   1y   │─╮
+│ │  ! medium   minimist  Prototype pollution ...   2d   │ │
+│ │  · low      jackso... Prototype pollution ...   1d   │ │
+│ │                                                      │ │
+╰─│ #5 · web/package-lock.json · runtime · GHSA-p6mc-m...│─╯
+╭ │ enter read · r refresh · o browser · esc close       │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  r  refresh  esc  close  q  quit ⋯

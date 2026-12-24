@@ -201,6 +201,17 @@
   links are built from the tag (`https://github.com/{repo}/archive/refs/tags/{tag}.zip`), as GitHub's release page
   links them, and left out for a draft. There is no write: creating, editing or deleting a release needs an update to
   the scope in `docs/features.md#what-gh-luna-writes` first.
+- Security alerts are read only, in `SecurityClient`, one `SecurityKind` at a time (`SecurityClient.alerts`, a
+  `switch` on the kind). Dependabot's are `GET /repos/{repo}/dependabot/alerts?state=open`, 100 a page: GitHub pages
+  them with a cursor (`after`), so the pages are read one after the other from the `Link` header's `rel="next"`, up to
+  `SecurityClient.MAX_PAGES`, and only a next link on the endpoint itself is followed (`nextPage`), so the token never
+  leaves the API. A refusal goes through `SecurityClient.refused`, which says what to fix (alerts turned off, a classic
+  token without `security_events`, the fine-grained permission, the access) and keeps GitHub's message, never the
+  token. Each alert is a record of the sealed `SecurityAlert` (`DependabotAlert`), with its `AlertSeverity`. The pull
+  request that fixes a Dependabot alert (`SecurityClient.fixingPull`) is GraphQL's `vulnerabilityAlert(number:) {
+  dependabotUpdate { pullRequest error } }`, which REST does not give; failing that, a search of Dependabot's pull
+  requests that name the package in their title (`FixingPull.searched`). Dismissing an alert is a write: update the
+  scope in `docs/features.md#what-gh-luna-writes` first.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.

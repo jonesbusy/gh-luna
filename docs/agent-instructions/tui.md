@@ -177,6 +177,16 @@
   opens `RepoPopup.Watch` (`Effect.LoadWatch`): `Watch.CHOICES` in GitHub's order, Enter on another state sets
   `proposed` for `confirmDialog`, and Enter there runs `Effect.Watch`. The popup stays after `onWatched`, with the new
   state marked and the note, since the repository's note line shows only on the overview.
+- `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `RepoPopup.Security`
+  (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`): one section per `SecurityKind`, as tabs on its first
+  line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading them again with the list kept
+  (`Security.rereading`). Enter opens `Security.AlertPage` over the list; for a Dependabot alert it runs
+  `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `Security.waitsFor`). Enter on the page
+  opens the fixing pull request as Enter on the pull requests tab does, the popup kept in `RepoWork.popup`: hidden by
+  `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it. The page's description is
+  laid out by `CommentText` and scrolled within `AppView.alertTextRows`. A new kind of alert adds a `SecurityKind`, a
+  `SecurityAlert` record and a case in each `switch` on them (`SecurityClient.alerts`, `AppModel.alertDescription`,
+  `AppModel.securityUrl`, `AppView.securityDialog`, `alertAbout` and `alertDialog`).
 - `T` (`Command.TAGS`, which is `DRAFT` off the overview) opens `RepoPopup.Tags` on any overview, cloned or not, and
   in `RepoPopup.History`, where it keeps the history in `back` and, in a clone, the commit under the cursor in
   `target`. `Effect.LoadTags` reads the clone's tags (`onLocalTags`, with `Tag.Remote` from the push remote) or

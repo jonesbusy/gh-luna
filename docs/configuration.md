@@ -29,6 +29,11 @@ Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
 The `starred` scope of the repository list and the overview's stars need the account permission `Starring: Read-only`
 with a fine-grained token, and starring or unstarring (`*`) needs `Starring: Read and write`.
 
+The security alerts (`$`) need write access to the repository or more, and a token that may read them: a classic
+token with the `security_events` scope (or `repo`, which includes it; `gh auth refresh -s security_events` adds it to
+the GitHub CLI login), or a fine-grained token with the repository permission `Dependabot alerts: Read-only`. Finding
+the pull request that fixes an alert also reads pull requests (`Pull requests: Read-only`).
+
 The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps
 working. `gh auth refresh -s notifications` adds the scope to the GitHub CLI login.

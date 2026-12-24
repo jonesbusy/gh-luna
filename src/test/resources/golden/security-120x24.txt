@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases                       v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
+│ Path      not cloned yet                                 ││ Fork      asking GitHub                                  │
+│ Branch    no clone                                       ││ Default                                                  │
+│ Changes                                                  ││ Topics                                                   │
+╰──────────────────────────────────────────────────────────╯│                                                          │
+╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
+│ asking G│ Dependabot  4 open                                                                               │         │
+│         │                                                                                                  │         │
+╰─────────│› ✗ critical lodash             npm      web/package-lock.json     Prototype pollution ...  1mo   │─────────╯
+╭ Files ──│  ✗ high     requests           pip      requirements.txt          Prototype pollution ...   1y   │─────────╮
+│ ⋯ Readin│  ! medium   minimist           npm      package-lock.json         Prototype pollution ...   2d   │         │
+│         │  · low      jackson-databind   maven    pom.xml                   Prototype pollution ...   1d   │         │
+│         │                                                                                                  │         │
+│         │ #5 · web/package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203                       │         │
+│         │ enter read · r refresh · o browser · esc close                                                   │         │
+│         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  r  refresh  o  browser  O  copy  esc  close  q  quit                               ⋯ loading

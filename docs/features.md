@@ -12,6 +12,7 @@
 - [Comments](#comments)
 - [GitHub Actions](#github-actions)
 - [Releases](#releases)
+- [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
@@ -898,6 +899,32 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `Get-Clipboard` on Windows and under WSL, `wl-paste`, `xclip` or `xsel`), and the middle button pastes the primary
   selection in an editor (`wl-paste --primary`, `xclip` or `xsel`). Over SSH there is nothing to read, and the status
   line says to use the terminal's paste key. See [Copy and paste](keys.md#copy-and-paste).
+
+## Security alerts
+
+- **Open them:** `$` on any repository tab (overview, pull requests, issues, actions, releases) opens the security
+  popup. Its first section lists the repository's open Dependabot alerts, worst first (critical, high, medium, low), then
+  the newest first: the severity with its symbol (`✗` critical and high, `!` medium, `·` low), the package, its
+  ecosystem, the manifest from 100 columns, the advisory's summary and the alert's age. The line under the list names
+  the manifest, the dependency's scope (runtime or development) and the advisory's GHSA and CVE identifiers of the
+  alert under the cursor. `r` reads them again, keeping the list on screen meanwhile; `o` opens the alert on GitHub. The
+  alerts are read 100 at a time, the pages one after the other (GitHub pages them with a cursor), up to 1000: past
+  them the count says `1000+ open`, and on the last alert the line under the list says the rest is on GitHub.
+- **Read one:** Enter shows the alert in full: its severity, package, state and age, the advisory's summary, its GHSA
+  and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
+  (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the
+  arrows scroll. `o` opens the alert on GitHub, `Esc` goes back to the list.
+- **Open the fix:** the page looks for the pull request that fixes the alert: the one GitHub links to it (Dependabot's
+  security update), or else Dependabot's latest pull request that names the package in its title, found by a search
+  and marked `found by search`, an open one first. Enter opens it on the pull request screen, as Enter on the pull
+  requests tab does; `Esc` there comes back to the alert. Without one, the page says Dependabot has no pull request for
+  the alert, or why it could not open one when GitHub says.
+- **When GitHub refuses:** the popup says what is missing instead of a bare error. Dependabot alerts turned off for
+  the repository: turn them on in its security settings. A classic token without the `security_events` scope: `gh
+  auth refresh -s security_events` adds it. Any other refusal names the scope, the fine-grained permission
+  (`Dependabot alerts: Read-only`) and the access GitHub asks for (write access to the repository or more). See
+  [Authentication](configuration.md#authentication).
+- **Read-only:** the popup changes nothing on GitHub: it never dismisses or reopens an alert.
 
 ## Bulk changes
 

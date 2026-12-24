@@ -16,6 +16,8 @@ import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
+import io.github.jonesbusy.ghluna.github.DependabotAlert;
+import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -24,6 +26,9 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SecurityAlert;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
+import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -57,7 +62,7 @@ import java.util.stream.Stream;
  * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
  * the actions tab, a release over the releases tab, or the tags, a new tag, the topics, the file finder
- * and the text search over the overview. One at a time.
+ * and the text search over the overview, or the security alerts over any tab. One at a time.
  */
 public sealed interface RepoPopup {
 
@@ -833,7 +838,8 @@ public sealed interface RepoPopup {
                 || this instanceof GitHubBranches
                 || this instanceof Workflows
                 || this instanceof Run
-                || this instanceof ReleasePage;
+                || this instanceof ReleasePage
+                || this instanceof Security;
     }
 
     /**
@@ -2454,6 +2460,131 @@ public sealed interface RepoPopup {
         Optional<Release.Asset> selected() {
             List<Release.Asset> files = release.downloads();
             return files.isEmpty() ? Optional.empty() : Optional.of(files.get(Math.min(cursor, files.size() - 1)));
+        }
+    }
+
+    /**
+     * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, worst first,
+     * then one alert read in full over them once Enter opened it.
+     *
+     * @param requestId id of the read of the alerts: an answer with another id is dropped
+     * @param alerts empty while GitHub is asked for the first time; a refresh keeps the alerts read until it answers
+     * @param more whether GitHub holds more alerts than the ones read
+     * @param failure why the last read failed
+     * @param cursor the alert under the cursor, by its place in {@link #alerts}
+     * @param page the alert read in full, over the list until Esc closes it
+     */
+    record Security(
+            SecurityKind kind,
+            long requestId,
+            Optional<List<SecurityAlert>> alerts,
+            boolean more,
+            Optional<String> failure,
+            int cursor,
+            Optional<AlertPage> page)
+            implements RepoPopup {
+
+        /** Worst first, then newest first, as GitHub's security tab sorts them. */
+        static final Comparator<SecurityAlert> ORDER = Comparator.comparing(SecurityAlert::severity)
+                .thenComparing(SecurityAlert::createdAt, Comparator.reverseOrder())
+                .thenComparing(SecurityAlert::number, Comparator.reverseOrder());
+
+        public Security {
+            alerts = alerts.map(List::copyOf);
+        }
+
+        static Security loading(SecurityKind kind, long requestId) {
+            return new Security(kind, requestId, Optional.empty(), false, Optional.empty(), 0, Optional.empty());
+        }
+
+        /** A new read of the alerts: the ones read stay on screen until it answers. */
+        Security rereading(long id) {
+            return new Security(kind, id, alerts, more, Optional.empty(), cursor, page);
+        }
+
+        /** The alerts GitHub listed, sorted; the cursor stays on the alert it was on, when it is still open. */
+        Security withAlerts(SecurityClient.Listed listed) {
+            List<SecurityAlert> sorted = listed.alerts().stream().sorted(ORDER).toList();
+            Optional<Integer> number = selected().map(SecurityAlert::number);
+            int index = number.map(n ->
+                            sorted.stream().map(SecurityAlert::number).toList().indexOf(n))
+                    .orElse(-1);
+            int kept = index >= 0 ? index : Math.min(cursor, Math.max(0, sorted.size() - 1));
+            return new Security(kind, requestId, Optional.of(sorted), listed.more(), Optional.empty(), kept, page);
+        }
+
+        Security withFailure(String message) {
+            return new Security(kind, requestId, alerts, more, Optional.of(message), cursor, page);
+        }
+
+        Security moved(int delta) {
+            int last = Math.max(0, alerts.map(List::size).orElse(0) - 1);
+            return new Security(
+                    kind, requestId, alerts, more, failure, Math.min(Math.max(cursor + delta, 0), last), page);
+        }
+
+        Security withPage(Optional<AlertPage> value) {
+            return new Security(kind, requestId, alerts, more, failure, cursor, value);
+        }
+
+        Optional<SecurityAlert> selected() {
+            List<SecurityAlert> all = alerts.orElse(List.of());
+            return all.isEmpty() ? Optional.empty() : Optional.of(all.get(Math.min(cursor, all.size() - 1)));
+        }
+
+        /** Whether an answer with {@code id} is for this popup: the list's read, or the page's search of its fix. */
+        boolean waitsFor(long id) {
+            return id == requestId
+                    || page.filter(open -> open.fixRequestId() == id).isPresent();
+        }
+
+        /**
+         * One alert read in full. A Dependabot alert also looks for the pull request that fixes it.
+         *
+         * @param scroll the first row of the description shown
+         * @param fixRequestId id of the search of the fixing pull request, 0 for an alert that has none to look for
+         * @param fix the fixing pull request, or why there is none, once GitHub answered
+         * @param fixFailure why the fixing pull request could not be looked for
+         * @param note what Enter last said, such as that there is no pull request to open
+         */
+        record AlertPage(
+                SecurityAlert alert,
+                int scroll,
+                long fixRequestId,
+                Optional<FixingPull> fix,
+                Optional<String> fixFailure,
+                Optional<AppState.OpenRepo.Note> note) {
+
+            static AlertPage of(SecurityAlert alert, long fixRequestId) {
+                return new AlertPage(alert, 0, fixRequestId, Optional.empty(), Optional.empty(), Optional.empty());
+            }
+
+            /** Whether a fixing pull request is looked for: only Dependabot opens one. */
+            boolean fixable() {
+                return alert instanceof DependabotAlert;
+            }
+
+            /** Whether the search of the fixing pull request has not answered yet. */
+            boolean lookingForFix() {
+                return fixable() && fix.isEmpty() && fixFailure.isEmpty();
+            }
+
+            AlertPage scrolledTo(int row, int last) {
+                return new AlertPage(
+                        alert, Math.min(Math.max(row, 0), Math.max(0, last)), fixRequestId, fix, fixFailure, note);
+            }
+
+            AlertPage withFix(FixingPull value) {
+                return new AlertPage(alert, scroll, fixRequestId, Optional.of(value), Optional.empty(), note);
+            }
+
+            AlertPage withFixFailure(String message) {
+                return new AlertPage(alert, scroll, fixRequestId, fix, Optional.of(message), note);
+            }
+
+            AlertPage withNote(Optional<AppState.OpenRepo.Note> value) {
+                return new AlertPage(alert, scroll, fixRequestId, fix, fixFailure, value);
+            }
         }
     }
 

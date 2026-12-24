@@ -1658,6 +1658,32 @@ public final class KeyMap {
             new Hint("esc", "close"),
             new Hint("q", "quit"));
 
+    /** The security popup ($): its alerts, Enter reads one in full. */
+    public static final List<Hint> SECURITY_HINTS = List.of(
+            new Hint("enter", "read"),
+            new Hint("↑↓", "choose"),
+            new Hint("r", "refresh"),
+            new Hint("o", "browser"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
+    /** The security popup while GitHub is asked for the alerts, or has none. */
+    public static final List<Hint> SECURITY_EMPTY_HINTS = List.of(
+            new Hint("r", "refresh"), new Hint("o", "browser"), new Hint("esc", "close"), new Hint("q", "quit"));
+
+    /** One alert read in full: Enter opens the pull request that fixes it, when there is one. */
+    public static List<Hint> alertHints(boolean pull) {
+        List<Hint> hints = new ArrayList<>();
+        if (pull) {
+            hints.add(new Hint("enter", "pull request"));
+        }
+        hints.add(new Hint("↑↓", "scroll"));
+        hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("esc", "back"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     /** A popup of rows where Enter proposes the one under the cursor: the U choice, the push target. */
     public static final List<Hint> CHOICE_HINTS = List.of(
             new Hint("enter", "choose"), new Hint("↑↓", "move"), new Hint("esc", "close"), new Hint("q", "quit"));
@@ -1791,6 +1817,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O l T V", "GitHub, copy its link, history, tags, select"),
                             new Hint("L", "Overview: the repository's topics"),
+                            new Hint("$", "Repository: its security alerts (Dependabot)"),
                             new Hint("y", "Copy the full hash of a commit"),
                             new Hint("i", "Overview: git details; assign yourself"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
@@ -1973,6 +2000,9 @@ public final class KeyMap {
         }
         if (event.isChar('!')) {
             return Command.DOCTOR;
+        }
+        if (event.isChar('$')) {
+            return Command.SECURITY;
         }
         if (event.isChar('p')) {
             return Command.SHOW_PICKER;

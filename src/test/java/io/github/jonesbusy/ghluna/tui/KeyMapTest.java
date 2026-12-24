@@ -24,6 +24,8 @@ class KeyMapTest {
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
         assertEquals(Command.DOCTOR, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('!'), KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.FILTER));
+        assertEquals(Command.SECURITY, KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('$'), KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.FILTER));
         assertEquals(Command.SHOW_PICKER, KeyMap.actionFor(KeyEvent.ofChar('p'), KeyMap.Mode.BROWSE));
         assertEquals(Command.PUSH, KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
         assertEquals(Command.START_FILTER, KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));

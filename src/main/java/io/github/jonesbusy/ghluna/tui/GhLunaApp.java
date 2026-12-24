@@ -41,6 +41,7 @@ import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
@@ -72,6 +73,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SearchLimited;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -148,6 +150,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final PullClient pulls;
     private final ActionsClient actions;
     private final ReleasesClient releases;
+    private final SecurityClient security;
     private final NotificationsClient notifications;
     private final FeedClient feed;
     private final ContentClient contents;
@@ -186,6 +189,7 @@ public final class GhLunaApp extends ToolkitApp {
             PullClient pulls,
             ActionsClient actions,
             ReleasesClient releases,
+            SecurityClient security,
             NotificationsClient notifications,
             FeedClient feed,
             ContentClient contents,
@@ -201,6 +205,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.pulls = pulls;
         this.actions = actions;
         this.releases = releases;
+        this.security = security;
         this.notifications = notifications;
         this.feed = feed;
         this.contents = contents;
@@ -733,6 +738,10 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-runs").start(() -> loadRuns(load));
             case AppModel.Effect.LoadWorkflows load ->
                 Thread.ofVirtual().name("gh-luna-workflows").start(() -> loadWorkflows(load));
+            case AppModel.Effect.LoadSecurityAlerts load ->
+                Thread.ofVirtual().name("gh-luna-security").start(() -> loadSecurityAlerts(load));
+            case AppModel.Effect.LoadFixingPull load ->
+                Thread.ofVirtual().name("gh-luna-fixing-pull").start(() -> loadFixingPull(load));
             case AppModel.Effect.LoadJobs load ->
                 Thread.ofVirtual().name("gh-luna-jobs").start(() -> loadJobs(load));
             case AppModel.Effect.LoadArtifacts load ->
@@ -2496,6 +2505,26 @@ public final class GhLunaApp extends ToolkitApp {
                         new AppState.OpenRepo.Note(false, "Could not copy " + copy.what() + ": " + messageOf(failure)));
             }
         });
+    }
+
+    private void loadSecurityAlerts(AppModel.Effect.LoadSecurityAlerts load) {
+        try {
+            SecurityClient.Listed listed = security.alerts(load.repo(), load.kind());
+            post(() -> model.onSecurityAlerts(load.requestId(), listed));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onSecurityAlertsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadFixingPull(AppModel.Effect.LoadFixingPull load) {
+        try {
+            FixingPull fix = security.fixingPull(load.repo(), load.alert());
+            post(() -> model.onFixingPull(load.requestId(), fix));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onFixingPullFailure(load.requestId(), message));
+        }
     }
 
     private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {
