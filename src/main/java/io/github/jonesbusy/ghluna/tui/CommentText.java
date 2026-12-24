@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
  * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}).
  * A README's {@code <p>}, {@code <div>} and HTML headings read without their tags, aligned as their {@code align}
- * attribute says, and its HTML lists read as Markdown ones ({@link HtmlBlocks}). Nothing of the visible text is lost: a word or a code line wider than the width
+ * attribute says, its HTML lists and {@code <pre>} blocks read as Markdown lists and fenced code ({@link HtmlBlocks}),
+ * and its inline HTML and character references as the Markdown they stand for ({@link HtmlInline}). Nothing of the visible text is lost: a word or a code line wider than the width
  * is split, never cut.
  */
 public final class CommentText {
@@ -180,6 +181,10 @@ public final class CommentText {
      */
     public record Row(String text, Kind kind, Optional<Alert> alert, List<Run> runs, int margin) {
 
+        public Row {
+            text = HtmlInline.restore(text);
+        }
+
         public Row(String text, Kind kind) {
             this(text, kind, Optional.empty(), List.of(), 0);
         }
@@ -232,8 +237,10 @@ public final class CommentText {
             + ")(?![\\w-]|\\.\\w)");
 
     private static final Pattern HTML_LINKED_IMAGE = Pattern.compile(
-            "<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>\\s*(<img\\s[^>]*>)\\s*</a>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^>]*>", Pattern.CASE_INSENSITIVE);
+            "<a\\s[^<>]{0,2000}?href\\s*=\\s*[\"']([^\"'<>]{1,2000})[\"'][^<>]{0,2000}>\\s*(<img\\s[^<>]{0,2000}>)\\s*</a>",
+            Pattern.CASE_INSENSITIVE);
+    // Bounded and stopped by the next tag, so a line full of unclosed tags stays linear
+    private static final Pattern HTML_IMAGE = Pattern.compile("<img\\s[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_SRC =
             Pattern.compile("\\ssrc\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern HTML_ALT =
@@ -318,7 +325,7 @@ public final class CommentText {
         List<Row> rows = new ArrayList<>();
         Nesting nesting = new Nesting(width, links);
         String text = HTML_COMMENT
-                .matcher(TerminalText.clean(body == null ? "" : body))
+                .matcher(HtmlInline.strip(TerminalText.clean(body == null ? "" : body)))
                 .replaceAll("");
         Optional<String> fence = Optional.empty();
         String info = "";
@@ -330,7 +337,7 @@ public final class CommentText {
         Optional<String> hang = Optional.empty();
         boolean blank = false;
         List<String> lines = new ArrayList<>(
-                HtmlBlocks.lists(HtmlBlocks.split(List.of(text.replace("\r", "").split("\n", -1)))));
+                HtmlBlocks.prepared(List.of(text.replace("\r", "").split("\n", -1))));
         HtmlBlocks html = new HtmlBlocks();
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index).replace("\t", "    ");
@@ -964,7 +971,7 @@ public final class CommentText {
 
     /** A text's links and images as plain text, as {@link #marked} lays them out with nothing to resolve against. */
     static String inline(String text) {
-        return marked(text, Links.NONE).text();
+        return HtmlInline.restore(marked(text, Links.NONE).text());
     }
 
     /** Characters {@code start} to {@code end} of a laid out text, in one tone, opening {@code target} on a click. */
@@ -978,7 +985,8 @@ public final class CommentText {
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
     static Marked marked(String line, Links links) {
-        String ticked = EMPHASIS.matcher(htmlImages(line)).replaceAll("$2");
+        String ticked = EMPHASIS.matcher(htmlImages(HtmlInline.apply(HtmlInline.strip(line), links)))
+                .replaceAll("$2");
         BitSet code = new BitSet();
         String text = unticked(ticked, code);
         StringBuilder out = new StringBuilder();
@@ -989,24 +997,25 @@ public final class CommentText {
             references(out, marks, text, from, matcher.start(), code, links);
             from = matcher.end();
             if (matcher.group("linkedImage") != null) {
-                String image = matcher.group("linkedImage");
-                String target = links.resolve(matcher.group("linkedTarget"));
+                String image = HtmlInline.restore(matcher.group("linkedImage"));
+                String target = links.resolve(HtmlInline.restore(matcher.group("linkedTarget")));
                 if (badge(image)) {
                     chip(out, marks, matcher.group("linkedAlt"), image, target, links);
                 } else {
                     link(out, marks, alt(matcher.group("linkedAlt")), target);
                 }
             } else if (matcher.group("image") != null) {
-                String image = matcher.group("image");
+                String image = HtmlInline.restore(matcher.group("image"));
                 if (badge(image)) {
                     chip(out, marks, matcher.group("alt"), image, "", links);
                 } else {
                     link(out, marks, alt(matcher.group("alt")), links.resolve(image));
                 }
             } else if (matcher.group("text") != null) {
-                link(out, marks, matcher.group("text"), links.resolve(matcher.group("target")));
+                link(out, marks, matcher.group("text"), links.resolve(HtmlInline.restore(matcher.group("target"))));
             } else {
-                String address = matcher.group("auto") != null ? matcher.group("auto") : matcher.group("bare");
+                String address = HtmlInline.restore(
+                        matcher.group("auto") != null ? matcher.group("auto") : matcher.group("bare"));
                 // An address in code reads as typed; elsewhere one GitHub shortens reads as GitHub shows it
                 String shown = code.get(matcher.start(), matcher.end()).isEmpty()
                         ? shortened(address, links).orElse(address)
@@ -1049,7 +1058,7 @@ public final class CommentText {
     }
 
     /** Where the run of exactly {@code ticks} that closes a code span starts, from {@code from}, or -1. */
-    private static int closingTicks(String text, String ticks, int from) {
+    static int closingTicks(String text, String ticks, int from) {
         int at = text.indexOf(ticks, from);
         while (at >= 0) {
             int end = at + ticks.length();

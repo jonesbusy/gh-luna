@@ -444,12 +444,20 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   width, which reads the same without colour; fenced code and alerts inside keep their left edge. `<ul>` and `<ol>`
   lists, as some tools write a code scanning rule's help, read as Markdown lists: a bullet or a number for each
   `<li>` (from the list's `start`, or an item's `value`), nested lists two columns deeper, an item's lines hanging
-  under its text, and a blank row between the list and the text around it. A table (GitHub's pipe tables) reads as a grid
+  under its text, and a blank row between the list and the text around it. A list whose closing tag never comes ends
+  at a heading, or at a blank line followed by a line that is neither indented nor a list's tag, so the rest of the
+  text keeps its layout. `<pre>`, with or without `<code>` inside, reads as fenced code: its indentation and blank
+  lines kept, nothing in it read as Markdown. `<a href>` reads as the Markdown link it stands for, also when its tag
+  runs over two lines; one without an address a browser may open (none, empty, a script) keeps only its text.
+  `<code>` reads as a code span, and `<b>`, `<strong>`, `<em>` and `<i>` as their text, as emphasis does. Character
+  references (`&amp;`, `&lt;`, `&mdash;`, `&#169;` and the like) are decoded once, and what they give is never read
+  as a tag or a mark; in a code span and in fenced code they stay as typed, as on GitHub. A table (GitHub's pipe tables) reads as a grid
   in box-drawing borders: its header in bold above a double rule `═`, its columns aligned as its delimiter line says
   (`:---`, `:---:`, `---:`), its cells keeping their links, code and emphasis, an escaped `\|` read as a pipe and
   `<br>` starting a new line in its cell. A table wider than the view shrinks its widest columns first and wraps their
   cells, with a rule between its rows; when even that does not fit, each row reads as `header: value` lines, rows apart
-  by a rule. Nothing of a cell is cut. HTML other than these and images is not laid out yet: it shows as its text.
+  by a rule. Nothing of a cell is cut. HTML other than these and images (`<kbd>`, `<sup>` and the like) is not laid out
+  yet: it shows as its text.
 - **A clone's repository:** gh-luna started in a clone opens the repository of its `origin` remote when it is on
   GitHub, then `upstream`, then `github`, then any other GitHub remote. `origin` is what was cloned, so a fork's clone
   opens on the fork, and `f` leads to the parent. Every GitHub repository a remote names shows the same clone (its
@@ -1049,8 +1057,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and the tool's version. Enter reads the alert alone, which says more than the list: its severity, rule and state, the
   rule's description, the tool and its version, the rule's and the security severity, its CWEs and other tags, where it
   was last found (the file and lines, the branch or pull request, the commit) and the tool's message there, then the
-  rule's help, laid out from Markdown and the HTML lists and blocks the comments read. The rule's description and the
-  message read without their Markdown marks; a message too long for its row, or on several lines, starts there and
+  rule's help, laid out from Markdown and the HTML the comments read (lists, `<pre>` code, links, character
+  references), as tools such as SonarQube write it. The rule's description and the message read without their
+  Markdown marks and inline HTML; a message too long for its row, or on several lines, starts there and
   reads whole at the top of the text, under *Message*. Enter on it opens the file in the file viewer at the alert's commit, its first
   line marked (`o` there opens it on GitHub at that line, `Esc` comes back to the alert); without a commit, it opens
   on GitHub at the alert's branch with its lines marked.

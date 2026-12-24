@@ -12,13 +12,26 @@ in the history once removed.</p>
   <li>Read it from the environment or a secrets manager:
     <ul>
       <li><code>System.getenv("DB_PASSWORD")</code></li>
-      <li>a vault the build can reach</li>
+      <li>a vault the build can reach &mdash; never a <strong>file</strong> in the repository</li>
     </ul>
   </li>
 </ol>
+<h4>Noncompliant code example</h4>
+<pre data-diff-id="1" data-diff-type="noncompliant">
+String password = "hunter2";
+Connection conn = DriverManager.getConnection("jdbc:mysql://localhost/test?" +
+                  "user=steve&amp;password=" + password); // Noncompliant
+</pre>
+<h4>Compliant solution</h4>
+<pre data-diff-id="1" data-diff-type="compliant">
+String password = System.getenv("DB_PASSWORD");
+if (password == null &amp;&amp; args.length &lt; 1) {
+    throw new IllegalStateException("No password");
+}
+</pre>
 <h2>Resources</h2>
 <ul>
   <li>OWASP - <a href="https://owasp.org/Top10/A07_2021-Identification_and_Authentication_Failures/">Top 10 2021 Category A7 - Identification and
   Authentication Failures</a></li>
-  <li>CWE - <a href="https://cwe.mitre.org/data/definitions/798">CWE-798 - Use of Hard-coded Credentials</a></li>
+  <li>CWE - <a href='https://cwe.mitre.org/data/definitions/798'>CWE-798 - Use of Hard-coded Credentials</a></li>
 </ul>

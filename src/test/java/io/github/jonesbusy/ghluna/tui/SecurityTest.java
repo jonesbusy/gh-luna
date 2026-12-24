@@ -583,7 +583,7 @@ class SecurityTest {
                 "Hard-coded credentials are security-sensitive",
                 alert.ruleSeverity(),
                 alert.securitySeverity(),
-                "Credentials should not be **hard-coded** in a `String`",
+                "Credentials should not be <b>hard-coded</b> in a <code>String</code> &amp; **never** in `char[]`",
                 help,
                 alert.tags(),
                 "SonarQube",
@@ -594,17 +594,17 @@ class SecurityTest {
                         "src/main/java/Db.java",
                         12,
                         12,
-                        "Revoke and change this [password](1), as it is compromised.\nIt is read by `connect`."),
+                        "Revoke and change this [password](1), as it is compromised.\nIt is read by <code>connect</code> &amp; `login`."),
                 alert.createdAt(),
                 alert.url());
     }
 
     @Test
-    void codeScanningAlertWithHtmlHelp80x40() throws IOException {
+    void codeScanningAlertWithHtmlHelp80x60() throws IOException {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         model.onSecurityAlert(read.requestId(), htmlHelp());
-        ScreensGoldenTest.assertGolden("security-code-scanning-alert-html-80x40.txt", model, 80, 40);
+        ScreensGoldenTest.assertGolden("security-code-scanning-alert-html-80x60.txt", model, 80, 60);
     }
 
     @Test
@@ -613,7 +613,7 @@ class SecurityTest {
         String text = AppModel.alertDescription(alert, AppView.readerTextWidth(80));
 
         assertTrue(text.startsWith(
-                "## Message\n\nRevoke and change this password, as it is compromised.\nIt is read by `connect`.\n\n"
+                "## Message\n\nRevoke and change this password, as it is compromised.\nIt is read by <code>connect</code> &amp; `login`.\n\n"
                         + "<h2>Why is this an issue?</h2>"));
         CodeScanningAlert shortOne = (CodeScanningAlert) SCANNING.get(1);
         assertTrue(AppView.messageFits(shortOne, AppView.readerTextWidth(80)));

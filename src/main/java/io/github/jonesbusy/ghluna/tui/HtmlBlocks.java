@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
  * headings {@code <h1>} to {@code <h6>}, with their {@code align} attribute. The tags never show: a paragraph is set apart
  * by a blank row, a heading reads as a Markdown one, and the rows inside an {@code align="center"} or {@code "right"}
  * block are padded to the middle or the right of the width, which reads the same without colour. Its {@code <ul>},
- * {@code <ol>} and {@code <li>} read as the Markdown lists they stand for ({@link #lists}).
+ * {@code <ol>} and {@code <li>} read as the Markdown lists they stand for ({@link #lists}), and its {@code <pre>} blocks as
+ * fenced code ({@link #pres}).
  */
 final class HtmlBlocks {
 
@@ -26,15 +27,34 @@ final class HtmlBlocks {
 
     /** A tag of a block GitHub keeps, opening or closing. */
     private static final Pattern TAG =
-            Pattern.compile("<(/?)(p|div|h[1-6])(?![\\w-])([^>]*)>", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("<(/?)(p|div|h[1-6])(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
 
     /** A tag {@link #split} puts on a line of its own: a block's, or a list's or a list item's. */
     private static final Pattern SPLIT =
-            Pattern.compile("<(/?)(p|div|h[1-6]|ul|ol|li)(?![\\w-])([^>]*)>", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("<(/?)(p|div|h[1-6]|ul|ol|li)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
 
     /** A line that is one tag of a list or of a list item. */
     private static final Pattern LIST_TAG =
-            Pattern.compile("<(/?)(ul|ol|li)(?![\\w-])([^>]*)>", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("<(/?)(ul|ol|li)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PRE = Pattern.compile("<pre(?![\\w-])[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PRE_END = Pattern.compile("</pre\\s*>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern CODE_START =
+            Pattern.compile("^\\s*<code(?![\\w-])[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern CODE_CLOSE = Pattern.compile("</code\\s*>\\s*$", Pattern.CASE_INSENSITIVE);
+
+    /** The start of a link's tag, perhaps cut by the end of its line. */
+    private static final Pattern LINK_OPEN = Pattern.compile("<a(?=[\\s>]|$)", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LINK_CLOSE = Pattern.compile("</a\\s*>", Pattern.CASE_INSENSITIVE);
+
+    /** The lines after a link's line looked at for its closing tag. */
+    private static final int LINK_LINES = 5;
+
+    private static final Pattern HEADING = Pattern.compile("^#{1,6}(?:\\s.*)?$");
 
     private static final Pattern START =
             Pattern.compile("\\s(?:start|value)\\s*=\\s*[\"']?(-?\\d{1,9})(?!\\d)", Pattern.CASE_INSENSITIVE);
@@ -55,17 +75,9 @@ final class HtmlBlocks {
      */
     static List<String> split(List<String> lines) {
         List<String> out = new ArrayList<>(lines.size());
-        Optional<String> fence = Optional.empty();
+        Fences fences = new Fences();
         for (String line : lines) {
-            if (fence.isPresent()) {
-                fence = closes(line, fence.get()) ? Optional.empty() : fence;
-                out.add(line);
-                continue;
-            }
-            Matcher opened = FENCE.matcher(line);
-            if (opened.matches()
-                    && !(opened.group(1).startsWith("`") && opened.group(2).contains("`"))) {
-                fence = Optional.of(opened.group(1));
+            if (fences.takes(line)) {
                 out.add(line);
                 continue;
             }
@@ -79,45 +91,281 @@ final class HtmlBlocks {
         return out;
     }
 
-    /** One list open: whether it is numbered, the number of its next item, and the hang of its item open. */
+    /** The lines of a text as {@link CommentText} reads them: {@link #pres}, then {@link #links}, {@link #split}, {@link #lists}. */
+    static List<String> prepared(List<String> lines) {
+        return lists(split(links(pres(lines))));
+    }
+
+    /** Which fenced code a line is in, line after line. */
+    private static final class Fences {
+
+        private Optional<String> fence = Optional.empty();
+
+        boolean inside() {
+            return fence.isPresent();
+        }
+
+        /** Whether the line is fenced code: a fence, or a line between two. */
+        boolean takes(String line) {
+            if (fence.isPresent()) {
+                if (closes(line, fence.get())) {
+                    fence = Optional.empty();
+                }
+                return true;
+            }
+            Matcher opened = FENCE.matcher(line);
+            if (opened.matches()
+                    && !(opened.group(1).startsWith("`") && opened.group(2).contains("`"))) {
+                fence = Optional.of(opened.group(1));
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /**
+     * The lines with each {@code <pre>} block outside fenced code and code spans written as fenced code, as GitHub
+     * shows it: its tags and a {@code <code>} right inside it gone, the tags in it dropped, its references decoded, its
+     * indentation and blank lines kept, behind a fence longer than any run of backticks it holds. One never closed runs
+     * to the end of the text, as an unclosed fence does.
+     */
+    static List<String> pres(List<String> lines) {
+        List<String> out = new ArrayList<>(lines.size());
+        Fences fences = new Fences();
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (fences.takes(line) || line.stripLeading().startsWith(">")) {
+                out.add(line);
+                continue;
+            }
+            boolean cut = false;
+            while (true) {
+                Optional<Matcher> pre = outsideCode(PRE, line);
+                if (pre.isEmpty()) {
+                    if (!cut || !line.isBlank()) {
+                        out.add(line);
+                    }
+                    break;
+                }
+                String before = line.substring(0, pre.get().start());
+                if (!before.isBlank()) {
+                    out.add(before);
+                }
+                StringBuilder content = new StringBuilder();
+                String rest = line.substring(pre.get().end());
+                String after = "";
+                while (true) {
+                    Matcher close = PRE_END.matcher(rest);
+                    if (close.find()) {
+                        content.append(rest, 0, close.start());
+                        after = rest.substring(close.end());
+                        break;
+                    }
+                    content.append(rest);
+                    if (++index >= lines.size()) {
+                        break;
+                    }
+                    content.append('\n');
+                    rest = lines.get(index);
+                }
+                fenced(content.toString(), out);
+                if (after.isBlank()) {
+                    break;
+                }
+                line = after;
+                cut = true;
+            }
+        }
+        return out;
+    }
+
+    /** The text of a {@code <pre>} block as fenced code. */
+    private static void fenced(String content, List<String> out) {
+        String text = CODE_START.matcher(content).replaceFirst("");
+        text = CODE_CLOSE.matcher(text).replaceFirst("");
+        // As in a browser, the line break right after the tag starts no line
+        if (text.startsWith("\n")) {
+            text = text.substring(1);
+        }
+        text = HtmlInline.decode(HtmlInline.untagged(text));
+        List<String> code = new ArrayList<>(List.of(text.split("\n", -1)));
+        if (code.size() > 1 && code.getLast().isBlank()) {
+            code.removeLast();
+        }
+        if (code.stream().allMatch(String::isBlank)) {
+            return;
+        }
+        int ticks = 0;
+        int run = 0;
+        for (int index = 0; index < text.length(); index++) {
+            run = text.charAt(index) == '`' ? run + 1 : 0;
+            ticks = Math.max(ticks, run);
+        }
+        String fence = "`".repeat(Math.max(3, ticks + 1));
+        out.add(fence);
+        out.addAll(code);
+        out.add(fence);
+    }
+
+    /**
+     * The lines with a link whose tag opens on one line and closes on one of the next few joined into one line, so its
+     * text and its address read as one link.
+     */
+    static List<String> links(List<String> lines) {
+        List<String> out = new ArrayList<>(lines.size());
+        Fences fences = new Fences();
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (fences.takes(line) || line.stripLeading().startsWith(">") || !opensLink(line)) {
+                out.add(line);
+                continue;
+            }
+            int last = -1;
+            for (int next = index + 1; next < lines.size() && next <= index + LINK_LINES; next++) {
+                String candidate = lines.get(next);
+                if (candidate.isBlank() || FENCE.matcher(candidate).matches()) {
+                    break;
+                }
+                if (outsideCode(LINK_CLOSE, candidate).isPresent()) {
+                    last = next;
+                    break;
+                }
+            }
+            if (last < 0) {
+                out.add(line);
+                continue;
+            }
+            StringBuilder joined = new StringBuilder(line);
+            for (int next = index + 1; next <= last; next++) {
+                joined.append(' ').append(lines.get(next).strip());
+            }
+            out.add(joined.toString());
+            index = last;
+        }
+        return out;
+    }
+
+    /** Whether a link's tag opens on the line, outside its code spans, and does not close there. */
+    private static boolean opensLink(String line) {
+        if (!line.contains("<")) {
+            return false;
+        }
+        int open = last(LINK_OPEN, line);
+        return open >= 0 && open > last(LINK_CLOSE, line);
+    }
+
+    /** Where the last match of a pattern outside the line's code spans starts, or -1. */
+    private static int last(Pattern pattern, String line) {
+        Matcher matcher = pattern.matcher(line);
+        Ticks ticks = new Ticks(line);
+        int last = -1;
+        while (matcher.find()) {
+            if (ticks.outside(matcher.start())) {
+                last = matcher.start();
+            }
+        }
+        return last;
+    }
+
+    /** One list open: whether it is numbered, whether its closing tag comes, its next number and its item's hang. */
     private static final class OpenList {
         private final boolean ordered;
+        private final int id;
+        private final boolean closed;
         private int next;
         private String hang = "";
 
-        OpenList(boolean ordered, int next) {
+        OpenList(boolean ordered, int id, boolean closed, int next) {
             this.ordered = ordered;
+            this.id = id;
+            this.closed = closed;
             this.next = next;
+        }
+    }
+
+    /**
+     * Which {@code <ul>} and {@code <ol>} tags pair, in the order they come: a closing tag closes the nearest list of
+     * its kind left open, and the lists opened inside that one with it.
+     *
+     * @param closed for each opening tag, whether a closing tag pairs with it
+     * @param targets for each closing tag, the opening tag it pairs with, or -1
+     */
+    private record Pairing(List<Boolean> closed, List<Integer> targets) {
+
+        static Pairing of(List<String> lines) {
+            List<Boolean> closed = new ArrayList<>();
+            List<Integer> targets = new ArrayList<>();
+            List<int[]> open = new ArrayList<>();
+            Fences fences = new Fences();
+            for (String line : lines) {
+                if (fences.takes(line)) {
+                    continue;
+                }
+                Matcher tag = LIST_TAG.matcher(line.strip());
+                if (!tag.matches() || tag.group(2).equalsIgnoreCase("li")) {
+                    continue;
+                }
+                int ordered = tag.group(2).equalsIgnoreCase("ol") ? 1 : 0;
+                if (tag.group(1).isEmpty()) {
+                    open.add(new int[] {ordered, closed.size()});
+                    closed.add(false);
+                    continue;
+                }
+                int target = -1;
+                for (int index = open.size() - 1; index >= 0; index--) {
+                    if (open.get(index)[0] == ordered) {
+                        target = open.get(index)[1];
+                        closed.set(target, true);
+                        open.subList(index, open.size()).clear();
+                        break;
+                    }
+                }
+                targets.add(target);
+            }
+            return new Pairing(closed, targets);
         }
     }
 
     /**
      * The lines {@link #split} gave, with the HTML lists outside fenced code written as Markdown ones: each item a
      * {@code -} or numbered line, two columns deeper per list it is nested in, the lines after its first hanging under
-     * its text. A list stands apart from the text around it by a blank line, and the blank lines inside it go, as a
-     * browser drops them.
+     * its text, fenced code in an item indented under it. A list stands apart from the text around it by a blank line,
+     * and the blank lines inside it go, as a browser drops them.
+     *
+     * <p>A list whose closing tag never comes (an item outside any list is one) ends, with every list inside it, at a
+     * heading, Markdown or HTML, or at a blank line whose next line is neither indented nor a list's tag: the text after
+     * it then reads as text, its blank lines kept.
      */
     static List<String> lists(List<String> lines) {
+        Pairing pairing = Pairing.of(lines);
+        int opened = 0;
+        int closedTags = 0;
         List<String> out = new ArrayList<>(lines.size());
         List<OpenList> open = new ArrayList<>();
-        Optional<String> fence = Optional.empty();
+        Fences fences = new Fences();
+        String fenceHang = "";
         // The mark of the item opened, until its first line of text
         Optional<String> mark = Optional.empty();
-        for (String line : lines) {
-            if (fence.isPresent()) {
-                fence = closes(line, fence.get()) ? Optional.empty() : fence;
-                out.add(line);
-                continue;
-            }
-            Matcher opened = FENCE.matcher(line);
-            if (opened.matches()
-                    && !(opened.group(1).startsWith("`") && opened.group(2).contains("`"))) {
-                fence = Optional.of(opened.group(1));
-                out.add(line);
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            boolean inFence = fences.inside();
+            if (fences.takes(line)) {
+                if (!inFence) {
+                    fenceHang = open.isEmpty() ? "" : open.getLast().hang;
+                    if (mark.isPresent()) {
+                        // An item that starts with code shows its mark alone above it
+                        out.add(mark.get());
+                        mark = Optional.empty();
+                    }
+                }
+                out.add(fenceHang + line);
                 continue;
             }
             Matcher tag = LIST_TAG.matcher(line.strip());
             if (!tag.matches()) {
+                if (!open.isEmpty() && ends(lines, index) && endUnclosed(open, out)) {
+                    mark = Optional.empty();
+                }
                 if (open.isEmpty()) {
                     out.add(line);
                 } else if (!line.isBlank()) {
@@ -135,15 +383,15 @@ final class HtmlBlocks {
             boolean closing = !tag.group(1).isEmpty();
             String name = tag.group(2).toLowerCase(Locale.ROOT);
             String attributes = tag.group(3);
+            mark = Optional.empty();
             if (name.equals("li")) {
-                mark = Optional.empty();
                 if (closing) {
                     continue;
                 }
                 if (open.isEmpty()) {
                     // An item outside a list reads as one of a list, never as its text alone
                     apart(out);
-                    open.add(new OpenList(false, 1));
+                    open.add(new OpenList(false, -1, false, 1));
                 }
                 OpenList list = open.getLast();
                 String indent = "  ".repeat(open.size() - 1);
@@ -155,17 +403,21 @@ final class HtmlBlocks {
                 list.hang = indent + " ".repeat(shown.length());
                 mark = Optional.of(indent + shown);
             } else if (!closing) {
-                mark = Optional.empty();
                 if (open.isEmpty()) {
                     apart(out);
                 }
                 Matcher start = START.matcher(attributes);
-                open.add(new OpenList(name.equals("ol"), start.find() ? Integer.parseInt(start.group(1)) : 1));
+                int id = opened++;
+                open.add(new OpenList(
+                        name.equals("ol"),
+                        id,
+                        pairing.closed().get(id),
+                        start.find() ? Integer.parseInt(start.group(1)) : 1));
             } else {
-                mark = Optional.empty();
-                for (int index = open.size() - 1; index >= 0; index--) {
-                    if (open.get(index).ordered == name.equals("ol")) {
-                        open.subList(index, open.size()).clear();
+                int target = pairing.targets().get(closedTags++);
+                for (int at = open.size() - 1; at >= 0; at--) {
+                    if (open.get(at).id == target) {
+                        open.subList(at, open.size()).clear();
                         if (open.isEmpty()) {
                             out.add("");
                         }
@@ -175,6 +427,45 @@ final class HtmlBlocks {
             }
         }
         return out;
+    }
+
+    /** Whether the line ends the lists open whose closing tag never comes: a heading, or a blank line before text. */
+    private static boolean ends(List<String> lines, int index) {
+        String line = lines.get(index);
+        if (HEADING.matcher(line).matches()) {
+            return true;
+        }
+        Matcher block = TAG.matcher(line.strip());
+        if (block.matches()
+                && block.group(1).isEmpty()
+                && block.group(2).toLowerCase(Locale.ROOT).startsWith("h")) {
+            return true;
+        }
+        if (!line.isBlank()) {
+            return false;
+        }
+        for (int next = index + 1; next < lines.size(); next++) {
+            String after = lines.get(next);
+            if (!after.isBlank()) {
+                return !Character.isWhitespace(after.charAt(0))
+                        && !LIST_TAG.matcher(after.strip()).matches();
+            }
+        }
+        return false;
+    }
+
+    /** Closes the outermost list open whose closing tag never comes, with the lists inside it; whether one was. */
+    private static boolean endUnclosed(List<OpenList> open, List<String> out) {
+        for (int index = 0; index < open.size(); index++) {
+            if (!open.get(index).closed) {
+                open.subList(index, open.size()).clear();
+                if (open.isEmpty()) {
+                    out.add("");
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Sets what comes next apart from the text above it by a blank line. */
@@ -207,17 +498,52 @@ final class HtmlBlocks {
 
     /** The first block tag of a text outside its code spans. */
     private static Optional<Matcher> tag(String text) {
-        Matcher matcher = SPLIT.matcher(text);
+        return outsideCode(SPLIT, text);
+    }
+
+    /** The first match of a pattern in a text outside its code spans. */
+    private static Optional<Matcher> outsideCode(Pattern pattern, String text) {
+        Matcher matcher = pattern.matcher(text);
+        Ticks ticks = new Ticks(text);
         while (matcher.find()) {
-            long ticks = text.substring(0, matcher.start())
-                    .chars()
-                    .filter(c -> c == '`')
-                    .count();
-            if (ticks % 2 == 0) {
+            if (ticks.outside(matcher.start())) {
                 return Optional.of(matcher);
             }
         }
         return Optional.empty();
+    }
+
+    /** The code spans of a text, asked about places that only move forward, so a line full of tags stays linear. */
+    private static final class Ticks {
+
+        private final List<int[]> spans = new ArrayList<>();
+        private int span;
+
+        Ticks(String text) {
+            int at = text.indexOf('`');
+            while (at >= 0 && at < text.length()) {
+                int run = at;
+                while (run < text.length() && text.charAt(run) == '`') {
+                    run++;
+                }
+                String ticks = text.substring(at, run);
+                int close = CommentText.closingTicks(text, ticks, run);
+                if (close < 0) {
+                    at = text.indexOf('`', run);
+                } else {
+                    spans.add(new int[] {at, close + ticks.length()});
+                    at = text.indexOf('`', close + ticks.length());
+                }
+            }
+        }
+
+        /** Whether a place, no earlier than the one asked before, is outside the text's code spans. */
+        boolean outside(int at) {
+            while (span < spans.size() && spans.get(span)[1] <= at) {
+                span++;
+            }
+            return span >= spans.size() || at < spans.get(span)[0];
+        }
     }
 
     private static boolean closes(String line, String fence) {
