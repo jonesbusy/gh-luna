@@ -88,51 +88,80 @@ public class SecurityClient {
      * order, newest first, with the path of the next page when there is one: {@link #more} reads it.
      */
     public Listed alerts(RepoRef repo, SecurityKind kind) throws IOException {
+        return alerts(repo, kind, false);
+    }
+
+    /**
+     * Blocking. As {@link #alerts(RepoRef, SecurityKind)}, with the closed alerts too when {@code closed}: dismissed,
+     * fixed and auto-dismissed ones for Dependabot, dismissed and fixed ones for code scanning, resolved ones for secret
+     * scanning. GitHub lists every state when none is asked, so they come in one list, paged as the open ones are. The
+     * advisories are listed in every state anyway.
+     */
+    public Listed alerts(RepoRef repo, SecurityKind kind, boolean closed) throws IOException {
         return switch (kind) {
-            case DEPENDABOT -> dependabotAlerts(repo);
-            case CODE_SCANNING -> codeScanningAlerts(repo);
-            case SECRET_SCANNING -> secretScanningAlerts(repo);
+            case DEPENDABOT -> dependabotAlerts(repo, closed);
+            case CODE_SCANNING -> codeScanningAlerts(repo, closed);
+            case SECRET_SCANNING -> secretScanningAlerts(repo, closed);
             case ADVISORIES -> advisories(repo);
         };
     }
 
+    /** The query that asks for the open alerts only, or for every state. */
+    private static String states(boolean closed) {
+        return closed ? "?per_page=" + PER_PAGE : "?state=open&per_page=" + PER_PAGE;
+    }
+
     /**
-     * Blocking. The open Dependabot alerts of the repository, newest first: its first page. A refusal says what the token or the repository lacks.
+     * Blocking. The first page of the open Dependabot alerts of the repository, newest first, or of all of them with
+     * {@code closed}. A refusal says what the token or the repository lacks.
      */
     public Listed dependabotAlerts(RepoRef repo) throws IOException {
+        return dependabotAlerts(repo, false);
+    }
+
+    private Listed dependabotAlerts(RepoRef repo, boolean closed) throws IOException {
         return listed(
                 SecurityKind.DEPENDABOT,
-                "/repos/" + repo.fullName() + "/dependabot/alerts?state=open&per_page=" + PER_PAGE,
+                "/repos/" + repo.fullName() + "/dependabot/alerts" + states(closed),
                 SecurityClient::dependabotAlert);
     }
 
     /**
-     * Blocking. The open code scanning alerts of the repository, on its default branch, newest first: its first page. A refusal says what the token or the repository lacks, or that no tool
-     * has analysed it yet.
+     * Blocking. The first page of the open code scanning alerts of the repository, on its default branch, newest
+     * first, or of all of them with {@code closed}. A refusal says what the token or the repository lacks, or that no
+     * tool has analysed it yet.
      */
     public Listed codeScanningAlerts(RepoRef repo) throws IOException {
+        return codeScanningAlerts(repo, false);
+    }
+
+    private Listed codeScanningAlerts(RepoRef repo, boolean closed) throws IOException {
         return listed(
                 SecurityKind.CODE_SCANNING,
-                "/repos/" + repo.fullName() + "/code-scanning/alerts?state=open&per_page=" + PER_PAGE,
+                "/repos/" + repo.fullName() + "/code-scanning/alerts" + states(closed),
                 SecurityClient::codeScanningAlert);
     }
 
     /**
-     * Blocking. The open secret scanning alerts of the repository, newest first: its first page. GitHub is asked to hide each secret ({@code hide_secret=true}), and its field is never read
-     * anyway. A refusal says what the token or the repository lacks.
+     * Blocking. The first page of the open secret scanning alerts of the repository, newest first, or of all of them
+     * with {@code closed}. GitHub is asked to hide each secret ({@code hide_secret=true}), and its field is never read
+     * anyway, nor a resolution's comment. A refusal says what the token or the repository lacks.
      */
     public Listed secretScanningAlerts(RepoRef repo) throws IOException {
+        return secretScanningAlerts(repo, false);
+    }
+
+    private Listed secretScanningAlerts(RepoRef repo, boolean closed) throws IOException {
         return listed(
                 SecurityKind.SECRET_SCANNING,
-                "/repos/" + repo.fullName() + "/secret-scanning/alerts?state=open&per_page=" + PER_PAGE
-                        + "&hide_secret=true",
+                "/repos/" + repo.fullName() + "/secret-scanning/alerts" + states(closed) + "&hide_secret=true",
                 SecurityClient::secretScanningAlert);
     }
 
     /**
-     * Blocking. Every repository security advisory, whatever its state (triage, draft, published, closed, withdrawn),
-     * newest first: its first page. GitHub shows them to an admin or a
-     * security manager of the repository only; a refusal says so.
+     * Blocking. The first page of every repository security advisory, whatever its state (triage, draft, published,
+     * closed, withdrawn), newest first. GitHub shows them to an admin or a security manager of the repository only; a
+     * refusal says so.
      */
     public Listed advisories(RepoRef repo) throws IOException {
         return listed(
@@ -394,7 +423,29 @@ public class SecurityClient {
                 instant(alert, "created_at"),
                 text(alert, "html_url"),
                 epss(advisory),
-                text(dependency, "relationship"));
+                text(dependency, "relationship"),
+                closure(alert));
+    }
+
+    /**
+     * How a Dependabot or code scanning alert was closed: who dismissed it, when, why and with which comment, or when
+     * it was fixed or dismissed by Dependabot. Empty for an open one.
+     */
+    private static Optional<AlertClosure> closure(JsonNode alert) {
+        String state = text(alert, "state");
+        return switch (state) {
+            case "dismissed" ->
+                Optional.of(new AlertClosure(
+                        state,
+                        text(alert.path("dismissed_by"), "login"),
+                        instant(alert, "dismissed_at"),
+                        text(alert, "dismissed_reason"),
+                        text(alert, "dismissed_comment")));
+            case "fixed" -> Optional.of(new AlertClosure(state, "", instant(alert, "fixed_at"), "", ""));
+            case "auto_dismissed" ->
+                Optional.of(new AlertClosure(state, "", instant(alert, "auto_dismissed_at"), "", ""));
+            default -> Optional.empty();
+        };
     }
 
     /**
@@ -447,7 +498,8 @@ public class SecurityClient {
                         location.path("end_line").asInt(0),
                         text(instance.path("message"), "text")),
                 instant(alert, "created_at"),
-                text(alert, "html_url"));
+                text(alert, "html_url"),
+                closure(alert));
     }
 
     /**

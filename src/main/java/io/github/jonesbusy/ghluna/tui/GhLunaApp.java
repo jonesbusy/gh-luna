@@ -2519,7 +2519,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadSecurityAlerts(AppModel.Effect.LoadSecurityAlerts load) {
         try {
-            SecurityClient.Listed listed = security.alerts(load.repo(), load.kind());
+            SecurityClient.Listed listed = security.alerts(load.repo(), load.kind(), load.closed());
             post(() -> run(model.onSecurityAlerts(load.requestId(), listed)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);

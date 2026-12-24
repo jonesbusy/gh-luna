@@ -16,6 +16,7 @@ import java.util.Optional;
  * @param cvss the CVSS score and vector GitHub has, the newest version of CVSS first
  * @param epss how likely the advisory's vulnerability is to be exploited, when GitHub gives it
  * @param relationship {@code direct} or {@code transitive}, empty when GitHub does not say
+ * @param closure how it was closed, for one that is not open
  */
 public record DependabotAlert(
         int number,
@@ -34,7 +35,8 @@ public record DependabotAlert(
         Instant createdAt,
         String url,
         Optional<Epss> epss,
-        String relationship)
+        String relationship,
+        Optional<AlertClosure> closure)
         implements NumberedAlert {
 
     /** A CVSS rating: its score from 0 to 10, and the vector it comes from. */
@@ -88,7 +90,48 @@ public record DependabotAlert(
                 createdAt,
                 url,
                 Optional.empty(),
-                "");
+                "",
+                Optional.empty());
+    }
+
+    /** An open alert, or one whose closure GitHub did not give. */
+    public DependabotAlert(
+            int number,
+            String state,
+            AlertSeverity severity,
+            String packageName,
+            String ecosystem,
+            String manifest,
+            String scope,
+            String summary,
+            String description,
+            List<String> ids,
+            String vulnerableRange,
+            Optional<String> patchedVersion,
+            Optional<Cvss> cvss,
+            Instant createdAt,
+            String url,
+            Optional<Epss> epss,
+            String relationship) {
+        this(
+                number,
+                state,
+                severity,
+                packageName,
+                ecosystem,
+                manifest,
+                scope,
+                summary,
+                description,
+                ids,
+                vulnerableRange,
+                patchedVersion,
+                cvss,
+                createdAt,
+                url,
+                epss,
+                relationship,
+                Optional.empty());
     }
 
     public DependabotAlert {
@@ -96,6 +139,7 @@ public record DependabotAlert(
         ids = List.copyOf(ids);
         epss = epss == null ? Optional.empty() : epss;
         relationship = relationship == null ? "" : relationship;
+        closure = closure == null ? Optional.empty() : closure;
     }
 
     @Override

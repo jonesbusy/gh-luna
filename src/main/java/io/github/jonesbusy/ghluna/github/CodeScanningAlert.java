@@ -21,6 +21,7 @@ import java.util.Optional;
  * @param toolName the analysis tool's name, such as {@code CodeQL}
  * @param toolVersion the tool's version, empty when GitHub does not know it
  * @param instance where the alert was last found
+ * @param closure how it was closed, for one that is not open
  */
 public record CodeScanningAlert(
         int number,
@@ -37,7 +38,8 @@ public record CodeScanningAlert(
         String toolVersion,
         Instance instance,
         Instant createdAt,
-        String url)
+        String url,
+        Optional<AlertClosure> closure)
         implements NumberedAlert {
 
     /**
@@ -69,6 +71,43 @@ public record CodeScanningAlert(
         Objects.requireNonNull(severity, "severity");
         Objects.requireNonNull(instance, "instance");
         tags = List.copyOf(tags);
+        closure = closure == null ? Optional.empty() : closure;
+    }
+
+    /** An open alert, or one whose closure GitHub did not give. */
+    public CodeScanningAlert(
+            int number,
+            String state,
+            AlertSeverity severity,
+            String ruleId,
+            String ruleName,
+            String ruleSeverity,
+            String securitySeverity,
+            String summary,
+            String description,
+            List<String> tags,
+            String toolName,
+            String toolVersion,
+            Instance instance,
+            Instant createdAt,
+            String url) {
+        this(
+                number,
+                state,
+                severity,
+                ruleId,
+                ruleName,
+                ruleSeverity,
+                securitySeverity,
+                summary,
+                description,
+                tags,
+                toolName,
+                toolVersion,
+                instance,
+                createdAt,
+                url,
+                Optional.empty());
     }
 
     @Override
@@ -119,7 +158,8 @@ public record CodeScanningAlert(
                 toolVersion,
                 instance,
                 createdAt,
-                url);
+                url,
+                closure);
     }
 
     /** The file the alert points at, when it points at one. */
