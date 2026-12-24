@@ -310,4 +310,19 @@ class StackPopupTest {
         PullPopup.Stack popup = (PullPopup.Stack) screen(model).popup().orElseThrow();
         assertEquals(3, popup.cursor(), "still on #41, one row lower");
     }
+
+    @Test
+    void aRenameReadsTheStackAgain() {
+        AppModel model = withPopup(open());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.EDIT_TITLE);
+        model.update(new Action.Type('!'));
+        model.update(Command.OPEN);
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+
+        Effect after = model.onPullActionDone(
+                new PullActionResult(run.requestId(), PullOperation.RENAME, 42, true, "Renamed #42"));
+
+        assertEquals(7, Effects.find(after, Effect.LoadStack.class).stack());
+    }
 }

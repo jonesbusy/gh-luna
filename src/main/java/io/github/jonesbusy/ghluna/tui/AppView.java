@@ -8337,8 +8337,7 @@ public final class AppView {
         List<Element> rows = new ArrayList<>();
         Optional<StackPlace> place = pull.head().flatMap(PullRequest::stack);
         Optional<Stack> stack = pull.stack()
-                .stack()
-                .filter(value -> !pull.stack().reading())
+                .current()
                 .filter(value ->
                         place.filter(at -> at.stack() == value.number()).isPresent());
         List<Integer> taken = stack.map(value -> value.mergedWith(pull.number()).stream()

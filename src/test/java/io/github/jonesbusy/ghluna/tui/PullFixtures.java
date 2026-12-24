@@ -176,6 +176,26 @@ final class PullFixtures {
                 List.of(labels));
     }
 
+    /** {@code pull} assigned to {@code logins}. */
+    static PullRequest assigned(PullRequest pull, String... logins) {
+        return new PullRequest(
+                pull.repo(),
+                pull.number(),
+                pull.title(),
+                pull.author(),
+                pull.state(),
+                pull.draft(),
+                pull.base(),
+                pull.head(),
+                pull.headSha(),
+                pull.mergeable(),
+                pull.mergeState(),
+                pull.adminAccess(),
+                pull.url(),
+                List.of(logins),
+                pull.labels());
+    }
+
     /** {@link #clean()} with a description. */
     static PullRequest described(String body) {
         PullRequest pull = clean();

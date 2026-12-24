@@ -75,7 +75,8 @@ class UpdateBranchTest {
 
         Effect after = model.onPullActionDone(
                 new PullActionResult(run.requestId(), PullOperation.UPDATE_BRANCH, 42, true, "Updated #42"));
-        Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, after);
+        Effect.LoadPull load = Effects.find(after, Effect.LoadPull.class);
+        Effects.find(after, Effect.LoadWork.class);
         assertTrue(load.parts().contains(PullScreen.Part.HEAD));
         assertTrue(load.parts().contains(PullScreen.Part.CHECKS));
     }

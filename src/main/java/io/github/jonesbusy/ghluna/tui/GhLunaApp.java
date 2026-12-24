@@ -1557,7 +1557,7 @@ public final class GhLunaApp extends ToolkitApp {
         read(
                 () -> pulls.mergeAsync(merge.repo(), merge.number(), merge.headSha(), merge.method()),
                 answer -> run(model.onStackMerge(merge.requestId(), answer)),
-                message -> model.onStackMergeFailure(merge.requestId(), message));
+                message -> run(model.onStackMergeFailure(merge.requestId(), message)));
     }
 
     /** Waits off the UI thread, then asks GitHub where the merge stands: the screen goes on meanwhile. */
@@ -1570,7 +1570,7 @@ public final class GhLunaApp extends ToolkitApp {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onStackMergeFailure(poll.requestId(), message));
+            post(() -> run(model.onStackPollFailure(poll, message)));
         }
     }
 

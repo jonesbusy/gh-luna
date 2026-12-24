@@ -201,4 +201,14 @@ class AsyncMergeTest {
         assertThrows(IOException.class, () -> client().asyncMergeResult(REPO, 43, "../../merge"));
         assertTrue(asked.isEmpty());
     }
+
+    @Test
+    void aMergeGitHubMayHaveTakenIsNeverSaidToHaveFailed() throws IOException {
+        reply("PUT " + MERGE, new Reply(502, "{\"message\":\"Server Error\"}"));
+
+        AsyncMerge answer = client().mergeAsync(REPO, 43, "abc123", MergeMethod.SQUASH);
+
+        assertEquals(AsyncMerge.Status.EXPIRED, answer.status());
+        assertEquals("Server Error", answer.message());
+    }
 }

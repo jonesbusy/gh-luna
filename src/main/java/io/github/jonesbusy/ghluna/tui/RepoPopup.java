@@ -57,6 +57,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -68,6 +69,20 @@ import java.util.stream.Stream;
  * and the text search over the overview, or the security alerts over any tab. One at a time.
  */
 public sealed interface RepoPopup {
+
+    /** The popup a commit comment is written over, or {@code popup} itself. */
+    static RepoPopup behind(RepoPopup popup) {
+        return popup instanceof CommitCompose compose ? behind(compose.back()) : popup;
+    }
+
+    /** {@code popup} with {@code change} made to {@link #behind} it: the same object when it changes nothing. */
+    static RepoPopup behind(RepoPopup popup, UnaryOperator<RepoPopup> change) {
+        if (!(popup instanceof CommitCompose compose)) {
+            return change.apply(popup);
+        }
+        RepoPopup back = behind(compose.back(), change);
+        return back == compose.back() ? compose : compose.withBack(back);
+    }
 
     /**
      * A comment on a commit being written, over the diff it was opened from ({@code back}, kept as it was): on the line
@@ -159,6 +174,12 @@ public sealed interface RepoPopup {
                         .orElse("the whole commit");
             }
             return line.map(at -> at.path() + " " + at.words()).orElse("the whole commit");
+        }
+
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        CommitCompose withBack(RepoPopup value) {
+            return new CommitCompose(
+                    value, commit, line, editing, fromRange, edit, discarding, proposed, running, note);
         }
 
         CommitCompose with(TextEdit value) {

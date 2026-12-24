@@ -95,12 +95,17 @@ class ReactionTest {
         assertEquals(
                 Optional.of(new PullChange.Reactions("IC_a", "dave's comment", List.of(Reaction.HOORAY), List.of())),
                 run.change());
-        // The description and the comments are read again, so the new reactions show under them
+        // The description, the comments and the reviews are read again, so the new reactions show under them
         Effect.LoadPull reload = assertInstanceOf(
                 Effect.LoadPull.class,
                 model.onPullActionDone(new PullActionResult(run.requestId(), PullOperation.REACT, 42, true, "Done")));
         assertEquals(
-                EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.EVENTS, PullScreen.Part.COMMENTS), reload.parts());
+                EnumSet.of(
+                        PullScreen.Part.HEAD,
+                        PullScreen.Part.EVENTS,
+                        PullScreen.Part.COMMENTS,
+                        PullScreen.Part.REVIEWS),
+                reload.parts());
     }
 
     @Test

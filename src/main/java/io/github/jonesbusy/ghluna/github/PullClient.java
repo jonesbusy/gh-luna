@@ -15,7 +15,9 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.net.ConnectException;
 import java.net.URLEncoder;
+import java.net.http.HttpConnectTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -2739,8 +2741,21 @@ public class PullClient {
         body.put("merge_action", "default");
         body.put("sha", headSha);
         String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/merge-async";
-        GitHubHttp.Response answer =
-                http.exchange(http.token(), "PUT", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        GitHubHttp.Response answer;
+        try {
+            answer = http.exchange(http.token(), "PUT", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        } catch (SignInRequired
+                | ViewerClient.RejectedTokenException
+                | ConnectException
+                | HttpConnectTimeoutException unsent) {
+            throw unsent;
+        } catch (IOException lost) {
+            // Sent, and its answer never came: GitHub may be merging all the same
+            return unknown("GitHub did not answer");
+        }
+        if (answer.status() >= 500) {
+            return unknown(GitHubHttp.failure(answer, path).getMessage());
+        }
         return switch (answer.status()) {
             case 200, 202, 409 -> asyncMerge(answer.json(), AsyncMerge.Status.PENDING);
             case 400 -> asyncMerge(answer.json(), AsyncMerge.Status.FAILED);
@@ -2757,6 +2772,11 @@ public class PullClient {
                         + " and write, a classic token the repo scope");
             default -> throw GitHubHttp.failure(answer, path);
         };
+    }
+
+    /** A merge GitHub was asked for without saying what it did with it. */
+    private static AsyncMerge unknown(String reason) {
+        return new AsyncMerge(AsyncMerge.Status.EXPIRED, Optional.empty(), reason, Optional.empty());
     }
 
     /**

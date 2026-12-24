@@ -189,15 +189,17 @@ class StackMergeTest {
         AppModel model = inPopup();
         Effect.MergeStack merge = merged(model);
 
-        assertEquals(
-                Effect.NONE,
-                model.onStackMerge(
-                        merge.requestId(),
-                        new AsyncMerge(
-                                AsyncMerge.Status.FAILED,
-                                Optional.of(UUID),
-                                "Required status check is failing",
-                                Optional.empty())));
+        Effect after = model.onStackMerge(
+                merge.requestId(),
+                new AsyncMerge(
+                        AsyncMerge.Status.FAILED,
+                        Optional.of(UUID),
+                        "Required status check is failing",
+                        Optional.empty()));
+
+        assertTrue(
+                assertInstanceOf(Effect.LoadPull.class, after).parts().contains(PullScreen.Part.CHECKS),
+                "the head and its checks say why");
 
         assertTrue(
                 frame(model, 120, 24)
@@ -273,5 +275,55 @@ class StackMergeTest {
         AppModel model = inPopup();
         merged(model);
         assertGolden("pull-stack-merge-running-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void nothingIsMergedFromAStackBeingReadAgain() {
+        AppModel model = inPopup();
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.LoadStack again = assertInstanceOf(Effect.LoadStack.class, model.update(Command.MERGE));
+
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertFalse(((PullPopup.StackMerge) screen(model).popup().orElseThrow()).confirming());
+        model.onStackFailure(again.requestId(), "HTTP 502");
+        model.update(Command.OPEN);
+        assertFalse(((PullPopup.StackMerge) screen(model).popup().orElseThrow()).confirming());
+        assertTrue(frame(model, 100, 30).contains("Cannot read the stack: HTTP 502"));
+    }
+
+    @Test
+    void theMergedPullRequestsLeaveTheListsAtOnce() {
+        AppModel model = inPopup();
+        Effect.MergeStack merge = merged(model);
+
+        model.onStackMerge(
+                merge.requestId(),
+                new AsyncMerge(AsyncMerge.Status.MERGED, Optional.of(UUID), "Merged", Optional.of("m3rg3d")));
+
+        assertTrue(model.state().open().work().pulls().allRows().isEmpty());
+    }
+
+    @Test
+    void aMissedAnswerIsAskedAgainBeforeTheMergeCountsAsLost() {
+        AppModel model = inPopup();
+        Effect.MergeStack merge = merged(model);
+        Effect.PollStackMerge poll = assertInstanceOf(
+                Effect.PollStackMerge.class,
+                model.onStackMerge(
+                        merge.requestId(),
+                        new AsyncMerge(AsyncMerge.Status.PENDING, Optional.of(UUID), "", Optional.empty())));
+
+        for (int missed = 1; missed < 3; missed++) {
+            poll = assertInstanceOf(Effect.PollStackMerge.class, model.onStackPollFailure(poll, "timed out"));
+            assertEquals(UUID, poll.uuid());
+            assertFalse(model.state().stackMerge().orElseThrow().done());
+        }
+        Effect lost = model.onStackPollFailure(poll, "timed out");
+
+        assertEquals(
+                AsyncMerge.Status.EXPIRED,
+                model.state().stackMerge().orElseThrow().status());
+        Effects.find(lost, Effect.LoadWork.class);
+        Effects.find(lost, Effect.LoadPull.class);
     }
 }

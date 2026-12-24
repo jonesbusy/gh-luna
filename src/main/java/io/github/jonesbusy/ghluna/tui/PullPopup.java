@@ -49,6 +49,32 @@ import java.util.stream.IntStream;
  */
 public sealed interface PullPopup {
 
+    /** The popup a comment or a review is written over, however many are stacked, or {@code popup} itself. */
+    static PullPopup behind(PullPopup popup) {
+        return switch (popup) {
+            case ReviewCompose compose -> behind(compose.back());
+            case Review review
+            when review.back().isPresent() -> behind(review.back().get());
+            default -> popup;
+        };
+    }
+
+    /** {@code popup} with {@code change} made to {@link #behind} it: the same object when it changes nothing. */
+    static PullPopup behind(PullPopup popup, UnaryOperator<PullPopup> change) {
+        return switch (popup) {
+            case ReviewCompose compose -> {
+                PullPopup back = behind(compose.back(), change);
+                yield back == compose.back() ? compose : compose.withBack(back);
+            }
+            case Review review
+            when review.back().isPresent() -> {
+                PullPopup back = behind(review.back().get(), change);
+                yield back == review.back().get() ? review : review.withBack(back);
+            }
+            default -> change.apply(popup);
+        };
+    }
+
     /**
      * The title being edited. {@code cursor} is a char index that never splits a code point.
      *
@@ -1204,6 +1230,25 @@ public sealed interface PullPopup {
                     offered);
         }
 
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        ReviewCompose withBack(PullPopup value) {
+            return new ReviewCompose(
+                    value,
+                    commitId,
+                    lines,
+                    editing,
+                    replying,
+                    amending,
+                    toReview,
+                    reviewable,
+                    edit,
+                    discarding,
+                    proposed,
+                    running,
+                    note,
+                    completion);
+        }
+
         ReviewCompose with(TextEdit value) {
             return copy(toReview, value, false, false, running, Optional.empty(), completion.edited());
         }
@@ -1286,6 +1331,11 @@ public sealed interface PullPopup {
         public Optional<String> text() {
             String text = edit.text().strip();
             return text.isEmpty() ? Optional.empty() : Optional.of(text);
+        }
+
+        /** Over {@code value}: what it was opened from, changed by an answer that came meanwhile. */
+        Review withBack(PullPopup value) {
+            return new Review(Optional.of(value), edit, event, discarding, proposed, running, note, completion);
         }
 
         Review with(TextEdit value) {
