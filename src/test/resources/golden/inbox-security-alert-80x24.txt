@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls …   Issues …   Actions   Releases
+╭ ╭ Dependabot alert #5 ─────────────────────────────────────────────────────╮─╮
+│ │ ✗ critical · lodash (npm) · open · opened 1mo ago                        │ │
+│ │ Prototype pollution in lodash                                            │ │
+│ │ GHSA-p6mc-m468-83gw · CVE-2020-8203 · CVSS 7.4 CVSS:3.1/AV:N/AC:H/PR:N...│ │
+╰─│ Vulnerable  < 4.17.21   Patched 4.17.21                                  │─╯
+╭ │ Manifest    web/package-lock.json · runtime                              │─╮
+│ │ Fix         ⋯ Looking for Dependabot's pull request                      │ │
+│ │                                                                          │ │
+│ │ Impact                                                                   │ │
+│ │                                                                          │ │
+╰─│ Versions of lodash before 4.17.21 are vulnerable to prototype pollution  │─╯
+╭ │ through the zipObjectDeep function.                                      │─╮
+│ │                                                                          │ │
+│ │ Patches                                                                  │ │
+│ │                                                                          │ │
+│ │ Upgrade to 4.17.21.                                                      │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · o browser · esc back                                         │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  x  dismiss  o  browser  O  copy  esc  back  q  quit     ⋯ loading

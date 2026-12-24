@@ -130,6 +130,60 @@ class NotificationsClientTest {
                 threads.get(4).url());
     }
 
+    private static Notification alertThread(String type, String url) throws IOException {
+        return NotificationsClient.notification(
+                        GitHubHttp.JSON.readTree("""
+                        {"id": "9", "repository": {"full_name": "octocat/gh-luna"}, "unread": true,
+                         "subject": {"type": "%s", "title": "An alert", "url": %s}, "reason": "security_alert"}
+                        """.formatted(type, url == null ? "null" : "\"" + url + "\"")))
+                .orElseThrow();
+    }
+
+    @Test
+    void aSecurityThreadNamesItsKindAndTheAlertItsLinkNames() throws IOException {
+        Notification dependabot = alertThread(
+                "RepositoryVulnerabilityAlert", "https://api.github.com/repos/octocat/gh-luna/dependabot/alerts/12");
+        assertEquals(Notification.Subject.ALERT, dependabot.subject());
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.DEPENDABOT, Optional.of("12"))),
+                dependabot.alert());
+        assertEquals("https://github.com/octocat/gh-luna/security/dependabot/12", dependabot.url());
+        assertTrue(dependabot.openable());
+
+        // GitHub often gives a Dependabot thread no link: the kind alone
+        Notification digest = alertThread("RepositoryDependabotAlertsThread", null);
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.DEPENDABOT, Optional.empty())), digest.alert());
+        assertEquals("https://github.com/octocat/gh-luna/security", digest.url());
+        assertTrue(digest.openable());
+
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.CODE_SCANNING, Optional.of("7"))),
+                alertThread("CodeScanningAlert", "https://api.github.com/repos/octocat/gh-luna/code-scanning/alerts/7")
+                        .alert());
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.SECRET_SCANNING, Optional.of("3"))),
+                alertThread(
+                                "SecretScanningAlert",
+                                "https://api.github.com/repos/octocat/gh-luna/secret-scanning/alerts/3")
+                        .alert());
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.ADVISORIES, Optional.of("GHSA-abcd-efgh-ijkl"))),
+                alertThread(
+                                "RepositoryAdvisory",
+                                "https://api.github.com/repos/octocat/gh-luna/security-advisories/GHSA-abcd-efgh-ijkl")
+                        .alert());
+        // One of GitHub's global advisories is about no alert of the repository
+        Notification global = alertThread("SecurityAdvisory", "https://api.github.com/advisories/GHSA-abcd-efgh-ijkl");
+        assertEquals(Optional.empty(), global.alert());
+        assertFalse(global.openable());
+        // A link of another kind than the thread's names no alert of it
+        assertEquals(
+                Optional.of(new Notification.AlertLink(SecurityKind.CODE_SCANNING, Optional.empty())),
+                alertThread("CodeScanningAlert", "https://api.github.com/repos/octocat/gh-luna/dependabot/alerts/7")
+                        .alert());
+    }
+
     @Test
     void unreadOnlyAsksWithoutTheReadOnes() throws IOException {
         replies.put(UNREAD, new Reply(200, "[]"));

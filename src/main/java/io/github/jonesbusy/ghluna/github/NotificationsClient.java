@@ -34,6 +34,11 @@ public class NotificationsClient {
     private static final String WEB = "https://github.com/";
 
     /** The number at the end of a pull request, issue or commit link of the API. */
+    /** A security alert's API address: its kind's path, then its number, or an advisory's GHSA identifier. */
+    private static final Pattern ALERT = Pattern.compile(
+            "/repos/[^/]+/[^/]+/(dependabot/alerts|code-scanning/alerts|secret-scanning/alerts|security-advisories)/"
+                    + "(\\d{1,9}|GHSA(?:-[0-9a-zA-Z]{4}){3})$");
+
     private static final Pattern SUBJECT =
             Pattern.compile("/repos/[^/]+/[^/]+/(pulls|issues|commits|releases)/([^/?#]+)$");
 
@@ -136,6 +141,9 @@ public class NotificationsClient {
                 target = (part.equals("pulls") ? "pull/" : "issues/") + value;
             }
         }
+        Optional<Notification.AlertLink> alert = alertLink(text(subject, "type"), api);
+        String web = alert.flatMap(link -> link.id().map(alertId -> alertPage(repo.get(), link.kind(), alertId)))
+                .orElse(webUrl(repo.get(), kind, target, text(subject, "title")));
         return Optional.of(new Notification(
                 id,
                 repo.get(),
@@ -146,7 +154,50 @@ public class NotificationsClient {
                 text(node, "reason"),
                 node.path("unread").asBoolean(false),
                 instant(node, "updated_at"),
-                webUrl(repo.get(), kind, target, text(subject, "title"))));
+                web,
+                alert));
+    }
+
+    /**
+     * The security alert a thread is about: the kind from its type, else from its link, and the alert when the link
+     * names it. Empty for a thread about no repository alert, such as one of GitHub's global advisories.
+     */
+    static Optional<Notification.AlertLink> alertLink(String type, String api) {
+        Matcher match = ALERT.matcher(api);
+        Optional<SecurityKind> fromLink = Optional.empty();
+        Optional<String> alertId = Optional.empty();
+        if (match.find()) {
+            fromLink = Optional.of(
+                    switch (match.group(1)) {
+                        case "dependabot/alerts" -> SecurityKind.DEPENDABOT;
+                        case "code-scanning/alerts" -> SecurityKind.CODE_SCANNING;
+                        case "secret-scanning/alerts" -> SecurityKind.SECRET_SCANNING;
+                        default -> SecurityKind.ADVISORIES;
+                    });
+            alertId = Optional.of(match.group(2));
+        }
+        Optional<SecurityKind> kind = switch (type) {
+            case "RepositoryVulnerabilityAlert", "RepositoryDependabotAlertsThread" ->
+                Optional.of(SecurityKind.DEPENDABOT);
+            case "CodeScanningAlert" -> Optional.of(SecurityKind.CODE_SCANNING);
+            case "SecretScanningAlert" -> Optional.of(SecurityKind.SECRET_SCANNING);
+            case "RepositoryAdvisory" -> Optional.of(SecurityKind.ADVISORIES);
+            default -> fromLink;
+        };
+        Optional<String> named = kind.equals(fromLink) ? alertId : Optional.empty();
+        return kind.map(found -> new Notification.AlertLink(found, named));
+    }
+
+    /** An alert's page on GitHub: {@code security/dependabot/12}, {@code security/advisories/GHSA-…}. */
+    private static String alertPage(RepoRef repo, SecurityKind kind, String id) {
+        return WEB + repo.fullName() + "/security/"
+                + switch (kind) {
+                    case DEPENDABOT -> "dependabot/";
+                    case CODE_SCANNING -> "code-scanning/";
+                    case SECRET_SCANNING -> "secret-scanning/";
+                    case ADVISORIES -> "advisories/";
+                }
+                + id;
     }
 
     /**

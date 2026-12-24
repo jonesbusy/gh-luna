@@ -10381,12 +10381,15 @@ public final class AppModel {
                         .map(SecurityAlert::url)
                         .filter(url -> !url.isBlank())
                         .orElse(securityUrl(security.kind())));
-            // Esc clears the keyword before it closes the popup
-            case CLOSE_OVERLAY ->
-                security.filter().keyword().isEmpty()
-                        ? setRepoPopup(Optional.empty())
-                        : setRepoPopup(Optional.of(
-                                security.withFilter(security.filter().withKeyword("", false))));
+            // Esc clears the keyword before it closes the popup; opened from the inbox, it goes back there
+            case CLOSE_OVERLAY -> {
+                if (!security.filter().keyword().isEmpty()) {
+                    yield setRepoPopup(
+                            Optional.of(security.withFilter(security.filter().withKeyword("", false))));
+                }
+                setRepoPopup(Optional.empty());
+                yield security.fromInbox() ? closeOverlay() : Effect.NONE;
+            }
             default -> Effect.NONE;
         };
     }
@@ -11056,7 +11059,9 @@ public final class AppModel {
                 requestId,
                 RepoPopup.Security.class,
                 popup -> popup.requestId() == requestId ? popup.withAlerts(listed) : popup);
-        return lookUpFixes();
+        Effect fixes = lookUpFixes();
+        Effect target = openTarget();
+        return target == Effect.NONE ? fixes : fixes == Effect.NONE ? target : new Effect.Batch(List.of(fixes, target));
     }
 
     /** The next page of alerts, for the read that asked for it: it joins the alerts read. */
@@ -11078,8 +11083,30 @@ public final class AppModel {
                 popup -> popup.requestId() == requestId ? popup.withFailure(message) : popup);
     }
 
-    /** The alert on the page read alone, for the read that asked for it. */
-    public void onSecurityAlert(long requestId, SecurityAlert alert) {
+    /** The alert on the page read alone, for the read that asked for it, or the one a notification names. */
+    public Effect onSecurityAlert(long requestId, SecurityAlert alert) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security
+                && security.page().isEmpty()
+                && security.choices()
+                        .opened()
+                        .filter(opened -> opened.readRequestId() == requestId)
+                        .isPresent()) {
+            setRepoPopup(Optional.of(
+                    security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))));
+            // A Dependabot alert's page looks for its fix; the others were read whole just now
+            if (alert instanceof DependabotAlert) {
+                return openAlert(alert);
+            }
+            RepoPopup.Security shown =
+                    (RepoPopup.Security) state.open().work().popup().orElseThrow();
+            return setRepoPopup(Optional.of(shown.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert)))));
+        }
+        onPageAlert(requestId, alert);
+        return Effect.NONE;
+    }
+
+    private void onPageAlert(long requestId, SecurityAlert alert) {
         updateRepoPopup(
                 requestId,
                 RepoPopup.Security.class,
@@ -11089,6 +11116,17 @@ public final class AppModel {
 
     /** The alert could not be read alone: the page keeps what the list said, and its note says why. */
     public void onSecurityAlertFailure(long requestId, String message) {
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security
+                && security.choices()
+                        .opened()
+                        .filter(opened -> opened.readRequestId() == requestId)
+                        .isPresent()) {
+            setRepoPopup(Optional.of(
+                    security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))
+                            .withNote(new Note(false, "Cannot read the alert the notification names: " + message))));
+            return;
+        }
         updateRepoPopup(
                 requestId,
                 RepoPopup.Security.class,
@@ -14284,11 +14322,74 @@ public final class AppModel {
         if (thread.subject() == Notification.Subject.RELEASE) {
             return openRelease(thread.repo(), thread.release().getAsLong(), Screen.INBOX);
         }
+        if (thread.subject() == Notification.Subject.ALERT) {
+            return openAlertThread(thread.repo(), thread.alert().orElseThrow());
+        }
         return openDetail(
                 thread.repo(),
                 thread.number().getAsInt(),
                 thread.subject() == Notification.Subject.PULL_REQUEST,
                 Screen.INBOX);
+    }
+
+    /**
+     * Opens {@code repo} with the inbox as its home and its security popup on the kind a notification is about. Once
+     * the list is read, {@link #onSecurityAlerts} opens the alert it names; without one, a note says the list shows them
+     * all. Esc closes the page, then the popup, then goes back to the inbox. Nothing changes on GitHub.
+     */
+    private Effect openAlertThread(RepoRef repo, Notification.AlertLink link) {
+        PickerState picker = state.picker();
+        OpenRepo open = OpenRepo.of(repo, localClone(repo), picker.root());
+        state = new AppState(
+                Screen.REPOSITORY,
+                Screen.INBOX,
+                open,
+                picker,
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                KeyHelp.CLOSED);
+        Effect repository = reloadRepo();
+        long id = nextId();
+        RepoPopup.Security security = RepoPopup.Security.loading(link.kind(), id)
+                .withOpened(Optional.of(new RepoPopup.Security.Opened(link.id(), 0)));
+        if (link.id().isEmpty()) {
+            security = security.withNote(new Note(
+                    false,
+                    "The notification names no alert: here are the "
+                            + link.kind().title()));
+        }
+        setRepoPopup(Optional.of(security));
+        return new Effect.Batch(List.of(repository, new Effect.LoadSecurityAlerts(id, repo, link.kind())));
+    }
+
+    /**
+     * The alert a notification names, once the list is read: its page, the cursor on it. One the first page does not
+     * hold (an older or a closed one) is read alone.
+     */
+    private Effect openTarget() {
+        if (state.open() == null
+                || !(state.open().work().popup().orElse(null) instanceof RepoPopup.Security security)
+                || security.page().isPresent()) {
+            return Effect.NONE;
+        }
+        Optional<RepoPopup.Security.Opened> opened = security.choices().opened();
+        if (opened.isEmpty()
+                || opened.get().alert().isEmpty()
+                || opened.get().readRequestId() != 0
+                || security.alerts().isEmpty()) {
+            return Effect.NONE;
+        }
+        String alertId = opened.get().alert().get();
+        Optional<RepoPopup.Security> on = security.on(alertId);
+        if (on.isPresent()) {
+            setRepoPopup(Optional.of(on.get().withOpened(opened.map(RepoPopup.Security.Opened::leftAlert))));
+            return on.get().selected().map(this::openAlert).orElse(Effect.NONE);
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(security.withOpened(
+                Optional.of(new RepoPopup.Security.Opened(opened.get().alert(), id)))));
+        return new Effect.LoadSecurityAlert(id, state.open().repo(), security.kind(), alertId);
     }
 
     /**
