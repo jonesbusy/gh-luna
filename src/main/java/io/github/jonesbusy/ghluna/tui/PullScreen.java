@@ -36,6 +36,7 @@ import java.util.Set;
  * @param left the repository J left for this one, with its screen: Esc goes back to it
  * @param events what happened between the comments: labels, assignees, references, closes, renames, pushes
  * @param pending the line comments of the user's review, kept here until {@code w} submits them with it
+ * @param stack the stack of pull requests it is in, read when {@code S}, {@code [} or {@code ]} first asks for it
  */
 public record PullScreen(
         int number,
@@ -57,7 +58,8 @@ public record PullScreen(
         List<PendingComment> pending,
         Mentions mentions,
         Optional<AppState.OpenRepo> left,
-        Optional<List<TimelineEvent>> events)
+        Optional<List<TimelineEvent>> events,
+        StackRead stack)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. The checks need the head commit, so they follow the head. */
@@ -82,6 +84,7 @@ public record PullScreen(
         pending = List.copyOf(pending);
         failures = Map.copyOf(failures);
         loading = Map.copyOf(loading);
+        stack = stack == null ? StackRead.NONE : stack;
     }
 
     public static PullScreen opening(int number, boolean fromDashboard) {
@@ -105,7 +108,8 @@ public record PullScreen(
                 List.of(),
                 Mentions.NONE,
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                StackRead.NONE);
     }
 
     /**
@@ -157,7 +161,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withPending(List<PendingComment> value) {
@@ -181,7 +186,8 @@ public record PullScreen(
                 value,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
@@ -232,7 +238,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     private boolean awaits(Part part, long requestId) {
@@ -277,7 +284,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
@@ -304,7 +312,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
@@ -332,7 +341,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withEvents(long requestId, List<TimelineEvent> value) {
@@ -359,7 +369,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                Optional.of(value));
+                Optional.of(value),
+                stack);
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
@@ -386,7 +397,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
@@ -424,7 +436,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     @Override
@@ -449,7 +462,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withFailure(long requestId, Part part, String message) {
@@ -478,7 +492,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     @Override
@@ -503,7 +518,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
@@ -527,7 +543,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
@@ -551,7 +568,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withNote(Optional<Note> value) {
@@ -575,7 +593,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
@@ -599,7 +618,8 @@ public record PullScreen(
                 pending,
                 mentions,
                 left,
-                events);
+                events,
+                stack);
     }
 
     /**
@@ -636,6 +656,7 @@ public record PullScreen(
             case PullPopup.Review ignored -> Optional.<PullChange>empty();
             case PullPopup.Commits ignored -> Optional.<PullChange>empty();
             case PullPopup.Links ignored -> Optional.<PullChange>empty();
+            case PullPopup.Stack ignored -> Optional.<PullChange>empty();
             case PullPopup.Checks checks -> checks.change();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
@@ -706,7 +727,8 @@ public record PullScreen(
                 pending,
                 value,
                 left,
-                events);
+                events,
+                stack);
     }
 
     @Override
@@ -739,6 +761,33 @@ public record PullScreen(
                 pending,
                 mentions,
                 value,
-                events);
+                events,
+                stack);
+    }
+
+    /** The same screen with its stack read, or asked for. */
+    public PullScreen withStack(StackRead value) {
+        return new PullScreen(
+                number,
+                head,
+                reviews,
+                comments,
+                checks,
+                failures,
+                loading,
+                cursor,
+                proposed,
+                running,
+                note,
+                popup,
+                fromDashboard,
+                updatedAt,
+                linked,
+                back,
+                pending,
+                mentions,
+                left,
+                events,
+                value);
     }
 }

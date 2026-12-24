@@ -78,7 +78,9 @@ confirm it.
   ask users and teams to review it or withdraw a request (`Q`), check it out in your clone, from a fork too (`s`), update the branch (merge commit or rebase), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
 - **Stacked pull requests:** a pull request in a GitHub stack shows its place in the lists (`⧉ 3/5`), and its stack
-  and base under the list (`stack #397 · 3 of 5 · into main`); `/is:stacked` lists only those.
+  and base under the list (`stack #397 · 3 of 5 · into main`); `/is:stacked` lists only those. `S` on one shows its
+  stack from the top to the bottom, says when it needs a rebase, and opens any of its pull requests; `[` and `]` go to
+  the one below or above.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
 - **Issues:** read, comment (and edit your own comments), label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a

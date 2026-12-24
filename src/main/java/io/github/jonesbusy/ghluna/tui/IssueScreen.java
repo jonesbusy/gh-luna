@@ -169,6 +169,7 @@ public record IssueScreen(
             case PullPopup.Review ignored -> Optional.<PullChange>empty();
             case PullPopup.Commits ignored -> Optional.<PullChange>empty();
             case PullPopup.Links ignored -> Optional.<PullChange>empty();
+            case PullPopup.Stack ignored -> Optional.<PullChange>empty();
             case PullPopup.Merge ignored -> Optional.<PullChange>empty();
             case PullPopup.Moderate moderate -> moderate.change();
             case PullPopup.React react -> react.change();

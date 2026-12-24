@@ -875,6 +875,18 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** A pull request in a stack: S shows it, next to J, since both reach other pull requests. */
+    public static List<Hint> withStack(List<Hint> hints, boolean stacked) {
+        if (!stacked) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int after = next.stream().map(Hint::key).toList().indexOf("J");
+        int esc = next.stream().map(Hint::key).toList().indexOf("esc");
+        next.add((after >= 0 ? after : esc) + 1, new Hint("S", "stack"));
+        return List.copyOf(next);
+    }
+
     /**
      * The status bar of a pull request or an issue with z, before o: lock the conversation, or unlock it. Nothing while
      * GitHub has not said whether it is locked.
@@ -956,6 +968,15 @@ public final class KeyMap {
     /** The add form on a pull request: the one relation is the issue it closes, so Tab picks nothing. */
     public static final List<Hint> CLOSING_ADD_HINTS = List.of(
             new Hint("type", "issue"), new Hint("↑↓", "choose"), new Hint("enter", "add"), new Hint("esc", "back"));
+
+    /** The stack popup's bar: Enter opens the pull request under the cursor here. */
+    public static final List<Hint> STACK_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "open"),
+            new Hint("o", "browser"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
 
     public static final List<Hint> LINKS_HINTS = List.of(
             new Hint("↑↓", "choose"),
@@ -1889,7 +1910,7 @@ public final class KeyMap {
             new HelpSection(
                     "Move around",
                     List.of(
-                            new Hint("↑ ↓ j k J K", "Move the selection; J linked, K relationships"),
+                            new Hint("↑ ↓ j k J K", "Move; J linked, K relationships, S [ ] stack"),
                             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
                             new Hint("← →", "Fold or unfold a group or folder"),
                             new Hint("tab", "Next tab; shift+tab goes back"),
