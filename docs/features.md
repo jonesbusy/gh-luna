@@ -1118,6 +1118,12 @@ the token:
   the login it belongs to, and its scopes. The scopes gh-luna uses that the token lacks are listed with what each one
   is for (`repo`, needed nearly everywhere; `workflow` to run a workflow; `delete_repo` to delete a fork), with the
   `gh auth refresh -s` command that adds them. A fine-grained token has no scopes: its permissions are set on GitHub.
+  A `Security` row says whether the token can read the security alerts (`$`): a classic token with `repo` (which covers
+  them and the advisories) or `security_events` (the alerts; the advisories need `repo`) passes; with neither, it says
+  the popup will be refused and gives `gh auth refresh -s security_events`. Only the popup needs it, so a missing one is
+  a note, not a failure, and `security_events` is never listed as missing beside `repo`. For a fine-grained token, it
+  names the repository permissions to grant (`Dependabot alerts`, `Code scanning alerts`, `Secret scanning alerts`,
+  `Repository security advisories`) without trying them.
 - **Rate limits:** what is left of GitHub's REST, search and GraphQL limits, and when each is full again. Reading them
   does not count against them.
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute

@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
  * What the doctor popup shows to find why gh-luna misbehaves: the account and what its token may do, how much of each
@@ -46,6 +47,17 @@ public record Diagnosis(
 
             public SignedIn {
                 scopes = scopes.map(List::copyOf);
+            }
+
+            /**
+             * The classic scope that reads the security alerts ({@code $}): {@code repo}, which covers them all, else
+             * {@code security_events}, which reads every kind but the repository's advisories. Empty when the token
+             * has neither, or has no scopes at all (a fine-grained token, whose permissions GitHub does not tell).
+             */
+            public Optional<String> securityScope() {
+                return scopes.flatMap(granted -> Stream.of("repo", "security_events")
+                        .filter(granted::contains)
+                        .findFirst());
             }
 
             /** The scopes gh-luna uses that the token lacks, the required ones first. Empty without scopes. */

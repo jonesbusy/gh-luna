@@ -58,6 +58,69 @@ class DoctorTest {
         return model;
     }
 
+    /** The rows the doctor shows for a token of {@code kind} with {@code scopes}. */
+    private static List<DoctorText.Row> rowsFor(Diagnosis.TokenKind kind, Optional<List<String>> scopes) {
+        Diagnosis base = diagnosis();
+        Diagnosis diagnosis = new Diagnosis(
+                new Diagnosis.Account.SignedIn("GH_TOKEN", kind, "octocat", scopes),
+                base.limits(),
+                base.limitsProblem(),
+                base.tools(),
+                base.environment());
+        AppModel model = picker();
+        Effect.Diagnose diagnose = assertInstanceOf(Effect.Diagnose.class, model.update(Command.DOCTOR));
+        model.onDiagnosis(diagnose.requestId(), diagnosis);
+        return DoctorText.rows(model.state().doctor().orElseThrow(), 120, 80, TestClock.NOW);
+    }
+
+    private static List<DoctorText.Row> security(List<DoctorText.Row> rows) {
+        int at = rows.stream().map(DoctorText.Row::label).toList().indexOf("Security");
+        assertTrue(at >= 0, "a Security row");
+        int end = at + 1;
+        while (end < rows.size()
+                && rows.get(end).label().isEmpty()
+                && !rows.get(end).heading()) {
+            end++;
+        }
+        return rows.subList(at, end);
+    }
+
+    @Test
+    void aTokenWithRepoReadsTheSecurityAlerts() {
+        List<DoctorText.Row> rows =
+                security(rowsFor(Diagnosis.TokenKind.OAUTH, Optional.of(List.of("repo", "read:org"))));
+        assertEquals(1, rows.size());
+        assertEquals(DoctorText.Status.PASSED, rows.getFirst().status());
+        assertTrue(rows.getFirst().value().contains("repo covers them"));
+    }
+
+    @Test
+    void aTokenWithSecurityEventsReadsTheAlertsAndIsToldAdvisoriesNeedRepo() {
+        List<DoctorText.Row> rows =
+                security(rowsFor(Diagnosis.TokenKind.CLASSIC, Optional.of(List.of("public_repo", "security_events"))));
+        assertEquals(DoctorText.Status.PASSED, rows.getFirst().status());
+        assertTrue(rows.getFirst().value().contains("advisories need repo"));
+    }
+
+    @Test
+    void aTokenWithNeitherIsANoteWithTheCommandNotAFailure() {
+        List<DoctorText.Row> rows = security(rowsFor(Diagnosis.TokenKind.CLASSIC, Optional.of(List.of("public_repo"))));
+        assertEquals(DoctorText.Status.WARNING, rows.getFirst().status());
+        assertTrue(rows.getFirst().value().contains("refuses the $ popup's alerts"));
+        assertEquals("gh auth refresh -s security_events", rows.get(1).value());
+    }
+
+    @Test
+    void aFineGrainedTokenIsToldThePermissionsWithoutTryingThem() {
+        List<DoctorText.Row> rows = security(rowsFor(Diagnosis.TokenKind.FINE_GRAINED, Optional.empty()));
+        assertEquals(DoctorText.Status.MUTED, rows.getFirst().status());
+        String words = rows.stream().map(DoctorText.Row::value).reduce("", (left, right) -> left + " " + right);
+        assertTrue(words.contains("Dependabot"));
+        assertTrue(words.contains("Code scanning alerts"));
+        assertTrue(words.contains("Secret scanning alerts"));
+        assertTrue(words.contains("Repository security advisories"));
+    }
+
     @Test
     void opensReadsAndClosesBackToTheScreen() {
         AppModel model = picker();

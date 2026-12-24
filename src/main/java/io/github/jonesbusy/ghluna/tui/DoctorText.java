@@ -120,8 +120,19 @@ final class DoctorText {
             if (signedIn.kind() == Diagnosis.TokenKind.FINE_GRAINED) {
                 rows.add(Row.of("Inbox", Status.WARNING, "GitHub refuses notifications to fine-grained tokens"));
             }
+            // GitHub does not tell a fine-grained token's permissions: they are named, never tried
+            rows.add(Row.of("Security", Status.MUTED, "$ reads alerts with the repository permissions Dependabot"));
+            rows.add(Row.of(
+                    "",
+                    Status.MUTED,
+                    "alerts, Code scanning alerts, Secret scanning alerts and Repository security advisories"));
             return;
         }
+        classicScopes(signedIn, rows);
+        security(signedIn, rows);
+    }
+
+    private static void classicScopes(Diagnosis.Account.SignedIn signedIn, List<Row> rows) {
         List<String> granted = signedIn.scopes().get();
         rows.add(
                 granted.isEmpty()
@@ -143,6 +154,25 @@ final class DoctorText {
                 Status.MUTED,
                 "gh auth refresh -s "
                         + missing.stream().map(Diagnosis.Scope::name).collect(Collectors.joining(","))));
+    }
+
+    /**
+     * Whether the security popup ({@code $}) can read the alerts: a classic token needs {@code security_events} or {@code
+     * repo}, which covers it. Only one feature needs it: a missing one is a note, not a failure.
+     */
+    private static void security(Diagnosis.Account.SignedIn signedIn, List<Row> rows) {
+        Optional<String> scope = signedIn.securityScope();
+        if (scope.isEmpty()) {
+            rows.add(Row.of(
+                    "Security",
+                    Status.WARNING,
+                    "security_events or repo: GitHub refuses the $ popup's alerts without one"));
+            rows.add(Row.of("", Status.MUTED, "gh auth refresh -s security_events"));
+        } else if (scope.get().equals("repo")) {
+            rows.add(Row.of("Security", Status.PASSED, "$ reads the alerts and advisories (repo covers them)"));
+        } else {
+            rows.add(Row.of("Security", Status.PASSED, "$ reads the alerts (security_events); advisories need repo"));
+        }
     }
 
     private static void limits(Diagnosis diagnosis, Instant now, List<Row> rows) {
