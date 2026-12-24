@@ -203,4 +203,11 @@ class MarkdownTableTest {
                 rows.stream().anyMatch(row -> row.text().equals("  │ q   │ Quit   │")),
                 texts(rows).toString());
     }
+
+    @Test
+    void anEmptyHeaderIsNotDrawn() {
+        assertEquals(
+                List.of("┌───┬───┐", "│ a │ b │", "└───┴───┘"),
+                texts(CommentText.layout("| | |\n|---|---|\n| a | b |", 80)));
+    }
 }

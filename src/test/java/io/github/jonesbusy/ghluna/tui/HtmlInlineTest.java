@@ -103,10 +103,30 @@ class HtmlInlineTest {
     }
 
     @Test
-    void imagesKeyboardKeysAndSuperscriptsAreLeftAsTheyWere() {
+    void tagsThatOnlyStyleTheirTextGoAndARaisedOrLoweredNumberStaysApart() {
         assertEquals(
-                List.of("<kbd>Ctrl</kbd> x<sup>2</sup> pic (i.png)"),
-                texts("<kbd>Ctrl</kbd> x<sup>2</sup> <img src=\"i.png\" alt=\"pic\">"));
+                List.of("Ctrl+C x² 10⁻³ H₂O 2 the 4th pic (i.png)"),
+                texts("<kbd>Ctrl</kbd>+<kbd>C</kbd> x<sup>2</sup> 10<sup>-3</sup> H<sub>2</sub>O <sup>2</sup>"
+                        + " <sub><b>the</b></sub> 4<sup>th</sup> <img src=\"i.png\" alt=\"pic\">"));
+    }
+
+    @Test
+    void aLinkHoldsItsImagesAsTheirWordsBesideItsText() {
+        String target = "https://github.com/octocat";
+
+        assertEquals(
+                CommentText.layout("[The Octocat](" + target + ")", 60),
+                CommentText.layout(
+                        "<a href=\"" + target + "\"><img src=\"https://x.y/1\" alt=\"The Octocat\"/><br />"
+                                + "<sub><b>The Octocat</b></sub></a>",
+                        60));
+        assertEquals(
+                CommentText.layout("[logo Home](" + target + ")", 60),
+                CommentText.layout("<a href=\"" + target + "\"><img src=\"l.png\" alt=\"logo\"> Home</a>", 60));
+        assertEquals(
+                CommentText.layout("[one two](" + target + ")", 60),
+                CommentText.layout(
+                        "<a href=\"" + target + "\"><img src=\"1\" alt=\"one\"><img src=\"2\" alt=\"two\"></a>", 60));
     }
 
     @Test

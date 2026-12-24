@@ -450,15 +450,23 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   text keeps its layout. `<pre>`, with or without `<code>` inside, reads as fenced code: its indentation and blank
   lines kept, nothing in it read as Markdown. `<a href>` reads as the Markdown link it stands for, also when its tag
   runs over two lines; one without an address a browser may open (none, empty, a script) keeps only its text.
-  `<code>` reads as a code span, and `<b>`, `<strong>`, `<em>` and `<i>` as their text, as emphasis does. Character
+  A link that holds a picture and a text reads as its text, after the picture's alt text when that says something else.
+  `<code>` reads as a code span, and the tags that only style their text (`<b>`, `<strong>`, `<em>`, `<i>`, `<kbd>`,
+  `<sub>`, `<sup>`, `<span>`, `<picture>` and the like) as that text, as emphasis does; a number in `<sup>` or `<sub>`
+  right after a word stays apart from it (`10²`, `H₂O`). Character
   references (`&amp;`, `&lt;`, `&mdash;`, `&#169;` and the like) are decoded once, and what they give is never read
   as a tag or a mark; in a code span and in fenced code they stay as typed, as on GitHub. A table (GitHub's pipe tables) reads as a grid
   in box-drawing borders: its header in bold above a double rule `═`, its columns aligned as its delimiter line says
   (`:---`, `:---:`, `---:`), its cells keeping their links, code and emphasis, an escaped `\|` read as a pipe and
   `<br>` starting a new line in its cell. A table wider than the view shrinks its widest columns first and wraps their
   cells, with a rule between its rows; when even that does not fit, each row reads as `header: value` lines, rows apart
-  by a rule. Nothing of a cell is cut. HTML other than these and images (`<kbd>`, `<sup>` and the like) is not laid out
-  yet: it shows as its text.
+  by a rule. Nothing of a cell is cut. An HTML `<table>`, such as the contributors
+  [All Contributors](https://allcontributors.org) writes, reads as the same grid: its header is a `<thead>` row or a
+  first row of `<th>`, a cell that spans columns or rows shows in the first of them, its `align` places its column, and
+  columns and rows with no text are left out. The paragraphs, headings, lists, code and inner tables of a cell read as
+  its lines, also in a pipe table's cell. A table without a header, or a pipe table whose header is empty, is drawn without one, and when a column would have to
+  cut a word (a narrow view, or a name with a long address) its cells read one under the other instead, each contributor
+  with what they did. A `<table>` never closed stays as typed. Any other HTML tag shows as it is written.
 - **A clone's repository:** gh-luna started in a clone opens the repository of its `origin` remote when it is on
   GitHub, then `upstream`, then `github`, then any other GitHub remote. `origin` is what was cloned, so a fork's clone
   opens on the fork, and `f` leads to the parent. Every GitHub repository a remote names shows the same clone (its
