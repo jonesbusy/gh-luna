@@ -13,7 +13,6 @@ import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
-import dev.tamboui.tui.event.PasteEvent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -208,8 +207,9 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * TamboUI treats Tab and Shift+Tab as focus moves and stops them there, even with nothing focusable, so they never
-     * reach {@link #onEvent}. The screen has no focusable elements: unbinding them hands the keys to {@link KeyMap}.
+     * TamboUI treats Tab and Shift+Tab as focus moves and stops them there, even with nowhere to move, so they never
+     * reach {@link #onEvent}. The {@linkplain PasteTarget whole screen} is the only element with the focus: unbinding them
+     * hands the keys to {@link KeyMap}.
      */
     static final Bindings BINDINGS = BindingSets.defaults().toBuilder()
             .unbind("focusNext")
@@ -294,7 +294,8 @@ public final class GhLunaApp extends ToolkitApp {
     @Override
     protected Element render() {
         Size size = runner().tuiRunner().terminal().size();
-        return view.render(model.state(), size.width(), size.height());
+        return PasteTarget.focused(
+                view.render(model.state(), size.width(), size.height()), runner().focusManager(), this::paste);
     }
 
     private EventResult onEvent(Event event) {
@@ -305,10 +306,6 @@ public final class GhLunaApp extends ToolkitApp {
                 run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
                 return EventResult.HANDLED;
             }
-        }
-        if (event instanceof PasteEvent paste) {
-            paste(paste.text());
-            return EventResult.HANDLED;
         }
         if (event instanceof MouseEvent mouse) {
             Size size = runner().tuiRunner().terminal().size();

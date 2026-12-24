@@ -395,6 +395,8 @@
 
 - `KeyMap` is the only place that turns a key into an `Action`. Do not match keys elsewhere.
 - `GhLunaApp` unbinds TamboUI's focus bindings, so Tab reaches `KeyMap`. Keep that when you change the app loop.
+- TamboUI offers a terminal paste to the focused element only, never to the global handlers. `PasteTarget` wraps the
+  whole screen and holds the focus to take it: keep it the root element, and give no other element the focus.
 - `Enter` confirms or navigates. It never starts a write by itself. Writes need a proposal, then `Enter` to confirm.
   `Enter` never opens the browser either: that is `o` only.
 - Tab in `Mode.FILTER` completes a qualifier (`Command.COMPLETE`), so a filter never loses the keyboard to it.
