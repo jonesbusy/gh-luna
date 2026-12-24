@@ -7605,6 +7605,11 @@ public final class AppModel {
      * one refresh replaces all of them together.
      */
     private Effect reloadRepo() {
+        return reloadRepo(false);
+    }
+
+    /** {@code pushed}: GitHub is given time to start the runs of the push before they are read. */
+    private Effect reloadRepo(boolean pushed) {
         OpenRepo open = state.open();
         long id = nextId();
         // The watch state may have changed on GitHub: the overview says it is asked rather than show the old one
@@ -7630,7 +7635,7 @@ public final class AppModel {
             effects.add(loadIssue(IssueScreen.Part.all(), id));
         }
         if (open.work().actions().asked()) {
-            effects.add(loadRuns());
+            effects.add(pushed ? loadRunsLater() : loadRuns());
         }
         if (open.work().releases().asked()) {
             effects.add(loadReleases());
@@ -7768,9 +7773,13 @@ public final class AppModel {
         return settled(work.pulls()) ? loadWork(0, pagesRead(work.issues())) : loadWork();
     }
 
-    /** Whether a list was read and no answer that adds to it is on its way. */
-    private static boolean settled(Pane pane) {
-        return pane.items() instanceof Items.Ready ready
+    /**
+     * Whether a list was read and no answer that adds to it is on its way: its reviews, checks and pins come after its
+     * last page.
+     */
+    private boolean settled(Pane pane) {
+        return !state.open().progress().pending().contains(OpenRepo.Part.LISTS)
+                && pane.items() instanceof Items.Ready ready
                 && !ready.reading()
                 && pane.growing().isEmpty();
     }
@@ -9795,7 +9804,10 @@ public final class AppModel {
             effects.add(new Effect.LoadFixingPull(id, repo, alert));
         }
         setRepoPopup(security.withFixes(security.fixes().interrupted()));
-        effects.add(lookUpFixes());
+        // Alerts on their way bring their own lookup, which knows the new ones
+        if (!security.paging().reading()) {
+            effects.add(lookUpFixes());
+        }
         return Effect.all(effects);
     }
 
@@ -13679,9 +13691,8 @@ public final class AppModel {
             return state.picker().scope() instanceof RepoScope.Starred ? reloadList() : Effect.NONE;
         }
         Effect reload = Effect.all(
-                reloadRepo(),
-                rereadClonePopup(),
-                result.ok() && result.operation() == RepoOperation.PUSH ? runsAfterPush() : Effect.NONE);
+                reloadRepo(result.ok() && result.operation() == RepoOperation.PUSH),
+                leavesFiles(result.operation()) ? Effect.NONE : rereadClonePopup());
         // A cleanup deletes one branch after another: the picker comes back with what is left,
         // unless the user went to something else while git ran
         if (result.operation() == RepoOperation.DELETE_BRANCH
@@ -13701,6 +13712,11 @@ public final class AppModel {
                     reload, new Effect.LoadBranches(id, state.open().path().orElseThrow()));
         }
         return reload;
+    }
+
+    /** Whether the operation never touches the working tree, so a file on screen keeps its blame. */
+    private static boolean leavesFiles(RepoOperation operation) {
+        return operation == RepoOperation.PUSH || operation == RepoOperation.DELETE_BRANCH;
     }
 
     /** The file or the diff of the clone on screen, read again: the change that just ended may have rewritten it. */

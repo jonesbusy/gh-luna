@@ -174,6 +174,12 @@ class PullLoadingTest {
 
         model.onPulls(both.requestId(), new Items.Ready(List.of()));
         model.onIssues(both.requestId(), new Items.Ready(List.of()));
+        both = renamed(model);
+        assertTrue(both.issuePages() > 0, "the pins of the issues come after their last page");
+
+        model.onPulls(both.requestId(), new Items.Ready(List.of()));
+        model.onIssues(both.requestId(), new Items.Ready(List.of()));
+        model.onWorkDone(both.requestId());
         Effect.LoadWork alone = renamed(model);
         assertTrue(alone.pullPages() > 0);
         assertEquals(0, alone.issuePages(), "no issue shows the title of a pull request");
