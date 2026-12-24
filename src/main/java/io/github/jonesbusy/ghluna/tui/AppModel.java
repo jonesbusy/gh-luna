@@ -610,10 +610,18 @@ public final class AppModel {
         record ApproveRuns(long requestId, RepoRef repo, RunApproval approval) implements Effect {}
 
         /**
-         * Runs a finished job again, once the user confirmed it in the run popup. Reported through {@link #onJobRerun}
-         * or {@link #onJobRerunRefused}.
+         * Runs a finished job again, once the user confirmed it in the run popup. Reported through {@link #onRerun} or
+         * {@link #onRerunRefused}.
          */
         record RerunJob(long requestId, RepoRef repo, long jobId, String name) implements Effect {}
+
+        /**
+         * Runs a finished run again, its failed jobs only or every job, once the user confirmed it. Reported through
+         * {@link #onRerun} or {@link #onRerunRefused}.
+         *
+         * @param what the jobs in words, for the notice once GitHub has started them
+         */
+        record RerunRun(long requestId, RepoRef repo, long runId, boolean failedOnly, String what) implements Effect {}
 
         /**
          * The commits of the last year on the default branch, reported through {@link #onYearCommits} or {@link
@@ -728,7 +736,12 @@ public final class AppModel {
         record LoadArtifacts(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {}
 
         /** One workflow run read again, reported through {@link #onRun}. Read-only. */
-        record LoadRun(long requestId, RepoRef repo, long runId) implements Effect {}
+        record LoadRun(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
+
+            public LoadRun(long requestId, RepoRef repo, long runId) {
+                this(requestId, repo, runId, Duration.ZERO);
+            }
+        }
 
         /**
          * The log of a GitHub Actions job, reported through {@link #onJobLog}. Read-only.
@@ -2277,7 +2290,7 @@ public final class AppModel {
             case REPLY ->
                 detailOpen()
                         ? (popupAllowed() ? openReply(Optional.empty()) : Effect.NONE)
-                        : onOverview() ? readmeKey() : refresh();
+                        : onOverview() ? readmeKey() : onActions() ? openRerun() : refresh();
             case CHANGE_SCOPE -> {
                 if (detailOpen()) {
                     yield popupAllowed() ? openComposer(PullPopup.Compose.blank()) : Effect.NONE;
@@ -9569,7 +9582,7 @@ public final class AppModel {
             case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
             case RepoPopup.Commit _,
                     RepoPopup.ReleasePage _,
-                    RepoPopup.RerunJob _,
+                    RepoPopup.Rerun _,
                     RepoPopup.NewTag _,
                     RepoPopup.CommitCompose _,
                     RepoPopup.FindFile _,
@@ -9598,7 +9611,7 @@ public final class AppModel {
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
-            case RepoPopup.RerunJob rerun -> rerunJobCommand(rerun, command);
+            case RepoPopup.Rerun rerun -> rerunCommand(rerun, command);
             case RepoPopup.Watch watch -> watchCommand(watch, command);
             case RepoPopup.Security security -> securityCommand(security, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
@@ -11950,7 +11963,7 @@ public final class AppModel {
             case OPEN_BROWSER -> browse(run.url());
             case UNFOLD -> run.stepsShown() ? setRepoPopup(run.unfold()) : Effect.NONE;
             case FOLD -> run.stepsShown() ? setRepoPopup(run.fold()) : Effect.NONE;
-            case REPLY -> run.selected().map(job -> proposeRerunJob(run, job)).orElse(Effect.NONE);
+            case REPLY -> openRerun(run, false);
             case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(run.requesting(id));
@@ -11966,69 +11979,161 @@ public final class AppModel {
         };
     }
 
-    /** The key R in the run popup: proposes to run the job under the cursor again, once it has finished. */
-    private Effect proposeRerunJob(RepoPopup.Run run, RunJob job) {
-        if (job.outcome() == Check.Outcome.PENDING) {
-            return setRepoPopup(run.withFailure(job.name() + " is still running"));
+    /**
+     * The key R on the actions tab: the choice of what to run again in the run under the cursor, its jobs read for it.
+     */
+    private Effect openRerun() {
+        ActionsTab actions = state.open().work().actions();
+        if (actions.filter().typing()) {
+            return Effect.NONE;
         }
-        return setRepoPopup(RepoPopup.RerunJob.of(run, job));
+        Optional<WorkflowRun> run = actions.selected();
+        if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        Optional<String> refusal = rerunRefusal(run.get());
+        if (refusal.isPresent()) {
+            setActions(actions.withNotice(refusal));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        RepoRef repo = state.open().repo();
+        openRerun(RepoPopup.Run.loading(id, run.get()), true);
+        return new Effect.Batch(List.of(
+                new Effect.LoadJobs(id, repo, run.get().id()),
+                new Effect.LoadArtifacts(id, repo, run.get().id(), Duration.ZERO)));
     }
 
-    private Effect rerunJobCommand(RepoPopup.RerunJob rerun, Command command) {
+    /**
+     * The key R in the run popup, or on the actions tab: the choice between the job under the cursor, the failed jobs
+     * and every job, once the run has finished.
+     */
+    private Effect openRerun(RepoPopup.Run run, boolean fromList) {
+        Optional<String> refusal = rerunRefusal(run.run());
+        if (refusal.isPresent()) {
+            return setRepoPopup(run.withFailure(refusal.get()));
+        }
+        Optional<RunJob> job = fromList || run.artifacts().cursor().isPresent() ? Optional.empty() : run.selected();
+        return setRepoPopup(RepoPopup.Rerun.of(run, job, fromList));
+    }
+
+    /** Why the run cannot run again: GitHub refuses a run that has not finished, and holds one for approval. */
+    private static Optional<String> rerunRefusal(WorkflowRun run) {
+        String name = run.workflow() + " #" + run.number();
+        if (run.awaitsApproval()) {
+            return Optional.of(name + " waits for approval: it has never run");
+        }
+        if (run.outcome() == Check.Outcome.PENDING) {
+            return Optional.of(name + " is still running: it can run again once it has finished");
+        }
+        return Optional.empty();
+    }
+
+    private Effect rerunCommand(RepoPopup.Rerun rerun, Command command) {
         if (command == Command.QUIT) {
             return Effect.QUIT;
         }
         if (rerun.running().isPresent()) {
             return Effect.NONE;
         }
+        if (rerun.proposed()) {
+            return switch (command) {
+                // Enter in the confirmation: the only place the actions tab re-runs a job or a run
+                case OPEN -> startRerun(rerun);
+                case CLOSE_OVERLAY -> setRepoPopup(rerun.proposing(false));
+                default -> Effect.NONE;
+            };
+        }
         return switch (command) {
-            case OPEN -> {
-                if (!rerun.proposed()) {
-                    yield Effect.NONE;
-                }
-                // Enter in the confirmation: the only place the actions tab re-runs a job
-                long id = nextId();
-                setRepoPopup(rerun.started(id));
-                yield new Effect.RerunJob(
-                        id, state.open().repo(), rerun.job().id(), rerun.job().name());
-            }
-            case OPEN_BROWSER -> browse(rerun.job().url());
-            case CLOSE_OVERLAY -> setRepoPopup(rerun.back());
+            case MOVE_UP -> setRepoPopup(rerun.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(rerun.moved(1));
+            case HOME -> setRepoPopup(rerun.moved(-FAR));
+            case END -> setRepoPopup(rerun.moved(FAR));
+            case OPEN -> rerun.chosen().isPresent() ? setRepoPopup(rerun.proposing(true)) : Effect.NONE;
+            case OPEN_BROWSER ->
+                browse(
+                        rerun.chosen().filter(RepoPopup.Rerun.Scope.JOB::equals).isPresent()
+                                ? rerun.job().orElseThrow().url()
+                                : rerun.back().run().url());
+            case CLOSE_OVERLAY -> rerun.fromList() ? setRepoPopup(Optional.empty()) : setRepoPopup(rerun.back());
             default -> Effect.NONE;
         };
     }
 
-    /** GitHub queued the job again: the run comes back, its jobs read again to show the new attempt. */
-    public Effect onJobRerun(long requestId, String message) {
-        Optional<RepoPopup.RerunJob> rerun = runningRerun(requestId);
+    private Effect startRerun(RepoPopup.Rerun rerun) {
+        Optional<RepoPopup.Rerun.Scope> chosen = rerun.chosen();
+        if (chosen.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(rerun.started(id));
+        RepoRef repo = state.open().repo();
+        WorkflowRun run = rerun.back().run();
+        return switch (chosen.get()) {
+            case JOB -> {
+                RunJob job = rerun.job().orElseThrow();
+                yield new Effect.RerunJob(id, repo, job.id(), job.name());
+            }
+            case FAILED -> new Effect.RerunRun(id, repo, run.id(), true, rerunWhat(rerun, chosen.get()));
+            case ALL -> new Effect.RerunRun(id, repo, run.id(), false, rerunWhat(rerun, chosen.get()));
+        };
+    }
+
+    /** The jobs a choice runs again, in words: "the 2 failed jobs of CI #103", "every job of CI #103". */
+    static String rerunWhat(RepoPopup.Rerun rerun, RepoPopup.Rerun.Scope scope) {
+        WorkflowRun run = rerun.back().run();
+        String of = " of " + run.workflow() + " #" + run.number();
+        return switch (scope) {
+            case JOB -> "the job \u201c" + rerun.job().map(RunJob::name).orElse("") + "\u201d" + of;
+            case FAILED -> {
+                int count = rerun.failedJobs().size();
+                yield count == 1
+                        ? "the failed job \u201c"
+                                + rerun.failedJobs().getFirst().name() + "\u201d" + of
+                        : "the " + count + " failed jobs" + of;
+            }
+            case ALL -> "every job" + of;
+        };
+    }
+
+    /**
+     * GitHub queued the job or the run again: the run comes back, read again with its jobs to show the new attempt. A
+     * re-run from the actions tab shows the run too, and Esc goes back to the tab.
+     */
+    public Effect onRerun(long requestId, String message) {
+        Optional<RepoPopup.Rerun> rerun = runningRerun(requestId);
         if (rerun.isEmpty()) {
             return Effect.NONE;
         }
-        setActions(state.open().work().actions().withNotice(Optional.of(message)));
-        long id = nextId();
         RepoPopup.Run back = rerun.get().back();
-        setRepoPopup(back.requesting(id));
+        WorkflowRun queued = back.run().queuedAgain();
+        setActions(state.open().work().actions().withRun(queued).withNotice(Optional.of(message)));
+        long id = nextId();
+        setRepoPopup(back.withRun(queued).requesting(id));
+        RepoRef repo = state.open().repo();
+        long runId = back.run().id();
         // Read too early, the jobs and the run would still show the attempt that finished
-        Effect jobs = new Effect.LoadJobs(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
-        Effect artifacts =
-                new Effect.LoadArtifacts(id, state.open().repo(), back.run().id(), DISPATCH_DELAY);
-        return new Effect.Batch(List.of(jobs, loadRunsLater(), artifacts));
+        return new Effect.Batch(List.of(
+                new Effect.LoadJobs(id, repo, runId, DISPATCH_DELAY),
+                loadRunsLater(),
+                new Effect.LoadArtifacts(id, repo, runId, DISPATCH_DELAY),
+                new Effect.LoadRun(id, repo, runId, DISPATCH_DELAY)));
     }
 
-    /** GitHub refused the re-run: the confirmation stays, with GitHub's reason, until Esc goes back to the run. */
-    public void onJobRerunRefused(long requestId, String message) {
+    /** GitHub refused the re-run: the choices stay, with GitHub's reason, until Esc goes back. */
+    public void onRerunRefused(long requestId, String message) {
         runningRerun(requestId).ifPresent(rerun -> setRepoPopup(rerun.withFailure("Not started again: " + message)));
     }
 
-    private Optional<RepoPopup.RerunJob> runningRerun(long requestId) {
+    private Optional<RepoPopup.Rerun> runningRerun(long requestId) {
         if (state.open() == null) {
             return Optional.empty();
         }
         return state.open()
                 .work()
                 .popup()
-                .filter(RepoPopup.RerunJob.class::isInstance)
-                .map(RepoPopup.RerunJob.class::cast)
+                .filter(RepoPopup.Rerun.class::isInstance)
+                .map(RepoPopup.Rerun.class::cast)
                 .filter(rerun -> rerun.running().filter(id -> id == requestId).isPresent());
     }
 
@@ -12573,10 +12678,10 @@ public final class AppModel {
         updateRun(requestId, run -> run.withArtifacts(run.artifacts().failed(message)));
     }
 
-    /** The run popup, also while the re-run of one of its jobs waits over it: Esc shows what was read meanwhile. */
+    /** The run popup, also while its re-run waits over it: the choices follow its jobs, and Esc shows them. */
     private void updateRun(long requestId, UnaryOperator<RepoPopup.Run> change) {
         if (state.open() != null
-                && state.open().work().popup().orElse(null) instanceof RepoPopup.RerunJob rerun
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Rerun rerun
                 && rerun.back().requestId() == requestId) {
             RepoPopup.Run back = change.apply(rerun.back());
             setRepoPopup(rerun.withBack(back));

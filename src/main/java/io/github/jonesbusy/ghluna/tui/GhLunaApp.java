@@ -694,6 +694,7 @@ public final class GhLunaApp extends ToolkitApp {
                 background("gh-luna-run-approval", () -> loadRunApproval(load));
             case AppModel.Effect.ApproveRuns approve -> background("gh-luna-approve-runs", () -> approveRuns(approve));
             case AppModel.Effect.RerunJob rerun -> background("gh-luna-rerun-job", () -> rerunJob(rerun));
+            case AppModel.Effect.RerunRun rerun -> background("gh-luna-rerun-run", () -> rerunRun(rerun));
             case AppModel.Effect.LoadTopics load -> background("gh-luna-topics", () -> loadTopics(load));
             case AppModel.Effect.ChangeTopic change -> background("gh-luna-topic", () -> changeTopic(change));
             case AppModel.Effect.LoadYearCommits load ->
@@ -2376,6 +2377,14 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void loadRun(AppModel.Effect.LoadRun load) {
+        try {
+            if (!load.delay().isZero()) {
+                Thread.sleep(load.delay());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
         read(
                 () -> actions.run(load.repo(), load.runId()),
                 run -> model.onRun(load.requestId(), run),
@@ -2413,9 +2422,23 @@ public final class GhLunaApp extends ToolkitApp {
     private void rerunJob(AppModel.Effect.RerunJob rerun) {
         change(
                 () -> actions.rerunJob(rerun.repo(), rerun.jobId()),
-                () -> run(model.onJobRerun(
-                        rerun.requestId(), "Started " + rerun.name() + " again: r shows the new attempt")),
-                message -> model.onJobRerunRefused(rerun.requestId(), message));
+                () -> run(model.onRerun(
+                        rerun.requestId(), "Started " + rerun.name() + " again: its new attempt shows in a moment")),
+                message -> model.onRerunRefused(rerun.requestId(), message));
+    }
+
+    private void rerunRun(AppModel.Effect.RerunRun rerun) {
+        change(
+                () -> {
+                    if (rerun.failedOnly()) {
+                        actions.rerunFailedJobs(rerun.repo(), rerun.runId());
+                    } else {
+                        actions.rerunRun(rerun.repo(), rerun.runId());
+                    }
+                },
+                () -> run(model.onRerun(
+                        rerun.requestId(), "Started " + rerun.what() + " again: its new attempt shows in a moment")),
+                message -> model.onRerunRefused(rerun.requestId(), message));
     }
 
     private void loadTopics(AppModel.Effect.LoadTopics load) {

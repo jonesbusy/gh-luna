@@ -952,9 +952,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Jobs and steps:** Esc goes back to the run. `→` shows the steps of the job under the cursor and `←` hides them; the
   jobs that failed or still run show theirs from the start. Each step has its outcome and how long it took, or
   `skipped`. The cursor goes on the steps too: Enter opens the job's log at that step, and `o` shows the step on GitHub.
-- **Re-run a job:** `R` in a run, or among its jobs and steps, proposes to run the job under the cursor again, as a new
-  attempt of the run on the same commit, and `Enter` confirms. The run and its jobs are read again a few seconds after
-  GitHub accepts it, once the new attempt has started; `r` follows it as it runs.
+- **Re-run a job, the failed jobs or a whole run:** `R` on a run of the tab, in a run, or among its jobs and steps, lists
+  what can run again, as a new attempt of the run on the same commit: *This job*, the one under the cursor (in a run
+  only), *Failed jobs*, with their names (only when some failed or were cancelled), and *All jobs*. `Enter` on a choice
+  proposes it, and the confirmation names the jobs that run; `Enter` there starts them, `Esc` comes back to the
+  choices. GitHub also runs the jobs that need a job re-run. From the tab, the jobs of the run are read first, and `Esc`
+  closes onto the tab. A run that has not finished, or that waits for approval, is refused with the reason. Once GitHub
+  accepts, the run shows as queued in its next attempt, and the run, its jobs and the list are read again a few seconds
+  later, once the new attempt has started; `r` follows it as it runs. A refusal (a run too old, a missing permission)
+  shows GitHub's reason in the popup.
 - **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
@@ -970,7 +976,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
   lines off when two steps share a second. Timestamps, terminal colours and every other escape sequence are removed, a
   group starts with `▸`, an error with `✗` and a warning with `!`. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
-  last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna never cancels a workflow, and re-runs only the one job or check you confirm.
+  last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna never cancels a workflow, and re-runs only the job, the jobs or the check you confirm.
 
 ## Releases
 
@@ -1309,11 +1315,14 @@ The full list of writes:
   security advisory.
 - **Watching:** watch a repository (all activity), stop watching it (participating and @mentions) or ignore it, with
   GraphQL `updateSubscription`. GitHub's custom watch is not in its API, so gh-luna never sets it.
-- **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job, approve a workflow run
+- **Actions:** run a workflow that has a `workflow_dispatch` trigger, re-run one finished job (`POST
+  /repos/{repo}/actions/jobs/{id}/rerun`), the failed jobs of a finished run (`POST
+  /repos/{repo}/actions/runs/{id}/rerun-failed-jobs`) or all its jobs (`POST /repos/{repo}/actions/runs/{id}/rerun`),
+  approve a workflow run
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
 
-It never edits another person's comment, cancels a run, or re-runs a whole workflow. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits another person's comment, or cancels a run. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
 
 Its own files are written without a popup, since they change nothing in a repository or on GitHub: the
 [saved lists](configuration.md#saved-lists) and the [feed filter](configuration.md#feed-filter).

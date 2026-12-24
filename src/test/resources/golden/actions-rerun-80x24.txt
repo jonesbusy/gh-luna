@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ Workflow runs 3 ─────────────────────────────────────────────────────────────╮
+│ › ✗ CI             Fix the parser                          main          5m  │
+│   ⋯ Docs           Publish the docs                        main         12m  │
+│   ✓ CI             Add the actions tab                     main          3h  │
+│                                                                              │
+│                                                                              │
+│       ╭ Re-run ──────────────────────────────────────────────────────╮       │
+│       │ CI #103 · Fix the parser                                     │       │
+│       │› This job     test                                           │       │
+│       │  Failed jobs  1: test                                        │       │
+│       │  All jobs     2 jobs                                         │       │
+│       │                                                              │       │
+│       │ It runs again on the same commit, as a new attempt of the    │       │
+│       │ run.                                                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ CI #103  Fix the parser                                                      │
+│ ✗ failure · push · main · by alice · 5m ago · took 3m 15s                    │
+│ https://github.com/octocat/gh-luna/actions/runs/103                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  choose  ↑↓  move  o  browser  O  copy  esc  back  q  quit      ✓ 13:00
