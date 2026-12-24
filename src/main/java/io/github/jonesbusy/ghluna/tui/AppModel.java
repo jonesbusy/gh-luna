@@ -99,6 +99,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -593,6 +594,17 @@ public final class AppModel {
          * #onMoreSecurityAlerts} or {@link #onMoreSecurityAlertsFailure}. Read-only.
          */
         record LoadMoreSecurityAlerts(long requestId, SecurityKind kind, String next) implements Effect {}
+
+        /**
+         * Whether each Dependabot alert of {@code numbers} has a fixing pull request, for the {@code has:fix} filter,
+         * reported through {@link #onAlertFixes} or {@link #onAlertFixesFailure}. Read-only.
+         */
+        record LoadAlertFixes(long requestId, RepoRef repo, List<Integer> numbers) implements Effect {
+
+            public LoadAlertFixes {
+                numbers = List.copyOf(numbers);
+            }
+        }
 
         /**
          * The pull request that fixes a Dependabot alert, reported through {@link #onFixingPull} or {@link
@@ -5405,6 +5417,9 @@ public final class AppModel {
         Optional<RepoPopup.Security> dismissing = typingDismissal();
         if (dismissing.isPresent()) {
             return setDismissal(dismissing.get(), dismissing.get().dismissal().map(dismissal -> dismissal.typed(text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security && security.typing()) {
+            return securityKeyword(security, security.filter().keyword() + text);
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
             return setRepoPopup(Optional.of(search.withQuery(search.query() + text)));
@@ -10273,8 +10288,16 @@ public final class AppModel {
         if (security.page().isPresent()) {
             return alertCommand(security, security.page().get(), command);
         }
+        if (security.typing()) {
+            return securityFilterCommand(security, command);
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
+            case START_FILTER ->
+                security.alerts().isEmpty()
+                        ? Effect.NONE
+                        : setRepoPopup(Optional.of(
+                                security.withFilter(security.filter().withTyping(true))));
             case MOVE_UP -> moveSecurity(security, -1);
             case MOVE_DOWN -> moveSecurity(security, 1);
             case PAGE_UP -> moveSecurity(security, -DEFAULT_PAGE_ROWS);
@@ -10299,9 +10322,83 @@ public final class AppModel {
                         .map(SecurityAlert::url)
                         .filter(url -> !url.isBlank())
                         .orElse(securityUrl(security.kind())));
-            case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
+            // Esc clears the keyword before it closes the popup
+            case CLOSE_OVERLAY ->
+                security.filter().keyword().isEmpty()
+                        ? setRepoPopup(Optional.empty())
+                        : setRepoPopup(Optional.of(
+                                security.withFilter(security.filter().withKeyword("", false))));
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The keyword of the security popup while it is typed: the letters go to it, Tab completes a qualifier of the kind
+     * shown, Backspace erases, a move ends typing and keeps it, Enter reads the alert under the cursor, Esc clears it.
+     */
+    private Effect securityFilterCommand(RepoPopup.Security security, Command command) {
+        ListFilter filter = security.filter();
+        return switch (command) {
+            case BACKSPACE -> securityKeyword(security, withoutLast(filter.keyword()));
+            case COMPLETE ->
+                securityKeyword(
+                        security, FilterQuery.complete(filter.keyword(), SecurityFilter.qualifiers(security.kind())));
+            case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withFilter(filter.withKeyword("", false))));
+            case MOVE_UP -> moveSecurity(security, -1);
+            case MOVE_DOWN -> moveSecurity(security, 1);
+            case OPEN -> {
+                RepoPopup.Security stopped = security.withFilter(filter.withTyping(false));
+                setRepoPopup(Optional.of(stopped));
+                yield stopped.selected().map(this::openAlert).orElse(Effect.NONE);
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The keyword typed in the security popup is now {@code keyword}: {@code has:fix} looks the fixes up. */
+    private Effect securityKeyword(RepoPopup.Security security, String keyword) {
+        setRepoPopup(Optional.of(security.withFilter(security.filter().withKeyword(keyword, true))));
+        return lookUpFixes();
+    }
+
+    /**
+     * Asks which Dependabot alerts read have a fixing pull request, once the keyword asks it ({@code has:fix}) and some
+     * are not known: GitHub's list does not say.
+     */
+    private Effect lookUpFixes() {
+        if (state.open() == null
+                || !(state.open().work().popup().orElse(null) instanceof RepoPopup.Security security)) {
+            return Effect.NONE;
+        }
+        Optional<List<Integer>> unknown = security.unknownFixes();
+        if (unknown.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(Optional.of(security.withFixes(security.fixes().asking(id))));
+        return new Effect.LoadAlertFixes(id, state.open().repo(), unknown.get());
+    }
+
+    /** Which alerts have a fixing pull request, for the lookup that asked. */
+    public void onAlertFixes(long requestId, Map<Integer, Boolean> found) {
+        Map<String, Boolean> byId = new HashMap<>();
+        found.forEach((number, fixed) -> byId.put(String.valueOf(number), fixed));
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.fixes().requestId() == requestId
+                        ? popup.withFixes(popup.fixes().answered(byId))
+                        : popup);
+    }
+
+    /** The lookup failed: has:fix keeps matching nothing it did not know, and the popup says why. */
+    public void onAlertFixesFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Security.class,
+                popup -> popup.fixes().requestId() == requestId
+                        ? popup.withFixes(popup.fixes().failed(message))
+                        : popup);
     }
 
     /**
@@ -10731,16 +10828,18 @@ public final class AppModel {
     }
 
     /** The alerts of the security popup, for the read that asked for them. */
-    public void onSecurityAlerts(long requestId, SecurityClient.Listed listed) {
+    public Effect onSecurityAlerts(long requestId, SecurityClient.Listed listed) {
         updateRepoPopup(
                 requestId,
                 RepoPopup.Security.class,
                 popup -> popup.requestId() == requestId ? popup.withAlerts(listed) : popup);
+        return lookUpFixes();
     }
 
     /** The next page of alerts, for the read that asked for it: it joins the alerts read. */
-    public void onMoreSecurityAlerts(long requestId, SecurityClient.Listed listed) {
+    public Effect onMoreSecurityAlerts(long requestId, SecurityClient.Listed listed) {
         updateRepoPopup(requestId, RepoPopup.Security.class, popup -> popup.grown(requestId, listed));
+        return lookUpFixes();
     }
 
     /** The next page could not be read: the alerts read stay, and the last row says why. */

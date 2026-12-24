@@ -929,6 +929,19 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   Reading more`), which joins the list in its order, and a page that cannot be read says why there. `r` reads the first
   page again, keeping the alerts on screen until it answers; a page that arrives for an earlier read, or for the kind
   left with `Tab`, is dropped. Every kind of alert, and the advisories, are read the same way.
+- **Filter them:** `/` filters the alerts of the kind shown, as the other lists do: each word must appear in what the
+  row or the line under it shows, `-` excludes, double quotes keep spaces together, and each kind has qualifiers close
+  to GitHub's own alert filters (`severity:`, `package:`, `scope:development`, `has:patch`, `has:fix` for Dependabot;
+  `tool:`, `rule:`, `path:`, `cwe:` for code scanning; `validity:`, `provider:`, `is:bypassed` for secret scanning;
+  `state:`, `is:private`, `cve:` for advisories; the full list is in
+  [Filtering and sorting](configuration.md#filtering-and-sorting)). While you type, the filter line lists the kind's
+  qualifiers and `Tab` completes the word; `Tab` switches the kind only when no filter is typed. The count says how
+  many it keeps (`3 of 40 open`), and when it keeps none, `No alert matches: esc clears the filter`. A cursor move ends
+  typing and keeps the filter, so `Enter`, `x` and `o` act on the filtered list; `Esc` clears it, then closes the
+  popup. Each kind keeps its own filter while the popup is open, and `Tab` away and back finds it again. The filter
+  looks at the alerts read: it reads no page by itself. GitHub's list does not say which Dependabot alert has a fixing
+  pull request, so `has:fix` asks it once (one GraphQL query per 100 alerts) and matches nothing until it answers. The
+  secret is never matched: the filter sees only the rows, never the secret, a comment or the metadata.
 - **Read one:** Enter shows the alert in full: its severity, package, state and age, the advisory's summary, its GHSA
   and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the

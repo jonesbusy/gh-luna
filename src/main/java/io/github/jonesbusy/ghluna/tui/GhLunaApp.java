@@ -744,6 +744,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-security").start(() -> loadSecurityAlerts(load));
             case AppModel.Effect.LoadMoreSecurityAlerts load ->
                 Thread.ofVirtual().name("gh-luna-security-more").start(() -> loadMoreSecurityAlerts(load));
+            case AppModel.Effect.LoadAlertFixes load ->
+                Thread.ofVirtual().name("gh-luna-alert-fixes").start(() -> loadAlertFixes(load));
             case AppModel.Effect.LoadSecurityAlert load ->
                 Thread.ofVirtual().name("gh-luna-security-alert").start(() -> loadSecurityAlert(load));
             case AppModel.Effect.LoadFixingPull load ->
@@ -2518,7 +2520,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadSecurityAlerts(AppModel.Effect.LoadSecurityAlerts load) {
         try {
             SecurityClient.Listed listed = security.alerts(load.repo(), load.kind());
-            post(() -> model.onSecurityAlerts(load.requestId(), listed));
+            post(() -> run(model.onSecurityAlerts(load.requestId(), listed)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onSecurityAlertsFailure(load.requestId(), message));
@@ -2528,10 +2530,20 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadMoreSecurityAlerts(AppModel.Effect.LoadMoreSecurityAlerts load) {
         try {
             SecurityClient.Listed listed = security.more(load.kind(), load.next());
-            post(() -> model.onMoreSecurityAlerts(load.requestId(), listed));
+            post(() -> run(model.onMoreSecurityAlerts(load.requestId(), listed)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onMoreSecurityAlertsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadAlertFixes(AppModel.Effect.LoadAlertFixes load) {
+        try {
+            Map<Integer, Boolean> found = security.fixes(load.repo(), load.numbers());
+            post(() -> model.onAlertFixes(load.requestId(), found));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onAlertFixesFailure(load.requestId(), message));
         }
     }
 

@@ -89,6 +89,10 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
 | Inbox | `repo:`, `reason:` (`mention`, `review_requested`, `assign`…), `is:unread`, `is:read`, `is:pr`, `is:issue`, `is:release`, `is:discussion`, `is:commit`, `is:ci`, `is:alert` |
+| Security popup (`$`), Dependabot | `severity:` (`critical`, `high`, `medium` or `moderate`, `low`), `ecosystem:`, `package:`, `manifest:`, `scope:` (`runtime`, `development`), `has:patch` (a patched version exists), `has:fix` (GitHub links a fixing pull request: asked once the filter names it) |
+| Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:` |
+| Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`. The secret is never matched: the filter sees only what the rows show |
+| Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.

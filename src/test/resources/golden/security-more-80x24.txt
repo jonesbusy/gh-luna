@@ -19,6 +19,6 @@
 │ │  ! medium   pkg1085       npm      Prototype pollution in pkg1085  3mo   │ │
 │ │                                                                          │ │
 │ │ #1099 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203│ │
-│ │ enter read · tab kind · r refresh · o browser · esc close                │ │
+│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  enter  read  x  dismiss  ↑↓  choose  tab  kind  esc  close  q  quit ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  /  filter  esc  close  q  quit ⋯ loading

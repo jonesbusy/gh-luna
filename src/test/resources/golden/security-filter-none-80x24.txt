@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      asking GitHub                                                      │
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  0 of 4 open      │ │
+│ │/ severity:critical -lodash▏                                              │ │
+╰─│ No alert matches: esc clears the filter                                  │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │ type to filter · tab complete · enter read · esc clear                   │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  type  to filter  ↑↓  pick  tab  complete  enter  read  esc  clear   ⋯ loading

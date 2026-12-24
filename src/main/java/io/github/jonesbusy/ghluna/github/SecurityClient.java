@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -618,6 +619,55 @@ public class SecurityClient {
             return FixingPull.found(found.get());
         }
         return error.map(FixingPull::failed).orElse(FixingPull.NONE);
+    }
+
+    /** Dependabot alerts a query asks about, by aliases: GitHub's list does not say which has a fixing pull request. */
+    static final int FIXES_PER_QUERY = 100;
+
+    /**
+     * Blocking. Whether each Dependabot alert of {@code numbers} has a pull request GitHub links to it (GraphQL's {@code
+     * dependabotUpdate}), {@link #FIXES_PER_QUERY} alerts a query, one {@code vulnerabilityAlert} alias each. An alert
+     * GitHub does not answer about is left out, so it stays unknown.
+     */
+    public Map<Integer, Boolean> fixes(RepoRef repo, List<Integer> numbers) throws IOException {
+        Map<Integer, Boolean> found = new HashMap<>();
+        for (int from = 0; from < numbers.size(); from += FIXES_PER_QUERY) {
+            List<Integer> chunk = numbers.subList(from, Math.min(numbers.size(), from + FIXES_PER_QUERY));
+            StringBuilder query = new StringBuilder("query($owner: String!, $name: String!) {\n")
+                    .append("  repository(owner: $owner, name: $name) {\n");
+            for (int number : chunk) {
+                query.append("    a")
+                        .append(number)
+                        .append(": vulnerabilityAlert(number: ")
+                        .append(number)
+                        .append(") { dependabotUpdate { pullRequest { number } } }\n");
+            }
+            query.append("  }\n}");
+            ObjectNode variables = JSON.createObjectNode();
+            variables.put("owner", repo.owner());
+            variables.put("name", repo.name());
+            ObjectNode body = JSON.createObjectNode();
+            body.put("query", query.toString());
+            body.set("variables", variables);
+            JsonNode reply = http.send("POST", "/graphql", Optional.of(body));
+            JsonNode data = reply.path("data").path("repository");
+            if (!data.isObject()) {
+                JsonNode errors = reply.path("errors");
+                throw new IOException(
+                        errors.isArray() && !errors.isEmpty()
+                                ? errors.get(0).path("message").asText("GitHub refused the query")
+                                : "GitHub refused the query");
+            }
+            for (int number : chunk) {
+                JsonNode alert = data.path("a" + number);
+                if (alert.isObject()) {
+                    found.put(
+                            number,
+                            alert.path("dependabotUpdate").path("pullRequest").isObject());
+                }
+            }
+        }
+        return found;
     }
 
     private JsonNode dependabotUpdate(RepoRef repo, int number) throws IOException {

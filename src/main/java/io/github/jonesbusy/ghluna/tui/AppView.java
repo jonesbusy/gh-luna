@@ -2023,8 +2023,14 @@ public final class AppView {
         int dialogWidth = readerWidth(width);
         int inner = dialogWidth - 4;
         SecurityKind shown = popup.kind();
+        ListFilter filter = popup.filter();
+        List<SecurityAlert> alerts = popup.rows();
+        // With a keyword, how many it keeps of the alerts read: "3 of 40 open"
         Optional<String> count = popup.alerts()
-                .map(alerts -> alerts.size() + (popup.more() ? "+" : "") + (shown.openOnly() ? " open" : " in all"));
+                .map(all -> (filter.keyword().isEmpty() ? "" : alerts.size() + " of ")
+                        + all.size()
+                        + (popup.more() ? "+" : "")
+                        + (shown.openOnly() ? " open" : " in all"));
         // The full names side by side when they fit with the count, otherwise the short ones
         boolean full = Stream.of(SecurityKind.values())
                                 .mapToInt(kind -> kind.label().length() + 2)
@@ -2043,19 +2049,27 @@ public final class AppView {
         count.ifPresent(text -> tabs.add(Span.styled(text, theme.label())));
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(Line.from(tabs)));
-        elements.add(lineElement(Line.empty()));
+        elements.add(lineElement(
+                filter.active()
+                        ? filterLine(filter.keyword(), popup.typing(), SecurityFilter.qualifiers(shown))
+                        : Line.empty()));
         List<Line> rows = new ArrayList<>();
-        List<SecurityAlert> alerts = popup.alerts().orElse(List.of());
         if (popup.alerts().isEmpty()) {
             // The reason says which scope or permission the token lacks: it is wrapped, never cut
             popup.failure()
                     .map(message -> wrap(failure("Cannot read the " + shown.title() + ": " + message), inner - 1))
                     .orElseGet(() -> List.of(pending("Asking GitHub for the " + shown.title())))
                     .forEach(row -> rows.add(padded(row)));
-        } else if (alerts.isEmpty()) {
+        } else if (popup.allRows().isEmpty()) {
             rows.add(padded(Line.from(
                     Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
                     Span.raw((shown.openOnly() ? "No open " + shown.title() : "No " + shown.title()) + "."))));
+        } else if (alerts.isEmpty()) {
+            rows.add(line(
+                    " No " + (shown == SecurityKind.ADVISORIES ? "advisory" : "alert")
+                            + " matches: esc clears the filter"
+                            + (popup.more() ? ", or move to the end to read more" : ""),
+                    theme.label()));
         }
         boolean wide = inner >= 96;
         int packageWidth = shown == SecurityKind.ADVISORIES ? ADVISORY_ID : Math.min(22, Math.max(10, inner / 5));
@@ -2126,7 +2140,8 @@ public final class AppView {
             spans.add(Span.styled(padLeft(age(since, now), ageWidth - 1), theme.label()));
             rows.add(selectable(spans, selected, inner));
         }
-        if (!alerts.isEmpty()) {
+        if (!popup.allRows().isEmpty()) {
+            fixesLine(popup).ifPresent(line -> rows.add(padded(line)));
             moreAlerts(popup).ifPresent(line -> rows.add(padded(line)));
         }
         int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
@@ -2140,8 +2155,15 @@ public final class AppView {
         elements.add(lineElement(popup.selected()
                 .map(alert -> padded(line(alertAbout(alert), theme.label())))
                 .orElse(Line.empty())));
-        String keys = (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser · esc close";
-        String withTab = (alerts.isEmpty() ? "" : " enter read ·") + " tab kind · r refresh · o browser · esc close";
+        String esc = filter.keyword().isEmpty() ? " esc close" : " esc clear";
+        String keys = popup.typing()
+                ? " type to filter · enter read · esc clear"
+                : (alerts.isEmpty() ? "" : " enter read ·") + " r refresh · o browser ·" + esc;
+        String withTab = popup.typing()
+                ? " type to filter · tab complete · enter read · esc clear"
+                : (alerts.isEmpty() ? "" : " enter read ·")
+                        + (popup.allRows().isEmpty() ? "" : " / filter ·")
+                        + " tab kind · r refresh · o browser ·" + esc;
         elements.add(lineElement(popup.note()
                 .map(note -> padded(noteLine(note)))
                 .orElseGet(() -> line(withTab.length() <= inner ? withTab : keys, theme.label()))));
@@ -2253,6 +2275,19 @@ public final class AppView {
             return Optional.empty();
         }
         return Optional.of(line("↓ reads more " + noun, theme.label()));
+    }
+
+    /** While {@code has:fix} waits for GitHub to say which alerts have a fixing pull request, or why it could not. */
+    private Optional<Line> fixesLine(RepoPopup.Security popup) {
+        if (!SecurityFilter.asksForFixes(popup.filter().keyword())) {
+            return Optional.empty();
+        }
+        if (popup.fixes().requestId() != 0) {
+            return Optional.of(pending("Asking GitHub which alerts have a fixing pull request"));
+        }
+        return popup.fixes()
+                .failure()
+                .map(message -> warning("Cannot tell which alerts have a fixing pull request: " + message));
     }
 
     /** The line under the alerts about the one under the cursor: where it is and which advisory it comes from. */
@@ -6365,16 +6400,19 @@ public final class AppView {
                         case CONFIRM -> KeyMap.CONFIRM_HINTS;
                         case RUNNING -> List.of(new KeyMap.Hint("q", "quit"));
                     };
+                case RepoPopup.Security security when security.typing() -> KeyMap.SECURITY_FILTER_HINTS;
                 case RepoPopup.Security security ->
                     security.page().isPresent()
                             ? KeyMap.alertHints(
                                     alertEnter(security.page().get()),
                                     dismissable(security.page().get().alert()))
-                            : security.alerts()
-                                            .filter(alerts -> !alerts.isEmpty())
-                                            .isPresent()
-                                    ? KeyMap.securityHints(security.kind() != SecurityKind.ADVISORIES)
-                                    : KeyMap.SECURITY_EMPTY_HINTS;
+                            : !security.allRows().isEmpty() && security.rows().isEmpty()
+                                    ? KeyMap.SECURITY_NO_MATCH_HINTS
+                                    : !security.allRows().isEmpty()
+                                            ? KeyMap.securityHints(
+                                                    security.kind() != SecurityKind.ADVISORIES,
+                                                    !security.filter().keyword().isEmpty())
+                                            : KeyMap.SECURITY_EMPTY_HINTS;
                 case RepoPopup.Run run ->
                     run.log().isPresent()
                             ? logHints(run.log().get())

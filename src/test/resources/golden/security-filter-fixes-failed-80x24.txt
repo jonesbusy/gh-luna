@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  0 of 4 open      │ │
+│ │/ has:fix                                                                 │ │
+│ │ No alert matches: esc clears the filter                                  │ │
+╰─│ ! Cannot tell which alerts have a fixing pull request: Resource not ac...│─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │ / filter · tab kind · r refresh · o browser · esc clear                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  /  filter  esc  clear  tab  kind  r  refresh  q  quit               ⋯ loading

@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ Path      not cloned yet                                 │
+│ ╭ Security ────────────────────────────────────────────╮ │
+│ │ Dependabot  Code  Secrets  Advisories  2 of 4 open   │ │
+╰─│/ npm                                                 │─╯
+╭ │  ✗ critical lodash    Prototype pollution ...   5d   │─╮
+│ │› ! medium   minimist  Prototype pollution ...   3d   │ │
+│ │                                                      │ │
+│ │ #3 · web/package-lock.json · development · GHSA-p6...│ │
+╰─│ enter read · r refresh · o browser · esc clear       │─╯
+╭ ╰──────────────────────────────────────────────────────╯─╮
+│ ⋯ Reading the files from GitHub                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  read  x  dismiss  ↑↓  choose  esc  clear  q  quit ⋯

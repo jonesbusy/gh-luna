@@ -13,7 +13,7 @@
 ╭ │  · low      GHSA-wxyz-2345-6789 closed    Path traversal in th...  3mo   │─╮
 │ │                                                                          │ │
 │ │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · io.github.jonesbusy:...│ │
-│ │ enter read · tab kind · r refresh · o browser · esc close                │ │
+│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  read  ↑↓  choose  tab  kind  r  refresh  esc  close  q  quit ⋯ loading
+  enter  read  ↑↓  choose  /  filter  tab  kind  esc  close  q  quit  ⋯ loading
