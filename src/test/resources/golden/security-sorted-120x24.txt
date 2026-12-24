@@ -7,10 +7,10 @@
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
 │ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  4 open · by package                      │         │
 │         │                                                                                                  │         │
-╰─────────│  · low      jackson-databind   maven    pom.xml                   Prototype pollution ...   1d   │─────────╯
-╭ Files ──│› ✗ critical lodash             npm      web/package-lock.json     Prototype pollution ...  1mo   │─────────╮
-│ ⋯ Readin│  ! medium   minimist           npm      package-lock.json         Prototype pollution ...   2d   │         │
-│         │  ✗ high     requests           pip      requirements.txt          Prototype pollution ...   1y   │         │
+╰─────────│  · low      jackson-databind   maven    pom.xml                          Prototype pol...   1d   │─────────╯
+╭ Files ──│› ✗ critical lodash             npm      web/package-lock.json            Prototype pol...  1mo   │─────────╮
+│ ⋯ Readin│  ! medium   minimist           npm      package-lock.json                Prototype pol...   2d   │         │
+│         │  ✗ high     requests           pip      requirements.txt                 Prototype pol...   1y   │         │
 │         │                                                                                                  │         │
 │         │ #5 · web/package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203                       │         │
 │         │ enter read · / filter · tab kind · r refresh · o browser · esc close                             │         │

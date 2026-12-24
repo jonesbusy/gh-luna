@@ -921,9 +921,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Open them:** `$` on any repository tab (overview, pull requests, issues, actions, releases) opens the security
   popup. Its first section lists the repository's open Dependabot alerts, worst first (critical, high, medium, low), then
   the newest first: the severity with its symbol (`✗` critical and high, `!` medium, `·` low), the package, its
-  ecosystem, the manifest from 100 columns, the advisory's summary and the alert's age. The line under the list names
-  the manifest, the dependency's scope (runtime or development) and the advisory's GHSA and CVE identifiers of the
-  alert under the cursor. `o` opens the alert on GitHub. GitHub lists the alerts 100 at a time: the first page shows as
+  ecosystem, the manifest and the EPSS score (`0.4%`, the chance the vulnerability is exploited in the next 30 days)
+  from 100 columns, the advisory's summary and the alert's age. The line under the list names the manifest, the
+  dependency's scope (runtime or development), whether it is a `direct` or a `transitive` dependency, and the
+  advisory's GHSA and CVE identifiers of the alert under the cursor. GitHub does not rate every advisory nor know every
+  relationship: a missing one shows nothing, never a zero. `o` opens the alert on GitHub. GitHub lists the alerts 100 at a time: the first page shows as
   soon as it arrives, with no limit on how many follow. While GitHub has more, the count says so (`100+ open`) and the
   row under the last alert says `↓ reads more`: moving the cursor within 30 rows of the end reads the next page (`⋯
   Reading more`), which joins the list in its order, and a page that cannot be read says why there. `r` reads the first
@@ -944,14 +946,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   secret is never matched: the filter sees only the rows, never the secret, a comment or the metadata.
 - **Sort them:** `S` opens the popup of orders, as on the other lists: `↑` `↓` choose, `Enter` sorts, `Esc` closes it
   unchanged, and the cursor stays on the alert it was on. Dependabot sorts by severity (the default), newest, oldest,
-  package or manifest; code scanning by severity, newest, oldest, rule, file or tool; secret scanning by validity,
+  package, manifest or EPSS (highest first, unrated last); code scanning by severity, newest, oldest, rule, file or
+  tool; secret scanning by validity,
   newest, oldest, kind of secret or provider; advisories by severity, recently updated, newest published, state or
   GHSA. The count names an order other than the default (`40 open · by package`). Each kind keeps its own order while
   the popup is open, and it sorts the filtered list. With more alerts on GitHub than read, the order sorts what was read
   so far, and the alerts read as you scroll take their place in it; ties fall back to severity, then the number.
 - **Read one:** Enter shows the alert in full: its severity, package, state and age, the advisory's summary, its GHSA
-  and CVE identifiers, its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
-  (or `no fix yet`), the manifest and its scope, then the advisory's description, laid out from Markdown, which the
+  and CVE identifiers, its EPSS score and percentile (`EPSS 0.42% · 73rd percentile`), its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
+  (or `no fix yet`), the manifest, its scope and whether the dependency is direct or transitive, then the advisory's description, laid out from Markdown, which the
   arrows scroll. `o` opens the alert on GitHub, `Esc` goes back to the list.
 - **References in an alert:** a click on `#12`, `owner/name#12` or a link to an issue or a pull request in the text
   of an alert or an advisory opens it in gh-luna; `]` and `[` choose one, and while one is chosen `Enter` opens it

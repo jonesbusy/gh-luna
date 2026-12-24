@@ -14,6 +14,8 @@ import java.util.Optional;
  * @param vulnerableRange the versions the advisory names as vulnerable, such as {@code < 4.17.21}
  * @param patchedVersion the first version that fixes it, empty when none does yet
  * @param cvss the CVSS score and vector GitHub has, the newest version of CVSS first
+ * @param epss how likely the advisory's vulnerability is to be exploited, when GitHub gives it
+ * @param relationship {@code direct} or {@code transitive}, empty when GitHub does not say
  */
 public record DependabotAlert(
         int number,
@@ -30,15 +32,70 @@ public record DependabotAlert(
         Optional<String> patchedVersion,
         Optional<Cvss> cvss,
         Instant createdAt,
-        String url)
+        String url,
+        Optional<Epss> epss,
+        String relationship)
         implements NumberedAlert {
 
     /** A CVSS rating: its score from 0 to 10, and the vector it comes from. */
     public record Cvss(double score, String vector) {}
 
+    /**
+     * The Exploit Prediction Scoring System's rating of the advisory.
+     *
+     * @param probability the chance it is exploited in the next 30 days, from 0 to 1
+     * @param percentile the share of rated vulnerabilities less likely to be, from 0 to 1
+     */
+    public record Epss(double probability, double percentile) {
+
+        /** The chance as a percentage: 0.42 for 0.0042. */
+        public double percent() {
+            return probability * 100;
+        }
+    }
+
+    /** An alert whose EPSS and relationship GitHub did not give. */
+    public DependabotAlert(
+            int number,
+            String state,
+            AlertSeverity severity,
+            String packageName,
+            String ecosystem,
+            String manifest,
+            String scope,
+            String summary,
+            String description,
+            List<String> ids,
+            String vulnerableRange,
+            Optional<String> patchedVersion,
+            Optional<Cvss> cvss,
+            Instant createdAt,
+            String url) {
+        this(
+                number,
+                state,
+                severity,
+                packageName,
+                ecosystem,
+                manifest,
+                scope,
+                summary,
+                description,
+                ids,
+                vulnerableRange,
+                patchedVersion,
+                cvss,
+                createdAt,
+                url,
+                Optional.empty(),
+                "");
+    }
+
     public DependabotAlert {
         Objects.requireNonNull(severity, "severity");
         ids = List.copyOf(ids);
+        epss = epss == null ? Optional.empty() : epss;
+        relationship = relationship == null ? "" : relationship;
     }
 
     @Override

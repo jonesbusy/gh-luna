@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -34,7 +36,10 @@ final class SecurityFilter {
                             "scope:runtime",
                             "scope:development",
                             "has:patch",
-                            "has:fix"))
+                            "has:fix",
+                            "is:direct",
+                            "is:transitive",
+                            "epss:"))
             .toList();
 
     private static final List<String> CODE_SCANNING = Stream.concat(
@@ -170,6 +175,13 @@ final class SecurityFilter {
                             case "fix" -> Optional.of(Boolean.TRUE.equals(fixes.get(alert.id())));
                             default -> Optional.empty();
                         };
+                    case "is" ->
+                        switch (value) {
+                            case "direct", "transitive" -> Optional.of(named(dependabot.relationship(), value));
+                            default -> Optional.empty();
+                        };
+                    // A percentage, as the list shows it: epss:>1 keeps a chance above 1%; unrated never matches
+                    case "epss" -> epss(dependabot, value);
                     default -> Optional.empty();
                 };
             case CodeScanningAlert scanning ->
@@ -226,6 +238,28 @@ final class SecurityFilter {
                     default -> Optional.empty();
                 };
         };
+    }
+
+    private static final Pattern COMPARISON = Pattern.compile("(>=|<=|>|<|=)?(\\d+(?:\\.\\d+)?)%?");
+
+    /** {@code >1}, {@code >=0.5}, {@code <2}, or a bare number for at least it, in percent. */
+    private static Optional<Boolean> epss(DependabotAlert alert, String value) {
+        Matcher comparison = COMPARISON.matcher(value);
+        if (!comparison.matches()) {
+            return Optional.empty();
+        }
+        double bound = Double.parseDouble(comparison.group(2));
+        String operator = comparison.group(1) == null ? ">=" : comparison.group(1);
+        return Optional.of(alert.epss()
+                .map(DependabotAlert.Epss::percent)
+                .filter(percent -> switch (operator) {
+                    case ">" -> percent > bound;
+                    case "<" -> percent < bound;
+                    case "<=" -> percent <= bound;
+                    case "=" -> Math.abs(percent - bound) < 0.005;
+                    default -> percent >= bound;
+                })
+                .isPresent());
     }
 
     /**

@@ -87,7 +87,7 @@ class SecuritySortTest {
         AppModel model = listed();
         model.update(Command.SORT);
         AppState.SortMenu menu = model.state().sortMenu().orElseThrow();
-        assertEquals(List.of("severity", "newest", "oldest", "package", "manifest"), menu.options());
+        assertEquals(List.of("severity", "newest", "oldest", "package", "manifest", "EPSS"), menu.options());
         assertEquals(0, menu.cursor());
         model.update(Command.CLOSE_OVERLAY);
         sortBy(model, "package");

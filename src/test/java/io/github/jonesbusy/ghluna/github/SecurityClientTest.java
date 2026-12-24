@@ -117,6 +117,26 @@ class SecurityClientTest {
     }
 
     @Test
+    void readsTheEpssAndWhetherTheDependencyIsDirect() throws IOException {
+        DependabotAlert alert = SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree("""
+                {"number": 5, "dependency": {"relationship": "transitive"},
+                 "security_advisory": {"epss": [{"percentage": 0.0042, "percentile": "0.7312e0"}]}}
+                """));
+        assertEquals(Optional.of(new DependabotAlert.Epss(0.0042, 0.7312)), alert.epss());
+        assertEquals("transitive", alert.relationship());
+    }
+
+    @Test
+    void anAlertWithoutEpssOrRelationshipKeepsThemEmptyNeverZero() throws IOException {
+        for (String advisory : List.of("{}", "{\"epss\": []}", "{\"epss\": [{\"percentage\": null}]}")) {
+            DependabotAlert alert = SecurityClient.dependabotAlert(GitHubHttp.JSON.readTree(
+                    "{\"number\": 5, \"dependency\": {}, \"security_advisory\": " + advisory + "}"));
+            assertEquals(Optional.empty(), alert.epss());
+            assertEquals("", alert.relationship());
+        }
+    }
+
+    @Test
     void anAlertWithNoPatchNoCveAndNoCvssKeepsThemEmpty() {
         DependabotAlert alert = SecurityClient.dependabotAlert(GitHubHttp.JSON.createObjectNode());
         assertEquals(AlertSeverity.UNKNOWN, alert.severity());

@@ -2100,11 +2100,21 @@ public final class AppView {
         int manifestWidth = wide ? (shown == SecurityKind.ADVISORIES ? 17 : 26) : 0;
         // Who reported an advisory, from 80 columns: it goes after the CVE when space is short
         int reporterWidth = shown == SecurityKind.ADVISORIES && inner >= 70 ? (wide ? 16 : 12) : 0;
+        // A Dependabot alert's EPSS from 100 columns: "0.4%"
+        int epssWidth = shown == SecurityKind.DEPENDABOT && wide ? 7 : 0;
         int ageWidth = 5;
         int severityWidth = 11;
         int summaryWidth = Math.max(
                 4,
-                inner - 2 - severityWidth - packageWidth - ecosystemWidth - manifestWidth - reporterWidth - ageWidth);
+                inner
+                        - 2
+                        - severityWidth
+                        - packageWidth
+                        - ecosystemWidth
+                        - manifestWidth
+                        - reporterWidth
+                        - epssWidth
+                        - ageWidth);
         for (int index = 0; index < alerts.size(); index++) {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
@@ -2121,6 +2131,16 @@ public final class AppView {
                     }
                     if (manifestWidth > 0) {
                         spans.add(Span.styled(fit(dependabot.manifest(), manifestWidth - 1) + " ", theme.label()));
+                    }
+                    if (epssWidth > 0) {
+                        spans.add(Span.styled(
+                                padLeft(
+                                                dependabot
+                                                        .epss()
+                                                        .map(AppView::epssShort)
+                                                        .orElse(""),
+                                                epssWidth - 1) + " ",
+                                theme.label()));
                     }
                 }
                 // The same columns: the rule for the package, the tool for the ecosystem, the place for the manifest
@@ -2326,6 +2346,7 @@ public final class AppView {
                 Stream.of(
                                 dependabot.manifest(),
                                 dependabot.scope(),
+                                dependabot.relationship(),
                                 dependabot.ghsaId(),
                                 dependabot.cveId().orElse(""))
                         .filter(part -> !part.isBlank())
@@ -2374,6 +2395,37 @@ public final class AppView {
                 .filter(credit -> !credit.login().isBlank())
                 .map(credit -> (credit.type().isBlank() ? "credit" : credit.typeLabel()) + " @" + credit.login())
                 .toList();
+    }
+
+    /** An EPSS rating in a column: {@code 0.4%}, {@code <0.1%} for a smaller one. */
+    static String epssShort(DependabotAlert.Epss epss) {
+        double percent = epss.percent();
+        return percent < 0.05 ? "<0.1%" : String.format(Locale.ROOT, "%.1f%%", percent);
+    }
+
+    /** An EPSS rating in full: {@code EPSS 0.42% · 73rd percentile}. */
+    static String epssLong(DependabotAlert.Epss epss) {
+        double percent = epss.percent();
+        String chance = percent < 0.005 ? "<0.01%" : String.format(Locale.ROOT, "%.2f%%", percent);
+        if (epss.percentile() < 0) {
+            return "EPSS " + chance;
+        }
+        int rank = (int) Math.floor(epss.percentile() * 100);
+        return "EPSS " + chance + " · " + ordinal(rank) + " percentile";
+    }
+
+    /** {@code 1st}, {@code 2nd}, {@code 3rd}, {@code 11th}, {@code 73rd}. */
+    private static String ordinal(int number) {
+        int tens = number % 100;
+        String suffix = tens >= 11 && tens <= 13
+                ? "th"
+                : switch (number % 10) {
+                    case 1 -> "st";
+                    case 2 -> "nd";
+                    case 3 -> "rd";
+                    default -> "th";
+                };
+        return number + suffix;
     }
 
     /** Every severity carries a symbol, so it reads without colour. */
@@ -2469,6 +2521,7 @@ public final class AppView {
                 Span.styled(ecosystem + " · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
         facts.add(padded(line(fit(alert.summary(), inner).stripTrailing(), Style.EMPTY.bold())));
         List<String> ids = new ArrayList<>(alert.ids());
+        alert.epss().map(AppView::epssLong).ifPresent(ids::add);
         alert.cvss()
                 .map(cvss -> "CVSS " + String.format(Locale.ROOT, "%.1f", cvss.score())
                         + (cvss.vector().isBlank() ? "" : " " + cvss.vector()))
@@ -2484,7 +2537,12 @@ public final class AppView {
         facts.add(padded(Line.from(
                 Span.styled(pad("Manifest", 12), key),
                 Span.styled(alert.manifest(), Style.EMPTY.fg(theme.reference())),
-                Span.styled(alert.scope().isBlank() ? "" : " · " + alert.scope(), key))));
+                Span.styled(
+                        Stream.of(alert.scope(), alert.relationship())
+                                .filter(part -> !part.isBlank())
+                                .map(part -> " · " + part)
+                                .collect(Collectors.joining()),
+                        key))));
         List<Span> fix = new ArrayList<>();
         fix.add(Span.styled(pad("Fix", 12), key));
         fix.addAll(fixSpans(page));

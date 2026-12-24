@@ -392,7 +392,28 @@ public class SecurityClient {
                         .filter(version -> !version.isEmpty()),
                 cvss(advisory),
                 instant(alert, "created_at"),
-                text(alert, "html_url"));
+                text(alert, "html_url"),
+                epss(advisory),
+                text(dependency, "relationship"));
+    }
+
+    /**
+     * The advisory's EPSS rating, the first GitHub gives: {@code percentage} is the chance from 0 to 1 and {@code
+     * percentile} may come as a number or as text. Empty when it is missing, never a zero.
+     */
+    private static Optional<DependabotAlert.Epss> epss(JsonNode advisory) {
+        for (JsonNode rating : advisory.path("epss")) {
+            JsonNode percentage = rating.path("percentage");
+            if (percentage.isNull() || percentage.isMissingNode()) {
+                continue;
+            }
+            double probability = percentage.asDouble(Double.NaN);
+            double percentile = rating.path("percentile").asDouble(Double.NaN);
+            if (!Double.isNaN(probability)) {
+                return Optional.of(new DependabotAlert.Epss(probability, Double.isNaN(percentile) ? -1 : percentile));
+            }
+        }
+        return Optional.empty();
     }
 
     static CodeScanningAlert codeScanningAlert(JsonNode alert) {
