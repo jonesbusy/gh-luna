@@ -13,6 +13,8 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -54,8 +56,14 @@ public class FeedClient {
      * @param asked the first page of the source asked for
      * @param read the first page GitHub answered: the public events of an organisation that refuses its member's view
      * @param etag the {@code ETag} of {@code read}
+     * @param since when {@code read} was chosen
      */
-    private record Saved(String asked, String read, String etag, List<FeedEvent> events) {}
+    private record Saved(String asked, String read, String etag, List<FeedEvent> events, Instant since) {}
+
+    /** How long the public events of an organisation are read before its member's view is asked for again. */
+    static final Duration PUBLIC_FOR = Duration.ofMinutes(10);
+
+    private final InstantSource clock;
 
     private volatile Saved saved;
 
@@ -76,10 +84,16 @@ public class FeedClient {
     @Inject
     public FeedClient(TokenSource tokens) {
         this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this.clock = InstantSource.system();
     }
 
     FeedClient(Supplier<Optional<Token>> tokens, String endpoint) {
+        this(tokens, endpoint, InstantSource.system());
+    }
+
+    FeedClient(Supplier<Optional<Token>> tokens, String endpoint, InstantSource clock) {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
+        this.clock = clock;
     }
 
     /**
@@ -111,7 +125,11 @@ public class FeedClient {
     public Polled poll(FeedSource source) throws IOException {
         String asked = GitHubHttp.firstPage(path(source), PER_PAGE);
         Saved known = saved;
-        boolean conditional = known != null && known.asked().equals(asked);
+        // The token may have been given access since GitHub refused the member's view
+        boolean conditional = known != null
+                && known.asked().equals(asked)
+                && (known.read().equals(asked)
+                        || clock.instant().isBefore(known.since().plus(PUBLIC_FOR)));
         String first = conditional ? known.read() : asked;
         GitHubHttp.Response answer = http.exchange(
                 http.token(),
@@ -136,7 +154,10 @@ public class FeedClient {
         Duration interval = answer.pollInterval().orElse(POLL_INTERVAL);
         String read = first;
         List<FeedEvent> sorted = newestFirst(http.every(read, answer, "", PAGES));
-        saved = answer.etag().map(etag -> new Saved(asked, read, etag, sorted)).orElse(null);
+        Instant since = conditional ? known.since() : clock.instant();
+        saved = answer.etag()
+                .map(etag -> new Saved(asked, read, etag, sorted, since))
+                .orElse(null);
         return new Polled(sorted, true, interval);
     }
 

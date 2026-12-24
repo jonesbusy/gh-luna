@@ -1374,4 +1374,14 @@ class SecurityClientTest {
         assertEquals(3, alert.number());
         assertTrue(alert.moreLocations(), "there may be more than the alert names");
     }
+
+    @Test
+    void aRepositoryGraphqlRefusesSaysWhy() {
+        reply(
+                "POST /graphql",
+                200,
+                "{\"data\": {\"repository\": null}, \"errors\": [{\"message\": \"Protected by SAML\"}]}");
+        IOException refused = assertThrows(IOException.class, () -> client().fixes(REPO, List.of(1)));
+        assertEquals("Protected by SAML", refused.getMessage());
+    }
 }

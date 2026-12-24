@@ -858,9 +858,10 @@ public class SecurityClient {
             }
             query.append("  }\n}");
             ObjectNode variables = GitHubHttp.variables(repo);
-            JsonNode data = http.partialGraphql(query.toString(), variables, "GitHub refused the query")
-                    .path("repository");
+            JsonNode reply = http.graphqlReply(query.toString(), variables);
+            JsonNode data = reply.path("data").path("repository");
             if (!data.isObject()) {
+                GitHubHttp.refuseErrors(reply, "GitHub refused the query");
                 throw new IOException("GitHub refused the query");
             }
             for (int number : chunk) {

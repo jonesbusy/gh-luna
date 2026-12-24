@@ -1658,10 +1658,11 @@ class GitTest {
         String theirs = head(source);
         run(source, "switch", "--quiet", "main");
 
-        assertThrows(
+        IOException refused = assertThrows(
                 IOException.class,
                 () -> git.deleteBranch(clone, new BranchDeletion("work", false, Optional.of("origin"))));
 
+        assertEquals("work has other commits on origin now: fetch, then delete it again", refused.getMessage());
         run(source, "switch", "--quiet", "work");
         assertEquals(theirs, head(source));
     }
@@ -1758,5 +1759,38 @@ class GitTest {
         assertEquals(
                 List.of(new GrepMatch("README.md", 1, "one")),
                 git.grep(clone, "one", 10).matches());
+    }
+
+    @Test
+    void aBranchAlreadyGoneOnItsRemoteIsStillDeletedHere() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        git.switchTo(clone, "feature");
+        git.switchTo(clone, "main");
+        run(source, "branch", "-D", "feature");
+
+        git.deleteBranch(clone, new BranchDeletion("feature", true, Optional.of("origin")));
+
+        assertEquals(List.of(new GitBranch("main", true, List.of("origin"), false)), untipped(git.branches(clone)));
+    }
+
+    @Test
+    void aBranchItsRemoteDoesNotTrackIsDeleted() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main");
+
+        git.deleteBranch(clone, new BranchDeletion("feature", false, Optional.of("origin")));
+
+        assertEquals(
+                List.of("main"),
+                git.branches(source).stream().map(GitBranch::name).toList());
+        assertEquals(
+                List.of("main"),
+                git.branches(clone).stream().map(GitBranch::name).toList());
     }
 }

@@ -1101,24 +1101,67 @@ public class Git {
 
     /**
      * Pushes the deletion of the branch to its remote, if it has one. The remote refuses when the branch moved since the
-     * last fetch: its new commits were never counted among the ones lost. The push also drops the remote branch's ref
-     * here: pushes run side by side wait longer than git's default second for the packed refs lock.
+     * last fetch: its new commits were never counted among the ones lost. A branch the remote no longer has, as GitHub
+     * deletes some once merged, is one deleted. Its ref here goes with it.
      */
     private void deleteRemote(Path repository, BranchDeletion deletion) throws IOException {
-        if (deletion.remote().isPresent()) {
+        if (deletion.remote().isEmpty()) {
+            return;
+        }
+        String remote = deletion.remote().get();
+        String branch = "refs/heads/" + deletion.branch();
+        String tracking = "refs/remotes/" + remote + "/" + deletion.branch();
+        // The commit is named: git finds none by itself in a clone of one branch, whose remote does not track the
+        // others
+        Optional<String> seen = commit(repository, tracking);
+        try {
             run(
                     repository,
                     List.of(
                             "-c",
-                            "core.packedRefsTimeout=" + PACKED_REFS_TIMEOUT.toMillis(),
+                            REFS_LOCK,
                             "push",
                             "--quiet",
                             "--no-recurse-submodules",
-                            "--force-with-lease=refs/heads/" + deletion.branch(),
+                            "--force-with-lease=" + branch
+                                    + seen.map(sha -> ":" + sha).orElse(""),
                             "--delete",
-                            deletion.remote().get(),
-                            "refs/heads/" + deletion.branch()),
+                            remote,
+                            branch),
                     NETWORK_TIMEOUT);
+        } catch (UntrustedFolderException untrusted) {
+            throw untrusted;
+        } catch (IOException refused) {
+            Optional<String> there = remoteCommit(repository, remote, branch, refused);
+            if (there.isPresent() && !there.equals(seen)) {
+                throw new IOException(
+                        deletion.branch() + " has other commits on " + remote + " now: fetch, then delete it again",
+                        refused);
+            }
+            if (there.isPresent()) {
+                throw refused;
+            }
+        }
+        if (commit(repository, tracking).isPresent()) {
+            run(repository, List.of("-c", REFS_LOCK, "update-ref", "-d", tracking));
+        }
+    }
+
+    /** Refs are deleted side by side: each waits longer than git's default second for the packed refs lock. */
+    private static final String REFS_LOCK = "core.packedRefsTimeout=" + PACKED_REFS_TIMEOUT.toMillis();
+
+    /** The commit of {@code branch} on the remote now, or empty when it has none. Fails with {@code refused} unread. */
+    private Optional<String> remoteCommit(Path repository, String remote, String branch, IOException refused)
+            throws IOException {
+        try {
+            return run(repository, List.of("ls-remote", "--quiet", remote, branch), NETWORK_TIMEOUT).stream()
+                    .map(line -> line.split("\t", 2))
+                    .filter(parts -> parts.length == 2 && parts[1].strip().equals(branch))
+                    .map(parts -> parts[0].strip())
+                    .findFirst();
+        } catch (IOException unread) {
+            refused.addSuppressed(unread);
+            throw refused;
         }
     }
 

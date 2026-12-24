@@ -270,7 +270,7 @@ final class GitHubHttp {
      * message is the reason, or {@code refused} when it has none.
      */
     JsonNode graphql(String query, ObjectNode variables, String refused) throws IOException {
-        JsonNode reply = send("POST", "/graphql", Optional.of(graphqlBody(query, variables)));
+        JsonNode reply = graphqlReply(query, variables);
         refuseErrors(reply, refused);
         return reply;
     }
@@ -280,7 +280,7 @@ final class GitHubHttp {
      * missing parts are null. Only a query with no data at all is refused.
      */
     JsonNode partialGraphql(String query, ObjectNode variables, String refused) throws IOException {
-        JsonNode reply = send("POST", "/graphql", Optional.of(graphqlBody(query, variables)));
+        JsonNode reply = graphqlReply(query, variables);
         if (!reply.path("data").isObject()) {
             refuseErrors(reply, refused);
             throw new IOException(refused);
@@ -297,11 +297,12 @@ final class GitHubHttp {
         }
     }
 
-    private static ObjectNode graphqlBody(String query, ObjectNode variables) {
+    /** Blocking. A GraphQL answer as GitHub gave it, its {@code errors} for the caller to read. */
+    JsonNode graphqlReply(String query, ObjectNode variables) throws IOException {
         ObjectNode body = JSON.createObjectNode();
         body.put("query", query);
         body.set("variables", variables);
-        return body;
+        return send("POST", "/graphql", Optional.of(body));
     }
 
     /** The variables of a GraphQL query on a repository: {@code $owner} and {@code $name}. */

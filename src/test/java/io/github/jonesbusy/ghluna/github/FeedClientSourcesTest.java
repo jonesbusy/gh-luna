@@ -13,12 +13,15 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,9 +68,14 @@ class FeedClientSourcesTest {
     }
 
     private FeedClient client() {
+        return client(InstantSource.system());
+    }
+
+    private FeedClient client(InstantSource clock) {
         return new FeedClient(
                 () -> Optional.of(new Token("fake-test-token", "test")),
-                "http://127.0.0.1:" + server.getAddress().getPort());
+                "http://127.0.0.1:" + server.getAddress().getPort(),
+                clock);
     }
 
     private static String events(String id, String at) {
@@ -132,5 +140,22 @@ class FeedClientSourcesTest {
         assertFalse(again.changed());
         assertEquals(List.of("4"), ids(again.events()));
         assertEquals(List.of(publicEvents), requests, "the refused view is not asked again");
+    }
+
+    @Test
+    void theMembersViewOfAnOrganisationIsAskedAgainAfterAWhile() throws IOException {
+        String publicEvents = "GET /orgs/octo-org/events?per_page=100";
+        String member = "GET /users/hubot/events/orgs/octo-org?per_page=100";
+        replies.put(publicEvents, events("4", "2026-12-12T10:00:00Z"));
+        etags.put(publicEvents, "W/\"public\"");
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-12T10:00:00Z"));
+        FeedClient client = client(now::get);
+        FeedSource source = new FeedSource.Organisation("octo-org");
+        client.poll(source);
+        replies.put(member, events("5", "2026-12-12T10:00:00Z"));
+
+        now.updateAndGet(at -> at.plus(FeedClient.PUBLIC_FOR));
+
+        assertEquals(List.of("5"), ids(client.poll(source).events()), "the token was given access since");
     }
 }
