@@ -750,6 +750,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-security-alert").start(() -> loadSecurityAlert(load));
             case AppModel.Effect.LoadFixingPull load ->
                 Thread.ofVirtual().name("gh-luna-fixing-pull").start(() -> loadFixingPull(load));
+            case AppModel.Effect.DismissAlerts dismiss ->
+                Thread.ofVirtual().name("gh-luna-dismiss-alerts").start(() -> dismissAlerts(dismiss));
             case AppModel.Effect.ReopenAlert reopen ->
                 Thread.ofVirtual().name("gh-luna-reopen-alert").start(() -> reopenAlert(reopen));
             case AppModel.Effect.DismissAlert dismiss ->
@@ -2557,6 +2559,20 @@ public final class GhLunaApp extends ToolkitApp {
             String message = messageOf(failure);
             post(() -> model.onSecurityAlertFailure(load.requestId(), message));
         }
+    }
+
+    private void dismissAlerts(AppModel.Effect.DismissAlerts dismiss) {
+        try {
+            security.dismissAll(
+                    dismiss.repo(),
+                    dismiss.alerts(),
+                    dismiss.reason(),
+                    dismiss.comment(),
+                    (alert, result) -> post(() -> model.onAlertDismissStep(dismiss.requestId(), alert, result)));
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+        }
+        post(() -> run(model.onAlertsDismissed(dismiss.requestId())));
     }
 
     private void reopenAlert(AppModel.Effect.ReopenAlert reopen) {

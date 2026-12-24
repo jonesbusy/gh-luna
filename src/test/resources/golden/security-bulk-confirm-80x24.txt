@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork  ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Defaul│ ? Dismiss 3 Dependabot alerts of octocat/gh-luna as “Risk    │       │
+│ Topics│ is tolerable to this project”, with the comment “build       │       │
+│ Commit│ tooling only”? #5, #3, #7                                    │       │
+╰───────│ GitHub closes them as dismissed, a few at a time; c lists    │───────╯
+╭ Files │ them and x reopens each.                                     │───────╮
+│ ⋯ Read│                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                ⋯ loading

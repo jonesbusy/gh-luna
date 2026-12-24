@@ -632,6 +632,24 @@ public final class AppModel {
         record ReopenAlert(long requestId, RepoRef repo, NumberedAlert alert) implements Effect {}
 
         /**
+         * Dismisses several marked alerts of one kind with the same reason and comment, once the user confirmed them
+         * together, a few at a time. Each answer is reported through {@link #onAlertDismissStep}, then {@link
+         * #onAlertsDismissed}.
+         */
+        record DismissAlerts(
+                long requestId,
+                RepoRef repo,
+                List<NumberedAlert> alerts,
+                DismissReason reason,
+                Optional<String> comment)
+                implements Effect {
+
+            public DismissAlerts {
+                alerts = List.copyOf(alerts);
+            }
+        }
+
+        /**
          * Dismisses an open alert with a reason and an optional comment, once the user confirmed it in the security
          * popup. Reported through {@link #onAlertDismissed} or {@link #onAlertDismissFailure}.
          */
@@ -10327,6 +10345,8 @@ public final class AppModel {
                 setRepoPopup(Optional.of(toggled));
                 yield new Effect.LoadSecurityAlerts(id, state.open().repo(), toggled.kind(), toggled.closed());
             }
+            case MARK -> markSecurity(security);
+            case MARK_ALL -> markAllSecurity(security);
             // S offers the kind's orders in the popup the other lists use
             case SORT -> {
                 List<AlertSort> choices = AlertSort.choices(security.kind());
@@ -10383,6 +10403,8 @@ public final class AppModel {
                 securityKeyword(
                         security, FilterQuery.complete(filter.keyword(), SecurityFilter.qualifiers(security.kind())));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withFilter(filter.withKeyword("", false))));
+            // Ctrl+A marks what the keyword shows, as in the branch picker
+            case MARK_ALL -> markAllSecurity(security);
             case MOVE_UP -> moveSecurity(security, -1);
             case MOVE_DOWN -> moveSecurity(security, 1);
             case OPEN -> {
@@ -10456,10 +10478,67 @@ public final class AppModel {
     }
 
     /**
+     * Space on an alert: marks it for a dismissal of several, or unmarks it. Only an open alert of the three numbered
+     * kinds is marked: a note says why another is not.
+     */
+    private Effect markSecurity(RepoPopup.Security security) {
+        Optional<SecurityAlert> alert = security.selected();
+        if (alert.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (!(alert.get() instanceof NumberedAlert)) {
+            return setRepoPopup(Optional.of(
+                    security.withNote(new Note(false, "An advisory cannot be marked: GitHub does not dismiss it"))));
+        }
+        Set<String> marked = new HashSet<>(security.marked());
+        if (!marked.remove(alert.get().id())) {
+            if (!alert.get().state().equals("open")) {
+                return setRepoPopup(Optional.of(security.withNote(new Note(
+                        false, alert.get().reference() + " is not open: only open alerts are marked to dismiss"))));
+            }
+            marked.add(alert.get().id());
+        }
+        return setRepoPopup(Optional.of(security.withMarked(marked)));
+    }
+
+    /** Ctrl+A: marks every open alert the keyword shows, or unmarks them all when every one is marked already. */
+    private Effect markAllSecurity(RepoPopup.Security security) {
+        List<String> shown = security.rows().stream()
+                .filter(NumberedAlert.class::isInstance)
+                .filter(alert -> alert.state().equals("open"))
+                .map(SecurityAlert::id)
+                .toList();
+        if (shown.isEmpty()) {
+            return Effect.NONE;
+        }
+        Set<String> marked = new HashSet<>(security.marked());
+        if (marked.containsAll(shown)) {
+            shown.forEach(marked::remove);
+        } else {
+            marked.addAll(shown);
+        }
+        return setRepoPopup(Optional.of(security.withMarked(marked)));
+    }
+
+    /**
      * x on an alert, in the list or on its page: its dismissal starts with the reason GitHub takes for its kind. Only an
      * open alert of the three numbered kinds is dismissed; an advisory is not, and a note says why.
      */
     private Effect proposeDismissal(RepoPopup.Security security) {
+        // x with marks dismisses the marked alerts together, from the list
+        List<NumberedAlert> marked = security.markedAlerts();
+        if (security.page().isEmpty() && !marked.isEmpty()) {
+            List<NumberedAlert> open = marked.stream()
+                    .filter(alert -> alert.state().equals("open"))
+                    .toList();
+            if (open.isEmpty()) {
+                return Effect.NONE;
+            }
+            return setRepoPopup(Optional.of(security.withDismissal(Optional.of(
+                    open.size() == 1
+                            ? RepoPopup.Security.Dismissal.of(open.getFirst())
+                            : RepoPopup.Security.Dismissal.of(open)))));
+        }
         Optional<SecurityAlert> shown =
                 security.page().map(RepoPopup.Security.AlertPage::alert).or(security::selected);
         if (shown.isEmpty()) {
@@ -10496,6 +10575,13 @@ public final class AppModel {
             return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
         }
         return switch (dismissal.step()) {
+            // The refusals of a dismissal of several stay listed until Enter or Esc
+            case DONE ->
+                switch (command) {
+                    case QUIT -> Effect.QUIT;
+                    case OPEN, CLOSE_OVERLAY -> setDismissal(security, Optional.empty());
+                    default -> Effect.NONE;
+                };
             case REASON ->
                 switch (command) {
                     case QUIT -> Effect.QUIT;
@@ -10524,6 +10610,10 @@ public final class AppModel {
                     case OPEN -> {
                         long id = nextId();
                         setDismissal(security, Optional.of(dismissal.started(id)));
+                        if (dismissal.several()) {
+                            yield new Effect.DismissAlerts(
+                                    id, state.open().repo(), dismissal.alerts(), dismissal.reason(), dismissal.note());
+                        }
                         yield dismissal.reopen()
                                 ? new Effect.ReopenAlert(id, state.open().repo(), dismissal.alert())
                                 : new Effect.DismissAlert(
@@ -10594,6 +10684,44 @@ public final class AppModel {
                                 false,
                                 (security.dismissal().orElseThrow().reopen() ? "Not reopened: " : "Not dismissed: ")
                                         + message)))));
+    }
+
+    /** One alert of several dismissed together answered: the popup counts it, and keeps why GitHub refused it. */
+    public void onAlertDismissStep(long requestId, NumberedAlert alert, SecurityClient.Result result) {
+        dismissing(requestId)
+                .ifPresent(security -> setDismissal(
+                        security,
+                        security.dismissal()
+                                .map(dismissal -> dismissal.counted(
+                                        result.failure().map(reason -> alert.reference() + ": " + reason)))));
+    }
+
+    /**
+     * Every alert of several dismissed together answered: the marks are cleared and the alerts read again. When GitHub
+     * refused some, the popup lists them until Esc; otherwise a note says how many were dismissed.
+     */
+    public Effect onAlertsDismissed(long requestId) {
+        Optional<RepoPopup.Security> waiting = dismissing(requestId);
+        if (waiting.isEmpty()) {
+            return Effect.NONE;
+        }
+        RepoPopup.Security security = waiting.get();
+        RepoPopup.Security.Dismissal dismissal = security.dismissal().orElseThrow();
+        int total = dismissal.alerts().size();
+        int dismissed = total - dismissal.failures().size();
+        long id = nextId();
+        RepoPopup.Security next = security.withMarked(Set.of()).rereading(id);
+        if (dismissal.failures().isEmpty()) {
+            setRepoPopup(Optional.of(next.withDismissal(Optional.empty())
+                    .withNote(new Note(
+                            true,
+                            "Dismissed " + dismissed + " "
+                                    + dismissal.alert().kind().title() + ": "
+                                    + dismissal.reason().label()))));
+        } else {
+            setRepoPopup(Optional.of(next.withDismissal(Optional.of(dismissal.finished()))));
+        }
+        return new Effect.LoadSecurityAlerts(id, state.open().repo(), security.kind(), security.closed());
     }
 
     /**

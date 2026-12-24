@@ -2541,16 +2541,26 @@ public sealed interface RepoPopup {
          * @param filters the keyword of each kind; one never typed is empty
          * @param sorts the order of each kind; one never chosen is {@link AlertSort#SEVERITY}
          * @param closed the kinds whose closed alerts are listed too ({@code c})
+         * @param marked the alerts of the kind shown marked with {@code space}, by id: Tab to another kind drops them, a
+         *     new keyword keeps them
          */
         record Choices(
-                Map<SecurityKind, ListFilter> filters, Map<SecurityKind, AlertSort> sorts, Set<SecurityKind> closed) {
+                Map<SecurityKind, ListFilter> filters,
+                Map<SecurityKind, AlertSort> sorts,
+                Set<SecurityKind> closed,
+                Set<String> marked) {
 
-            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of());
+            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of(), Set.of());
 
             public Choices {
                 filters = Map.copyOf(filters);
                 sorts = Map.copyOf(sorts);
                 closed = Set.copyOf(closed);
+                marked = Set.copyOf(marked);
+            }
+
+            Choices withMarked(Set<String> value) {
+                return new Choices(filters, sorts, closed, value);
             }
 
             Choices withClosed(SecurityKind kind, boolean value) {
@@ -2560,7 +2570,7 @@ public sealed interface RepoPopup {
                 } else {
                     next.remove(kind);
                 }
-                return new Choices(filters, sorts, next);
+                return new Choices(filters, sorts, next, marked);
             }
 
             ListFilter filter(SecurityKind kind) {
@@ -2574,20 +2584,20 @@ public sealed interface RepoPopup {
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next, sorts, closed);
+                return new Choices(next, sorts, closed, marked);
             }
 
             Choices withSort(SecurityKind kind, AlertSort value) {
                 Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
                 next.put(kind, value);
-                return new Choices(filters, next, closed);
+                return new Choices(filters, next, closed, marked);
             }
 
-            /** The same choices with no keyword being typed: Tab left the kind. */
+            /** The same choices with no keyword being typed and no alert marked: Tab left the kind. */
             Choices stoppedTyping() {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
-                return new Choices(next, sorts, closed);
+                return new Choices(next, sorts, closed, Set.of());
             }
         }
 
@@ -2666,6 +2676,35 @@ public sealed interface RepoPopup {
         /** Every alert read, before the keyword. */
         List<SecurityAlert> allRows() {
             return alerts.orElse(List.of());
+        }
+
+        /** The alerts marked with space, by id. */
+        Set<String> marked() {
+            return choices.marked();
+        }
+
+        /** The alerts marked, among the ones read, in the order of the list. */
+        List<NumberedAlert> markedAlerts() {
+            return allRows().stream()
+                    .filter(alert -> choices.marked().contains(alert.id()))
+                    .filter(NumberedAlert.class::isInstance)
+                    .map(NumberedAlert.class::cast)
+                    .toList();
+        }
+
+        Security withMarked(Set<String> value) {
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    paging,
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    Optional.empty(),
+                    choices.withMarked(value),
+                    fixes);
         }
 
         /** Whether the closed alerts of the kind shown are listed too. */
@@ -3017,25 +3056,41 @@ public sealed interface RepoPopup {
          * @param requestId id of the dismissal while GitHub makes it, 0 before
          * @param reopen whether it reopens a dismissed or resolved alert instead ({@code x} on a closed one): it goes
          *     straight to its confirmation
+         * @param more the other alerts dismissed with it, when several marked ones are dismissed together
+         * @param done how many of them GitHub answered, while it makes them
+         * @param failures each one GitHub refused, with its number and GitHub's reason
          */
-        record Dismissal(NumberedAlert alert, Step step, int cursor, String comment, long requestId, boolean reopen) {
+        record Dismissal(
+                NumberedAlert alert,
+                Step step,
+                int cursor,
+                String comment,
+                long requestId,
+                boolean reopen,
+                List<NumberedAlert> more,
+                int done,
+                List<String> failures) {
 
             /** Where the dismissal is: Esc goes back one step, from the reason it gives up. */
             enum Step {
                 REASON,
                 COMMENT,
                 CONFIRM,
-                RUNNING
+                RUNNING,
+                /** Several alerts were dismissed and some were refused: the popup lists why until Esc. */
+                DONE
             }
 
             public Dismissal {
+                more = List.copyOf(more);
+                failures = List.copyOf(failures);
                 cursor = Math.min(
                         Math.max(cursor, 0),
                         Math.max(0, DismissReason.of(alert.kind()).size() - 1));
             }
 
             static Dismissal of(NumberedAlert alert) {
-                return new Dismissal(alert, Step.REASON, 0, "", 0, false);
+                return new Dismissal(alert, Step.REASON, 0, "", 0, false, List.of(), 0, List.of());
             }
 
             /**
@@ -3043,7 +3098,52 @@ public sealed interface RepoPopup {
              * confirmation, and Esc there gives it up.
              */
             static Dismissal reopening(NumberedAlert alert) {
-                return new Dismissal(alert, Step.CONFIRM, 0, "", 0, true);
+                return new Dismissal(alert, Step.CONFIRM, 0, "", 0, true, List.of(), 0, List.of());
+            }
+
+            /**
+             * The dismissal of several marked alerts of one kind together: one reason, one comment, one confirmation.
+             */
+            static Dismissal of(List<NumberedAlert> alerts) {
+                return new Dismissal(
+                        alerts.getFirst(),
+                        Step.REASON,
+                        0,
+                        "",
+                        0,
+                        false,
+                        alerts.subList(1, alerts.size()),
+                        0,
+                        List.of());
+            }
+
+            /** Every alert dismissed together, the first one first. */
+            public List<NumberedAlert> alerts() {
+                List<NumberedAlert> all = new ArrayList<>();
+                all.add(alert);
+                all.addAll(more);
+                return List.copyOf(all);
+            }
+
+            /** Whether several alerts are dismissed together. */
+            public boolean several() {
+                return !more.isEmpty();
+            }
+
+            /** One alert of several answered: refused for {@code failure}, with its number, when it was. */
+            Dismissal counted(Optional<String> failure) {
+                List<String> refused = new ArrayList<>(failures);
+                failure.ifPresent(refused::add);
+                return new Dismissal(alert, step, cursor, comment, requestId, reopen, more, done + 1, refused);
+            }
+
+            /** Every alert answered and some were refused: the popup lists them. */
+            Dismissal finished() {
+                return new Dismissal(alert, Step.DONE, cursor, comment, requestId, reopen, more, done, failures);
+            }
+
+            public boolean finishedWithFailures() {
+                return step == Step.DONE;
             }
 
             /** The reasons GitHub takes for the alert's kind, in the order its own menu lists them. */
@@ -3062,11 +3162,11 @@ public sealed interface RepoPopup {
             }
 
             Dismissal moved(int delta) {
-                return new Dismissal(alert, step, cursor + delta, comment, requestId, reopen);
+                return new Dismissal(alert, step, cursor + delta, comment, requestId, reopen, more, done, failures);
             }
 
             Dismissal at(Step value) {
-                return new Dismissal(alert, value, cursor, comment, 0, reopen);
+                return new Dismissal(alert, value, cursor, comment, 0, reopen, more, done, failures);
             }
 
             /** Text typed into the comment, on one line, cut at {@link DismissReason#MAX_COMMENT} characters. */
@@ -3076,15 +3176,16 @@ public sealed interface RepoPopup {
                 if (length > DismissReason.MAX_COMMENT) {
                     joined = joined.substring(0, joined.offsetByCodePoints(0, DismissReason.MAX_COMMENT));
                 }
-                return new Dismissal(alert, step, cursor, joined, requestId, reopen);
+                return new Dismissal(alert, step, cursor, joined, requestId, reopen, more, done, failures);
             }
 
             Dismissal erased() {
-                return new Dismissal(alert, step, cursor, AppModel.withoutLast(comment), requestId, reopen);
+                return new Dismissal(
+                        alert, step, cursor, AppModel.withoutLast(comment), requestId, reopen, more, done, failures);
             }
 
             Dismissal started(long id) {
-                return new Dismissal(alert, Step.RUNNING, cursor, comment, id, reopen);
+                return new Dismissal(alert, Step.RUNNING, cursor, comment, id, reopen, more, done, failures);
             }
 
             public boolean typing() {

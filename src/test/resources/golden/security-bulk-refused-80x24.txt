@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
+│ │ Depe╭ Dismiss in octocat/gh-luna ──────────────────────────────────╮     │ │
+│ │     │ 3 Dependabot alerts: #5, #3, #7                              │     │ │
+│ │› ✗ c│                                                              │mo   │ │
+│ │  ✗ h│ Reason  A fix has already been started                       │1y   │ │
+╰─│  ! m│ Comment none                                                 │2d   │─╯
+╭ │  · l│                                                              │1d   │─╮
+│ │  · l│ ! Dismissed 2 of 3; GitHub refused 1:                        │3d   │ │
+│ │     │   #3: Validation Failed                                      │     │ │
+│ │ #5 ·╰──────────────────────────────────────────────────────────────╯0-...│ │
+│ │ enter read · / filter · tab kind · r refresh · o browser · esc close     │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  close  q  quit                                                 ⋯ loading

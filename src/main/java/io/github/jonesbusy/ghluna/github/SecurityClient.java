@@ -20,6 +20,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
@@ -256,6 +260,49 @@ public class SecurityClient {
             case SecretScanningAlert ignored -> secretScanningAlert(answer.json());
         };
     }
+
+    /** Dismissals sent at once when several alerts are dismissed together: a few, so GitHub's limits are spared. */
+    static final int DISMISS_PARALLEL = 4;
+
+    /**
+     * Blocking. Dismisses each of {@code alerts} with the same reason and comment, which the user confirmed once, {@link
+     * #DISMISS_PARALLEL} at a time, and reports each one as it answers to {@code each}: GitHub's alert, or why it was
+     * refused. A refusal leaves the others to go on, and the ones already dismissed stay so.
+     */
+    public void dismissAll(
+            RepoRef repo,
+            List<NumberedAlert> alerts,
+            DismissReason reason,
+            Optional<String> comment,
+            BiConsumer<NumberedAlert, Result> each)
+            throws InterruptedException {
+        Semaphore slots = new Semaphore(DISMISS_PARALLEL);
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (NumberedAlert alert : alerts) {
+                slots.acquire();
+                pool.submit(() -> {
+                    try {
+                        each.accept(
+                                alert,
+                                new Result(Optional.of(dismiss(repo, alert, reason, comment)), Optional.empty()));
+                    } catch (IOException | RuntimeException failure) {
+                        String message = failure.getMessage() == null ? failure.toString() : failure.getMessage();
+                        each.accept(alert, new Result(Optional.empty(), Optional.of(message)));
+                    } finally {
+                        slots.release();
+                    }
+                });
+            }
+        }
+    }
+
+    /**
+     * What GitHub answered for one alert of {@link #dismissAll}: the alert as it now is, or why it was refused.
+     *
+     * @param alert the alert dismissed, empty when refused
+     * @param failure why GitHub refused it, empty when dismissed
+     */
+    public record Result(Optional<NumberedAlert> alert, Optional<String> failure) {}
 
     /**
      * Blocking. Reopens a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert, which the

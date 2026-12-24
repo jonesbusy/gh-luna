@@ -256,7 +256,8 @@
   (`secretScanningAlert` for a secret, which never reads `secret` or the comment GitHub echoes). A refusal goes through
   `refused(kind, answer, path, true)`, which names the same scope (`security_events`, or `repo`), the fine-grained
   permission set to `Read and write` and the access; any other is GitHub's message. Advisories are not dismissed:
-  GitHub closes them through an edit, which gh-luna does not make. The other write is `SecurityClient.reopen`, also
+  GitHub closes them through an edit, which gh-luna does not make. `SecurityClient.dismissAll` makes the same dismissal on several alerts confirmed together,
+  `DISMISS_PARALLEL` (4) at a time, reporting each answer or refusal as it comes. The other write is `SecurityClient.reopen`, also
   after a confirmation: `PATCH` on the same paths with `state` `open` only (`?hide_secret=true` for a secret), on a
   dismissed or resolved alert only (`SecurityClient.reopenable`: a fixed or auto-dismissed one is refused before any
   request), its answer read by the same parsers and its refusal through `refused(kind, answer, path, "reopen")`.

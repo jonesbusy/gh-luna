@@ -2055,6 +2055,9 @@ public final class AppView {
         Optional<String> count = popup.alerts()
                 .map(all -> (filter.keyword().isEmpty() ? "" : alerts.size() + " of ")
                         + alertCount(all, popup.closed(), popup.more(), shown)
+                        + (popup.marked().isEmpty()
+                                ? ""
+                                : " · " + popup.marked().size() + " marked")
                         + (popup.sort() == AlertSort.SEVERITY
                                 ? ""
                                 : " · by " + popup.sort().label(shown)));
@@ -2128,7 +2131,10 @@ public final class AppView {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
             List<Span> spans = new ArrayList<>();
-            spans.add(marker(selected));
+            // A marked alert carries a +, as on the other lists
+            spans.add(Span.styled(
+                    (selected ? "›" : " ") + (popup.marked().contains(alert.id()) ? "+" : " "),
+                    Style.EMPTY.fg(theme.accent()).bold()));
             spans.add(Span.styled(
                     pad(severitySymbol(alert.severity()) + " " + alert.severityLabel(), severityWidth),
                     severityStyle(alert.severity())));
@@ -2246,8 +2252,10 @@ public final class AppView {
         int inner = dialogWidth - 4;
         NumberedAlert alert = dismissal.alert();
         List<Element> rows = new ArrayList<>();
-        wrap(line(alert.kind().singular() + " " + alert.reference() + ": " + alert.summary(), theme.label()), inner - 1)
-                .forEach(row -> rows.add(lineElement(padded(row))));
+        String about = dismissal.several()
+                ? dismissal.alerts().size() + " " + alert.kind().title() + ": " + references(dismissal.alerts())
+                : alert.kind().singular() + " " + alert.reference() + ": " + alert.summary();
+        wrap(line(about, theme.label()), inner - 1).forEach(row -> rows.add(lineElement(padded(row))));
         rows.add(lineElement(Line.empty()));
         if (dismissal.step() == RepoPopup.Security.Dismissal.Step.REASON) {
             rows.add(lineElement(padded(Line.from(Span.styled("Why dismiss it?", Style.EMPTY.bold())))));
@@ -2284,7 +2292,23 @@ public final class AppView {
         }
         if (dismissal.running()) {
             rows.add(lineElement(Line.empty()));
-            rows.add(lineElement(padded(pending("Asking GitHub to dismiss it"))));
+            rows.add(lineElement(padded(pending(
+                    dismissal.several()
+                            ? "Asking GitHub to dismiss them: " + dismissal.done() + " of "
+                                    + dismissal.alerts().size() + " done"
+                            : "Asking GitHub to dismiss it"))));
+        }
+        if (dismissal.finishedWithFailures()) {
+            int total = dismissal.alerts().size();
+            rows.add(lineElement(Line.empty()));
+            rows.add(lineElement(padded(Line.from(
+                    Span.styled("! ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.raw("Dismissed " + (total - dismissal.failures().size()) + " of " + total + "; GitHub refused "
+                            + dismissal.failures().size() + ":")))));
+            dismissal
+                    .failures()
+                    .forEach(refusal -> wrap(line("  " + refusal, theme.label()), inner - 1)
+                            .forEach(row -> rows.add(lineElement(padded(row)))));
         }
         return dialog(" Dismiss in " + repo.fullName() + " ", rows.toArray(Element[]::new))
                 .rounded()
@@ -2293,9 +2317,33 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
+    /** How many alerts may be named before the rest is counted: {@code #5, #6, #7, #8, #9 and 7 more}. */
+    private static final int NAMED_ALERTS = 5;
+
+    /** The first few alerts' numbers, then how many more: {@code #5, #6, #7, #8, #9 and 7 more}. */
+    static String references(List<NumberedAlert> alerts) {
+        String named = alerts.stream()
+                .limit(NAMED_ALERTS)
+                .map(NumberedAlert::reference)
+                .collect(Collectors.joining(", "));
+        return alerts.size() > NAMED_ALERTS ? named + " and " + (alerts.size() - NAMED_ALERTS) + " more" : named;
+    }
+
     /** The question the confirmation of a dismissal asks: the repository, the alert, its kind, the reason and comment. */
     static String dismissalQuestion(RepoRef repo, RepoPopup.Security.Dismissal dismissal) {
         NumberedAlert alert = dismissal.alert();
+        if (dismissal.several()) {
+            String kinds = alert.kind() == SecurityKind.DEPENDABOT
+                    ? alert.kind().title()
+                    : alert.kind().title().toLowerCase(Locale.ROOT);
+            return "Dismiss " + dismissal.alerts().size() + " " + kinds + " of " + repo.fullName() + " as \u201c"
+                    + dismissal.reason().label() + "\u201d"
+                    + dismissal
+                            .note()
+                            .map(note -> ", with the comment \u201c" + note + "\u201d")
+                            .orElse(", with no comment")
+                    + "? " + references(dismissal.alerts());
+        }
         String kind = alert.kind() == SecurityKind.DEPENDABOT
                 ? alert.kind().singular()
                 : alert.kind().singular().toLowerCase(Locale.ROOT);
@@ -6617,6 +6665,7 @@ public final class AppView {
                         case COMMENT -> KeyMap.DISMISS_COMMENT_HINTS;
                         case CONFIRM -> KeyMap.CONFIRM_HINTS;
                         case RUNNING -> List.of(new KeyMap.Hint("q", "quit"));
+                        case DONE -> List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                     };
                 case RepoPopup.Security security when security.typing() -> KeyMap.SECURITY_FILTER_HINTS;
                 case RepoPopup.Security security ->
@@ -7892,7 +7941,10 @@ public final class AppView {
                             dismissal.alert() instanceof SecretScanningAlert
                                     ? "GitHub closes it as resolved; c lists it and x reopens it. The secret stays"
                                             + " valid until it is revoked."
-                                    : "GitHub closes it as dismissed; c lists it and x reopens it.",
+                                    : dismissal.several()
+                                            ? "GitHub closes them as dismissed, a few at a time; c lists them and x"
+                                                    + " reopens each."
+                                            : "GitHub closes it as dismissed; c lists it and x reopens it.",
                             theme.label()));
                 }
             } else if (work.popup().orElse(null) instanceof RepoPopup.Watch watch && watch.proposed()) {

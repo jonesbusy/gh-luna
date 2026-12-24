@@ -229,7 +229,10 @@
   leaves the open list; `onAlertDismissFailure` closes the steps and notes `Not dismissed: …`. While a dismissal is
   under way the popup is no longer `readOnly()`. `x` on a dismissed or resolved alert starts `Dismissal.reopening` instead: no reason nor
   comment, straight to `CONFIRM`, where Esc gives it up and Enter returns `Effect.ReopenAlert`; its answer goes through
-  the same `onAlertDismissed` steps (`onAlertReopened`), worded `Reopened #n`, and `AppView.reopenQuestion` asks it.
+  the same `onAlertDismissed` steps (`onAlertReopened`), worded `Reopened #n`, and `AppView.reopenQuestion` asks it. Marks are
+  `Security.Choices.marked` (dropped by Tab through `stoppedTyping`); `x` with marks starts `Dismissal.of(list)`, whose
+  confirmation returns `Effect.DismissAlerts`, counted by `onAlertDismissStep` and closed by `onAlertsDismissed` (a
+  `Step.DONE` lists the refusals).
 - **Never show a secret.** A secret scanning alert holds no secret (`SecretScanningAlert` has no field for it), and no
   view, note, hint or message may add one: show the kind of secret (`typeName`, `secretType`) and where it was found,
   never a value, a snippet or a comment that may repeat it. Opening the file at a place is the user's own content.
