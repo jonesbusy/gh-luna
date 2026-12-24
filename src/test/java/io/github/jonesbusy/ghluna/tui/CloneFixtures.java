@@ -45,6 +45,11 @@ final class CloneFixtures {
         return new GitStatus("main", Optional.of("origin/main"), 0, 0, 0, 0);
     }
 
+    /** {@code status} with the clone's remote, octocat/gh-luna as origin, read beside it. */
+    static GitStatus withOrigin(GitStatus status) {
+        return status.withRemotes(List.of(new Remote("origin", "git@github.com:octocat/gh-luna.git")));
+    }
+
     /** Local branches with no copy on a remote, as git lists them for the branch picker. */
     static List<GitBranch> branches(String... names) {
         return Arrays.stream(names).map(GitBranch::local).toList();

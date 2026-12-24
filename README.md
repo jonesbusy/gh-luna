@@ -166,7 +166,7 @@ You also need `git` on the `PATH` and a UTF-8 terminal of at least 60×16 (80×2
 
 ```sh
 gh auth login              # or: export GH_TOKEN=<token>
-gh-luna                    # inside a clone: that repository; elsewhere: the dashboard
+gh-luna                    # inside a clone: its origin's repository; elsewhere: the dashboard
 ```
 
 Then:

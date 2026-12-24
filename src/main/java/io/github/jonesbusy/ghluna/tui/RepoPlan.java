@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * The operations the repository screen offers, worked out from what is known: the clone, its git state and GitHub's
@@ -263,8 +264,8 @@ public record RepoPlan(
     }
 
     /** The x action on a clone whose repository is gone, for the overview. Empty otherwise. */
-    public static Optional<String> deleteCloneOffer(AppState.OpenRepo open) {
-        if (!cloneGone(open) || deleteCloneRefusal(open).isPresent()) {
+    public static Optional<String> deleteCloneOffer(AppState.OpenRepo open, PickerState picker) {
+        if (!cloneGone(open) || deleteCloneRefusal(open, picker).isPresent()) {
             return Optional.empty();
         }
         return Optional.of("Delete the local clone " + open.path().get() + ": GitHub no longer has it");
@@ -272,9 +273,11 @@ public record RepoPlan(
 
     /**
      * Why the clone cannot be deleted from here, in words: empty when it can. The clone must sit strictly inside the
-     * folder gh-luna scans, so a clone it was started in, or one outside that folder, is never deleted.
+     * folder gh-luna scans, so a clone it was started in, or one outside that folder, is never deleted. Every other
+     * GitHub repository its remotes name must be gone too, as the latest list found ({@link PickerState#gone()}): a
+     * fork's clone is kept while its parent exists.
      */
-    public static Optional<String> deleteCloneRefusal(AppState.OpenRepo open) {
+    public static Optional<String> deleteCloneRefusal(AppState.OpenRepo open, PickerState picker) {
         if (!cloneGone(open)) {
             return Optional.of("Only a clone of a repository GitHub no longer has can be deleted");
         }
@@ -283,8 +286,23 @@ public record RepoPlan(
         if (!clone.startsWith(root) || clone.equals(root)) {
             return Optional.of(clone + " is not inside " + root + ": start gh-luna from the folder that holds it");
         }
+        if (picker.root().toAbsolutePath().normalize().startsWith(clone)) {
+            return Optional.of("gh-luna runs in " + clone + ": start it elsewhere to delete that clone");
+        }
         if (open.git().isEmpty()) {
             return Optional.of("Reading the clone");
+        }
+        List<RepoRef> named = GitHubRemotes.repos(open.git().get().remotes());
+        if (!named.contains(open.repo())) {
+            return Optional.of("No remote of the clone names " + open.repo().fullName() + " now: it is kept");
+        }
+        List<RepoRef> others = named.stream()
+                .filter(repo -> !repo.equals(open.repo()) && !picker.gone().contains(repo))
+                .toList();
+        if (!others.isEmpty()) {
+            return Optional.of("The clone also tracks "
+                    + others.stream().map(RepoRef::fullName).collect(Collectors.joining(", "))
+                    + ", which GitHub did not confirm gone: it is kept");
         }
         return Optional.empty();
     }
@@ -370,11 +388,7 @@ public record RepoPlan(
     }
 
     private static Optional<String> remoteOf(List<GitHubRemotes.Remote> remotes, RepoRef repo) {
-        return remotes.stream()
-                .filter(remote ->
-                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent())
-                .map(GitHubRemotes.Remote::name)
-                .findFirst();
+        return GitHubRemotes.remoteFor(remotes, repo);
     }
 
     /** Why s cannot check the pull request out now, in words: empty when it can. */

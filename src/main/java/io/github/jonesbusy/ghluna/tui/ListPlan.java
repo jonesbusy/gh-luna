@@ -7,8 +7,10 @@ import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Change;
 import io.github.jonesbusy.ghluna.tui.RepoAction.Target;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -82,6 +84,16 @@ final class ListPlan {
     }
 
     private static Plan delete(PickerState picker, List<Entry> entries) {
+        List<Entry> kept =
+                only(entries, entry -> entry.flags().gone() && entry.path().isPresent() && !entry.cloneGone());
+        if (!kept.isEmpty()) {
+            return new Plan.Refuse(
+                    Change.DELETE_CLONES,
+                    targets(entries),
+                    names(kept) + (kept.size() == 1 ? " is gone, but its clone" : " are gone, but their clones")
+                            + " also track a repository GitHub did not confirm gone: a clone goes only once every"
+                            + " repository its remotes name is gone");
+        }
         List<Entry> clones = only(entries, ListPlan::goneClone);
         if (clones.size() == entries.size()) {
             return deleteClones(picker, entries);
@@ -122,7 +134,10 @@ final class ListPlan {
      * clone found elsewhere, or the clone under the user's feet are refused.
      */
     private static Plan deleteClones(PickerState picker, List<Entry> entries) {
+        // A fork and its parent marked together share one clone: it is deleted once
+        Set<Path> folders = new HashSet<>();
         List<Target> targets = entries.stream()
+                .filter(entry -> folders.add(entry.path().orElseThrow()))
                 .map(entry -> new Target(entry.repo(), entry.path()))
                 .toList();
         List<Entry> current = only(entries, Entry::current);
@@ -220,8 +235,9 @@ final class ListPlan {
                 .orElseGet(() -> new Plan.Propose(change, targets));
     }
 
+    /** A clone whose remotes name only repositories GitHub answered "not found" for. */
     static boolean goneClone(Entry entry) {
-        return entry.flags().gone() && entry.path().isPresent();
+        return entry.cloneGone() && entry.path().isPresent();
     }
 
     private static List<Target> targets(List<Entry> entries) {

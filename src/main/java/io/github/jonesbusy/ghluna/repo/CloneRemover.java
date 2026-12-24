@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.DosFileAttributeView;
-import java.util.Optional;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Deletes a local clone from the disk: the one place gh-luna removes files. Nothing outside the clone's folder is ever
@@ -26,21 +28,42 @@ public final class CloneRemover {
     }
 
     /**
-     * Deletes {@code clone}, a folder under {@code root} whose GitHub remote names {@code repo}. Refused before anything
-     * is deleted when the folder is a link, is not strictly inside {@code root}, is the home folder, is not the main
-     * clone of a repository (a worktree or a submodule), is not the top of its own repository to git, or names another
-     * repository.
+     * Deletes {@code clone}, a folder under {@code root} whose GitHub remotes name {@code repo}. Refused before anything
+     * is deleted when the folder is a link, is not strictly inside {@code root}, is the home folder, holds the folder
+     * gh-luna runs in, is not the main clone of a repository (a worktree or a submodule), is not the top of its own
+     * repository to git, does not name {@code repo}, or names a GitHub repository {@code gone} does not hold: a fork's
+     * clone is kept while its parent exists.
+     *
+     * @param gone the repositories GitHub just answered "not found" for
      */
-    public void remove(Path clone, Path root, RepoRef repo) throws IOException {
-        Path folder = check(clone, root, repo);
+    public void remove(Path clone, Path root, RepoRef repo, Set<RepoRef> gone) throws IOException {
+        Path folder = check(clone, root, repo, gone);
         Files.walkFileTree(folder, new Remover(folder));
         if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException("Some files of " + folder + " could not be deleted");
         }
     }
 
+    /**
+     * Every GitHub repository the remotes of {@code clone} name, once {@code goneOnGitHub} confirmed each one gone (a
+     * fork and its parent alike). Refused when the remotes do not name {@code repo}, or when one answer is not a clear
+     * "not found": a failed or unclear lookup is no proof that a repository is gone.
+     */
+    public Set<RepoRef> confirmGone(Path clone, RepoRef repo, Predicate<RepoRef> goneOnGitHub) throws IOException {
+        List<RepoRef> named = GitHubRemotes.repos(remotes.read(clone));
+        if (!named.contains(repo)) {
+            throw new IOException(clone + " is not a clone of " + repo.fullName() + " any more");
+        }
+        for (RepoRef other : named) {
+            if (!goneOnGitHub.test(other)) {
+                throw new IOException("GitHub did not confirm that " + other.fullName() + " is gone");
+            }
+        }
+        return Set.copyOf(named);
+    }
+
     /** The clone's real folder, once every check passed. */
-    Path check(Path clone, Path root, RepoRef repo) throws IOException {
+    Path check(Path clone, Path root, RepoRef repo, Set<RepoRef> gone) throws IOException {
         Path absolute = clone.toAbsolutePath().normalize();
         if (Files.isSymbolicLink(absolute)) {
             throw new IOException(absolute + " is a link: gh-luna deletes real folders only");
@@ -56,15 +79,32 @@ public final class CloneRemover {
         if (folder.getParent() == null || folder.equals(home())) {
             throw new IOException(folder + " is not a clone folder: nothing was deleted");
         }
+        if (workingFolder().startsWith(folder)) {
+            throw new IOException("gh-luna runs in " + folder + ": nothing was deleted");
+        }
         // A .git file marks a worktree or a submodule: deleting it would leave its main repository pointing nowhere
         if (!Files.isDirectory(folder.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
             throw new IOException(folder + " is not the main clone of a repository: nothing was deleted");
         }
-        Optional<RepoRef> found = GitHubRemotes.choose(remotes.read(folder)).map(GitHubRemotes.Match::repo);
-        if (!found.map(repo::equals).orElse(false)) {
+        List<RepoRef> named = GitHubRemotes.repos(remotes.read(folder));
+        if (!named.contains(repo)) {
             throw new IOException(folder + " is not a clone of " + repo.fullName() + " any more: nothing was deleted");
         }
+        for (RepoRef other : named) {
+            if (!gone.contains(other)) {
+                throw new IOException(folder + " is also a clone of " + other.fullName()
+                        + ", which GitHub did not confirm gone: nothing was deleted");
+            }
+        }
         return folder;
+    }
+
+    private static Path workingFolder() {
+        try {
+            return Path.of("").toAbsolutePath().toRealPath();
+        } catch (IOException | RuntimeException e) {
+            return Path.of("").toAbsolutePath();
+        }
     }
 
     private static Path home() {

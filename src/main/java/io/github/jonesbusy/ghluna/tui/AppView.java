@@ -7121,7 +7121,7 @@ public final class AppView {
                     open.path().isPresent()
                             ? RepoPlan.createBranchRefusal(open).isEmpty()
                             : RepoPlan.defaultBranch(open).isPresent(),
-                    RepoPlan.deleteCloneOffer(open)
+                    RepoPlan.deleteCloneOffer(open, state.picker())
                             .map(ignored -> "delete clone")
                             .or(() -> RepoPlan.deleteForkRefusal(
                                                     open, state.picker().login())

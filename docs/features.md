@@ -145,7 +145,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   can reach on GitHub. Choose
   the `local` scope (`c`) to see the clones only, which asks GitHub for nothing and works without a token. A clone that
   GitHub's list leaves out is asked about once the list is in, and marked `✗ not on GitHub` when GitHub cannot find
-  its repository. Each row marks a private repository with `private`, a fork with `fork` and an archived repository
+  its repository. A clone counts for every GitHub repository its remotes name: a fork's clone shows under the fork
+  and, in a scope that holds it, under its parent, with the same folder (`is:cloned` matches both). Each row marks a
+  private repository with `private`, a fork with `fork` and an archived repository
   with `archived`, in words so they show without colour. The groups say where a repository was found
   (`Cloned locally`, `Personal`, an organisation). GitHub's list is read 100 a page, eight pages side by side, so an
   organisation of thousands of repositories is in within seconds, and it is saved: the next time, the saved list shows
@@ -445,8 +447,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `<br>` starting a new line in its cell. A table wider than the view shrinks its widest columns first and wraps their
   cells, with a rule between its rows; when even that does not fit, each row reads as `header: value` lines, rows apart
   by a rule. Nothing of a cell is cut. HTML other than these and images is not laid out yet: it shows as its text.
+- **A clone's repository:** gh-luna started in a clone opens the repository of its `origin` remote when it is on
+  GitHub, then `upstream`, then `github`, then any other GitHub remote. `origin` is what was cloned, so a fork's clone
+  opens on the fork, and `f` leads to the parent. Every GitHub repository a remote names shows the same clone (its
+  path, branch, files and git keys): the fork and its parent alike, from `f`, `F` or the list. When two folders hold a
+  repository, the one that opens on it wins over one that only has it as another remote (a colleague's fork added to
+  review a pull request, say). The remote that names the repository on screen, the one a new branch is pushed to, is
+  `origin` for the fork and `upstream` for the parent.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
-  none, as `gh config get git_protocol` says). A clone already in the scanned folder under the repository's name is
+  none, as `gh config get git_protocol` says). When gh-luna was started inside a clone, the new clone goes beside it
+  instead, never inside it. A clone already there under the repository's name is
   found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
   error says how to fix it.
 - **Git on a clone:** `u` pulls the branch you are on from its upstream, without a merge commit: on a feature branch,
@@ -535,10 +545,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   works, then reads the list again: the worktrees left stay marked. A worktree whose folder is gone can be removed like the
   others. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
-  for example), the overview says so and `x` offers to delete the clone from the disk. The popup lists what is lost
+  for example), the overview says so, and `x` offers to delete the clone from the disk only when every GitHub
+  repository its remotes name is gone too: the clone of a deleted fork stays while its parent exists, and the popup
+  names the repository that keeps it. The popup lists what is lost
   (every branch, commit and stash, uncommitted and untracked files, ignored files) and waits until you type the
-  repository's full name. Just before deleting, gh-luna asks GitHub again and checks that git cannot reach the clone's
-  remote either; any doubt keeps the clone. Only a real clone folder strictly inside the scanned folder is deleted:
+  repository's full name. Just before deleting, gh-luna asks GitHub again about each repository the remotes name and
+  checks that git cannot reach any of those remotes either; any doubt (a failed or unclear answer) keeps the clone. Only a real clone folder strictly inside the scanned folder is deleted:
   never a link to one, a worktree, a submodule, a folder git does not read as the top of its own repository, the
   scanned folder itself or a clone you started gh-luna in. Links inside the clone are removed as links, never
   followed. Git's repository variables (`GIT_DIR`, `GIT_WORK_TREE` and the like, which git sets for an alias run in a
@@ -1211,7 +1223,8 @@ The full list of writes:
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
   (`git push --delete`), or both,
-  delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several; a link
+  delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several, and
+  only when GitHub answers "not found" for every repository its remotes name; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust in your own configuration folder (see [trusted folders](configuration.md#trusted-folders)).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,

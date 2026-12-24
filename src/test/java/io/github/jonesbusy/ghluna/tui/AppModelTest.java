@@ -861,6 +861,82 @@ class AppModelTest {
         assertTrue(model.state().upstream().isEmpty());
     }
 
+    /** The clone of the fork GH_LUNA, whose upstream remote names PARENT. */
+    private static LocalClone forkClone() {
+        Match origin = new Match(new Remote("origin", "git@github.com:" + GH_LUNA.fullName() + ".git"), GH_LUNA);
+        Match upstream = new Match(new Remote("upstream", "https://github.com/" + PARENT.fullName()), PARENT);
+        return new LocalClone(GH_LUNA, Path.of("/work/gh-luna"), origin, List.of(origin, upstream));
+    }
+
+    /** Inside the clone of the fork GH_LUNA, with gh-luna started in {@code root}. */
+    private static AppModel insideForkClone(Path root, Optional<RepoRef> requested) {
+        AppModel model = new AppModel(
+                new AppModel.Startup(root, Optional.of(forkClone()), requested, false, ROOT), TestClock.FIXED);
+        model.start();
+        return model;
+    }
+
+    @Test
+    void upstreamFromAForkCloneKeepsTheClone() {
+        // Started below the clone's top: the scan never finds the clone, the model still knows it
+        AppModel model = insideForkClone(Path.of("/work/gh-luna/src"), Optional.empty());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        model.onRepoInfo(
+                model.state().open().requestId(), new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main"));
+
+        Effect effect = model.update(Command.UPSTREAM);
+
+        assertEquals(PARENT, model.state().open().repo());
+        assertEquals(Optional.of(Path.of("/work/gh-luna")), model.state().open().path());
+        assertEquals(
+                Optional.of(Path.of("/work/gh-luna")),
+                find(effect, Effect.LoadRepo.class).path());
+    }
+
+    @Test
+    void theParentAndTheForkKeepTheCloneTheListFound() {
+        AppModel model = picker();
+        long load = startLoad(model).requestId();
+        model.onLocals(load, List.of(forkClone()));
+        model.update(Command.MOVE_DOWN);
+        assertEquals(GH_LUNA, model.state().picker().selected().orElseThrow().repo());
+        model.update(Command.OPEN);
+        assertEquals(GH_LUNA, model.state().open().repo());
+        model.onRepoInfo(
+                model.state().open().requestId(), new RepoInfo.Details(GH_LUNA, true, Optional.of(PARENT), "main"));
+
+        model.update(Command.UPSTREAM);
+        assertEquals(PARENT, model.state().open().repo());
+        assertEquals(Optional.of(Path.of("/work/gh-luna")), model.state().open().path(), "f keeps the clone");
+        model.onRepoInfo(
+                model.state().open().requestId(), new RepoInfo.Details(PARENT, false, Optional.empty(), "main"));
+
+        long id = assertInstanceOf(Effect.FindForks.class, model.update(Command.FORKS))
+                .requestId();
+        model.onForks(id, RepoForks.of(List.of(GH_LUNA)));
+        model.update(Command.OPEN);
+
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(Optional.of(Path.of("/work/gh-luna")), model.state().open().path(), "F keeps the clone");
+    }
+
+    @Test
+    void theParentKeepsTheCloneGhLunaWasStartedIn() {
+        AppModel model = insideForkClone(Path.of("/work/gh-luna"), Optional.of(PARENT));
+        assertEquals(PARENT, model.state().open().repo());
+        assertEquals(Optional.of(Path.of("/work/gh-luna")), model.state().open().path());
+    }
+
+    @Test
+    void aCloneMadeFromInsideACloneGoesBesideIt() {
+        AppModel model = insideForkClone(Path.of("/work/gh-luna"), Optional.of(DOTFILES));
+        assertTrue(model.state().open().path().isEmpty());
+        assertEquals(ROOT, model.state().open().root());
+        assertEquals(
+                "Clone octocat/dotfiles into " + ROOT.resolve("dotfiles"),
+                RepoPlan.of(model.state().open()).cloneOffer().orElseThrow().text());
+    }
+
     @Test
     void upstreamOffersAChoiceWhenParentAndSourceDiffer() {
         AppModel model = overviewOf(

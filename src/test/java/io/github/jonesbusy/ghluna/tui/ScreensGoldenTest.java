@@ -1361,14 +1361,16 @@ class ScreensGoldenTest {
 
     @Test
     void overviewOfAGoneRepository80x24() throws IOException {
-        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean(), new RepoInfo.Gone(PullFixtures.GH_LUNA));
+        AppModel model = CloneFixtures.insideAClone(
+                CloneFixtures.withOrigin(CloneFixtures.clean()), new RepoInfo.Gone(PullFixtures.GH_LUNA));
         assertGolden("overview-gone-80x24.txt", model, 80, 24);
     }
 
     @Test
     void deleteCloneAwaitingTheName80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(
-                new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1), new RepoInfo.Gone(PullFixtures.GH_LUNA));
+                CloneFixtures.withOrigin(new GitStatus("main", Optional.of("origin/main"), 1, 0, 2, 1)),
+                new RepoInfo.Gone(PullFixtures.GH_LUNA));
         model.update(Action.Command.CLOSE);
         "octocat/gh".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
         assertGolden("delete-clone-80x24.txt", model, 80, 24);

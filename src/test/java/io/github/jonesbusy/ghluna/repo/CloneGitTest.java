@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -73,7 +74,10 @@ class CloneGitTest {
                 List.of(new RepoRef("me", "apple"), new RepoRef("me", "beta")),
                 found.stream().map(LocalClone::repo).toList());
         assertEquals(apple.toRealPath(), found.getFirst().path().toRealPath());
-        assertThrows(IOException.class, () -> new CloneRemover(remotes).remove(apple, root, new RepoRef("me", "beta")));
+        assertThrows(
+                IOException.class,
+                () -> new CloneRemover(remotes)
+                        .remove(apple, root, new RepoRef("me", "beta"), Set.of(new RepoRef("me", "beta"))));
         assertTrue(Files.isDirectory(apple.resolve(".git")));
     }
 
@@ -90,14 +94,17 @@ class CloneGitTest {
         assertEquals(parent.toRealPath(), found.getFirst().path().toRealPath());
         assertTrue(new CloneFinder(remotes).enclosing(child).isEmpty());
         assertThrows(
-                IOException.class, () -> new CloneRemover(remotes).remove(child, root, new RepoRef("me", "parent")));
+                IOException.class,
+                () -> new CloneRemover(remotes)
+                        .remove(child, root, new RepoRef("me", "parent"), Set.of(new RepoRef("me", "parent"))));
         assertEquals("keep", Files.readString(child.resolve("unrelated.txt")));
     }
 
     @Test
     void aRealCloneIsStillDeleted() throws Exception {
         Path gone = repository("gone", "git@github.com:me/gone.git");
-        new CloneRemover(reader(Map.of())).remove(gone, root, new RepoRef("me", "gone"));
+        new CloneRemover(reader(Map.of()))
+                .remove(gone, root, new RepoRef("me", "gone"), Set.of(new RepoRef("me", "gone")));
         assertFalse(Files.exists(gone));
     }
 }

@@ -101,7 +101,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 
 | Key | Action |
 | --- | --- |
-| `c` | Overview of a repository not yet cloned: clone it into the scanned folder |
+| `c` | Overview of a repository not yet cloned: clone it into the scanned folder, or beside the clone gh-luna was started in |
 | `u` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a detached commit, switch to the default branch and update it |
 | `U` | Overview of a clone, on a branch other than the default one: choose between *switch to the default branch and update it* (first, so `U` `Enter` `Enter` does it) and *update the default branch and stay on your branch* (fast-forward only). `Enter` proposes the row, `Esc` closes. On the default branch, as `u`. Elsewhere, as `u` |
 | `B` | Overview of a clone: as `u`. On a pull request, as `b` |
@@ -129,7 +129,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `f` | Open the upstream of a fork. When the parent and the source of the fork network differ, a popup lets you pick one |
 | `F` | List the forks of the repository in a popup, at most 50: yours first, then your organisations' (in the accent colour), then the others. `PgUp` `PgDn` page, `Enter` opens one |
 | `n` | Repository list, on another owner's repository: fork it into your account or an organisation |
-| `x` | Your own forks: delete them on GitHub once you type the full name, or the count for several (`delete 3 forks`). Forks with open pull requests are skipped unless `Tab` includes them. Clones of repositories GitHub no longer has: delete them from the disk the same way (`delete 2 clones`) |
+| `x` | Your own forks: delete them on GitHub once you type the full name, or the count for several (`delete 3 forks`). Forks with open pull requests are skipped unless `Tab` includes them. Clones of repositories GitHub no longer has, once every repository their remotes name is gone (a fork's parent too): delete them from the disk the same way (`delete 2 clones`) |
 | `a` | Repository list: archive the marked repositories, or the one under the cursor, once you type the name or the count (`archive 3 repositories`). On archived ones, unarchive them (Enter confirms) |
 | `v` | Repository list: make private repositories public, or public ones private, once you type the name or the count (`make 2 repositories public`). Not for forks |
 | `Tab` | Fork deletion popup: include, or skip again, the forks with open pull requests or that GitHub could not check |

@@ -135,7 +135,8 @@ public class GhLunaCommand implements Callable<Integer> {
         }
         Path start = Path.of("").toAbsolutePath();
         Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();
-        AppModel model = new AppModel(new AppModel.Startup(scanRoot, finder.enclosing(start), requested, pick));
+        AppModel model = new AppModel(new AppModel.Startup(
+                scanRoot, finder.enclosing(start), requested, pick, CloneFinder.cloneRoot(scanRoot)));
         model.restoreFeedFilter(FeedFilterFile.user().read());
         new GhLunaApp(
                         model,

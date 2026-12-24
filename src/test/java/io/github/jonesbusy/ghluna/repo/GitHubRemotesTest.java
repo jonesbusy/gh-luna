@@ -53,13 +53,42 @@ class GitHubRemotesTest {
     }
 
     @Test
-    void upstreamWinsOverOriginForForks() {
+    void originWinsOverUpstreamForForks() {
         List<Remote> remotes = List.of(
+                new Remote("upstream", "git@github.com:them/project.git"),
+                new Remote("origin", "git@github.com:me/fork.git"));
+        assertEquals(
+                new RepoRef("me", "fork"),
+                GitHubRemotes.choose(remotes).orElseThrow().repo());
+    }
+
+    @Test
+    void everyGitHubRemoteIsKeptInTheOrderOfChoice() {
+        List<Remote> remotes = List.of(
+                new Remote("colleague", "git@github.com:colleague/project.git"),
+                new Remote("github", "git@github.com:me/fork.git"),
+                new Remote("mirror", "git@gitlab.com:me/project.git"),
                 new Remote("origin", "git@github.com:me/fork.git"),
                 new Remote("upstream", "git@github.com:them/project.git"));
         assertEquals(
-                new RepoRef("them", "project"),
-                GitHubRemotes.choose(remotes).orElseThrow().repo());
+                List.of("origin", "upstream", "github", "colleague"),
+                GitHubRemotes.all(remotes).stream()
+                        .map(match -> match.remote().name())
+                        .toList());
+        assertEquals(
+                List.of(new RepoRef("me", "fork"), new RepoRef("them", "project"), new RepoRef("colleague", "project")),
+                GitHubRemotes.repos(remotes));
+    }
+
+    @Test
+    void theRemoteForARepositoryIsOriginWhenTwoNameIt() {
+        List<Remote> remotes = List.of(
+                new Remote("github", "git@github.com:me/fork.git"),
+                new Remote("origin", "https://github.com/me/fork"),
+                new Remote("upstream", "git@github.com:them/project.git"));
+        assertEquals(Optional.of("origin"), GitHubRemotes.remoteFor(remotes, new RepoRef("me", "fork")));
+        assertEquals(Optional.of("upstream"), GitHubRemotes.remoteFor(remotes, new RepoRef("them", "project")));
+        assertEquals(Optional.empty(), GitHubRemotes.remoteFor(remotes, new RepoRef("other", "project")));
     }
 
     @Test
