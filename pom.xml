@@ -83,6 +83,10 @@
       <artifactId>quarkus-picocli</artifactId>
     </dependency>
     <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+    </dependency>
+    <dependency>
       <groupId>dev.tamboui</groupId>
       <artifactId>tamboui-jline3-backend</artifactId>
       <scope>runtime</scope>

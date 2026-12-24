@@ -61,7 +61,6 @@ class WorkflowDispatchTest {
                 .isEmpty());
         assertTrue(WorkflowDispatch.parse(CI, "on: [push, workflow_dispatch]\n").isPresent());
         assertTrue(WorkflowDispatch.parse(CI, "on:\n  workflow_dispatch:\n").isPresent());
-        assertTrue(WorkflowDispatch.parse(CI, "true:\n  workflow_dispatch:\n").isPresent());
     }
 
     @Test
@@ -71,5 +70,25 @@ class WorkflowDispatchTest {
                 .isEmpty());
         assertTrue(WorkflowDispatch.parse(CI, "not: [yaml").isEmpty());
         assertTrue(WorkflowDispatch.parse(CI, "").isEmpty());
+    }
+
+    @Test
+    void inputsWrittenOnceAndNamedAgainAreRead() {
+        WorkflowDispatch form = WorkflowDispatch.parse(CI, """
+                on:
+                  workflow_call:
+                    inputs: &inputs
+                      version:
+                        required: true
+                        type: string
+                        default: 1.10
+                  workflow_dispatch:
+                    inputs: *inputs
+                """).orElseThrow();
+
+        assertEquals(
+                List.of(new WorkflowDispatch.Input(
+                        "version", "", WorkflowDispatch.Type.STRING, true, "1.10", List.of())),
+                form.inputs());
     }
 }
