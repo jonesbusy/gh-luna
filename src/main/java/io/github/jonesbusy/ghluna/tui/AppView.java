@@ -77,6 +77,7 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
@@ -2056,6 +2057,19 @@ public final class AppView {
                                 Span.styled(fit(scanning.instance().place(), manifestWidth - 1) + " ", theme.label()));
                     }
                 }
+                // The kind of secret, its provider and the first place it was found; never the secret
+                case SecretScanningAlert secret -> {
+                    spans.add(Span.styled(fit(secret.typeName(), packageWidth - 1) + " ", Style.EMPTY.bold()));
+                    if (ecosystemWidth > 0) {
+                        spans.add(Span.styled(fit(secret.provider(), ecosystemWidth - 1) + " ", theme.label()));
+                    }
+                    if (manifestWidth > 0) {
+                        String place = secret.firstLocation()
+                                .map(SecretScanningAlert.Location::place)
+                                .orElse("");
+                        spans.add(Span.styled(fit(place, manifestWidth - 1) + " ", theme.label()));
+                    }
+                }
             }
             spans.add(Span.raw(fit(alert.summary(), summaryWidth - 1) + " "));
             spans.add(Span.styled(padLeft(age(alert.createdAt(), now), ageWidth - 1), theme.label()));
@@ -2098,6 +2112,18 @@ public final class AppView {
                 Stream.of(scanning.instance().place(), scanning.instance().shortRef(), scanning.tool())
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
+            case SecretScanningAlert secret ->
+                Stream.of(
+                                secret.secretType(),
+                                secret.firstLocation()
+                                        .map(SecretScanningAlert.Location::place)
+                                        .orElse(""),
+                                secret.bypass()
+                                        .map(bypass ->
+                                                bypass.by().isBlank() ? "bypassed" : "bypassed by " + bypass.by())
+                                        .orElse(""))
+                        .filter(part -> !part.isBlank())
+                        .collect(Collectors.joining(" · "));
         };
         return "#" + alert.number() + (about.isEmpty() ? "" : " · " + about) + (last ? " · more on GitHub (o)" : "");
     }
@@ -2131,6 +2157,7 @@ public final class AppView {
         List<Line> facts = switch (alert) {
             case DependabotAlert dependabot -> dependabotFacts(dependabot, page, inner, now);
             case CodeScanningAlert scanning -> codeScanningFacts(scanning, inner, now);
+            case SecretScanningAlert secret -> secretScanningFacts(secret, inner, now);
         };
         List<Element> elements = new ArrayList<>();
         List<Line> top = new ArrayList<>(facts);
@@ -2148,6 +2175,9 @@ public final class AppView {
         if (page.reading() && AppModel.alertDescription(alert).isBlank()) {
             text.add(padded(pending("Asking GitHub for the rule's help")));
         } else {
+            if (page.reading()) {
+                text.add(padded(pending("Asking GitHub for the whole alert")));
+            }
             if (rows.isEmpty()) {
                 text.add(line(" No description.", theme.label()));
             }
@@ -2212,7 +2242,77 @@ public final class AppView {
         return switch (page.alert()) {
             case DependabotAlert ignored -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
             case CodeScanningAlert scanning -> scanning.location().map(at -> "file");
+            case SecretScanningAlert secret -> secret.firstLocation().map(at -> at.inFile() ? "file" : "location");
         };
+    }
+
+    /**
+     * A secret scanning alert's facts: the kind of secret, who issues it, whether it still works, whether someone
+     * pushed it past push protection, where else it leaked, and how it was closed. Never the secret itself.
+     */
+    private List<Line> secretScanningFacts(SecretScanningAlert alert, int inner, Instant now) {
+        List<Line> facts = new ArrayList<>();
+        Style key = theme.label();
+        facts.add(padded(Line.from(
+                Span.styled(
+                        severitySymbol(alert.severity()) + " " + alert.severityLabel(),
+                        severityStyle(alert.severity())),
+                Span.styled(" · ", key),
+                Span.styled(alert.typeName(), Style.EMPTY.bold()),
+                Span.styled(" · " + alert.state() + " · opened " + ago(alert.createdAt(), now), key))));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Type", 12), key),
+                Span.raw(fit(alert.secretType().isBlank() ? "unknown" : alert.secretType(), Math.max(1, inner - 12))
+                        .stripTrailing()))));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Provider", 12), key),
+                Span.raw(alert.provider().isBlank() ? "unknown" : alert.provider()),
+                Span.styled("   Validity ", key),
+                Span.styled(alert.severityLabel(), severityStyle(alert.severity())),
+                Span.styled(
+                        alert.updatedAt().equals(Instant.EPOCH) ? "" : "   Updated " + ago(alert.updatedAt(), now),
+                        key))));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Bypassed", 12), key),
+                alert.bypass()
+                        .map(bypass -> Span.styled(
+                                "push protection bypassed"
+                                        + (bypass.by().isBlank() ? "" : " by " + bypass.by())
+                                        + (bypass.at().equals(Instant.EPOCH) ? "" : " " + ago(bypass.at(), now)),
+                                Style.EMPTY.fg(theme.warning())))
+                        .orElseGet(() -> Span.raw("no")))));
+        List<String> exposure = new ArrayList<>();
+        if (alert.publiclyLeaked()) {
+            exposure.add("publicly leaked");
+        }
+        if (alert.multiRepo()) {
+            exposure.add("in other repositories");
+        }
+        facts.add(padded(Line.from(
+                Span.styled(pad("Exposure", 12), key),
+                exposure.isEmpty()
+                        ? Span.raw("this repository only, as far as GitHub knows")
+                        : Span.styled(String.join(" · ", exposure), Style.EMPTY.fg(theme.error())))));
+        alert.resolution()
+                .ifPresent(resolution -> facts.add(padded(Line.from(
+                        Span.styled(pad("Resolved", 12), key),
+                        Span.raw(resolution.label()
+                                + (resolution.by().isBlank() ? "" : " by " + resolution.by())
+                                + (resolution.at().equals(Instant.EPOCH) ? "" : " " + ago(resolution.at(), now)))))));
+        int places = alert.locations().size();
+        facts.add(padded(Line.from(
+                Span.styled(pad("Found", 12), key),
+                Span.styled(
+                        alert.firstLocation()
+                                .map(SecretScanningAlert.Location::place)
+                                .orElse("no place named"),
+                        Style.EMPTY.fg(theme.reference())),
+                Span.styled(
+                        places > 1 || alert.moreLocations()
+                                ? " · " + places + (alert.moreLocations() ? "+" : "") + " places"
+                                : "",
+                        key))));
+        return facts;
     }
 
     /**

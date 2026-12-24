@@ -193,7 +193,13 @@
   laid out by `CommentText` and scrolled within `AppView.alertTextRows`. A new kind of alert adds a `SecurityKind`, a
   `SecurityAlert` record and a case in each `switch` on them (`SecurityClient.alerts` and `alert`,
   `AppModel.alertDescription`, `openAlert` and `alertCommand`, `AppModel.securityUrl`, `AppView.securityDialog`,
-  `alertAbout`, `alertDialog` and `alertEnter`).
+  `alertAbout`, `alertDialog` and `alertEnter`). A secret scanning alert is read alone as a code scanning one is, for
+  every place its secret was found; its page lists them (`AppModel.secretDescription`) and Enter opens the first one
+  (`openSecretLocation`): a commit's file through `openFileAt`, as for code scanning, any other place on GitHub.
+- **Never show a secret.** A secret scanning alert holds no secret (`SecretScanningAlert` has no field for it), and no
+  view, note, hint or message may add one: show the kind of secret (`typeName`, `secretType`) and where it was found,
+  never a value, a snippet or a comment that may repeat it. Opening the file at a place is the user's own content.
+  `SecretNeverShownTest` renders every security frame with a secret in GitHub's answers and must stay green.
 - `T` (`Command.TAGS`, which is `DRAFT` off the overview) opens `RepoPopup.Tags` on any overview, cloned or not, and
   in `RepoPopup.History`, where it keeps the history in `back` and, in a clone, the commit under the cursor in
   `target`. `Effect.LoadTags` reads the clone's tags (`onLocalTags`, with `Tag.Remote` from the push remote) or

@@ -217,7 +217,18 @@
   leaves out the rule's `help`, so the page reads the alert alone (`SecurityClient.alert`, `GET
   .../code-scanning/alerts/{number}`). A repository without an analysis answers `no analysis found` (404) and one
   without Code Security `Advanced Security must be enabled` (403): `refused` says what to set up for each. The
-  fine-grained permission a refusal names is `SecurityKind.permission`. Dismissing an alert is a write: update the
+  fine-grained permission a refusal names is `SecurityKind.permission`, the access `SecurityKind.access`. Secret
+  scanning's are `GET /repos/{repo}/secret-scanning/alerts?state=open&hide_secret=true`, paged the same way, as
+  `SecretScanningAlert`; GitHub gives no severity, so `AlertSeverity.ofSecretScanning` maps the `validity` (a public
+  leak one step worse) and `severityLabel` shows the validity. The page reads the alert alone (`GET
+  .../secret-scanning/alerts/{number}?hide_secret=true`) and the first page of its places (`GET
+  .../alerts/{number}/locations?per_page=100`, `SecurityClient.location`); the list's `first_location_detected` has no
+  `type`, so it is told by its fields. An issue's or a pull request's API address becomes its page on GitHub; any
+  other place without `html_url` opens the alert. GitHub answers `Secret scanning is disabled for the repository` (404)
+  both when it is off and when the user lacks access, so `refused` says both. **Never read the secret:** always send
+  `hide_secret=true`, and never parse `secret`, the bypass request or resolution comments, `metadata`, or anything of a
+  place but where it is: none of them may reach a record, a message, a log or a screen. `SecretNeverShownTest` feeds
+  a secret in each of them through the client, the model and every frame. Dismissing an alert is a write: update the
   scope in `docs/features.md#what-gh-luna-writes` first.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps

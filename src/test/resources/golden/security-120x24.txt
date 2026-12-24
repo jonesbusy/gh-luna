@@ -5,7 +5,7 @@
 │ Changes                                                  ││ Topics                                                   │
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
-│ asking G│ Dependabot  Code scanning  4 open                                                                │         │
+│ asking G│ Dependabot  Code scanning  Secret scanning  4 open                                               │         │
 │         │                                                                                                  │         │
 ╰─────────│› ✗ critical lodash             npm      web/package-lock.json     Prototype pollution ...  1mo   │─────────╯
 ╭ Files ──│  ✗ high     requests           pip      requirements.txt          Prototype pollution ...   1y   │─────────╮

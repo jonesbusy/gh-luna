@@ -1,0 +1,165 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.sun.net.httpserver.HttpServer;
+import io.github.jonesbusy.ghluna.auth.Token;
+import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
+import io.github.jonesbusy.ghluna.github.SecretScanningFixtures;
+import io.github.jonesbusy.ghluna.github.SecurityAlert;
+import io.github.jonesbusy.ghluna.github.SecurityClient;
+import io.github.jonesbusy.ghluna.github.SecurityKind;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A secret scanning alert's secret never reaches the screen: GitHub's answers below hold it in every field that may (the
+ * {@code secret}, the comments, the metadata, a place's snippet, an error's body), and it is looked for in the alert
+ * records, the model's state, the errors and each frame drawn, from the list to the alert read alone. The failure
+ * messages here never print a frame, so a failing test does not show it either.
+ */
+class SecretNeverShownTest {
+
+    private static final Token TOKEN = new Token("fake-test-token", "test");
+    private static final String BASE = "/repos/octocat/gh-luna/secret-scanning/alerts";
+
+    private record Reply(int status, String body) {}
+
+    private HttpServer server;
+    private final Map<String, Reply> replies = new HashMap<>();
+
+    @BeforeEach
+    void startServer() throws IOException {
+        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            Reply reply = replies.getOrDefault(
+                    exchange.getRequestURI().toString(), new Reply(404, "{\"message\":\"Not Found\"}"));
+            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(reply.status(), bytes.length == 0 ? -1 : bytes.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(bytes);
+            }
+        });
+        server.start();
+        replies.put(
+                BASE + "?state=open&per_page=100&hide_secret=true",
+                new Reply(
+                        200,
+                        "[" + SecretScanningFixtures.alert(3, "active", true) + ","
+                                + SecretScanningFixtures.alert(4, "unknown", false) + "]"));
+        replies.put(BASE + "/3?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(3, "active", true)));
+        replies.put(BASE + "/3/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
+        replies.put(BASE + "/4?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(4, "unknown", false)));
+        replies.put(
+                BASE + "/4/locations?per_page=100",
+                new Reply(502, "{\"message\":\"Bad Gateway\",\"secret\":\"" + SecretScanningFixtures.SECRET + "\"}"));
+    }
+
+    @AfterEach
+    void stopServer() {
+        server.stop(0);
+    }
+
+    private SecurityClient client() {
+        return SecretScanningFixtures.client(
+                TOKEN, "http://127.0.0.1:" + server.getAddress().getPort());
+    }
+
+    /** Fails without printing {@code text}, which would show the secret it holds. */
+    private static void assertHidden(String where, String text) {
+        assertFalse(text.contains(SecretScanningFixtures.SECRET_PART), "the secret shows in " + where);
+        assertFalse(text.contains(TOKEN.value()), "the token shows in " + where);
+    }
+
+    private static void assertNoFrameShowsIt(String where, AppModel model) {
+        for (int[] size : new int[][] {{60, 16}, {80, 24}, {120, 24}, {200, 50}, {300, 80}}) {
+            assertHidden(where + " at " + size[0] + "x" + size[1], ScreensGoldenTest.frame(model, size[0], size[1]));
+        }
+        assertHidden(where + " (the model's state)", model.state().toString());
+    }
+
+    /** The secret scanning tab of a repository's security popup. */
+    private static Effect.LoadSecurityAlerts secretTab(AppModel model) {
+        model.update(Command.SECURITY);
+        Effect.LoadSecurityAlerts load;
+        do {
+            load = assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        } while (load.kind() != SecurityKind.SECRET_SCANNING);
+        return load;
+    }
+
+    private static AppModel repository() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(Path.of("/work"), Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+        return model;
+    }
+
+    @Test
+    void theSecretReachesNeitherTheRecordsNorTheFramesNorTheErrors() throws IOException {
+        SecurityClient client = client();
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+
+        SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, load.kind());
+        assertTrue(listed.alerts().size() == 2, "both alerts are read");
+        for (SecurityAlert alert : listed.alerts()) {
+            assertHidden("a listed alert", alert.toString());
+            assertHidden("a listed alert's description", AppModel.alertDescription(alert));
+        }
+        model.onSecurityAlerts(load.requestId(), listed);
+        assertNoFrameShowsIt("the list", model);
+
+        // The alert read alone, with its places
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertNoFrameShowsIt("the alert while it is read", model);
+        SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.number());
+        assertHidden("the alert read alone", full.toString());
+        assertTrue(((SecretScanningAlert) full).locations().size() == 3, "every place is read");
+        model.onSecurityAlert(read.requestId(), full);
+        assertNoFrameShowsIt("the alert", model);
+        for (int scroll = 0; scroll < 10; scroll++) {
+            model.update(Command.MOVE_DOWN);
+        }
+        assertNoFrameShowsIt("the alert scrolled", model);
+        model.update(Command.CLOSE_OVERLAY);
+
+        // The other alert, whose places GitHub fails to give with the secret in its body
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert failing = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        IOException refused = assertThrows(
+                IOException.class, () -> client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.number()));
+        assertHidden("the error", refused.getMessage());
+        assertHidden("the error's text", refused.toString());
+        model.onSecurityAlertFailure(failing.requestId(), refused.getMessage());
+        assertNoFrameShowsIt("the failed alert", model);
+    }
+
+    /** The fake API answers only the reads that ask GitHub to hide the secret: any other is a 404 that fails above. */
+    @Test
+    void theAlertHasNoFieldThatMayHoldTheSecret() {
+        assertTrue(
+                Stream.of(SecretScanningAlert.class.getRecordComponents())
+                        .map(component -> component.getName().toLowerCase(Locale.ROOT))
+                        .noneMatch(name -> name.matches("secret|.*comment.*|metadata|snippet")),
+                "the record has a field that may hold the secret");
+    }
+}

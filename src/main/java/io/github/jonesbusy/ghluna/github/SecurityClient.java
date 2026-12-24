@@ -24,8 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A repository's security alerts, one {@link SecurityKind} at a time, one alert read alone, and the pull request that fixes a Dependabot
- * alert. Read-only: it makes no change.
+ * A repository's security alerts, one {@link SecurityKind} at a time, one alert read alone, and the pull request that
+ * fixes a Dependabot alert. Read-only: it makes no change. A secret scanning alert's secret is never read.
  */
 @Singleton
 public class SecurityClient {
@@ -75,6 +75,7 @@ public class SecurityClient {
         return switch (kind) {
             case DEPENDABOT -> dependabotAlerts(repo);
             case CODE_SCANNING -> codeScanningAlerts(repo);
+            case SECRET_SCANNING -> secretScanningAlerts(repo);
         };
     }
 
@@ -102,16 +103,32 @@ public class SecurityClient {
     }
 
     /**
+     * Blocking. The open secret scanning alerts of the repository, newest first: every page, one after the other, up to
+     * {@link #MAX_PAGES}. GitHub is asked to hide each secret ({@code hide_secret=true}), and its field is never read
+     * anyway. A refusal says what the token or the repository lacks.
+     */
+    public Listed secretScanningAlerts(RepoRef repo) throws IOException {
+        return listed(
+                SecurityKind.SECRET_SCANNING,
+                "/repos/" + repo.fullName() + "/secret-scanning/alerts?state=open&per_page=" + PER_PAGE
+                        + "&hide_secret=true",
+                SecurityClient::secretScanningAlert);
+    }
+
+    /**
      * Blocking. One alert read alone, which says more than the list: a code scanning alert's list leaves out its
-     * rule's help.
+     * rule's help, and a secret scanning alert's gives only the first place the secret was found, so the first page of
+     * its places is read too.
      */
     public SecurityAlert alert(RepoRef repo, SecurityKind kind, int number) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/"
+        String base = "/repos/" + repo.fullName() + "/"
                 + switch (kind) {
                     case DEPENDABOT -> "dependabot";
                     case CODE_SCANNING -> "code-scanning";
+                    case SECRET_SCANNING -> "secret-scanning";
                 }
                 + "/alerts/" + number;
+        String path = base + (kind == SecurityKind.SECRET_SCANNING ? "?hide_secret=true" : "");
         GitHubHttp.Response answer = http.get(path);
         if (!answer.ok()) {
             throw refused(kind, answer, path);
@@ -119,7 +136,21 @@ public class SecurityClient {
         return switch (kind) {
             case DEPENDABOT -> dependabotAlert(answer.json());
             case CODE_SCANNING -> codeScanningAlert(answer.json());
+            case SECRET_SCANNING -> withLocations(secretScanningAlert(answer.json()), base + "/locations");
         };
+    }
+
+    /** The first page of the places a secret was found, in place of the one place the alert names. */
+    private SecretScanningAlert withLocations(SecretScanningAlert alert, String base) throws IOException {
+        String path = base + "?per_page=" + PER_PAGE;
+        GitHubHttp.Response answer = http.get(path);
+        if (!answer.ok()) {
+            throw refused(SecurityKind.SECRET_SCANNING, answer, path);
+        }
+        List<SecretScanningAlert.Location> places = new ArrayList<>();
+        answer.json().forEach(place -> places.add(location(text(place, "type"), place.path("details"))));
+        boolean more = answer.link().flatMap(this::nextPage).isPresent();
+        return alert.withLocations(places, more);
     }
 
     /** Every page of a list of alerts, one after the other from the {@code Link} header, up to {@link #MAX_PAGES}. */
@@ -169,6 +200,13 @@ public class SecurityClient {
             return new IOException(message.strip()
                     + " Turn on GitHub Code Security (Advanced Security) in the repository's settings on GitHub.");
         }
+        if (kind == SecurityKind.SECRET_SCANNING && lower.contains("secret scanning is disabled")) {
+            // GitHub words a missing access the same way: say both
+            return new IOException(message.strip()
+                    + " Turn secret scanning on in the repository's security settings on GitHub. If it is on, they"
+                    + " need admin access to the repository, and a token with the security_events scope or the \""
+                    + kind.permission() + "\" read permission.");
+        }
         if (lower.contains("disabled") || lower.contains("not enabled")) {
             return new IOException(message.strip() + " Turn them on in the repository's security settings on GitHub.");
         }
@@ -183,11 +221,11 @@ public class SecurityClient {
             return new IOException("GitHub refused the " + what + (message.isEmpty() ? "" : " (" + message + ")")
                     + ": a classic token needs the security_events scope, a fine-grained token the \""
                     + kind.permission()
-                    + "\" read permission, and you need write access to the repository");
+                    + "\" read permission, and you need " + kind.access() + " to the repository");
         }
         if (answer.status() == 404) {
-            return new IOException("GitHub shows no " + what + " here (HTTP 404): they need write access to the"
-                    + " repository, and a token with the security_events scope or the \"" + kind.permission()
+            return new IOException("GitHub shows no " + what + " here (HTTP 404): they need " + kind.access()
+                    + " to the repository, and a token with the security_events scope or the \"" + kind.permission()
                     + "\" read permission");
         }
         return GitHubHttp.listFailure(answer, path);
@@ -267,6 +305,99 @@ public class SecurityClient {
                         text(instance.path("message"), "text")),
                 instant(alert, "created_at"),
                 text(alert, "html_url"));
+    }
+
+    /**
+     * A secret scanning alert, without its secret: the {@code secret} field is never read, nor any other that may hold
+     * it (the comments of a bypass request or a resolution, the {@code metadata}).
+     */
+    static SecretScanningAlert secretScanningAlert(JsonNode alert) {
+        String validity = text(alert, "validity");
+        boolean publiclyLeaked = alert.path("publicly_leaked").asBoolean(false);
+        Optional<SecretScanningAlert.Bypass> bypass =
+                alert.path("push_protection_bypassed").asBoolean(false)
+                        ? Optional.of(new SecretScanningAlert.Bypass(
+                                text(alert.path("push_protection_bypassed_by"), "login"),
+                                instant(alert, "push_protection_bypassed_at")))
+                        : Optional.empty();
+        Optional<SecretScanningAlert.Resolution> resolution = Optional.of(text(alert, "resolution"))
+                .filter(reason -> !reason.isBlank())
+                .map(reason -> new SecretScanningAlert.Resolution(
+                        reason, text(alert.path("resolved_by"), "login"), instant(alert, "resolved_at")));
+        JsonNode first = alert.path("first_location_detected");
+        List<SecretScanningAlert.Location> locations = first.isObject() ? List.of(location("", first)) : List.of();
+        return new SecretScanningAlert(
+                alert.path("number").asInt(),
+                text(alert, "state"),
+                AlertSeverity.ofSecretScanning(validity, publiclyLeaked),
+                text(alert, "secret_type"),
+                text(alert, "secret_type_display_name"),
+                text(alert, "provider"),
+                validity,
+                publiclyLeaked,
+                alert.path("multi_repo").asBoolean(false),
+                bypass,
+                resolution,
+                locations,
+                alert.path("has_more_locations").asBoolean(false),
+                instant(alert, "created_at"),
+                instant(alert, "updated_at"),
+                text(alert, "html_url"));
+    }
+
+    /** The places a location's details name by a field of their own: {@code issue_comment_url} for an issue comment. */
+    private static final List<String> PLACES = List.of(
+            "issue_title",
+            "issue_body",
+            "issue_comment",
+            "discussion_title",
+            "discussion_body",
+            "discussion_comment",
+            "pull_request_title",
+            "pull_request_body",
+            "pull_request_comment",
+            "pull_request_review",
+            "pull_request_review_comment");
+
+    /** An API address of an issue or a pull request, which its page on GitHub follows. */
+    private static final Pattern API_ITEM = Pattern.compile("/repos/([^/]+/[^/]+)/(issues|pulls)/(\\d+)$");
+
+    /**
+     * One place a secret was found, from its {@code details}: only where it is, never what it says. The alert's first
+     * place has no {@code type}: it is told by its fields.
+     */
+    static SecretScanningAlert.Location location(String type, JsonNode details) {
+        String kind = type;
+        if (kind.isBlank()) {
+            kind = details.has("page_url")
+                    ? "wiki_commit"
+                    : details.has("job_id")
+                            ? "actions_log"
+                            : details.has("commit_sha") && details.has("path")
+                                    ? "commit"
+                                    : PLACES.stream()
+                                            .filter(place -> details.has(place + "_url"))
+                                            .findFirst()
+                                            .orElse("");
+        }
+        String web = text(details, "html_url");
+        if (web.isBlank()) {
+            web = text(details, "page_url");
+        }
+        if (web.isBlank() && !kind.isBlank()) {
+            Matcher item = API_ITEM.matcher(text(details, kind + "_url"));
+            if (item.find()) {
+                web = "https://github.com/" + item.group(1) + "/"
+                        + (item.group(2).equals("pulls") ? "pull" : "issues") + "/" + item.group(3);
+            }
+        }
+        return new SecretScanningAlert.Location(
+                kind,
+                text(details, "path"),
+                details.path("start_line").asInt(0),
+                details.path("end_line").asInt(0),
+                text(details, "commit_sha"),
+                web);
     }
 
     /** The newest CVSS rating the advisory has: version 4, then 3, then the older single field. */

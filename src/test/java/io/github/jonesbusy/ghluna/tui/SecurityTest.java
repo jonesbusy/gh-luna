@@ -8,6 +8,7 @@ import io.github.jonesbusy.ghluna.github.AlertSeverity;
 import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.FixingPull;
+import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
@@ -23,7 +24,8 @@ import org.junit.jupiter.api.Test;
 /**
  * $ opens the security alerts of a repository from any of its tabs: Dependabot's open alerts, worst first, Enter reads
  * one in full and looks for the pull request that fixes it, and Enter there opens that pull request here. Tab shows the
- * code scanning alerts, where Enter on an alert opens its file at its lines.
+ * code scanning alerts, where Enter on an alert opens its file at its lines, and the secret scanning alerts, where it
+ * opens the first place the secret was found.
  */
 class SecurityTest {
 
@@ -556,5 +558,201 @@ class SecurityTest {
         model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-60x16.txt", model, 60, 16);
+    }
+
+    private static final String SECRET_COMMIT = "f14d7debf9775f957cf4f1e8176da0786431f72b";
+
+    private static final SecretScanningAlert.Location IN_FILE =
+            new SecretScanningAlert.Location("commit", "config/app.yml", 3, 3, SECRET_COMMIT, "");
+
+    private static final SecretScanningAlert.Location IN_COMMENT = new SecretScanningAlert.Location(
+            "issue_comment", "", 0, 0, "", "https://github.com/octocat/gh-luna/issues/12#issuecomment-1081119451");
+
+    static SecretScanningAlert secret(
+            int number,
+            String type,
+            String name,
+            String provider,
+            String validity,
+            boolean leaked,
+            boolean bypassed,
+            List<SecretScanningAlert.Location> locations,
+            int daysAgo) {
+        return new SecretScanningAlert(
+                number,
+                "open",
+                AlertSeverity.ofSecretScanning(validity, leaked),
+                type,
+                name,
+                provider,
+                validity,
+                leaked,
+                false,
+                bypassed
+                        ? Optional.of(new SecretScanningAlert.Bypass("hubot", NOW.minusSeconds(daysAgo * 86_400L)))
+                        : Optional.empty(),
+                Optional.empty(),
+                locations,
+                false,
+                NOW.minusSeconds(daysAgo * 86_400L),
+                NOW.minusSeconds(86_400L),
+                "https://github.com/octocat/gh-luna/security/secret-scanning/" + number);
+    }
+
+    private static final List<SecurityAlert> SECRETS = List.of(
+            secret(2, "slack_api_token", "Slack API Token", "Slack", "inactive", false, false, List.of(IN_COMMENT), 60),
+            secret(
+                    3,
+                    "github_personal_access_token",
+                    "GitHub Personal Access Token",
+                    "GitHub",
+                    "active",
+                    false,
+                    true,
+                    List.of(IN_FILE),
+                    14),
+            secret(
+                    4,
+                    "aws_access_key_id",
+                    "Amazon AWS Access Key ID",
+                    "Amazon AWS",
+                    "unknown",
+                    true,
+                    false,
+                    List.of(),
+                    5));
+
+    /** The popup on the secret scanning tab with {@link #SECRETS} read. */
+    private static AppModel secrets() {
+        AppModel model = listed();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        assertEquals(SecurityKind.SECRET_SCANNING, load.kind());
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SECRETS, false));
+        return model;
+    }
+
+    /** {@link #SECRETS}'s GitHub token with every place it was found, as the alert read alone gives it. */
+    private static SecretScanningAlert everyPlace() {
+        return ((SecretScanningAlert) SECRETS.get(1)).withLocations(List.of(IN_FILE, IN_COMMENT), true);
+    }
+
+    @Test
+    void theSecretsAreSortedByTheirValidity() {
+        AppModel model = secrets();
+        assertEquals(List.of(4, 3, 2), numbers(popup(model)));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/secret-scanning/4"),
+                model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void noOpenSecretOpensTheSecretScanningPageOnGitHub() {
+        AppModel model = listed();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/secret-scanning"),
+                model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void enterReadsTheSecretAloneThenOpensItsFileAtTheLineAndEscComesBack() {
+        AppModel model = secrets();
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertEquals(
+                new Effect.LoadSecurityAlert(read.requestId(), PullFixtures.GH_LUNA, SecurityKind.SECRET_SCANNING, 3),
+                read);
+        assertTrue(popup(model).page().orElseThrow().reading());
+        assertEquals(
+                new KeyMap.Hint("enter", "file"),
+                AppView.hintsFor(model.state()).getFirst());
+        model.onSecurityAlert(read.requestId(), everyPlace());
+        assertEquals(everyPlace(), popup(model).page().orElseThrow().alert());
+
+        Effect.ReadRemoteFile file = assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
+        assertEquals(
+                new Effect.ReadRemoteFile(file.requestId(), PullFixtures.GH_LUNA, "config/app.yml", SECRET_COMMIT),
+                file);
+        RepoPopup.File viewer =
+                assertInstanceOf(RepoPopup.File.class, model.state().repoPopup().orElseThrow());
+        assertEquals(2, viewer.line().getAsInt());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(3, popup(model).page().orElseThrow().alert().number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).page().isEmpty());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+    }
+
+    @Test
+    void aSecretFoundInACommentOpensTheCommentOnGitHub() {
+        AppModel model = secrets();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), SECRETS.get(0));
+        assertEquals(
+                new KeyMap.Hint("enter", "location"),
+                AppView.hintsFor(model.state()).getFirst());
+        assertEquals(new Effect.OpenUrl(IN_COMMENT.webUrl()), model.update(Command.OPEN));
+    }
+
+    @Test
+    void aSecretWithoutAPlaceSaysSo() {
+        AppModel model = secrets();
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        model.onSecurityAlert(read.requestId(), SECRETS.get(2));
+        assertEquals(
+                new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(
+                Optional.of("GitHub names no place for this secret"),
+                popup(model).page().orElseThrow().note().map(AppState.OpenRepo.Note::text));
+    }
+
+    @Test
+    void secretScanning80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-secret-scanning-80x24.txt", secrets(), 80, 24);
+    }
+
+    @Test
+    void secretScanning120x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-secret-scanning-120x24.txt", secrets(), 120, 24);
+    }
+
+    @Test
+    void secretScanning60x16() throws IOException {
+        ScreensGoldenTest.assertGolden("security-secret-scanning-60x16.txt", secrets(), 60, 16);
+    }
+
+    @Test
+    void secretScanningDisabled80x24() throws IOException {
+        AppModel model = listed();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        model.onSecurityAlertsFailure(
+                load.requestId(),
+                "Secret scanning is disabled for the repository, or the repository was not found. Turn secret scanning"
+                        + " on in the repository's security settings on GitHub. If it is on, they need admin access to"
+                        + " the repository, and a token with the security_events scope or the \"Secret scanning"
+                        + " alerts\" read permission.");
+        ScreensGoldenTest.assertGolden("security-secret-scanning-refused-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void secretScanningAlert80x24() throws IOException {
+        AppModel model = secrets();
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        ScreensGoldenTest.assertGolden("security-secret-scanning-alert-reading-80x24.txt", model, 80, 24);
+        model.onSecurityAlert(read.requestId(), everyPlace());
+        ScreensGoldenTest.assertGolden("security-secret-scanning-alert-80x24.txt", model, 80, 24);
+        ScreensGoldenTest.assertGolden("security-secret-scanning-alert-60x16.txt", model, 60, 16);
     }
 }

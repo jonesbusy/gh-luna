@@ -6,7 +6,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning                                                │ │
+│ │ Dependabot  Code scanning  Secret scanning                               │ │
 │ │                                                                          │ │
 │ │ ✗ Cannot read the code scanning alerts: no analysis found: no tool has   │ │
 ╰─│ analysed the repository yet. Set up code scanning (CodeQL's default      │─╯

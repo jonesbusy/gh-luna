@@ -32,9 +32,11 @@ with a fine-grained token, and starring or unstarring (`*`) needs `Starring: Rea
 The security alerts (`$`) need write access to the repository or more, and a token that may read them: a classic
 token with the `security_events` scope (or `repo`, which includes it; `gh auth refresh -s security_events` adds it to
 the GitHub CLI login), or a fine-grained token with the repository permission `Dependabot alerts: Read-only`, and
-`Code scanning alerts: Read-only` for the code scanning tab. Finding the pull request that fixes an alert also reads
-pull requests (`Pull requests: Read-only`), and opening a code scanning alert's file reads the repository's contents
-(`Contents: Read-only`).
+`Code scanning alerts: Read-only` for the code scanning tab, `Secret scanning alerts: Read-only` for the secret
+scanning tab. GitHub shows secret scanning alerts only to the repository's admins (and an organisation's owners and
+security managers). Finding the pull request that fixes an alert also reads pull requests (`Pull requests: Read-only`),
+and opening the file of a code scanning alert or of a secret's place reads the repository's contents (`Contents:
+Read-only`).
 
 The inbox needs a classic token with the `notifications` or `repo` scope; `gh auth login` grants `repo`. GitHub
 refuses notifications to fine-grained tokens, so with one in `GH_TOKEN` the inbox says so and the rest of gh-luna keeps
