@@ -192,6 +192,83 @@ class ChangeBaseTest {
                 detail(model).change());
     }
 
+    /** B on an open pull request, with {@code page} as GitHub's answer. */
+    private static AppModel withPage(PullClient.BranchPage page) {
+        AppModel model = pullWith(PullFixtures.clean());
+        Effect.LoadGitHubBranches load =
+                assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.PULL_BRANCH));
+        model.onGitHubBranches(load.requestId(), page);
+        return model;
+    }
+
+    private static PullClient.BranchPage cut() {
+        return new PullClient.BranchPage(BRANCHES.branches(), PullClient.BranchPage.Cut.UNREAD);
+    }
+
+    @Test
+    void aCutListOffersTheNameTypedAfterTheBranchesThatHoldIt() {
+        AppModel model = withPage(cut());
+        type(model, "release");
+        assertEquals(
+                List.of("release-1.x", "release-2.x"),
+                popup(model).shown().stream().map(Branch::name).toList());
+        assertEquals(Optional.of("release"), popup(model).typedName());
+        assertEquals(3, popup(model).rows());
+        assertEquals(Optional.of("release-1.x"), popup(model).chosen(), "the cursor starts on the first branch");
+        assertTrue(frame(model).contains("typed, not among those read"), frame(model));
+
+        model.update(Command.END);
+        assertTrue(popup(model).onTyped());
+        model.update(Command.MOVE_DOWN);
+        assertEquals(2, popup(model).clampedCursor(), "the typed name is the last row");
+        model.update(Command.OPEN);
+        assertEquals(Optional.of(PullOperation.CHANGE_BASE), detail(model).proposed());
+        assertEquals(
+                Optional.of(new PullChange.Base("main", "release")),
+                detail(model).change());
+    }
+
+    @Test
+    void theBranchNamedExactlyAsTypedComesFirstAndACutListThenOffersNoTypedRow() {
+        PullClient.BranchPage page = new PullClient.BranchPage(
+                List.of(
+                        new Branch("release-old", Optional.empty()),
+                        new Branch("main", Optional.empty()),
+                        new Branch("release", Optional.empty())),
+                PullClient.BranchPage.Cut.OLDER);
+        AppModel model = withPage(page);
+        type(model, "release");
+        assertEquals(
+                List.of("release", "release-old"),
+                popup(model).shown().stream().map(Branch::name).toList());
+        assertEquals(Optional.empty(), popup(model).typedName(), "a branch read has that name");
+        assertEquals(2, popup(model).rows());
+        model.update(Command.OPEN);
+        assertEquals(
+                Optional.of(new PullChange.Base("main", "release")),
+                detail(model).change());
+    }
+
+    @Test
+    void aCompleteListOffersNoNameGitHubDoesNotHaveBesideTheBranchesItHas() {
+        AppModel model = withBranches();
+        type(model, "release");
+        assertEquals(Optional.empty(), popup(model).typedName());
+        assertEquals(2, popup(model).rows());
+        model.update(Command.END);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(Optional.of("release-2.x"), popup(model).chosen());
+        assertFalse(frame(model).contains("typed, not among those read"), frame(model));
+    }
+
+    @Test
+    void typedRowInACutList80x24() throws IOException {
+        AppModel model = withPage(cut());
+        type(model, "release");
+        model.update(Command.END);
+        ScreensGoldenTest.assertGolden("pull-base-typed-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void aSpaceIsNoPartOfABranchName() {
         AppModel model = withBranches();

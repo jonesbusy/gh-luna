@@ -807,8 +807,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   request lists the branches of its repository, the most recently committed first, each with how far it is ahead of and
   behind the default branch, the current base marked; type to filter. `Enter` proposes the branch under the cursor, and
   the confirmation names the exact move (`Change the base of #42 from main to release-1.x?`); a second `Enter` sends it
-  (`PATCH /repos/{repo}/pulls/{number}` with `base`). A repository with more branches than the popup lists says so:
-  type a full name and `Enter` proposes it as typed, for GitHub to check. Then the head (base, merge state, conflicts),
+  (`PATCH /repos/{repo}/pulls/{number}` with `base`). Typing `main` puts a branch named exactly `main` first. A repository with more
+  branches than the popup lists says so: a full name typed that no branch read has is then offered as its own row,
+  after the branches that hold it, and `Enter` on it proposes it as typed, for GitHub to check. Then the head (base, merge state, conflicts),
   the checks, the issues it closes (GitHub links those into the default branch only) and the timeline are read again;
   the diff and the commits are read with the new base the next time they open. GitHub's reason comes with a refusal,
   such as a branch it does not have or a pull request you may not edit. It is refused before any call on a closed or

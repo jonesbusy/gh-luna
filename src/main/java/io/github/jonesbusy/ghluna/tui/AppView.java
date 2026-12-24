@@ -8651,8 +8651,8 @@ public final class AppView {
         } else {
             List<Line> lines = new ArrayList<>();
             int cursor = base.clampedCursor();
-            int longest = shown.stream()
-                    .map(Branch::name)
+            Optional<String> typed = base.typedName();
+            int longest = Stream.concat(shown.stream().map(Branch::name), typed.stream())
                     .mapToInt(CharWidth::of)
                     .max()
                     .orElse(0);
@@ -8667,6 +8667,17 @@ public final class AppView {
                 }
                 lines.add(selectable(spans, index == cursor, inner));
             }
+            // A cut list: the full name typed may be a branch past the ones read, which GitHub checks
+            typed.ifPresent(name -> {
+                boolean selected = cursor == shown.size();
+                lines.add(selectable(
+                        List.of(
+                                marker(selected),
+                                Span.raw(fit(name, nameWidth)),
+                                Span.styled(" typed, not among those read", theme.label())),
+                        selected,
+                        inner));
+            });
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
             if (base.cut() != PullClient.BranchPage.Cut.NOTHING) {
                 // A very large repository has branches whose date is not read: a newer one may be missing

@@ -2151,36 +2151,63 @@ public sealed interface PullPopup {
                     Optional.empty());
         }
 
-        /** The branches whose name holds the filter, ignoring case. */
+        /**
+         * The branches whose name holds the filter, ignoring case, the one named exactly the filter first: typing
+         * {@code main} never proposes {@code main-old}.
+         */
         public List<Branch> shown() {
-            String needle = filter.strip().toLowerCase(Locale.ROOT);
-            return branches.orElse(List.of()).stream()
+            String name = filter.strip();
+            String needle = name.toLowerCase(Locale.ROOT);
+            List<Branch> matching = branches.orElse(List.of()).stream()
                     .filter(branch -> branch.name().toLowerCase(Locale.ROOT).contains(needle))
                     .toList();
+            List<Branch> exact = matching.stream()
+                    .filter(branch -> branch.name().equals(name))
+                    .toList();
+            if (exact.isEmpty()) {
+                return matching;
+            }
+            List<Branch> ordered = new ArrayList<>(exact);
+            matching.stream().filter(branch -> !exact.contains(branch)).forEach(ordered::add);
+            return List.copyOf(ordered);
+        }
+
+        /** The rows the list has: the branches shown, then the name typed when it is offered. */
+        public int rows() {
+            return shown().size() + (typedName().isPresent() ? 1 : 0);
         }
 
         public int clampedCursor() {
-            return Clamp.index(cursor, shown().size());
+            return Clamp.index(cursor, rows());
         }
 
         /**
-         * The name typed, once the branches are read, when no branch read holds it: GitHub may have it past the ones
-         * read.
+         * The name typed, once the branches are read, when no branch read has it: alone when none holds it, and also
+         * after the matches when the list is cut, since GitHub may have it past the ones read. A complete list offers no
+         * name GitHub does not have beside the branches it does.
          */
         public Optional<String> typedName() {
             String name = filter.strip();
-            if (branches.isEmpty() || name.isEmpty() || !shown().isEmpty()) {
+            if (branches.isEmpty() || name.isEmpty()) {
                 return Optional.empty();
             }
-            return Optional.of(name);
+            List<Branch> shown = shown();
+            boolean offered = shown.isEmpty()
+                    || (cut != PullClient.BranchPage.Cut.NOTHING
+                            && !shown.getFirst().name().equals(name));
+            return offered ? Optional.of(name) : Optional.empty();
+        }
+
+        /** Whether the cursor is on the name typed rather than on a branch read. */
+        public boolean onTyped() {
+            return typedName().isPresent() && clampedCursor() == shown().size();
         }
 
         /** What Enter proposes as the new base: the branch under the cursor, or the name typed. */
         public Optional<String> chosen() {
             List<Branch> shown = shown();
-            return shown.isEmpty()
-                    ? typedName()
-                    : Optional.of(shown.get(clampedCursor()).name());
+            int at = clampedCursor();
+            return at < shown.size() ? Optional.of(shown.get(at).name()) : typedName();
         }
 
         Base moved(int delta) {
