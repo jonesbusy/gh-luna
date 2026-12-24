@@ -972,6 +972,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   accepts, the run shows as queued in its next attempt, and the run, its jobs and the list are read again a few seconds
   later, once the new attempt has started; `r` follows it as it runs. A refusal (a run too old, a missing permission)
   shows GitHub's reason in the popup.
+- **Cancel a run:** `x` on a queued or running run, on the tab or in the run's popup, among its jobs and steps too,
+  proposes to cancel it; the confirmation names the workflow, the run number, its title, its branch and the
+  repository. `Enter` confirms, and `Esc` (*keep running*) leaves the run alone. `x` shows in the keys only while the
+  run can be cancelled; on a finished run it says why not. GitHub accepts at once and stops the jobs a few seconds
+  later, so the run shows as `cancelling` until a read says it finished; a later attempt, re-run meanwhile, shows its
+  own state. The runs, and the run of an open popup with its jobs, are read again a few seconds after GitHub accepts,
+  then every 10 seconds while it is still cancelling and the actions tab is shown; once it has finished, its jobs are
+  read once more. A refusal, a run that already finished or a token without the permission, keeps the confirmation
+  with GitHub's reason. gh-luna does not force-cancel a run.
 - **Run a workflow:** `t` runs a workflow that has a `workflow_dispatch` trigger. Its file is read for the trigger's
   inputs, and a form asks for the branch (the default branch to start with) and each input, filled with its default.
   Text inputs are typed; a choice or a boolean changes with `←` `→` or space. `Tab`, `↑` `↓` move between fields,
@@ -987,7 +996,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
   lines off when two steps share a second. Timestamps, terminal colours and every other escape sequence are removed, a
   group starts with `▸`, an error with `✗` and a warning with `!`. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
-  last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna never cancels a workflow, and re-runs only the job, the jobs or the check you confirm.
+  last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna cancels only the run you confirm, and re-runs only the job, the jobs or the check you confirm.
 
 ## Releases
 
@@ -1332,8 +1341,10 @@ The full list of writes:
   approve a workflow run
   GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
   change under `.github/`.
+- **Cancel a workflow run:** cancel one queued or running run you confirm
+  (`POST /repos/{repo}/actions/runs/{run_id}/cancel`), never a force-cancel.
 
-It never edits another person's comment, or cancels a run. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
+It never edits another person's comment. The file viewer never writes. `e` hands a file of a clone to your own editor: what it saves is up to you and the editor, not gh-luna.
 
 Its own files are written without a popup, since they change nothing in a repository or on GitHub: the
 [saved lists](configuration.md#saved-lists) and the [feed filter](configuration.md#feed-filter).

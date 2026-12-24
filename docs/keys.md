@@ -144,6 +144,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | `R` | Actions tab or a run: re-run it, as a new attempt on the same commit. A popup offers the job under the cursor (in a run), the failed jobs (when some failed) and all jobs; `Enter` proposes the choice and `Enter` in the confirmation starts it. A run that has not finished is refused |
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |
 | `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
+| `x` | Actions tab or a run's popup, its jobs and steps too: cancel the run while it is queued or runs. Offered only then; `Enter` confirms |
 | `←` `→` | In the jobs and steps of a run: hide or show the steps of the job under the cursor. In a job log: jump between steps |
 | `End` | In the steps of a job that runs (see [features](features.md#github-actions)): follow the step that runs again, after scrolling away from it |
 

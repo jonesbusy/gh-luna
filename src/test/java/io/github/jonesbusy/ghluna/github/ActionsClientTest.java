@@ -586,6 +586,28 @@ class ActionsClientTest {
     }
 
     @Test
+    void cancellingARunPostsToItsCancelEndpoint() throws IOException {
+        reply("POST /repos/octocat/gh-luna/actions/runs/45979952124/cancel", 202, "{}");
+
+        client().cancelRun(REPO, 45979952124L);
+
+        assertTrue(
+                requests.contains("POST /repos/octocat/gh-luna/actions/runs/45979952124/cancel"), requests.toString());
+    }
+
+    @Test
+    void aRefusedCancelSaysWhy() {
+        reply(
+                "POST /repos/octocat/gh-luna/actions/runs/45979952124/cancel",
+                409,
+                "{\"message\":\"Cannot cancel a workflow run that is completed.\"}");
+
+        IOException failure = assertThrows(IOException.class, () -> client().cancelRun(REPO, 45979952124L));
+
+        assertEquals("Cannot cancel a workflow run that is completed.", failure.getMessage());
+    }
+
+    @Test
     void rerunningAJobPostsToItsRerunEndpoint() throws IOException {
         reply("POST /repos/octocat/gh-luna/actions/jobs/55/rerun", 201, "");
 

@@ -383,6 +383,7 @@ public final class AppView {
                         case RepoPopup.Dispatch dispatch -> dispatchDialog(dispatch, width, height);
                         case RepoPopup.ApproveRun approve -> approveRunDialog(approve, width);
                         case RepoPopup.Rerun rerun -> rerunDialog(rerun, width);
+                        case RepoPopup.CancelRun cancel -> cancelRunDialog(cancel, width);
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
                         case RepoPopup.Security security ->
@@ -3290,6 +3291,28 @@ public final class AppView {
         };
     }
 
+    /** The key that cancels the run, in a run popup's key line, while GitHub can still cancel it. */
+    private static String cancelKey(WorkflowRun run) {
+        return run.cancellable() ? " · x cancel" : "";
+    }
+
+    /** The cancel of a run: the confirmation over it asks the question, then it says how GitHub answered. */
+    private Element cancelRunDialog(RepoPopup.CancelRun cancel, int width) {
+        int dialogWidth = confirmWidth(width);
+        List<Element> rows = new ArrayList<>();
+        WorkflowRun run = cancel.run();
+        rows.add(lineElement(padded(Line.from(
+                Span.styled(run.workflow() + " #" + run.number(), Style.EMPTY.bold()),
+                Span.styled(" · " + run.branch() + " · " + run.state(), theme.label())))));
+        Line status = cancel.failure()
+                .map(this::failure)
+                .orElseGet(() -> cancel.running().isPresent()
+                        ? pending("Asking GitHub to cancel the run")
+                        : line("GitHub stops its jobs where they are, and the run ends as cancelled.", theme.label()));
+        wrap(status, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        return popup(" Cancel run ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
     /**
      * The watch popup: GitHub's three states, the current one marked with ●, each with what it notifies of. GitHub's
      * custom watch is only on its page, which o opens.
@@ -3760,7 +3783,7 @@ public final class AppView {
         elements.add(lineElement(line(
                 popup.artifacts().cursor().isPresent()
                         ? " o download in the browser · r refresh · esc close"
-                        : " enter steps · R re-run · o browser · r refresh · esc close",
+                        : " enter steps" + cancelKey(run) + " · R re-run · o browser · r refresh · esc close",
                 theme.label())));
         return popup(" " + run.workflow() + " #" + run.number() + " ", elements)
                 .width(readerWidth(width))
@@ -3873,8 +3896,9 @@ public final class AppView {
                 theme.label())));
         // The popup's border and margin, its title, facts and key lines
         elements.add(lines(runRows(popup, Math.max(1, height - 7), inner)));
-        elements.add(lineElement(
-                line(" enter log · ←→ steps · R re-run · o browser · r refresh · esc back", theme.label())));
+        elements.add(lineElement(line(
+                " enter log · ←→ steps" + cancelKey(run) + " · R re-run · o browser · r refresh · esc back",
+                theme.label())));
         return popup(" " + run.workflow() + " #" + run.number() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
@@ -5589,11 +5613,16 @@ public final class AppView {
 
     /** Enter and Esc, with {@code middle} between them: another key the proposal accepts. */
     private Line confirmChips(List<Span> middle) {
+        return confirmChips(middle, "cancel");
+    }
+
+    /** The chips under a question, Esc worded for what it leaves as it is. */
+    private Line confirmChips(List<Span> middle, String esc) {
         List<Span> spans = new ArrayList<>(
                 List.of(Span.styled(" enter ", theme.keyChip()), Span.styled(" confirm   ", theme.keyLabel())));
         spans.addAll(middle);
         spans.add(Span.styled(" esc ", theme.keyChip()));
-        spans.add(Span.styled(" cancel", theme.keyLabel()));
+        spans.add(Span.styled(" " + esc, theme.keyLabel()));
         return Line.from(spans);
     }
 
@@ -6955,14 +6984,19 @@ public final class AppView {
                                                                     .isEmpty(),
                                                             security.selected().flatMap(AppView::alertX))
                                                     : KeyMap.SECURITY_EMPTY_HINTS);
-                case RepoPopup.Run run ->
-                    run.log().isPresent()
+                case RepoPopup.Run run -> {
+                    List<KeyMap.Hint> hints = run.log().isPresent()
                             ? logHints(run.log().get())
                             : run.stepsShown()
                                     ? KeyMap.RUN_STEP_HINTS
                                     : run.artifacts().cursor().isPresent()
                                             ? KeyMap.RUN_ARTIFACT_HINTS
                                             : KeyMap.RUN_HINTS;
+                    // Not offered on an artifact: the key acts on the run, which the row under the cursor is not
+                    boolean onRun = run.log().isEmpty()
+                            && (run.stepsShown() || run.artifacts().cursor().isEmpty());
+                    yield onRun && run.run().cancellable() ? KeyMap.withCancelRun(hints) : hints;
+                }
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Watch watch -> {
                     if (watch.proposed()) {
@@ -6980,6 +7014,17 @@ public final class AppView {
                     yield rerun.running().isPresent()
                             ? List.of(new KeyMap.Hint("q", "quit"))
                             : KeyMap.rerunHints(!rerun.choices().isEmpty(), rerun.fromList());
+                }
+                case RepoPopup.CancelRun cancel -> {
+                    if (cancel.proposed()) {
+                        yield KeyMap.CANCEL_RUN_HINTS;
+                    }
+                    yield cancel.running().isPresent()
+                            ? List.of(new KeyMap.Hint("q", "quit"))
+                            : List.of(
+                                    new KeyMap.Hint("o", "browser"),
+                                    new KeyMap.Hint("esc", cancel.back().isPresent() ? "back" : "close"),
+                                    new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.ApproveRun approve -> {
                     if (approve.proposed()) {
@@ -7224,6 +7269,14 @@ public final class AppView {
                     && width >= WIDE
                     && open.work().readme().readme().isPresent()) {
                 hints = KeyMap.withReadme(hints);
+            }
+            if (open.work().section() == Section.ACTIONS
+                    && open.work()
+                            .actions()
+                            .selected()
+                            .filter(WorkflowRun::cancellable)
+                            .isPresent()) {
+                hints = KeyMap.withCancelRun(hints);
             }
             return open.work().section() == Section.ACTIONS
                             && open.work()
@@ -7916,6 +7969,8 @@ public final class AppView {
     private Optional<Element> confirmDialog(AppState state, int width) {
         List<Line> question = new ArrayList<>();
         List<Span> middle = List.of();
+        // Esc on the cancel of a run leaves the run alone: "cancel" there would read as the opposite
+        String esc = "cancel";
         boolean danger = false;
         if (state.screen() == Screen.DASHBOARD) {
             Optional<Dashboard.Bulk.Proposal> proposal =
@@ -8209,6 +8264,13 @@ public final class AppView {
                 RepoPopup.Rerun.Scope scope = rerun.chosen().orElseThrow();
                 question.add(questionLine("Re-run " + AppModel.rerunWhat(rerun, scope) + " on the same commit?"));
                 question.add(line(rerunConsequence(rerun, scope), theme.label()));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.CancelRun cancel && cancel.proposed()) {
+                WorkflowRun run = cancel.run();
+                question.add(questionLine("Cancel the run " + run.workflow() + " #" + run.number() + " \u201c"
+                        + run.title() + "\u201d on " + run.branch() + " in "
+                        + open.repo().fullName() + "?"));
+                danger = true;
+                esc = KeyMap.KEEP_RUNNING;
             } else if (work.popup().orElse(null) instanceof RepoPopup.Dispatch dispatch && dispatch.proposed()) {
                 question.add(questionLine("Run the workflow \u201c" + dispatch.name() + "\u201d on " + dispatch.ref()
                         + " in " + open.repo().fullName() + "?"));
@@ -8250,7 +8312,7 @@ public final class AppView {
             wrap(line, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(confirmChips(middle))));
+        rows.add(lineElement(padded(confirmChips(middle, esc))));
         return Optional.of(dialog(" Confirm ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(danger ? theme.error() : theme.accent())

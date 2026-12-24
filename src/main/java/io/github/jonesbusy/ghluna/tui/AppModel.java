@@ -626,6 +626,12 @@ public final class AppModel {
         record RerunRun(long requestId, RepoRef repo, long runId, boolean failedOnly, String what) implements Effect {}
 
         /**
+         * Cancels a queued or running run, once the user confirmed it on the actions tab or in the run popup. Reported
+         * through {@link #onRunCancelled} or {@link #onRunCancelRefused}.
+         */
+        record CancelRun(long requestId, RepoRef repo, WorkflowRun run) implements Effect {}
+
+        /**
          * The commits of the last year on the default branch, reported through {@link #onYearCommits} or {@link
          * #onYearCommitsFailure}. It can wait for GitHub to count them: it stops once {@link #wantsCount} says no.
          * Read-only.
@@ -2189,6 +2195,10 @@ public final class AppModel {
                 }
                 if (state.screen() == Screen.DASHBOARD) {
                     yield proposeDashboardClose();
+                }
+                // x on the actions tab cancels the run under the cursor
+                if (onActions()) {
+                    yield proposeCancelRun();
                 }
                 if (repoPullList() || repoIssueList()) {
                     yield proposeRepoClose();
@@ -9600,6 +9610,7 @@ public final class AppModel {
             case RepoPopup.Commit _,
                     RepoPopup.ReleasePage _,
                     RepoPopup.Rerun _,
+                    RepoPopup.CancelRun _,
                     RepoPopup.NewTag _,
                     RepoPopup.CommitCompose _,
                     RepoPopup.FindFile _,
@@ -9629,6 +9640,7 @@ public final class AppModel {
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.Rerun rerun -> rerunCommand(rerun, command);
+            case RepoPopup.CancelRun cancel -> cancelRunCommand(cancel, command);
             case RepoPopup.Watch watch -> watchCommand(watch, command);
             case RepoPopup.Security security -> securityCommand(security, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
@@ -12040,6 +12052,7 @@ public final class AppModel {
             case UNFOLD -> run.stepsShown() ? setRepoPopup(run.unfold()) : Effect.NONE;
             case FOLD -> run.stepsShown() ? setRepoPopup(run.fold()) : Effect.NONE;
             case REPLY -> openRerun(run, false);
+            case CLOSE -> proposeCancelRun(run);
             case REFRESH -> {
                 long id = nextId();
                 setRepoPopup(run.requesting(id));
@@ -12211,6 +12224,117 @@ public final class AppModel {
                 .filter(RepoPopup.Rerun.class::isInstance)
                 .map(RepoPopup.Rerun.class::cast)
                 .filter(rerun -> rerun.running().filter(id -> id == requestId).isPresent());
+    }
+
+    /** The key x on the actions tab: proposes to cancel the run under the cursor, while it is queued or runs. */
+    private Effect proposeCancelRun() {
+        ActionsTab actions = state.open().work().actions();
+        if (actions.filter().typing()) {
+            return Effect.NONE;
+        }
+        Optional<WorkflowRun> run = actions.selected();
+        if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        Optional<String> refusal = cancelRefusal(run.get());
+        if (refusal.isPresent()) {
+            setActions(actions.withNotice(refusal));
+            return Effect.NONE;
+        }
+        return setRepoPopup(RepoPopup.CancelRun.of(Optional.empty(), run.get()));
+    }
+
+    /** The key x in the run popup: proposes to cancel the run it shows, while it is queued or runs. */
+    private Effect proposeCancelRun(RepoPopup.Run run) {
+        Optional<String> refusal = cancelRefusal(run.run());
+        if (refusal.isPresent()) {
+            return setRepoPopup(run.withFailure(refusal.get()));
+        }
+        return setRepoPopup(RepoPopup.CancelRun.of(Optional.of(run), run.run()));
+    }
+
+    /** Why the run cannot be cancelled: it finished, or GitHub already stops it. */
+    private static Optional<String> cancelRefusal(WorkflowRun run) {
+        String name = run.workflow() + " #" + run.number();
+        if (run.cancelling()) {
+            return Optional.of(name + " is already being cancelled");
+        }
+        if (!run.cancellable()) {
+            return Optional.of(
+                    name + " has finished (" + run.state() + "): only a queued or running run can be" + " cancelled");
+        }
+        return Optional.empty();
+    }
+
+    private Effect cancelRunCommand(RepoPopup.CancelRun cancel, Command command) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (cancel.running().isPresent()) {
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case OPEN -> {
+                if (!cancel.proposed()) {
+                    yield Effect.NONE;
+                }
+                // Enter in the confirmation: the only place gh-luna cancels a run
+                long id = nextId();
+                setRepoPopup(cancel.started(id));
+                yield new Effect.CancelRun(id, state.open().repo(), cancel.run());
+            }
+            case OPEN_BROWSER -> browse(cancel.run().url());
+            case CLOSE_OVERLAY -> setRepoPopup(cancel.back());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * GitHub accepted the cancel: it stops the jobs a few seconds later, so the run shows as cancelling until a read
+     * says it finished, and the runs, and the run popup it came from, are read again until then.
+     */
+    public Effect onRunCancelled(long requestId, String message) {
+        Optional<RepoPopup.CancelRun> cancel = runningCancel(requestId);
+        if (cancel.isEmpty()) {
+            return Effect.NONE;
+        }
+        WorkflowRun cancelling = cancel.get().run().asCancelling();
+        setActions(state.open().work().actions().withRun(cancelling).withNotice(Optional.of(message)));
+        Effect runs = loadRunsLater();
+        if (cancel.get().back().isEmpty()) {
+            setRepoPopup(Optional.empty());
+            return runs;
+        }
+        long id = nextId();
+        RepoPopup.Run back = cancel.get().back().get().withRun(cancelling).requesting(id);
+        setRepoPopup(back);
+        return new Effect.Batch(List.of(runs, followCancel(back)));
+    }
+
+    /** GitHub refused the cancel: the confirmation stays, with GitHub's reason, until Esc goes back. */
+    public void onRunCancelRefused(long requestId, String message) {
+        runningCancel(requestId).ifPresent(cancel -> setRepoPopup(cancel.withFailure("Not cancelled: " + message)));
+    }
+
+    private Optional<RepoPopup.CancelRun> runningCancel(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.CancelRun.class::isInstance)
+                .map(RepoPopup.CancelRun.class::cast)
+                .filter(cancel -> cancel.running().filter(id -> id == requestId).isPresent());
+    }
+
+    /** Reads the run of the popup and its jobs again a little later, while GitHub cancels it. */
+    private Effect followCancel(RepoPopup.Run run) {
+        RepoRef repo = state.open().repo();
+        long runId = run.run().id();
+        return new Effect.Batch(List.of(
+                new Effect.LoadJobs(run.requestId(), repo, runId, DISPATCH_DELAY),
+                new Effect.LoadRun(run.requestId(), repo, runId, DISPATCH_DELAY)));
     }
 
     /**
@@ -12644,7 +12768,8 @@ public final class AppModel {
     }
 
     /** The runs of the tab. The run popup open over it shows its run as they say it is now. */
-    public void onRuns(long requestId, List<WorkflowRun> runs) {
+    public Effect onRuns(long requestId, List<WorkflowRun> runs) {
+        Optional<RepoPopup.Run> before = shownRun();
         updateActions(requestId, actions -> actions.withRuns(runs));
         if (state.open() != null
                 && state.open().work().actions().requestId() == requestId
@@ -12654,6 +12779,26 @@ public final class AppModel {
                     .findFirst()
                     .ifPresent(run -> setRepoPopup(popup.withRun(run)));
         }
+        Effect follow = runsWhileCancelling(requestId);
+        Effect jobs = jobsOnceCancelled(before);
+        return jobs == Effect.NONE ? follow : follow == Effect.NONE ? jobs : new Effect.Batch(List.of(follow, jobs));
+    }
+
+    /**
+     * The runs read again later while one listed is being cancelled, so its state never stays stale: only while the
+     * actions tab is shown, at the pace a followed log is read.
+     */
+    private Effect runsWhileCancelling(long requestId) {
+        if (state.open() == null
+                || state.open().work().actions().requestId() != requestId
+                || state.open().work().section() != Section.ACTIONS
+                || !state.open().work().actions().cancelling()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        ActionsTab actions = state.open().work().actions();
+        setActions(actions.requesting(id));
+        return new Effect.LoadRuns(id, state.open().repo(), actions.workflow().map(Workflow::id), FOLLOW_INTERVAL);
     }
 
     public void onRunsFailure(long requestId, String message) {
@@ -12735,11 +12880,58 @@ public final class AppModel {
     }
 
     /** A run read again with its jobs: the popup and the tab under it show it as it is now. */
-    public void onRun(long requestId, WorkflowRun run) {
+    public Effect onRun(long requestId, WorkflowRun run) {
+        Optional<RepoPopup.Run> before = shownRun().filter(popup -> popup.requestId() == requestId);
         updateRun(requestId, popup -> {
             setActions(state.open().work().actions().withRun(run));
             return popup.withRun(run);
         });
+        Effect jobs = jobsOnceCancelled(before);
+        if (jobs != Effect.NONE) {
+            return jobs;
+        }
+        // Still cancelling: the run and its jobs are read again later
+        Optional<RepoPopup.Run> still = shownRun()
+                .filter(popup -> popup.requestId() == requestId && popup.run().cancelling());
+        if (before.filter(popup -> popup.run().cancelling()).isEmpty() || still.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(still.get().requesting(id));
+        return new Effect.Batch(List.of(
+                new Effect.LoadJobs(id, state.open().repo(), run.id(), FOLLOW_INTERVAL),
+                new Effect.LoadRun(id, state.open().repo(), run.id(), FOLLOW_INTERVAL)));
+    }
+
+    /** The run popup on screen, with nothing over it. */
+    private Optional<RepoPopup.Run> shownRun() {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Run.class::isInstance)
+                .map(RepoPopup.Run.class::cast);
+    }
+
+    /**
+     * The jobs of the run popup read once more when its run, cancelling in {@code before}, is now seen to have finished,
+     * whichever read said so first: the jobs read beside it may be older. A new request id drops those older answers.
+     */
+    private Effect jobsOnceCancelled(Optional<RepoPopup.Run> before) {
+        if (before.filter(popup -> popup.run().cancelling()).isEmpty()) {
+            return Effect.NONE;
+        }
+        long runId = before.get().run().id();
+        Optional<RepoPopup.Run> now = shownRun()
+                .filter(popup -> popup.run().id() == runId && !popup.run().cancelling());
+        if (now.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setRepoPopup(now.get().requesting(id));
+        return new Effect.LoadJobs(id, state.open().repo(), runId);
     }
 
     public void onJobsFailure(long requestId, String message) {
@@ -12754,13 +12946,20 @@ public final class AppModel {
         updateRun(requestId, run -> run.withArtifacts(run.artifacts().failed(message)));
     }
 
-    /** The run popup, also while its re-run waits over it: the choices follow its jobs, and Esc shows them. */
+    /** The run popup, also while its re-run or its cancel waits over it: the choices follow its jobs, and Esc shows them. */
     private void updateRun(long requestId, UnaryOperator<RepoPopup.Run> change) {
         if (state.open() != null
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.Rerun rerun
                 && rerun.back().requestId() == requestId) {
             RepoPopup.Run back = change.apply(rerun.back());
             setRepoPopup(rerun.withBack(back));
+            return;
+        }
+        // The same behind the cancel of the run: Esc there shows what was read meanwhile
+        if (state.open() != null
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.CancelRun cancel
+                && cancel.back().filter(back -> back.requestId() == requestId).isPresent()) {
+            setRepoPopup(cancel.withBack(change.apply(cancel.back().get())));
             return;
         }
         updateRepoPopup(requestId, RepoPopup.Run.class, change);

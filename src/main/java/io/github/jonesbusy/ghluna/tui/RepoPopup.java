@@ -314,6 +314,39 @@ public sealed interface RepoPopup {
     }
 
     /**
+     * The cancel of a queued or running run, proposed with x on the actions tab or in the run popup and waiting for
+     * Enter. Esc goes back to where it came from.
+     *
+     * @param back the run popup it came from, and goes back to; empty from the actions tab
+     * @param failure why GitHub refused the cancel
+     * @param running the request of the cancel once Enter confirmed it
+     */
+    record CancelRun(Optional<Run> back, WorkflowRun run, Optional<String> failure, Optional<Long> running)
+            implements RepoPopup {
+
+        static CancelRun of(Optional<Run> back, WorkflowRun run) {
+            return new CancelRun(back, run, Optional.empty(), Optional.empty());
+        }
+
+        CancelRun withFailure(String message) {
+            return new CancelRun(back, run, Optional.of(message), Optional.empty());
+        }
+
+        CancelRun started(long id) {
+            return new CancelRun(back, run, Optional.empty(), Optional.of(id));
+        }
+
+        CancelRun withBack(Run value) {
+            return new CancelRun(Optional.of(value), run, failure, running);
+        }
+
+        /** Whether the confirmation waits for Enter: nothing failed or runs. */
+        public boolean proposed() {
+            return failure.isEmpty() && running.isEmpty();
+        }
+    }
+
+    /**
      * The approval of a run GitHub holds for a maintainer: its pull request and the files that pull request changes
      * under {@code .github/} are read first, then the confirmation names them and waits for Enter.
      *
@@ -3976,7 +4009,8 @@ public sealed interface RepoPopup {
         }
 
         Run withRun(WorkflowRun value) {
-            return new Run(requestId, value, jobs, failure, cursor, step, unfolded, stepsShown, log, artifacts);
+            return new Run(
+                    requestId, value.after(run), jobs, failure, cursor, step, unfolded, stepsShown, log, artifacts);
         }
 
         /** Opens the jobs and their steps, on the job under the cursor with its steps showing. */

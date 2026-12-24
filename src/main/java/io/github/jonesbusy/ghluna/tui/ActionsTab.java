@@ -112,8 +112,9 @@ public record ActionsTab(
     /** New runs keep the cursor on the run it was on, when it is still listed. */
     ActionsTab withRuns(List<WorkflowRun> value) {
         Optional<WorkflowRun> before = selected();
+        List<WorkflowRun> kept = value.stream().map(this::after).toList();
         ActionsTab next = new ActionsTab(
-                requestId, Optional.of(value), Optional.empty(), false, false, cursor, workflow, filter, sort, notice);
+                requestId, Optional.of(kept), Optional.empty(), false, false, cursor, workflow, filter, sort, notice);
         int index = before.map(run -> indexOf(next.rows(), run.id())).orElse(-1);
         return index < 0 ? next : next.withCursor(index);
     }
@@ -123,7 +124,7 @@ public record ActionsTab(
         return new ActionsTab(
                 requestId,
                 runs.map(list -> list.stream()
-                        .map(run -> run.id() == value.id() ? value : run)
+                        .map(run -> run.id() == value.id() ? value.after(run) : run)
                         .toList()),
                 failure,
                 signIn,
@@ -133,6 +134,20 @@ public record ActionsTab(
                 filter,
                 sort,
                 notice);
+    }
+
+    /** A run read again, still cancelling if it was and GitHub has not finished it yet. */
+    private WorkflowRun after(WorkflowRun run) {
+        return allRows().stream()
+                .filter(listed -> listed.id() == run.id())
+                .findFirst()
+                .map(run::after)
+                .orElse(run);
+    }
+
+    /** Whether a run listed is being cancelled: the runs are read again until GitHub has finished it. */
+    boolean cancelling() {
+        return allRows().stream().anyMatch(WorkflowRun::cancelling);
     }
 
     ActionsTab withFailure(String message) {

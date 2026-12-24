@@ -81,6 +81,52 @@ public record WorkflowRun(
                 path);
     }
 
+    /** Whether GitHub can still cancel it: it is queued or runs, and no cancel was asked for yet. */
+    public boolean cancellable() {
+        return outcome == Check.Outcome.PENDING && !cancelling();
+    }
+
+    /** Whether GitHub accepted to cancel it and it has not finished yet: GitHub stops its jobs in a few seconds. */
+    public boolean cancelling() {
+        return outcome == Check.Outcome.PENDING && CANCELLING.equals(state);
+    }
+
+    /** This run, said to be cancelling once GitHub accepted to cancel it. */
+    public WorkflowRun asCancelling() {
+        return new WorkflowRun(
+                id,
+                workflowId,
+                workflow,
+                title,
+                number,
+                attempt,
+                branch,
+                event,
+                actor,
+                outcome,
+                CANCELLING,
+                startedAt,
+                updatedAt,
+                url,
+                headRepo,
+                sha,
+                path);
+    }
+
+    /**
+     * This run read again over {@code before}: the attempt being cancelled stays so until GitHub says it finished, as
+     * GitHub still lists it as running for a few seconds after it accepted. A later attempt, a re-run, shows its own
+     * state.
+     */
+    public WorkflowRun after(WorkflowRun before) {
+        return before.id == id && before.attempt == attempt && before.cancelling() && outcome == Check.Outcome.PENDING
+                ? asCancelling()
+                : this;
+    }
+
+    /** The state of a run GitHub accepted to cancel, until it finished: GitHub has no word for it. */
+    static final String CANCELLING = "cancelling";
+
     /** The commit as GitHub abbreviates it. */
     public String shortSha() {
         return Commit.shortSha(sha);

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ Workflow runs 3 ⋯ ───────────────────────────────────────────────────────────╮
+│ ✓ Cancelling Docs #102: GitHub stops its jobs in a few seconds               │
+│   ✗ CI             Fix the parser                          main          5m  │
+│ › ⋯ Docs           Publish the docs                        main         12m  │
+│   ✓ CI             Add the actions tab                     main          3h  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ Docs #102  Publish the docs                                                  │
+│ ⋯ cancelling · push · main · by alice · 12m ago                              │
+│ https://github.com/octocat/gh-luna/actions/runs/102                          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  releases  esc  back  enter  jobs  w  workflow  ?  help  q  quit  ✓ 13:00

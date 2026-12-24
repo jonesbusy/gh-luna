@@ -695,6 +695,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.ApproveRuns approve -> background("gh-luna-approve-runs", () -> approveRuns(approve));
             case AppModel.Effect.RerunJob rerun -> background("gh-luna-rerun-job", () -> rerunJob(rerun));
             case AppModel.Effect.RerunRun rerun -> background("gh-luna-rerun-run", () -> rerunRun(rerun));
+            case AppModel.Effect.CancelRun cancel -> background("gh-luna-cancel-run", () -> cancelRun(cancel));
             case AppModel.Effect.LoadTopics load -> background("gh-luna-topics", () -> loadTopics(load));
             case AppModel.Effect.ChangeTopic change -> background("gh-luna-topic", () -> changeTopic(change));
             case AppModel.Effect.LoadYearCommits load ->
@@ -2092,7 +2093,7 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.sleep(load.delay());
             }
             List<WorkflowRun> runs = actions.runs(load.repo(), load.workflowId());
-            post(() -> model.onRuns(load.requestId(), runs));
+            post(() -> run(model.onRuns(load.requestId(), runs)));
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } catch (SignInRequired needed) {
@@ -2390,7 +2391,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         read(
                 () -> actions.run(load.repo(), load.runId()),
-                run -> model.onRun(load.requestId(), run),
+                run -> run(model.onRun(load.requestId(), run)),
                 message -> model.onJobsFailure(load.requestId(), message));
     }
 
@@ -2442,6 +2443,18 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> run(model.onRerun(
                         rerun.requestId(), "Started " + rerun.what() + " again: its new attempt shows in a moment")),
                 message -> model.onRerunRefused(rerun.requestId(), message));
+    }
+
+    /** The one place gh-luna cancels a run: only a cancel the user confirmed reaches it. */
+    private void cancelRun(AppModel.Effect.CancelRun cancel) {
+        WorkflowRun run = cancel.run();
+        change(
+                () -> actions.cancelRun(cancel.repo(), run.id()),
+                () -> run(model.onRunCancelled(
+                        cancel.requestId(),
+                        "Cancelling " + run.workflow() + " #" + run.number()
+                                + ": GitHub stops its jobs in a few seconds")),
+                message -> model.onRunCancelRefused(cancel.requestId(), message));
     }
 
     private void loadTopics(AppModel.Effect.LoadTopics load) {
