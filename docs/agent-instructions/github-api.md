@@ -138,6 +138,16 @@
   and dependency counts from the REST fields `parent_issue_url`, `sub_issues_summary` and `issue_dependencies_summary`
   (`WorkItem.family`: `blocked_by` counts the open blockers only). They are what GitHub links from a closing keyword or by hand, never a parse of the
   description. Read-only.
+- Stacks of pull requests are read only, in `StackClient`. A pull request's place (`StackPlace`: stack number,
+  position from the bottom, size, the stack's base branch) is REST's `stack` field (`{number, position, size, base}`),
+  on `GET .../pulls/{n}` and on each row of `GET .../pulls`, and GraphQL's `stack { number size baseRefName }` and
+  `stackEntry { position }`, asked in the query of the review decisions (`WorkClient.readReviewChunk`), since a search
+  result has no `stack` field: no request per row. A null field is no stack, never an error. A whole `Stack`, its pull
+  requests from the bottom to the top as GitHub lists them, is `GET .../stacks/{number}` (`StackClient.stack`); the
+  stack of a pull request known by its number alone is `GET .../stacks?pull_request={n}`, then that stack
+  (`StackClient.stackOf`). GitHub gives no rebase state: `Stack.needsRebase` lists the open pull requests whose
+  recorded `base.sha` is no longer the head of the open one below them. A refusal (`StackClient.refused`) keeps GitHub's message and names the fine-grained "Pull
+  requests" read permission. Creating, extending, reordering and dissolving a stack stay with `gh stack` and GitHub.
 - The merge popup reads the repository's merge settings with `GET /repos/{repo}` (`PullClient.mergeSettings`), next to
   the pull request. GitHub shows `allow_*` only to a user who can push: without them, every method is offered.
 - No API returns the summary a job writes to `$GITHUB_STEP_SUMMARY`: a check run's `output.summary` is null for an

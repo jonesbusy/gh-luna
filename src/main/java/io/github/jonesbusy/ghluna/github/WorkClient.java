@@ -91,11 +91,17 @@ public class WorkClient {
      * A review decision, the checks of the head commit, and when both were asked: of two overlapping reads, the one
      * asked last is kept. {@code checks} is empty only in a decision an earlier version saved without them.
      */
-    private record Decided(ReviewDecision decision, Optional<CheckRollup> checks, Instant askedAt) {
+    private record Decided(
+            ReviewDecision decision, Optional<CheckRollup> checks, Optional<StackPlace> stack, Instant askedAt) {
 
+        /**
+         * The item with the decision, the checks and, when the list did not give one, the place in a stack: a search
+         * result has no stack field, while a repository's list has GitHub's latest.
+         */
         WorkItem applied(WorkItem item) {
             WorkItem reviewed = item.withReview(decision);
-            return checks.map(reviewed::withChecks).orElse(reviewed);
+            WorkItem checked = checks.map(reviewed::withChecks).orElse(reviewed);
+            return stack.isPresent() && checked.stack().isEmpty() ? checked.withStack(stack) : checked;
         }
 
         JsonNode saved() {
@@ -104,6 +110,11 @@ public class WorkClient {
                     .put("state", rollup.state().name())
                     .put("passed", rollup.passed())
                     .put("total", rollup.total()));
+            stack.ifPresent(place -> node.putObject("stack")
+                    .put("number", place.stack())
+                    .put("position", place.position())
+                    .put("size", place.size())
+                    .put("base", place.base()));
             return node;
         }
 
@@ -119,7 +130,19 @@ public class WorkClient {
                                     checks.path("passed").asInt(),
                                     checks.path("total").asInt()))
                             : Optional.empty(),
+                    savedPlace(saved.path("stack")),
                     askedAt);
+        }
+
+        private static Optional<StackPlace> savedPlace(JsonNode stack) {
+            if (!stack.isObject()) {
+                return Optional.empty();
+            }
+            return Optional.of(new StackPlace(
+                    stack.path("number").asInt(),
+                    stack.path("position").asInt(),
+                    stack.path("size").asInt(),
+                    stack.path("base").asText("")));
         }
     }
 
@@ -450,6 +473,8 @@ public class WorkClient {
                         .append(": pullRequest(number: ")
                         .append(number)
                         .append(") { reviewDecision ")
+                        .append(StackClient.GRAPH_FIELDS)
+                        .append(' ')
                         .append(PullClient.ROLLUP_FIELDS)
                         .append(" }");
             }
@@ -478,6 +503,7 @@ public class WorkClient {
                                 new Decided(
                                         ReviewDecision.of(decision.isTextual() ? decision.asText() : null),
                                         Optional.of(PullClient.rollup(pull.path("statusCheckRollup"))),
+                                        StackClient.placeOfGraph(pull),
                                         askedAt));
                     }
                 }
@@ -999,7 +1025,7 @@ public class WorkClient {
                 ? WorkItem.State.MERGED
                 : "closed".equals(text(node, "state")) ? WorkItem.State.CLOSED : WorkItem.State.OPEN;
         List<String> labels = Json.names(node.path("labels"));
-        return new WorkItem(
+        WorkItem item = new WorkItem(
                 pullRequest ? WorkItem.Kind.PULL_REQUEST : WorkItem.Kind.ISSUE,
                 repo,
                 node.path("number").asInt(),
@@ -1018,6 +1044,8 @@ public class WorkClient {
                 pullRequest ? Family.NONE : family(node),
                 PullClient.logins(node.path("assignees")),
                 createdAt(node, "created_at"));
+        // A search result has no stack field: its place comes with the review decisions
+        return pullRequest ? item.withStack(StackClient.place(node)) : item;
     }
 
     /** When an item was opened; {@code null} when GitHub did not say, so the item counts its last update instead. */
