@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 
@@ -14,6 +15,7 @@ import java.util.OptionalLong;
  * @param release GitHub's id of the release a release thread links; empty for any other thread
  * @param reason GitHub's reason, as it sends it: {@code mention}, {@code review_requested}, {@code subscribed}…
  * @param url the page on GitHub, or the closest page GitHub's answer lets us name
+ * @param alert the kind of security alert a security thread is about, and the alert when its link names one
  */
 public record Notification(
         String id,
@@ -25,7 +27,29 @@ public record Notification(
         String reason,
         boolean unread,
         Instant updatedAt,
-        String url) {
+        String url,
+        Optional<AlertLink> alert) {
+
+    /**
+     * The security alert a thread is about: its kind, from the thread's type, and its id (a number, or an advisory's
+     * GHSA identifier) when the thread's link names one. GitHub often gives a Dependabot thread no link.
+     */
+    public record AlertLink(SecurityKind kind, Optional<String> id) {}
+
+    /** A thread about no security alert. */
+    public Notification(
+            String id,
+            RepoRef repo,
+            Subject subject,
+            OptionalInt number,
+            OptionalLong release,
+            String title,
+            String reason,
+            boolean unread,
+            Instant updatedAt,
+            String url) {
+        this(id, repo, subject, number, release, title, reason, unread, updatedAt, url, Optional.empty());
+    }
 
     /** What a thread is about. GitHub names more kinds than these; any other is {@link #OTHER}. */
     public enum Subject {
@@ -65,7 +89,12 @@ public record Notification(
                 case "Discussion" -> DISCUSSION;
                 case "Commit" -> COMMIT;
                 case "CheckSuite", "WorkflowRun" -> CHECK_SUITE;
-                case "RepositoryVulnerabilityAlert", "RepositoryDependabotAlertsThread", "SecurityAdvisory" -> ALERT;
+                case "RepositoryVulnerabilityAlert",
+                        "RepositoryDependabotAlertsThread",
+                        "SecurityAdvisory",
+                        "RepositoryAdvisory",
+                        "CodeScanningAlert",
+                        "SecretScanningAlert" -> ALERT;
                 default -> OTHER;
             };
         }
@@ -80,16 +109,18 @@ public record Notification(
         title = title == null ? "" : title;
         reason = reason == null ? "" : reason;
         url = url == null ? "" : url;
+        alert = alert == null ? Optional.empty() : alert;
     }
 
     /**
-     * Whether gh-luna has a screen for it: a pull request or an issue, by its number, or a release on the releases tab,
-     * by its id.
+     * Whether gh-luna has a screen for it: a pull request or an issue, by its number, a release on the releases tab, by
+     * its id, or a security alert in the repository's security popup.
      */
     public boolean openable() {
         return switch (subject) {
             case PULL_REQUEST, ISSUE -> number.isPresent();
             case RELEASE -> release.isPresent();
+            case ALERT -> alert.isPresent();
             default -> false;
         };
     }
@@ -136,6 +167,6 @@ public record Notification(
 
     /** The thread once read: it stays in the inbox. */
     public Notification read() {
-        return new Notification(id, repo, subject, number, release, title, reason, false, updatedAt, url);
+        return new Notification(id, repo, subject, number, release, title, reason, false, updatedAt, url, alert);
     }
 }

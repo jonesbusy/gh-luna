@@ -76,8 +76,13 @@ the background.
   *Selected* tile under the list shows the whole thread and its link.
 - **Opening:** Enter opens a pull request or an issue on its own screen, and `Esc` comes back to the inbox. On a
   release, Enter opens its repository's [releases tab](#releases) with the release's notes and files over it: `Esc`
-  closes them onto the list of releases, and `Esc` again comes back to the inbox. `o` opens
-  any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
+  closes them onto the list of releases, and `Esc` again comes back to the inbox. On a security alert (Dependabot,
+  code scanning, secret scanning, or one of the repository's advisories), Enter opens its repository with the
+  [security popup](#security-alerts) on the thread's kind and, when the thread names one alert, that alert's page (one
+  the first page of the list does not hold, an older or a closed one, is read alone): `Esc` closes the page, then the
+  popup, then comes back to the inbox. GitHub often gives a Dependabot thread no link to its alert: the popup then
+  shows the kind's list and says the notification names no alert. A thread about one of GitHub's global advisories
+  names no alert of the repository: `o` opens it. `o` opens any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
   marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked

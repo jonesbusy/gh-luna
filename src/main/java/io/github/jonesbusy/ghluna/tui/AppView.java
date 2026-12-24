@@ -2690,6 +2690,17 @@ public final class AppView {
         return alert instanceof NumberedAlert && alert.state().equals("open");
     }
 
+    /** Opened from the inbox, Esc on the list goes back there, and its hint says so. */
+    private static List<KeyMap.Hint> backToInbox(RepoPopup.Security security, List<KeyMap.Hint> hints) {
+        if (!security.fromInbox() || security.page().isPresent()) {
+            return hints;
+        }
+        return hints.stream()
+                .map(hint ->
+                        hint.equals(new KeyMap.Hint("esc", "close")) ? new KeyMap.Hint("esc", "back to inbox") : hint)
+                .toList();
+    }
+
     /** What x does to {@code alert}: dismiss an open one, reopen a dismissed or resolved one, else nothing. */
     static Optional<String> alertX(SecurityAlert alert) {
         if (dismissable(alert)) {
@@ -6669,18 +6680,23 @@ public final class AppView {
                     };
                 case RepoPopup.Security security when security.typing() -> KeyMap.SECURITY_FILTER_HINTS;
                 case RepoPopup.Security security ->
-                    security.page().isPresent()
-                            ? KeyMap.alertHints(
-                                    alertEnter(security.page().get()),
-                                    alertX(security.page().get().alert()))
-                            : !security.allRows().isEmpty() && security.rows().isEmpty()
-                                    ? KeyMap.SECURITY_NO_MATCH_HINTS
+                    backToInbox(
+                            security,
+                            security.page().isPresent()
+                                    ? KeyMap.alertHints(
+                                            alertEnter(security.page().get()),
+                                            alertX(security.page().get().alert()))
                                     : !security.allRows().isEmpty()
-                                            ? KeyMap.securityHints(
-                                                    security.kind() != SecurityKind.ADVISORIES,
-                                                    !security.filter().keyword().isEmpty(),
-                                                    security.selected().flatMap(AppView::alertX))
-                                            : KeyMap.SECURITY_EMPTY_HINTS;
+                                                    && security.rows().isEmpty()
+                                            ? KeyMap.SECURITY_NO_MATCH_HINTS
+                                            : !security.allRows().isEmpty()
+                                                    ? KeyMap.securityHints(
+                                                            security.kind() != SecurityKind.ADVISORIES,
+                                                            !security.filter()
+                                                                    .keyword()
+                                                                    .isEmpty(),
+                                                            security.selected().flatMap(AppView::alertX))
+                                                    : KeyMap.SECURITY_EMPTY_HINTS);
                 case RepoPopup.Run run ->
                     run.log().isPresent()
                             ? logHints(run.log().get())

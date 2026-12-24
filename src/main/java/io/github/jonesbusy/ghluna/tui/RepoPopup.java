@@ -2543,24 +2543,31 @@ public sealed interface RepoPopup {
          * @param closed the kinds whose closed alerts are listed too ({@code c})
          * @param marked the alerts of the kind shown marked with {@code space}, by id: Tab to another kind drops them, a
          *     new keyword keeps them
+         * @param opened how the popup was opened, when a notification of the inbox opened it
          */
         record Choices(
                 Map<SecurityKind, ListFilter> filters,
                 Map<SecurityKind, AlertSort> sorts,
                 Set<SecurityKind> closed,
-                Set<String> marked) {
+                Set<String> marked,
+                Optional<Opened> opened) {
 
-            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of(), Set.of());
+            static final Choices NONE = new Choices(Map.of(), Map.of(), Set.of(), Set.of(), Optional.empty());
 
             public Choices {
                 filters = Map.copyOf(filters);
                 sorts = Map.copyOf(sorts);
                 closed = Set.copyOf(closed);
                 marked = Set.copyOf(marked);
+                opened = opened == null ? Optional.empty() : opened;
             }
 
             Choices withMarked(Set<String> value) {
-                return new Choices(filters, sorts, closed, value);
+                return new Choices(filters, sorts, closed, value, opened);
+            }
+
+            Choices withOpened(Optional<Opened> value) {
+                return new Choices(filters, sorts, closed, marked, value);
             }
 
             Choices withClosed(SecurityKind kind, boolean value) {
@@ -2570,7 +2577,7 @@ public sealed interface RepoPopup {
                 } else {
                     next.remove(kind);
                 }
-                return new Choices(filters, sorts, next, marked);
+                return new Choices(filters, sorts, next, marked, opened);
             }
 
             ListFilter filter(SecurityKind kind) {
@@ -2584,20 +2591,35 @@ public sealed interface RepoPopup {
             Choices withFilter(SecurityKind kind, ListFilter value) {
                 Map<SecurityKind, ListFilter> next = new HashMap<>(filters);
                 next.put(kind, value);
-                return new Choices(next, sorts, closed, marked);
+                return new Choices(next, sorts, closed, marked, opened);
             }
 
             Choices withSort(SecurityKind kind, AlertSort value) {
                 Map<SecurityKind, AlertSort> next = new HashMap<>(sorts);
                 next.put(kind, value);
-                return new Choices(filters, next, closed, marked);
+                return new Choices(filters, next, closed, marked, opened);
             }
 
             /** The same choices with no keyword being typed and no alert marked: Tab left the kind. */
             Choices stoppedTyping() {
                 Map<SecurityKind, ListFilter> next = new HashMap<>();
                 filters.forEach((kind, filter) -> next.put(kind, filter.withTyping(false)));
-                return new Choices(next, sorts, closed, Set.of());
+                return new Choices(next, sorts, closed, Set.of(), opened.map(Opened::leftAlert));
+            }
+        }
+
+        /**
+         * A popup a notification of the inbox opened: Esc on its list goes back to the inbox, and the alert the
+         * notification names is opened once the list is read.
+         *
+         * @param alert the id of the alert to open, until it is opened or Tab leaves its kind
+         * @param readRequestId id of the read of that alert alone, when the list's first page does not hold it
+         */
+        record Opened(Optional<String> alert, long readRequestId) {
+
+            /** The alert was opened, or Tab left its kind: Esc still goes back to the inbox. */
+            Opened leftAlert() {
+                return new Opened(Optional.empty(), 0);
             }
         }
 
@@ -2676,6 +2698,32 @@ public sealed interface RepoPopup {
         /** Every alert read, before the keyword. */
         List<SecurityAlert> allRows() {
             return alerts.orElse(List.of());
+        }
+
+        Security withOpened(Optional<Opened> value) {
+            return new Security(
+                    kind,
+                    requestId,
+                    alerts,
+                    paging,
+                    failure,
+                    cursor,
+                    page,
+                    dismissal,
+                    note,
+                    choices.withOpened(value),
+                    fixes);
+        }
+
+        /** Whether a notification of the inbox opened the popup: Esc on its list goes back there. */
+        boolean fromInbox() {
+            return choices.opened().isPresent();
+        }
+
+        /** The cursor on the alert {@code id} among the rows, when they hold it. */
+        Optional<Security> on(String id) {
+            int index = rows().stream().map(SecurityAlert::id).toList().indexOf(id);
+            return index < 0 ? Optional.empty() : Optional.of(withCursor(index));
         }
 
         /** The alerts marked with space, by id. */
@@ -3215,6 +3263,9 @@ public sealed interface RepoPopup {
         boolean waitsFor(long id) {
             return id == requestId
                     || growsBy(id)
+                    || choices.opened()
+                            .filter(opened -> opened.readRequestId() != 0 && opened.readRequestId() == id)
+                            .isPresent()
                     || (fixes.requestId() != 0 && fixes.requestId() == id)
                     || page.filter(open -> open.fixRequestId() == id || open.readRequestId() == id)
                             .isPresent();
