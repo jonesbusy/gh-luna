@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.AlertSeverity;
+import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
@@ -13,6 +14,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -78,7 +80,7 @@ class SecurityPagingTest {
         AppModel model = firstPage();
         Effect.LoadMoreSecurityAlerts more = toTheEnd(model);
         assertEquals(SecurityKind.DEPENDABOT, more.kind());
-        assertEquals(NEXT, more.next());
+        assertEquals(List.of(NEXT), more.next());
         String last = popup(model).selected().orElseThrow().id();
         // Already asked: moving again asks nothing more
         assertEquals(Effect.NONE, model.update(Command.MOVE_UP));
@@ -144,6 +146,63 @@ class SecurityPagingTest {
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(alerts(1000, 100), Optional.of(NEXT)));
         assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
+    }
+
+    /** {@code count} secrets numbered from {@code from}, generic ones or of a default pattern. */
+    private static List<SecurityAlert> secrets(int from, int count, boolean generic) {
+        return IntStream.range(from, from + count)
+                .mapToObj(number -> (SecurityAlert) SecurityTest.secret(
+                        number,
+                        generic ? "password" : "slack_api_token",
+                        generic ? "Password" : "Slack API Token",
+                        generic ? "Generic" : "Slack",
+                        generic ? "unknown" : "inactive",
+                        false,
+                        false,
+                        List.of(),
+                        1 + number % 50))
+                .toList();
+    }
+
+    @Test
+    void theDefaultAndTheGenericSecretsAreOneListEachPagedOnItsOwn() {
+        String defaults = "/repositories/1/secret-scanning/alerts?state=open&per_page=100&hide_secret=true&page=2";
+        String generic = defaults.replace("page=2", "secret_type=password&page=2");
+        String lastGeneric = generic.replace("page=2", "page=3");
+        AppModel model = repository();
+        model.update(Command.SECURITY);
+        model.update(Command.NEXT_TAB);
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
+        assertEquals(SecurityKind.SECRET_SCANNING, load.kind());
+        List<SecurityAlert> first = new ArrayList<>(secrets(1000, 60, false));
+        first.addAll(secrets(2000, 60, true));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(first, List.of(defaults, generic)));
+        assertEquals(120, popup(model).rows().size());
+        assertTrue(popup(model).more());
+        // Sorted as one list: a generic secret, whose validity is unknown, is worse than an inactive one
+        assertTrue(((SecretScanningAlert) popup(model).rows().getFirst()).generic());
+        assertFalse(((SecretScanningAlert) popup(model).rows().getLast()).generic());
+
+        Effect.LoadMoreSecurityAlerts more = toTheEnd(model);
+        assertEquals(List.of(defaults, generic), more.next());
+        List<SecurityAlert> second = new ArrayList<>(secrets(1100, 30, false));
+        second.addAll(secrets(2100, 30, true));
+        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(second, List.of(lastGeneric)));
+        assertEquals(180, popup(model).rows().size());
+        assertTrue(popup(model).more());
+
+        Effect.LoadMoreSecurityAlerts last = toTheEnd(model);
+        assertEquals(List.of(lastGeneric), last.next());
+        model.onMoreSecurityAlerts(last.requestId(), new SecurityClient.Listed(secrets(2200, 10, true)));
+        assertEquals(190, popup(model).rows().size());
+        assertFalse(popup(model).more());
+        assertEquals(Effect.NONE, model.update(Command.END));
+
+        // The filter covers both: every generic secret read, from each page
+        model.update(Command.START_FILTER);
+        "is:generic".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        assertEquals(100, popup(model).rows().size());
     }
 
     @Test

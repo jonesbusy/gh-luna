@@ -619,10 +619,10 @@ public final class AppModel {
         }
 
         /**
-         * The page of security alerts GitHub named {@code next}, after the ones the popup holds, reported through {@link
+         * The pages of security alerts GitHub named {@code next}, after the ones the popup holds, reported through {@link
          * #onMoreSecurityAlerts} or {@link #onMoreSecurityAlertsFailure}. Read-only.
          */
-        record LoadMoreSecurityAlerts(long requestId, SecurityKind kind, String next) implements Effect {}
+        record LoadMoreSecurityAlerts(long requestId, SecurityKind kind, List<String> next) implements Effect {}
 
         /**
          * Whether each Dependabot alert of {@code numbers} has a fixing pull request, for the {@code has:fix} filter,
@@ -10819,7 +10819,7 @@ public final class AppModel {
         long id = nextId();
         setRepoPopup(Optional.of(moved.growing(id)));
         return new Effect.LoadMoreSecurityAlerts(
-                id, moved.kind(), moved.paging().next().orElseThrow());
+                id, moved.kind(), moved.paging().next());
     }
 
     /**

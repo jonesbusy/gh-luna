@@ -246,7 +246,12 @@
   without Code Security `Advanced Security must be enabled` (403): `refused` says what to set up for each. The
   fine-grained permission a refusal names is `SecurityKind.permission`, the access `SecurityKind.access`. Secret
   scanning's are `GET /repos/{repo}/secret-scanning/alerts?state=open&hide_secret=true`, paged the same way, as
-  `SecretScanningAlert`; GitHub gives no severity, so `AlertSeverity.ofSecretScanning` maps the `validity` (a public
+  `SecretScanningAlert`. That gives the default patterns only: `secret_type` narrows the list to the types it names, and
+  the generic ones (`SecretScanningAlert.GENERIC_TYPES`, which has no catch-all value) come only when named, so
+  `secretScanningAlerts` makes a second read with `&secret_type=` and every generic type. The two lists join in one
+  `Listed` (`Listed.and`), and `Listed.next` holds the next page of each list that has more: `more` reads each in turn,
+  and the popup's `Paging.next` and `Effect.LoadMoreSecurityAlerts` carry them all. A generic type GitHub adds later is
+  missing until it is added to `GENERIC_TYPES`; GitHub gives no severity, so `AlertSeverity.ofSecretScanning` maps the `validity` (a public
   leak one step worse) and `severityLabel` shows the validity. The page reads the alert alone (`GET
   .../secret-scanning/alerts/{number}?hide_secret=true`) and the first page of its places (`GET
   .../alerts/{number}/locations?per_page=100`, `SecurityClient.location`); the list's `first_location_detected` has no

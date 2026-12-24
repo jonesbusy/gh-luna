@@ -36,7 +36,7 @@ confirm it.
   ecosystem, manifest and summary. Enter reads one in full (the advisory, its GHSA and CVE identifiers, the vulnerable
   and patched versions, its CVSS score) and opens the pull request that fixes it. `Tab` shows the code scanning alerts
   (the rule, the tool, the file and line): Enter reads one with its rule's help, its CWEs and where it was last found,
-  and Enter there opens the file at its lines. The secret scanning tab lists the leaked secrets (the kind of secret,
+  and Enter there opens the file at its lines. The secret scanning tab lists the leaked secrets, generic ones too (the kind of secret,
   its provider, whether it still works, a push protection bypass, a public leak) and where each was found: Enter opens
   the file at that line, or the issue or comment on GitHub. The secret itself is never shown. The advisories tab lists
   the repository's own security advisories in every state (triage, draft, published, closed), for its admins and

@@ -71,6 +71,7 @@ final class SecurityFilter {
             "is:bypassed",
             "is:public",
             "is:multi-repo",
+            "is:generic",
             "is:open",
             "is:resolved");
 
@@ -215,6 +216,7 @@ final class SecurityFilter {
                             case "bypassed" -> Optional.of(secret.bypass().isPresent());
                             case "public" -> Optional.of(secret.publiclyLeaked());
                             case "multi-repo" -> Optional.of(secret.multiRepo());
+                            case "generic" -> Optional.of(secret.generic());
                             default -> closedState(alert, value);
                         };
                     default -> Optional.empty();

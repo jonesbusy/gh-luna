@@ -202,6 +202,25 @@ class SecurityFilterTest {
         assertEquals(List.of("4"), filtered(secrets, "is:multi-repo"));
     }
 
+    @Test
+    void isGenericKeepsTheSecretsOfAGenericPattern() {
+        SecretScanningAlert header = SecurityTest.secret(
+                6,
+                "http_basic_authentication_header",
+                "HTTP basic authentication header",
+                "Generic",
+                "unknown",
+                false,
+                false,
+                List.of(),
+                1);
+        List<SecurityAlert> secrets = List.of(secret(3, "active", true, true), header);
+        assertTrue(header.generic());
+        assertEquals(List.of("6"), filtered(secrets, "is:generic"));
+        assertEquals(List.of("3"), filtered(secrets, "-is:generic"));
+        assertTrue(SecurityFilter.qualifiers(SecurityKind.SECRET_SCANNING).contains("is:generic"));
+    }
+
     private static SecurityAdvisory advisory(String ghsa, String state, String cve, String ecosystem, String name) {
         return new SecurityAdvisory(
                 ghsa,

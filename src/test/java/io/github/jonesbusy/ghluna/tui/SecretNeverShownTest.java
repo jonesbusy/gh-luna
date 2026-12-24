@@ -42,6 +42,7 @@ class SecretNeverShownTest {
 
     private static final Token TOKEN = new Token("fake-test-token", "test");
     private static final String BASE = "/repos/octocat/gh-luna/secret-scanning/alerts";
+    private static final String GENERIC = "&secret_type=" + String.join(",", SecretScanningAlert.GENERIC_TYPES);
 
     private record Reply(int status, String body) {}
 
@@ -69,6 +70,16 @@ class SecretNeverShownTest {
                         200,
                         "[" + SecretScanningFixtures.alert(3, "active", true) + ","
                                 + SecretScanningFixtures.alert(4, "unknown", false) + "]"));
+        // The generic secrets, listed apart, then one read alone
+        replies.put(
+                BASE + "?state=open&per_page=100&hide_secret=true" + GENERIC,
+                new Reply(200, "[" + SecretScanningFixtures.generic(6) + "]"));
+        replies.put(BASE + "?per_page=100&hide_secret=true" + GENERIC, new Reply(200, "[]"));
+        replies.put(BASE + "/6?hide_secret=true", new Reply(200, SecretScanningFixtures.generic(6)));
+        replies.put(BASE + "/6/locations?per_page=100", new Reply(200, SecretScanningFixtures.locations()));
+        replies.put(
+                "PATCH " + BASE + "/6?hide_secret=true",
+                new Reply(200, SecretScanningFixtures.generic(6).replace("\"open\"", "\"resolved\"")));
         replies.put(BASE + "/3?hide_secret=true", new Reply(200, SecretScanningFixtures.alert(3, "active", true)));
         // With the closed alerts, a resolved one whose comment holds the secret
         replies.put(
@@ -146,7 +157,7 @@ class SecretNeverShownTest {
         Effect.LoadSecurityAlerts load = secretTab(model);
 
         SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, load.kind());
-        assertTrue(listed.alerts().size() == 2, "both alerts are read");
+        assertTrue(listed.alerts().size() == 3, "the default and the generic alerts are read");
         for (SecurityAlert alert : listed.alerts()) {
             assertHidden("a listed alert", alert.toString());
             assertHidden("a listed alert's description", AppModel.alertDescription(alert));
@@ -177,6 +188,36 @@ class SecretNeverShownTest {
         assertHidden("the error's text", refused.toString());
         model.onSecurityAlertFailure(failing.requestId(), refused.getMessage());
         assertNoFrameShowsIt("the failed alert", model);
+        model.update(Command.CLOSE_OVERLAY);
+
+        // The generic secret, read alone with its places
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlert generic = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
+        assertTrue(generic.id().equals("6"), "the generic alert is read");
+        SecurityAlert header = client.alert(PullFixtures.GH_LUNA, generic.kind(), generic.id());
+        assertHidden("the generic alert read alone", header.toString());
+        assertTrue(((SecretScanningAlert) header).generic(), "the generic alert says so");
+        model.onSecurityAlert(generic.requestId(), header);
+        assertNoFrameShowsIt("the generic alert", model);
+    }
+
+    /** The generic secrets' next page is asked with the secret hidden, whatever GitHub's link kept of the query. */
+    @Test
+    void theSecretReachesNoScreenOfTheGenericSecretsNextPage() throws IOException {
+        SecurityClient client = client();
+        AppModel model = repository();
+        Effect.LoadSecurityAlerts load = secretTab(model);
+        String page = BASE + "?state=open&per_page=100" + GENERIC + "&page=2";
+        replies.put(page + "&hide_secret=true", new Reply(200, "[" + SecretScanningFixtures.generic(7) + "]"));
+        SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, load.kind());
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(listed.alerts(), List.of(page)));
+        Effect.LoadMoreSecurityAlerts more =
+                assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
+        SecurityClient.Listed next = client.more(more.kind(), more.next());
+        assertTrue(next.alerts().size() == 1, "the generic alert of the next page is read");
+        assertHidden("the next page's alert", next.alerts().getFirst().toString());
+        model.onMoreSecurityAlerts(more.requestId(), next);
+        assertNoFrameShowsIt("the list with the next page", model);
     }
 
     @Test
@@ -237,7 +278,7 @@ class SecretNeverShownTest {
         model.onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
         RepoPopup.Security popup =
                 (RepoPopup.Security) model.state().repoPopup().orElseThrow();
-        assertTrue(popup.rows().size() == 2, "both alerts are listed");
+        assertTrue(popup.rows().size() == 3, "every alert is listed");
         for (String keyword : List.of(
                 SecretScanningFixtures.SECRET_PART, "rotated", "demo", "secret-name", "token: not", "snippet")) {
             model.update(Command.START_FILTER);
