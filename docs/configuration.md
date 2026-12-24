@@ -99,7 +99,9 @@ For example, `-is:draft label:bug` keeps the pull requests and issues labelled b
 
 `S` opens a popup with the orders of the list, the cursor on the current one: `↑` `↓` choose, `Enter` sorts and `Esc`
 closes it unchanged. The tile title names an order other than the default, for example `5 · by title`. The cursor
-stays on the item it was on. Each dashboard tile and repository tab keeps its own order.
+stays on the item it was on. Each dashboard tile and repository tab keeps its own order, and each kind of alert in the
+security popup its own while the popup is open (its count reads `40 open · by package`). There, ties fall back to the
+default order, then to the alert's number, so the list never jumps between reads.
 
 | List | Orders (default first) |
 | --- | --- |
@@ -108,6 +110,10 @@ stays on the item it was on. Each dashboard tile and repository tab keeps its ow
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
 | Inbox | Newest, oldest, unread first, repository, reason |
+| Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest |
+| Security popup, code scanning | Severity, newest, oldest, rule, file (then line), tool |
+| Security popup, secret scanning | Validity (the severity gh-luna gives a secret), newest, oldest, kind of secret, provider |
+| Security popup, advisories | Severity, recently updated, newest published (unpublished last), state (triage, draft, published, closed, withdrawn), GHSA |
 
 In the default order, a repository's open pinned issues (GitHub allows three) come first in its issues tab, as on
 GitHub. Their status column reads `pinned`, so you can see why they break the order.

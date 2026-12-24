@@ -284,6 +284,13 @@ public final class AppView {
                             height));
         }
         if (state.sortMenu().isPresent()) {
+            // The orders of the security popup's alerts open over it, which stays in sight
+            if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security) {
+                return stack(
+                        screen,
+                        securityDialog(security, state.open(), width, height, now),
+                        sortDialog(state.sortMenu().get(), height));
+            }
             return stack(screen, sortDialog(state.sortMenu().get(), height));
         }
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
@@ -2025,12 +2032,16 @@ public final class AppView {
         SecurityKind shown = popup.kind();
         ListFilter filter = popup.filter();
         List<SecurityAlert> alerts = popup.rows();
-        // With a keyword, how many it keeps of the alerts read: "3 of 40 open"
+        // With a keyword, how many it keeps of the alerts read, then an order other than the default: "3 of 40 open ·
+        // by package"
         Optional<String> count = popup.alerts()
                 .map(all -> (filter.keyword().isEmpty() ? "" : alerts.size() + " of ")
                         + all.size()
                         + (popup.more() ? "+" : "")
-                        + (shown.openOnly() ? " open" : " in all"));
+                        + (shown.openOnly() ? " open" : " in all")
+                        + (popup.sort() == AlertSort.SEVERITY
+                                ? ""
+                                : " · by " + popup.sort().label(shown)));
         // The full names side by side when they fit with the count, otherwise the short ones
         boolean full = Stream.of(SecurityKind.values())
                                 .mapToInt(kind -> kind.label().length() + 2)

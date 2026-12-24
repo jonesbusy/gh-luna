@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
-  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  r  refresh  o  browser  esc  close  q  quit      ⋯ loading
+  enter  read  x  dismiss  ↑↓  choose  /  filter  tab  kind  S  sort  r  refresh  esc  close  q  quit         ⋯ loading
