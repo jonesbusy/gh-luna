@@ -6,7 +6,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning  Secret scanning                               │ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories                   │ │
 │ │                                                                          │ │
 │ │ ✗ Cannot read the Dependabot alerts: The token cannot read Dependabot    │ │
 ╰─│ alerts: it needs the security_events scope (with gh: gh auth refresh -s  │─╯

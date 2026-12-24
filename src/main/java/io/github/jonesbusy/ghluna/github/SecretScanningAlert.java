@@ -42,7 +42,7 @@ public record SecretScanningAlert(
         Instant createdAt,
         Instant updatedAt,
         String url)
-        implements SecurityAlert {
+        implements NumberedAlert {
 
     /** Push protection blocked the secret, and {@code by} pushed it anyway at {@code at}. */
     public record Bypass(String by, Instant at) {}

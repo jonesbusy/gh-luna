@@ -228,8 +228,18 @@
   both when it is off and when the user lacks access, so `refused` says both. **Never read the secret:** always send
   `hide_secret=true`, and never parse `secret`, the bypass request or resolution comments, `metadata`, or anything of a
   place but where it is: none of them may reach a record, a message, a log or a screen. `SecretNeverShownTest` feeds
-  a secret in each of them through the client, the model and every frame. Dismissing an alert is a write: update the
-  scope in `docs/features.md#what-gh-luna-writes` first.
+  a secret in each of them through the client, the model and every frame. Repository security advisories are `GET
+  /repos/{repo}/security-advisories?per_page=100`, every state (triage, draft, published, closed, withdrawn: no
+  `state` filter, so the work in progress shows), paged the same way, as `SecurityAdvisory`: severity by
+  `AlertSeverity.of`, CVSS by the same `cvss(...)` as Dependabot, CWEs from `cwes` (else `cwe_ids`), credits from
+  `credits_detailed` (else `credits`), the CVE from `cve_id` (else `identifiers`). The list holds all of an advisory,
+  so the page reads nothing more; `SecurityClient.alert` can still read one (`GET .../security-advisories/{ghsa_id}`).
+  An alert is known by `SecurityAlert.id()`: its number for the three kinds of `NumberedAlert`, the GHSA identifier
+  for an advisory; `alert` checks it (digits, or `GHSA-xxxx-xxxx-xxxx`) before it goes in a path. The advisories need
+  admin access or the security manager role, and a classic token with `repo` (or `repository_advisories:read`), not
+  `security_events`: `SecurityKind.scope()` names it in `refused`. A draft's description may be private: show it,
+  never log it. Dismissing an alert is a write: update the scope in `docs/features.md#what-gh-luna-writes` first.
+  Advisories are not dismissed: GitHub closes them through an edit, which gh-luna does not make.
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.

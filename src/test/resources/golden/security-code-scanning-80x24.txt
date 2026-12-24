@@ -6,7 +6,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning  Secret scanning  3 open                       │ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  3 open           │ │
 │ │                                                                          │ │
 │ │› ✗ critical js/zipslip    CodeQL   Unsafe use of js/zipslip        20d   │ │
 ╰─│  ! medium   js/regex/m... CodeQL   Unsafe use of js/regex/miss...   1d   │─╯

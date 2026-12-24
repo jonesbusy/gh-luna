@@ -7,7 +7,7 @@
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ Fork      asking GitHub                                                      │
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
-│ │ Dependabot  Code scanning  Secret scanning  0 open                       │ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  0 open           │ │
 │ │                                                                          │ │
 ╰─│ ✓ No open Dependabot alerts.                                             │─╯
 ╭ │                                                                          │─╮

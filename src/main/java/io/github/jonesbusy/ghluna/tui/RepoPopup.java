@@ -2464,14 +2464,15 @@ public sealed interface RepoPopup {
     }
 
     /**
-     * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, worst first,
-     * then one alert read in full over them once Enter opened it.
+     * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, or every
+     * advisory, worst first, then one read in full over them once Enter opened it.
      *
      * @param requestId id of the read of the alerts: an answer with another id is dropped
      * @param alerts empty while GitHub is asked for the first time; a refresh keeps the alerts read until it answers
      * @param more whether GitHub holds more alerts than the ones read
      * @param failure why the last read failed
-     * @param cursor the alert under the cursor, by its place in {@link #alerts}
+     * @param cursor the alert under the cursor, by its place in {@link #alerts}; a new list keeps it on the same
+     *     {@link SecurityAlert#id}
      * @param page the alert read in full, over the list until Esc closes it
      */
     record Security(
@@ -2487,7 +2488,9 @@ public sealed interface RepoPopup {
         /** Worst first, then newest first, as GitHub's security tab sorts them. */
         static final Comparator<SecurityAlert> ORDER = Comparator.comparing(SecurityAlert::severity)
                 .thenComparing(SecurityAlert::createdAt, Comparator.reverseOrder())
-                .thenComparing(SecurityAlert::number, Comparator.reverseOrder());
+                // An alert's number as text: the longer one is the larger
+                .thenComparing(alert -> alert.id().length(), Comparator.reverseOrder())
+                .thenComparing(SecurityAlert::id, Comparator.reverseOrder());
 
         public Security {
             alerts = alerts.map(List::copyOf);
@@ -2514,9 +2517,9 @@ public sealed interface RepoPopup {
         /** The alerts GitHub listed, sorted; the cursor stays on the alert it was on, when it is still open. */
         Security withAlerts(SecurityClient.Listed listed) {
             List<SecurityAlert> sorted = listed.alerts().stream().sorted(ORDER).toList();
-            Optional<Integer> number = selected().map(SecurityAlert::number);
-            int index = number.map(n ->
-                            sorted.stream().map(SecurityAlert::number).toList().indexOf(n))
+            Optional<String> id = selected().map(SecurityAlert::id);
+            int index = id.map(kept ->
+                            sorted.stream().map(SecurityAlert::id).toList().indexOf(kept))
                     .orElse(-1);
             int kept = index >= 0 ? index : Math.min(cursor, Math.max(0, sorted.size() - 1));
             return new Security(kind, requestId, Optional.of(sorted), listed.more(), Optional.empty(), kept, page);
@@ -2553,7 +2556,7 @@ public sealed interface RepoPopup {
 
         /**
          * One alert read in full. A Dependabot alert also looks for the pull request that fixes it; a code scanning
-         * alert is read alone again, since the list leaves out its rule's help.
+         * alert is read alone again, since the list leaves out its rule's help; an advisory shows what the list read.
          *
          * @param scroll the first row of the description shown
          * @param fixRequestId id of the search of the fixing pull request, 0 for an alert that has none to look for
@@ -2570,6 +2573,11 @@ public sealed interface RepoPopup {
                 Optional<FixingPull> fix,
                 Optional<String> fixFailure,
                 Optional<AppState.OpenRepo.Note> note) {
+
+            /** An alert the list read whole, such as an advisory: nothing more is asked. */
+            static AlertPage shown(SecurityAlert alert) {
+                return of(alert, 0);
+            }
 
             static AlertPage of(SecurityAlert alert, long fixRequestId) {
                 return new AlertPage(alert, 0, fixRequestId, 0, Optional.empty(), Optional.empty(), Optional.empty());

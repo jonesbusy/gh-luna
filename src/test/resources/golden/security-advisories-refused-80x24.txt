@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Security ────────────────────────────────────────────────────────────────╮─╮
+│ │ Dependabot  Code scanning  Secret scanning  Advisories                   │ │
+│ │                                                                          │ │
+│ │ ✗ Cannot read the security advisories: GitHub refused the security       │ │
+│ │ advisories (Must have admin rights to Repository.): a classic token      │ │
+╰─│ needs the repo scope, a fine-grained token the "Repository security      │─╯
+╭ │ advisories" read permission, and you need admin access (or the security  │─╮
+│ │ manager role) to the repository                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit     ⋯ loading

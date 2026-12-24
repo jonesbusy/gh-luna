@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      not cloned yet                                                     │
+│ Branch    no clone                                                           │
+│ Changes                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────────────────────────────╮
+│ Fork      asking GitHub                                                      │
+│ ╭ Security ────────────────────────────────────────────────────────────────╮ │
+│ │ Dependabot  Code scanning  Secret scanning  Advisories  0 in all         │ │
+│ │                                                                          │ │
+╰─│ ✓ No security advisories.                                                │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │ tab kind · r refresh · o browser · esc close                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  kind  r  refresh  o  browser  O  copy  esc  close  q  quit     ⋯ loading

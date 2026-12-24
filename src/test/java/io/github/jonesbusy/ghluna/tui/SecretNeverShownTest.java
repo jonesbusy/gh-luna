@@ -131,7 +131,7 @@ class SecretNeverShownTest {
         // The alert read alone, with its places
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertNoFrameShowsIt("the alert while it is read", model);
-        SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.number());
+        SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.id());
         assertHidden("the alert read alone", full.toString());
         assertTrue(((SecretScanningAlert) full).locations().size() == 3, "every place is read");
         model.onSecurityAlert(read.requestId(), full);
@@ -145,8 +145,8 @@ class SecretNeverShownTest {
         // The other alert, whose places GitHub fails to give with the secret in its body
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert failing = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        IOException refused = assertThrows(
-                IOException.class, () -> client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.number()));
+        IOException refused =
+                assertThrows(IOException.class, () -> client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.id()));
         assertHidden("the error", refused.getMessage());
         assertHidden("the error's text", refused.toString());
         model.onSecurityAlertFailure(failing.requestId(), refused.getMessage());

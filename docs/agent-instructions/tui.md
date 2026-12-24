@@ -190,8 +190,14 @@
   `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `Security.waitsFor`). Enter on the page
   opens the fixing pull request as Enter on the pull requests tab does, the popup kept in `RepoWork.popup`: hidden by
   `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it. The page's description is
-  laid out by `CommentText` and scrolled within `AppView.alertTextRows`. A new kind of alert adds a `SecurityKind`, a
-  `SecurityAlert` record and a case in each `switch` on them (`SecurityClient.alerts` and `alert`,
+  laid out by `CommentText` and scrolled within `AppView.alertTextRows`. The list keeps its cursor, ties its order
+  and asks a read alone by `SecurityAlert.id()` (`Effect.LoadSecurityAlert.id`), never by a number: an advisory has
+  none, and its page's title shows `SecurityAlert.reference()` (`#12`, or the GHSA identifier). The tabs take
+  `SecurityKind.label()` when they all fit beside the count, otherwise `shortLabel()` ("Code", "Secrets"), so four
+  fit at 60 columns. The advisories tab lists every state (`SecurityKind.openOnly()` false: the count says `in all`,
+  the empty list `No security advisories`); Enter shows the advisory from the list (`AlertPage.shown`, no read) and
+  does nothing on its page. A new kind of alert adds a `SecurityKind`, a `SecurityAlert` record and a case in each
+  `switch` on them (`SecurityClient.alerts` and `alert`,
   `AppModel.alertDescription`, `openAlert` and `alertCommand`, `AppModel.securityUrl`, `AppView.securityDialog`,
   `alertAbout`, `alertDialog` and `alertEnter`). A secret scanning alert is read alone as a code scanning one is, for
   every place its secret was found; its page lists them (`AppModel.secretDescription`) and Enter opens the first one

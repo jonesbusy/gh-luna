@@ -78,6 +78,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
+import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Signature;
@@ -1994,16 +1995,24 @@ public final class AppView {
         int dialogWidth = readerWidth(width);
         int inner = dialogWidth - 4;
         SecurityKind shown = popup.kind();
+        Optional<String> count = popup.alerts()
+                .map(alerts -> alerts.size() + (popup.more() ? "+" : "") + (shown.openOnly() ? " open" : " in all"));
+        // The full names side by side when they fit with the count, otherwise the short ones
+        boolean full = Stream.of(SecurityKind.values())
+                                .mapToInt(kind -> kind.label().length() + 2)
+                                .sum()
+                        + 1
+                        + count.map(String::length).orElse(0)
+                <= inner;
         List<Span> tabs = new ArrayList<>();
         tabs.add(Span.raw(" "));
         for (SecurityKind kind : SecurityKind.values()) {
             tabs.add(Span.styled(
-                    kind.label(), kind == shown ? Style.EMPTY.fg(theme.accent()).bold() : theme.label()));
+                    full ? kind.label() : kind.shortLabel(),
+                    kind == shown ? Style.EMPTY.fg(theme.accent()).bold() : theme.label()));
             tabs.add(Span.raw("  "));
         }
-        popup.alerts()
-                .map(alerts -> alerts.size() + (popup.more() ? "+" : "") + " open")
-                .ifPresent(count -> tabs.add(Span.styled(count, theme.label())));
+        count.ifPresent(text -> tabs.add(Span.styled(text, theme.label())));
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(Line.from(tabs)));
         elements.add(lineElement(Line.empty()));
@@ -2018,11 +2027,12 @@ public final class AppView {
         } else if (alerts.isEmpty()) {
             rows.add(padded(Line.from(
                     Span.styled("✓ ", Style.EMPTY.fg(theme.success()).bold()),
-                    Span.raw("No open " + shown.title() + "."))));
+                    Span.raw((shown.openOnly() ? "No open " + shown.title() : "No " + shown.title()) + "."))));
         }
         boolean wide = inner >= 96;
-        int packageWidth = Math.min(22, Math.max(10, inner / 5));
-        int ecosystemWidth = inner >= 60 ? 9 : 0;
+        int packageWidth = shown == SecurityKind.ADVISORIES ? ADVISORY_ID : Math.min(22, Math.max(10, inner / 5));
+        // An advisory's state: "published" and "withdrawn" whole
+        int ecosystemWidth = inner >= 60 ? (shown == SecurityKind.ADVISORIES ? 10 : 9) : 0;
         int manifestWidth = wide ? 26 : 0;
         int ageWidth = 5;
         int severityWidth = 11;
@@ -2070,9 +2080,22 @@ public final class AppView {
                         spans.add(Span.styled(fit(place, manifestWidth - 1) + " ", theme.label()));
                     }
                 }
+                // The GHSA identifier for the package, the state for the ecosystem, the CVE for the manifest
+                case SecurityAdvisory advisory -> {
+                    spans.add(Span.styled(fit(advisory.ghsaId(), packageWidth - 1) + " ", Style.EMPTY.bold()));
+                    if (ecosystemWidth > 0) {
+                        spans.add(Span.styled(
+                                fit(advisory.state(), ecosystemWidth - 1) + " ", advisoryStateStyle(advisory)));
+                    }
+                    if (manifestWidth > 0) {
+                        spans.add(Span.styled(fit(advisory.cveId(), manifestWidth - 1) + " ", theme.label()));
+                    }
+                }
             }
             spans.add(Span.raw(fit(alert.summary(), summaryWidth - 1) + " "));
-            spans.add(Span.styled(padLeft(age(alert.createdAt(), now), ageWidth - 1), theme.label()));
+            // An advisory's last change: it keeps changing long after it was opened
+            Instant since = alert instanceof SecurityAdvisory advisory ? advisory.updatedAt() : alert.createdAt();
+            spans.add(Span.styled(padLeft(age(since, now), ageWidth - 1), theme.label()));
             rows.add(selectable(spans, selected, inner));
         }
         int room = Math.max(1, height - 2 - 2 - 2 - 3 - (popup.failure().isPresent() && !alerts.isEmpty() ? 1 : 0));
@@ -2095,6 +2118,18 @@ public final class AppView {
                 .borderColor(theme.accent())
                 .width(dialogWidth)
                 .length(Math.min(height - 2, elements.size() + 2));
+    }
+
+    /** The width of the column of an advisory's GHSA identifier, which has 19 characters, and a space. */
+    private static final int ADVISORY_ID = 20;
+
+    /** A published advisory is public, one in triage or a draft still private, a closed or withdrawn one over. */
+    private Style advisoryStateStyle(SecurityAdvisory advisory) {
+        return switch (advisory.state()) {
+            case "published" -> Style.EMPTY.fg(theme.success());
+            case "triage", "draft" -> Style.EMPTY.fg(theme.warning());
+            default -> theme.label();
+        };
     }
 
     /** The line under the alerts about the one under the cursor: where it is and which advisory it comes from. */
@@ -2124,8 +2159,14 @@ public final class AppView {
                                         .orElse(""))
                         .filter(part -> !part.isBlank())
                         .collect(Collectors.joining(" · "));
+            case SecurityAdvisory advisory ->
+                Stream.concat(
+                                Stream.of(advisory.cveId(), advisory.state()),
+                                advisory.vulnerabilities().stream().map(SecurityAdvisory.Vulnerability::packageLabel))
+                        .filter(part -> !part.isBlank())
+                        .collect(Collectors.joining(" · "));
         };
-        return "#" + alert.number() + (about.isEmpty() ? "" : " · " + about) + (last ? " · more on GitHub (o)" : "");
+        return alert.reference() + (about.isEmpty() ? "" : " · " + about) + (last ? " · more on GitHub (o)" : "");
     }
 
     /** Every severity carries a symbol, so it reads without colour. */
@@ -2158,6 +2199,7 @@ public final class AppView {
             case DependabotAlert dependabot -> dependabotFacts(dependabot, page, inner, now);
             case CodeScanningAlert scanning -> codeScanningFacts(scanning, inner, now);
             case SecretScanningAlert secret -> secretScanningFacts(secret, inner, now);
+            case SecurityAdvisory advisory -> advisoryFacts(advisory, inner, now);
         };
         List<Element> elements = new ArrayList<>();
         List<Line> top = new ArrayList<>(facts);
@@ -2191,7 +2233,7 @@ public final class AppView {
         elements.add(lineElement(page.note()
                 .map(note -> padded(noteLine(note)))
                 .orElseGet(() -> line(enter + " ↑↓ scroll · o browser · esc back" + position, theme.label()))));
-        String title = alert.kind().label() + " alert #" + alert.number();
+        String title = alert.kind().singular() + " " + alert.reference();
         return dialog(" " + title + " ", elements.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
@@ -2243,7 +2285,102 @@ public final class AppView {
             case DependabotAlert ignored -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
             case CodeScanningAlert scanning -> scanning.location().map(at -> "file");
             case SecretScanningAlert secret -> secret.firstLocation().map(at -> at.inFile() ? "file" : "location");
+            case SecurityAdvisory ignored -> Optional.empty();
         };
+    }
+
+    /**
+     * A repository advisory's facts: its severity, state and dates, its summary, its identifiers and CVSS, its
+     * weaknesses, its first vulnerable package, and who wrote, published and is credited with it. The description under
+     * them lists every package and every credit.
+     */
+    private List<Line> advisoryFacts(SecurityAdvisory advisory, int inner, Instant now) {
+        List<Line> facts = new ArrayList<>();
+        Style key = theme.label();
+        int rest = Math.max(1, inner - 12);
+        // The state with its own date, then the other dates: "published 10d ago · created 1mo ago"
+        String state = advisory.state().isBlank() ? "unknown" : advisory.state();
+        Optional<Instant> since = switch (state) {
+            case "published" -> advisory.published();
+            case "closed", "withdrawn" -> advisory.closed();
+            default -> Optional.empty();
+        };
+        String stated = state + since.map(at -> " " + ago(at, now)).orElse("");
+        List<String> dates = new ArrayList<>();
+        if (!state.equals("published")) {
+            advisory.published().ifPresent(at -> dates.add("published " + ago(at, now)));
+        }
+        if (!advisory.createdAt().equals(Instant.EPOCH)) {
+            dates.add("created " + ago(advisory.createdAt(), now));
+        }
+        if (!advisory.updatedAt().equals(Instant.EPOCH)) {
+            dates.add("updated " + ago(advisory.updatedAt(), now));
+        }
+        String severity = severitySymbol(advisory.severity()) + " " + advisory.severityLabel();
+        int left = Math.max(0, inner - 1 - CharWidth.of(severity) - 3 - CharWidth.of(stated));
+        facts.add(padded(Line.from(
+                Span.styled(severity, severityStyle(advisory.severity())),
+                Span.styled(" · ", key),
+                Span.styled(stated, advisoryStateStyle(advisory)),
+                Span.styled(
+                        fit(dates.stream().map(date -> " · " + date).collect(Collectors.joining()), left)
+                                .stripTrailing(),
+                        key))));
+        facts.add(padded(line(fit(advisory.summary(), inner).stripTrailing(), Style.EMPTY.bold())));
+        List<String> ids = new ArrayList<>();
+        ids.add(advisory.ghsaId());
+        advisory.cve().ifPresent(ids::add);
+        advisory.cvss()
+                .map(cvss -> "CVSS " + String.format(Locale.ROOT, "%.1f", cvss.score())
+                        + (cvss.vector().isBlank() ? "" : " " + cvss.vector()))
+                .ifPresent(ids::add);
+        facts.add(padded(line(fit(String.join(" · ", ids), inner).stripTrailing(), key)));
+        facts.add(padded(Line.from(
+                Span.styled(pad("Weaknesses", 12), key),
+                Span.raw(fit(
+                                advisory.cwes().isEmpty()
+                                        ? "none named"
+                                        : advisory.cwes().stream()
+                                                .map(cwe ->
+                                                        cwe.name().isBlank() ? cwe.id() : cwe.id() + " " + cwe.name())
+                                                .collect(Collectors.joining(" · ")),
+                                rest)
+                        .stripTrailing()))));
+        List<Span> packages = new ArrayList<>();
+        packages.add(Span.styled(pad("Package", 12), key));
+        if (advisory.vulnerabilities().isEmpty()) {
+            packages.add(Span.raw("none named"));
+        } else {
+            SecurityAdvisory.Vulnerability first = advisory.vulnerabilities().getFirst();
+            int others = advisory.vulnerabilities().size() - 1;
+            packages.add(Span.styled(first.packageLabel(), Style.EMPTY.bold()));
+            packages.add(
+                    Span.raw(" " + (first.vulnerableRange().isBlank() ? "range unknown" : first.vulnerableRange())));
+            packages.add(Span.styled(" · patched ", key));
+            packages.add(
+                    first.patchedVersions().isBlank()
+                            ? Span.styled("no fix yet", Style.EMPTY.fg(theme.warning()))
+                            : Span.styled(first.patchedVersions(), Style.EMPTY.fg(theme.success())));
+            if (others > 0) {
+                packages.add(Span.styled(" · " + others + " more", key));
+            }
+        }
+        facts.add(padded(Line.from(packages)));
+        List<String> people = new ArrayList<>();
+        if (!advisory.author().isBlank()) {
+            people.add("by " + advisory.author());
+        }
+        if (!advisory.publisher().isBlank()) {
+            people.add("published by " + advisory.publisher());
+        }
+        if (!advisory.credits().isEmpty()) {
+            people.add(advisory.credits().size() + (advisory.credits().size() == 1 ? " credit" : " credits"));
+        }
+        facts.add(padded(Line.from(
+                Span.styled(pad("People", 12), key),
+                Span.raw(fit(people.isEmpty() ? "unknown" : String.join(" · ", people), rest)
+                        .stripTrailing()))));
+        return facts;
     }
 
     /**

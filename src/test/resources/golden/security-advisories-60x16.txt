@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ ╭ Security ────────────────────────────────────────────╮ │
+│ │ Dependabot  Code  Secrets  Advisories  4 in all      │ │
+│ │                                                      │ │
+╰─│› ✗ critical GHSA-abcd-efgh-ijkl Path trave...  20d   │─╯
+╭ │  ✗ high     GHSA-hjkm-npqr-stuv Path trave...   5d   │─╮
+│ │  ! medium   GHSA-mnop-qrst-uvwx Path trave...   1d   │ │
+│ │  · low      GHSA-wxyz-2345-6789 Path trave...  3mo   │ │
+│ │                                                      │ │
+╰─│ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · published · ...│─╯
+╭ │ enter read · r refresh · o browser · esc close       │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  read  ↑↓  choose  tab  kind  esc  close  q  quit  ⋯

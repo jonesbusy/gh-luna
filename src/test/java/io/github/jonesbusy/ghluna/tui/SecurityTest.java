@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
+import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
@@ -88,7 +89,9 @@ class SecurityTest {
     }
 
     private static List<Integer> numbers(RepoPopup.Security popup) {
-        return popup.alerts().orElseThrow().stream().map(SecurityAlert::number).toList();
+        return popup.alerts().orElseThrow().stream()
+                .map(alert -> Integer.parseInt(alert.id()))
+                .toList();
     }
 
     @Test
@@ -132,7 +135,7 @@ class SecurityTest {
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(List.of(5, 6, 3, 4), numbers(popup(model)));
         model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4), false));
-        assertEquals(6, popup(model).selected().orElseThrow().number());
+        assertEquals("6", popup(model).selected().orElseThrow().id());
     }
 
     @Test
@@ -169,7 +172,7 @@ class SecurityTest {
 
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().pull().isEmpty());
-        assertEquals(5, popup(model).page().orElseThrow().alert().number());
+        assertEquals("5", popup(model).page().orElseThrow().alert().id());
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back")));
 
         model.update(Command.CLOSE_OVERLAY);
@@ -401,7 +404,7 @@ class SecurityTest {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertEquals(SecurityKind.CODE_SCANNING, read.kind());
-        assertEquals(9, read.number());
+        assertEquals("9", read.id());
         assertTrue(popup(model).page().orElseThrow().reading());
         assertEquals(
                 new KeyMap.Hint("enter", "file"),
@@ -421,7 +424,7 @@ class SecurityTest {
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         model.onSecurityAlertFailure(read.requestId(), "HTTP 502");
         RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
-        assertEquals(9, page.alert().number());
+        assertEquals("9", page.alert().id());
         assertEquals(
                 Optional.of("Cannot read the whole alert: HTTP 502"),
                 page.note().map(AppState.OpenRepo.Note::text));
@@ -445,7 +448,7 @@ class SecurityTest {
                 model.update(Command.OPEN_BROWSER));
 
         model.update(Command.CLOSE_OVERLAY);
-        assertEquals(9, popup(model).page().orElseThrow().alert().number());
+        assertEquals("9", popup(model).page().orElseThrow().alert().id());
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back")));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(popup(model).page().isEmpty());
@@ -461,7 +464,7 @@ class SecurityTest {
         model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
         Effect.LoadSecurityAlert again =
                 assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.CLOSE_OVERLAY));
-        assertEquals(9, again.number());
+        assertEquals("9", again.id());
         assertTrue(popup(model).waitsFor(again.requestId()));
     }
 
@@ -665,7 +668,7 @@ class SecurityTest {
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertEquals(
-                new Effect.LoadSecurityAlert(read.requestId(), PullFixtures.GH_LUNA, SecurityKind.SECRET_SCANNING, 3),
+                new Effect.LoadSecurityAlert(read.requestId(), PullFixtures.GH_LUNA, SecurityKind.SECRET_SCANNING, "3"),
                 read);
         assertTrue(popup(model).page().orElseThrow().reading());
         assertEquals(
@@ -682,7 +685,7 @@ class SecurityTest {
                 assertInstanceOf(RepoPopup.File.class, model.state().repoPopup().orElseThrow());
         assertEquals(2, viewer.line().getAsInt());
         model.update(Command.CLOSE_OVERLAY);
-        assertEquals(3, popup(model).page().orElseThrow().alert().number());
+        assertEquals("3", popup(model).page().orElseThrow().alert().id());
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(popup(model).page().isEmpty());
         model.update(Command.CLOSE_OVERLAY);
@@ -754,5 +757,158 @@ class SecurityTest {
         model.onSecurityAlert(read.requestId(), everyPlace());
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-60x16.txt", model, 60, 16);
+    }
+
+    static SecurityAdvisory advisory(String ghsa, AlertSeverity severity, String state, String cve, int daysAgo) {
+        boolean published = state.equals("published") || state.equals("closed");
+        return new SecurityAdvisory(
+                ghsa,
+                cve,
+                state,
+                severity,
+                "Path traversal in the archive reader",
+                "### Impact\n\nA crafted archive writes files outside the folder it is extracted to.\n\n"
+                        + "### Patches\n\nUpgrade to 1.2.3.",
+                Optional.of(new DependabotAlert.Cvss(9.1, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N")),
+                List.of(new SecurityAdvisory.Cwe("CWE-22", "Path Traversal")),
+                List.of(
+                        new SecurityAdvisory.Vulnerability(
+                                "maven", "io.github.jonesbusy:gh-luna", "< 1.2.3", "1.2.3", List.of("Archive.extract")),
+                        new SecurityAdvisory.Vulnerability("npm", "gh-luna-web", "<= 0.4.0", "", List.of())),
+                List.of(
+                        new SecurityAdvisory.Credit("finder", "finder"),
+                        new SecurityAdvisory.Credit("fixer", "remediation_developer")),
+                "octocat",
+                published ? "hubot" : "",
+                NOW.minusSeconds(daysAgo * 86_400L),
+                NOW.minusSeconds(daysAgo * 43_200L),
+                published ? NOW.minusSeconds(daysAgo * 21_600L) : Instant.EPOCH,
+                state.equals("closed") ? NOW.minusSeconds(86_400L) : Instant.EPOCH,
+                "https://github.com/octocat/gh-luna/security/advisories/" + ghsa);
+    }
+
+    private static final List<SecurityAlert> ADVISORIES = List.of(
+            advisory("GHSA-mnop-qrst-uvwx", AlertSeverity.MEDIUM, "triage", "", 3),
+            advisory("GHSA-abcd-efgh-ijkl", AlertSeverity.CRITICAL, "published", "CVE-2026-1234", 40),
+            advisory("GHSA-wxyz-2345-6789", AlertSeverity.LOW, "closed", "CVE-2025-0042", 200),
+            advisory("GHSA-hjkm-npqr-stuv", AlertSeverity.HIGH, "draft", "", 10));
+
+    private static List<String> ids(RepoPopup.Security popup) {
+        return popup.alerts().orElseThrow().stream().map(SecurityAlert::id).toList();
+    }
+
+    /** The popup on the advisories tab, Shift+Tab from Dependabot's coming round to the last, with {@link #ADVISORIES}. */
+    private static AppModel advisories() {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        assertEquals(SecurityKind.ADVISORIES, load.kind());
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ADVISORIES, false));
+        return model;
+    }
+
+    @Test
+    void theAdvisoriesOfEveryStateAreSortedWorstFirst() {
+        AppModel model = advisories();
+        assertEquals(
+                List.of("GHSA-abcd-efgh-ijkl", "GHSA-hjkm-npqr-stuv", "GHSA-mnop-qrst-uvwx", "GHSA-wxyz-2345-6789"),
+                ids(popup(model)));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"),
+                model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void aRefreshKeepsTheCursorOnItsAdvisoryByItsGhsaIdentifier() {
+        AppModel model = advisories();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadSecurityAlerts again =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
+        assertEquals(SecurityKind.ADVISORIES, again.kind());
+        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ADVISORIES.subList(0, 2), false));
+        assertEquals(
+                "GHSA-mnop-qrst-uvwx", popup(model).selected().orElseThrow().id());
+    }
+
+    @Test
+    void enterShowsTheAdvisoryFromTheListAndAsksNothing() {
+        AppModel model = advisories();
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
+        assertEquals(ADVISORIES.get(1), page.alert());
+        assertTrue(!page.reading());
+        assertEquals(
+                new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(popup(model).page().isPresent());
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"),
+                model.update(Command.OPEN_BROWSER));
+        String text = AppModel.alertDescription(page.alert());
+        assertTrue(text.contains("`io.github.jonesbusy:gh-luna (maven)`: vulnerable < 1.2.3, patched 1.2.3"));
+        assertTrue(text.contains("`gh-luna-web (npm)`: vulnerable <= 0.4.0, patched in no version yet"));
+        assertTrue(text.contains("@fixer (remediation developer)"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(popup(model).page().isEmpty());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+    }
+
+    @Test
+    void noAdvisoryOpensTheAdvisoriesPageOnGitHub() {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        assertEquals(
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories"),
+                model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void advisories80x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-advisories-80x24.txt", advisories(), 80, 24);
+    }
+
+    @Test
+    void advisories120x24() throws IOException {
+        ScreensGoldenTest.assertGolden("security-advisories-120x24.txt", advisories(), 120, 24);
+    }
+
+    @Test
+    void advisories60x16() throws IOException {
+        ScreensGoldenTest.assertGolden("security-advisories-60x16.txt", advisories(), 60, 16);
+    }
+
+    @Test
+    void noAdvisory80x24() throws IOException {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(), false));
+        ScreensGoldenTest.assertGolden("security-advisories-none-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void advisoriesRefused80x24() throws IOException {
+        AppModel model = listed();
+        Effect.LoadSecurityAlerts load =
+                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
+        model.onSecurityAlertsFailure(
+                load.requestId(),
+                "GitHub refused the security advisories (Must have admin rights to Repository.): a classic token needs"
+                        + " the repo scope, a fine-grained token the \"Repository security advisories\" read"
+                        + " permission, and you need admin access (or the security manager role) to the repository");
+        ScreensGoldenTest.assertGolden("security-advisories-refused-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void advisory80x24() throws IOException {
+        AppModel model = advisories();
+        model.update(Command.OPEN);
+        ScreensGoldenTest.assertGolden("security-advisory-80x24.txt", model, 80, 24);
+        ScreensGoldenTest.assertGolden("security-advisory-120x24.txt", model, 120, 24);
+        ScreensGoldenTest.assertGolden("security-advisory-60x16.txt", model, 60, 16);
     }
 }

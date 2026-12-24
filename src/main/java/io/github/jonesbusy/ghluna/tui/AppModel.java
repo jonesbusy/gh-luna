@@ -61,6 +61,7 @@ import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.SecretScanningAlert;
+import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityClient;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
@@ -580,7 +581,7 @@ public final class AppModel {
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
 
         /**
-         * The open security alerts of one kind of a repository, reported through {@link #onSecurityAlerts} or {@link
+         * The open security alerts of one kind of a repository, or its advisories, reported through {@link #onSecurityAlerts} or {@link
          * #onSecurityAlertsFailure}. Read-only.
          */
         record LoadSecurityAlerts(long requestId, RepoRef repo, SecurityKind kind) implements Effect {}
@@ -592,10 +593,10 @@ public final class AppModel {
         record LoadFixingPull(long requestId, RepoRef repo, DependabotAlert alert) implements Effect {}
 
         /**
-         * One security alert read alone, which says more than the list, reported through {@link #onSecurityAlert} or
-         * {@link #onSecurityAlertFailure}. Read-only.
+         * One security alert read alone by its {@link SecurityAlert#id}, which says more than the list, reported through
+         * {@link #onSecurityAlert} or {@link #onSecurityAlertFailure}. Read-only.
          */
-        record LoadSecurityAlert(long requestId, RepoRef repo, SecurityKind kind, int number) implements Effect {}
+        record LoadSecurityAlert(long requestId, RepoRef repo, SecurityKind kind, String id) implements Effect {}
 
         /** The jobs of a workflow run with their steps, reported through {@link #onJobs}. Read-only. */
         record LoadJobs(long requestId, RepoRef repo, long runId, Duration delay) implements Effect {
@@ -8972,7 +8973,7 @@ public final class AppModel {
                         id,
                         state.open().repo(),
                         page.alert().kind(),
-                        page.alert().number());
+                        page.alert().id());
             }
             case RepoPopup.Search search
             when search.requestId() == OUTDATED -> {
@@ -10163,13 +10164,14 @@ public final class AppModel {
             case DEPENDABOT -> base + "/dependabot";
             case CODE_SCANNING -> base + "/code-scanning";
             case SECRET_SCANNING -> base + "/secret-scanning";
+            case ADVISORIES -> base + "/advisories";
         };
     }
 
     /**
      * Enter on an alert: read in full from the list; for a Dependabot alert, the pull request that fixes it is looked
      * for, and a code scanning alert is read alone, since the list leaves out its rule's help, as is a secret scanning
-     * alert, for every place its secret was found.
+     * alert, for every place its secret was found. An advisory's list holds all of it: nothing is asked.
      */
     private Effect openAlert(SecurityAlert alert) {
         RepoPopup.Security security =
@@ -10183,20 +10185,23 @@ public final class AppModel {
             case CodeScanningAlert scanning -> {
                 setRepoPopup(
                         Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
-                yield new Effect.LoadSecurityAlert(id, state.open().repo(), scanning.kind(), scanning.number());
+                yield new Effect.LoadSecurityAlert(id, state.open().repo(), scanning.kind(), scanning.id());
             }
             case SecretScanningAlert secret -> {
                 setRepoPopup(
                         Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id)))));
-                yield new Effect.LoadSecurityAlert(id, state.open().repo(), secret.kind(), secret.number());
+                yield new Effect.LoadSecurityAlert(id, state.open().repo(), secret.kind(), secret.id());
             }
+            case SecurityAdvisory ignored ->
+                setRepoPopup(Optional.of(security.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert)))));
         };
     }
 
     /**
      * One alert read in full: the arrows scroll its description, Enter opens the pull request that fixes it here, as
      * Enter on a pull request of the list does, or the file a code scanning alert points at, o opens the alert on
-     * GitHub, and Esc goes back to the alerts.
+     * GitHub, and Esc goes back to the alerts. Enter does nothing on an advisory: its packages are not in the
+     * repository, and Enter never opens the browser.
      */
     private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
         int visible = AppView.alertTextRows(height);
@@ -10218,6 +10223,7 @@ public final class AppModel {
                     case DependabotAlert ignored -> openFix(security, page);
                     case CodeScanningAlert scanning -> openAlertFile(security, page, scanning);
                     case SecretScanningAlert secret -> openSecretLocation(security, page, secret);
+                    case SecurityAdvisory ignored -> Effect.NONE;
                 };
             case OPEN_BROWSER -> browse(page.alert().url());
             case CLOSE_OVERLAY -> setRepoPopup(Optional.of(security.withPage(Optional.empty())));
@@ -10231,7 +10237,58 @@ public final class AppModel {
             case DependabotAlert dependabot -> dependabot.description();
             case CodeScanningAlert scanning -> scanning.description();
             case SecretScanningAlert secret -> secretDescription(secret);
+            case SecurityAdvisory advisory -> advisoryDescription(advisory);
         };
+    }
+
+    /**
+     * What an advisory's page reads under its facts: its description, then every vulnerable package and every person it
+     * credits, which the facts only begin.
+     */
+    private static String advisoryDescription(SecurityAdvisory advisory) {
+        StringBuilder text = new StringBuilder(advisory.description().strip());
+        if (!text.isEmpty()) {
+            text.append("\n\n");
+        }
+        text.append("## Vulnerable packages\n\n");
+        if (advisory.vulnerabilities().isEmpty()) {
+            text.append("The advisory names no package.\n");
+        }
+        for (SecurityAdvisory.Vulnerability vulnerability : advisory.vulnerabilities()) {
+            text.append("- `")
+                    .append(vulnerability.packageLabel().replace("`", "'"))
+                    .append("`: vulnerable ")
+                    .append(
+                            vulnerability.vulnerableRange().isBlank()
+                                    ? "range unknown"
+                                    : vulnerability.vulnerableRange())
+                    .append(", patched ")
+                    .append(
+                            vulnerability.patchedVersions().isBlank()
+                                    ? "in no version yet"
+                                    : vulnerability.patchedVersions());
+            if (!vulnerability.functions().isEmpty()) {
+                text.append(", in ").append(String.join(", ", vulnerability.functions()));
+            }
+            text.append('\n');
+        }
+        if (!advisory.cwes().isEmpty()) {
+            text.append("\n## Weaknesses\n\n");
+            advisory.cwes()
+                    .forEach(cwe -> text.append("- ")
+                            .append(cwe.id())
+                            .append(cwe.name().isBlank() ? "" : ": " + cwe.name())
+                            .append('\n'));
+        }
+        if (!advisory.credits().isEmpty()) {
+            text.append("\n## Credits\n\n");
+            advisory.credits()
+                    .forEach(credit -> text.append("- @")
+                            .append(credit.login())
+                            .append(credit.type().isBlank() ? "" : " (" + credit.typeLabel() + ")")
+                            .append('\n'));
+        }
+        return text.toString();
     }
 
     /**

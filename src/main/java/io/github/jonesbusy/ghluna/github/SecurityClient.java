@@ -24,8 +24,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * A repository's security alerts, one {@link SecurityKind} at a time, one alert read alone, and the pull request that
- * fixes a Dependabot alert. Read-only: it makes no change. A secret scanning alert's secret is never read.
+ * A repository's security alerts and advisories, one {@link SecurityKind} at a time, one read alone, and the pull request
+ * that fixes a Dependabot alert. Read-only: it makes no change. A secret scanning alert's secret is never read.
  */
 @Singleton
 public class SecurityClient {
@@ -43,6 +43,11 @@ public class SecurityClient {
     static final int SEARCHED_PULLS = 20;
 
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>\\s*;\\s*rel=\"next\"");
+
+    /** An alert's number, or an advisory's GHSA identifier: nothing else goes in a path. */
+    private static final Pattern ALERT_ID = Pattern.compile("\\d+");
+
+    private static final Pattern GHSA_ID = Pattern.compile("GHSA(-[0-9a-zA-Z]{4}){3}");
 
     /**
      * The alerts of one kind read for a repository.
@@ -70,12 +75,15 @@ public class SecurityClient {
         this.endpoint = endpoint;
     }
 
-    /** Blocking. The open alerts of {@code kind}, in GitHub's order, newest first. */
+    /**
+     * Blocking. The open alerts of {@code kind}, or every advisory whatever its state, in GitHub's order, newest first.
+     */
     public Listed alerts(RepoRef repo, SecurityKind kind) throws IOException {
         return switch (kind) {
             case DEPENDABOT -> dependabotAlerts(repo);
             case CODE_SCANNING -> codeScanningAlerts(repo);
             case SECRET_SCANNING -> secretScanningAlerts(repo);
+            case ADVISORIES -> advisories(repo);
         };
     }
 
@@ -116,18 +124,35 @@ public class SecurityClient {
     }
 
     /**
-     * Blocking. One alert read alone, which says more than the list: a code scanning alert's list leaves out its
-     * rule's help, and a secret scanning alert's gives only the first place the secret was found, so the first page of
-     * its places is read too.
+     * Blocking. Every repository security advisory, whatever its state (triage, draft, published, closed, withdrawn),
+     * newest first: every page, one after the other, up to {@link #MAX_PAGES}. GitHub shows them to an admin or a
+     * security manager of the repository only; a refusal says so.
      */
-    public SecurityAlert alert(RepoRef repo, SecurityKind kind, int number) throws IOException {
+    public Listed advisories(RepoRef repo) throws IOException {
+        return listed(
+                SecurityKind.ADVISORIES,
+                "/repos/" + repo.fullName() + "/security-advisories?per_page=" + PER_PAGE,
+                SecurityClient::advisory);
+    }
+
+    /**
+     * Blocking. One alert or advisory read alone, by its {@link SecurityAlert#id}, which says more than the list: a
+     * code scanning alert's list leaves out its rule's help, and a secret scanning alert's gives only the first place the
+     * secret was found, so the first page of its places is read too. An advisory's list already holds all of it.
+     */
+    public SecurityAlert alert(RepoRef repo, SecurityKind kind, String id) throws IOException {
+        Pattern valid = kind == SecurityKind.ADVISORIES ? GHSA_ID : ALERT_ID;
+        if (!valid.matcher(id).matches()) {
+            throw new IOException("Not an identifier of " + kind.title() + ": " + id);
+        }
         String base = "/repos/" + repo.fullName() + "/"
                 + switch (kind) {
-                    case DEPENDABOT -> "dependabot";
-                    case CODE_SCANNING -> "code-scanning";
-                    case SECRET_SCANNING -> "secret-scanning";
+                    case DEPENDABOT -> "dependabot/alerts/";
+                    case CODE_SCANNING -> "code-scanning/alerts/";
+                    case SECRET_SCANNING -> "secret-scanning/alerts/";
+                    case ADVISORIES -> "security-advisories/";
                 }
-                + "/alerts/" + number;
+                + id;
         String path = base + (kind == SecurityKind.SECRET_SCANNING ? "?hide_secret=true" : "");
         GitHubHttp.Response answer = http.get(path);
         if (!answer.ok()) {
@@ -137,6 +162,7 @@ public class SecurityClient {
             case DEPENDABOT -> dependabotAlert(answer.json());
             case CODE_SCANNING -> codeScanningAlert(answer.json());
             case SECRET_SCANNING -> withLocations(secretScanningAlert(answer.json()), base + "/locations");
+            case ADVISORIES -> advisory(answer.json());
         };
     }
 
@@ -211,24 +237,29 @@ public class SecurityClient {
             return new IOException(message.strip() + " Turn them on in the repository's security settings on GitHub.");
         }
         if (answer.status() == 403) {
-            boolean classic = answer.scopes().isPresent();
-            if (classic
-                    && !hasScope(answer.scopes().get(), "security_events")
-                    && !hasScope(answer.scopes().get(), "repo")) {
-                return new IOException("The token cannot read " + what
-                        + ": it needs the security_events scope (with gh: gh auth refresh -s security_events)");
+            if (answer.scopes().isPresent()
+                    && !classicReads(kind, answer.scopes().get())) {
+                return new IOException("The token cannot read " + what + ": it needs the " + kind.scope()
+                        + " scope (with gh: gh auth refresh -s " + kind.scope() + ")");
             }
             return new IOException("GitHub refused the " + what + (message.isEmpty() ? "" : " (" + message + ")")
-                    + ": a classic token needs the security_events scope, a fine-grained token the \""
+                    + ": a classic token needs the " + kind.scope() + " scope, a fine-grained token the \""
                     + kind.permission()
                     + "\" read permission, and you need " + kind.access() + " to the repository");
         }
         if (answer.status() == 404) {
             return new IOException("GitHub shows no " + what + " here (HTTP 404): they need " + kind.access()
-                    + " to the repository, and a token with the security_events scope or the \"" + kind.permission()
-                    + "\" read permission");
+                    + " to the repository, and a token with the " + kind.scope() + " scope or the \""
+                    + kind.permission() + "\" read permission");
         }
         return GitHubHttp.listFailure(answer, path);
+    }
+
+    /** Whether a classic token's scopes read {@code kind}: {@code repo} reads them all. */
+    private static boolean classicReads(SecurityKind kind, String scopes) {
+        return hasScope(scopes, "repo")
+                || hasScope(scopes, kind.scope())
+                || (kind == SecurityKind.ADVISORIES && hasScope(scopes, "repository_advisories:read"));
     }
 
     private static boolean hasScope(String scopes, String scope) {
@@ -343,6 +374,66 @@ public class SecurityClient {
                 instant(alert, "created_at"),
                 instant(alert, "updated_at"),
                 text(alert, "html_url"));
+    }
+
+    /**
+     * A repository security advisory, whatever its state. Its description may be private (a draft, one in triage): it
+     * goes to the screen of the user who can read it, never to a log or a message.
+     */
+    static SecurityAdvisory advisory(JsonNode advisory) {
+        List<SecurityAdvisory.Cwe> cwes = new ArrayList<>();
+        advisory.path("cwes")
+                .forEach(cwe -> cwes.add(new SecurityAdvisory.Cwe(text(cwe, "cwe_id"), text(cwe, "name"))));
+        if (cwes.isEmpty()) {
+            advisory.path("cwe_ids").forEach(id -> cwes.add(new SecurityAdvisory.Cwe(id.asText(), "")));
+        }
+        List<SecurityAdvisory.Vulnerability> vulnerabilities = new ArrayList<>();
+        for (JsonNode vulnerability : advisory.path("vulnerabilities")) {
+            List<String> functions = new ArrayList<>();
+            vulnerability.path("vulnerable_functions").forEach(function -> functions.add(function.asText()));
+            vulnerabilities.add(new SecurityAdvisory.Vulnerability(
+                    text(vulnerability.path("package"), "ecosystem"),
+                    text(vulnerability.path("package"), "name"),
+                    text(vulnerability, "vulnerable_version_range"),
+                    text(vulnerability, "patched_versions"),
+                    functions));
+        }
+        List<SecurityAdvisory.Credit> credits = new ArrayList<>();
+        JsonNode detailed = advisory.path("credits_detailed");
+        if (detailed.isArray() && !detailed.isEmpty()) {
+            detailed.forEach(credit ->
+                    credits.add(new SecurityAdvisory.Credit(text(credit.path("user"), "login"), text(credit, "type"))));
+        } else {
+            advisory.path("credits")
+                    .forEach(credit ->
+                            credits.add(new SecurityAdvisory.Credit(text(credit, "login"), text(credit, "type"))));
+        }
+        String cve = text(advisory, "cve_id");
+        if (cve.isEmpty()) {
+            for (JsonNode identifier : advisory.path("identifiers")) {
+                if (text(identifier, "type").equals("CVE")) {
+                    cve = text(identifier, "value");
+                }
+            }
+        }
+        return new SecurityAdvisory(
+                text(advisory, "ghsa_id"),
+                cve,
+                text(advisory, "state"),
+                AlertSeverity.of(text(advisory, "severity")),
+                text(advisory, "summary"),
+                text(advisory, "description"),
+                cvss(advisory),
+                cwes,
+                vulnerabilities,
+                credits,
+                text(advisory.path("author"), "login"),
+                text(advisory.path("publisher"), "login"),
+                instant(advisory, "created_at"),
+                instant(advisory, "updated_at"),
+                instant(advisory, "published_at"),
+                instant(advisory, "closed_at"),
+                text(advisory, "html_url"));
     }
 
     /** The places a location's details name by a field of their own: {@code issue_comment_url} for an issue comment. */

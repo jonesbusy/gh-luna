@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ Security advisory GHSA-abcd-efgh-ijkl ───────────────╮─╮
+│ │ ✗ critical · published 10d ago · created 1mo ago...  │ │
+│ │ Path traversal in the archive reader                 │ │
+│ │ GHSA-abcd-efgh-ijkl · CVE-2026-1234 · CVSS 9.1 CV... │ │
+╰─│ Weaknesses  CWE-22 Path Traversal                    │─╯
+╭ │ Package     io.github.jonesbusy:gh-luna (maven) < ...│─╮
+│ │ People      by octocat · published by hubot · 2 c... │ │
+│ │                                                      │ │
+│ │ Impact                                               │ │
+╰─│                                                      │─╯
+╭ │ A crafted archive writes files outside the folder it │─╮
+│ │ is extracted to.                                     │ │
+│ │ ↑↓ scroll · o browser · esc back · 1–4 of 24         │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  o  browser  O  copy  esc  back  q  quit      ⋯
