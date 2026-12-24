@@ -54,4 +54,11 @@ final class CloneFixtures {
     static List<GitBranch> branches(String... names) {
         return Arrays.stream(names).map(GitBranch::local).toList();
     }
+
+    /** GitHub's facts about the open repository, again, with {@code topics}. */
+    static void answerTopics(AppModel model, List<String> topics) {
+        RepoInfo.Details details =
+                (RepoInfo.Details) model.state().open().info().orElseThrow();
+        model.onRepoInfo(model.state().open().requestId(), details.withTopics(topics));
+    }
 }

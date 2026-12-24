@@ -815,13 +815,18 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadWork(AppModel.Effect.LoadWork load) {
         long id = load.requestId();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            pool.execute(() -> showing(
-                    report ->
-                            work.pullRequests(load.repo(), load.closedPulls(), load.pullPages(), !load.fresh(), report),
-                    items -> post(() -> model.onPulls(id, items))));
-            pool.execute(() -> showing(
-                    report -> work.issues(load.repo(), load.closedIssues(), load.issuePages(), !load.fresh(), report),
-                    items -> post(() -> model.onIssues(id, items))));
+            if (load.pullPages() > 0) {
+                pool.execute(() -> showing(
+                        report -> work.pullRequests(
+                                load.repo(), load.closedPulls(), load.pullPages(), !load.fresh(), report),
+                        items -> post(() -> model.onPulls(id, items))));
+            }
+            if (load.issuePages() > 0) {
+                pool.execute(() -> showing(
+                        report ->
+                                work.issues(load.repo(), load.closedIssues(), load.issuePages(), !load.fresh(), report),
+                        items -> post(() -> model.onIssues(id, items))));
+            }
         } finally {
             post(() -> model.onWorkDone(id));
         }
@@ -998,24 +1003,13 @@ public final class GhLunaApp extends ToolkitApp {
             RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
             post(() -> model.onRepoInfo(load.requestId(), info));
             if (info instanceof RepoInfo.Details) {
-                // After the facts, so a fork shows at once; the topics and the licence read side by side, and their
-                // failure only leaves them unread
-                pool.submit(() -> {
-                    try {
-                        List<String> topics = infos.topics(load.repo());
-                        post(() -> model.onRepoTopics(load.requestId(), topics));
-                    } catch (IOException | RuntimeException ignored) {
-                        // The overview keeps saying the topics are unread
-                    }
-                });
-                pool.submit(() -> {
-                    try {
-                        RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
-                        post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
-                    } catch (IOException | RuntimeException ignored) {
-                        post(() -> model.onRepoLicenceAndWatchFailed(load.requestId()));
-                    }
-                });
+                // After the facts, so a fork shows at once
+                try {
+                    RepoInfoClient.LicenceAndWatch read = infos.licenceAndWatch(load.repo());
+                    post(() -> model.onRepoLicenceAndWatch(load.requestId(), read));
+                } catch (IOException | RuntimeException unread) {
+                    post(() -> model.onRepoLicenceAndWatchFailed(load.requestId()));
+                }
             }
         }
     }
@@ -2182,14 +2176,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         List<FeedEvent> events = polled.events();
         post(() -> run(model.onFeed(load.requestId(), events, polled.interval())));
-        Map<String, String> titles;
-        try {
-            titles = feed.titles(events);
-        } catch (IOException | RuntimeException failure) {
-            // The rows then name the branch of a pull request instead: no reason to call the feed unread
-            titles = Map.of();
-        }
-        Map<String, String> found = titles;
+        Map<String, String> found = feed.titles(events);
         post(() -> model.onFeedTitles(load.requestId(), found));
     }
 

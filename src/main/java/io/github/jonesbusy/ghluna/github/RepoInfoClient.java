@@ -89,7 +89,10 @@ public class RepoInfoClient {
                             lineage.parent(),
                             Json.text(found, "default_branch"),
                             lineage.source(),
-                            found.path("archived").asBoolean(false))
+                            found.path("archived").asBoolean(false),
+                            found.path("topics").isArray()
+                                    ? Optional.of(topics(found.path("topics")))
+                                    : Optional.empty())
                     .withAbout(about(found, "description"), about(found, "homepage"));
         } catch (IOException | RuntimeException e) {
             return unavailable(e, value);
@@ -148,11 +151,10 @@ public class RepoInfoClient {
             return RepoForks.failed("Sign in to look for forks");
         }
         Token value = token.get();
-        try {
-            Set<RepoRef> found = new LinkedHashSet<>();
-            if (login.isPresent()) {
-                ownFork(value, repo, new RepoRef(login.get(), repo.name())).ifPresent(found::add);
-            }
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            // Asked beside the list, which it comes before
+            Future<Optional<RepoRef>> own = pool.submit(() ->
+                    login.isEmpty() ? Optional.empty() : ownFork(value, repo, new RepoRef(login.get(), repo.name())));
             // The list alone: a missing repository answers 404 here as well
             String path = "/repos/" + repo.fullName() + "/forks?per_page=" + FORK_LIMIT;
             GitHubHttp.Response response =
@@ -160,6 +162,8 @@ public class RepoInfoClient {
             if (!response.ok()) {
                 throw GitHubHttp.listFailure(response, path);
             }
+            Set<RepoRef> found = new LinkedHashSet<>();
+            GitHubHttp.join(own).ifPresent(found::add);
             for (JsonNode fork : response.json()) {
                 if (found.size() >= FORK_LIMIT) {
                     break;
@@ -646,7 +650,8 @@ public class RepoInfoClient {
 
     /** Blocking. The topics of {@code repo}, in GitHub's order. */
     public List<String> topics(RepoRef repo) throws IOException {
-        return names(http.send("GET", "/repos/" + repo.fullName() + "/topics", Optional.empty()));
+        return topics(http.send("GET", "/repos/" + repo.fullName() + "/topics", Optional.empty())
+                .path("names"));
     }
 
     /**
@@ -677,7 +682,7 @@ public class RepoInfoClient {
                 http.exchange(http.token(), "PUT", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
         if (response.ok()) {
             JsonNode reply = response.json();
-            return reply.has("names") ? names(reply) : List.copyOf(next);
+            return reply.has("names") ? topics(reply.path("names")) : List.copyOf(next);
         }
         if (response.status() == 403 || response.status() == 404) {
             throw new IOException("GitHub refused to change the topics of " + repo.fullName()
@@ -686,10 +691,11 @@ public class RepoInfoClient {
         throw GitHubHttp.failure(response, path);
     }
 
-    private static List<String> names(JsonNode reply) {
-        List<String> found = new ArrayList<>();
-        reply.path("names").forEach(name -> found.add(name.asText("")));
-        return found.stream().filter(name -> !name.isEmpty()).toList();
+    private static List<String> topics(JsonNode names) {
+        return names.valueStream()
+                .map(name -> name.asText(""))
+                .filter(name -> !name.isEmpty())
+                .toList();
     }
 
     private void patchRepository(RepoRef repo, ObjectNode body, String what) throws IOException {

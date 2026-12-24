@@ -28,7 +28,7 @@ class TopicsTest {
     /** The overview of a clone, its topics read as {@code topics}. */
     private static AppModel overview(String... topics) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
-        model.onRepoTopics(model.state().open().requestId(), List.of(topics));
+        CloneFixtures.answerTopics(model, List.of(topics));
         return model;
     }
 
@@ -58,9 +58,9 @@ class TopicsTest {
     void theOverviewShowsTheTopicsOnceRead() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         assertTrue(frame(model).contains("Topics    asking GitHub"), frame(model));
-        model.onRepoTopics(model.state().open().requestId(), List.of("java", "tui"));
+        CloneFixtures.answerTopics(model, List.of("java", "tui"));
         assertTrue(frame(model).contains("Topics    java · tui"), frame(model));
-        model.onRepoTopics(model.state().open().requestId(), List.of());
+        CloneFixtures.answerTopics(model, List.of());
         assertTrue(frame(model).contains("Topics    none"), frame(model));
     }
 
@@ -75,7 +75,10 @@ class TopicsTest {
     @Test
     void topicsOfAnotherRequestAreIgnored() {
         AppModel model = overview("java");
-        model.onRepoTopics(model.state().open().requestId() + 100, List.of("stale"));
+        model.onRepoInfo(
+                model.state().open().requestId() + 100,
+                new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main")
+                        .withTopics(List.of("stale")));
         assertEquals(Optional.of(List.of("java")), shownTopics(model));
     }
 

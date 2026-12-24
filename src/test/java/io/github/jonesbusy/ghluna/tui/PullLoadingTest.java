@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -161,5 +162,31 @@ class PullLoadingTest {
                 assertInstanceOf(Effect.ResolveMentions.class, model.onPullFailure(id, 42, "HTTP 502"));
 
         assertEquals(9, asked.references().getFirst().number());
+    }
+
+    @Test
+    void aRenameReadsTheListOfPullRequestsAlone() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        Items reading = new Items.Ready(List.of(), Optional.empty(), false, 1, true, OptionalInt.empty());
+        model.onIssues(model.state().open().listsId(), reading);
+        Effect.LoadWork both = renamed(model);
+        assertTrue(both.issuePages() > 0, "the issues were still on their way: their answer is dropped");
+
+        model.onPulls(both.requestId(), new Items.Ready(List.of()));
+        model.onIssues(both.requestId(), new Items.Ready(List.of()));
+        Effect.LoadWork alone = renamed(model);
+        assertTrue(alone.pullPages() > 0);
+        assertEquals(0, alone.issuePages(), "no issue shows the title of a pull request");
+    }
+
+    private static Effect.LoadWork renamed(AppModel model) {
+        model.update(Command.EDIT_TITLE);
+        model.update(new Action.Type('!'));
+        model.update(Command.OPEN);
+        Effect.RunPull run = Effects.find(model.update(Command.OPEN), Effect.RunPull.class);
+        return Effects.find(
+                model.onPullActionDone(
+                        new PullActionResult(run.requestId(), PullOperation.RENAME, 42, true, "Renamed #42")),
+                Effect.LoadWork.class);
     }
 }

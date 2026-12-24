@@ -802,7 +802,7 @@ class AppModelTest {
 
     @Test
     void theCloneAnswersBeforeGitHubsFactsLeaveTheOverviewAsAfterThem() {
-        RepoInfo info = new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main");
+        RepoInfo info = new RepoInfo.Details(GH_LUNA, false, Optional.empty(), "main").withTopics(List.of("tui"));
         GitStatus status = new GitStatus("main", Optional.of("origin/main"), 1, 0, 0, 0);
         ContentClient.Readme readme = new ContentClient.Readme("README.md", "# gh-luna");
         AppModel factsFirst = overviewOf(info);
@@ -810,7 +810,6 @@ class AppModelTest {
         factsFirst.onGitStatus(first, status);
         factsFirst.onFiles(first, List.of("README.md"));
         factsFirst.onLocalReadme(first, Optional.of(readme));
-        factsFirst.onRepoTopics(first, List.of("tui"));
 
         AppModel model = model(Optional.of(clone(GH_LUNA, "/work/gh-luna")), Optional.empty(), false);
         model.start();
@@ -819,7 +818,6 @@ class AppModelTest {
         model.onFiles(id, List.of("README.md"));
         model.onLocalReadme(id, Optional.of(readme));
         model.onRepoInfo(id, info);
-        model.onRepoTopics(id, List.of("tui"));
 
         assertEquals(factsFirst.state().open(), model.state().open());
     }

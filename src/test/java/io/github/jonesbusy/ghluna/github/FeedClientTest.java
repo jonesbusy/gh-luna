@@ -264,4 +264,19 @@ class FeedClientTest {
         assertEquals(Map.of(), client().titles(List.of(star)));
         assertEquals(List.of(), requests);
     }
+
+    @Test
+    void theEventsAreReadAgainAfterTheirTitlesCouldNotBe() throws IOException {
+        etag = "W/\"first\"";
+        replies.put(
+                EVENTS,
+                "[" + event("1", "PullRequestEvent", "2026-12-12T10:00:00Z", "{\"pull_request\":{\"number\":42}}")
+                        + "]");
+        FeedClient client = client();
+        FeedClient.Polled first = client.poll();
+
+        assertEquals(Map.of(), client.titles(first.events()), "GitHub refused the query");
+
+        assertTrue(client.poll().changed(), "so their titles are asked again");
+    }
 }

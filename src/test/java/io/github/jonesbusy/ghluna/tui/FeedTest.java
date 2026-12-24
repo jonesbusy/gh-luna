@@ -421,4 +421,16 @@ class FeedTest {
     void feedOnASmallTerminal60x16() throws IOException {
         ScreensGoldenTest.assertGolden("feed-60x16.txt", feed(EVENTS), 60, 16);
     }
+
+    @Test
+    void theTitlesOfAReadReplacedMeanwhileStillShow() {
+        AppModel model = feed(EVENTS);
+        Effect.LoadFeed first = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.REFRESH));
+        model.onFeed(first.requestId(), EVENTS);
+        model.update(Command.REFRESH);
+
+        model.onFeedTitles(first.requestId(), Map.of("octocat/gh-luna#99", "Late but true"));
+
+        assertEquals("Late but true", model.state().feed().titles().get("octocat/gh-luna#99"));
+    }
 }

@@ -29,6 +29,7 @@ class FeedClientSourcesTest {
     private HttpServer server;
     private final Map<String, String> replies = new HashMap<>();
     private final Map<String, Integer> statuses = new HashMap<>();
+    private final Map<String, String> etags = new HashMap<>();
     private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
 
     @BeforeEach
@@ -39,6 +40,15 @@ class FeedClientSourcesTest {
             requests.add(key);
             String reply = replies.get(key);
             int status = statuses.getOrDefault(key, reply == null ? 404 : 200);
+            String etag = etags.get(key);
+            if (etag != null) {
+                exchange.getResponseHeaders().add("ETag", etag);
+                if (etag.equals(exchange.getRequestHeaders().getFirst("If-None-Match"))) {
+                    exchange.sendResponseHeaders(304, -1);
+                    exchange.close();
+                    return;
+                }
+            }
             byte[] bytes = (reply == null ? "{\"message\":\"Not Found\"}" : reply).getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, bytes.length);
             try (OutputStream out = exchange.getResponseBody()) {
@@ -105,5 +115,22 @@ class FeedClientSourcesTest {
         IOException failure =
                 assertThrows(IOException.class, () -> client().events(new FeedSource.Organisation("octo-org")));
         assertTrue(failure.getMessage().contains("Server Error"), failure.getMessage());
+    }
+
+    @Test
+    void theFallbackOfAnOrganisationIsAskedWithItsEtagNext() throws IOException {
+        String publicEvents = "GET /orgs/octo-org/events?per_page=100";
+        replies.put(publicEvents, events("4", "2026-12-12T10:00:00Z"));
+        etags.put(publicEvents, "W/\"public\"");
+        FeedClient client = client();
+        FeedSource source = new FeedSource.Organisation("octo-org");
+        client.poll(source);
+        requests.clear();
+
+        FeedClient.Polled again = client.poll(source);
+
+        assertFalse(again.changed());
+        assertEquals(List.of("4"), ids(again.events()));
+        assertEquals(List.of(publicEvents), requests, "the refused view is not asked again");
     }
 }

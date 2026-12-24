@@ -48,8 +48,14 @@ public class FeedClient {
 
     private volatile Signed signed;
 
-    /** The last feed GitHub listed, with the {@code ETag} of its first page. */
-    private record Saved(String first, String etag, List<FeedEvent> events) {}
+    /**
+     * The last feed GitHub listed.
+     *
+     * @param asked the first page of the source asked for
+     * @param read the first page GitHub answered: the public events of an organisation that refuses its member's view
+     * @param etag the {@code ETag} of {@code read}
+     */
+    private record Saved(String asked, String read, String etag, List<FeedEvent> events) {}
 
     private volatile Saved saved;
 
@@ -103,9 +109,10 @@ public class FeedClient {
      * the last read are kept. Only the first page is asked then, since a new event always lands on it.
      */
     public Polled poll(FeedSource source) throws IOException {
-        String first = GitHubHttp.firstPage(path(source), PER_PAGE);
+        String asked = GitHubHttp.firstPage(path(source), PER_PAGE);
         Saved known = saved;
-        boolean conditional = known != null && known.first().equals(first);
+        boolean conditional = known != null && known.asked().equals(asked);
+        String first = conditional ? known.read() : asked;
         GitHubHttp.Response answer = http.exchange(
                 http.token(),
                 "GET",
@@ -117,6 +124,7 @@ public class FeedClient {
             return new Polled(known.events(), false, answer.pollInterval().orElse(POLL_INTERVAL));
         }
         if (source instanceof FeedSource.Organisation organisation
+                && first.equals(asked)
                 && (answer.status() == 403 || answer.status() == 404)) {
             // GitHub refuses the member's view to this token: its public events instead
             first = GitHubHttp.firstPage("/orgs/" + GitHubHttp.segment(organisation.login()) + "/events", PER_PAGE);
@@ -128,7 +136,7 @@ public class FeedClient {
         Duration interval = answer.pollInterval().orElse(POLL_INTERVAL);
         String read = first;
         List<FeedEvent> sorted = newestFirst(http.every(read, answer, "", PAGES));
-        saved = answer.etag().map(etag -> new Saved(read, etag, sorted)).orElse(null);
+        saved = answer.etag().map(etag -> new Saved(asked, read, etag, sorted)).orElse(null);
         return new Polled(sorted, true, interval);
     }
 
@@ -158,9 +166,10 @@ public class FeedClient {
 
     /**
      * Blocking. The titles of the items whose events name none, by {@link FeedEvent#itemKey}. An item GitHub no longer
-     * shows, or not to this token, is left out.
+     * shows, or not to this token, is left out. A failure keeps the titles read before it, and the next {@link #poll}
+     * then reads the events again, since one that finds nothing new never asks for their titles.
      */
-    public Map<String, String> titles(List<FeedEvent> events) throws IOException {
+    public Map<String, String> titles(List<FeedEvent> events) {
         Map<RepoRef, TreeSet<Integer>> wanted = new LinkedHashMap<>();
         for (FeedEvent event : events) {
             if (event.title().isEmpty() && event.subject() instanceof Subject.Item item) {
@@ -176,7 +185,13 @@ public class FeedClient {
             items.subList(from, Math.min(items.size(), from + TITLE_CHUNK))
                     .forEach(item -> chunk.computeIfAbsent(item.repo(), repo -> new ArrayList<>())
                             .add(item.number()));
-            readTitles(chunk, titles);
+            try {
+                readTitles(chunk, titles);
+            } catch (IOException | RuntimeException failure) {
+                // The rows without a title name the branch of a pull request instead: no reason to call the feed unread
+                saved = null;
+                break;
+            }
         }
         return titles;
     }

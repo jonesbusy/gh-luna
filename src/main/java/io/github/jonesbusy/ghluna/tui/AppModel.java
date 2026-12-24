@@ -211,7 +211,7 @@ public final class AppModel {
          * {@code closedPulls}, the pull requests include closed and merged ones, and with {@code closedIssues}, the issues
          * include closed ones. With {@code fresh}, after a change, the copy saved before it is not shown again. {@code
          * pullPages} and {@code issuePages} are how many pages of each list to read: as many as the list already holds,
-         * so a refresh does not drop the items read by scrolling.
+         * so a refresh does not drop the items read by scrolling, or 0 for a list the change behind this read left alone.
          */
         record LoadWork(
                 long requestId,
@@ -7770,10 +7770,37 @@ public final class AppModel {
         return loadWork(pullPages, issuePages, true);
     }
 
+    /** The pull requests alone, after a change of one that no issue shows; see {@link #loadIssueList}. */
+    private Effect loadPullList() {
+        RepoWork work = state.open().work();
+        return settled(work.issues()) ? loadWork(pagesRead(work.pulls()), 0) : loadWork();
+    }
+
+    /**
+     * The issues alone, after a change of one that no pull request shows. Both lists when the pull requests are still on
+     * their way: a new read of the lists drops the answers of the one before it.
+     */
+    private Effect loadIssueList() {
+        RepoWork work = state.open().work();
+        return settled(work.pulls()) ? loadWork(0, pagesRead(work.issues())) : loadWork();
+    }
+
+    /** Whether a list was read and no answer that adds to it is on its way. */
+    private static boolean settled(Pane pane) {
+        return pane.items() instanceof Items.Ready ready
+                && !ready.reading()
+                && pane.growing().isEmpty();
+    }
+
     /** {@code fresh} after a change: the copy saved before it is not shown. */
     private Effect loadWork(int pullPages, int issuePages, boolean fresh) {
         long id = nextId();
-        setOpen(rereadingLists(state.open().withListsRequest(id)));
+        RepoWork work = state.open().work();
+        setOpen(state.open()
+                .withListsRequest(id)
+                .withWork(work.withPanes(
+                        pullPages > 0 ? work.pulls().rereading() : work.pulls(),
+                        issuePages > 0 ? work.issues().rereading() : work.issues())));
         return new Effect.LoadWork(
                 id,
                 state.open().repo(),
@@ -13134,14 +13161,14 @@ public final class AppModel {
                             true, "Created #" + created.number() + " as a sub-issue of #" + parent.get() + dropped));
             setOpen(open.withWork(open.work().withPopup(Optional.empty())));
             updateIssue(current -> current.withNote(Optional.of(note)));
-            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.LINKED)), loadWork()));
+            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.LINKED)), loadIssueList()));
         }
         setOpen(open.withWork(open.work()
                 .withPopup(Optional.empty())
                 .withSection(Section.ISSUES)
                 .withIssue(Optional.of(
                         IssueScreen.opening(created.number(), false).withNote(Optional.of(new Note(true, text)))))));
-        return new Effect.Batch(List.of(loadIssue(IssueScreen.Part.all()), loadWork()));
+        return new Effect.Batch(List.of(loadIssue(IssueScreen.Part.all()), loadIssueList()));
     }
 
     private boolean assignsTheUser(List<String> assignees) {
@@ -13649,13 +13676,6 @@ public final class AppModel {
     private void updateDetails(UnaryOperator<RepoInfo.Details> change) {
         if (state.open() != null && state.open().info().orElse(null) instanceof RepoInfo.Details details) {
             setOpen(state.open().withInfo(change.apply(details)));
-        }
-    }
-
-    /** The repository's topics, read after its facts, for the overview. */
-    public void onRepoTopics(long requestId, List<String> topics) {
-        if (isCurrent(requestId) && state.open().info().orElse(null) instanceof RepoInfo.Details details) {
-            setOpen(state.open().withInfo(details.withTopics(topics)));
         }
     }
 
@@ -14492,7 +14512,7 @@ public final class AppModel {
         return switch (result.operation()) {
             case ASSIGN, UNASSIGN -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists keep each item's assignees, which the assignee picker starts from
-            case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+            case REASSIGN -> new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadPullList()));
             // The head lists who is asked to review
             case REQUEST_REVIEWS -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             case COMMENT -> postedCommentRead(loadPull(EnumSet.of(PullScreen.Part.COMMENTS)));
@@ -14501,16 +14521,16 @@ public final class AppModel {
             // The lists show the review decision
             case APPROVE, WITHDRAW_REVIEW ->
                 new Effect.Batch(
-                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS)), loadWork()));
+                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.REVIEWS)), loadPullList()));
             // The lists show titles and labels too
             case AUTO_MERGE, DISABLE_AUTO_MERGE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The lists mark a draft with its own symbol
             case MARK_READY, CONVERT_TO_DRAFT ->
-                new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+                new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadPullList()));
             // A new head commit: its checks start again, on its row too, and GitHub works out the merge state anew
             case UPDATE_BRANCH ->
                 new Effect.Batch(
-                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS)), loadWork()));
+                        List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS)), loadPullList()));
             // Read again above, whether it worked or not
             case CHECK_OUT -> Effect.NONE;
             // The head says the branch is gone, so b is no longer offered
@@ -14520,8 +14540,8 @@ public final class AppModel {
             case REVERT -> {
                 result.reverted().ifPresent(this::showReverted);
                 // GitHub adds the new pull request's mention to the timeline a moment after it opens it
-                yield new Effect.Batch(
-                        List.of(loadPullLater(EnumSet.of(PullScreen.Part.EVENTS, PullScreen.Part.LINKED)), loadWork()));
+                yield new Effect.Batch(List.of(
+                        loadPullLater(EnumSet.of(PullScreen.Part.EVENTS, PullScreen.Part.LINKED)), loadPullList()));
             }
             // The request shows at once, among the reviewers and in the timeline. Copilot takes minutes to review: r
             // reads its review once it is there
@@ -14538,8 +14558,11 @@ public final class AppModel {
             case LOCK, UNLOCK -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The head says whether the user is subscribed, so W offers the other change
             case SUBSCRIBE, UNSUBSCRIBE -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
-            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
+            // A merge may close issues
+            case MERGE, ADMIN_MERGE ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
+            case CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
+                new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadPullList()));
         };
     }
 
@@ -14895,10 +14918,10 @@ public final class AppModel {
             EnumSet<IssueScreen.Part> parts = duplicated
                     ? EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.LINKED)
                     : EnumSet.of(IssueScreen.Part.LINKED);
-            return result.ok() ? new Effect.Batch(List.of(loadIssue(parts), loadWork())) : Effect.NONE;
+            return result.ok() ? new Effect.Batch(List.of(loadIssue(parts), loadIssueList())) : Effect.NONE;
         }
         if (result.ok() && !isAssignment(result.operation())) {
-            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadWork()));
+            return new Effect.Batch(List.of(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadIssueList()));
         }
         return loadIssue(EnumSet.of(IssueScreen.Part.HEAD));
     }
@@ -15688,11 +15711,13 @@ public final class AppModel {
         return waitFeed(interval);
     }
 
-    /** The titles the events lack, read after them; none when GitHub refused them. */
+    /**
+     * The titles the events lack, read after them; none when GitHub refused them. Those of an older read are kept too:
+     * an item has the same title in every read, and one that finds no new event does not ask for them again.
+     */
     public void onFeedTitles(long requestId, Map<String, String> titles) {
-        if (requestId == state.feed().requestId()) {
-            setFeed(state.feed().withTitles(titles));
-        }
+        Feed feed = state.feed();
+        setFeed(requestId == feed.requestId() ? feed.withTitles(titles) : feed.withOlderTitles(titles));
     }
 
     /** GitHub could not list the events: the next read still comes, after the last interval GitHub named. */

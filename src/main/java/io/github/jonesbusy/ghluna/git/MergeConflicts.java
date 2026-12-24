@@ -11,6 +11,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.stream.Collectors;
 
 /**
@@ -21,6 +22,9 @@ public final class MergeConflicts {
 
     /** The most files changed on both sides that are merged: each one reads three versions of the file. */
     public static final int FILE_LIMIT = 30;
+
+    /** At most this many versions are read at once: each may be a request to GitHub. */
+    private static final int READS = 30;
 
     /** Reads one version of a file. */
     @FunctionalInterface
@@ -64,10 +68,16 @@ public final class MergeConflicts {
                 .filter(file -> changedThere.contains(file.path()))
                 .toList();
         List<FileDiff> checked = both.subList(0, Math.min(both.size(), FILE_LIMIT));
+        Semaphore slots = new Semaphore(READS);
         try (ExecutorService readers = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<Optional<Conflict>>> answers = new ArrayList<>();
             for (FileDiff file : checked) {
-                answers.add(readers.submit(() -> conflict(git, versions, file.path(), mergeBase, ours, theirs)));
+                String path = file.path();
+                // The three versions of a file are read side by side, as the files are
+                Future<Optional<String>> base = readers.submit(() -> read(versions, path, mergeBase, slots));
+                Future<Optional<String>> mine = readers.submit(() -> read(versions, path, ours, slots));
+                Future<Optional<String>> other = readers.submit(() -> read(versions, path, theirs, slots));
+                answers.add(readers.submit(() -> conflict(git, path, base.get(), mine.get(), other.get())));
             }
             List<Conflict> conflicts = new ArrayList<>();
             for (Future<Optional<Conflict>> answer : answers) {
@@ -75,7 +85,11 @@ public final class MergeConflicts {
             }
             return new Report(conflicts, both.size() - checked.size());
         } catch (ExecutionException failure) {
+            // The reason of a version that could not be read, under the one of the file that waited for it
             Throwable cause = failure.getCause();
+            while (cause instanceof ExecutionException nested) {
+                cause = nested.getCause();
+            }
             if (cause instanceof IOException io) {
                 throw io;
             }
@@ -86,12 +100,20 @@ public final class MergeConflicts {
         }
     }
 
+    private static Optional<String> read(Versions versions, String path, String commit, Semaphore slots)
+            throws IOException, InterruptedException {
+        slots.acquire();
+        try {
+            return versions.read(path, commit);
+        } finally {
+            slots.release();
+        }
+    }
+
     /** How one file changed on both sides merges: empty when it merges cleanly. */
     static Optional<Conflict> conflict(
-            Git git, Versions versions, String path, String mergeBase, String ours, String theirs) throws IOException {
-        Optional<String> base = versions.read(path, mergeBase);
-        Optional<String> mine = versions.read(path, ours);
-        Optional<String> other = versions.read(path, theirs);
+            Git git, String path, Optional<String> base, Optional<String> mine, Optional<String> other)
+            throws IOException {
         if (mine.equals(other)) {
             return Optional.empty();
         }

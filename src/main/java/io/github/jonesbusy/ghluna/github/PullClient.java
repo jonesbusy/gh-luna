@@ -408,21 +408,21 @@ public class PullClient {
         }
         try {
             Set<String> ids = new LinkedHashSet<>();
-            send("GET", "/repos/" + repo.fullName() + "/rules/branches/" + branchPath(branch), null)
+            send("GET", "/repos/" + repo.fullName() + "/rules/branches/" + branchPath(branch) + "?per_page=100", null)
                     .forEach(rule -> ids.add(rule.path("ruleset_id").asText("")));
             ids.remove("");
             if (ids.isEmpty()) {
                 return false;
             }
-            for (String id : ids) {
-                String bypass = send("GET", "/repos/" + repo.fullName() + "/rulesets/" + GitHubHttp.segment(id), null)
-                        .path("current_user_can_bypass")
-                        .asText("never");
-                if (!BYPASSES.contains(bypass)) {
-                    return false;
-                }
+            try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+                List<Future<JsonNode>> rulesets = ids.stream()
+                        .map(id -> pool.submit(() ->
+                                send("GET", "/repos/" + repo.fullName() + "/rulesets/" + GitHubHttp.segment(id), null)))
+                        .toList();
+                return GitHubHttp.joinAll(pool, rulesets).stream()
+                        .allMatch(ruleset -> BYPASSES.contains(
+                                ruleset.path("current_user_can_bypass").asText("never")));
             }
-            return true;
         } catch (IOException | RuntimeException unreadable) {
             return false;
         }
