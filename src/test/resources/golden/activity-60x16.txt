@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ Activity ────────────────────────────────────────────╮─╮
+│ │ Week  Month  Year  All                               │ │
+│ │ 1,534 commits in the last year by 21 people          │ │
+│ │ Busiest week 2026-01-18, 70 commits                  │ │
+╰─│ alice                 528  ████████████████████████  │─╯
+╭ │ bob                   250  ███████████▍              │─╮
+│ │ carol-with-a-long...  161  ███████▍                  │ │
+│ │ dependabot[bot]       116  █████▎                    │ │
+│ │ erin                   86  ███▉                      │ │
+╰─│ frank                  71  ███▎                      │─╯
+╭ │ grace                  60  ██▊                       │─╮
+│ │ 1 to 7 of 21 people                                  │ │
+╰─│ tab period · ↑↓ scroll · esc close                   │─╯
+ m╰──────────────────────────────────────────────────────╯
+  tab  period  ↑↓  scroll  r  refresh  esc  close  q  quit ✓

@@ -214,7 +214,7 @@ class FeedSourcesTest {
     void aOnTheOverviewShowsTheRepositorysActivityAndEscComesBack() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Screen home = model.state().home();
-        assertTrue(hints(model).contains(new KeyMap.Hint("A", "activity")));
+        assertTrue(hints(model).contains(new KeyMap.Hint("A", "feed")));
 
         Effect.LoadFeed load = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.WITHDRAW_REVIEW));
         assertEquals(new FeedSource.Repository(GH_LUNA), load.source());

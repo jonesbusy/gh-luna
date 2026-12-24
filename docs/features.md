@@ -171,6 +171,17 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   commits are read after the overview shows, its place kept meanwhile, and are counted once per head commit of the
   branch. GitHub can need a moment to count them: gh-luna asks again for a few seconds, then says `not ready yet`, and
   `r` asks again. A year without a commit says `none in the last year`.
+- <a id="commit-activity"></a>**Commit activity:** `I` on the overview, cloned or not, opens the activity popup: a graph
+  of the commits per week on the default branch, then who made them, the most active first, each with a bar and their
+  number of commits. It opens on the last year. `Tab` and `Shift+Tab` move between the last week, the last month, the
+  last year and the whole history, without asking GitHub again, and the people follow the period: those without a commit
+  in it are left out. The total and the busiest week are written above the graph. When the weeks do not fit, one bar
+  stands for several, and the line above the graph says how many. The last week is a single figure, so it has no graph,
+  and neither has a terminal of fewer than 21 rows. `↑` `↓`, `PgUp` `PgDn`, `Home` and `End` scroll the people, `r`
+  counts again. The figures come from GitHub, which credits a commit to each of its co-authors and leaves most merge
+  commits out: the total adds up what each person is credited with, so it differs from the one on the overview, which
+  counts every commit once. GitHub lists 100 contributors at most, 500 for some repositories: `GitHub's top 100 only`
+  then, and the graph and the total count only theirs. As on the overview, GitHub can need a moment to count them: `not ready yet` then, and `r` asks again.
 - **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).

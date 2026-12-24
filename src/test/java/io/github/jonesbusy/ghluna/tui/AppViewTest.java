@@ -256,7 +256,7 @@ class AppViewTest {
         AppModel model = picker(Optional.of(listed()));
         model.update(Action.Command.TOGGLE_HELP);
         // Taller than the list, so no row is scrolled out of sight
-        String frame = frame(model, 80, 40);
+        String frame = frame(model, 80, 41);
         assertTrue(frame.contains("Keyboard shortcuts · / filter"), frame);
         for (KeyMap.HelpSection section : KeyMap.SECTIONS) {
             assertTrue(frame.contains(section.title()), section.title() + "\n" + frame);

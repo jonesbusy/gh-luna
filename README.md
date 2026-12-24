@@ -29,7 +29,7 @@ confirm it.
   again at GitHub's poll interval while it is on screen, and marks the events that are new since. `/` filters it by
   event type, repository and actor (`-type:star -type:fork`), and the filter is kept for the next run. `c` switches to
   your own activity or to one of your organisations' (private events included), and `A` on a repository's overview
-  shows its activity.
+  shows its feed.
 - **Notifications:** `W` watches a repository as GitHub's watch menu does (participating and @mentions, all activity,
   or ignore), and subscribes to a pull request or an issue, or unsubscribes from it.
 - **Security alerts:** `$` on any repository tab lists its open Dependabot alerts, worst first, with the package,
@@ -63,7 +63,8 @@ confirm it.
   the file viewer) and jump from a line to its commit. Find a file by name (`/`), cloned or not, search the text of a
   clone's files (`g`) and open the file at a match, or at a line of the local diff (Enter).
   See how many commits, contributors, branches and tags a repository has, and since when (`i`), cloned or not, and the
-  git config that applies in a clone, its secrets masked (`Tab`).
+  git config that applies in a clone, its secrets masked (`Tab`). See its commits over time and its top committers (`I`),
+  over the last week, month or year, or the whole history.
   Create a branch, commit the files you mark, push, and open a pull request from it. List the tags (`T`), create one
   on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website (a click
   opens it, `o` the repository on GitHub), topics and stars on the overview, with a graph of its commits per week over the last year and how you watch it, add or remove a topic (`L`), and star or unstar the
@@ -176,7 +177,8 @@ Then:
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
-| `A` | On a repository's overview: its activity |
+| `A` | On a repository's overview: its activity feed |
+| `I` | On a repository's overview: its commits over time and its top committers |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

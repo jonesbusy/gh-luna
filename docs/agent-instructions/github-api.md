@@ -201,11 +201,12 @@
   of "done" in the API: do not fake one.
 - The commit activity is read only, in `ActivityClient`: the last year from `GET /repos/{repo}/stats/participation` (the
   52 weekly totals of `all`, oldest first) and the whole history from `GET /repos/{repo}/stats/contributors` (one entry
-  per contributor, at most 100: `Activity.contributorsCut` says so), two separate calls. GitHub answers `202` with `{}`
+  per contributor, at most 100, or about 500 for some repositories: `Activity.contributorsCut` says so), two separate
+  calls. GitHub answers `202` with `{}`
   while it computes them: the read is asked again after `ActivityClient.PAUSE`, up to `ActivityClient.TRIES`, then
   `Read.NotReady`, which is neither an error nor an empty activity. A `204`, or an empty list, is an empty repository.
-  The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` leaves
-  out merge commits, so its totals can differ from the participation's: `Activity` says so. `lastYear` first asks for the
+  The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` credits
+  a commit to each co-author and leaves out most merge commits, so its totals differ from the participation's. Both reads first ask for the
   default branch's head (`GET /repos/{repo}/commits?per_page=1`) and keeps each count in memory by path, head and week
   (`ActivityClient.once`): a `NotReady` is never kept, and a head that cannot be read only means that nothing is.
 - The feed is read only, in `FeedClient`: `GET /users/{login}/received_events` (or, by `FeedSource`, the user's

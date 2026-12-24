@@ -9,21 +9,24 @@ import java.util.Optional;
  * The commits of a repository by week, and by person, whatever read them: GitHub's statistics today, a clone later. A
  * week is the Sunday it starts on, in UTC, as GitHub counts them.
  *
- * <p>{@code stats/contributors} leaves out merge commits, while {@code stats/participation} counts them, so the totals
- * of the whole history can differ from the totals of the last year. A person may have no GitHub login (a git author
+ * <p>{@code stats/contributors} credits a commit to each of its co-authors, so its totals count that commit more than
+ * once, and leaves out most merge commits, while {@code stats/participation} counts every commit once: the totals of the
+ * two differ. A person may have no GitHub login (a git author
  * from a clone): {@link Person#login()} is then empty.
  *
  * <p>The periods are counted back from a day the caller gives, so the same activity answers the same way for that day.
  *
  * @param weeks the commits of each week, oldest first; empty when none was read
  * @param people the contributors and their commits by week; empty when only the weeks were read
- * @param contributorsCut whether GitHub returned the maximum of {@link #CONTRIBUTOR_LIMIT} contributors, so some are
- *     left out
+ * @param contributorsCut whether GitHub returned as many contributors as it lists at most, so some are left out
  */
 public record Activity(List<Week> weeks, List<Person> people, boolean contributorsCut) {
 
-    /** The most contributors GitHub returns in {@code stats/contributors}. */
+    /** Where {@code stats/contributors} stops for most repositories. */
     public static final int CONTRIBUTOR_LIMIT = 100;
+
+    /** Where it was seen to stop for the others: cli/cli gives 500, kubernetes/kubernetes 499. */
+    private static final int LARGE_CONTRIBUTOR_LIMIT = 499;
 
     /** The activity of a repository with no commit yet. */
     public static final Activity EMPTY = new Activity(List.of(), List.of(), false);
@@ -31,6 +34,11 @@ public record Activity(List<Week> weeks, List<Person> people, boolean contributo
     public Activity {
         weeks = List.copyOf(weeks);
         people = List.copyOf(people);
+    }
+
+    /** Whether a list of this many contributors stops at one of GitHub's limits: in between, it is whole. */
+    public static boolean cutAt(int contributors) {
+        return contributors == CONTRIBUTOR_LIMIT || contributors >= LARGE_CONTRIBUTOR_LIMIT;
     }
 
     /** A period counted back from the day given. {@link #ALL} takes every week read. */
@@ -117,6 +125,11 @@ public record Activity(List<Week> weeks, List<Person> people, boolean contributo
                         .reversed()
                         .thenComparing(ranked -> ranked.person().name()))
                 .toList();
+    }
+
+    /** The weeks of the period, oldest first, zero weeks included. */
+    public List<Week> weeks(Period period, LocalDate today) {
+        return inPeriod(weeks, period, today);
     }
 
     private static List<Week> inPeriod(List<Week> weeks, Period period, LocalDate today) {

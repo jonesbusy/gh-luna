@@ -161,10 +161,10 @@ public final class GhLunaApp extends ToolkitApp {
     /** Results that came back while the editor had the terminal, run once the screen is back. */
     private final Queue<Runnable> held = new ConcurrentLinkedQueue<>();
 
-    /** The read of the last year's commits, which can wait seconds for GitHub. Only the render thread uses it. */
-    private Optional<CommitsRead> commitsRead = Optional.empty();
+    /** The counts of commits asked for, each of which can wait seconds for GitHub. Only the render thread uses it. */
+    private final List<CountRead> countReads = new ArrayList<>();
 
-    private record CommitsRead(long requestId, Thread thread) {}
+    private record CountRead(long requestId, Thread thread) {}
 
     private Optional<String> editorFailure = Optional.empty();
     private boolean started;
@@ -524,7 +524,7 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private void run(AppModel.Effect effect) {
-        stopUnwantedCommits();
+        stopUnwantedCounts();
         switch (effect) {
             case AppModel.Effect.Quit _ -> quit();
             case AppModel.Effect.Load load -> background("gh-luna-load", () -> load(load));
@@ -697,8 +697,11 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadTopics load -> background("gh-luna-topics", () -> loadTopics(load));
             case AppModel.Effect.ChangeTopic change -> background("gh-luna-topic", () -> changeTopic(change));
             case AppModel.Effect.LoadYearCommits load ->
-                commitsRead = Optional.of(
-                        new CommitsRead(load.requestId(), background("gh-luna-commits", () -> loadYearCommits(load))));
+                countReads.add(
+                        new CountRead(load.requestId(), background("gh-luna-commits", () -> loadYearCommits(load))));
+            case AppModel.Effect.LoadCommitActivity load ->
+                countReads.add(new CountRead(
+                        load.requestId(), background("gh-luna-activity", () -> loadCommitActivity(load))));
             case AppModel.Effect.LoadWatch load -> background("gh-luna-watching", () -> loadWatch(load));
             case AppModel.Effect.Watch watch -> background("gh-luna-watch", () -> watch(watch));
             case AppModel.Effect.FindUpstream find -> background("gh-luna-upstream", () -> findUpstream(find));
@@ -2443,11 +2446,21 @@ public final class GhLunaApp extends ToolkitApp {
                 message -> model.onYearCommitsFailure(load.requestId(), message));
     }
 
-    /** Ends the wait for GitHub's count once the user left the repository, or a newer read replaced it. */
-    private void stopUnwantedCommits() {
-        commitsRead.filter(read -> !model.wantsYearCommits(read.requestId())).ifPresent(read -> {
-            read.thread().interrupt();
-            commitsRead = Optional.empty();
+    private void loadCommitActivity(AppModel.Effect.LoadCommitActivity load) {
+        read(
+                () -> activity.history(load.repo()),
+                read -> model.onCommitActivity(load.requestId(), read),
+                message -> model.onCommitActivityFailure(load.requestId(), message));
+    }
+
+    /** Ends each wait for GitHub's count once the user left what shows it, or a newer read replaced it. */
+    private void stopUnwantedCounts() {
+        countReads.removeIf(read -> {
+            boolean unwanted = !model.wantsCount(read.requestId());
+            if (unwanted) {
+                read.thread().interrupt();
+            }
+            return unwanted;
         });
     }
 

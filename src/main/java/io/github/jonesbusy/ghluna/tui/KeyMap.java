@@ -616,6 +616,14 @@ public final class KeyMap {
 
     public static final List<Hint> GIT_DETAILS_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
 
+    /** The commits over time and by person: Tab turns the period. */
+    public static final List<Hint> COMMIT_ACTIVITY_HINTS = List.of(
+            new Hint("tab", "period"),
+            new Hint("↑↓", "scroll"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** The figures of a clone: Tab lists its git configuration. */
     public static final List<Hint> CLONE_DETAILS_HINTS =
             List.of(new Hint("tab", "config"), new Hint("esc", "close"), new Hint("q", "quit"));
@@ -1306,7 +1314,8 @@ public final class KeyMap {
         if (section == Section.OVERVIEW) {
             hints.add(new Hint("i", "git details"));
             hints.add(new Hint("o", "browser"));
-            hints.add(new Hint("A", "activity"));
+            hints.add(new Hint("I", "activity"));
+            hints.add(new Hint("A", "feed"));
         }
         if (section == Section.OVERVIEW && files) {
             hints.add(new Hint("↑↓", "files"));
@@ -1933,6 +1942,7 @@ public final class KeyMap {
                             new Hint("$", "Security alerts; x dismisses, O copies link"),
                             new Hint("y", "Copy a commit's hash or an alert's id"),
                             new Hint("i", "Overview: git details; assign yourself"),
+                            new Hint("I", "Overview: commits over time, top committers"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees of a clone"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
@@ -1961,7 +1971,7 @@ public final class KeyMap {
                     "Inbox and feed",
                     List.of(
                             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
-                            new Hint("c A", "Feed: choose a source; overview: its activity"))));
+                            new Hint("c A", "Feed: choose a source; overview: its feed"))));
 
     /** The number of shortcuts in {@code sections}. */
     public static int hintCount(List<HelpSection> sections) {

@@ -113,6 +113,8 @@ import io.github.jonesbusy.ghluna.tui.PickerState.Context;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -203,6 +205,7 @@ public final class AppView {
     /** The checks column of the pull request lists without the count: the mark and a space. */
     private static final int CHECKS_MARK_WIDTH = 2;
 
+    private static final DateTimeFormatter MONTH_DAY = DateTimeFormatter.ofPattern("MM-dd");
     private static final DateTimeFormatter UPDATED_AT = DateTimeFormatter.ofPattern("HH:mm");
 
     private final Theme theme;
@@ -348,6 +351,7 @@ public final class AppView {
                         case RepoPopup.History history ->
                             historyDialog(history, state.open().path().isPresent(), width, height);
                         case RepoPopup.GitDetails details -> gitDetailsDialog(details, width, height, now);
+                        case RepoPopup.CommitActivity activity -> commitActivityDialog(activity, width, height);
                         case RepoPopup.CloneGraph clone ->
                             clone.picking().isPresent()
                                     ? refPickerDialog(clone, clone.picking().get(), width, height)
@@ -1364,7 +1368,7 @@ public final class AppView {
      * hold fewer. A bar with commits gets at least the lowest mark, or a quiet week would read as an empty one.
      */
     static long[] barHeights(int[] weeks, int columns, int rows) {
-        int each = Math.max(1, Math.ceilDiv(weeks.length, Math.max(1, columns)));
+        int each = weeksPerBar(weeks.length, columns);
         long[] bars = new long[Math.ceilDiv(weeks.length, each)];
         for (int index = 0; index < weeks.length; index++) {
             bars[bars.length - 1 - (weeks.length - 1 - index) / each] += weeks[index];
@@ -1373,6 +1377,10 @@ public final class AppView {
         return Arrays.stream(bars)
                 .map(bar -> bar == 0 ? 0 : Math.max(bar, lowest))
                 .toArray();
+    }
+
+    private static int weeksPerBar(int weeks, int columns) {
+        return Math.max(1, Math.ceilDiv(weeks, Math.max(1, columns)));
     }
 
     /**
@@ -6286,7 +6294,11 @@ public final class AppView {
     // Overview facts
 
     private static String plural(String count, String noun) {
-        return count + " " + noun + ("1".equals(count) ? "" : "s");
+        return plural(count, noun, noun + "s");
+    }
+
+    private static String plural(String count, String one, String many) {
+        return count + " " + ("1".equals(count) ? one : many);
     }
 
     /** A branch, a repository or an upstream: what the user acts on, in its own colour. */
@@ -6769,6 +6781,7 @@ public final class AppView {
                             : details.onConfig()
                                     ? KeyMap.GIT_CONFIG_HINTS
                                     : details.cloned() ? KeyMap.CLONE_DETAILS_HINTS : KeyMap.GIT_DETAILS_HINTS;
+                case RepoPopup.CommitActivity _ -> KeyMap.COMMIT_ACTIVITY_HINTS;
                 case RepoPopup.CloneGraph clone ->
                     clone.commits().diff().isPresent()
                             ? diffHints(
@@ -11136,6 +11149,260 @@ public final class AppView {
             case TAG -> theme.warning();
         };
         return ref.head() ? Style.EMPTY.fg(colour).bold() : Style.EMPTY.fg(colour);
+    }
+
+    // The commits over time and by person
+
+    /** Rows of the activity popup around the people: the periods, the total, the facts and the keys. */
+    private static final int ACTIVITY_HEAD_ROWS = 4;
+
+    /** Rows of the graph besides its bars: what one bar stands for, the axis and its dates. */
+    private static final int GRAPH_FRAME_ROWS = 3;
+
+    private static final int MIN_GRAPH_ROWS = 4;
+
+    private static final int MAX_GRAPH_ROWS = 10;
+
+    /** People that must stay in sight under the graph: on a lower terminal the graph goes, as its facts are in words. */
+    private static final int MIN_PEOPLE_ROWS = 5;
+
+    /** The widest a bar gets with the gap after it: few weeks would make a wall of bars otherwise. */
+    private static final int MAX_BAR_PITCH = 10;
+
+    /**
+     * How the activity popup shares its rows.
+     *
+     * @param graph rows of bars, or 0 without a graph
+     * @param gap whether a blank row precedes the people
+     * @param people rows left for the people, and for the line that counts those out of sight
+     */
+    private record ActivityShares(int graph, boolean gap, int people) {
+
+        int rows() {
+            return ACTIVITY_HEAD_ROWS + (graph > 0 ? graph + GRAPH_FRAME_ROWS : 0) + (gap ? 1 : 0) + people;
+        }
+    }
+
+    /** The popup keeps its height from one period to the next, so that only its content changes. */
+    private static ActivityShares activityShares(
+            RepoPopup.CommitActivity.Figures figures, Activity.Period period, int height) {
+        int room = height - 2 - TILE_ROWS;
+        int gap = room >= 14 ? 1 : 0;
+        int left = room - ACTIVITY_HEAD_ROWS - gap;
+        int bars = Math.clamp((left - GRAPH_FRAME_ROWS - MIN_PEOPLE_ROWS + 1) / 3, MIN_GRAPH_ROWS, MAX_GRAPH_ROWS);
+        int graph = left - bars - GRAPH_FRAME_ROWS >= MIN_PEOPLE_ROWS ? bars + GRAPH_FRAME_ROWS : 0;
+        if (figures.everyone() == 0) {
+            return new ActivityShares(0, false, 0);
+        }
+        int body = Math.min(left, graph + figures.everyone());
+        // The last week is one figure: the total says it, and a graph of one bar would not
+        boolean drawn = graph > 0 && figures.commits() > 0 && period != Activity.Period.LAST_WEEK;
+        return new ActivityShares(drawn ? bars : 0, gap > 0, drawn ? body - graph : body);
+    }
+
+    /** How many people the activity popup shows at once. */
+    static int peopleRows(RepoPopup.CommitActivity activity, int height) {
+        if (activity.figures().isEmpty()) {
+            return 0;
+        }
+        RepoPopup.CommitActivity.Figures figures = activity.figures().get();
+        int rows = activityShares(figures, activity.period(), height).people();
+        return Math.max(1, figures.people().size() > rows ? rows - 1 : rows);
+    }
+
+    /** The first person shown: the scroll, held back so that the last rows stay full. */
+    static int firstPerson(RepoPopup.CommitActivity activity, int height) {
+        int people = activity.figures().map(figures -> figures.people().size()).orElse(0);
+        return Clamp.to(activity.scroll(), people - peopleRows(activity, height));
+    }
+
+    private Element commitActivityDialog(RepoPopup.CommitActivity activity, int width, int height) {
+        int inner = readerTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(periodTabs(activity)));
+        Optional<Line> trouble = activity.failure()
+                .map(message -> failure("Cannot read the commits: " + message))
+                .or(() -> activity.counting()
+                        ? Optional.of(Line.from(
+                                Span.styled("not ready yet", Style.EMPTY.fg(theme.warning())),
+                                quiet(", GitHub is counting: r asks again")))
+                        : Optional.empty());
+        if (activity.figures().isEmpty()) {
+            wrap(trouble.orElseGet(() -> pending("Asking GitHub to count the commits")), inner - 1)
+                    .forEach(row -> rows.add(lineElement(padded(row))));
+        } else {
+            figureRows(activity, trouble, inner, height, rows);
+        }
+        rows.add(lineElement(line(" tab period · ↑↓ scroll · esc close", theme.label())));
+        int content = activity.figures()
+                .map(figures ->
+                        activityShares(figures, activity.period(), height).rows())
+                .orElse(rows.size());
+        return popup(" Activity ", rows).width(readerWidth(width)).length(Math.min(height - 2, content + TILE_ROWS));
+    }
+
+    private Line periodTabs(RepoPopup.CommitActivity activity) {
+        List<Span> spans = new ArrayList<>();
+        for (Activity.Period period : Activity.Period.values()) {
+            String label = switch (period) {
+                case LAST_WEEK -> " Week ";
+                case LAST_MONTH -> " Month ";
+                case LAST_YEAR -> " Year ";
+                case ALL -> " All ";
+            };
+            spans.add(Span.styled(
+                    label,
+                    period == activity.period()
+                            ? Style.EMPTY.fg(theme.accent()).bold().reversed()
+                            : theme.label()));
+        }
+        activity.figures()
+                .map(RepoPopup.CommitActivity.Figures::listed)
+                .filter(OptionalInt::isPresent)
+                .ifPresent(listed -> spans.add(quiet("  GitHub's top " + listed.getAsInt() + " only")));
+        if (activity.loading() && activity.figures().isPresent()) {
+            spans.add(quiet(" ⋯"));
+        }
+        return Line.from(spans.toArray(Span[]::new));
+    }
+
+    private void figureRows(
+            RepoPopup.CommitActivity activity, Optional<Line> trouble, int inner, int height, List<Element> rows) {
+        RepoPopup.CommitActivity.Figures figures = activity.figures().get();
+        ActivityShares shares = activityShares(figures, activity.period(), height);
+        rows.add(lineElement(activityTotal(figures, activity.period(), inner)));
+        rows.add(lineElement(trouble.map(AppView::padded).orElseGet(() -> activityFact(figures, activity.period()))));
+        if (shares.graph() > 0) {
+            weekGraph(figures, inner, shares.graph(), rows);
+        }
+        if (shares.gap()) {
+            rows.add(lineElement(Line.empty()));
+        }
+        List<Activity.Ranked> people = figures.people();
+        int start = firstPerson(activity, height);
+        int end = Math.min(people.size(), start + peopleRows(activity, height));
+        List<Line> lines = new ArrayList<>(personRows(people, start, end, inner));
+        if (end - start < people.size()) {
+            lines.add(line(
+                    " " + (start + 1) + " to " + end + " of " + plural(grouped(people.size()), "person", "people"),
+                    theme.label()));
+        }
+        rows.add(lines(lines, shares.people()));
+    }
+
+    /** The total in words, so that the popup reads without its bars. */
+    private Line activityTotal(RepoPopup.CommitActivity.Figures figures, Activity.Period period, int inner) {
+        String when = switch (period) {
+            case LAST_WEEK -> " in the last week";
+            case LAST_MONTH -> " in the last month";
+            case LAST_YEAR -> " in the last year";
+            case ALL -> " in all";
+        };
+        if (figures.commits() == 0) {
+            return line(" No commit" + (figures.everyone() == 0 ? " yet" : when), theme.label());
+        }
+        String count = plural(grouped(figures.commits()), "commit");
+        String people = plural(grouped(figures.people().size()), "person", "people");
+        // Credited: GitHub counts a commit once for each of its co-authors
+        String credited = ", credited to " + people;
+        boolean fits = CharWidth.of(" " + count + when + credited) <= inner;
+        return Line.from(
+                Span.styled(" " + count, Style.EMPTY.bold()), Span.raw(when + (fits ? credited : " by " + people)));
+    }
+
+    private Line activityFact(RepoPopup.CommitActivity.Figures figures, Activity.Period period) {
+        if (period == Activity.Period.LAST_WEEK) {
+            return figures.weeks().isEmpty()
+                    ? Line.empty()
+                    : line(" Counted since Sunday " + figures.weeks().getFirst().start(), theme.label());
+        }
+        return figures.busiest()
+                .map(week -> line(
+                        " Busiest week " + week.start() + ", " + plural(grouped(week.commits()), "commit"),
+                        theme.label()))
+                .orElse(Line.empty());
+    }
+
+    /** The commits over time: what one bar stands for, the bars with their highest count, then the dates under them. */
+    private void weekGraph(RepoPopup.CommitActivity.Figures figures, int inner, int graphRows, List<Element> rows) {
+        List<Activity.Week> weeks = figures.weeks();
+        int[] commits = weeks.stream().mapToInt(Activity.Week::commits).toArray();
+        // The highest bar is only known once the weeks are shared out: the period's total bounds its width until then
+        int least = inner - grouped(figures.commits()).length() - 3;
+        int each = weeksPerBar(commits.length, least);
+        long[] bars = barHeights(commits, least, graphRows);
+        String highest = grouped(Arrays.stream(bars).max().orElse(0));
+        int gutter = Math.max(3, highest.length()) + 2;
+        int columns = inner - gutter - 1;
+        int pitch = Math.clamp(columns / bars.length, 1, MAX_BAR_PITCH);
+        int thick = pitch > 2 ? pitch - 1 : pitch;
+        long[] cells = new long[bars.length * pitch];
+        for (int cell = 0; cell < cells.length; cell++) {
+            cells[cell] = cell % pitch < thick ? bars[cell / pitch] : 0;
+        }
+        List<Line> scale = new ArrayList<>();
+        for (int row = 0; row < graphRows; row++) {
+            String mark = row == 0 ? highest : row == graphRows - 1 ? "0" : "";
+            scale.add(line(padLeft(mark, gutter - 1) + " │", theme.label()));
+        }
+        rows.add(lineElement(line(" Commits, one bar per " + (each == 1 ? "week" : each + " weeks"), theme.label())));
+        rows.add(row(
+                        cut(Text.from(scale.toArray(Line[]::new))).length(gutter + 1),
+                        sparkline(cells).color(theme.accent()).fill())
+                .length(graphRows));
+        rows.add(lineElement(line(" ".repeat(gutter) + "└" + "─".repeat(cells.length), theme.label())));
+        List<LocalDate> starts = new ArrayList<>();
+        for (int bar = 0; bar < bars.length; bar++) {
+            starts.add(weeks.get(Math.max(0, commits.length - (bars.length - bar) * each))
+                    .start());
+        }
+        rows.add(lineElement(line(" ".repeat(gutter + 1) + barDates(starts, pitch), theme.label())));
+    }
+
+    /** The dates under the bars: each bar's day when it is wide enough, else the months, as many as stay apart. */
+    static String barDates(List<LocalDate> starts, int pitch) {
+        StringBuilder dates = new StringBuilder();
+        boolean days = pitch > MONTH_DAY.format(LocalDate.EPOCH).length();
+        for (int bar = 0; bar < starts.size(); bar++) {
+            LocalDate start = starts.get(bar);
+            int at = bar * pitch;
+            boolean first = bar == 0;
+            boolean turned = first || !YearMonth.from(start).equals(YearMonth.from(starts.get(bar - 1)));
+            String date = days ? MONTH_DAY.format(start) : YearMonth.from(start).toString();
+            boolean apart = first || at >= dates.length() + (days ? 1 : date.length());
+            if ((days || turned) && apart && (first || at + date.length() <= starts.size() * pitch)) {
+                dates.append(" ".repeat(at - dates.length())).append(date);
+            }
+        }
+        return dates.toString();
+    }
+
+    /** One row per person: the name, the commits, then a bar against the most active one of the period. */
+    private List<Line> personRows(List<Activity.Ranked> people, int start, int end, int inner) {
+        if (people.isEmpty()) {
+            return List.of();
+        }
+        int longest = people.stream()
+                .mapToInt(ranked -> CharWidth.of(ranked.person().name()))
+                .max()
+                .orElse(0);
+        int nameWidth = Math.min(longest, inner * 2 / 5);
+        int most = people.getFirst().commits();
+        int countWidth = Math.max(3, grouped(most).length());
+        int room = Math.max(1, inner - 1 - nameWidth - 2 - countWidth - 2);
+        return people.subList(start, end).stream()
+                .map(ranked -> Line.from(
+                        Span.raw(" " + fit(ranked.person().name(), nameWidth) + "  "),
+                        Span.raw(padLeft(grouped(ranked.commits()), countWidth) + "  "),
+                        Span.styled(bar(ranked.commits(), most, room), Style.EMPTY.fg(theme.accent()))))
+                .toList();
+    }
+
+    /** A bar {@code columns} wide for {@code most}, to an eighth of a column: one commit is never drawn as none. */
+    static String bar(int value, int most, int columns) {
+        int eighths = (int) Math.max(1, Math.round((double) value * columns * 8 / most));
+        String last = eighths % 8 == 0 ? "" : String.valueOf(" ▏▎▍▌▋▊▉".charAt(eighths % 8));
+        return "█".repeat(eighths / 8) + last;
     }
 
     /** Columns of the names in the git details. */

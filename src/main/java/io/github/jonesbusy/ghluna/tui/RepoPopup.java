@@ -38,12 +38,14 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.Workflow;
 import io.github.jonesbusy.ghluna.github.WorkflowDispatch;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
+import io.github.jonesbusy.ghluna.repo.Activity;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -1273,6 +1275,111 @@ public sealed interface RepoPopup {
 
         boolean typing() {
             return shownConfig().filter(Config::typing).isPresent();
+        }
+    }
+
+    /**
+     * The commits of the repository over time and by person, in one period. The whole history is read at once, so another
+     * period asks GitHub for nothing.
+     *
+     * @param requestId id of the read still running, or 0: an answer with another id is dropped
+     * @param history what GitHub last counted; a new read keeps it until its own answer
+     * @param counting whether GitHub was still counting when it was last asked
+     * @param figures what {@code history} says of {@code period}
+     * @param scroll the first person shown
+     */
+    record CommitActivity(
+            long requestId,
+            Optional<Activity> history,
+            boolean counting,
+            Optional<String> failure,
+            Activity.Period period,
+            Optional<Figures> figures,
+            int scroll)
+            implements RepoPopup {
+
+        /**
+         * What the popup shows of one period, worked out once and not on every frame.
+         *
+         * @param people those who committed in the period, the most commits first
+         * @param everyone how many people have a commit in any period: the popup keeps the room for them all
+         * @param listed how many contributors GitHub gave when it left some out
+         */
+        record Figures(
+                int commits,
+                Optional<Activity.Week> busiest,
+                List<Activity.Week> weeks,
+                List<Activity.Ranked> people,
+                int everyone,
+                OptionalInt listed) {
+
+            static Figures of(Activity history, Activity.Period period, LocalDate today) {
+                return new Figures(
+                        history.commits(period, today),
+                        history.busiest(period, today),
+                        history.weeks(period, today),
+                        history.ranking(period, today),
+                        history.ranking(Activity.Period.ALL, today).size(),
+                        history.contributorsCut()
+                                ? OptionalInt.of(history.people().size())
+                                : OptionalInt.empty());
+            }
+        }
+
+        static CommitActivity loading(long requestId) {
+            return new CommitActivity(
+                    requestId,
+                    Optional.empty(),
+                    false,
+                    Optional.empty(),
+                    Activity.Period.LAST_YEAR,
+                    Optional.empty(),
+                    0);
+        }
+
+        boolean loading() {
+            return requestId != 0;
+        }
+
+        CommitActivity rereading(long id) {
+            return new CommitActivity(id, history, false, Optional.empty(), period, figures, scroll);
+        }
+
+        CommitActivity answered(Activity value, LocalDate today) {
+            return new CommitActivity(
+                    0,
+                    Optional.of(value),
+                    false,
+                    Optional.empty(),
+                    period,
+                    Optional.of(Figures.of(value, period, today)),
+                    scroll);
+        }
+
+        CommitActivity stillCounting() {
+            return new CommitActivity(0, history, true, Optional.empty(), period, figures, scroll);
+        }
+
+        CommitActivity failed(String message) {
+            return new CommitActivity(0, history, false, Optional.of(message), period, figures, scroll);
+        }
+
+        /** The period {@code delta} further, from its first person. */
+        CommitActivity turned(int delta, LocalDate today) {
+            Activity.Period[] all = Activity.Period.values();
+            Activity.Period next = all[Math.floorMod(period.ordinal() + delta, all.length)];
+            return new CommitActivity(
+                    requestId,
+                    history,
+                    counting,
+                    failure,
+                    next,
+                    history.map(value -> Figures.of(value, next, today)),
+                    0);
+        }
+
+        CommitActivity scrolledTo(int value) {
+            return new CommitActivity(requestId, history, counting, failure, period, figures, value);
         }
     }
 

@@ -100,6 +100,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -617,10 +619,17 @@ public final class AppModel {
 
         /**
          * The commits of the last year on the default branch, reported through {@link #onYearCommits} or {@link
-         * #onYearCommitsFailure}. It can wait for GitHub to count them: it stops once {@link #wantsYearCommits} says no.
+         * #onYearCommitsFailure}. It can wait for GitHub to count them: it stops once {@link #wantsCount} says no.
          * Read-only.
          */
         record LoadYearCommits(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * The whole history of the default branch by week and by person, reported through {@link #onCommitActivity} or
+         * {@link #onCommitActivityFailure}. It can wait for GitHub to count, and stops once {@link #wantsCount} says no.
+         * Read-only.
+         */
+        record LoadCommitActivity(long requestId, RepoRef repo) implements Effect {}
 
         /** How the user watches a repository, reported through {@link #onWatching}. Read-only. */
         record LoadWatch(long requestId, RepoRef repo) implements Effect {}
@@ -1263,8 +1272,15 @@ public final class AppModel {
         setOpen(state.open().withWork(state.open().work().withCommits(commits)));
     }
 
-    /** Whether the read of the commits with this id is still of use: its wait for GitHub stops when it is not. */
-    public boolean wantsYearCommits(long requestId) {
+    /** Whether a count of commits is still of use: the wait for GitHub to finish it stops when it is not. */
+    public boolean wantsCount(long requestId) {
+        return wantsYearCommits(requestId)
+                || state.open() != null
+                        && state.open().work().popup().orElse(null) instanceof RepoPopup.CommitActivity activity
+                        && waitsFor(activity, requestId);
+    }
+
+    boolean wantsYearCommits(long requestId) {
         return state.open() != null && state.open().work().commits().waitsFor(requestId);
     }
 
@@ -9558,6 +9574,7 @@ public final class AppModel {
             case RepoPopup.History history -> history.commits().requestId() == requestId;
             case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
             case RepoPopup.GitDetails details -> details.requestId() == requestId;
+            case RepoPopup.CommitActivity activity -> activity.loading() && activity.requestId() == requestId;
             case RepoPopup.Compare compare -> compare.requestId() == requestId;
             case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
             case RepoPopup.Tags tags -> tags.requestId() == requestId;
@@ -9607,6 +9624,7 @@ public final class AppModel {
             case RepoPopup.History history -> historyCommand(history, command);
             case RepoPopup.CloneGraph clone -> cloneGraphCommand(clone, command);
             case RepoPopup.GitDetails details -> gitDetailsCommand(details, command);
+            case RepoPopup.CommitActivity activity -> commitActivityCommand(activity, command);
             case RepoPopup.Compare compare -> compareCommand(compare, command);
             case RepoPopup.GitHubBranches branches -> gitHubBranchesCommand(branches, command);
             case RepoPopup.Tags tags -> tagsCommand(tags, command);
@@ -9702,8 +9720,16 @@ public final class AppModel {
                 : !state.helpVisible() && onItemList() ? openBulkLabels(Picking.LABELS) : Effect.NONE;
     }
 
-    /** I: the assignee picker, on the pull request or issue on screen, or on the marked items of a list. */
+    /**
+     * I: the assignee picker, on the pull request or issue on screen, or on the marked items of a list. On the overview,
+     * the commits over time and by person.
+     */
     private Effect editAssignees() {
+        if (onOverview() && !state.helpVisible()) {
+            long id = nextId();
+            setRepoPopup(RepoPopup.CommitActivity.loading(id));
+            return new Effect.LoadCommitActivity(id, state.open().repo());
+        }
         return popupAllowed()
                 ? openAssignees()
                 : !state.helpVisible() && onItemList() ? openBulkLabels(Picking.ASSIGNEES) : Effect.NONE;
@@ -9982,6 +10008,56 @@ public final class AppModel {
 
     public void onStatsFailure(long requestId, String message) {
         updateRepoPopup(requestId, RepoPopup.GitDetails.class, details -> details.withFailure(message));
+    }
+
+    /** The commits over time and by person: Tab turns the period, the arrows scroll the people, r counts again. */
+    private Effect commitActivityCommand(RepoPopup.CommitActivity activity, Command command) {
+        int page = AppView.peopleRows(activity, height);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case NEXT_TAB -> setRepoPopup(activity.turned(1, today()));
+            case PREVIOUS_TAB -> setRepoPopup(activity.turned(-1, today()));
+            case MOVE_UP -> scrollPeople(activity, -1);
+            case MOVE_DOWN -> scrollPeople(activity, 1);
+            case PAGE_UP -> scrollPeople(activity, -page);
+            case PAGE_DOWN -> scrollPeople(activity, page);
+            case HOME -> scrollPeople(activity, -FAR);
+            case END -> scrollPeople(activity, FAR);
+            case REFRESH, REPLY -> {
+                if (activity.loading()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                setRepoPopup(activity.rereading(id));
+                yield new Effect.LoadCommitActivity(id, state.open().repo());
+            }
+            case CLOSE_OVERLAY, ASSIGNEES -> setRepoPopup(Optional.empty());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect scrollPeople(RepoPopup.CommitActivity activity, int delta) {
+        // From the row on screen: a terminal made taller since leaves the scroll past its end
+        int from = AppView.firstPerson(activity, height);
+        return setRepoPopup(
+                activity.scrolledTo(AppView.firstPerson(activity.scrolledTo(Math.max(0, from + delta)), height)));
+    }
+
+    /** The day GitHub's weeks are counted back from: they start on Sunday in UTC. */
+    private LocalDate today() {
+        return LocalDate.ofInstant(now(), ZoneOffset.UTC);
+    }
+
+    /** The whole history by week and by person, or GitHub still counting it. */
+    public void onCommitActivity(long requestId, ActivityClient.Read read) {
+        updateRepoPopup(requestId, RepoPopup.CommitActivity.class, activity -> switch (read) {
+            case ActivityClient.Read.Ready ready -> activity.answered(ready.activity(), today());
+            case ActivityClient.Read.NotReady _ -> activity.stillCounting();
+        });
+    }
+
+    public void onCommitActivityFailure(long requestId, String message) {
+        updateRepoPopup(requestId, RepoPopup.CommitActivity.class, activity -> activity.failed(message));
     }
 
     /** Tab in the history of a clone, or l without GitHub: the commits git has, of {@code only} or of every ref. */
