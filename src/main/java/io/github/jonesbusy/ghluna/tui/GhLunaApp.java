@@ -643,6 +643,8 @@ public final class GhLunaApp extends ToolkitApp {
                 Thread.ofVirtual().name("gh-luna-local-commit").start(() -> loadLocalCommitDiff(load));
             case AppModel.Effect.LoadLabels load ->
                 Thread.ofVirtual().name("gh-luna-labels").start(() -> loadLabels(load));
+            case AppModel.Effect.LoadStacks load ->
+                Thread.ofVirtual().name("gh-luna-stacks").start(() -> loadStacks(load));
             case AppModel.Effect.LoadStack load ->
                 Thread.ofVirtual().name("gh-luna-stack").start(() -> loadStack(load));
             case AppModel.Effect.MergeStack merge ->
@@ -1754,6 +1756,16 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.onFileFailure(read.requestId(), message));
+        }
+    }
+
+    private void loadStacks(AppModel.Effect.LoadStacks load) {
+        try {
+            StackClient.Listed listed = stacks.stacks(load.repo());
+            post(() -> model.onStacks(load.requestId(), listed));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.onStacksFailure(load.requestId(), message));
         }
     }
 

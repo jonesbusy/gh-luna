@@ -969,6 +969,18 @@ public final class KeyMap {
     public static final List<Hint> CLOSING_ADD_HINTS = List.of(
             new Hint("type", "issue"), new Hint("↑↓", "choose"), new Hint("enter", "add"), new Hint("esc", "back"));
 
+    /** The stacks popup's bar: Enter opens the stack over its top pull request, c shows the merged ones too. */
+    public static List<Hint> stacksHints(boolean closed) {
+        return List.of(
+                new Hint("↑↓", "choose"),
+                new Hint("enter", "open"),
+                new Hint("c", closed ? "open only" : "show merged"),
+                new Hint("o", "browser"),
+                new Hint("r", "refresh"),
+                new Hint("esc", "close"),
+                new Hint("q", "quit"));
+    }
+
     /** The stack merge popup's bar, before Enter asks the question. */
     public static final List<Hint> STACK_MERGE_HINTS = List.of(
             new Hint("↑↓", "method"), new Hint("enter", "select"), new Hint("esc", "cancel"), new Hint("q", "quit"));
@@ -1318,6 +1330,7 @@ public final class KeyMap {
                 hints.add(new Hint("i u", "assign or unassign me"));
                 hints.add(new Hint("l", "labels"));
                 hints.add(new Hint("I", "assignees"));
+                hints.add(new Hint("K", "stacks"));
             }
             if (section == Section.ISSUES) {
                 hints.add(new Hint("n", "new issue"));
@@ -1942,7 +1955,7 @@ public final class KeyMap {
             new HelpSection(
                     "Lists",
                     List.of(
-                            new Hint("/ S h", "Filter, sort, or show items idle a month"),
+                            new Hint("/ S h K", "Filter, sort, show idle items; K stacks"),
                             new Hint("space C", "Mark for a bulk change or a commit; commit"))),
             new HelpSection(
                     "Files",

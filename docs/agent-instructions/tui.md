@@ -356,6 +356,11 @@
   wherever the user is; `AppModel.state()` hands it to the view, which draws `StackMerge.summary` above the status bar
   until the next key. Never send a stacked pull request to `RunPull`'s merge: `PullPlan.refusal` refuses every merge
   operation for one.
+- `K` (`Command.RELATIONS`, which has no use on a list) on the pull requests tab opens `RepoPopup.Stacks`
+  (`Effect.LoadStacks`, `onStacks`). Enter opens the top pull request with `PullPopup.Stack` and its `StackRead`
+  already asked (`openStackOf`), before the head says which stack it is in: `stackRead` and the popup accept the
+  stack read until the head arrives. The stacks popup stays in `RepoWork.popup`, hidden while the pull request is
+  open, so Esc comes back to it.
 - The layout is designed for 80×24 and must still work at 60×16. From 100 columns, the overview places its tiles side
   by side. Check both sizes when you change a layout.
 - Every proposal (pull request, issue, overview, bulk) is asked in one confirmation popup (`AppView.confirmDialog`).
