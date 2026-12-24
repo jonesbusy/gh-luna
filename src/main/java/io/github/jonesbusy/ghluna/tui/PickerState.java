@@ -81,6 +81,10 @@ public record PickerState(
         static Context closed() {
             return new Context(false, 0, "", "", false);
         }
+
+        Context withCursor(int value) {
+            return new Context(open, value, slug, error, confirmEverything);
+        }
     }
 
     /** One line of the list: a group heading, or a repository. */
@@ -560,6 +564,12 @@ public record PickerState(
         owners.ifPresent(found -> found.organisations().forEach(org -> options.add(new RepoScope.Owner(org))));
         options.add(new RepoScope.Everything());
         return options;
+    }
+
+    /** The option of the scope dialog under its cursor. */
+    RepoScope chosenOption() {
+        List<RepoScope> options = options();
+        return options.get(Math.clamp(context.cursor(), 0, options.size() - 1));
     }
 
     /**

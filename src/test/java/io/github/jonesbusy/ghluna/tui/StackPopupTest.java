@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -294,5 +295,19 @@ class StackPopupTest {
     @Test
     void theStackStaysReadableAtTheMinimumSize60x16() throws IOException {
         assertGolden("pull-stack-60x16.txt", withPopup(open()), 60, 16);
+    }
+
+    @Test
+    void theCursorStaysOnItsPullRequestWhenTheStackIsReadAgain() {
+        AppModel model = withPopup(open());
+        model.update(Command.MOVE_DOWN);
+        Effect.LoadStack again = Effects.find(model.update(Command.REFRESH), Effect.LoadStack.class);
+        List<Stack.Pull> taller = new ArrayList<>(open().pulls());
+        taller.add(pull(44, "One more", "feat/43", WorkItem.State.OPEN));
+
+        model.onStack(again.requestId(), new Stack(7, "main", true, taller));
+
+        PullPopup.Stack popup = (PullPopup.Stack) screen(model).popup().orElseThrow();
+        assertEquals(3, popup.cursor(), "still on #41, one row lower");
     }
 }

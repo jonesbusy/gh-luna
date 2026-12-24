@@ -377,4 +377,32 @@ class ReviewFlowTest {
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().pull().isEmpty(), "the second leaves");
     }
+
+    @Test
+    void tabWarnsBeforeLeavingAPullRequestWithCommentsNotSentToo() {
+        AppModel model = open(List.of()).model();
+        moveTo(model, rowOf(model, Side.RIGHT, 12));
+        model.update(Command.CHANGE_SCOPE, 10, 80, 24);
+        model.update(Command.NEXT_TAB);
+        type(model, "Later");
+        model.update(Command.SAVE, 10, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.update(Command.NEXT_TAB);
+        assertEquals(1, pull(model).pending().size(), "the first key only warns");
+        assertTrue(pull(model).note().orElseThrow().text().contains("not sent"));
+    }
+
+    @Test
+    void theReviewOpensWhileAnotherChangeRuns() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.APPROVE);
+        model.update(Command.OPEN);
+        assertTrue(pull(model).running().isPresent());
+
+        model.update(Command.RESET);
+
+        assertInstanceOf(
+                PullPopup.Review.class, pull(model).shownPopup().orElseThrow(), "what takes the keys is on screen");
+    }
 }

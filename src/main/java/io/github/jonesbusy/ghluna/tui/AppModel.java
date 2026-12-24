@@ -164,6 +164,22 @@ public final class AppModel {
         Effect NONE = new Nothing();
         Effect QUIT = new Quit();
 
+        /** The effects run together, the ones that do nothing left out. */
+        static Effect all(Effect... effects) {
+            return all(List.of(effects));
+        }
+
+        static Effect all(List<Effect> effects) {
+            List<Effect> kept = effects.stream()
+                    .filter(effect -> !(effect instanceof Nothing))
+                    .toList();
+            return switch (kept.size()) {
+                case 0 -> NONE;
+                case 1 -> kept.getFirst();
+                default -> new Batch(kept);
+            };
+        }
+
         record Nothing() implements Effect {}
 
         record Quit() implements Effect {}
@@ -1217,7 +1233,7 @@ public final class AppModel {
         }
         mouseReleased = false;
         Effect capture = new Effect.MouseCapture(true);
-        return effect instanceof Effect.Nothing ? capture : new Effect.Batch(List.of(capture, effect));
+        return Effect.all(capture, effect);
     }
 
     /**
@@ -1237,7 +1253,7 @@ public final class AppModel {
             return effect;
         }
         Effect read = loadFeed();
-        return effect instanceof Effect.Nothing ? read : new Effect.Batch(List.of(effect, read));
+        return Effect.all(effect, read);
     }
 
     /**
@@ -1259,7 +1275,7 @@ public final class AppModel {
             return effect;
         }
         Effect read = loadYearCommits();
-        return effect instanceof Effect.Nothing ? read : new Effect.Batch(List.of(effect, read));
+        return Effect.all(effect, read);
     }
 
     private Effect loadYearCommits() {
@@ -1301,7 +1317,7 @@ public final class AppModel {
         }
         savedFeedFilter = filter.keyword();
         Effect save = new Effect.SaveFeedFilter(savedFeedFilter);
-        return effect instanceof Effect.Nothing ? save : new Effect.Batch(List.of(effect, save));
+        return Effect.all(effect, save);
     }
 
     /** The keyword an earlier run saved: the feed starts filtered with it, and it is not saved again unchanged. */
@@ -1873,7 +1889,9 @@ public final class AppModel {
                 if (picker.context().open() || pick.index() >= picker.rows().size()) {
                     yield Effect.NONE;
                 }
-                setPicker(picker.withCursor(pick.index()));
+                // A click ends the typing, as a move does in the other lists: Enter while typing would search GitHub
+                stopTyping();
+                setPicker(state.picker().withCursor(pick.index()));
                 yield open();
             }
             case REPOSITORY -> {
@@ -1884,25 +1902,19 @@ public final class AppModel {
                         || work.bulk().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
-                yield switch (work.section()) {
-                    case OVERVIEW -> Effect.NONE;
-                    case PULLS -> {
-                        move(pick.index() - work.pulls().clampedCursor());
-                        yield open();
-                    }
-                    case ISSUES -> {
-                        move(pick.index() - work.issues().clampedCursor());
-                        yield open();
-                    }
-                    case ACTIONS -> {
-                        move(pick.index() - work.actions().clampedCursor());
-                        yield open();
-                    }
-                    case RELEASES -> {
-                        move(pick.index() - work.releases().clampedCursor());
-                        yield open();
-                    }
+                int cursor = switch (work.section()) {
+                    case OVERVIEW -> -1;
+                    case PULLS -> work.pulls().clampedCursor();
+                    case ISSUES -> work.issues().clampedCursor();
+                    case ACTIONS -> work.actions().clampedCursor();
+                    case RELEASES -> work.releases().clampedCursor();
                 };
+                if (cursor < 0) {
+                    yield Effect.NONE;
+                }
+                // Near its end a list asks for its next pages, whichever way the cursor comes there
+                Effect grown = move(pick.index() - cursor);
+                yield Effect.all(grown, open());
             }
         };
     }
@@ -2819,8 +2831,8 @@ public final class AppModel {
                                     .isPresent()
                     ? text.replaceAll("\\s+", "")
                     : text.strip().replaceAll("\\s*\\R\\s*", " ");
-            line.codePoints().forEach(this::type);
-            return Effect.NONE;
+            // A keyword may ask GitHub for what it filters on, as soon as it is whole
+            return Effect.all(line.codePoints().mapToObj(this::type).toList());
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return typeIntoDraft(issue, text);
@@ -3798,7 +3810,7 @@ public final class AppModel {
      */
     private Effect openReview(Optional<PullPopup> back) {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (pull.head().isEmpty()) {
+        if (pull.head().isEmpty() || waitsForComment()) {
             return Effect.NONE;
         }
         updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
@@ -4821,7 +4833,7 @@ public final class AppModel {
      */
     private Effect openStack() {
         PullScreen pull = state.open().work().pull().orElseThrow();
-        if (pull.proposed().isPresent()) {
+        if (pull.proposed().isPresent() || waitsForComment()) {
             return Effect.NONE;
         }
         if (notInStack(pull)) {
@@ -4845,6 +4857,14 @@ public final class AppModel {
             return true;
         }
         return false;
+    }
+
+    /** The row of the pull request the cursor was on before the stack was read again, else of the one on screen. */
+    private static int sameRow(Optional<Stack> before, int cursor, Stack now, int number) {
+        return before.map(Stack::topFirst)
+                .filter(rows -> cursor < rows.size())
+                .map(rows -> ownRow(now, rows.get(cursor).number()))
+                .orElseGet(() -> ownRow(now, number));
     }
 
     /** The row of {@code number} in the stack popup, which lists the top first. */
@@ -4957,21 +4977,20 @@ public final class AppModel {
         if (asked.isEmpty()) {
             return Effect.NONE;
         }
-        boolean first = asked.get().stack().stack().isEmpty();
+        Optional<Stack> before = asked.get().stack().stack();
         Optional<StackRead.Move> move = asked.get().stack().move();
-        updatePull(pull -> pull.withStack(pull.stack().answered(stack)));
-        if (first) {
-            updatePull(pull -> pull.withPopup(pull.popup()
-                    .map(popup -> popup instanceof PullPopup.Stack
-                            ? new PullPopup.Stack(ownRow(stack, pull.number()))
-                            : popup)));
-        }
+        updatePull(pull -> pull.withStack(pull.stack().answered(stack))
+                .withPopup(pull.popup()
+                        .map(popup -> popup instanceof PullPopup.Stack(int cursor)
+                                ? new PullPopup.Stack(sameRow(before, cursor, stack, pull.number()))
+                                : popup)));
         PullScreen pull = state.open().work().pull().orElseThrow();
         if (move.isPresent()
                 && pullOpen()
                 && !state.helpVisible()
                 && pull.popup().isEmpty()
-                && pull.proposed().isEmpty()) {
+                && pull.proposed().isEmpty()
+                && state.reader().isEmpty()) {
             updatePull(current -> current.withNote(Optional.empty()));
             return moveInStack(move.get());
         }
@@ -5170,6 +5189,9 @@ public final class AppModel {
 
     /** The key v: the changed files, read from GitHub each time the diff opens. Nothing changes on GitHub. */
     private Effect openDiff() {
+        if (waitsForComment()) {
+            return Effect.NONE;
+        }
         long id = nextId();
         long threads = nextId();
         long viewed = nextId();
@@ -5671,7 +5693,7 @@ public final class AppModel {
             case PICKER -> {
                 PickerState picker = state.picker();
                 if (!picker.context().open()) {
-                    setPicker(picker.withFilter(picker.filter(), true, 0));
+                    setPicker(picker.withFilter(picker.filter(), true, picker.clampedCursor()));
                 }
             }
             case DASHBOARD -> {
@@ -5982,7 +6004,11 @@ public final class AppModel {
     public void onOwners(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId() && listing instanceof RepoListing.Owners owners) {
-            setPicker(picker.withOwners(owners));
+            // The organisations join the scope dialog above "Everything": its cursor stays on the option it was on
+            RepoScope chosen = picker.chosenOption();
+            PickerState found = picker.withOwners(owners);
+            setPicker(found.withContext(
+                    found.context().withCursor(Math.max(0, found.options().indexOf(chosen)))));
         }
     }
 
@@ -6326,6 +6352,9 @@ public final class AppModel {
                     }
                     if (detail.running().isPresent()) {
                         updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+                        yield Effect.NONE;
+                    }
+                    if (warnsOfPending(detail)) {
                         yield Effect.NONE;
                     }
                     OpenRepo open = state.open();
@@ -6819,7 +6848,7 @@ public final class AppModel {
                 issues ? WorkClient.FIRST_PAGES : pagesRead(work.issues()),
                 false)));
         effects.addAll(searchesAgain(!issues, issues, false));
-        return effects.size() == 1 ? effects.getFirst() : new Effect.Batch(effects);
+        return Effect.all(effects);
     }
 
     private boolean repoIssueList() {
@@ -7281,7 +7310,7 @@ public final class AppModel {
         Effect read = state.open().work().pull().isPresent()
                 ? loadPull(PullScreen.Part.all())
                 : loadIssue(IssueScreen.Part.all());
-        return effect.equals(Effect.NONE) ? read : new Effect.Batch(List.of(effect, read));
+        return Effect.all(effect, read);
     }
 
     /** Gives each item the label change succeeded on the labels it now has on GitHub. */
@@ -11637,7 +11666,7 @@ public final class AppModel {
         rememberSecurity();
         Effect fixes = lookUpFixes();
         Effect target = openTarget();
-        return target == Effect.NONE ? fixes : fixes == Effect.NONE ? target : new Effect.Batch(List.of(fixes, target));
+        return Effect.all(fixes, target);
     }
 
     /** The next page of alerts, for the read that asked for it: it joins the alerts read. */
@@ -12206,6 +12235,9 @@ public final class AppModel {
 
     /** The key C on a pull request: every check of its head commit. */
     private Effect openChecks() {
+        if (waitsForComment()) {
+            return Effect.NONE;
+        }
         updatePull(pull -> pull.withProposed(Optional.empty())
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(PullPopup.Checks.of())));
@@ -13400,7 +13432,7 @@ public final class AppModel {
         if (!isBusy(state.open())) {
             effects.add(reloadRepo());
         }
-        return effects.isEmpty() ? Effect.NONE : new Effect.Batch(effects);
+        return Effect.all(effects);
     }
 
     /** Columns ← and → shift a file sideways. */
@@ -13675,10 +13707,19 @@ public final class AppModel {
         return loadPull(PullScreen.Part.all());
     }
 
-    /**
-     * Esc closes a proposal first, then the pull request or issue: back to the one J left for it, to its tab, or to the
-     * dashboard when it was opened from there.
-     */
+    /** The comments kept for a review live on their screen only: a key that leaves it asks once before they go. */
+    private boolean warnsOfPending(DetailScreen detail) {
+        if (!(detail instanceof PullScreen pull)
+                || pull.pending().isEmpty()
+                || pull.note()
+                        .filter(note -> note.text().equals(dropsPending(pull)))
+                        .isPresent()) {
+            return false;
+        }
+        updatePull(current -> current.withNote(Optional.of(new Note(false, dropsPending(pull)))));
+        return true;
+    }
+
     /** The warning Esc gives once before leaving a pull request whose review keeps comments not sent yet. */
     private static String dropsPending(PullScreen pull) {
         int count = pull.pending().size();
@@ -13686,6 +13727,10 @@ public final class AppModel {
                 + " of your review not sent: w sends them, Esc again drops them";
     }
 
+    /**
+     * Esc closes a proposal first, then the pull request or issue: back to the one J left for it, to its tab, or to the
+     * dashboard when it was opened from there.
+     */
     private Effect closeDetail() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detail.proposed().isPresent()) {
@@ -13697,13 +13742,7 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(new Note(false, WAIT))));
             return Effect.NONE;
         }
-        // The comments kept for a review live on this screen only: Esc asks once before they go
-        if (detail instanceof PullScreen pull
-                && !pull.pending().isEmpty()
-                && pull.note()
-                        .filter(note -> note.text().equals(dropsPending(pull)))
-                        .isEmpty()) {
-            updatePull(current -> current.withNote(Optional.of(new Note(false, dropsPending(pull)))));
+        if (warnsOfPending(detail)) {
             return Effect.NONE;
         }
         if (detail.back().isPresent()) {
@@ -13720,7 +13759,7 @@ public final class AppModel {
             setOpen(detail.left().get());
             Effect reload = reloadRepo();
             Effect popup = backTo(state.open().work().popup());
-            return popup instanceof Effect.Nothing ? reload : new Effect.Batch(List.of(reload, popup));
+            return Effect.all(reload, popup);
         }
         OpenRepo open = state.open();
         RepoWork work = open.work().withPull(Optional.empty()).withIssue(Optional.empty());
@@ -14338,6 +14377,19 @@ public final class AppModel {
             case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED, REOPEN, RENAME, RELABEL, EDIT_BODY ->
                 new Effect.Batch(List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD)), loadWork()));
         };
+    }
+
+    /**
+     * Whether a comment is being posted: another popup would take the place of its composer, and the text would be lost
+     * if GitHub refused it. The note says to wait.
+     */
+    private boolean waitsForComment() {
+        PullScreen pull = state.open().work().pull().orElseThrow();
+        if (pull.running().isEmpty() || !(pull.popup().orElse(null) instanceof PullPopup.Compose)) {
+            return false;
+        }
+        updatePull(current -> current.withNote(Optional.of(new Note(false, WAIT))));
+        return true;
     }
 
     /**

@@ -404,4 +404,16 @@ class SecurityFilterTest {
         type(model, "severity:critical -lodash");
         ScreensGoldenTest.assertGolden("security-filter-none-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void aPastedKeywordLooksTheFixesUpToo() {
+        AppModel model = listed();
+        model.update(Command.START_FILTER);
+
+        Effect pasted = model.update(new Action.Paste("has:fix"));
+
+        assertEquals(
+                List.of(5, 6, 3, 4),
+                Effects.find(pasted, Effect.LoadAlertFixes.class).numbers());
+    }
 }

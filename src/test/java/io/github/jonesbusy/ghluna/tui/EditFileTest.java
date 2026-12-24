@@ -97,11 +97,9 @@ class EditFileTest {
 
         Effect edited = model.onEdited(CloneFixtures.CLONE, "README.md", Optional.empty());
 
-        assertTrue(
-                assertInstanceOf(Effect.Batch.class, edited).effects().stream()
-                        .filter(Effect.Batch.class::isInstance)
-                        .flatMap(reload -> ((Effect.Batch) reload).effects().stream())
-                        .anyMatch(Effect.LoadRepo.class::isInstance),
+        assertEquals(
+                Optional.of(CloneFixtures.CLONE),
+                Effects.find(edited, Effect.LoadRepo.class).path(),
                 "the clone is read again");
     }
 

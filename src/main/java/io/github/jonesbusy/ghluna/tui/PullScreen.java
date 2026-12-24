@@ -623,15 +623,18 @@ public record PullScreen(
     }
 
     /**
-     * The popup the keys go to: the diff, the commits or the checks, or an editor that has not been turned into a proposal yet. While a rename or
-     * a label change waits for Enter, its editor stays behind the confirm line, and Esc brings it back. A comment's
-     * composer also waits while the comment is posted, so a refused comment comes back with its text.
+     * The popup the keys go to: the diff, the commits or the checks, or an editor that has not been turned into a
+     * proposal yet. While a rename or a label change waits for Enter, its editor stays behind the confirm line, and Esc
+     * brings it back. A comment's composer also waits while the comment is posted, so a refused comment comes back with
+     * its text, and so does the relations list while it changes. A popup opened while another change runs shows.
      */
     public Optional<PullPopup> shownPopup() {
         return popup.filter(value -> value instanceof PullPopup.Diff
                 || value instanceof PullPopup.Commits
                 || value instanceof PullPopup.Checks
-                || (proposed.isEmpty() && running.isEmpty()));
+                || (proposed.isEmpty()
+                        && (running.isEmpty()
+                                || !(value instanceof PullPopup.Compose || value instanceof PullPopup.Relations))));
     }
 
     @Override

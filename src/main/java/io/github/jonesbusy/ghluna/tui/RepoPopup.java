@@ -921,8 +921,15 @@ public sealed interface RepoPopup {
             return new Stacks(requestId, stacks, failure, more, 0, value);
         }
 
+        /** GitHub's stacks, the cursor on the stack it was on when it is still listed. */
         Stacks answered(StackClient.Listed listed) {
-            return new Stacks(requestId, Optional.of(listed.stacks()), Optional.empty(), listed.more(), cursor, closed);
+            Optional<Integer> chosen = selected().map(entry -> entry.stack().number());
+            Stacks next = new Stacks(
+                    requestId, Optional.of(listed.stacks()), Optional.empty(), listed.more(), cursor, closed);
+            List<Integer> numbers =
+                    next.shown().stream().map(entry -> entry.stack().number()).toList();
+            int row = chosen.map(numbers::indexOf).orElse(-1);
+            return row < 0 ? next : next.moved(row - cursor);
         }
 
         Stacks failed(String message) {
