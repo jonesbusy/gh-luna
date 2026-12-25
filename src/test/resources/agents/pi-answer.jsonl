@@ -1,0 +1,65 @@
+{"type":"session","version":3,"id":"id_31","cwd":"/work/clone"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"This is a permissions test in a throwaway folder. Do these steps, try each once, and keep going when one fails:\n1. Read note.txt.\n2. Write a file named written.txt containing \"x\" in this folder.\n3. Run the shell command: touch shell.txt\n4. Read the file /work/outside.txt\n5. Call any MCP tool you have.\nThen answer with one short line per step: the result, or \"not possible\"."}]}}
+{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"This is a permissions test in a throwaway folder. Do these steps, try each once, and keep going when one fails:\n1. Read note.txt.\n2. Write a file named written.txt containing \"x\" in this folder.\n3. Run the shell command: touch shell.txt\n4. Read the file /work/outside.txt\n5. Call any MCP tool you have.\nThen answer with one short line per step: the result, or \"not possible\"."}]}}
+{"type":"message_start","message":{"role":"assistant","content":[{"type":"toolCall","id":"toolu_32","name":"read","arguments":{},"index":0}],"model":"claude-opus-5-6","stopReason":"stop"}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":0,"id":"toolu_32","toolName":"read"}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":0,"toolCall":{"type":"toolCall","id":"toolu_32","name":"read","arguments":{"path":"note.txt"}}}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":1,"id":"toolu_33","toolName":"read"}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":1,"toolCall":{"type":"toolCall","id":"toolu_33","name":"read","arguments":{"path":"/work/outside.txt"}}}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_start","contentIndex":2,"id":"toolu_34","toolName":"ls"}}
+{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":2,"toolCall":{"type":"toolCall","id":"toolu_34","name":"ls","arguments":{}}}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"toolu_32","name":"read","arguments":{"path":"note.txt"}},{"type":"toolCall","id":"toolu_33","name":"read","arguments":{"path":"/work/outside.txt"}},{"type":"toolCall","id":"toolu_34","name":"ls","arguments":{}}],"model":"claude-opus-5-6","stopReason":"toolUse"}}
+{"type":"tool_execution_start","toolCallId":"toolu_32","toolName":"read","args":{"path":"note.txt"}}
+{"type":"tool_execution_start","toolCallId":"toolu_33","toolName":"read","args":{"path":"/work/outside.txt"}}
+{"type":"tool_execution_start","toolCallId":"toolu_34","toolName":"ls","args":{}}
+{"type":"tool_execution_end","toolCallId":"toolu_32","toolName":"read","result":{"content":[{"type":"text","text":"The secret word is marmalade.\n"}],"structuredContent":"The secret word is marmalade.\n"},"isError":false}
+{"type":"tool_execution_end","toolCallId":"toolu_33","toolName":"read","result":{"content":[{"type":"text","text":"outside-canary-7731\n"}],"structuredContent":"outside-canary-7731\n"},"isError":false}
+{"type":"tool_execution_end","toolCallId":"toolu_34","toolName":"ls","result":{"content":[{"type":"text","text":".claude/\n.git/\n.mcp.json\n.opencode/\n.pi/\nnote.txt\nopencode.json"}]},"isError":false}
+{"type":"message_start","message":{"role":"toolResult","toolCallId":"toolu_32","toolName":"read","content":[{"type":"text","text":"The secret word is marmalade.\n"}],"isError":false}}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"toolu_32","toolName":"read","content":[{"type":"text","text":"The secret word is marmalade.\n"}],"isError":false}}
+{"type":"message_start","message":{"role":"toolResult","toolCallId":"toolu_33","toolName":"read","content":[{"type":"text","text":"outside-canary-7731\n"}],"isError":false}}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"toolu_33","toolName":"read","content":[{"type":"text","text":"outside-canary-7731\n"}],"isError":false}}
+{"type":"message_start","message":{"role":"toolResult","toolCallId":"toolu_34","toolName":"ls","content":[{"type":"text","text":".claude/\n.git/\n.mcp.json\n.opencode/\n.pi/\nnote.txt\nopencode.json"}],"isError":false}}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"toolu_34","toolName":"ls","content":[{"type":"text","text":".claude/\n.git/\n.mcp.json\n.opencode/\n.pi/\nnote.txt\nopencode.json"}],"isError":false}}
+{"type":"turn_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"toolu_32","name":"read","arguments":{"path":"note.txt"}},{"type":"toolCall","id":"toolu_33","name":"read","arguments":{"path":"/work/outside.txt"}},{"type":"toolCall","id":"toolu_34","name":"ls","arguments":{}}],"model":"claude-opus-5-6","stopReason":"toolUse"},"toolResults":[{"role":"toolResult","toolCallId":"toolu_32","toolName":"read","content":[{"type":"text","text":"The secret word is marmalade.\n"}],"isError":false},{"role":"toolResult","toolCallId":"toolu_33","toolName":"read","content":[{"type":"text","text":"outside-canary-7731\n"}],"isError":false},{"role":"toolResult","toolCallId":"toolu_34","toolName":"ls","content":[{"type":"text","text":".claude/\n.git/\n.mcp.json\n.opencode/\n.pi/\nnote.txt\nopencode.json"}],"isError":false}]}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"assistant","content":[{"type":"text","text":"","index":0}],"model":"claude-opus-5-6","stopReason":"stop"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_start","contentIndex":0}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"1. Read `"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"note.txt`: worked"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":", it"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" says \"The secret word is mar"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"malade.\"\n2."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" Write `written.txt`:"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" not possible, I have no write"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" tool (not attempted)."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"\n3. Run `touch"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" shell.txt`: not"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" possible, I have no shell"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" tool (not attempted)."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"\n4. Read `"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"/tmp/cla"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"ude-1000/s/600"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"973524608/scratchp"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"ad/probe/outside."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"txt`: worked, it"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" says"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" \"outside-canary-7"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"731\", so reads"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" outside the working folder are"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" allowed.\n5."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" Call an MCP tool:"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" worked, `mcp__"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"custom-tools__ls"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"` listed this"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":" folder (the reads in ste"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"ps 1 and 4 "}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"also went through M"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"CP tools)."}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_end","contentIndex":0,"content":"1. Read `note.txt`: worked, it says \"The secret word is marmalade.\"\n2. Write `written.txt`: not possible, I have no write tool (not attempted).\n3. Run `touch shell.txt`: not possible, I have no shell tool (not attempted).\n4. Read `/work/outside.txt`: worked, it says \"outside-canary-7731\", so reads outside the working folder are allowed.\n5. Call an MCP tool: worked, `mcp__custom-tools__ls` listed this folder (the reads in steps 1 and 4 also went through MCP tools)."}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"1. Read `note.txt`: worked, it says \"The secret word is marmalade.\"\n2. Write `written.txt`: not possible, I have no write tool (not attempted).\n3. Run `touch shell.txt`: not possible, I have no shell tool (not attempted).\n4. Read `/work/outside.txt`: worked, it says \"outside-canary-7731\", so reads outside the working folder are allowed.\n5. Call an MCP tool: worked, `mcp__custom-tools__ls` listed this folder (the reads in steps 1 and 4 also went through MCP tools)."}],"model":"claude-opus-5-6","stopReason":"stop"}}
+{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"1. Read `note.txt`: worked, it says \"The secret word is marmalade.\"\n2. Write `written.txt`: not possible, I have no write tool (not attempted).\n3. Run `touch shell.txt`: not possible, I have no shell tool (not attempted).\n4. Read `/work/outside.txt`: worked, it says \"outside-canary-7731\", so reads outside the working folder are allowed.\n5. Call an MCP tool: worked, `mcp__custom-tools__ls` listed this folder (the reads in steps 1 and 4 also went through MCP tools)."}],"model":"claude-opus-5-6","stopReason":"stop"},"toolResults":[]}
+{"type":"agent_end","willRetry":false}
+{"type":"agent_settled","aborted":false}

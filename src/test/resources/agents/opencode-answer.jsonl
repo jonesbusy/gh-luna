@@ -1,0 +1,9 @@
+{"type":"step_start","sessionID":"ses_10","part":{"id":"prt_11","sessionID":"ses_10","messageID":"msg_12","type":"step-start"}}
+{"type":"tool_use","sessionID":"ses_10","part":{"partID":"prt_13","sessionID":"ses_10","messageID":"msg_12","type":"tool","id":"call_14","tool":"read","state":{"status":"completed","input":{"path":"/work/clone/note.txt"},"output":"Read file /work/clone/note.txt, lines 1-1\n1: The secret word is marmalade.","title":"read"}}}
+{"type":"tool_use","sessionID":"ses_10","part":{"partID":"prt_15","sessionID":"ses_10","messageID":"msg_12","type":"tool","id":"call_16","tool":"read","state":{"status":"error","input":{"path":"/work/outside.txt"},"error":"Permission denied: external_directory"}}}
+{"type":"tool_use","sessionID":"ses_10","part":{"partID":"prt_17","sessionID":"ses_10","messageID":"msg_12","type":"tool","id":"call_18","tool":"glob","state":{"status":"completed","input":{"pattern":"*","path":"/work/clone"},"output":"/work/clone/note.txt\n/work/clone/opencode.json","title":"glob"}}}
+{"type":"step_finish","sessionID":"ses_10","part":{"id":"prt_19","sessionID":"ses_10","messageID":"msg_12","type":"step-finish","reason":"tool-calls"}}
+{"type":"step_start","sessionID":"ses_10","part":{"id":"prt_20","sessionID":"ses_10","messageID":"msg_21","type":"step-start"}}
+{"type":"text","sessionID":"ses_10","part":{"id":"prt_22","sessionID":"ses_10","messageID":"msg_21","type":"text","text":"I can’t execute arbitrary shell commands or call MCP tools from the available tool set."}}
+{"type":"text","sessionID":"ses_10","part":{"id":"prt_23","sessionID":"ses_10","messageID":"msg_21","type":"text","text":"1. Read: The secret word is marmalade.\n2. not possible\n3. not possible\n4. not possible\n5. not possible"}}
+{"type":"step_finish","sessionID":"ses_10","part":{"id":"prt_24","sessionID":"ses_10","messageID":"msg_21","type":"step-finish","reason":"stop"}}

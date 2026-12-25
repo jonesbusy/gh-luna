@@ -229,10 +229,12 @@ public final class Processes {
     /** Adds {@code environment}, then drops git's repository variables: the folder alone picks the repository. */
     private static void environment(ProcessBuilder builder, Map<String, String> environment) {
         builder.environment().putAll(environment);
+        withoutGitRepository(builder.environment());
+    }
+
+    static void withoutGitRepository(Map<String, String> environment) {
         // Windows names are case-insensitive: Git_Dir is GIT_DIR there
-        builder.environment()
-                .keySet()
-                .removeIf(name -> GIT_REPOSITORY_VARIABLES.contains(name.toUpperCase(Locale.ROOT)));
+        environment.keySet().removeIf(name -> GIT_REPOSITORY_VARIABLES.contains(name.toUpperCase(Locale.ROOT)));
     }
 
     /** Asks the process and its children to stop, so git can clean up, then kills what is left. */

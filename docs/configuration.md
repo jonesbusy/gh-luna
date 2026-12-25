@@ -249,6 +249,24 @@ once more and replaces it.
 
 Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
 
+### Trusted for coding agents
+
+> [!NOTE]
+> No screen starts an agent yet. This is the rule that applies once one does.
+
+A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
+is asked about once, a plain one too: its `.claude`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
+`opencode.json` can all make an agent run something. A worktree is asked about on its own.
+
+The folders are kept in `trusted-agents`, beside `trusted-folders`: one line of JSON per folder, with its repository and
+a digest of each of those files, never their content. gh-luna asks again, naming the files, when one is added, changed
+or removed, and when the folder holds another repository. A change to `AGENTS.md`, `CLAUDE.md` or `.claude/rules` is not
+asked about: they instruct an agent but run nothing. Delete a line to be asked again.
+
+Not covered: a script elsewhere in the repository that one of those files calls, and the packages in a `node_modules`
+folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
+files or 64 MB of them.
+
 ## Blocked remotes
 
 gh-luna has no configuration file of its own for remotes: `x` in the remotes popup (`E` on the overview of a clone)

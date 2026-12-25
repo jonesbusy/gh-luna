@@ -403,7 +403,7 @@
 - `!` (`Command.DOCTOR`) opens the doctor popup (`AppState.doctor`, a `Doctor`) over any screen, even the help:
   `AppModel.dispatch` gives it every key first, and only the quit question goes over it. `Effect.Diagnose` runs
   `DoctorClient.diagnose` (read-only: `GET /user` for the login and `X-OAuth-Scopes`, `GET /rate_limit`, and
-  `--version` of the tools on the `PATH`), and `DoctorText` lays the `Diagnosis` out (its `Security` row from
+  `--version` of the tools and the coding agents on the `PATH`), and `DoctorText` lays the `Diagnosis` out (its `Security` row from
   `SignedIn.securityScope`: `repo` or `security_events`, never added to the required `Scope.USED`) for the popup and for the plain
   text `y` copies. The status bar never offers `!`: only the help lists it.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the

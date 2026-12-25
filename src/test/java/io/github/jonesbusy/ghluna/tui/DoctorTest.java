@@ -38,6 +38,16 @@ class DoctorTest {
                                 "clones, branches, commits and pushes"),
                         new Diagnosis.Tool(
                                 "gh", Optional.empty(), Optional.empty(), "the token, when GH_TOKEN is not set")),
+                new Diagnosis.Agents(
+                        Optional.of("Herdr"),
+                        List.of(
+                                new Diagnosis.Tool(
+                                        "Claude Code",
+                                        Optional.of("/usr/bin/claude"),
+                                        Optional.of("2.1.347 (Claude Code)"),
+                                        ""),
+                                new Diagnosis.Tool("OpenCode", Optional.empty(), Optional.empty(), ""),
+                                new Diagnosis.Tool("pi", Optional.of("/usr/bin/pi"), Optional.empty(), ""))),
                 new Diagnosis.Environment(
                         "1.2.3",
                         "Linux 6.1 (amd64)",
@@ -66,6 +76,7 @@ class DoctorTest {
                 base.limits(),
                 base.limitsProblem(),
                 base.tools(),
+                base.agents(),
                 base.environment());
         AppModel model = picker();
         Effect.Diagnose diagnose = assertInstanceOf(Effect.Diagnose.class, model.update(Command.DOCTOR));
@@ -189,6 +200,34 @@ class DoctorTest {
         assertTrue(copy.text().contains("Missing        ! workflow: run a workflow\n"), copy.text());
         assertTrue(copy.text().contains("Search         ! 2 of 30 left · resets in 1 min\n"), copy.text());
         assertTrue(copy.text().contains("gh             ! not found on the PATH"), copy.text());
+    }
+
+    @Test
+    void namesTheBackendAndTheAgentsWithoutFailingForAMissingOne() {
+        String report = DoctorText.report(
+                DoctorText.rows(withDoctor(picker()).state().doctor().orElseThrow(), 120, 80, TestClock.NOW));
+        assertTrue(report.contains("## Coding agents\nRuns in        ✓ Herdr\n"), report);
+        assertTrue(report.contains("Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude\n"), report);
+        assertTrue(report.contains("OpenCode       not installed\n"), report);
+        assertTrue(report.contains("pi             ! no answer to --version · /usr/bin/pi\n"), report);
+    }
+
+    @Test
+    void outsideEveryBackendItSaysWhatAgentsNeed() {
+        Diagnosis base = diagnosis();
+        Diagnosis outside = new Diagnosis(
+                base.account(),
+                base.limits(),
+                base.limitsProblem(),
+                base.tools(),
+                new Diagnosis.Agents(Optional.empty(), List.of()),
+                base.environment());
+        AppModel model = picker();
+        Effect.Diagnose diagnose = assertInstanceOf(Effect.Diagnose.class, model.update(Command.DOCTOR));
+        model.onDiagnosis(diagnose.requestId(), outside);
+        String report =
+                DoctorText.report(DoctorText.rows(model.state().doctor().orElseThrow(), 120, 80, TestClock.NOW));
+        assertTrue(report.contains("Runs in        neither Herdr nor Herdr App: agents need one\n"), report);
     }
 
     @Test

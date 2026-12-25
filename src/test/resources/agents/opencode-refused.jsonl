@@ -1,0 +1,2 @@
+{"type":"step_start","sessionID":"ses_25","part":{"id":"prt_26","sessionID":"ses_25","messageID":"msg_27","type":"step-start"}}
+{"type":"error","sessionID":"ses_25","error":{"type":"provider.auth","message":"User not found.","status":401}}

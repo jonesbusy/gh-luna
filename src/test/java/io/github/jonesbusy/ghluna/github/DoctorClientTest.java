@@ -34,6 +34,8 @@ class DoctorClientTest {
 
     private static final Token CLASSIC = new Token("ghp_fakeTestToken", "GH_TOKEN");
 
+    private static final Diagnosis.Agents AGENTS = new Diagnosis.Agents(Optional.of("Herdr"), List.of());
+
     private static final String RATE_LIMIT = """
             {"resources":{
               "core":{"limit":5000,"remaining":4990,"reset":1800000000},
@@ -82,7 +84,8 @@ class DoctorClientTest {
                     asked.add(tool);
                     return Optional.of(tool.getFileName() + " version 9.9.9\nmore\n");
                 },
-                () -> "1.2.3");
+                () -> "1.2.3",
+                () -> AGENTS);
     }
 
     @Test
