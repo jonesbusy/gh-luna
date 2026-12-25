@@ -1272,7 +1272,9 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 
 ### Agents screen
 
-`;` opens the agents screen from any screen: every run gh-luna started in the session, in all repositories. `:` opens it
+`;` opens the agents screen from any screen: every run gh-luna started in the session, in all repositories. It waits
+while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
+repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
 too, except on the overview of a clone, where it asks a question, and on the agents screen itself, where it asks about
 the repository of the run under the cursor.
 
@@ -1283,7 +1285,9 @@ the repository of the run under the cursor.
 - **The cursor stays on its run** while runs start, end or go, under a filter and a sort too. The rows change in place,
   and the screen is drawn again when a run changes, a few times a second at most however fast the agent writes.
 - `Enter` reads the answer in the popup, also while it is written; `Esc` comes back to the list. `g` goes to the run's
-  repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer.
+  repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer. When the screen
+  was opened from a pull request whose review keeps comments not sent yet, `g` would drop them: it asks once, and a
+  second `g` goes. Any other key keeps them, and `Esc` goes back to the pull request to send them.
 - `x` stops the run under the cursor and `Delete` removes one that ended from the list, with its answer. Both ask first,
   and act on the run they named, whatever is under the cursor once confirmed. A run that ends while its stop is asked
   closes the question: nothing is left to stop.

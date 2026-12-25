@@ -443,4 +443,105 @@ class AgentsScreenTest {
         model.update(new Action.Type(';'));
         assertEquals(Screen.REPOSITORY, model.state().screen());
     }
+
+    /** A question asked on the overview, then pull request #42 of the same repository open with a comment not sent. */
+    private static AppModel pullWithCommentNotSent() {
+        AppModel model = overview();
+        asked(model, "One?");
+        model.update(Command.TAB_PULLS);
+        model.onPullDetail(
+                PullFixtures.openedPull(model.update(Command.OPEN)), PullFixtures.detail(PullFixtures.clean()));
+        ReviewFlowTest.commentNotSent(model);
+        assertEquals(1, pending(model));
+        return model;
+    }
+
+    private static int pending(AppModel model) {
+        return model.state()
+                .open()
+                .work()
+                .pull()
+                .map(pull -> pull.pending().size())
+                .orElse(0);
+    }
+
+    @Test
+    void escBackFromTheAgentsScreenKeepsTheCommentsNotSent() {
+        AppModel model = pullWithCommentNotSent();
+        shown(model);
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(1, pending(model));
+    }
+
+    @Test
+    void gAsksOnceBeforeDroppingTheCommentsOfAReviewNotSent() {
+        AppModel model = pullWithCommentNotSent();
+        shown(model);
+
+        assertEquals(Effect.NONE, model.update(Command.COPILOT));
+        assertEquals(Screen.AGENTS, model.state().screen(), "the first g only asks");
+        assertEquals(1, pending(model));
+        String note = agents(model).list().note().orElseThrow().text();
+        assertEquals("g again drops 1 comment not sent on #42, Esc keeps it", note);
+        assertTrue(note.length() <= 57, "whole at 60 columns, after its symbol");
+
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen(), "the second goes");
+        assertTrue(model.state().open().work().pull().isEmpty());
+    }
+
+    @Test
+    void anyOtherKeyAfterTheQuestionAsksAgain() {
+        AppModel model = pullWithCommentNotSent();
+        shown(model);
+        model.update(Command.COPILOT);
+        model.update(Command.MOVE_DOWN);
+        assertTrue(agents(model).list().note().isEmpty());
+        model.update(Command.COPILOT);
+        assertEquals(Screen.AGENTS, model.state().screen(), "asked again");
+        model.update(Command.SORT);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.COPILOT);
+        assertEquals(Screen.AGENTS, model.state().screen(), "the sort menu reset it too");
+        assertEquals(1, pending(model));
+
+        // Esc after the question goes back to the pull request, the comment still there
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(1, pending(model));
+    }
+
+    @Test
+    void aPopupThatCanHoldTextNotSentKeepsTheAgentsScreenAway() {
+        AppModel review = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        review.update(Command.RESET);
+        AgentFixtures.type(review, "Looks good");
+        review.update(Command.SAVE, 10, 80, 24);
+        assertTrue(review.state().detailPopup().isPresent());
+        assertEquals(Effect.NONE, review.update(Command.SHOW_AGENTS));
+        assertEquals(Effect.NONE, review.update(Command.AGENT));
+        assertEquals(Screen.REPOSITORY, review.state().screen());
+
+        AppModel issue = overview();
+        issue.update(Command.TAB_ISSUES);
+        issue.update(Command.FORK);
+        AgentFixtures.type(issue, "A title");
+        assertTrue(issue.state().repoPopup().isPresent());
+        assertEquals(Effect.NONE, issue.update(Command.SHOW_AGENTS));
+        assertEquals(Screen.REPOSITORY, issue.state().screen());
+    }
+
+    @Test
+    void aPopupThatOnlyReadsStaysUnderTheAgentsScreen() {
+        AppModel model = overview();
+        model.update(Command.HISTORY);
+        assertTrue(model.state().repoPopup().orElseThrow().readOnly());
+
+        assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertTrue(model.state().repoPopup().isPresent(), "Esc comes back to it");
+    }
 }

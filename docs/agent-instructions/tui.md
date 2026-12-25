@@ -427,7 +427,9 @@
   `AgentList.Proposal` names the run a stop or a removal acts on, whatever the cursor is on by then. `AgentList.Back`
   is where Esc goes: a repository screen comes back only while it is still the open repository, and `showAgents` never
   makes the agents screen its own way back. `g` opens a run's repository with `Screen.AGENTS` as its home, so Esc on it
-  returns to the list. The model keeps the runs outside `AppState`, so code in `AppModel` reads `agents`, never
+  returns to the list. `agentsReachable` refuses under any popup that may hold a draft (a detail popup, a repository
+  popup that is not `readOnly()`, the bulk labels), and `goToRun` asks once (`droppedComments`) before it drops a
+  review's comments not sent. The model keeps the runs outside `AppState`, so code in `AppModel` reads `agents`, never
   `state.agents()`, and asks `filtering()` rather than `state.filtering()`. A run is an `AgentQuestion` with a
   `RunKind`; a session (#470) is a new kind in the same list, and `Status.NEEDS_YOU` is its waiting state.
   `AgentState.MAX_RUNNING` (4) and `MAX_KEPT` (20) refuse a new question with the reason, checked again on `Enter`;

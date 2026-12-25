@@ -16935,10 +16935,16 @@ public final class AppModel {
 
     /**
      * Whether {@code ;} may leave the screen on view: not under the help, a dialog or a question that waits, which
-     * would be drawn over the agents screen or lost. A popup of the repository stays with it, for Esc to come back to.
+     * would be drawn over the agents screen or lost. Nor under a popup that can hold what the user chose or typed and
+     * did not send: one over a pull request or an issue, a form or a picker of the repository, the bulk labels. {@code g}
+     * from the agents screen could open another repository and drop it. A popup of the repository that only reads stays
+     * with it, for Esc to come back to.
      */
     private boolean agentsReachable() {
         return state.screen() != Screen.AGENTS
+                && state.detailPopup().isEmpty()
+                && state.repoPopup().filter(popup -> !popup.readOnly()).isEmpty()
+                && state.bulkLabels().isEmpty()
                 && !state.helpVisible()
                 && state.doctor().isEmpty()
                 && !state.quitAsked()
@@ -16995,6 +17001,12 @@ public final class AppModel {
 
     /** The agents screen's keys, once no popup or dialog over it took them. */
     private Effect agentsCommand(Command command, int pageRows) {
+        // The question g asked about comments not sent holds for the next key only, when that key is g again
+        if (command != Command.COPILOT
+                && droppedComments().isPresent()
+                && agents.list().note().map(Note::text).equals(droppedComments())) {
+            setAgentList(agents.list().withNote(Optional.empty()));
+        }
         AgentList list = agents.list();
         if (list.proposed().isPresent()) {
             return switch (command) {
@@ -17131,6 +17143,13 @@ public final class AppModel {
             return Effect.NONE;
         }
         AgentQuestion run = selected.get();
+        // Going drops the open pull request: its review's comments not sent yet are asked about once, as Esc does there
+        Optional<String> drops = droppedComments();
+        if (drops.isPresent() && !agents.list().note().map(Note::text).equals(drops)) {
+            setAgentList(
+                    agents.list().withCursor(Optional.of(run.id())).withNote(Optional.of(Note.refused(drops.get()))));
+            return Effect.NONE;
+        }
         setAgentList(agents.list().withCursor(Optional.of(run.id())).withNote(Optional.empty()));
         if (state.open() != null && state.open().repo().equals(run.repo())) {
             setOpen(state.open()
@@ -17161,6 +17180,22 @@ public final class AppModel {
                 state.feed(),
                 KeyHelp.CLOSED);
         return reloadRepo();
+    }
+
+    /**
+     * What {@code g} warns of before it goes: the comments of the open pull request's review not sent yet, which going
+     * drops. Empty when there are none.
+     */
+    private Optional<String> droppedComments() {
+        Optional<PullScreen> pull =
+                Optional.ofNullable(state.open()).flatMap(open -> open.work().pull());
+        if (pull.isEmpty() || pull.get().pending().isEmpty()) {
+            return Optional.empty();
+        }
+        int count = pull.get().pending().size();
+        // Short enough for 60 columns: what each key does must not be cut
+        return Optional.of("g again drops " + (count == 1 ? "1 comment" : count + " comments") + " not sent on #"
+                + pull.get().number() + ", Esc keeps " + (count == 1 ? "it" : "them"));
     }
 
     /**
