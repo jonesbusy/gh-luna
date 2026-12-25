@@ -640,7 +640,9 @@ public record AppState(
         INBOX,
         FEED,
         PICKER,
-        REPOSITORY
+        REPOSITORY,
+        /** Every coding agent run of the session: opened with {@code ;} from anywhere, never a stop of Tab. */
+        AGENTS
     }
 
     /** The popup over the open pull request or issue that the keys go to, if any. */
@@ -709,7 +711,7 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case INBOX, FEED, PICKER -> Optional.empty();
+            case INBOX, FEED, PICKER, AGENTS -> Optional.empty();
         };
     }
 
@@ -834,6 +836,7 @@ public record AppState(
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
             case FEED -> feed.typing();
+            case AGENTS -> agents.list().typing();
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()

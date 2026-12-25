@@ -18,7 +18,7 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
- ⋯ Claude Code is answering about octocat/gh-luna · 0:42 · searching GhLunaC...
-  esc  back  b  branch  tab  pull requests  ?  help  q  quit            ✓ 12:59
+  esc  back  b  branch  tab  pull requests  ?  help  q  quit ⋯ 1 agent  ✓ 12:59

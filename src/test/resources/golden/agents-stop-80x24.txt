@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+╭ Agents 1 · 1 running · keeps 20 ─────────────────────────────────────────────╮
+│ › ⋯ starting  Claude Code octocat/gh-luna    Where are GitHub's ...     0:00 │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Stop Claude Code answering about octocat/gh-luna?          │       │
+│       │ What came so far stays on the agents screen.                 │       │
+│       │ “Where are GitHub's errors mapped to a message?”             │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  keep running                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ Where are GitHub's errors mapped to a message?                               │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                │
+│ ⋯ Starting · 0:00                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  keep running  q  quit

@@ -795,6 +795,35 @@ public final class KeyMap {
             new Hint("y", "copy"),
             new Hint("q", "quit"));
 
+    /**
+     * Status bar of the agents screen.
+     *
+     * @param selected whether a run is under the cursor
+     * @param running whether that run still goes: x stops it, else Delete removes it
+     * @param escapable whether Esc has a note or a keyword to clear before it leaves
+     * @param back where Esc goes then
+     */
+    public static List<Hint> agentsHints(boolean selected, boolean running, boolean escapable, String back) {
+        List<Hint> hints = new ArrayList<>();
+        if (selected) {
+            hints.add(new Hint("enter", "answer"));
+        }
+        hints.add(new Hint("esc", escapable ? "clear" : "back to " + back));
+        if (selected) {
+            hints.add(running ? new Hint("x", "stop") : new Hint("del", "remove"));
+            hints.add(new Hint("g", "repository"));
+            hints.add(new Hint(":", "ask again"));
+        }
+        hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("S", "sort"));
+        if (selected) {
+            hints.add(new Hint("y", "copy"));
+        }
+        hints.add(new Hint("?", "help"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     /** A run that ended. */
     public static final List<Hint> AGENT_ENDED_HINTS = List.of(
             new Hint("esc", "close"),
@@ -2024,7 +2053,7 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(":", "Overview: ask a coding agent; its answer"))),
+                            new Hint(": ;", "Ask a coding agent; ; every run, its answer"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2218,6 +2247,9 @@ public final class KeyMap {
         }
         if (event.isChar(':')) {
             return Command.AGENT;
+        }
+        if (event.isChar(';')) {
+            return Command.SHOW_AGENTS;
         }
         if (event.isChar('$')) {
             return Command.SECURITY;

@@ -1,0 +1,199 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static io.github.jonesbusy.ghluna.tui.FilterQuery.contains;
+
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * The agents screen: every run gh-luna started in the session, in all repositories. The cursor is a run's id, not a row
+ * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A stop or a removal names the
+ * run it asks about, and acts on that run only, whatever the cursor is on once confirmed.
+ *
+ * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the question, the
+ * repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
+ * {@code is:} ({@code working}, {@code needs-you}, {@code done}, {@code failed}, {@code stopped}, {@code running},
+ * {@code ended}, {@code question}). A leading {@code -} excludes.
+ *
+ * @param cursor the run under the cursor; the first row when that run is not listed
+ * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
+ * @param sort the order of the rows
+ * @param proposed the stop or removal waiting for Enter
+ * @param note what the last key reported, or why it was refused
+ * @param back the screen Esc goes back to
+ * @param unavailable why no agent can start in this session, once looked for: outside Herdr and Herdr App, or with no
+ *     agent installed
+ * @param checkId the latest look for the backend and the agents: an answer with another id is dropped
+ */
+public record AgentList(
+        Optional<Long> cursor,
+        ListFilter filter,
+        AgentSort sort,
+        Optional<Proposal> proposed,
+        Optional<Note> note,
+        Back back,
+        Optional<String> unavailable,
+        long checkId) {
+
+    /** The qualifiers the keyword knows, suggested while it is typed. */
+    public static final List<String> QUALIFIERS = List.of(
+            "repo:",
+            "agent:",
+            "is:working",
+            "is:needs-you",
+            "is:done",
+            "is:failed",
+            "is:stopped",
+            "is:running",
+            "is:ended",
+            "is:question");
+
+    /** What a confirmation does to a run. */
+    public enum Change {
+        /** Stops a run that is still going: what came so far stays. */
+        STOP,
+        /** Takes a run that ended off the list, with its answer. */
+        REMOVE
+    }
+
+    /** A stop or a removal waiting for Enter, and the run it names. */
+    public record Proposal(Change change, long runId) {}
+
+    /**
+     * Where Esc goes: the screen the agents screen was opened from. A repository screen comes back only when that
+     * repository is still the one open: going to a run's repository replaces it, and Esc then goes to {@code home}.
+     */
+    public record Back(Screen screen, Screen home, Optional<RepoRef> repo) {
+
+        public Back {
+            Objects.requireNonNull(screen, "screen");
+            Objects.requireNonNull(home, "home");
+        }
+    }
+
+    public static final AgentList INITIAL = new AgentList(
+            Optional.empty(),
+            ListFilter.initial(),
+            AgentSort.NEEDS_YOU,
+            Optional.empty(),
+            Optional.empty(),
+            new Back(Screen.DASHBOARD, Screen.DASHBOARD, Optional.empty()),
+            Optional.empty(),
+            0);
+
+    public AgentList {
+        filter = filter == null ? ListFilter.initial() : filter;
+        sort = sort == null ? AgentSort.NEEDS_YOU : sort;
+    }
+
+    /** The runs the keyword keeps, in the chosen order. */
+    public List<AgentQuestion> rows(List<AgentQuestion> runs) {
+        FilterQuery query = FilterQuery.parse(filter.keyword());
+        return sort.sorted(runs.stream()
+                .filter(run -> query.matches(run, AgentList::matchesText, AgentList::matchesQualifier))
+                .toList());
+    }
+
+    /** The run under the cursor among {@code rows}: the one of its id, else the first. */
+    public Optional<AgentQuestion> selected(List<AgentQuestion> rows) {
+        if (rows.isEmpty()) {
+            return Optional.empty();
+        }
+        return cursor.flatMap(id -> rows.stream().filter(run -> run.id() == id).findFirst())
+                .or(() -> Optional.of(rows.getFirst()));
+    }
+
+    /** The row of the cursor in {@code rows}, zero when its run is not listed. */
+    public int index(List<AgentQuestion> rows) {
+        return selected(rows).map(rows::indexOf).orElse(0);
+    }
+
+    public boolean typing() {
+        return filter.typing();
+    }
+
+    /** Whether Esc has something to drop before it leaves: a confirmation, a note, then the keyword. */
+    public boolean escapable() {
+        return proposed.isPresent() || note.isPresent() || filter.active();
+    }
+
+    /** The cursor {@code delta} rows away among {@code rows}, kept inside the list. */
+    AgentList moved(List<AgentQuestion> rows, int delta) {
+        if (rows.isEmpty()) {
+            return this;
+        }
+        int at = Clamp.index(index(rows) + delta, rows.size());
+        return withCursor(Optional.of(rows.get(at).id()));
+    }
+
+    AgentList withCursor(Optional<Long> value) {
+        return new AgentList(value, filter, sort, proposed, note, back, unavailable, checkId);
+    }
+
+    AgentList withFilter(ListFilter value) {
+        return new AgentList(cursor, value, sort, proposed, note, back, unavailable, checkId);
+    }
+
+    AgentList withSort(AgentSort value) {
+        return new AgentList(cursor, filter, value, proposed, note, back, unavailable, checkId);
+    }
+
+    AgentList withProposed(Optional<Proposal> value) {
+        return new AgentList(cursor, filter, sort, value, note, back, unavailable, checkId);
+    }
+
+    AgentList withNote(Optional<Note> value) {
+        return new AgentList(cursor, filter, sort, proposed, value, back, unavailable, checkId);
+    }
+
+    AgentList withBack(Back value) {
+        return new AgentList(cursor, filter, sort, proposed, note, value, unavailable, checkId);
+    }
+
+    AgentList checking(long id) {
+        return new AgentList(cursor, filter, sort, proposed, note, back, unavailable, id);
+    }
+
+    AgentList withUnavailable(Optional<String> value) {
+        return new AgentList(cursor, filter, sort, proposed, note, back, value, checkId);
+    }
+
+    private static boolean matchesText(AgentQuestion run, FilterQuery.Term term) {
+        String needle = term.text();
+        return contains(run.question(), needle)
+                || contains(run.subject(), needle)
+                || contains(run.kind().title(), needle)
+                || contains(run.status().word(), needle);
+    }
+
+    /** A qualified term, or empty when the key or the value is not one this list knows. */
+    private static Optional<Boolean> matchesQualifier(AgentQuestion run, FilterQuery.Term term) {
+        String value = term.value();
+        return switch (term.key().orElseThrow()) {
+            case "repo" -> Optional.of(contains(run.subject(), value));
+            case "agent" ->
+                Optional.of(contains(run.kind().title(), value)
+                        || contains(run.kind().name().toLowerCase(Locale.ROOT), value));
+            case "is" ->
+                switch (value) {
+                    case "working" ->
+                        Optional.of(run.status() == AgentQuestion.Status.WORKING
+                                || run.status() == AgentQuestion.Status.STARTING);
+                    case "needs-you" -> Optional.of(run.needsYou());
+                    case "done" -> Optional.of(run.status() == AgentQuestion.Status.DONE);
+                    case "failed" -> Optional.of(run.status() == AgentQuestion.Status.FAILED);
+                    case "stopped" -> Optional.of(run.status() == AgentQuestion.Status.STOPPED);
+                    case "running" -> Optional.of(run.running());
+                    case "ended" -> Optional.of(!run.running());
+                    case "question" -> Optional.of(run.runKind() == AgentQuestion.RunKind.QUESTION);
+                    default -> Optional.empty();
+                };
+            default -> Optional.empty();
+        };
+    }
+}

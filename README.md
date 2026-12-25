@@ -126,7 +126,8 @@ confirm it.
   original and its forks, which open without a clone.
 - **Coding agents:** `:` on the overview of a clone asks your own Claude Code, OpenCode or pi a question about it,
   read-only: no shell, edit, web or MCP tool. The answer arrives laid out from Markdown, with what the agent reads and
-  the time spent; `Esc` hides it while it runs and `:` opens it again from any screen. Every clone is trusted for agents
+  the time spent; `Esc` hides it while it runs. Up to 4 questions run at once, and `;` lists every run of the session on
+  the agents screen, from any screen, with its answer. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. Nothing starts
   before a confirmation that names the agent, the folder and what is sent. It runs only inside
   [Herdr](https://herdr.dev) or Herdr App; see [coding agents](docs/features.md#coding-agents).
@@ -185,7 +186,8 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `:` | On the overview of a clone: ask a coding agent about it; anywhere: open the last answer again |
+| `:` | On the overview of a clone: ask a coding agent about it; on the agents screen: ask about the run's repository; elsewhere: the agents screen |
+| `;` | The agents screen: every coding agent run of the session, with its answer |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

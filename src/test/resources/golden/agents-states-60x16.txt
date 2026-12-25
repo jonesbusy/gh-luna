@@ -1,0 +1,16 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories
+╭ Agents 6 · 3 running · 1 needs you · keeps 20 ───────────╮
+│   ? needs you octocat/gh... Review the open ...    27:00 │
+│   ⋯ starting  octocat/gh... Which tests cove...    25:00 │
+│   ⋯ working   octocat/gh... Where are GitHub...    26:00 │
+│ › ! stopped   octocat/gh... List every key o...      now │
+│   ✗ failed    octocat/gh... Why does the nat...      28m │
+│   ✓ done      octocat/gh... How is gh-luna b...      29m │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────╮
+│ List every key of the inbox                              │
+│ Claude Code · octocat/gh-luna · /work/gh-luna            │
+│ ! Stopped after 28:00                                    │
+╰──────────────────────────────────────────────────────────╯
+  enter  answer  esc  back  del  remove  ?  help  q  quit

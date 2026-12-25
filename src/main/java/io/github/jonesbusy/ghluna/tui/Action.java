@@ -111,6 +111,8 @@ public sealed interface Action {
         SHOW_INBOX,
         /** The feed: a click on its tab, or F on the dashboard and the inbox. */
         SHOW_FEED,
+        /** ;: the agents screen, every coding agent run of the session, from any screen. */
+        SHOW_AGENTS,
         TAB_OVERVIEW,
         TAB_PULLS,
         TAB_ISSUES,

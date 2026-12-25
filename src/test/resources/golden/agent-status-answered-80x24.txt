@@ -20,5 +20,5 @@
 ╭ Reviewed by you ─────────────────────────────────────────────────────────────╮
 │ ⋯ Asking GitHub                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ✓ Claude Code answered about octocat/gh-luna · : reads it
+ ✓ Claude Code answered about octocat/gh-luna · ; reads it
   ↑↓  move  space  mark  i  assign me  enter  open  ?  help  q  quit  ⋯ loading

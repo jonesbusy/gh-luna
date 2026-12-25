@@ -81,6 +81,22 @@ class ReviewFlowTest {
         return new Opened(model, load);
     }
 
+    /** On the pull request open in {@code model}: a line comment of a review kept, not sent, and the diff closed. */
+    static void commentNotSent(AppModel model) {
+        Effect.LoadDiff load = (Effect.LoadDiff) model.update(Command.VIEW_DIFF);
+        model.onDiff(load.requestId(), List.of(APP, README));
+        model.onReviewThreads(load.threadsId(), List.of());
+        model.onViewedFiles(
+                load.viewedId(),
+                new ViewedFiles("PR_1", Map.of(PATH, ViewedFiles.State.UNVIEWED, OTHER, ViewedFiles.State.VIEWED)));
+        moveTo(model, rowOf(model, Side.RIGHT, 12));
+        model.update(Command.CHANGE_SCOPE, 10, 80, 24);
+        model.update(Command.NEXT_TAB);
+        type(model, "Later");
+        model.update(Command.SAVE, 10, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+    }
+
     private static PullPopup shown(AppModel model) {
         return model.state().open().work().pull().orElseThrow().popup().orElseThrow();
     }
