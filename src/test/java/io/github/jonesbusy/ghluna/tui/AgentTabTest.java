@@ -226,6 +226,46 @@ class AgentTabTest {
     }
 
     @Test
+    void xBeforeTheAgentTookTheFirstQuestionIsAStop() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        assertEquals(new Effect.StopTab(ask.runId()), model.update(Command.CLOSE));
+        assertEquals(Status.STOPPED, run(model).status());
+        assertEquals("Claude Code was stopped", run(model).message());
+        assertEquals("How is it built?", run(model).question());
+        // Its record is still empty
+        model.onAgentRecorded(ask.runId(), Conversation.EMPTY);
+        model.onTabState(ask.runId(), Tab.State.READY);
+        assertEquals(Status.STOPPED, run(model).status());
+        assertTrue(run(model).continuable());
+    }
+
+    @Test
+    void xWhileTheTabOpensIsAStopOnceItIsOpen() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.update(Command.CLOSE);
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        assertEquals(Status.STOPPED, run(model).status());
+    }
+
+    /** gh-luna keeps a reply from being a command of the agent's interface: the user sees what they typed. */
+    @Test
+    void whatGhLunaPutsBeforeAReplyDoesNotShow() {
+        AppModel model = answered();
+        model.onAgentRecorded(
+                run(model).id(),
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("Question: !touch bang", "That is a shell command.", Ending.DONE),
+                        turn("Question: is it fast?", "Yes.", Ending.DONE)));
+        assertEquals("!touch bang", run(model).earlier().getLast().question());
+        // Typed so in the tab
+        assertEquals("Question: is it fast?", run(model).question());
+    }
+
+    @Test
     void whyAMessageCouldNotGoIsSaid() {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");

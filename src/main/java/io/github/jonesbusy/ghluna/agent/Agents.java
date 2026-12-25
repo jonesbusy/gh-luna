@@ -233,7 +233,8 @@ public class Agents {
             throws IOException {
         Path real = folder.toRealPath();
         String path = pathOutside(real);
-        Herdr herdr = herdr(real, path);
+        trust.require(real);
+        Herdr herdr = herdr(path);
         Executables.onPath(kind.program(), path, windows)
                 .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
         String id = session.orElseGet(kind::newSession);
@@ -244,35 +245,40 @@ public class Agents {
     }
 
     /**
-     * Sends {@code text} to the agent of {@code tab}, once. The folder's trust is checked again first. Whether it arrived
-     * is for the agent's record to say.
+     * Sends {@code text} to the agent of {@code tab}, once, as {@linkplain TabMessage#plain text its interface takes for
+     * no command}. The folder's trust is checked again first. Whether it arrived is for the agent's record to say.
      *
      * @throws IOException when it was not sent, with a message for the user
      */
     public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
-        if (text.isBlank()) {
+        String message = TabMessage.plain(text);
+        if (message.isEmpty()) {
             throw new IOException("There is no question to ask");
         }
-        if (text.length() > MAX_MESSAGE) {
+        if (message.length() > MAX_MESSAGE) {
             throw new IOException("The question is too long to send: keep it under " + MAX_MESSAGE + " characters");
         }
         Path real = folder.toRealPath();
-        return herdr(real, pathOutside(real)).prompt(tab, text);
+        trust.require(real);
+        return herdr(pathOutside(real)).prompt(tab, message);
     }
 
+    // Following a tab, stopping its agent and closing it need no trust, and no folder: a pull that changed the agent
+    // files, or a clone deleted since, must not leave an agent that cannot be stopped
+
     /** How the agent of {@code tab} stands, by Herdr. Not proof of a message's arrival nor of an answer's end. */
-    public Tab.State tabState(Tab tab, Path folder) throws IOException {
-        return herdr(folder).state(tab);
+    public Tab.Look tabState(Tab tab, Path folder) throws IOException {
+        return herdrBeside(folder).look(tab);
     }
 
     /** Stops the answer of the agent of {@code tab}, as Escape does in its interface. The conversation goes on. */
     public void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException {
-        herdr(folder).keys(tab, kind.stopKeys());
+        herdrBeside(folder).keys(tab, kind.stopKeys());
     }
 
     /** Moves the focus to {@code tab}; false when it is gone. */
     public boolean focusTab(Tab tab, Path folder) throws IOException {
-        return herdr(folder).focus(tab);
+        return herdrBeside(folder).focus(tab);
     }
 
     /**
@@ -280,7 +286,7 @@ public class Agents {
      * when it was gone already.
      */
     public boolean closeTab(Tab tab, Path folder) throws IOException {
-        return herdr(folder).close(tab);
+        return herdrBeside(folder).close(tab);
     }
 
     /** The reader of the agent's own record of the conversation {@code session} in {@code folder}. */
@@ -346,21 +352,26 @@ public class Agents {
         return variables;
     }
 
-    /** Herdr's command, in Herdr only, after the folder's trust. */
-    private Herdr herdr(Path real, String path) throws IOException {
+    /** Herdr's command on {@code path}, in Herdr only. */
+    private Herdr herdr(String path) throws IOException {
         TerminalBackend backend = backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
         if (backend != TerminalBackend.HERDR) {
             throw new IOException("gh-luna opens a conversation in a tab in Herdr only for now");
         }
-        trust.require(real);
         Path herdr = Executables.onPath("herdr", path, windows)
                 .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
         return new Herdr(herdr, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")));
     }
 
-    private Herdr herdr(Path folder) throws IOException {
-        Path real = folder.toRealPath();
-        return herdr(real, pathOutside(real));
+    /** Herdr's command from outside {@code folder}, which may be gone by now. */
+    private Herdr herdrBeside(Path folder) throws IOException {
+        Path known;
+        try {
+            known = folder.toRealPath();
+        } catch (IOException gone) {
+            known = folder.toAbsolutePath().normalize();
+        }
+        return herdr(pathOutside(known));
     }
 
     /**

@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.agent.TabMessage;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -390,7 +391,7 @@ public record AgentQuestion(
         Optional<Conversation.Turn> last = Optional.empty();
         if (next.pending().isPresent()) {
             turns.forEach(each -> before.add(exchange(each)));
-            asked = shown(next.pending().get());
+            asked = question(next.pending().get());
             said = "";
         } else if (!turns.isEmpty()) {
             turns.subList(0, turns.size() - 1).forEach(each -> before.add(exchange(each)));
@@ -411,8 +412,14 @@ public record AgentQuestion(
         } else if (next.pending().isPresent() || next.opening()) {
             value = Status.STARTING;
         } else if (last.isEmpty()) {
-            value = running() ? Status.DONE : status;
-            why = message;
+            // Stopped before the agent took the first question: the record holds nothing of it
+            if (next.stopped()) {
+                value = Status.STOPPED;
+                why = kind.title() + " was stopped";
+            } else {
+                value = running() ? Status.DONE : status;
+                why = message;
+            }
         } else {
             Conversation.Turn turn = last.get();
             value = switch (turn.ending()) {
@@ -466,9 +473,14 @@ public record AgentQuestion(
         return new Exchange(shown(turn.question()), TerminalText.clean(turn.answer()));
     }
 
-    /** A question as the user typed it: gh-luna's first message holds it after what it says about the repository. */
+    /** A question of the record as the user typed it. */
     static String shown(String sent) {
-        String text = sent.strip();
+        return question(TabMessage.typed(sent.strip()));
+    }
+
+    /** The question of a message: gh-luna's first one holds it after what it says about the repository. */
+    private static String question(String message) {
+        String text = message.strip();
         int at = text.indexOf("\n\n" + QUESTION_MARK + "\n");
         if (text.startsWith(PROMPT_START) && at >= 0) {
             text = text.substring(at + QUESTION_MARK.length() + 3).strip();

@@ -23,6 +23,15 @@ public record Tab(String pane, String terminal, String name) {
         GONE
     }
 
+    /**
+     * One look at the agent of a tab.
+     *
+     * @param working whether it answers now
+     * @param changes Herdr's counter, another number each time the agent starts or ends an answer, typed in the tab or
+     *     not: the same number means its record has nothing new. 0 when Herdr gives none
+     */
+    public record Look(State state, boolean working, long changes) {}
+
     /** What became of a message sent to a tab. */
     public enum Sent {
         SENT,

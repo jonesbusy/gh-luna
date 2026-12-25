@@ -60,7 +60,7 @@ public final class RecordReader {
      * the agent wrote no record yet.
      */
     public synchronized Optional<Conversation> changed() throws IOException {
-        Optional<Conversation> now = kind == AgentKind.OPENCODE ? exported() : fromFile();
+        Optional<Conversation> now = kind.exportsRecord() ? exported() : fromFile();
         if (now.isEmpty() || now.equals(last)) {
             return Optional.empty();
         }

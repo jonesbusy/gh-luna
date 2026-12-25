@@ -26,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -92,6 +93,12 @@ class AgentWorkTest {
         IOException openFailure;
         IOException closeFailure;
         volatile Tab.State state = Tab.State.READY;
+        volatile boolean working;
+        final AtomicLong changes = new AtomicLong(1);
+        final AtomicInteger reads = new AtomicInteger();
+        final AtomicInteger reading = new AtomicInteger();
+        final AtomicInteger mostAtOnce = new AtomicInteger();
+        volatile Duration readTakes = Duration.ZERO;
         final LinkedBlockingQueue<Tab.Sent> sendResults = new LinkedBlockingQueue<>();
         final List<String> calls = Collections.synchronizedList(new ArrayList<>());
         final List<String> sent = Collections.synchronizedList(new ArrayList<>());
@@ -127,8 +134,8 @@ class AgentWorkTest {
         }
 
         @Override
-        public Tab.State tabState(Tab tab, Path folder) {
-            return state;
+        public Tab.Look tabState(Tab tab, Path folder) {
+            return new Tab.Look(state, working, changes.get());
         }
 
         @Override
@@ -155,6 +162,14 @@ class AgentWorkTest {
         public AgentWork.Record record(AgentKind kind, Path folder, String session) {
             AtomicReference<Conversation> last = new AtomicReference<>();
             return () -> {
+                mostAtOnce.accumulateAndGet(reading.incrementAndGet(), Math::max);
+                reads.incrementAndGet();
+                try {
+                    Thread.sleep(readTakes);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                reading.decrementAndGet();
                 Conversation now = conversation;
                 return now.equals(last.getAndSet(now)) ? Optional.empty() : Optional.of(now);
             };
@@ -525,7 +540,7 @@ class AgentWorkTest {
     private static final Duration QUICK = Duration.ofMillis(10);
 
     private static AgentWork quick(FakeTools tools, Recorded answers) {
-        return new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK);
+        return new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, QUICK, QUICK);
     }
 
     private static Conversation conversation(Conversation.Ending... endings) {
@@ -724,6 +739,117 @@ class AgentWorkTest {
                 "OpenCode answered as its agent build",
                 answers.until(Failed.class).message());
         assertEquals(List.of(), tools.sent);
+    }
+
+    /** The watch of an OpenCode conversation, whose record is a process each time, looked at every 10 ms. */
+    private static void openCode(FakeTools tools, Recorded answers, Duration gap, Duration backstop)
+            throws InterruptedException {
+        new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, gap, backstop)
+                .talk(1, AgentKind.OPENCODE, CLONE, Optional.of("s-1"), Optional.empty(), Optional.empty(), "t", false);
+        answers.until(Conversation.class);
+    }
+
+    @Test
+    void anIdleOpenCodeConversationIsExportedOnlyWhenHerdrSaysSomethingHappened() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.DONE);
+        Recorded answers = new Recorded();
+        openCode(tools, answers, QUICK, Duration.ofMinutes(1));
+        Thread.sleep(300);
+        assertEquals(1, tools.reads.get());
+
+        // Typed in the tab: Herdr's counter moves, and what was typed shows
+        tools.conversation = conversation(Conversation.Ending.DONE, Conversation.Ending.DONE);
+        tools.changes.incrementAndGet();
+        assertEquals(tools.conversation, answers.until(Conversation.class));
+        Thread.sleep(300);
+        assertEquals(2, tools.reads.get());
+    }
+
+    @Test
+    void anIdleOpenCodeConversationIsStillExportedNowAndThen() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.DONE);
+        Recorded answers = new Recorded();
+        openCode(tools, answers, QUICK, Duration.ofMillis(200));
+        tools.conversation = conversation(Conversation.Ending.DONE, Conversation.Ending.DONE);
+        assertEquals(tools.conversation, answers.until(Conversation.class));
+        assertEquals(2, tools.reads.get());
+    }
+
+    @Test
+    void whileOpenCodeAnswersItsExportsKeepTheirDistance() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.ANSWERING);
+        tools.working = true;
+        openCode(tools, new Recorded(), Duration.ofMillis(200), Duration.ofMinutes(1));
+        Thread.sleep(1100);
+        int reads = tools.reads.get();
+        assertTrue(reads >= 3 && reads <= 7, reads + " exports in 1.1 s, 200 ms apart");
+    }
+
+    /** One left unfinished by an agent that died says it answers for ever. */
+    @Test
+    void anAnswerThatNeverEndsIsNotExportedForEver() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.ANSWERING);
+        openCode(tools, new Recorded(), QUICK, Duration.ofMillis(400));
+        Thread.sleep(700);
+        int reads = tools.reads.get();
+        Thread.sleep(600);
+        assertTrue(tools.reads.get() - reads <= 2, "exports go on: " + (tools.reads.get() - reads));
+    }
+
+    @Test
+    void twoExportsOfOneConversationNeverOverlapNotEvenInAnotherWatch() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.ANSWERING);
+        tools.working = true;
+        tools.closeFailure = new IOException("Herdr refused: server unavailable");
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(1, AgentKind.OPENCODE, CLONE, Optional.empty(), Optional.empty(), Optional.empty(), "t", false);
+        Tab tab = answers.until(Agents.Opened.class).tab();
+        answers.until(Conversation.class);
+        tools.readTakes = Duration.ofMillis(300);
+        eventually(() -> tools.reading.get() == 1);
+
+        // Delete that fails: a new watch starts while the export of the one before still runs
+        work.closeTab(1, AgentKind.OPENCODE, CLONE, Optional.of("s-1"), Optional.of(tab), "t");
+        answers.until(Closed.class);
+        int reads = tools.reads.get();
+        eventually(() -> tools.reads.get() >= reads + 2);
+        assertEquals(1, tools.mostAtOnce.get());
+    }
+
+    @Test
+    void aTabThatDidNotCloseStillShowsWhatIsSaidInIt() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.closeFailure = new IOException("Herdr refused: server unavailable");
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(1, AgentKind.CLAUDE, CLONE, Optional.empty(), Optional.empty(), Optional.empty(), "t", false);
+        Tab tab = answers.until(Agents.Opened.class).tab();
+        work.closeTab(1, AgentKind.CLAUDE, CLONE, Optional.of("s-1"), Optional.of(tab), "t");
+        answers.until(Closed.class);
+
+        tools.conversation = conversation(Conversation.Ending.DONE);
+        Conversation shown = answers.until(Conversation.class);
+        while (!shown.equals(tools.conversation)) {
+            shown = answers.until(Conversation.class);
+        }
+    }
+
+    @Test
+    void theEndOfAnOpenCodeAnswerShowsWhenItsTabCloses() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.conversation = conversation(Conversation.Ending.ANSWERING);
+        Recorded answers = new Recorded();
+        openCode(tools, answers, Duration.ofMillis(300), Duration.ofMinutes(1));
+        tools.conversation = conversation(Conversation.Ending.DONE);
+        tools.state = Tab.State.GONE;
+        assertEquals(tools.conversation, answers.until(Conversation.class));
+        assertEquals(Tab.State.GONE, answers.until(Tab.State.class));
     }
 
     @Test

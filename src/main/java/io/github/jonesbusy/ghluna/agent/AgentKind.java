@@ -201,6 +201,11 @@ public enum AgentKind {
         return Collections.nCopies(escapes, "esc");
     }
 
+    /** Whether only its own command prints its record, a whole process each time, rather than a file it writes. */
+    public boolean exportsRecord() {
+        return this == OPENCODE;
+    }
+
     Map<String, String> environment() {
         return environment;
     }

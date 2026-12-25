@@ -421,8 +421,10 @@
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the message `pending` until the record shows it, and the agent's record. Its
   `AgentWork.TabWatch` opens the tab (`Agents.openTab`, `--no-focus`, the agent's `AgentKind.interactive` arguments),
-  sends a message once, only while Herdr says the agent is ready, and reads the record (`agent/RecordReader`, one
-  `AgentRecord` per agent) every `FAST` or `SLOW`; `onAgentRecorded` rebuilds the question, the answer and the state from
+  sends a message once (`Agents.send` keeps it from being a command of the agent's interface with `TabMessage`, and
+  `AgentQuestion.shown` takes that off again), only while Herdr says the agent is ready, and reads the record (`agent/RecordReader`, one
+  `AgentRecord` per agent) every `FAST` or `SLOW`. OpenCode's is a process each time (`AgentKind.exportsRecord`): it is
+  read when `Tab.Look.changes`, Herdr's counter, moved, no closer than `EXPORT_GAP` and at least every `BACKSTOP`; `onAgentRecorded` rebuilds the question, the answer and the state from
   it (`AgentQuestion.fromTab`), so the messages typed in the tab show too. Herdr's state only sets `blocked`
   (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it. A follow-up, `t` (focus, or the tab opened again on
   the conversation) and the effects of `x` (`Effect.StopTab`) and `Delete` (`Effect.CloseTab`, the row kept until

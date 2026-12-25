@@ -29,6 +29,13 @@ final class Herdr {
     /** How long Herdr itself waits for the agent, and a little more for its answer. */
     private static final Duration READY = Duration.ofSeconds(30);
 
+    /** How long a new tab's shell may take to start, and how often it is tried meanwhile. */
+    private static final Duration SHELL = Duration.ofSeconds(15);
+
+    private static final Duration SHELL_LOOK = Duration.ofMillis(200);
+
+    private static final Tab.Look GONE = new Tab.Look(State.GONE, false, 0);
+
     private final Path program;
     private final Optional<String> workspace;
 
@@ -99,6 +106,17 @@ final class Herdr {
         start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(READY.toMillis()), "--"));
         start.addAll(arguments);
         Answer started = run(READY.plus(ANSWER), folder, start);
+        // Refused before anything was typed: the tab's shell is still running its startup files
+        long deadline = System.nanoTime() + SHELL.toNanos();
+        while (started.code().equals("agent_pane_busy") && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(SHELL_LOOK);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+            started = run(READY.plus(ANSWER), folder, start);
+        }
         if (started.ok()) {
             return new Started(tab, true);
         }
@@ -137,11 +155,11 @@ final class Herdr {
     }
 
     /** How the agent of {@code tab} stands. A pane that is not the one opened, though its id is, counts as gone. */
-    State state(Tab tab) throws IOException {
+    Tab.Look look(Tab tab) throws IOException {
         Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "get", tab.name()));
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
-                return State.GONE;
+                return GONE;
             }
             throw refused(found);
         }
@@ -149,9 +167,12 @@ final class Herdr {
         if (!agent.path("pane_id").asText("").equals(tab.pane())
                 || !agent.path("terminal_id").asText("").equals(tab.terminal())
                 || agent.path("agent").asText("").isEmpty()) {
-            return State.GONE;
+            return GONE;
         }
-        return state(agent);
+        return new Tab.Look(
+                state(agent),
+                agent.path("agent_status").asText().equals("working"),
+                agent.path("state_change_seq").asLong(0));
     }
 
     private static State state(JsonNode agent) {

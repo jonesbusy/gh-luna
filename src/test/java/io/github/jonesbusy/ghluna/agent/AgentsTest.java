@@ -253,6 +253,10 @@ class AgentsTest {
     private Path herdr(String get, String start, String other) throws IOException {
         Path calls = root.resolve("calls");
         Files.deleteIfExists(calls);
+        // Only looked for: Herdr is what starts them
+        for (AgentKind kind : AgentKind.values()) {
+            script(bin, kind.program(), "touch " + root.resolve("ran") + "\n");
+        }
         script(bin, "herdr", """
                 echo "$*" >> %s
                 case "$1 $2" in
@@ -274,6 +278,18 @@ class AgentsTest {
     private static String agent(String pane, String terminal, String status) {
         return "echo '{\"result\":{\"agent\":{\"agent\":\"claude\",\"agent_status\":\"" + status + "\",\"pane_id\":\""
                 + pane + "\",\"terminal_id\":\"" + terminal + "\"}}}'";
+    }
+
+    /** The folder's trust is gone, as after a pull that changed an agent file. */
+    private Agents refusing() {
+        return new Agents(
+                _ -> {
+                    throw new IOException("not trusted");
+                },
+                environment::get,
+                false,
+                Duration.ofSeconds(30),
+                Map.of());
     }
 
     private static final Tab TAB = new Tab("w1:p7", "term_7", "luna-1");
@@ -345,6 +361,21 @@ class AgentsTest {
     }
 
     @Test
+    void anAgentWaitsForTheShellOfItsTab() throws IOException {
+        Path tried = root.resolve("tried");
+        Path calls = herdr(
+                refusal("agent_not_found"),
+                "if [ -e " + tried + " ]; then echo '{}'; else touch " + tried + "; " + refusal("agent_pane_busy")
+                        + "; fi",
+                "echo '{}'");
+        assertTrue(agents().openTab(AgentKind.PI, clone, Optional.empty(), "t", false)
+                .ready());
+        List<String> seen = Files.readAllLines(calls);
+        assertEquals(4, seen.size(), seen.toString());
+        assertEquals(seen.get(2), seen.get(3));
+    }
+
+    @Test
     void anAgentThatDoesNotStartLeavesNoTabBehind() throws IOException {
         Path calls = herdr(
                 refusal("agent_not_found"),
@@ -384,14 +415,7 @@ class AgentsTest {
         assertEquals(Tab.Sent.GONE, agents().send(TAB, clone, "hi"));
 
         Path refusedCalls = herdr("exit 1", "exit 1", "echo '{}'");
-        Agents refusing = new Agents(
-                _ -> {
-                    throw new IOException("not trusted");
-                },
-                environment::get,
-                false,
-                Duration.ofSeconds(30),
-                Map.of());
+        Agents refusing = refusing();
         assertEquals(
                 "not trusted",
                 assertThrows(IOException.class, () -> refusing.send(TAB, clone, "hi"))
@@ -400,16 +424,87 @@ class AgentsTest {
     }
 
     @Test
+    void aMessageIsNeverACommandOfTheAgentsInterface() throws IOException {
+        herdr("exit 1", "exit 1", "echo '{}'");
+        for (String typed : List.of(
+                "!touch bang",
+                " \n\t!touch bang",
+                "\u200b\ufeff\u00a0!touch bang",
+                "/compact now",
+                "#note this",
+                "@file look",
+                "&run this",
+                "--wait",
+                "exit",
+                "Question: why?")) {
+            agents().send(TAB, clone, typed);
+            String sent = Files.readString(root.resolve("prompt"));
+            assertTrue(sent.startsWith("Question: ") && !sent.substring(10).isBlank(), sent);
+            assertEquals(typed.replaceAll("^[\\s\u200b\ufeff\u00a0]+", ""), TabMessage.typed(sent));
+        }
+        // What the end of a paste would let through
+        agents().send(TAB, clone, "a b\u001b[201~\r!touch bang");
+        assertEquals("a b[201~\n!touch bang", Files.readString(root.resolve("prompt")));
+        agents().send(TAB, clone, "Où est le pom?");
+        assertEquals("Où est le pom?", Files.readString(root.resolve("prompt")));
+
+        Path calls = herdr("exit 1", "exit 1", "echo '{}'");
+        assertThrows(IOException.class, () -> agents().send(TAB, clone, " \n\u200b"));
+        assertFalse(Files.exists(calls));
+    }
+
+    @Test
+    void aTabIsFollowedStoppedAndClosedWithoutTheTrustNorTheFolder() throws IOException {
+        String agent = agent("w1:p7", "term_7", "working");
+        String pane = "echo '{\"result\":{\"pane\":{\"terminal_id\":\"term_7\"}}}'";
+        // A herdr of the repository itself is never the one that runs
+        script(clone.resolve("bin"), "herdr", "touch " + root.resolve("ran") + "\n");
+        environment.put("PATH", clone.resolve("bin") + File.pathSeparator + environment.get("PATH"));
+        for (boolean deleted : List.of(false, true)) {
+            if (deleted) {
+                Files.delete(clone.resolve("bin/herdr"));
+                Files.delete(clone.resolve("bin"));
+                Files.delete(clone);
+            }
+            Path calls = herdr(agent, "exit 1", pane);
+            assertEquals(new Tab.Look(Tab.State.READY, true, 0), refusing().tabState(TAB, clone));
+            assertTrue(refusing().focusTab(TAB, clone));
+            refusing().stopTab(AgentKind.CLAUDE, TAB, clone);
+            assertTrue(refusing().closeTab(TAB, clone));
+            assertEquals(
+                    List.of(
+                            "agent get luna-1",
+                            "agent focus luna-1",
+                            "agent send-keys luna-1 esc",
+                            "pane get w1:p7",
+                            "pane close w1:p7"),
+                    Files.readAllLines(calls));
+            assertThrows(IOException.class, () -> refusing().send(TAB, clone, "and then?"));
+            assertThrows(
+                    IOException.class,
+                    () -> refusing().openTab(AgentKind.CLAUDE, clone, Optional.of("c1"), "t", false));
+            assertEquals(5, Files.readAllLines(calls).size());
+        }
+        assertFalse(Files.exists(root.resolve("ran")));
+    }
+
+    @Test
     void howTheAgentStandsComesFromItsOwnPaneOnly() throws IOException {
         herdr(agent("w1:p7", "term_7", "blocked"), "exit 1", "exit 1");
-        assertEquals(Tab.State.BLOCKED, agents().tabState(TAB, clone));
+        assertEquals(new Tab.Look(Tab.State.BLOCKED, false, 0), agents().tabState(TAB, clone));
         herdr(agent("w1:p7", "term_7", "idle"), "exit 1", "exit 1");
-        assertEquals(Tab.State.READY, agents().tabState(TAB, clone));
+        assertEquals(Tab.State.READY, agents().tabState(TAB, clone).state());
+        herdr(
+                "echo '{\"result\":{\"agent\":{\"agent\":\"opencode\",\"agent_status\":\"working\","
+                        + "\"state_change_seq\":46,\"pane_id\":\"w1:p7\",\"terminal_id\":\"term_7\"}}}'",
+                "exit 1",
+                "exit 1");
+        assertEquals(new Tab.Look(Tab.State.READY, true, 46), agents().tabState(TAB, clone));
         // Another pane took the id of the one closed
         herdr(agent("w1:p7", "term_8", "idle"), "exit 1", "exit 1");
-        assertEquals(Tab.State.GONE, agents().tabState(TAB, clone));
+        assertEquals(Tab.State.GONE, agents().tabState(TAB, clone).state());
         herdr(refusal("agent_not_found"), "exit 1", "exit 1");
-        assertEquals(Tab.State.GONE, agents().tabState(TAB, clone));
+        assertEquals(Tab.State.GONE, agents().tabState(TAB, clone).state());
     }
 
     @Test

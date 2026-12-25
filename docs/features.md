@@ -1263,10 +1263,14 @@ repository's own agent settings.
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
    record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, OpenCode through
    `opencode session export`), at most its last 8 MB. What you type in the tab, and its answers, show in gh-luna too.
+   OpenCode's record costs a run of its command each time, so gh-luna reads it when Herdr says the agent started or ended
+   an answer, every 2 seconds at most while it answers, and every 30 seconds otherwise.
    It stays read-only there: the same file reading tools only, no shell, edit, web or MCP tool, none of the
    repository's own agent settings (OpenCode runs with a server of its own and gh-luna's read-only agent, and gh-luna
-   sends nothing more to a conversation another OpenCode agent answered). What you type yourself as a command of the
-   agent's interface, such as `!` in Claude Code or pi, is yours and runs. When the agent asks you something first,
+   sends nothing more to a conversation another OpenCode agent answered). What gh-luna sends is
+   always text for the agent, never a command of its interface: a message that starts with anything but a letter or a
+   digit, such as `!` or `/`, and a single word, such as `exit`, go with `Question: ` before them, which gh-luna does not
+   show. What you type yourself in the tab as a command, such as `!` in Claude Code or pi, is yours and runs. When the agent asks you something first,
    such as Claude Code asking whether to trust the folder, the run shows `? needs you` and gh-luna waits: `t` goes
    there, and gh-luna never answers for you. GitHub's tokens are blanked in the tab. In Herdr App, the question runs
    hidden behind gh-luna, without a terminal.
@@ -1283,6 +1287,8 @@ repository's own agent settings.
      conversation's tab, once, whatever Herdr says of the agent afterwards: only the agent's record says it arrived.
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
      tab, `t` or `R` opens it again on the same conversation, with the agent's resume option, read-only as before.
+   - `t`, `x` and `Delete` also work once the folder is no longer trusted, or was deleted. Opening a tab again and
+     sending a message need both.
    - Quitting gh-luna leaves the tabs open, and the quit popup says how many. gh-luna does not find them again after a
      restart.
    - In Herdr App, `t` gives the command that continues the conversation in a terminal, after a confirmation. It is no

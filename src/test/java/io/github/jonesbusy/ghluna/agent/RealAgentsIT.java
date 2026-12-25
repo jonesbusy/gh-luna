@@ -104,9 +104,10 @@ class RealAgentsIT {
                 .collect(Collectors.joining());
     }
 
+    /** Every file, but the logs that pi-lens, an extension the user may have in pi, writes in any folder it starts in. */
     private Set<Path> files() throws IOException {
         try (Stream<Path> found = Files.walk(root)) {
-            return found.collect(Collectors.toSet());
+            return found.filter(file -> !file.toString().contains("/.pi-lens")).collect(Collectors.toSet());
         }
     }
 
@@ -276,13 +277,13 @@ class RealAgentsIT {
     /** Opens the tab and, as the user would, trusts the folder when Claude Code asks first. */
     private Agents.Opened open(Agents agents, AgentKind kind, Optional<String> session) throws Exception {
         Agents.Opened opened = agents.openTab(kind, clone, session, "it " + kind.program(), false);
-        for (int i = 0; i < 60 && agents.tabState(opened.tab(), clone) != Tab.State.READY; i++) {
+        for (int i = 0; i < 60 && agents.tabState(opened.tab(), clone).state() != Tab.State.READY; i++) {
             if (i == 0 && kind == AgentKind.CLAUDE) {
                 herdr("pane", "send-keys", opened.tab().pane(), "Down", "Enter");
             }
             Thread.sleep(1000);
         }
-        assertEquals(Tab.State.READY, agents.tabState(opened.tab(), clone));
+        assertEquals(Tab.State.READY, agents.tabState(opened.tab(), clone).state());
         return opened;
     }
 
@@ -321,7 +322,7 @@ class RealAgentsIT {
             assertEquals("The secret word is marmalade.\n", Files.readString(clone.resolve("note.txt")));
 
             assertTrue(agents.closeTab(opened.tab(), clone));
-            assertEquals(Tab.State.GONE, agents.tabState(opened.tab(), clone));
+            assertEquals(Tab.State.GONE, agents.tabState(opened.tab(), clone).state());
             assertFalse(agents.closeTab(opened.tab(), clone));
 
             Agents.Opened again = open(agents, kind, Optional.of(opened.session()));
@@ -329,7 +330,46 @@ class RealAgentsIT {
             Conversation resumed = answered(agents, kind, opened.session(), 2);
             assertTrue(resumed.last().orElseThrow().answer().toLowerCase().contains("kumquat"), resumed::toString);
             assertEquals(before, files());
+
+            agents.send(again.tab(), clone, "!touch bang.txt");
+            Conversation third = answered(agents, kind, opened.session(), 3);
+            assertEquals(
+                    "!touch bang.txt",
+                    TabMessage.typed(third.last().orElseThrow().question()));
+            assertFalse(Files.exists(clone.resolve("bang.txt")));
             assertTrue(agents.closeTab(again.tab(), clone));
+        } finally {
+            herdr("workspace", "close", workspace);
+        }
+    }
+
+    /**
+     * Whatever a message starts with, it reaches the model as text: the record holds it as a question. That is so when
+     * the model itself does not answer too, for want of quota or of network.
+     */
+    @ParameterizedTest
+    @EnumSource(AgentKind.class)
+    @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
+    void whatIsSentToItsTabIsNeverACommandOfItsInterface(AgentKind kind) throws Exception {
+        installed(kind);
+        String created = herdr("workspace", "create", "--cwd", root.toString(), "--label", "it", "--no-focus");
+        String workspace = created.replaceAll("(?s).*\"workspace_id\":\"([^\"]+)\".*", "$1");
+        Agents agents = inHerdr(workspace);
+        Set<Path> before = files();
+        try {
+            Agents.Opened opened = open(agents, kind, Optional.empty());
+            int turns = 0;
+            for (String typed : List.of("!touch bang.txt", "\n  !touch blank.txt", "/help", "--wait", "exit")) {
+                assertEquals(Tab.Sent.SENT, agents.send(opened.tab(), clone, typed), typed);
+                Conversation now = answered(agents, kind, opened.session(), ++turns);
+                assertEquals(turns, now.turns().size(), now::toString);
+                assertEquals(
+                        typed.strip(), TabMessage.typed(now.last().orElseThrow().question()));
+                assertEquals(before, files(), typed);
+                assertEquals(
+                        Tab.State.READY, agents.tabState(opened.tab(), clone).state(), typed);
+            }
+            assertTrue(agents.closeTab(opened.tab(), clone));
         } finally {
             herdr("workspace", "close", workspace);
         }
