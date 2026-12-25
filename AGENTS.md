@@ -43,7 +43,8 @@ Read the file that matches the task before you start:
 - [Terminal UI](docs/agent-instructions/tui.md): pure views, key mapping, monochrome, golden frames.
 - [GitHub access](docs/agent-instructions/github-api.md): read-only calls, tokens, errors, pagination, scope.
 - [Testing](docs/agent-instructions/testing.md): test types, what each covers, when to add one.
-- [Native image and releases](docs/agent-instructions/release-and-native.md): native constraints, tags, Homebrew, Nix.
+- [Native image and releases](docs/agent-instructions/release-and-native.md): native constraints, tags, Homebrew, Scoop,
+  Nix.
 
 Skills in `.claude/skills/`: `work-on-luna` (the change loop: state, effect, answer, view, test), `bug-hunt` (the
 pass for stale data, flicker and performance before a release), `large-lists` (progressive rendering, growing a list

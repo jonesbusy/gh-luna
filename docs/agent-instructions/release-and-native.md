@@ -30,11 +30,13 @@
 2. Pushing the tag runs [`release.yml`](../../.github/workflows/release.yml): native builds for four targets, the
    runner JAR, a smoke test of each artifact, and `SHA256SUMS`.
 3. The job attaches the assets to the Release Drafter draft (or creates the release) and publishes it.
-4. JReleaser ([`jreleaser.yml`](../../jreleaser.yml)) writes `Formula/gh-luna.rb` to `jonesbusy/homebrew-tap`. It needs
-   the `HOMEBREW_TAP_TOKEN` secret, which the job checks before it publishes anything.
+4. JReleaser ([`jreleaser.yml`](../../jreleaser.yml)) writes `Formula/gh-luna.rb` to `jonesbusy/homebrew-tap` and
+   `bucket/gh-luna.json` to `jonesbusy/scoop-bucket`. It needs the `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN`
+   secrets, which the job checks before it publishes anything.
 
 Each archive holds `bin/gh-luna` (or `bin/gh-luna.exe`), `README.md` and `LICENSE`. Keep that layout, because
-`jreleaser.yml` and the Nix flake depend on it. Each native build also attaches the bare executable as
+`jreleaser.yml`, the Scoop manifest ([`scoop/manifest.json.tpl`](../../scoop/manifest.json.tpl)) and the Nix flake
+depend on it. Each native build also attaches the bare executable as
 `gh-luna-<os>-<arch>` (`linux-amd64`, `linux-arm64`, `darwin-arm64`, `windows-amd64.exe`): `gh extension install`
 looks for exactly those names, so do not rename them.
 

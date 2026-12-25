@@ -1,6 +1,6 @@
 # Release configuration for gh-luna. Driven by .github/workflows/release.yml, which builds the archives and the
 # JAR into dist/ and publishes the GitHub release itself (it reuses the Release Drafter draft). JReleaser only
-# writes the Homebrew formula to the tap.
+# writes the Homebrew formula to the tap and the Scoop manifest to the bucket.
 project:
   name: gh-luna
   description: A read-only terminal UI for GitHub pull requests and issues
@@ -19,7 +19,7 @@ release:
     owner: jonesbusy
     name: gh-luna
     # The tag is pushed by hand and the release is published by release.yml. Tags have no v prefix (0.0.1),
-    # so the download URLs in the formula must use the bare version too.
+    # so the download URLs in the formula and the manifest must use the bare version too.
     tagName: "{{projectVersion}}"
     skipTag: true
     skipRelease: true
@@ -38,6 +38,8 @@ distributions:
         platform: linux-aarch_64
       - path: "dist/{{distributionName}}-{{projectVersion}}-osx-aarch_64.zip"
         platform: osx-aarch_64
+      - path: "dist/{{distributionName}}-{{projectVersion}}-windows-x86_64.zip"
+        platform: windows-x86_64
 
 packagers:
   brew:
@@ -46,5 +48,15 @@ packagers:
     repository:
       owner: jonesbusy
       name: homebrew-tap
+    skipTemplates:
+      - README.md.tpl
+  scoop:
+    active: RELEASE
+    # JReleaser's own template looks for v-prefixed archives and one .sha256 file per archive. The releases have
+    # neither, so Scoop's checkver and autoupdate would fail.
+    templateDirectory: scoop
+    repository:
+      owner: jonesbusy
+      name: scoop-bucket
     skipTemplates:
       - README.md.tpl

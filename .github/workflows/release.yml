@@ -3,7 +3,8 @@ name: Release
 # Modelled on Plugin Modernizer's native.yml: Mandrel 25, four native targets, smoke test, then the GitHub Release.
 # Tags are bare versions (0.0.1). Release Drafter (release-drafter.yml) keeps the draft for that tag up to date,
 # and the release job publishes it. Pre-release suffixes are rejected by the version check.
-# JReleaser (jreleaser.yml) then writes the Homebrew formula to jonesbusy/homebrew-tap.
+# JReleaser (jreleaser.yml) then writes the Homebrew formula to jonesbusy/homebrew-tap and the
+# Scoop manifest to jonesbusy/scoop-bucket.
 on:
   push:
     tags:
@@ -189,7 +190,7 @@ jobs:
           retention-days: 7
 
   release:
-    name: GitHub Release and Homebrew
+    name: GitHub Release, Homebrew and Scoop
     needs: [native, jar]
     permissions:
       contents: write
@@ -204,15 +205,22 @@ jobs:
           fi
           echo "VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
 
-      # Checked before anything is published, so a missing secret does not leave a release without its formula
-      - name: Check the Homebrew tap token
+      # Checked before anything is published, so a missing secret does not leave a release without its formula or manifest
+      - name: Check the Homebrew and Scoop tokens
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
         run: |
+          missing=0
           if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
             echo "::error::Secret HOMEBREW_TAP_TOKEN is not set: the Homebrew formula cannot be written"
-            exit 1
+            missing=1
           fi
+          if [ -z "$SCOOP_BUCKET_TOKEN" ]; then
+            echo "::error::Secret SCOOP_BUCKET_TOKEN is not set: the Scoop manifest cannot be written"
+            missing=1
+          fi
+          exit "$missing"
 
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -271,8 +279,9 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" "${assets[@]}"
           fi
 
-      # Writes Formula/gh-luna.rb to jonesbusy/homebrew-tap. The GitHub release is already published above.
-      - name: Update the Homebrew tap with JReleaser
+      # Writes Formula/gh-luna.rb to jonesbusy/homebrew-tap and bucket/gh-luna.json to jonesbusy/scoop-bucket.
+      # The GitHub release is already published above.
+      - name: Update the Homebrew tap and the Scoop bucket with JReleaser
         uses: jreleaser/release-action@90ac653bb9c79d11179e65d81499f3f34527dcd5 # 2.5.0
         with:
           version: 1.27.0
@@ -281,6 +290,7 @@ jobs:
           JRELEASER_PROJECT_VERSION: ${{ env.VERSION }}
           JRELEASER_GITHUB_TOKEN: ${{ github.token }}
           JRELEASER_HOMEBREW_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          JRELEASER_SCOOP_GITHUB_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
 
       - name: Archive JReleaser output
         if: always()
