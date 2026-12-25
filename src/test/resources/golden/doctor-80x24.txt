@@ -1,4 +1,4 @@
-╭ Doctor ──────────────────────────────────────────────────────────────────────╮
+╭ Doctor · ↑ ↓ scroll ─────────────────────────────────────────────────────────╮
 │Account                                                                       │
 │Token          from gh auth token · OAuth token · ***                         │
 │Login          ✓ octocat                                                      │
@@ -14,11 +14,11 @@
 │Tools                                                                         │
 │git            ✓ git version 2.47.0 · /usr/bin/git                            │
 │gh             ! not found on the PATH: needed for the token, when GH_TOK...  │
+│Coding agents                                                                 │
+│Runs in        ✓ Herdr                                                        │
+│Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                      │
+│OpenCode       not installed                                                  │
+│pi             ! no answer to --version · /usr/bin/pi                         │
 │Environment                                                                   │
 │gh-luna        1.2.3                                                          │
-│System         Linux 6.1 (amd64)                                              │
-│Terminal       80×24                                                          │
-│GH_LUNA_THEME  dracula                                                        │
-│NO_COLOR       not set                                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  close  ↑↓  scroll  r  read again  y  copy report  q  quit        ✓ 13:00

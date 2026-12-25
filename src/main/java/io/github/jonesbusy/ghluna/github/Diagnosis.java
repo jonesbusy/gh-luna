@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 
 /**
  * What the doctor popup shows to find why gh-luna misbehaves: the account and what its token may do, how much of each
- * rate limit is left, the local tools, and the environment. It never holds the token.
+ * rate limit is left, the local tools, the coding agents, and the environment. It never holds the token.
  *
  * @param limits GitHub's rate limits, empty when no token works
  * @param limitsProblem why the rate limits could not be read, when a token works
@@ -18,6 +18,7 @@ public record Diagnosis(
         List<RateLimit> limits,
         Optional<String> limitsProblem,
         List<Tool> tools,
+        Agents agents,
         Environment environment) {
 
     public Diagnosis {
@@ -136,6 +137,19 @@ public record Diagnosis(
 
         public boolean found() {
             return path.isPresent();
+        }
+    }
+
+    /**
+     * The coding agents gh-luna can run.
+     *
+     * @param backend the terminal backend gh-luna runs in, empty outside every one, where no agent starts
+     * @param known each agent gh-luna knows, installed or not
+     */
+    public record Agents(Optional<String> backend, List<Tool> known) {
+
+        public Agents {
+            known = List.copyOf(known);
         }
     }
 

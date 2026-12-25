@@ -31,3 +31,16 @@
 
 - `./mvnw verify -Dnative` runs the same integration tests on the native executable. CI runs it on Linux, macOS and
   Windows on push to `main`, so run it locally before you change native configuration.
+
+## Real agents
+
+- `RealAgentsIT` runs the `claude`, `opencode` and `pi` installed on your machine, with your accounts: it calls their
+  models, so it is skipped unless you ask for it, and never runs on CI. An agent that is not installed is skipped.
+
+  ```bash
+  ./mvnw verify -Dtest=AgentsTest -Dit.test=RealAgentsIT -Dagents.real=true
+  ```
+
+- Run it when you change `AgentKind`, `Agents` or a transcript, and when an agent has a new major version. It checks
+  that an agent answers, writes and runs nothing, ignores the settings of a hostile folder, and stops with its children.
+- The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so.

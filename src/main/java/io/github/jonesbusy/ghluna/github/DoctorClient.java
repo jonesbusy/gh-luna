@@ -1,6 +1,9 @@
 package io.github.jonesbusy.ghluna.github;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
 import io.github.jonesbusy.ghluna.process.Executables;
@@ -16,6 +19,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.eclipse.microprofile.config.ConfigProvider;
@@ -44,9 +48,10 @@ public class DoctorClient {
     private final Function<String, String> environment;
     private final VersionRunner versions;
     private final Supplier<String> version;
+    private final Supplier<Diagnosis.Agents> agents;
 
     @Inject
-    public DoctorClient(TokenSource tokens) {
+    public DoctorClient(TokenSource tokens, Agents agents) {
         this(
                 tokens::find,
                 tokens::forget,
@@ -55,7 +60,8 @@ public class DoctorClient {
                 DoctorClient::runVersion,
                 () -> ConfigProvider.getConfig()
                         .getOptionalValue("quarkus.application.version", String.class)
-                        .orElse("unknown"));
+                        .orElse("unknown"),
+                () -> agents(agents));
     }
 
     DoctorClient(
@@ -64,12 +70,14 @@ public class DoctorClient {
             String endpoint,
             Function<String, String> environment,
             VersionRunner versions,
-            Supplier<String> version) {
+            Supplier<String> version,
+            Supplier<Diagnosis.Agents> agents) {
         this.tokens = tokens;
         this.http = new GitHubHttp(tokens, rejected, endpoint);
         this.environment = environment;
         this.versions = versions;
         this.version = version;
+        this.agents = agents;
     }
 
     /** Blocking. Never throws: what could not be read is said in the diagnosis. */
@@ -85,7 +93,7 @@ public class DoctorClient {
                 limitsProblem = Optional.of(safe(failure, token.get()));
             }
         }
-        return new Diagnosis(account, limits, limitsProblem, tools(), environment());
+        return new Diagnosis(account, limits, limitsProblem, tools(), agents.get(), environment());
     }
 
     private Diagnosis.Account account(Token token) {
@@ -139,6 +147,24 @@ public class DoctorClient {
     private List<Diagnosis.Tool> tools() {
         return List.of(
                 tool("git", "clones, branches, commits and pushes"), tool("gh", "the token, when GH_TOKEN is not set"));
+    }
+
+    /** Side by side: an agent takes up to a second to say its version. */
+    static Diagnosis.Agents agents(Agents agents) {
+        List<CompletableFuture<Diagnosis.Tool>> known = Arrays.stream(AgentKind.values())
+                .map(kind -> CompletableFuture.supplyAsync(() -> agent(agents, kind), Thread::startVirtualThread))
+                .toList();
+        return new Diagnosis.Agents(
+                agents.backend().map(TerminalBackend::title),
+                known.stream().map(CompletableFuture::join).toList());
+    }
+
+    private static Diagnosis.Tool agent(Agents agents, AgentKind kind) {
+        return new Diagnosis.Tool(
+                kind.title(),
+                agents.find(kind).map(Path::toString),
+                agents.version(kind),
+                Executables.windows() ? "no " + kind.program() + ".exe on the PATH; a .cmd does not count" : "");
     }
 
     private Diagnosis.Tool tool(String name, String usedFor) {
