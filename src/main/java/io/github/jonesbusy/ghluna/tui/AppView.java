@@ -12488,6 +12488,45 @@ public final class AppView {
         return Math.max(1, height - 7);
     }
 
+    /** The most rows the reason of a failure takes, so the answer above it keeps most of the popup. */
+    static final int AGENT_REASON_ROWS = 3;
+
+    /**
+     * Why a run failed, wrapped to the popup and cut to {@link #AGENT_REASON_ROWS}, with an ellipsis when cut. It stays
+     * above the answer at any scroll. Empty unless the run failed.
+     */
+    static List<String> agentReason(AgentQuestion run, int width) {
+        if (run.status() != AgentQuestion.Status.FAILED || run.message().isBlank()) {
+            return List.of();
+        }
+        int room = Math.max(1, agentTextWidth(width) - 1);
+        String text = TerminalText.clean(run.message()).strip();
+        List<Integer> starts = TextEdit.starts(text, room);
+        List<String> rows = new ArrayList<>();
+        for (int chunk = 0; chunk < starts.size() && chunk < AGENT_REASON_ROWS; chunk++) {
+            int end = chunk + 1 < starts.size() ? starts.get(chunk + 1) : text.length();
+            rows.add(text.substring(starts.get(chunk), end).strip());
+        }
+        if (starts.size() > AGENT_REASON_ROWS) {
+            String last = rows.getLast();
+            rows.set(
+                    rows.size() - 1,
+                    CharWidth.of(last) + 1 > room
+                            ? CharWidth.truncateWithEllipsis(last, room, CharWidth.TruncatePosition.END)
+                            : last + "…");
+        }
+        return List.copyOf(rows);
+    }
+
+    /**
+     * Rows of the answer in sight: those of {@link #agentAnswerRows} less the reason of a failure and the blank row under
+     * it. The view and the model's scroll both count with it, so the position shown and the last row agree.
+     */
+    static int agentVisibleRows(AgentQuestion run, int width, int height) {
+        int reason = agentReason(run, width).size();
+        return Math.max(1, agentAnswerRows(height) - (reason == 0 ? 0 : reason + 1));
+    }
+
     /** The trust question's popup: wide enough for a path, narrow enough to leave the screen around it. */
     private static int trustWidth(int width) {
         return Math.min(76, width - 4);
@@ -12579,77 +12618,159 @@ public final class AppView {
                 .length(rows.size() + 2);
     }
 
+    /** The names a line of the trust question lists before it counts the others. */
+    private static final int TRUST_NAMES = 3;
+
+    /** The widest a name listed in a line of the trust question gets, so a long one leaves room for the others. */
+    private static final int TRUST_NAME_COLUMNS = 28;
+
+    /** {@code value} cut to {@code width} columns with an ellipsis, never padded. */
+    private static String cut(String value, int width) {
+        return CharWidth.of(value) > width
+                ? CharWidth.truncateWithEllipsis(value, Math.max(1, width), CharWidth.TruncatePosition.END)
+                : value;
+    }
+
+    /**
+     * {@code lead} then the names, cleaned and cut, as many as fit in {@code cap} rows of {@code room} columns, and the
+     * count of the others: {@code a, b and 297 more}. With none of them fitting, only the count.
+     */
+    private static List<Line> nameRows(Span lead, String none, List<String> names, Style style, int cap, int room) {
+        for (int max = Math.min(names.size(), TRUST_NAMES); ; max--) {
+            String text;
+            if (names.isEmpty()) {
+                text = none;
+            } else if (max <= 0) {
+                text = plural(String.valueOf(names.size()), "file");
+            } else {
+                text = String.join(
+                        ", ",
+                        names.subList(0, max).stream()
+                                .map(name -> cut(TerminalText.clean(name), TRUST_NAME_COLUMNS))
+                                .toList());
+                if (names.size() > max) {
+                    text += " and " + (names.size() - max) + " more";
+                }
+            }
+            List<Line> rows = wrap(Line.from(lead, Span.styled(text, style)), room);
+            if (rows.size() <= cap || max <= 0) {
+                return rows.subList(0, Math.min(cap, rows.size()));
+            }
+        }
+    }
+
     /**
      * Whether agents may run in the clone: the folder, its repository, the files that can make an agent run something
-     * apart from those that only instruct it, and, asked again, what changed since.
+     * apart from those that only instruct it, and, asked again, what changed since. Every list is bounded, so the
+     * folder, the warning and the keys stay on screen whatever the folder holds.
      */
     private Element agentTrustDialog(AgentPopup.Trusting trusting, int width, int height) {
         int dialogWidth = trustWidth(width);
         int room = dialogWidth - 5;
+        int inner = Math.max(1, height - 4);
         AgentTrust.Inspection seen = trusting.seen();
         Style warning = Style.EMPTY.fg(theme.warning());
-        List<Line> top = new ArrayList<>();
-        top.add(questionLine(
-                seen.known() ? "Trust this folder for coding agents again?" : "Let coding agents run in this folder?"));
-        top.add(Line.from(
+        List<Line> question = wrap(
+                questionLine(
+                        seen.known()
+                                ? "Trust this folder for coding agents again?"
+                                : "Let coding agents run in this folder?"),
+                room);
+        Line folder = Line.from(
                 Span.styled("Folder      ", theme.label()),
-                Span.raw(seen.folder().toString())));
-        top.add(Line.from(
+                Span.raw(cut(TerminalText.clean(seen.folder().toString()), room - 12)));
+        Line repository = Line.from(
                 Span.styled("Repository  ", theme.label()),
-                Span.raw(seen.repository().orElse("none found on GitHub"))));
-        if (seen.known()) {
-            String why = seen.changed().isEmpty()
-                    ? "It held another repository when you trusted it"
-                    : "Changed since you trusted it: " + String.join(", ", seen.changed());
-            top.add(Line.from(Span.styled("! ", warning.bold()), Span.styled(TerminalText.clean(why), warning)));
-        }
-        top.add(Line.empty());
-        top.add(line("Files that can make an agent run something:", Style.EMPTY.bold()));
-        List<Line> bottom = new ArrayList<>();
-        List<String> instructions = seen.files().instructions();
-        bottom.add(Line.from(
+                Span.raw(cut(TerminalText.clean(seen.repository().orElse("none found on GitHub")), room - 12)));
+        Line heading = line("Files that can make an agent run something:", Style.EMPTY.bold());
+        List<Line> caution = wrap(
+                line(
+                        "gh-luna asks read-only and leaves these settings out, but an agent started here by you reads"
+                                + " them. Trust only a folder you know.",
+                        theme.label()),
+                room);
+        Line keys = trusting.saving()
+                ? line("⋯ Keeping your answer", warning)
+                : Line.from(
+                        Span.styled(" enter ", theme.keyChip()),
+                        Span.styled(" trust   ", theme.keyLabel()),
+                        Span.styled(" esc ", theme.keyChip()),
+                        Span.styled(" cancel", theme.keyLabel()));
+        // Two rows for each list where they fit, one on a small screen; the files take what is left, one row at least
+        int fixed = question.size() + 3 + caution.size() + 1;
+        int cap = fixed + (seen.known() ? 2 : 0) + 2 + 1 <= inner ? 2 : 1;
+        List<Line> changedRows = !seen.known()
+                ? List.of()
+                : seen.changed().isEmpty()
+                        ? wrap(line("! It held another repository when you trusted it", warning), room)
+                                .subList(0, 1)
+                        : nameRows(
+                                Span.styled("! Changed since you trusted it: ", warning.bold()),
+                                "",
+                                seen.changed(),
+                                warning,
+                                cap,
+                                room);
+        List<Line> instructionRows = nameRows(
                 Span.styled("Instructions only: ", Style.EMPTY.bold()),
-                Span.raw(instructions.isEmpty() ? "none" : TerminalText.clean(String.join(", ", instructions)))));
-        bottom.add(Line.empty());
-        bottom.add(line(
-                "gh-luna asks read-only and leaves these settings out, but an agent started here by you reads them."
-                        + " Trust only a folder you know.",
-                theme.label()));
-        bottom.add(Line.empty());
-        bottom.add(
-                trusting.saving()
-                        ? line("⋯ Keeping your answer", warning)
-                        : Line.from(
-                                Span.styled(" enter ", theme.keyChip()),
-                                Span.styled(" trust   ", theme.keyLabel()),
-                                Span.styled(" esc ", theme.keyChip()),
-                                Span.styled(" cancel", theme.keyLabel())));
-        List<Line> wrappedTop =
-                top.stream().flatMap(row -> wrap(row, room).stream()).toList();
-        List<Line> wrappedBottom =
-                bottom.stream().flatMap(row -> wrap(row, room).stream()).toList();
-        // The files take the rows left: those that do not fit are counted
-        int left = Math.max(1, height - 4 - wrappedTop.size() - wrappedBottom.size());
-        List<String> runnable = List.copyOf(seen.files().runnable().keySet());
+                "none",
+                seen.files().instructions(),
+                Style.EMPTY,
+                cap,
+                room);
+        int spare = Math.max(0, inner - fixed - changedRows.size() - instructionRows.size() - 1);
+        // The blank rows go first when room is short: before the keys, before the warning, then under the repository
+        boolean blankKeys = spare-- > 0;
+        boolean blankCaution = spare-- > 0;
+        boolean blankTop = spare-- > 0;
+        int fileRows = 1 + Math.max(0, spare);
+
+        // The changed files first, so they are the ones listed when not all fit
+        List<String> runnable = new ArrayList<>(seen.files().runnable().keySet());
+        runnable.sort(Comparator.comparing((String name) -> !seen.changed().contains(name)));
+        long changedCount = runnable.stream().filter(seen.changed()::contains).count();
         List<Line> files = new ArrayList<>();
         if (runnable.isEmpty()) {
             files.add(line("  none", theme.label()));
-        }
-        int shown = runnable.size() > left ? Math.max(0, left - 1) : runnable.size();
-        for (String name : runnable.subList(0, shown)) {
-            boolean changed = seen.changed().contains(name);
+        } else if (fileRows == 1 && runnable.size() > 1) {
             files.add(Line.from(
                     Span.styled("  ! ", warning),
-                    Span.raw(fit(TerminalText.clean(name), Math.max(1, room - 13))),
-                    Span.styled(changed ? "  changed" : "", warning.bold())));
+                    Span.raw(plural(String.valueOf(runnable.size()), "file")),
+                    Span.styled(changedCount == 0 ? "" : ", " + changedCount + " changed", warning.bold())));
+        } else {
+            int shown = runnable.size() > fileRows ? fileRows - 1 : runnable.size();
+            for (String name : runnable.subList(0, shown)) {
+                boolean changed = seen.changed().contains(name);
+                files.add(Line.from(
+                        Span.styled("  ! ", warning),
+                        Span.raw(cut(TerminalText.clean(name), room - 4 - (changed ? 9 : 0))),
+                        Span.styled(changed ? "  changed" : "", warning.bold())));
+            }
+            if (shown < runnable.size()) {
+                files.add(line("  … and " + (runnable.size() - shown) + " more", theme.label()));
+            }
         }
-        if (shown < runnable.size()) {
-            files.add(line("  … and " + (runnable.size() - shown) + " more", theme.label()));
+
+        List<Line> all = new ArrayList<>(question);
+        all.add(folder);
+        all.add(repository);
+        all.addAll(changedRows);
+        if (blankTop) {
+            all.add(Line.empty());
         }
+        all.add(heading);
+        all.addAll(files);
+        all.addAll(instructionRows);
+        if (blankCaution) {
+            all.add(Line.empty());
+        }
+        all.addAll(caution);
+        if (blankKeys) {
+            all.add(Line.empty());
+        }
+        all.add(keys);
         List<Element> rows = new ArrayList<>();
-        wrappedTop.forEach(row -> rows.add(lineElement(padded(row))));
-        files.forEach(row -> rows.add(lineElement(padded(row))));
-        wrappedBottom.forEach(row -> rows.add(lineElement(padded(row))));
+        all.forEach(row -> rows.add(lineElement(padded(row))));
         return dialog(" Trust for agents ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.warning())
@@ -12736,7 +12857,7 @@ public final class AppView {
     private Element agentRunDialog(AgentQuestion run, AgentPopup.Showing showing, int width, int height, Instant now) {
         int room = agentTextWidth(width);
         List<CommentText.Row> rows = AgentAnswerText.rows(run.answer(), room, !run.running());
-        int visible = agentAnswerRows(height);
+        int visible = agentVisibleRows(run, width, height);
         int last = Math.max(0, rows.size() - visible);
         int start = showing.following() ? last : Math.min(showing.scroll(), last);
         int end = Math.min(rows.size(), start + visible);
@@ -12746,12 +12867,13 @@ public final class AppView {
         elements.add(lineElement(Line.from(
                 Span.styled(" Q  ", theme.label()),
                 Span.styled(fit(TerminalText.clean(run.firstLine()), Math.max(1, room - 3)), Style.EMPTY.bold()))));
-        List<Line> text = new ArrayList<>();
-        // A failure says why in full, above what came before it
-        if (run.status() == AgentQuestion.Status.FAILED && start == 0) {
-            wrap(line(run.message(), agentStyle(run.status())), room).forEach(row -> text.add(padded(row)));
-            text.add(Line.empty());
+        // A failure says why on fixed rows above the answer, wherever the answer is scrolled
+        List<String> reason = agentReason(run, width);
+        if (!reason.isEmpty()) {
+            reason.forEach(row -> elements.add(lineElement(line(" " + row, agentStyle(run.status())))));
+            elements.add(lineElement(Line.empty()));
         }
+        List<Line> text = new ArrayList<>();
         if (run.answer().isBlank()) {
             text.add(line(run.running() ? " Waiting for the answer…" : " No answer came", theme.label()));
         } else {

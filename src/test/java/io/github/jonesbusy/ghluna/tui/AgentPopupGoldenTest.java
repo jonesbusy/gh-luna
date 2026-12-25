@@ -212,4 +212,34 @@ class AgentPopupGoldenTest {
         model.onAgentEvents(id, List.of(new AgentEvent.Done()));
         assertFrame("agent-status-answered-80x24.txt", model, 80, 24);
     }
+
+    /** A long answer, then a failure: its reason stays in sight above the end the view follows. */
+    static AppModel failedAfterLongAnswer(String reason) {
+        AppModel model = overview();
+        long id = askedClaude(model, "How is gh-luna built and tested?").runId();
+        StringBuilder text = new StringBuilder();
+        for (int line = 1; line <= 40; line++) {
+            text.append("Line ").append(line).append(" of the answer.\n\n");
+        }
+        model.onAgentEvents(
+                id,
+                List.of(
+                        new AgentEvent.TextAdded(text.toString()),
+                        new AgentEvent.Failed(AgentEvent.Reason.OTHER, reason)));
+        return model;
+    }
+
+    @Test
+    void failedAfterALongAnswer() throws IOException {
+        assertFrame(
+                "agent-failed-long-80x24.txt",
+                failedAfterLongAnswer("Claude Code: the API is overloaded, try again in a few minutes"),
+                80,
+                24);
+    }
+
+    @Test
+    void trustWithHundredsOfChangedFiles() throws IOException {
+        assertFrame("agent-trust-many-80x24.txt", AgentTrustBoundsTest.manyChanged(), 80, 24);
+    }
 }

@@ -16728,9 +16728,9 @@ public final class AppModel {
             return closeAgentPopup();
         }
         AgentQuestion run = shown.get();
-        OptionalInt step = scrollStep(command, Math.max(1, AppView.agentAnswerRows(height) - 1));
+        int visible = AppView.agentVisibleRows(run, width, height);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            int visible = AppView.agentAnswerRows(height);
             int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(width), !run.running())
                     .size();
             int last = Math.max(0, total - visible);
