@@ -262,7 +262,11 @@ public final class AppView {
         List<Line> running = new ArrayList<>();
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);
-        state.agents().reported().ifPresent(run -> running.add(agentLine(run, width, now)));
+        if (state.screen() != Screen.AGENTS) {
+            state.agents()
+                    .reported()
+                    .ifPresent(run -> running.add(agentLine(run, state.agents().unseen(), width, now)));
+        }
         int bodyRows = height - CHROME_ROWS - running.size();
         int inner = width - TILE_COLUMNS;
         Element body = switch (state.screen()) {
@@ -271,6 +275,7 @@ public final class AppView {
             case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
+            case AGENTS -> agentsScreen(state.agents(), bodyRows, inner, now);
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
         running.forEach(line -> parts.add(lineElement(line)));
@@ -4148,6 +4153,147 @@ public final class AppView {
         };
     }
 
+    // Agents screen
+
+    /** Columns of the state on the agents screen: the symbol, the longest word ({@code needs you}) and a space. */
+    private static final int AGENT_STATE_WIDTH = 12;
+
+    /** Columns of the agent's name: the longest, {@code Claude Code}, and a space. */
+    private static final int AGENT_NAME_WIDTH = 12;
+
+    /** Columns of the time: a run's clock up to {@code 9:59:59}, or how long ago it ended. */
+    private static final int AGENT_TIME_WIDTH = 8;
+
+    /** Below this many columns the agent's name goes: the state, the repository and the question matter more. */
+    private static final int AGENT_NAME_FROM = 70;
+
+    /**
+     * The agents screen: why none can start or what the last key said, the runs, then the one under the cursor in
+     * full. It reads the runs as they are, so a row changes in place when its run does.
+     */
+    private Column agentsScreen(AgentState agents, int bodyRows, int inner, Instant now) {
+        AgentList list = agents.list();
+        List<Element> parts = new ArrayList<>();
+        List<Line> status = new ArrayList<>();
+        if (list.note().isPresent()) {
+            status.add(Line.from(Span.raw(" ")).append(noteLine(list.note().get())));
+        } else if (list.unavailable().isPresent()) {
+            status.add(Line.from(
+                    Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
+                    Span.raw(list.unavailable().get())));
+            status.add(line("   No agent can start here. The runs before and their answers stay.", theme.label()));
+        }
+        int free = bodyRows;
+        for (Line line : status) {
+            parts.add(lineElement(line));
+            free--;
+        }
+        List<AgentQuestion> rows = agents.rows();
+        Optional<AgentQuestion> selected = list.selected(rows);
+        boolean showDetail = selected.isPresent() && free - DETAIL_ROWS >= 1 + TILE_ROWS;
+        int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
+        List<Line> lines = new ArrayList<>();
+        ListFilter filter = list.filter();
+        if (rows.isEmpty()) {
+            lines.add(
+                    agents.runs().isEmpty()
+                            ? line("No agent asked yet. : on the overview of a clone asks one.", theme.label())
+                            : line("Nothing matches \"" + filter.keyword() + "\".", theme.label()));
+        } else {
+            int cursor = list.index(rows);
+            int shown = Math.max(1, room - (filter.active() ? 1 : 0));
+            int start = windowStart(rows.size(), cursor, shown);
+            // Only the rows in sight are laid out
+            for (int index = start; index < Math.min(rows.size(), start + shown); index++) {
+                lines.add(MouseMap.picking(
+                        agentRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+            }
+        }
+        if (filter.active()) {
+            lines.add(0, filterLine(filter.keyword(), filter.typing(), AgentList.QUALIFIERS));
+        }
+        parts.add(tile("Agents", agentsNote(agents, rows), true, lines(lines)).fill());
+        if (showDetail) {
+            parts.add(agentDetail(selected.get(), now));
+        }
+        return column(parts.toArray(Element[]::new)).fill();
+    }
+
+    /** The count after the tile's title, how many the screen keeps at most, and the order when not the default. */
+    private static String agentsNote(AgentState agents, List<AgentQuestion> rows) {
+        int all = agents.runs().size();
+        String count = agents.list().filter().keyword().isEmpty() ? String.valueOf(all) : rows.size() + " of " + all;
+        String needing = (agents.running() == 0 ? "" : " · " + agents.running() + " running")
+                + (agents.needingYou() == 0 ? "" : " · " + agents.needingYou() + " needs you");
+        AgentSort sort = agents.list().sort();
+        return count + needing + " · keeps " + AgentState.MAX_KEPT
+                + (sort == AgentSort.NEEDS_YOU ? "" : " · " + sort.label().toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * The cursor, the state in a symbol and a word, the agent, what it works on, the question, and how long it has run
+     * or how long ago it ended. Every part reads without colour.
+     */
+    private Line agentRow(AgentQuestion run, boolean selected, int inner, Instant now) {
+        boolean named = inner >= AGENT_NAME_FROM;
+        int repoWidth = Math.min(26, Math.max(12, inner / 4));
+        int fixed = 2 + AGENT_STATE_WIDTH + (named ? AGENT_NAME_WIDTH : 0) + repoWidth + AGENT_TIME_WIDTH;
+        int questionWidth = Math.max(1, inner - fixed);
+        String time = run.running()
+                ? AgentQuestion.clock(run.elapsed(now))
+                : age(run.ended().orElse(now), now);
+        List<Span> spans = new ArrayList<>();
+        spans.add(marker(selected));
+        spans.add(Span.styled(
+                pad(run.status().symbol() + " " + run.status().word(), AGENT_STATE_WIDTH), agentStyle(run.status())));
+        if (named) {
+            spans.add(Span.styled(pad(fit(run.kind().title(), AGENT_NAME_WIDTH - 1), AGENT_NAME_WIDTH), theme.label()));
+        }
+        spans.add(Span.styled(
+                fit(TerminalText.clean(run.subject()), repoWidth - 1) + " ", Style.EMPTY.fg(theme.reference())));
+        spans.add(Span.styled(
+                fit(agentText(run.firstLine()), questionWidth - 1) + " ",
+                run.running() ? Style.EMPTY.bold() : Style.EMPTY));
+        spans.add(Span.styled(padLeft(time, AGENT_TIME_WIDTH), theme.label()));
+        return selectable(spans, selected, inner);
+    }
+
+    /** The run under the cursor in full: its question, the agent and the folder, and how it stands. */
+    private Element agentDetail(AgentQuestion run, Instant now) {
+        String stands =
+                run.status() == AgentQuestion.Status.FAILED && !run.message().isBlank()
+                        ? agentState(run, now) + " · " + run.message()
+                        : agentState(run, now);
+        List<Line> lines = List.of(
+                Line.from(Span.styled(agentText(run.firstLine()), Style.EMPTY.bold())),
+                Line.from(
+                        Span.styled(run.kind().title() + " · ", theme.label()),
+                        Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
+                        Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
+                Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
+        return tile("Run", "", false, cut(Text.from(lines.toArray(Line[]::new))))
+                .length(DETAIL_ROWS);
+    }
+
+    /** Text from outside on one row of the agents screen: escape sequences go whole, then what is left unsafe. */
+    private static String agentText(String text) {
+        return TerminalText.clean(TerminalText.withoutEscapes(text));
+    }
+
+    /** Where Esc goes from the agents screen, as its hint names it. */
+    private static String backName(AgentList.Back back, AppState state) {
+        boolean sameRepository = state.open() != null
+                && back.repo().filter(repo -> repo.equals(state.open().repo())).isPresent();
+        Screen screen = back.screen() == Screen.REPOSITORY && !sameRepository ? back.home() : back.screen();
+        return switch (screen) {
+            case DASHBOARD, AGENTS -> "dashboard";
+            case INBOX -> "inbox";
+            case FEED -> "feed";
+            case PICKER -> "repos";
+            case REPOSITORY -> "repository";
+        };
+    }
+
     // Inbox
 
     /** The inbox: what runs or was reported, the threads, then the one under the cursor in full. */
@@ -7172,6 +7318,24 @@ public final class AppView {
                     dashboard.filter(dashboard.focus()).hideStale(),
                     dashboard.focus() == Dashboard.Group.REVIEWED);
         }
+        if (state.screen() == Screen.AGENTS) {
+            AgentState agents = state.agents();
+            AgentList list = agents.list();
+            if (list.typing()) {
+                return KeyMap.FILTER_HINTS;
+            }
+            if (list.proposed().isPresent()) {
+                return list.proposed().get().change() == AgentList.Change.STOP
+                        ? KeyMap.CANCEL_RUN_HINTS
+                        : KeyMap.CONFIRM_HINTS;
+            }
+            Optional<AgentQuestion> selected = agents.selected();
+            return KeyMap.agentsHints(
+                    selected.isPresent(),
+                    selected.map(AgentQuestion::running).orElse(false),
+                    list.note().isPresent() || list.filter().active(),
+                    backName(list.back(), state));
+        }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
             if (inbox.typing()) {
@@ -7255,6 +7419,7 @@ public final class AppView {
                         case INBOX -> "inbox";
                         case FEED -> "feed";
                         case PICKER, REPOSITORY -> "repos";
+                        case AGENTS -> "agents";
                     },
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
                     open.info()
@@ -7347,6 +7512,7 @@ public final class AppView {
         return switch (home) {
             case INBOX -> KeyMap.backTo("inbox", hints);
             case FEED -> KeyMap.backTo("feed", hints);
+            case AGENTS -> KeyMap.backTo("agents", hints);
             case DASHBOARD, PICKER, REPOSITORY -> hints;
         };
     }
@@ -7369,17 +7535,50 @@ public final class AppView {
     private Element statusLabel(AppState state, int width) {
         StatusLabel label = statusLabelOf(state);
         String shown = label.at(width);
-        return shown.isEmpty()
+        Optional<StatusLabel> count = agentCount(state);
+        Element read = shown.isEmpty()
                 ? text(" ").length(1)
                 : text(shown).style(label.style()).right().length(CharWidth.of(shown));
+        if (count.isEmpty()) {
+            return read;
+        }
+        String counted = count.get().at(width);
+        Element agents = text(counted).style(count.get().style()).length(CharWidth.of(counted));
+        return row(agents, read).length(CharWidth.of(counted) + (shown.isEmpty() ? 1 : CharWidth.of(shown)));
     }
 
     private int statusLabelWidth(AppState state, int width) {
         String text = statusLabelOf(state).at(width);
-        return text.isEmpty() ? 1 : CharWidth.of(text);
+        int count =
+                agentCount(state).map(label -> CharWidth.of(label.at(width))).orElse(0);
+        return count + (text.isEmpty() ? 1 : CharWidth.of(text));
+    }
+
+    /**
+     * The runs that go, on the status bar of every screen: {@code ⋯ 2 agents · 1 needs you}. Nothing once none goes:
+     * an end is announced on the row above instead.
+     */
+    private Optional<StatusLabel> agentCount(AppState state) {
+        AgentState agents = state.agents();
+        long running = agents.running();
+        // The agents screen counts them in its title: the keys keep the room
+        if (running == 0 || state.screen() == Screen.AGENTS) {
+            return Optional.empty();
+        }
+        long needing = agents.needingYou();
+        String wide = "⋯ " + plural(String.valueOf(running), "agent")
+                + (needing == 0 ? "" : " · " + needing + " needs you") + "  ";
+        String narrow = "⋯" + running + (needing == 0 ? "" : " ?" + needing) + " ";
+        return Optional.of(new StatusLabel(
+                wide,
+                narrow,
+                needing == 0 ? theme.label() : Style.EMPTY.fg(theme.warning()).bold()));
     }
 
     private StatusLabel statusLabelOf(AppState state) {
+        if (state.screen() == Screen.AGENTS) {
+            return new StatusLabel("", Style.EMPTY);
+        }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
             return readLabel(inbox.loading(), inbox.doneAt(), inbox.failure().isPresent() || inbox.signIn());
@@ -8012,6 +8211,29 @@ public final class AppView {
             }
             question.add(questionLine(bulkQuestion(proposal.get())));
             middle = bulkReason(proposal.get());
+        } else if (state.screen() == Screen.AGENTS) {
+            Optional<AgentList.Proposal> proposal = state.agents().list().proposed();
+            Optional<AgentQuestion> run =
+                    proposal.flatMap(named -> state.agents().run(named.runId()));
+            if (run.isEmpty()) {
+                return Optional.empty();
+            }
+            AgentQuestion named = run.get();
+            String agent = named.kind().title();
+            danger = true;
+            if (proposal.get().change() == AgentList.Change.STOP) {
+                question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
+                question.add(line("What came so far stays on the agents screen.", theme.label()));
+                esc = KeyMap.KEEP_RUNNING;
+            } else {
+                question.add(questionLine(
+                        "Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
+                question.add(line("gh-luna cannot bring it back: y copies the answer first.", theme.label()));
+            }
+            question.add(line(
+                    "\u201c" + agentText(named.firstLine())
+                            + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
+                    theme.label()));
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();
             if (proposal.isEmpty()) {
@@ -12559,15 +12781,21 @@ public final class AppView {
     private Style agentStyle(AgentQuestion.Status status) {
         return switch (status) {
             case STARTING, WORKING -> Style.EMPTY.fg(theme.warning());
+            case NEEDS_YOU -> Style.EMPTY.fg(theme.warning()).bold();
             case DONE -> Style.EMPTY.fg(theme.success());
             case FAILED -> Style.EMPTY.fg(theme.error()).bold();
             case STOPPED -> Style.EMPTY.fg(theme.warning());
         };
     }
 
-    /** The run behind a closed popup, on the row above the status bar: running, then that its answer is there. */
-    private Line agentLine(AgentQuestion run, int width, Instant now) {
-        return Line.from(Span.styled(" " + fit(run.summary(now), Math.max(1, width - 2)), agentStyle(run.status())));
+    /**
+     * A run that ended unseen, on the row above the status bar of every screen but the agents screen, until it is seen.
+     * The runs that go are counted in the status bar instead, so the row costs the body a line only to announce an end.
+     */
+    private Line agentLine(AgentQuestion run, long unseen, int width, Instant now) {
+        String more = unseen > 1 ? " · " + (unseen - 1) + " more ended" : "";
+        return Line.from(Span.styled(
+                " " + fit(run.summary(now) + more, Math.max(1, width - 2)), agentStyle(run.status())));
     }
 
     private Element agentDialog(AgentState agents, AgentPopup popup, int width, int height, Instant now) {
@@ -12847,6 +13075,7 @@ public final class AppView {
         return switch (run.status()) {
             case STARTING -> "⋯ Starting · " + spent;
             case WORKING -> "⋯ Working · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
+            case NEEDS_YOU -> "? Needs you · " + spent;
             case DONE -> "✓ Answered in " + spent;
             case FAILED -> "✗ Failed after " + spent;
             case STOPPED -> "! Stopped after " + spent;

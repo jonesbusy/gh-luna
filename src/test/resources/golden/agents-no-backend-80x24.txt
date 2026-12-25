@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+ ! Agents need gh-luna to run in Herdr or Herdr App: https://herdr.dev
+   No agent can start here. The runs before and their answers stay.
+╭ Agents 1 · keeps 20 ─────────────────────────────────────────────────────────╮
+│ › ✓ done      Claude Code octocat/gh-luna    How is gh-luna buil...      now │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ How is gh-luna built and tested?                                             │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                │
+│ ✓ Answered in 0:00                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  answer  esc  back  del  remove  g  repository  ?  help  q  quit

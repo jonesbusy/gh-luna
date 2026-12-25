@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ x stop · y copy · esc hide, it keeps running                             │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit                      ✓ 13:00
+  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit           ⋯ 1 agent  ✓ 13:00

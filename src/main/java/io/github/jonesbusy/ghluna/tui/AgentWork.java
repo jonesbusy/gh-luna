@@ -61,6 +61,9 @@ final class AgentWork {
 
         void notStarted(long runId, String message);
 
+        /** Why no agent can start in this session, for the agents screen; empty when one can. */
+        void checked(long requestId, Optional<String> refusal);
+
         /** Nothing new: the screen is drawn again for the time spent. */
         void tick();
     }
@@ -120,6 +123,19 @@ final class AgentWork {
 
     void find(long requestId, Path folder) {
         background("gh-luna-agents", () -> answers.found(requestId, lookup(folder)));
+    }
+
+    void check(long requestId) {
+        background("gh-luna-agents-check", () -> answers.checked(requestId, availability()));
+    }
+
+    /** Why no agent can start at all: outside a backend, or with none installed. Nothing about a folder. */
+    Optional<String> availability() {
+        if (tools.backend().isEmpty()) {
+            return Optional.of(TerminalBackend.NEEDED);
+        }
+        boolean any = Arrays.stream(AgentKind.values()).anyMatch(tools::installed);
+        return any ? Optional.empty() : Optional.of(NONE_INSTALLED);
     }
 
     /** The backend first: outside one, gh-luna looks no further. */

@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                                                            v1.2.3
+╭ Agents 6 · 3 running · 1 needs you · keeps 20 ───────────────────────────────────────────────────────────────────────╮
+│   ? needs you pi          octocat/gh-luna           Review the open pull request                               27:00 │
+│   ⋯ starting  Claude Code octocat/gh-luna           Which tests cover the doctor?                              25:00 │
+│   ⋯ working   Claude Code octocat/gh-luna           Where are GitHub's errors mapped to a message?             26:00 │
+│ › ! stopped   Claude Code octocat/gh-luna           List every key of the inbox                                  now │
+│   ✗ failed    Claude Code octocat/gh-luna           Why does the native build need Mandrel?                      28m │
+│   ✓ done      Claude Code octocat/gh-luna           How is gh-luna built and tested?                             29m │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ List every key of the inbox                                                                                          │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                                                        │
+│ ! Stopped after 28:00                                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  enter  answer  esc  back  del  remove  g  repository  :  ask again  /  filter  S  sort  y  copy  ?  help  q  quit

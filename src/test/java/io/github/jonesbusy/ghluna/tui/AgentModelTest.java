@@ -75,16 +75,14 @@ class AgentModelTest {
     }
 
     @Test
-    void elsewhereWithNoRunColonOnlySaysWhereItWorks() {
+    void elsewhereColonOpensTheAgentsScreen() {
         AppModel model = overview();
         model.update(Command.TAB_PULLS);
 
-        assertEquals(Effect.NONE, model.update(Command.AGENT));
+        assertInstanceOf(Effect.CheckAgents.class, model.update(Command.AGENT));
 
         assertTrue(agents(model).popup().isEmpty());
-        assertEquals(
-                Optional.of(Note.refused(AppModel.AGENT_WHERE)),
-                model.state().open().note());
+        assertEquals(AppState.Screen.AGENTS, model.state().screen());
     }
 
     @Test
@@ -258,7 +256,7 @@ class AgentModelTest {
 
         assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
         assertTrue(agents(model).popup().isEmpty());
-        assertTrue(agents(model).reported().orElseThrow().summary(TestClock.NOW).contains("is answering"));
+        assertTrue(agents(model).reported().isEmpty(), "a run that goes is counted in the status bar, not announced");
 
         model.update(Command.SHOW_DASHBOARD);
         model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("Maven."), new AgentEvent.Done()));
@@ -268,12 +266,15 @@ class AgentModelTest {
         assertEquals("Maven.", ended.answer());
         assertTrue(agents(model).reported().orElseThrow().summary(TestClock.NOW).contains("answered"));
 
-        // : opens it again from the dashboard; once read, the status line says nothing more
-        assertEquals(Effect.NONE, model.update(Command.AGENT));
+        // : on the dashboard opens the agents screen on it, and Enter reads it; it is no longer announced
+        model.update(Command.AGENT);
+        assertEquals(AppState.Screen.AGENTS, model.state().screen());
+        assertTrue(agents(model).reported().isEmpty());
+        model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
         assertEquals(KeyMap.AGENT_ENDED_HINTS, AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
-        assertTrue(agents(model).reported().isEmpty());
+        assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }
 
     @Test
@@ -322,10 +323,10 @@ class AgentModelTest {
     }
 
     @Test
-    void aLateEventOfAReplacedRunChangesNothing() {
+    void aNewQuestionKeepsTheAnswersBefore() {
         AppModel model = overview();
         long first = askedClaude(model, "First").runId();
-        model.onAgentEvents(first, List.of(new AgentEvent.Done()));
+        model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("One."), new AgentEvent.Done()));
         model.update(Command.FORK);
         AgentPopup.Looking looking = (AgentPopup.Looking) popup(model);
         model.onAgentsFound(looking.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
@@ -333,19 +334,23 @@ class AgentModelTest {
 
         model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("stale")));
 
-        assertTrue(agents(model).run(first).isEmpty(), "one question at a time: the first went");
+        assertEquals("One.", run(model, first).answer(), "the ended run kept its answer, and takes nothing more");
         assertEquals("", run(model, second).answer());
         assertEquals(second, agents(model).latest().orElseThrow().id());
     }
 
     @Test
-    void oneQuestionAtATime() {
+    void fourQuestionsAtATimeAndNoQueue() {
         AppModel model = overview();
-        askedClaude(model, "Running");
+        for (int count = 0; count < AgentState.MAX_RUNNING; count++) {
+            askedClaude(model, "Running " + count);
+            model.update(Command.CLOSE_OVERLAY);
+        }
 
-        model.update(Command.FORK);
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
 
-        assertEquals(Optional.of(AppModel.ONE_AT_A_TIME), ((AgentPopup.Showing) popup(model)).note());
+        assertEquals(new AgentPopup.Refused(AppModel.TOO_MANY), popup(model));
+        assertEquals(AgentState.MAX_RUNNING, agents(model).runs().size(), "nothing queued");
     }
 
     @Test
@@ -420,13 +425,14 @@ class AgentModelTest {
     }
 
     @Test
-    void theStatusLineOfAClosedPopupShowsOnEveryScreen() {
+    void theStatusBarOfEveryScreenCountsTheRunsThatGo() {
         AppModel model = overview();
         askedClaude(model, "Q");
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.SHOW_DASHBOARD);
 
         String frame = ScreensGoldenTest.frame(model, 80, 24);
-        assertTrue(frame.contains("⋯ Claude Code is answering about octocat/gh-luna"), frame);
+        assertTrue(frame.contains("⋯ 1 agent"), frame);
+        assertFalse(frame.contains("is answering"), "no row above the status bar while it only runs");
     }
 }

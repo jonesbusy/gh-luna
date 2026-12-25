@@ -102,6 +102,11 @@ class AgentWorkTest {
         }
 
         @Override
+        public void checked(long requestId, Optional<String> refusal) {
+            answers.add(refusal);
+        }
+
+        @Override
         public void tick() {
             ticks.incrementAndGet();
         }
@@ -304,5 +309,57 @@ class AgentWorkTest {
         end.countDown();
         assertEquals(List.of(new AgentEvent.Done()), recorded.next());
         assertEquals(0, stops.get());
+    }
+
+    @Test
+    void theAgentsScreenLearnsWhyNoneCanStart() throws InterruptedException {
+        FakeTools outside = new FakeTools();
+        outside.backend = Optional.empty();
+        Recorded recorded = new Recorded();
+        new AgentWork(outside, recorded).check(8);
+        assertEquals(Optional.of(TerminalBackend.NEEDED), recorded.next());
+
+        FakeTools none = new FakeTools();
+        none.installed = Set.of();
+        assertEquals(Optional.of(AgentWork.NONE_INSTALLED), new AgentWork(none, recorded).availability());
+        assertEquals(Optional.empty(), new AgentWork(new FakeTools(), recorded).availability());
+        assertEquals(0, none.inspected.get() + outside.inspected.get(), "no folder is read");
+    }
+
+    @Test
+    void stoppingOneRunLeavesTheOthersRunning() throws InterruptedException {
+        CountDownLatch started = new CountDownLatch(3);
+        List<Long> stopped = Collections.synchronizedList(new ArrayList<>());
+        List<Consumer<AgentEvent>> outputs = Collections.synchronizedList(new ArrayList<>());
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+                long id = Long.parseLong(prompt);
+                outputs.add(events);
+                started.countDown();
+                return () -> stopped.add(id);
+            }
+        };
+        Recorded recorded = new Recorded();
+        AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofSeconds(10));
+
+        work.ask(11, AgentKind.CLAUDE, CLONE, "11");
+        work.ask(12, AgentKind.PI, CLONE, "12");
+        work.ask(13, AgentKind.CLAUDE, CLONE, "13");
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+        work.stop(12);
+
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (stopped.isEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertEquals(List.of(12L), stopped);
+        assertFalse(work.running(12));
+        assertTrue(work.running(11) && work.running(13), "the other runs go on");
+        outputs.forEach(events -> events.accept(new AgentEvent.Done()));
+        for (int count = 0; count < 3; count++) {
+            recorded.next();
+        }
+        assertFalse(work.running(11) || work.running(13));
     }
 }

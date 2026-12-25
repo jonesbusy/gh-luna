@@ -1,0 +1,16 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories
+ ⋯ Asking GitHub for your work
+╭ Your pull requests ──────────────────────────────────────╮
+│ ⋯ Asking GitHub                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Review requested ────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Assigned to you ─────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Reviewed by you ─────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                          │
+╰──────────────────────────────────────────────────────────╯
+ ✓ Claude Code answered about octocat/gh-luna · ; reads ...
+  ↑↓  move  space  mark  i  assign me  ?  help  q  quit ⋯1 ⋯

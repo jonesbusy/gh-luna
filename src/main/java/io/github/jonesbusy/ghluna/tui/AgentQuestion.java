@@ -12,10 +12,12 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One question asked of a coding agent, and what came back. A run is matched by its {@code id} alone: an event for a run
- * that ended, or that a newer one replaced, changes nothing. What the agent says is cleaned as it arrives.
+ * One run of a coding agent that gh-luna started, and what came back: today always a question ({@link RunKind}). A run is
+ * matched by its {@code id} alone: an event for a run that ended, or that was removed from the list, changes nothing.
+ * What the agent says is cleaned as it arrives.
  *
  * @param id the run, given by the model, which every event carries
+ * @param runKind what the run is: the agents screen lists every kind in one list
  * @param folder the clone it reads
  * @param question what the user typed
  * @param answer the answer so far, Markdown
@@ -25,6 +27,7 @@ import java.util.Optional;
  */
 public record AgentQuestion(
         long id,
+        RunKind runKind,
         RepoRef repo,
         Path folder,
         AgentKind kind,
@@ -37,28 +40,46 @@ public record AgentQuestion(
         String message,
         boolean seen) {
 
-    /** Where a run stands. Each one reads without colour by its {@link #symbol()}. */
+    /**
+     * What a run is. A question answers once, read-only, and its answer shows in gh-luna. A session (#470) will be the
+     * user's own agent in a terminal of the backend, listed beside the questions.
+     */
+    public enum RunKind {
+        QUESTION
+    }
+
+    /** Where a run stands. Each one reads without colour by its {@link #symbol()} and its {@link #word()}. */
     public enum Status {
         /** Asked, and the agent is not running yet. */
-        STARTING("⋯"),
-        WORKING("⋯"),
-        DONE("✓"),
-        FAILED("✗"),
+        STARTING("⋯", "starting"),
+        WORKING("⋯", "working"),
+        /** Waiting for the user: a session asking a permission. A question never does, as it may not ask anything. */
+        NEEDS_YOU("?", "needs you"),
+        DONE("✓", "done"),
+        FAILED("✗", "failed"),
         /** Stopped by the user. */
-        STOPPED("!");
+        STOPPED("!", "stopped");
 
         private final String symbol;
+        private final String word;
 
-        Status(String symbol) {
+        Status(String symbol, String word) {
             this.symbol = symbol;
+            this.word = word;
         }
 
         public String symbol() {
             return symbol;
         }
+
+        /** The state in a word or two, as the agents screen lists it and its filter matches it. */
+        public String word() {
+            return word;
+        }
     }
 
     public AgentQuestion {
+        Objects.requireNonNull(runKind, "runKind");
         Objects.requireNonNull(status, "status");
         answer = answer == null ? "" : answer;
         doing = doing == null ? "" : doing;
@@ -67,12 +88,34 @@ public record AgentQuestion(
 
     static AgentQuestion asked(long id, RepoRef repo, Path folder, AgentKind kind, String question, Instant now) {
         return new AgentQuestion(
-                id, repo, folder, kind, question, now, Status.STARTING, "", "", Optional.empty(), "", false);
+                id,
+                RunKind.QUESTION,
+                repo,
+                folder,
+                kind,
+                question,
+                now,
+                Status.STARTING,
+                "",
+                "",
+                Optional.empty(),
+                "",
+                false);
     }
 
-    /** Whether the agent may still answer. */
+    /** Whether the agent may still answer: it counts against {@link AgentState#MAX_RUNNING}. */
     public boolean running() {
-        return status == Status.STARTING || status == Status.WORKING;
+        return status == Status.STARTING || status == Status.WORKING || status == Status.NEEDS_YOU;
+    }
+
+    /** Whether the run waits for the user: such runs come first on the agents screen. */
+    public boolean needsYou() {
+        return status == Status.NEEDS_YOU;
+    }
+
+    /** What the run works on, as the agents screen names it: {@code owner/name}. */
+    public String subject() {
+        return repo.fullName();
     }
 
     /** How long it ran, or has run until {@code now}. */
@@ -99,6 +142,7 @@ public record AgentQuestion(
             case AgentEvent.TextAdded added ->
                 new AgentQuestion(
                         id,
+                        runKind,
                         repo,
                         folder,
                         kind,
@@ -113,6 +157,7 @@ public record AgentQuestion(
             case AgentEvent.ToolUsed tool ->
                 new AgentQuestion(
                         id,
+                        runKind,
                         repo,
                         folder,
                         kind,
@@ -145,16 +190,17 @@ public record AgentQuestion(
 
     AgentQuestion withSeen() {
         return new AgentQuestion(
-                id, repo, folder, kind, question, started, status, answer, doing, ended, message, true);
+                id, runKind, repo, folder, kind, question, started, status, answer, doing, ended, message, true);
     }
 
     private AgentQuestion withStatus(Status value) {
-        return new AgentQuestion(id, repo, folder, kind, question, started, value, answer, doing, ended, message, seen);
+        return new AgentQuestion(
+                id, runKind, repo, folder, kind, question, started, value, answer, doing, ended, message, seen);
     }
 
     private AgentQuestion ending(Status value, String why, Instant now) {
         return new AgentQuestion(
-                id, repo, folder, kind, question, started, value, answer, "", Optional.of(now), why, seen);
+                id, runKind, repo, folder, kind, question, started, value, answer, "", Optional.of(now), why, seen);
     }
 
     /** The tool as a few words: {@code reading pom.xml}, {@code searching TODO}. */
@@ -195,16 +241,20 @@ public record AgentQuestion(
         return "%d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
-    /** One line for the status bar while the popup is closed. */
+    /**
+     * One line for the row above the status bar, which announces a run that ended until the user saw it. {@code ;}
+     * opens the agents screen from any screen, with the cursor on it.
+     */
     public String summary(Instant now) {
         String about = " about " + repo.fullName();
         return switch (status) {
             case STARTING, WORKING ->
                 "⋯ " + kind.title() + " is answering" + about + " · " + clock(elapsed(now))
-                        + (doing.isEmpty() ? "" : " · " + doing) + " · : opens it";
-            case DONE -> "✓ " + kind.title() + " answered" + about + " · : reads it";
-            case FAILED -> "✗ " + message + " · : opens it";
-            case STOPPED -> "! " + kind.title() + " was stopped · : opens it";
+                        + (doing.isEmpty() ? "" : " · " + doing) + " · ; agents";
+            case NEEDS_YOU -> "? " + kind.title() + " needs you" + about + " · ; agents";
+            case DONE -> "✓ " + kind.title() + " answered" + about + " · ; reads it";
+            case FAILED -> "✗ " + message + " · ; agents";
+            case STOPPED -> "! " + kind.title() + " was stopped · ; agents";
         };
     }
 }

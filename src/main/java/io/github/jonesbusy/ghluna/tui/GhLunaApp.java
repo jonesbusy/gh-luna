@@ -301,6 +301,11 @@ public final class GhLunaApp extends ToolkitApp {
         }
 
         @Override
+        public void checked(long requestId, Optional<String> refusal) {
+            post(() -> run(model.onAgentsChecked(requestId, refusal)));
+        }
+
+        @Override
         public void tick() {
             post(() -> {});
         }
@@ -724,6 +729,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
             case AppModel.Effect.AskAgent ask -> agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.prompt());
             case AppModel.Effect.StopAgent stop -> agents.stop(stop.runId());
+            case AppModel.Effect.CheckAgents check -> agents.check(check.requestId());
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();
