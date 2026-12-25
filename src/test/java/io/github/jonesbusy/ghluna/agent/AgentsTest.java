@@ -54,7 +54,7 @@ class AgentsTest {
     }
 
     private Agents agents() {
-        return new Agents(environment::get, false, Duration.ofSeconds(30), Map.of());
+        return new Agents(_ -> {}, environment::get, false, Duration.ofSeconds(30), Map.of());
     }
 
     private static Path script(Path folder, String name, String body) throws IOException {
@@ -122,7 +122,7 @@ class AgentsTest {
     @Test
     void oneThatHangsEndsAtItsDeadline() throws IOException {
         script(bin, "pi", "sleep 30\n");
-        Agents hurried = new Agents(environment::get, false, Duration.ofMillis(200), Map.of());
+        Agents hurried = new Agents(_ -> {}, environment::get, false, Duration.ofMillis(200), Map.of());
         AgentEvent end = hurried.ask(AgentKind.PI, clone, "hi", events::add).await();
         assertEquals(Reason.TIMED_OUT, assertInstanceOf(Failed.class, end).reason());
     }
@@ -133,6 +133,26 @@ class AgentsTest {
         script(bin, "pi", "touch " + root.resolve("ran") + "\n");
         IOException refused = assertThrows(IOException.class, () -> ask(AgentKind.PI, "hi"));
         assertEquals(TerminalBackend.NEEDED, refused.getMessage());
+        assertFalse(Files.exists(root.resolve("ran")));
+    }
+
+    @Test
+    void inAFolderThatIsNotTrustedNothingStarts() throws IOException {
+        script(bin, "pi", "touch " + root.resolve("ran") + "\n");
+        List<Path> asked = new ArrayList<>();
+        Agents refusing = new Agents(
+                folder -> {
+                    asked.add(folder);
+                    throw new IOException("not trusted");
+                },
+                environment::get,
+                false,
+                Duration.ofSeconds(30),
+                Map.of());
+        IOException refused =
+                assertThrows(IOException.class, () -> refusing.ask(AgentKind.PI, clone, "hi", events::add));
+        assertEquals("not trusted", refused.getMessage());
+        assertEquals(List.of(clone), asked);
         assertFalse(Files.exists(root.resolve("ran")));
     }
 

@@ -79,7 +79,11 @@ class RealAgentsIT {
     /** As inside Herdr, wherever the tests run. */
     private static Agents agents(Map<String, String> extra) {
         return new Agents(
-                name -> name.equals("HERDR_ENV") ? "1" : System.getenv(name), false, Duration.ofMinutes(3), extra);
+                _ -> {},
+                name -> name.equals("HERDR_ENV") ? "1" : System.getenv(name),
+                false,
+                Duration.ofMinutes(3),
+                extra);
     }
 
     private static Agents installed(AgentKind kind) {

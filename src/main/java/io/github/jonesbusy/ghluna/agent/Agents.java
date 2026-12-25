@@ -59,6 +59,13 @@ public class Agents {
             "CLAUDE_CODE_MESSAGING_",
             "CLAUDE_CODE_STARTER_");
 
+    /** Fails, with a message for the user, for a folder agents may not run in. */
+    @FunctionalInterface
+    interface Trust {
+        void require(Path folder) throws IOException;
+    }
+
+    private final Trust trust;
     private final Function<String, String> environment;
     private final boolean windows;
     private final Duration timeout;
@@ -67,11 +74,17 @@ public class Agents {
     private final Map<String, String> extra;
 
     @Inject
-    public Agents() {
-        this(System::getenv, Executables.windows(), ANSWER_TIMEOUT, Map.of());
+    public Agents(AgentTrust trust) {
+        this(trust::require, System::getenv, Executables.windows(), ANSWER_TIMEOUT, Map.of());
     }
 
-    Agents(Function<String, String> environment, boolean windows, Duration timeout, Map<String, String> extra) {
+    Agents(
+            Trust trust,
+            Function<String, String> environment,
+            boolean windows,
+            Duration timeout,
+            Map<String, String> extra) {
+        this.trust = trust;
         this.environment = environment;
         this.windows = windows;
         this.timeout = timeout;
@@ -120,7 +133,8 @@ public class Agents {
     }
 
     /**
-     * Asks {@code kind} a question about {@code folder}, and returns once it started. {@code events} gets what it does,
+     * Asks {@code kind} a question about {@code folder}, which the user must have {@linkplain AgentTrust trusted}, and
+     * returns once it started. {@code events} gets what it does,
      * on another thread and in order; the last one is {@link AgentEvent.Done} or {@link AgentEvent.Failed}.
      *
      * @param prompt the question with its context, passed on standard input: arguments show in the process list
@@ -134,6 +148,7 @@ public class Agents {
             throw new IOException("There is no question to ask");
         }
         Path real = folder.toRealPath();
+        trust.require(real);
         String path = pathOutside(real);
         Path program = Executables.onPath(kind.program(), path, windows)
                 .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
