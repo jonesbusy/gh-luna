@@ -81,6 +81,11 @@ abstract class Transcript {
     }
 
     final void tool(String name, JsonNode input) {
+        events.accept(toolUsed(name, input));
+    }
+
+    /** A tool and the file or pattern it asks for, the same whether a run says it or a record holds it. */
+    static AgentEvent.ToolUsed toolUsed(String name, JsonNode input) {
         String detail = "";
         for (String key : List.of("pattern", "query", "file_path", "filePath", "path")) {
             if (input.path(key).isTextual()) {
@@ -88,7 +93,7 @@ abstract class Transcript {
                 break;
             }
         }
-        events.accept(new AgentEvent.ToolUsed(oneLine(name), detail));
+        return new AgentEvent.ToolUsed(oneLine(name), detail);
     }
 
     /** The answer is whole, unless a later event says otherwise. */

@@ -2,6 +2,9 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.agent.TabMessage;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,6 +33,8 @@ import java.util.Optional;
  * @param doing what the agent does now, such as {@code reading pom.xml}; empty when it writes or once it ended
  * @param message why it failed or stopped, empty otherwise
  * @param seen whether its end was on screen in the popup: until then, the status line says it ended
+ * @param inTab the conversation's tab in Herdr, where it runs in the agent's own interface; empty for a question run
+ *     hidden behind gh-luna, as in Herdr App
  */
 public record AgentQuestion(
         long id,
@@ -47,10 +52,104 @@ public record AgentQuestion(
         String doing,
         Optional<Instant> ended,
         String message,
-        boolean seen) {
+        boolean seen,
+        Optional<InTab> inTab) {
 
     /** A question that ended and what came back, whole or not, before the follow-up. */
     public record Exchange(String question, String answer) {}
+
+    /**
+     * A conversation in a tab of Herdr: the tab is the conversation, and its agent's own record is what shows here, the
+     * messages typed in the tab with their answers included. Herdr's state only says whether the agent waits for the
+     * user; whether a message arrived and an answer ended is the record's to say.
+     *
+     * @param tab the tab as Herdr named it, while it is open; empty while it opens and once it is gone
+     * @param opening whether gh-luna asked Herdr to open it and has no answer yet
+     * @param pending the message gh-luna sends or sent that the record does not show yet; never sent twice
+     * @param known how many turns the record held when {@code pending} was asked: one more means it arrived
+     * @param record the agent's record as read last
+     * @param blocked whether Herdr says the agent waits for the user, such as a question of its own
+     * @param stopped whether {@code x} stopped the turn on the record: it shows stopped until a new turn
+     * @param failure why the last message could not go, until another one goes
+     * @param closing whether {@code Delete} asked Herdr to close the tab, and the row waits for its answer
+     */
+    public record InTab(
+            Optional<Tab> tab,
+            boolean opening,
+            Optional<String> pending,
+            int known,
+            Conversation record,
+            boolean blocked,
+            boolean stopped,
+            Optional<String> failure,
+            boolean closing) {
+
+        static InTab opening(String message) {
+            return new InTab(
+                    Optional.empty(),
+                    true,
+                    Optional.of(message),
+                    0,
+                    Conversation.EMPTY,
+                    false,
+                    false,
+                    Optional.empty(),
+                    false);
+        }
+
+        /** Whether its tab is open, as far as gh-luna knows. */
+        public boolean open() {
+            return tab.isPresent();
+        }
+
+        InTab withTab(Optional<Tab> value, boolean isOpening) {
+            return new InTab(value, isOpening, pending, known, record, false, stopped, failure, closing);
+        }
+
+        InTab withRecord(Conversation value) {
+            boolean arrived = pending.isPresent() && value.turns().size() > known;
+            boolean newTurn = value.turns().size() > record.turns().size();
+            return new InTab(
+                    tab,
+                    opening,
+                    arrived ? Optional.empty() : pending,
+                    known,
+                    value,
+                    blocked,
+                    stopped && !newTurn && !arrived,
+                    newTurn ? Optional.empty() : failure,
+                    closing);
+        }
+
+        InTab withBlocked(boolean value) {
+            return new InTab(tab, opening, pending, known, record, value, stopped, failure, closing);
+        }
+
+        InTab sending(String message) {
+            return new InTab(
+                    tab,
+                    tab.isEmpty(),
+                    Optional.of(message),
+                    record.turns().size(),
+                    record,
+                    false,
+                    false,
+                    Optional.empty(),
+                    closing);
+        }
+
+        InTab asStopped() {
+            return new InTab(tab, opening, Optional.empty(), known, record, false, true, failure, closing);
+        }
+
+        InTab failed(String why) {
+            return new InTab(tab, false, Optional.empty(), known, record, false, false, Optional.of(why), closing);
+        }
+
+        InTab asClosing(boolean value) {
+            return new InTab(tab, opening, pending, known, record, blocked, stopped, failure, value);
+        }
+    }
 
     /**
      * What a run is. A question answers once, read-only, and its answer shows in gh-luna. A session (#470) will be the
@@ -97,6 +196,45 @@ public record AgentQuestion(
         answer = answer == null ? "" : answer;
         doing = doing == null ? "" : doing;
         message = message == null ? "" : message;
+        inTab = inTab == null ? Optional.empty() : inTab;
+    }
+
+    /** A question run hidden behind gh-luna. */
+    public AgentQuestion(
+            long id,
+            long turn,
+            RunKind runKind,
+            RepoRef repo,
+            Path folder,
+            AgentKind kind,
+            List<Exchange> earlier,
+            Optional<String> session,
+            String question,
+            Instant started,
+            Status status,
+            String answer,
+            String doing,
+            Optional<Instant> ended,
+            String message,
+            boolean seen) {
+        this(
+                id,
+                turn,
+                runKind,
+                repo,
+                folder,
+                kind,
+                earlier,
+                session,
+                question,
+                started,
+                status,
+                answer,
+                doing,
+                ended,
+                message,
+                seen,
+                Optional.empty());
     }
 
     static AgentQuestion asked(long id, RepoRef repo, Path folder, AgentKind kind, String question, Instant now) {
@@ -119,9 +257,45 @@ public record AgentQuestion(
                 false);
     }
 
+    /**
+     * A question that opens a conversation in a tab of Herdr: {@code prompt} is sent to it once its agent takes a
+     * message, and {@code question} is what shows meanwhile.
+     */
+    static AgentQuestion inTab(
+            long id, RepoRef repo, Path folder, AgentKind kind, String question, String prompt, Instant now) {
+        return new AgentQuestion(
+                id,
+                id,
+                RunKind.QUESTION,
+                repo,
+                folder,
+                kind,
+                List.of(),
+                Optional.empty(),
+                question,
+                now,
+                Status.STARTING,
+                "",
+                "",
+                Optional.empty(),
+                "",
+                false,
+                Optional.of(InTab.opening(prompt)));
+    }
+
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
     public boolean continuable() {
-        return !running() && session.isPresent();
+        return !running() && session.isPresent() && inTab.filter(InTab::closing).isEmpty();
+    }
+
+    /** Whether it runs in a tab of Herdr rather than hidden. */
+    public boolean tabbed() {
+        return inTab.isPresent();
+    }
+
+    /** Whether its tab is open, as far as gh-luna knows. */
+    public boolean tabOpen() {
+        return inTab.filter(InTab::open).isPresent();
     }
 
     /** The next question of the same conversation, under a {@code turn} of its own. */
@@ -144,7 +318,178 @@ public record AgentQuestion(
                 "",
                 Optional.empty(),
                 "",
-                false);
+                false,
+                inTab);
+    }
+
+    /** The next message of a conversation in a tab: it shows at once, and goes once its agent takes it. */
+    AgentQuestion sendingInTab(String next, Instant now) {
+        return fromTab(inTab.orElseThrow().sending(next), now);
+    }
+
+    /** Herdr opened the tab, with the agent's id of the conversation, or found it open still. */
+    AgentQuestion tabOpened(Tab tab, String id, boolean ready, Instant now) {
+        InTab current = inTab.orElseThrow();
+        InTab next = new InTab(
+                Optional.of(tab),
+                false,
+                current.pending(),
+                current.known(),
+                current.record(),
+                !ready,
+                current.stopped(),
+                Optional.empty(),
+                current.closing());
+        return withSession(Optional.of(id)).fromTab(next, now);
+    }
+
+    /** How Herdr says the agent stands: it waits for the user, or not; or its tab is gone. */
+    AgentQuestion tabState(Tab.State state, Instant now) {
+        InTab current = inTab.orElseThrow();
+        if (state == Tab.State.GONE) {
+            InTab gone = current.withTab(Optional.empty(), false);
+            boolean cutShort = current.pending().isPresent() || current.record().answering() && !current.stopped();
+            return fromTab(cutShort ? gone.failed(TAB_CLOSED) : gone, now);
+        }
+        return fromTab(current.withBlocked(state == Tab.State.BLOCKED), now);
+    }
+
+    /** The agent's own record, read again: what shows comes from it. */
+    AgentQuestion recorded(Conversation record, Instant now) {
+        return fromTab(inTab.orElseThrow().withRecord(record), now);
+    }
+
+    /** The tab could not open, or the message could not go: nothing more is sent until the user asks again. */
+    AgentQuestion tabFailed(String why, Instant now) {
+        InTab current = inTab.orElseThrow();
+        return fromTab(current.withTab(current.tab(), false).failed(oneLine(why)), now);
+    }
+
+    /** {@code x}: the answer stops, the conversation and its tab stay. */
+    AgentQuestion stoppedInTab(Instant now) {
+        return fromTab(inTab.orElseThrow().asStopped(), now);
+    }
+
+    AgentQuestion closingTab(boolean value) {
+        return changed(session, status, answer, doing, ended, message, seen, inTab.map(tab -> tab.asClosing(value)));
+    }
+
+    /** Said where a tab closed before its answer came. */
+    static final String TAB_CLOSED = "Its Herdr tab was closed before the answer: t or R opens the conversation again";
+
+    /** How gh-luna's first message starts, and what comes before the question in it. */
+    static final String PROMPT_START = "Answer a question about the GitHub repository ";
+
+    static final String QUESTION_MARK = "Question:";
+
+    /** What shows of a conversation in a tab: its record, then the message on its way, then how it stands. */
+    private AgentQuestion fromTab(InTab next, Instant now) {
+        List<Conversation.Turn> turns = next.record().turns();
+        List<Exchange> before = new ArrayList<>();
+        String asked = question;
+        String said = answer;
+        Optional<Conversation.Turn> last = Optional.empty();
+        if (next.pending().isPresent()) {
+            turns.forEach(each -> before.add(exchange(each)));
+            asked = question(next.pending().get());
+            said = "";
+        } else if (!turns.isEmpty()) {
+            turns.subList(0, turns.size() - 1).forEach(each -> before.add(exchange(each)));
+            last = Optional.of(turns.getLast());
+            asked = shown(last.get().question());
+            said = TerminalText.clean(last.get().answer());
+        }
+        String asks = "it asks you in its Herdr tab: t goes there";
+        Status value;
+        String why = "";
+        String doingNow = "";
+        if (next.failure().isPresent()) {
+            value = Status.FAILED;
+            why = next.failure().get();
+        } else if (next.blocked() && next.open()) {
+            value = Status.NEEDS_YOU;
+            doingNow = asks;
+        } else if (next.pending().isPresent() || next.opening()) {
+            value = Status.STARTING;
+        } else if (last.isEmpty()) {
+            // Stopped before the agent took the first question: the record holds nothing of it
+            if (next.stopped()) {
+                value = Status.STOPPED;
+                why = kind.title() + " was stopped";
+            } else {
+                value = running() ? Status.DONE : status;
+                why = message;
+            }
+        } else {
+            Conversation.Turn turn = last.get();
+            value = switch (turn.ending()) {
+                case ANSWERING -> next.stopped() ? Status.STOPPED : Status.WORKING;
+                case DONE -> Status.DONE;
+                case STOPPED -> Status.STOPPED;
+                case FAILED -> Status.FAILED;
+            };
+            if (value == Status.WORKING) {
+                doingNow = turn.tool().map(AgentQuestion::doing).orElse("");
+            } else if (value == Status.FAILED) {
+                why = oneLine(turn.message());
+            } else if (value == Status.STOPPED) {
+                why = kind.title() + " was stopped";
+            }
+        }
+        boolean newQuestion = before.size() != earlier.size() || !asked.equals(question);
+        boolean wasRunning = running();
+        boolean isRunning = value == Status.STARTING || value == Status.WORKING || value == Status.NEEDS_YOU;
+        Instant begun = newQuestion ? now : started;
+        Optional<Instant> end;
+        if (isRunning) {
+            end = Optional.empty();
+        } else if (wasRunning || newQuestion || ended.isEmpty()) {
+            end = Optional.of(now);
+        } else {
+            end = ended;
+        }
+        boolean seenNow = !(wasRunning && !isRunning) && !newQuestion && seen;
+        return new AgentQuestion(
+                id,
+                turn,
+                runKind,
+                repo,
+                folder,
+                kind,
+                before,
+                session,
+                asked,
+                begun,
+                value,
+                said,
+                doingNow,
+                end,
+                why,
+                seenNow,
+                Optional.of(next));
+    }
+
+    private static Exchange exchange(Conversation.Turn turn) {
+        return new Exchange(shown(turn.question()), TerminalText.clean(turn.answer()));
+    }
+
+    /** A question of the record as the user typed it. */
+    static String shown(String sent) {
+        return question(TabMessage.typed(sent.strip()));
+    }
+
+    /** The question of a message: gh-luna's first one holds it after what it says about the repository. */
+    private static String question(String message) {
+        String text = message.strip();
+        int at = text.indexOf("\n\n" + QUESTION_MARK + "\n");
+        if (text.startsWith(PROMPT_START) && at >= 0) {
+            text = text.substring(at + QUESTION_MARK.length() + 3).strip();
+        }
+        return TerminalText.clean(text);
+    }
+
+    private AgentQuestion withSession(Optional<String> value) {
+        return changed(value, status, answer, doing, ended, message, seen, inTab);
     }
 
     /** Whether the agent may still answer: it counts against {@link AgentState#MAX_RUNNING}. */
@@ -219,9 +564,21 @@ public record AgentQuestion(
             Optional<Instant> ended,
             String message,
             boolean seen) {
+        return changed(session, status, answer, doing, ended, message, seen, inTab);
+    }
+
+    private AgentQuestion changed(
+            Optional<String> session,
+            Status status,
+            String answer,
+            String doing,
+            Optional<Instant> ended,
+            String message,
+            boolean seen,
+            Optional<InTab> tab) {
         return new AgentQuestion(
                 id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
-                ended, message, seen);
+                ended, message, seen, tab);
     }
 
     private AgentQuestion ending(Status value, String why, Instant now) {

@@ -3,6 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
@@ -845,6 +848,30 @@ public final class AppModel {
 
         /** Stops the question asked under {@code runId} and its child processes, even while it is still starting. */
         record StopAgent(long runId) implements Effect {}
+
+        /**
+         * A conversation in a tab of Herdr, read-only, where the user stays in gh-luna: its tab opens when none is open
+         * for it (again on {@code session} once it was closed), {@code message} goes once its agent takes one, and
+         * {@code focus} moves the focus there. Answered by {@link #onTabOpened}, {@link #onAgentRecorded} and the others.
+         */
+        record TabAgent(
+                long runId,
+                AgentKind kind,
+                Path folder,
+                Optional<String> session,
+                Optional<Tab> tab,
+                Optional<String> message,
+                String title,
+                boolean focus)
+                implements Effect {}
+
+        /** Stops the answer in a conversation's tab; the conversation and its tab stay. */
+        record StopTab(long runId) implements Effect {}
+
+        /** Closes a conversation's tab, the one gh-luna opened only, after Delete was confirmed: {@link #onTabClosed}. */
+        record CloseTab(
+                long runId, AgentKind kind, Path folder, Optional<String> session, Optional<Tab> tab, String title)
+                implements Effect {}
 
         /**
          * Looks for the terminal backend and the coding agents installed, for the agents screen to say why none can
@@ -16833,11 +16860,25 @@ public final class AppModel {
         long id = nextId();
         String question = asking.edit().text().strip();
         if (asking.follows().isPresent()) {
-            AgentQuestion next =
-                    agents.run(asking.follows().get()).orElseThrow().followedUp(id, question, now());
+            AgentQuestion before = agents.run(asking.follows().get()).orElseThrow();
+            if (before.tabbed()) {
+                AgentQuestion next = before.sendingInTab(question, now());
+                agents = agents.with(next);
+                setAgentPopup(AgentPopup.Showing.of(next.id()));
+                return talk(next, Optional.of(question), false);
+            }
+            AgentQuestion next = before.followedUp(id, question, now());
             agents = agents.with(next);
             setAgentPopup(AgentPopup.Showing.of(next.id()));
             return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
+        }
+        if (asking.tabs()) {
+            String sent = prompt(asking.repo(), question);
+            AgentQuestion run =
+                    AgentQuestion.inTab(id, asking.repo(), asking.folder(), asking.kind(), question, sent, now());
+            agents = agents.started(run).withChosen(asking.kind());
+            setAgentPopup(AgentPopup.Showing.of(id));
+            return talk(run, Optional.of(sent), false);
         }
         AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now());
         agents = agents.started(run).withChosen(asking.kind());
@@ -16858,9 +16899,27 @@ public final class AppModel {
         return there ? agents.busy() : Optional.of(NOT_CONTINUABLE);
     }
 
+    /** The effect that takes a conversation to its tab: a message, the focus, or only its tab opened again. */
+    private static Effect talk(AgentQuestion run, Optional<String> message, boolean focus) {
+        return new Effect.TabAgent(
+                run.id(),
+                run.kind(),
+                run.folder(),
+                run.session(),
+                run.inTab().flatMap(AgentQuestion.InTab::tab),
+                message,
+                tabTitle(run),
+                focus);
+    }
+
+    /** The label of a conversation's tab in Herdr. */
+    private static String tabTitle(AgentQuestion run) {
+        return run.repo().name() + " " + run.kind().title();
+    }
+
     /** What the agent gets on its standard input: the question, and the repository it is about. */
     static String prompt(RepoRef repo, String question) {
-        return "Answer a question about the GitHub repository " + repo.fullName()
+        return AgentQuestion.PROMPT_START + repo.fullName()
                 + ", whose clone is the current folder. Read the files you need, and change nothing."
                 + " Answer in Markdown.\n\nQuestion:\n" + question + "\n";
     }
@@ -16910,6 +16969,10 @@ public final class AppModel {
                 if (!run.running()) {
                     yield Effect.NONE;
                 }
+                if (run.tabbed()) {
+                    agents = agents.with(run.stoppedInTab(now()).withSeen());
+                    yield new Effect.StopTab(run.id());
+                }
                 agents = agents.with(run.stopped(now()).withSeen());
                 yield new Effect.StopAgent(run.turn());
             }
@@ -16917,6 +16980,9 @@ public final class AppModel {
             case REPLY, REFRESH ->
                 showing.opening() == AgentPopup.Showing.Opening.WAITING ? Effect.NONE : followUp(run);
             case DRAFT -> {
+                if (run.tabbed()) {
+                    yield goToTab(run, showing);
+                }
                 if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
                     yield Effect.NONE;
                 }
@@ -16942,6 +17008,20 @@ public final class AppModel {
         };
     }
 
+    /**
+     * {@code t} on a conversation in a tab: the focus goes to its tab, gh-luna stays as it is. A tab the user closed
+     * opens again on the conversation first, read-only as before.
+     */
+    private Effect goToTab(AgentQuestion run, AgentPopup.Showing showing) {
+        if (run.session().isEmpty()) {
+            setAgentPopup(showing.withNote("Its Herdr tab is opening: t goes there once it is open"));
+            return Effect.NONE;
+        }
+        setAgentPopup(showing.withNote(
+                run.tabOpen() ? "Going to its Herdr tab" : "Opening its Herdr tab again on this conversation"));
+        return talk(run, Optional.empty(), true);
+    }
+
     /** What the popup that asked needs: a question can be typed, or the folder must be trusted first. */
     public Effect onAgentsFound(long requestId, AgentLookup lookup) {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Looking looking) || looking.requestId() != requestId) {
@@ -16963,12 +17043,17 @@ public final class AppModel {
             }
             installed = List.of(run.get().kind());
         }
+        // A conversation stays where it began: in its tab, or hidden
+        boolean tabs = looking.follows()
+                .flatMap(agents::run)
+                .map(AgentQuestion::tabbed)
+                .orElse(lookup.tabs());
         AgentTrust.Inspection seen = lookup.inspection().get();
         if (seen.trusted()) {
-            setAgentPopup(asking(looking.repo(), seen.folder(), installed, looking.follows(), Optional.empty()));
+            setAgentPopup(asking(looking.repo(), seen.folder(), installed, looking.follows(), Optional.empty(), tabs));
         } else {
-            setAgentPopup(
-                    new AgentPopup.Trusting(requestId, looking.repo(), seen, installed, looking.follows(), false));
+            setAgentPopup(new AgentPopup.Trusting(
+                    requestId, looking.repo(), seen, installed, looking.follows(), false, tabs));
         }
         return Effect.NONE;
     }
@@ -16981,16 +17066,26 @@ public final class AppModel {
         }
         Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
                 + TerminalText.clean(why).strip());
-        setAgentPopup(
-                asking(trusting.repo(), trusting.seen().folder(), trusting.installed(), trusting.follows(), note));
+        setAgentPopup(asking(
+                trusting.repo(),
+                trusting.seen().folder(),
+                trusting.installed(),
+                trusting.follows(),
+                note,
+                trusting.tabs()));
         return Effect.NONE;
     }
 
     /** The editor, on the agent chosen earlier in the session when it is installed, else on the first one found. */
     private AgentPopup.Asking asking(
-            RepoRef repo, Path folder, List<AgentKind> installed, Optional<Long> follows, Optional<String> note) {
+            RepoRef repo,
+            Path folder,
+            List<AgentKind> installed,
+            Optional<Long> follows,
+            Optional<String> note,
+            boolean tabs) {
         AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
-        return AgentPopup.Asking.of(repo, folder, installed, kind, follows, note);
+        return AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
     }
 
     /**
@@ -17025,6 +17120,67 @@ public final class AppModel {
     /** Nothing ran: the reason shows where the answer would have. */
     public Effect onAgentNotStarted(long runId, String message) {
         agents.asking(runId).ifPresent(run -> updateRun(run.notStarted(message, now())));
+        return Effect.NONE;
+    }
+
+    /** The conversation's tab: matched by run id, since a conversation in a tab is one whatever its turns. */
+    private Optional<AgentQuestion> tabbed(long runId) {
+        return agents.run(runId).filter(AgentQuestion::tabbed);
+    }
+
+    /** Its tab is open, beside gh-luna, with the agent's id of the conversation. */
+    public Effect onTabOpened(long runId, Agents.Opened opened) {
+        tabbed(runId).ifPresent(run -> updateRun(run.tabOpened(opened.tab(), opened.session(), opened.ready(), now())));
+        return Effect.NONE;
+    }
+
+    /** Its tab did not open, or a message could not go: the reason shows, and nothing more is sent. */
+    public Effect onTabFailed(long runId, String message) {
+        tabbed(runId).ifPresent(run -> updateRun(run.tabFailed(TerminalText.clean(message), now())));
+        return Effect.NONE;
+    }
+
+    /** Herdr says the agent waits for the user, or not, or that its tab is gone. */
+    public Effect onTabState(long runId, Tab.State state) {
+        tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, now())));
+        return Effect.NONE;
+    }
+
+    /** The agent's own record changed: the conversation shows as it holds it, the messages typed in the tab included. */
+    public Effect onAgentRecorded(long runId, Conversation conversation) {
+        tabbed(runId).ifPresent(run -> updateRun(run.recorded(conversation, now())));
+        return Effect.NONE;
+    }
+
+    /** {@code t}: the focus is in the tab, or why it is not. */
+    public Effect onTabFocused(long runId, Optional<String> failure) {
+        if (failure.isEmpty()) {
+            return Effect.NONE;
+        }
+        String said = TerminalText.clean(failure.get()).strip();
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == runId) {
+            setAgentPopup(showing.withNote(said));
+        } else {
+            setAgentList(agents.list().withNote(Optional.of(Note.refused(said))));
+        }
+        return Effect.NONE;
+    }
+
+    /** {@code Delete}: its tab closed, and the row goes; or it did not, and the row stays with why. */
+    public Effect onTabClosed(long runId, Optional<String> failure) {
+        Optional<AgentQuestion> named = agents.run(runId);
+        if (named.isEmpty()) {
+            return Effect.NONE;
+        }
+        AgentQuestion run = named.get();
+        if (failure.isPresent()) {
+            agents = agents.with(run.closingTab(false));
+            setAgentList(agents.list()
+                    .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: "
+                            + TerminalText.clean(failure.get()).strip()))));
+            return Effect.NONE;
+        }
+        removeRun(run, agents.list(), "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
         return Effect.NONE;
     }
 
@@ -17340,6 +17496,11 @@ public final class AppModel {
             setAgentList(list.withNote(Optional.of(Note.refused("It still runs: x stops it first"))));
             return Effect.NONE;
         }
+        if (change == AgentList.Change.REMOVE
+                && run.inTab().filter(AgentQuestion.InTab::closing).isPresent()) {
+            setAgentList(list.withNote(Optional.of(Note.refused("Its Herdr tab is closing"))));
+            return Effect.NONE;
+        }
         setAgentList(
                 list.withNote(Optional.empty()).withProposed(Optional.of(new AgentList.Proposal(change, run.id()))));
         return Effect.NONE;
@@ -17363,28 +17524,48 @@ public final class AppModel {
                     setAgentList(list.withNote(Optional.of(endedFirst(run))));
                     yield Effect.NONE;
                 }
-                agents = agents.with(run.stopped(now()).withSeen());
                 setAgentList(list.withNote(Optional.of(Note.info(run.kind().title() + " was stopped"))));
+                if (run.tabbed()) {
+                    agents = agents.with(run.stoppedInTab(now()).withSeen());
+                    yield new Effect.StopTab(run.id());
+                }
+                agents = agents.with(run.stopped(now()).withSeen());
                 yield new Effect.StopAgent(run.turn());
             }
             case REMOVE -> {
-                List<AgentQuestion> rows = agents.rows();
-                Optional<Long> cursor = list.cursor();
-                if (list.selected(rows).filter(shown -> shown.id() == run.id()).isPresent()) {
-                    // The cursor goes to the next run, or to the one before the last
-                    int at = rows.indexOf(run);
-                    List<AgentQuestion> left =
-                            rows.stream().filter(each -> each.id() != run.id()).toList();
-                    cursor = left.isEmpty()
-                            ? Optional.empty()
-                            : Optional.of(
-                                    left.get(Math.min(at, left.size() - 1)).id());
+                if (run.tabOpen()) {
+                    agents = agents.with(run.closingTab(true));
+                    setAgentList(list.withNote(Optional.of(Note.info("Closing its Herdr tab"))));
+                    yield new Effect.CloseTab(
+                            run.id(),
+                            run.kind(),
+                            run.folder(),
+                            run.session(),
+                            run.inTab().flatMap(AgentQuestion.InTab::tab),
+                            tabTitle(run));
                 }
-                agents = agents.without(run.id());
-                setAgentList(list.withCursor(cursor)
-                        .withNote(Optional.of(Note.info("Removed the answer about " + run.subject()))));
+                removeRun(run, list, "Removed the answer about " + run.subject());
                 yield Effect.NONE;
             }
         };
+    }
+
+    /** The run off the list; the cursor on it goes to the next run, or to the one before the last. */
+    private void removeRun(AgentQuestion run, AgentList list, String said) {
+        List<AgentQuestion> rows = agents.rows();
+        Optional<Long> cursor = list.cursor();
+        if (list.selected(rows).filter(shown -> shown.id() == run.id()).isPresent()) {
+            int at = 0;
+            while (at < rows.size() && rows.get(at).id() != run.id()) {
+                at++;
+            }
+            List<AgentQuestion> left =
+                    rows.stream().filter(each -> each.id() != run.id()).toList();
+            cursor = left.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(left.get(Math.min(at, left.size() - 1)).id());
+        }
+        agents = agents.without(run.id());
+        setAgentList(list.withCursor(cursor).withNote(Optional.of(Note.info(said))));
     }
 }

@@ -31,6 +31,10 @@ public class Agents {
 
     private static final Duration ANSWER_TIMEOUT = Duration.ofMinutes(15);
     private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(5);
+    private static final Duration EXPORT_TIMEOUT = Duration.ofSeconds(20);
+
+    /** The longest message sent to a tab, in characters: Herdr takes it as one argument. */
+    static final int MAX_MESSAGE = 100_000;
 
     /** GitHub's tokens: no program started here gets them. */
     private static final Set<String> TOKENS =
@@ -192,23 +196,182 @@ public class Agents {
     }
 
     /**
-     * Opens the conversation {@code session} in the agent's own interface, in a tab of the terminal backend, and moves
-     * the focus there. The agent has the user's own tools and permissions in it. Blocking, for as long as it starts.
+     * In Herdr App, which has no tabs for gh-luna yet: the command that continues the conversation {@code session} in
+     * the agent's own interface, which the user runs. Nothing starts.
      *
-     * @throws IOException when it did not open, with a message for the user
+     * @throws IOException always, with the command in its message, or why there is none
      */
     public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
-        TerminalBackend backend = backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
+        backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
         List<String> resuming = kind.resuming(session);
-        if (backend != TerminalBackend.HERDR) {
-            throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
-                    + ", run: " + kind.program() + " " + String.join(" ", resuming));
+        throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
+                + ", run: " + kind.program() + " " + String.join(" ", resuming));
+    }
+
+    /** Whether a conversation runs in a tab, in the agent's own interface: in Herdr. In Herdr App it runs hidden. */
+    public boolean tabs() {
+        return backend().filter(backend -> backend == TerminalBackend.HERDR).isPresent();
+    }
+
+    /**
+     * A conversation's tab: the agent's own interface in Herdr, read-only, beside gh-luna.
+     *
+     * @param session the agent's id of the conversation, which gh-luna chose
+     * @param ready whether the agent takes a message now; otherwise it asks the user something first, in its tab
+     */
+    public record Opened(Tab tab, String session, boolean ready) {}
+
+    /**
+     * Opens a tab in Herdr with {@code kind}'s own interface on a conversation, read-only: a new one, or {@code session}
+     * again, as the agent's resume option does. The folder must be {@linkplain AgentTrust trusted}. Blocking, for as long
+     * as the agent starts.
+     *
+     * @param focus whether the tab takes the focus; otherwise the user stays in gh-luna
+     * @throws IOException when it did not open, with a message for the user
+     */
+    public Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+            throws IOException {
+        Path real = folder.toRealPath();
+        String path = pathOutside(real);
+        trust.require(real);
+        Herdr herdr = herdr(path);
+        Executables.onPath(kind.program(), path, windows)
+                .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        String id = session.orElseGet(kind::newSession);
+        List<String> arguments = kind.interactive(id, session.isPresent());
+        Herdr.Started started =
+                herdr.start(kind, real, Herdr.name(kind, id), arguments, title, tabEnvironment(kind, path), focus);
+        return new Opened(started.tab(), id, started.ready());
+    }
+
+    /**
+     * Sends {@code text} to the agent of {@code tab}, once, as {@linkplain TabMessage#plain text its interface takes for
+     * no command}. The folder's trust is checked again first. Whether it arrived is for the agent's record to say.
+     *
+     * @throws IOException when it was not sent, with a message for the user
+     */
+    public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
+        String message = TabMessage.plain(text);
+        if (message.isEmpty()) {
+            throw new IOException("There is no question to ask");
+        }
+        if (message.length() > MAX_MESSAGE) {
+            throw new IOException("The question is too long to send: keep it under " + MAX_MESSAGE + " characters");
         }
         Path real = folder.toRealPath();
         trust.require(real);
-        Path herdr = Executables.onPath("herdr", pathOutside(real), windows)
+        return herdr(pathOutside(real)).prompt(tab, message);
+    }
+
+    // Following a tab, stopping its agent and closing it need no trust, and no folder: a pull that changed the agent
+    // files, or a clone deleted since, must not leave an agent that cannot be stopped
+
+    /** How the agent of {@code tab} stands, by Herdr. Not proof of a message's arrival nor of an answer's end. */
+    public Tab.Look tabState(Tab tab, Path folder) throws IOException {
+        return herdrBeside(folder).look(tab);
+    }
+
+    /** Stops the answer of the agent of {@code tab}, as Escape does in its interface. The conversation goes on. */
+    public void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException {
+        herdrBeside(folder).keys(tab, kind.stopKeys());
+    }
+
+    /** Moves the focus to {@code tab}; false when it is gone. */
+    public boolean focusTab(Tab tab, Path folder) throws IOException {
+        return herdrBeside(folder).focus(tab);
+    }
+
+    /**
+     * Closes {@code tab} and its agent, when it is still the pane gh-luna opened. The agent's own record stays. False
+     * when it was gone already.
+     */
+    public boolean closeTab(Tab tab, Path folder) throws IOException {
+        return herdrBeside(folder).close(tab);
+    }
+
+    /** The reader of the agent's own record of the conversation {@code session} in {@code folder}. */
+    public RecordReader record(AgentKind kind, Path folder, String session) throws IOException {
+        Path real = folder.toRealPath();
+        kind.resuming(session);
+        return new RecordReader(kind, real, session, environment, () -> exportRecord(kind, real, session));
+    }
+
+    /**
+     * OpenCode's record, from its own command, run as the agent is: in the folder, without the repository's own
+     * configuration nor GitHub's token. Empty while OpenCode has none. The folder's trust is not read again for it: it
+     * runs every few seconds, and only reads.
+     */
+    private Optional<String> exportRecord(AgentKind kind, Path folder, String session) throws IOException {
+        String path = pathOutside(folder);
+        Path program = Executables.onPath(kind.program(), path, windows)
+                .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        List<String> command = List.of(
+                program.toString(),
+                "session",
+                "export",
+                "--standalone",
+                kind.resuming(session).getLast());
+        Map<String, String> variables = new HashMap<>(kind.environment());
+        variables.put("PATH", path);
+        variables.putAll(extra);
+        StringBuilder text = new StringBuilder();
+        LiveCommand.Ending ending;
+        try {
+            LiveCommand started = LiveCommand.start(
+                    new LiveCommand.Request(
+                            ofItsOwn(command, path), folder, variables, Agents::withheld, "", EXPORT_TIMEOUT),
+                    line -> {
+                        if (text.length() + line.length() > RecordReader.MAX_BYTES * 2L) {
+                            throw new IllegalStateException("too long");
+                        }
+                        text.append(line).append('\n');
+                    });
+            ending = started.await();
+        } catch (IOException cannotStart) {
+            throw new IOException(kind.title() + "'s record could not be read", cannotStart);
+        }
+        return switch (ending.end()) {
+            case FINISHED -> ending.exitCode() == 0 ? Optional.of(text.toString()) : Optional.empty();
+            case BROKEN -> throw new IOException(kind.title() + "'s record is too long to read");
+            case STOPPED, TIMED_OUT -> throw new IOException(kind.title() + "'s record could not be read in time");
+        };
+    }
+
+    /**
+     * The variables of a tab's shell, over those of Herdr's server, which gh-luna does not choose: GitHub's tokens and
+     * what would widen OpenCode's permissions are blanked, and the agent's own restrictions set.
+     */
+    private Map<String, String> tabEnvironment(AgentKind kind, String path) {
+        Map<String, String> variables = new HashMap<>();
+        TOKENS.forEach(token -> variables.put(token, ""));
+        variables.put("OPENCODE_PERMISSION", "");
+        variables.put("CLAUDECODE", "");
+        variables.putAll(kind.environment());
+        variables.put("PATH", path);
+        variables.putAll(extra);
+        return variables;
+    }
+
+    /** Herdr's command on {@code path}, in Herdr only. */
+    private Herdr herdr(String path) throws IOException {
+        TerminalBackend backend = backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
+        if (backend != TerminalBackend.HERDR) {
+            throw new IOException("gh-luna opens a conversation in a tab in Herdr only for now");
+        }
+        Path herdr = Executables.onPath("herdr", path, windows)
                 .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
-        new Herdr(herdr, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID"))).open(kind, real, session, title);
+        return new Herdr(herdr, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")));
+    }
+
+    /** Herdr's command from outside {@code folder}, which may be gone by now. */
+    private Herdr herdrBeside(Path folder) throws IOException {
+        Path known;
+        try {
+            known = folder.toRealPath();
+        } catch (IOException gone) {
+            known = folder.toAbsolutePath().normalize();
+        }
+        return herdr(pathOutside(known));
     }
 
     /**

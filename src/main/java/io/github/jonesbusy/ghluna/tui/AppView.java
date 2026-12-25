@@ -290,7 +290,7 @@ public final class AppView {
             if (state.doctor().isPresent()) {
                 shown = stack(shown, doctorDialog(state.doctor().get(), width, height, now));
             }
-            return state.quitAsked() ? stack(shown, quitDialog(width)) : shown;
+            return state.quitAsked() ? stack(shown, quitDialog(state, width)) : shown;
         }
         return overlays(state, screen, width, height, now);
     }
@@ -300,13 +300,13 @@ public final class AppView {
         // The doctor opens over anything, even the help: only the quit question goes over it
         if (state.doctor().isPresent()) {
             Element doctor = doctorDialog(state.doctor().get(), width, height, now);
-            return state.quitAsked() ? stack(screen, doctor, quitDialog(width)) : stack(screen, doctor);
+            return state.quitAsked() ? stack(screen, doctor, quitDialog(state, width)) : stack(screen, doctor);
         }
         if (state.helpVisible()) {
             return stack(screen, help(state.help(), width, height));
         }
         if (state.quitAsked()) {
-            return stack(screen, quitDialog(width));
+            return stack(screen, quitDialog(state, width));
         }
         if (state.repoAction().isPresent()) {
             return stack(screen, repoActionDialog(state.repoAction().get(), width, height));
@@ -8225,6 +8225,13 @@ public final class AppView {
                 question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
                 question.add(line("What came so far stays on the agents screen.", theme.label()));
                 esc = KeyMap.KEEP_RUNNING;
+            } else if (named.tabOpen()) {
+                question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
+                        + " and close its Herdr tab?"));
+                question.add(line(
+                        "The tab closes with " + agent + " in it. " + agent
+                                + " keeps its own history of the conversation; gh-luna cannot bring it back here.",
+                        theme.label()));
             } else {
                 question.add(questionLine(
                         "Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
@@ -8575,20 +8582,29 @@ public final class AppView {
     }
 
     /** The question q asks before gh-luna exits. */
-    private Element quitDialog(int width) {
+    private Element quitDialog(AppState state, int width) {
         Line chips = Line.from(
                 Span.styled(" enter ", theme.keyChip()),
                 Span.styled(" quit   ", theme.keyLabel()),
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel()));
-        Element[] rows = {
-            lineElement(padded(questionLine("Quit gh-luna?"))), lineElement(Line.empty()), lineElement(padded(chips))
-        };
-        return dialog(" Quit ", rows)
+        int dialogWidth = confirmWidth(width);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(padded(questionLine("Quit gh-luna?"))));
+        long tabs =
+                state.agents().runs().stream().filter(AgentQuestion::tabOpen).count();
+        if (tabs > 0) {
+            String stay = (tabs == 1 ? "1 Herdr tab of an agent stays open" : tabs + " Herdr tabs of agents stay open")
+                    + ", with the conversation in it" + (tabs == 1 ? "" : "s") + ".";
+            wrap(line(stay, theme.label()), dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(chips)));
+        return dialog(" Quit ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(theme.accent())
-                .width(confirmWidth(width))
-                .length(rows.length + 2);
+                .width(dialogWidth)
+                .length(rows.size() + 2);
     }
 
     /** One thread is named by its title, several are counted. */
@@ -12776,10 +12792,12 @@ public final class AppView {
                     yield KeyMap.AGENT_OPEN_HINTS;
                 }
                 Optional<AgentQuestion> run = agents.run(showing.runId());
-                yield run.filter(AgentQuestion::running).isPresent()
-                        ? KeyMap.AGENT_RUNNING_HINTS
-                        : KeyMap.agentEndedHints(
-                                run.filter(AgentQuestion::continuable).isPresent());
+                boolean tabbed = run.filter(AgentQuestion::tabbed).isPresent();
+                if (run.filter(AgentQuestion::running).isPresent()) {
+                    yield tabbed ? KeyMap.AGENT_TAB_RUNNING_HINTS : KeyMap.AGENT_RUNNING_HINTS;
+                }
+                yield KeyMap.agentEndedHints(
+                        run.filter(AgentQuestion::continuable).isPresent(), tabbed);
             }
         };
     }
@@ -13058,6 +13076,10 @@ public final class AppView {
                 reply
                         ? "Continue the conversation with " + agent + "?"
                         : "Ask " + agent + " about " + asking.repo().fullName() + "?"));
+        if (asking.tabs() && !reply) {
+            question.add(
+                    line("It runs in a new Herdr tab, where you can follow it; its answer shows here.", Style.EMPTY));
+        }
         question.add(line(
                 "It reads " + asking.folder() + " with file reading tools only: no shell, edit, web or MCP tool.",
                 Style.EMPTY));
@@ -13109,11 +13131,26 @@ public final class AppView {
         return switch (run.status()) {
             case STARTING -> "⋯ Starting · " + spent;
             case WORKING -> "⋯ Working · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
-            case NEEDS_YOU -> "? Needs you · " + spent;
+            case NEEDS_YOU -> "? Needs you · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
             case DONE -> "✓ Answered in " + spent;
             case FAILED -> "✗ Failed after " + spent;
             case STOPPED -> "! Stopped after " + spent;
         };
+    }
+
+    /** Where a conversation in a tab of Herdr is, after its state; nothing for a question run hidden. */
+    static String tabState(AgentQuestion run) {
+        if (run.inTab().isEmpty() || run.status() == AgentQuestion.Status.NEEDS_YOU) {
+            return "";
+        }
+        AgentQuestion.InTab tab = run.inTab().get();
+        if (tab.closing()) {
+            return " · closing its Herdr tab";
+        }
+        if (tab.open()) {
+            return " · in a Herdr tab";
+        }
+        return tab.opening() ? " · opening a Herdr tab" : " · its Herdr tab is closed";
     }
 
     /** A run: its state, the question, and the answer laid out from Markdown as it arrives. */
@@ -13126,7 +13163,8 @@ public final class AppView {
         int end = Math.min(rows.size(), start + visible);
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(Line.from(
-                Span.raw(" "), Span.styled(fit(agentState(run, now), Math.max(1, room)), agentStyle(run.status())))));
+                Span.raw(" "),
+                Span.styled(fit(agentState(run, now) + tabState(run), Math.max(1, room)), agentStyle(run.status())))));
         // A conversation has its questions among the rows below: this one then only counts them
         elements.add(lineElement(
                 run.earlier().isEmpty()
@@ -13154,9 +13192,17 @@ public final class AppView {
             footer = line(" " + TerminalText.clean(showing.note().get()), theme.label());
         } else {
             String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-            String keys = run.running()
-                    ? " x stop · y copy · esc hide, it keeps running"
-                    : (run.continuable() ? " R reply · t open in Herdr" : " y copy") + " · n new question · esc close";
+            String keys;
+            if (run.tabbed()) {
+                keys = run.running()
+                        ? " x stop · t go to tab · esc hide, it keeps running"
+                        : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
+            } else {
+                keys = run.running()
+                        ? " x stop · y copy · esc hide, it keeps running"
+                        : (run.continuable() ? " R reply · t open in Herdr" : " y copy")
+                                + " · n new question · esc close";
+            }
             footer = line(keys + position, theme.label());
         }
         elements.add(lineElement(footer));

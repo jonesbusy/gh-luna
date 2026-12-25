@@ -16,6 +16,8 @@ import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -288,6 +290,36 @@ public final class GhLunaApp extends ToolkitApp {
         @Override
         public void trusted(long requestId, Optional<String> unsaved) {
             post(() -> run(model.onAgentFolderTrusted(requestId, unsaved)));
+        }
+
+        @Override
+        public void tabOpened(long runId, Agents.Opened opened) {
+            post(() -> run(model.onTabOpened(runId, opened)));
+        }
+
+        @Override
+        public void tabFailed(long runId, String message) {
+            post(() -> run(model.onTabFailed(runId, message)));
+        }
+
+        @Override
+        public void tabState(long runId, Tab.State state) {
+            post(() -> run(model.onTabState(runId, state)));
+        }
+
+        @Override
+        public void recorded(long runId, Conversation conversation) {
+            post(() -> run(model.onAgentRecorded(runId, conversation)));
+        }
+
+        @Override
+        public void tabClosed(long runId, Optional<String> failure) {
+            post(() -> run(model.onTabClosed(runId, failure)));
+        }
+
+        @Override
+        public void tabFocused(long runId, Optional<String> failure) {
+            post(() -> run(model.onTabFocused(runId, failure)));
         }
 
         @Override
@@ -737,6 +769,20 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.OpenAgent open ->
                 agents.open(open.runId(), open.kind(), open.folder(), open.session(), open.title());
             case AppModel.Effect.StopAgent stop -> agents.stop(stop.runId());
+            case AppModel.Effect.TabAgent talk ->
+                agents.talk(
+                        talk.runId(),
+                        talk.kind(),
+                        talk.folder(),
+                        talk.session(),
+                        talk.tab(),
+                        talk.message(),
+                        talk.title(),
+                        talk.focus());
+            case AppModel.Effect.StopTab stop -> agents.stopTab(stop.runId());
+            case AppModel.Effect.CloseTab close ->
+                agents.closeTab(
+                        close.runId(), close.kind(), close.folder(), close.session(), close.tab(), close.title());
             case AppModel.Effect.CheckAgents check -> agents.check(check.requestId());
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {

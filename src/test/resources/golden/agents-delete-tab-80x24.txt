@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+╭ Agents 1 · keeps 20 ─────────────────────────────────────────────────────────╮
+│ › ✓ done      Claude Code octocat/gh-luna    How is it built?            now │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Remove the conversation with Claude Code about             │       │
+│       │ octocat/gh-luna and close its Herdr tab?                     │       │
+│       │ The tab closes with Claude Code in it. Claude Code keeps     │       │
+│       │ its own history of the conversation; gh-luna cannot bring    │       │
+│       │ it back here.                                                │       │
+│       │ “How is it built?”                                           │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ How is it built?                                                             │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                │
+│ ✓ Answered in 0:00                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit

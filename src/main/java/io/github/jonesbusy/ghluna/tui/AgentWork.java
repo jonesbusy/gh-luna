@@ -5,6 +5,8 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentRun;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import java.io.IOException;
@@ -16,13 +18,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 
 /**
  * Runs the agent effects off the screen's thread: every one of them blocks, finding the agents as much as asking one.
  * The events of a run are grouped, so a fast answer redraws the screen a few times a second rather than once per word,
  * and each group carries the run's id. A stop asked before the agent finished starting stops it as soon as it has.
+ *
+ * <p>A conversation in a tab of Herdr is watched while its tab is open ({@link TabWatch}): a message goes once its agent
+ * takes one, and only once, and the agent's own record is read again every {@link #FAST} or {@link #SLOW}. A record that
+ * costs a process each time ({@link AgentKind#exportsRecord}) is read only when Herdr says something happened, or after
+ * {@link #BACKSTOP}. Herdr's state says whether the agent waits for the user, never whether a message arrived: the
+ * record says that.
  */
 final class AgentWork {
 
@@ -31,6 +41,18 @@ final class AgentWork {
 
     /** How often the screen is drawn again while a run says nothing, so the time it took moves on. */
     static final Duration TICK = Duration.ofSeconds(1);
+
+    /** How often a tab's record is read while its agent answers or a message waits. */
+    static final Duration FAST = Duration.ofSeconds(1);
+
+    /** How often otherwise: a message typed in the tab shows within this. */
+    static final Duration SLOW = Duration.ofSeconds(3);
+
+    /** The least time between two exports of one conversation's record, from the start of one to the next. */
+    static final Duration EXPORT_GAP = Duration.ofSeconds(2);
+
+    /** How long an idle conversation's record goes without an export when Herdr reports nothing new. */
+    static final Duration BACKSTOP = Duration.ofSeconds(30);
 
     static final String NONE_INSTALLED = "No coding agent found on the PATH. gh-luna works with Claude Code (claude),"
             + " OpenCode (opencode) and pi (pi): install one and sign in to it, then press : again";
@@ -55,6 +77,31 @@ final class AgentWork {
 
         /** Opens the conversation in the agent's own interface, and returns once it is there. */
         void open(AgentKind kind, Path folder, String session, String title) throws IOException;
+
+        /** Whether a conversation runs in a tab of Herdr rather than hidden. */
+        boolean tabs();
+
+        Agents.Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+                throws IOException;
+
+        Tab.Sent send(Tab tab, Path folder, String text) throws IOException;
+
+        Tab.Look tabState(Tab tab, Path folder) throws IOException;
+
+        void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException;
+
+        boolean focusTab(Tab tab, Path folder) throws IOException;
+
+        boolean closeTab(Tab tab, Path folder) throws IOException;
+
+        /** The agent's own record of a conversation, which says only what changed since it was read last. */
+        Record record(AgentKind kind, Path folder, String session) throws IOException;
+    }
+
+    /** A record of a conversation, read again and again. */
+    @FunctionalInterface
+    interface Record {
+        Optional<Conversation> changed() throws IOException;
     }
 
     /** Where the answers go: {@link GhLunaApp} hands each to the model on the screen's thread. */
@@ -76,27 +123,75 @@ final class AgentWork {
 
         /** Nothing new: the screen is drawn again for the time spent. */
         void tick();
+
+        /** A conversation's tab is open, or was found open still, with the agent's id of the conversation. */
+        void tabOpened(long runId, Agents.Opened opened);
+
+        /** A conversation's tab, or a message to it, could not go, and why. Nothing more is sent. */
+        void tabFailed(long runId, String message);
+
+        /** How Herdr says the agent of a tab stands, when it changed. */
+        void tabState(long runId, Tab.State state);
+
+        /** The agent's record of a conversation in a tab, when it changed. */
+        void recorded(long runId, Conversation conversation);
+
+        /** {@code Delete} closed a conversation's tab, or why it did not. */
+        void tabClosed(long runId, Optional<String> failure);
+
+        /** The focus went to a conversation's tab, or why it did not. */
+        void tabFocused(long runId, Optional<String> failure);
     }
 
     private final Tools tools;
     private final Answers answers;
     private final Duration grouped;
     private final Duration tick;
+    private final Duration fast;
+    private final Duration slow;
+    private final Duration exportGap;
+    private final Duration backstop;
 
     /** The runs started and not ended, by id. */
     private final Map<Long, Handle> handles = new ConcurrentHashMap<>();
 
     private final AtomicBoolean ticking = new AtomicBoolean();
 
+    /** The conversations in tabs, by run id, while their tab is open or opening. */
+    private final Map<Long, TabWatch> watches = new ConcurrentHashMap<>();
+
+    /** When each conversation's record was exported last, by run id: it outlives the watch, as an export may. */
+    private final Map<Long, Exports> exports = new ConcurrentHashMap<>();
+
     AgentWork(Tools tools, Answers answers) {
         this(tools, answers, GROUPED, TICK);
     }
 
     AgentWork(Tools tools, Answers answers, Duration grouped, Duration tick) {
+        this(tools, answers, grouped, tick, FAST, SLOW, EXPORT_GAP, BACKSTOP);
+    }
+
+    /**
+     * @param fast how often a tab is looked at while its agent answers, and {@code slow} otherwise
+     * @param exportGap the least time between two exports of a record, and {@code backstop} the most while idle
+     */
+    AgentWork(
+            Tools tools,
+            Answers answers,
+            Duration grouped,
+            Duration tick,
+            Duration fast,
+            Duration slow,
+            Duration exportGap,
+            Duration backstop) {
         this.tools = tools;
         this.answers = answers;
         this.grouped = grouped;
         this.tick = tick;
+        this.fast = fast;
+        this.slow = slow;
+        this.exportGap = exportGap;
+        this.backstop = backstop;
     }
 
     /** The real agents: {@link Agents} is the only way one starts, and it checks the trust again just before. */
@@ -134,6 +229,48 @@ final class AgentWork {
             public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
                 agents.open(kind, folder, session, title);
             }
+
+            @Override
+            public boolean tabs() {
+                return agents.tabs();
+            }
+
+            @Override
+            public Agents.Opened openTab(
+                    AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+                    throws IOException {
+                return agents.openTab(kind, folder, session, title, focus);
+            }
+
+            @Override
+            public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
+                return agents.send(tab, folder, text);
+            }
+
+            @Override
+            public Tab.Look tabState(Tab tab, Path folder) throws IOException {
+                return agents.tabState(tab, folder);
+            }
+
+            @Override
+            public void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException {
+                agents.stopTab(kind, tab, folder);
+            }
+
+            @Override
+            public boolean focusTab(Tab tab, Path folder) throws IOException {
+                return agents.focusTab(tab, folder);
+            }
+
+            @Override
+            public boolean closeTab(Tab tab, Path folder) throws IOException {
+                return agents.closeTab(tab, folder);
+            }
+
+            @Override
+            public Record record(AgentKind kind, Path folder, String session) throws IOException {
+                return agents.record(kind, folder, session)::changed;
+            }
         };
     }
 
@@ -165,7 +302,7 @@ final class AgentWork {
             return AgentLookup.refused(NONE_INSTALLED);
         }
         try {
-            return AgentLookup.found(installed, tools.inspect(folder));
+            return AgentLookup.found(installed, tools.inspect(folder)).inTabs(tools.tabs());
         } catch (UntrustedFolderException refused) {
             return AgentLookup.refused(refused.getMessage()
                     + ". No agent runs where git may not: trust the folder for git first (r on the overview asks)");
@@ -230,13 +367,85 @@ final class AgentWork {
         return handles.containsKey(runId);
     }
 
+    /**
+     * A conversation in a tab: its tab opens when none is open for it, again on {@code session} with the agent's resume
+     * option once it was closed; {@code message} goes once its agent takes one; {@code focus} moves the focus there.
+     */
+    void talk(
+            long runId,
+            AgentKind kind,
+            Path folder,
+            Optional<String> session,
+            Optional<Tab> tab,
+            Optional<String> message,
+            String title,
+            boolean focus) {
+        // A watch that is ending takes nothing more: a new one opens the tab again
+        TabWatch watch = watches.compute(
+                runId,
+                (id, running) -> running != null && running.alive
+                        ? running
+                        : new TabWatch(id, kind, folder, title, session, tab));
+        message.ifPresent(watch.outbox::add);
+        if (focus) {
+            watch.focus = true;
+        }
+        watch.wake();
+        startTicking();
+    }
+
+    /** {@code x} on a conversation in a tab: a message that waits never goes, and an answer under way stops. */
+    void stopTab(long runId) {
+        TabWatch watch = watches.get(runId);
+        if (watch != null) {
+            watch.outbox.clear();
+            watch.stop = true;
+            watch.wake();
+        }
+    }
+
+    /**
+     * {@code Delete}: the tab closes, the one gh-luna opened only, and nothing is watched any more. When it does not
+     * close, it is watched again, as the row stays.
+     */
+    void closeTab(
+            long runId, AgentKind kind, Path folder, Optional<String> session, Optional<Tab> known, String title) {
+        TabWatch watch = watches.remove(runId);
+        Optional<Tab> tab = known;
+        if (watch != null) {
+            watch.end();
+            tab = Optional.ofNullable(watch.tab).or(() -> known);
+        }
+        Optional<Tab> closing = tab;
+        background("gh-luna-agent-close", () -> {
+            Optional<String> failure = Optional.empty();
+            try {
+                if (closing.isPresent()) {
+                    tools.closeTab(closing.get(), folder);
+                }
+                exports.remove(runId);
+            } catch (IOException | RuntimeException failed) {
+                failure = Optional.of(messageOf(failed, "Herdr did not close the tab"));
+                if (session.isPresent()) {
+                    talk(runId, kind, folder, session, closing, Optional.empty(), title, false);
+                }
+            }
+            answers.tabClosed(runId, failure);
+        });
+    }
+
+    /** Whether a conversation of {@code runId} has its tab watched. */
+    boolean watching(long runId) {
+        return watches.containsKey(runId);
+    }
+
     private void startTicking() {
         if (!ticking.compareAndSet(false, true)) {
             return;
         }
         background("gh-luna-agent-tick", () -> {
             try {
-                while (!handles.isEmpty()) {
+                while (!handles.isEmpty() || watches.values().stream().anyMatch(TabWatch::busy)) {
                     Thread.sleep(tick);
                     answers.tick();
                 }
@@ -245,7 +454,7 @@ final class AgentWork {
             } finally {
                 ticking.set(false);
                 // A run started between the last look and the end of this loop needs the ticks too
-                if (!handles.isEmpty()) {
+                if (!handles.isEmpty() || watches.values().stream().anyMatch(TabWatch::busy)) {
                     startTicking();
                 }
             }
@@ -330,6 +539,304 @@ final class AgentWork {
             List<AgentEvent> sent = List.copyOf(waiting);
             waiting.clear();
             answers.events(runId, sent);
+        }
+    }
+
+    /** The exports of one conversation's record: one at a time, whichever watch asks. */
+    private static final class Exports {
+
+        final ReentrantLock running = new ReentrantLock();
+        private volatile long started;
+        private volatile boolean any;
+
+        void start() {
+            started = System.nanoTime();
+            any = true;
+        }
+
+        /** Whether the last one started {@code time} ago or more, or there was none. */
+        boolean past(Duration time) {
+            return left(time) <= 0;
+        }
+
+        /** How many nanoseconds remain until {@code time} has passed since the last one started. */
+        long left(Duration time) {
+            return any ? time.toNanos() - (System.nanoTime() - started) : 0;
+        }
+    }
+
+    /**
+     * One conversation in a tab, on a thread of its own while the tab is open: it opens the tab, sends what waits once
+     * the agent takes a message, and reads the record. A message is sent once: Herdr may call one stalled that arrived,
+     * so no state of Herdr's makes it go again. A tab gone with a message still waiting opens again on the conversation.
+     */
+    private final class TabWatch {
+
+        private final long runId;
+        private final AgentKind kind;
+        private final Path folder;
+        private final String title;
+        private volatile Optional<String> session;
+        private volatile Tab tab;
+        final ConcurrentLinkedQueue<String> outbox = new ConcurrentLinkedQueue<>();
+        volatile boolean focus;
+        volatile boolean stop;
+        private volatile boolean ended;
+        volatile boolean alive = true;
+
+        /** Whether the agent answers, by its record, or was just sent a message the record does not show yet. */
+        private volatile boolean answering;
+
+        private Optional<String> refusal = Optional.empty();
+        private Tab.State state;
+        private boolean working;
+        private Record record;
+
+        /** Herdr's counter at the last look, and at the last export. */
+        private long changes;
+
+        private long exportedAt = -1;
+
+        /** When the conversation last showed something new, by {@link System#nanoTime}. */
+        private long news = System.nanoTime();
+
+        private final Object nap = new Object();
+
+        TabWatch(long runId, AgentKind kind, Path folder, String title, Optional<String> session, Optional<Tab> tab) {
+            this.runId = runId;
+            this.kind = kind;
+            this.folder = folder;
+            this.title = title;
+            this.session = session;
+            this.tab = tab.orElse(null);
+            Thread.ofVirtual().name("gh-luna-agent-tab").start(this::run);
+        }
+
+        /** Whether the screen needs its ticks: the tab opens, a message waits, or the agent answers. */
+        boolean busy() {
+            return tab == null || !outbox.isEmpty() || answering;
+        }
+
+        void wake() {
+            synchronized (nap) {
+                nap.notifyAll();
+            }
+        }
+
+        void end() {
+            ended = true;
+            wake();
+        }
+
+        private void run() {
+            try {
+                while (!ended) {
+                    if (tab == null && !open()) {
+                        return;
+                    }
+                    if (!step()) {
+                        return;
+                    }
+                    synchronized (nap) {
+                        if (!ended && !focus && !stop) {
+                            nap.wait((busy() ? fast : slow).toMillis());
+                        }
+                    }
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } finally {
+                alive = false;
+                watches.remove(runId, this);
+                // A message given while it ended still goes, in a new watch
+                if (!ended && (!outbox.isEmpty() || focus) && session.isPresent()) {
+                    talk(
+                            runId,
+                            kind,
+                            folder,
+                            session,
+                            Optional.empty(),
+                            Optional.ofNullable(outbox.poll()),
+                            title,
+                            focus);
+                }
+            }
+        }
+
+        /** Opens the tab; false when it did not open, and the screen was told why. */
+        private boolean open() {
+            try {
+                boolean focused = focus;
+                focus = false;
+                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused);
+                session = Optional.of(opened.session());
+                tab = opened.tab();
+                record = null;
+                exportedAt = -1;
+                state = opened.ready() ? Tab.State.READY : Tab.State.BLOCKED;
+                answers.tabOpened(runId, opened);
+                if (focused) {
+                    answers.tabFocused(runId, Optional.empty());
+                }
+                return true;
+            } catch (IOException | RuntimeException failed) {
+                outbox.clear();
+                answers.tabFailed(runId, messageOf(failed, kind.title() + " could not be opened in Herdr"));
+                return false;
+            }
+        }
+
+        /** One look at the tab; false once it is gone for good or was closed. */
+        private boolean step() throws InterruptedException {
+            Tab.State now = state;
+            try {
+                Tab.Look look = tools.tabState(tab, folder);
+                now = look.state();
+                working = look.working();
+                if (look.changes() != changes) {
+                    changes = look.changes();
+                    news = System.nanoTime();
+                }
+            } catch (IOException | RuntimeException unknown) {
+                // As at the last look
+            }
+            if (ended) {
+                return false;
+            }
+            if (now == Tab.State.GONE) {
+                if (outbox.isEmpty() && !focus) {
+                    awaitExport();
+                }
+                read(true);
+                tab = null;
+                state = null;
+                if (!outbox.isEmpty() || focus) {
+                    // Opened again on the conversation, for the message the user asked to send or the focus
+                    return true;
+                }
+                answers.tabState(runId, Tab.State.GONE);
+                return false;
+            }
+            if (now != null && now != state) {
+                state = now;
+                answers.tabState(runId, now);
+            }
+            if (focus) {
+                focus = false;
+                try {
+                    if (!tools.focusTab(tab, folder)) {
+                        focus = true;
+                        return true;
+                    }
+                    answers.tabFocused(runId, Optional.empty());
+                } catch (IOException | RuntimeException failed) {
+                    answers.tabFocused(runId, Optional.of(messageOf(failed, "Herdr did not move the focus")));
+                }
+            }
+            if (stop) {
+                stop = false;
+                // An agent that asks the user something is left to the user: Escape would answer it
+                if ((answering || working) && state != Tab.State.BLOCKED) {
+                    try {
+                        tools.stopTab(kind, tab, folder);
+                    } catch (IOException | RuntimeException failed) {
+                        answers.tabFailed(runId, messageOf(failed, kind.title() + " could not be stopped"));
+                    }
+                }
+            }
+            send();
+            read(false);
+            return true;
+        }
+
+        /** The message that waits, once the agent takes one: not while it starts or asks the user something. */
+        private void send() {
+            String message = outbox.peek();
+            if (message == null || state != Tab.State.READY) {
+                return;
+            }
+            if (refusal.isPresent()) {
+                outbox.clear();
+                answers.tabFailed(runId, refusal.get());
+                return;
+            }
+            try {
+                Tab.Sent sent = tools.send(tab, folder, message);
+                if (sent == Tab.Sent.SENT) {
+                    outbox.poll();
+                    answering = true;
+                    news = System.nanoTime();
+                } else if (sent == Tab.Sent.BLOCKED) {
+                    state = Tab.State.BLOCKED;
+                    answers.tabState(runId, state);
+                }
+            } catch (IOException | RuntimeException failed) {
+                outbox.clear();
+                answers.tabFailed(runId, messageOf(failed, "The message could not be sent to " + kind.title()));
+            }
+        }
+
+        /** The record of a tab that is gone is read once more, past the gap, for the end of its last answer. */
+        private void awaitExport() throws InterruptedException {
+            Exports done = exports.get(runId);
+            if (!kind.exportsRecord() || done == null) {
+                return;
+            }
+            synchronized (nap) {
+                for (long left = done.left(exportGap); left > 0 && !ended; left = done.left(exportGap)) {
+                    nap.wait(left / 1_000_000 + 1);
+                }
+            }
+        }
+
+        /** Reads the record, unless reading it costs an export that is not due; {@code last} asks for one all the same. */
+        private void read(boolean last) {
+            if (!kind.exportsRecord()) {
+                readNow();
+                return;
+            }
+            Exports done = exports.computeIfAbsent(runId, _ -> new Exports());
+            if (!done.running.tryLock()) {
+                return;
+            }
+            try {
+                if (done.past(exportGap) && (last || due(done))) {
+                    exportedAt = changes;
+                    done.start();
+                    readNow();
+                }
+            } finally {
+                done.running.unlock();
+            }
+        }
+
+        /**
+         * Whether an export may show something new: Herdr's counter moved since the last one, or the agent answers. A
+         * record that says so for {@link #backstop} with nothing new, and Herdr not, was left by an agent that died.
+         */
+        private boolean due(Exports done) {
+            boolean recent = System.nanoTime() - news < backstop.toNanos();
+            return changes != exportedAt || working || answering && recent || done.past(backstop);
+        }
+
+        private void readNow() {
+            try {
+                if (record == null) {
+                    if (session.isEmpty()) {
+                        return;
+                    }
+                    record = tools.record(kind, folder, session.get());
+                }
+                Optional<Conversation> changed = record.changed();
+                if (changed.isPresent()) {
+                    news = System.nanoTime();
+                    answering = changed.get().answering();
+                    refusal = changed.get().refusal();
+                    answers.recorded(runId, changed.get());
+                }
+            } catch (IOException | RuntimeException unreadable) {
+                // Read again at a later look: the agent may be writing it
+            }
         }
     }
 }

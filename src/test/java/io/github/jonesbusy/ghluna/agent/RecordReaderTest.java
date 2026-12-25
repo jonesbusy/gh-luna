@@ -1,0 +1,205 @@
+package io.github.jonesbusy.ghluna.agent;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
+import io.github.jonesbusy.ghluna.agent.Conversation.Turn;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The agents' own records, recorded from real conversations without paths nor accounts, read as gh-luna reads them. */
+class RecordReaderTest {
+
+    private static final Path CLONE = Path.of("/work/gh-luna");
+
+    @TempDir
+    Path home;
+
+    private final Map<String, String> environment = new HashMap<>();
+
+    private static String resource(String name) throws IOException {
+        try (InputStream in = RecordReaderTest.class.getResourceAsStream("/agents/" + name)) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private RecordReader reader(AgentKind kind, String session) {
+        environment.put("HOME", home.toString());
+        return new RecordReader(kind, CLONE, session, environment::get, Optional::empty);
+    }
+
+    private static Turn turn(String question, String answer, Ending ending) {
+        return new Turn(question, answer, ending, Optional.empty(), "");
+    }
+
+    @Test
+    void claudeCodesRecordGivesTheQuestionsAskedHereAndInTheTab() throws IOException {
+        Path file = home.resolve(".claude/projects/-work-gh-luna/c1.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, resource("claude-record.jsonl"));
+
+        Conversation read = reader(AgentKind.CLAUDE, "c1").changed().orElseThrow();
+
+        assertEquals(3, read.turns().size(), read.toString());
+        // gh-luna's first message whole: the model takes what it says before the question off
+        assertTrue(read.turns().get(0).question().endsWith("Question:\nWhat does it build?"));
+        assertEquals(
+                "I'll read the build file.\n\nIt builds a **native** terminal UI.",
+                read.turns().get(0).answer());
+        assertEquals(Ending.DONE, read.turns().get(0).ending());
+        // A command typed in the tab, its output and Claude Code's own notes are no question
+        assertEquals(
+                turn("Typed in the tab: and the tests?", "The tests use JUnit", Ending.STOPPED),
+                read.turns().get(1));
+        assertEquals(
+                new Turn(
+                        "Write a file", "", Ending.ANSWERING, Optional.of(new AgentEvent.ToolUsed("Grep", "TODO")), ""),
+                read.turns().get(2));
+        // The last line, written in part, is skipped
+        assertFalse(read.cut());
+    }
+
+    @Test
+    void piRecordGivesItsTurnsAndHowEachEnded() throws IOException {
+        Path file = home.resolve(".pi/agent/sessions/--work-gh-luna--/2026-12-25T16-28-18-518Z_p1.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, resource("pi-record.jsonl"));
+
+        Conversation read = reader(AgentKind.PI, "p1").changed().orElseThrow();
+
+        assertEquals(
+                List.of(
+                        turn("What does it build?", "A native terminal UI.", Ending.DONE),
+                        turn("Write an essay.", "# The Moon", Ending.STOPPED),
+                        new Turn("And now?", "", Ending.FAILED, Optional.empty(), "pi: 429 rate limited")),
+                read.turns());
+    }
+
+    @Test
+    void openCodesExportGivesItsTurnsAndTheAgentThatAnswered() throws IOException {
+        String document = resource("opencode-record.json");
+        Conversation read = new RecordReader(
+                        AgentKind.OPENCODE, CLONE, "ses_1", environment::get, () -> Optional.of(document))
+                .changed()
+                .orElseThrow();
+        assertEquals(
+                List.of(
+                        turn("What does it build?", "A native terminal UI.", Ending.DONE),
+                        turn("Write an essay.", "The Moon has", Ending.STOPPED),
+                        new Turn(
+                                "Keep reading",
+                                "",
+                                Ending.ANSWERING,
+                                Optional.of(new AgentEvent.ToolUsed("read", "src/App.java")),
+                                "")),
+                read.turns());
+        assertEquals(Optional.empty(), read.refusal());
+
+        Conversation other = new OpenCodeRecord()
+                .document(document.replace(
+                        "\"agent\": \"gh-luna\", \"content\": [{\"type\": \"reasoning\"",
+                        "\"agent\": \"build\", \"content\": [{\"type\": \"reasoning\""));
+        assertTrue(other.refusal().orElseThrow().contains("its agent build, which is not read-only"));
+    }
+
+    @Test
+    void aRecordReadAgainSaysNothingUntilItChanges() throws IOException {
+        Path file = home.resolve(".claude/projects/-work-gh-luna/c1.jsonl");
+        Files.createDirectories(file.getParent());
+        String first = "{\"type\":\"user\",\"message\":{\"content\":\"one\"}}\n";
+        Files.writeString(file, first);
+        RecordReader reader = reader(AgentKind.CLAUDE, "c1");
+
+        assertEquals(
+                List.of(turn("one", "", Ending.ANSWERING)),
+                reader.changed().orElseThrow().turns());
+        assertEquals(Optional.empty(), reader.changed());
+
+        // Written in part: nothing new yet, then whole
+        Files.writeString(
+                file,
+                "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"te",
+                StandardOpenOption.APPEND);
+        Files.setLastModifiedTime(file, FileTime.from(Instant.now().plusSeconds(5)));
+        assertEquals(Optional.empty(), reader.changed());
+        Files.writeString(
+                file,
+                first + "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":"
+                        + "\"two\"}],\"stop_reason\":\"end_turn\"}}\n");
+        Files.setLastModifiedTime(file, FileTime.from(Instant.now().plusSeconds(10)));
+        assertEquals(
+                List.of(turn("one", "two", Ending.DONE)),
+                reader.changed().orElseThrow().turns());
+    }
+
+    @Test
+    void aRecordNotWrittenYetIsNothingAndOneElsewhereIsFound() throws IOException {
+        RecordReader reader = reader(AgentKind.CLAUDE, "c2");
+        assertEquals(Optional.empty(), reader.changed());
+        // Claude Code shortens the folder name of a long path: any of its folders may hold it
+        Path file = home.resolve(".claude/projects/-work-gh-luna-1a2b/c2.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"type\":\"user\",\"message\":{\"content\":\"late\"}}\n");
+        assertEquals(
+                List.of(turn("late", "", Ending.ANSWERING)),
+                reader.changed().orElseThrow().turns());
+    }
+
+    @Test
+    void theRecordFollowsTheAgentsOwnFolderVariables() throws IOException {
+        Path elsewhere = home.resolve("config");
+        environment.put("CLAUDE_CONFIG_DIR", elsewhere.toString());
+        Path file = elsewhere.resolve("projects/-work-gh-luna/c3.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "{\"type\":\"user\",\"message\":{\"content\":\"there\"}}\n");
+        assertEquals(
+                1,
+                reader(AgentKind.CLAUDE, "c3").changed().orElseThrow().turns().size());
+    }
+
+    @Test
+    void onlyTheEndOfALongRecordIsRead() throws IOException {
+        Path file = home.resolve("long.jsonl");
+        String line = "{\"type\":\"user\",\"message\":{\"content\":\"" + "x".repeat(1000) + "\"}}\n";
+        try (var out = Files.newBufferedWriter(file)) {
+            for (int i = 0; i < RecordReader.MAX_BYTES / line.length() + 10; i++) {
+                out.write(line);
+            }
+        }
+        RecordReader.Tail tail = RecordReader.tail(file);
+        assertTrue(tail.cut());
+        assertTrue(tail.text().startsWith("{\"type\""));
+        assertTrue(tail.text().length() <= RecordReader.MAX_BYTES);
+    }
+
+    @Test
+    void theFoldersAreNamedAsTheAgentsNameThem() {
+        assertEquals("-home-me--pi-agent-gh-luna", RecordReader.claudeFolder(Path.of("/home/me/.pi/agent/gh-luna")));
+        assertEquals("--home-me-.pi-agent-gh-luna--", RecordReader.piFolder(Path.of("/home/me/.pi/agent/gh-luna")));
+    }
+
+    @Test
+    void openCodesRecordIsNothingWhileItHasNone() throws IOException {
+        AtomicReference<Optional<String>> printed = new AtomicReference<>(Optional.empty());
+        RecordReader reader = new RecordReader(AgentKind.OPENCODE, CLONE, "ses_1", environment::get, printed::get);
+        assertEquals(Optional.empty(), reader.changed());
+        printed.set(Optional.of("{\"messages\":[{\"type\":\"user\",\"text\":\"hi\"}]}"));
+        assertEquals(1, reader.changed().orElseThrow().turns().size());
+        assertEquals(Optional.empty(), reader.changed());
+    }
+}

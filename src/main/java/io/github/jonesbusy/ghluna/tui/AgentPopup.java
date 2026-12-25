@@ -30,6 +30,7 @@ public sealed interface AgentPopup {
      * @param seen what the user is shown, which is what gets trusted
      * @param installed the agents found, for the editor that follows
      * @param saving whether Enter was pressed and the answer is being kept
+     * @param tabs whether the conversation runs in a tab of Herdr
      */
     record Trusting(
             long requestId,
@@ -37,7 +38,8 @@ public sealed interface AgentPopup {
             AgentTrust.Inspection seen,
             List<AgentKind> installed,
             Optional<Long> follows,
-            boolean saving)
+            boolean saving,
+            boolean tabs)
             implements AgentPopup {
 
         public Trusting {
@@ -45,7 +47,7 @@ public sealed interface AgentPopup {
         }
 
         Trusting asSaving() {
-            return new Trusting(requestId, repo, seen, installed, follows, true);
+            return new Trusting(requestId, repo, seen, installed, follows, true, tabs);
         }
     }
 
@@ -56,6 +58,7 @@ public sealed interface AgentPopup {
      * @param installed the agents found, at least one; Tab picks another. A follow-up has its own agent alone
      * @param note why Ctrl+S did not propose, or that the trust could not be kept
      * @param discarding whether Esc was pressed once on a question typed: once more drops it
+     * @param tabs whether the conversation runs in a tab of Herdr, in the agent's own interface, rather than hidden
      */
     record Asking(
             RepoRef repo,
@@ -66,7 +69,8 @@ public sealed interface AgentPopup {
             TextEdit edit,
             boolean proposed,
             boolean discarding,
-            Optional<String> note)
+            Optional<String> note,
+            boolean tabs)
             implements AgentPopup {
 
         public Asking {
@@ -82,8 +86,9 @@ public sealed interface AgentPopup {
                 List<AgentKind> installed,
                 AgentKind kind,
                 Optional<Long> follows,
-                Optional<String> note) {
-            return new Asking(repo, folder, installed, kind, follows, TextEdit.of(""), false, false, note);
+                Optional<String> note,
+                boolean tabs) {
+            return new Asking(repo, folder, installed, kind, follows, TextEdit.of(""), false, false, note, tabs);
         }
 
         /** Whether the keys type the question. */
@@ -92,26 +97,26 @@ public sealed interface AgentPopup {
         }
 
         Asking with(TextEdit value) {
-            return new Asking(repo, folder, installed, kind, follows, value, false, false, Optional.empty());
+            return new Asking(repo, folder, installed, kind, follows, value, false, false, Optional.empty(), tabs);
         }
 
         Asking withNote(String value) {
-            return new Asking(repo, folder, installed, kind, follows, edit, false, false, Optional.of(value));
+            return new Asking(repo, folder, installed, kind, follows, edit, false, false, Optional.of(value), tabs);
         }
 
         Asking asProposed(boolean value) {
-            return new Asking(repo, folder, installed, kind, follows, edit, value, false, Optional.empty());
+            return new Asking(repo, folder, installed, kind, follows, edit, value, false, Optional.empty(), tabs);
         }
 
         Asking askingToDiscard() {
-            return new Asking(repo, folder, installed, kind, follows, edit, false, true, note);
+            return new Asking(repo, folder, installed, kind, follows, edit, false, true, note, tabs);
         }
 
         /** The next agent installed, round. */
         Asking nextAgent(int step) {
             int at = installed.indexOf(kind);
             AgentKind next = installed.get(Math.floorMod(at + step, installed.size()));
-            return new Asking(repo, folder, installed, next, follows, edit, false, false, note);
+            return new Asking(repo, folder, installed, next, follows, edit, false, false, note, tabs);
         }
     }
 

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ? Needs you · 0:00 · it asks you in its Herdr tab: t goes there          │ │
+│ │ Q  How is it built?                                                      │ │
+│ │ Waiting for the answer…                                                  │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ x stop · t go to tab · esc hide, it keeps running                        │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  hide  t  go to tab  ↑↓  scroll  q  quit ⋯ 1 agent · 1 needs you  ✓ 13:00
