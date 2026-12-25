@@ -1,12 +1,20 @@
 package io.github.jonesbusy.ghluna.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TerminalBackendTest {
+
+    @Test
+    void onlyHerdrProvidesInteractiveTabs() {
+        assertTrue(TerminalBackend.HERDR.tabs().isPresent());
+        assertFalse(TerminalBackend.HERDR_APP.tabs().isPresent());
+    }
 
     private static Optional<TerminalBackend> with(Map<String, String> environment) {
         return TerminalBackend.detect(environment::get);
