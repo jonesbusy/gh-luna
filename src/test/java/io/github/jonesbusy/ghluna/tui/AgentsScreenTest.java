@@ -547,4 +547,50 @@ class AgentsScreenTest {
 
         assertTrue(model.state().repoPopup().isPresent(), "Esc comes back to it");
     }
+
+    @Test
+    void markAllRemovesOnlyTheFinishedRunsAfterConfirmation() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        long three = asked(model, "Three?");
+        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        shown(model);
+        model.update(Command.MARK_ALL);
+        model.update(Command.DELETE);
+        assertTrue(agents(model).list().proposed().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(3, agents(model).runs().size());
+        model.update(Command.DELETE);
+        model.onAgentEvents(three, List.of(new AgentEvent.Done()));
+        model.update(Command.OPEN);
+        assertEquals(
+                List.of(three),
+                agents(model).runs().stream().map(AgentQuestion::id).toList());
+    }
+
+    @Test
+    void cleanupHonoursTheFilterAndSpaceCanExcludeOneRun() {
+        AppModel model = overview();
+        long hidden = asked(model, "Hidden");
+        long one = asked(model, "Keep one");
+        long two = asked(model, "Keep two");
+        for (long id : List.of(hidden, one, two)) {
+            model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+        }
+        shown(model);
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, "Keep");
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK_ALL);
+        assertEquals(2, agents(model).list().marked().size());
+        long keep = selected(model);
+        model.update(Command.MARK);
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        assertTrue(agents(model).run(hidden).isPresent());
+        assertTrue(agents(model).run(keep).isPresent());
+        assertEquals(2, agents(model).runs().size());
+    }
 }

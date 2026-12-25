@@ -21,4 +21,4 @@
 │ Claude Code · octocat/gh-luna · /work/gh-luna                                │
 │ ✓ Answered in 0:00                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  enter  answer  esc  back  del  remove  g  repository  ?  help  q  quit
+  enter  answer  esc  back  del  remove  space  mark  ?  help  q  quit

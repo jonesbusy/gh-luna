@@ -470,4 +470,48 @@ class AgentTabTest {
         model.update(Command.QUIT);
         ScreensGoldenTest.assertGolden("quit-tabs-open-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void deleteNeverClosesATabThatStartedWorkingAfterTheProposal() {
+        AppModel model = onAgentsScreen(answered());
+        long id = run(model).id();
+        model.update(Command.DELETE);
+        model.onAgentRecorded(id, record(turn("Next", "Partial", Ending.ANSWERING)));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(run(model).running());
+        assertFalse(run(model).inTab().orElseThrow().closing());
+    }
+
+    @Test
+    void deleteCannotLoseATabWhileItReopens() {
+        AppModel model = answered();
+        model.onTabState(run(model).id(), Tab.State.GONE);
+        model.update(Command.DRAFT);
+        onAgentsScreen(model);
+        model.update(Command.DELETE);
+        assertTrue(model.state().agents().list().proposed().isEmpty());
+    }
+
+    @Test
+    void aFailedCloseStaysVisibleEvenWhenAnotherTabClosesLater() throws IOException {
+        AppModel model = answered();
+        long first = run(model).id();
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.TabAgent second = asked(model, "How do I test it?");
+        model.onTabOpened(second.runId(), new Agents.Opened(new Tab("w1:p7", "term_7", "luna-2"), "c-2", true));
+        model.onAgentRecorded(second.runId(), record(turn(sent("How do I test it?"), "JUnit", Ending.DONE)));
+        onAgentsScreen(model);
+        model.update(Command.MARK_ALL);
+        model.update(Command.DELETE);
+        ScreensGoldenTest.assertGolden("agents-cleanup-80x24.txt", model, 80, 24);
+        Effect.Batch batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        assertEquals(2, batch.effects().size());
+        model.onTabClosed(first, Optional.of("busy"));
+        model.onTabClosed(second.runId(), Optional.empty());
+        AgentState state = model.state().agents();
+        assertEquals(1, state.runs().size());
+        assertEquals(first, state.runs().getFirst().id());
+        assertTrue(state.runs().getFirst().removable());
+        assertFalse(state.list().note().orElseThrow().ok());
+    }
 }

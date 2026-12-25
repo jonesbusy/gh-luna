@@ -911,4 +911,28 @@ class AgentWorkTest {
         eventually(() -> !work.watching(1));
         assertEquals(List.of(), tools.sent);
     }
+
+    @Test
+    void aFreshWorkingStateProtectsATabFromAStaleClose() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.working = true;
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.closeTab(1, AgentKind.CLAUDE, CLONE, Optional.of("s-1"), Optional.of(FakeTools.TAB), "t");
+        assertTrue(answers.until(Closed.class).failure().isPresent());
+        assertTrue(tools.closed.isEmpty());
+    }
+
+    @Test
+    void aFailedLookupDoesNotKeepExportingAnIdleConversationAsWorking() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.working = true;
+        tools.conversation = conversation(Conversation.Ending.DONE);
+        openCode(tools, new Recorded(), QUICK, Duration.ofMinutes(1));
+        tools.unavailable = true;
+        Thread.sleep(100);
+        int reads = tools.reads.get();
+        Thread.sleep(200);
+        assertEquals(reads, tools.reads.get());
+    }
 }

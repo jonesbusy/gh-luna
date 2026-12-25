@@ -421,14 +421,22 @@ final class AgentWork {
         Optional<Tab> tab = known;
         if (watch != null) {
             watch.end();
-            tab = Optional.ofNullable(watch.tab).or(() -> known);
+            if (known.isEmpty()) {
+                tab = Optional.ofNullable(watch.tab);
+            }
         }
         Optional<Tab> closing = tab;
         background("gh-luna-agent-close", () -> {
             Optional<String> failure = Optional.empty();
             try {
                 if (closing.isPresent()) {
-                    tools.closeTab(closing.get(), folder);
+                    Tab.Look look = tools.tabState(closing.get(), folder);
+                    if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
+                        throw new IOException("The agent is active or needs you");
+                    }
+                    if (look.state() != Tab.State.GONE) {
+                        tools.closeTab(closing.get(), folder);
+                    }
                 }
                 exports.remove(runId);
             } catch (IOException | RuntimeException failed) {
@@ -704,6 +712,7 @@ final class AgentWork {
                     news = System.nanoTime();
                 }
             } catch (IOException | RuntimeException unknown) {
+                working = false;
                 // A stale READY must never authorize input to a pane we could not identify.
                 if (focus) {
                     focus = false;
@@ -731,6 +740,9 @@ final class AgentWork {
                 if (!outbox.isEmpty() || focus) {
                     // Opened again on the conversation, for the message the user asked to send or the focus
                     return true;
+                }
+                if (!ended) {
+                    exports.remove(runId);
                 }
                 answers.tabState(runId, Tab.State.GONE);
                 return false;

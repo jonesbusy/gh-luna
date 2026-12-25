@@ -64,6 +64,12 @@ public final class RecordReader {
         if (now.isEmpty() || now.equals(last)) {
             return Optional.empty();
         }
+        // A file being rewritten or a partial export can briefly have no complete turns.
+        if (now.get().turns().isEmpty()
+                && now.get().refusal().isEmpty()
+                && last.flatMap(Conversation::last).isPresent()) {
+            return Optional.empty();
+        }
         last = now;
         return now;
     }
@@ -87,10 +93,11 @@ public final class RecordReader {
         if (stamp.equals(Optional.of(now)) && last.isPresent()) {
             return last;
         }
-        stamp = Optional.of(now);
         Tail tail = tail(file.get());
         AgentRecord record = kind == AgentKind.CLAUDE ? new ClaudeRecord() : new PiRecord();
-        return Optional.of(record.lines(tail.text().lines().toList(), tail.cut()));
+        Conversation read = record.lines(tail.text().lines().toList(), tail.cut());
+        stamp = Optional.of(now);
+        return Optional.of(read);
     }
 
     /** The end of a file, from its first whole line, decoded whatever bytes it holds. */

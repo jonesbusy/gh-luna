@@ -1326,7 +1326,12 @@ the repository of the run under the cursor.
   repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer. When the screen
   was opened from a pull request whose review keeps comments not sent yet, `g` would drop them: it asks once, and a
   second `g` goes. Any other key keeps them, and `Esc` goes back to the pull request to send them.
-- `x` stops the run under the cursor and `Delete` removes one that ended from the list, with its answer. Both ask first,
+- **Clean up finished runs.** Use `Space` to toggle a mark, or `Ctrl+A` to mark all finished runs matching the
+  filter, including rows off screen. Press `Ctrl+A` again to clear them. `Delete` asks once before removing the marked
+  answers and closing their Herdr tabs. `Esc` cancels the confirmation. Another `Esc` clears the marks, as does
+  changing the filter. Runs that changed while the confirmation was open stay in the list. A tab that Herdr reports
+  as active or waiting for you stays open. Failed closes keep their rows for another try.
+- `x` stops the run under the cursor. With no marks, `Delete` removes one finished run and its answer. Both ask first,
   and act on the run they named, whatever is under the cursor once confirmed. `Delete` on a conversation in a Herdr tab
   also closes that tab, with its agent, and its confirmation says so: only the tab gh-luna opened, known by what Herdr
   answered when it opened it, never by its place or its label. A tab you closed already is no error. When the tab does
@@ -1406,7 +1411,7 @@ The full list of writes:
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you confirmed (`herdr tab create
   --no-focus`, `agent start`), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the
   Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
-  `Delete` on the agents screen (`pane close`).
+  `Delete` on the agents screen for one run or several marked runs (`pane close`).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

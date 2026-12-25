@@ -270,6 +270,9 @@ Not covered: a script elsewhere in the repository that one of those files calls,
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
 
+On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished runs
+matching the filter. Changing the filter clears the marks. `Delete` asks before removing them.
+
 ### Codex CLI
 
 Install `codex` on the `PATH` and run `codex login`. The integration was tested with Codex CLI 0.180.0.

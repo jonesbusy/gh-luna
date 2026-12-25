@@ -1166,6 +1166,19 @@ public final class AppModel {
     /** The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. */
     private AgentState agents = AgentState.NONE;
 
+    /** Asynchronous closes from one confirmation can finish in any order. */
+    private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed) {
+        Note summary() {
+            String text = "Removed " + removed + (waiting.isEmpty() ? "" : " · closing " + waiting.size())
+                    + (skipped == 0 ? "" : " · skipped " + skipped);
+            return failed == 0
+                    ? Note.info(text)
+                    : Note.refused(text + " · could not close " + failed + (failed == 1 ? " tab" : " tabs"));
+        }
+    }
+
+    private Optional<AgentCleanup> cleanup = Optional.empty();
+
     /** How long a stack merge waits between two questions to GitHub: often first, then less, as a merge takes time. */
     static final Duration STACK_POLL = Duration.ofSeconds(2);
 
@@ -17033,12 +17046,18 @@ public final class AppModel {
      * opens again on the conversation first, read-only as before.
      */
     private Effect goToTab(AgentQuestion run, AgentPopup.Showing showing) {
-        if (run.session().isEmpty()) {
+        if (run.inTab().orElseThrow().closing()) {
+            return noteInRun("Its Herdr tab is closing");
+        }
+        if (run.session().isEmpty() || run.inTab().orElseThrow().opening()) {
             setAgentPopup(showing.withNote("Its Herdr tab is opening: t goes there once it is open"));
             return Effect.NONE;
         }
         setAgentPopup(showing.withNote(
                 run.tabOpen() ? "Going to its Herdr tab" : "Opening its Herdr tab again on this conversation"));
+        if (!run.tabOpen()) {
+            agents = agents.with(run.reopening(now()));
+        }
         return talk(run, Optional.empty(), true);
     }
 
@@ -17199,7 +17218,8 @@ public final class AppModel {
 
     /** {@code Delete}: its tab closed, and the row goes; or it did not, and the row stays with why. */
     public Effect onTabClosed(long runId, Optional<String> failure) {
-        Optional<AgentQuestion> named = agents.run(runId);
+        Optional<AgentQuestion> named = agents.run(runId)
+                .filter(run -> run.inTab().filter(AgentQuestion.InTab::closing).isPresent());
         if (named.isEmpty()) {
             return Effect.NONE;
         }
@@ -17209,10 +17229,27 @@ public final class AppModel {
             setAgentList(agents.list()
                     .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: "
                             + TerminalText.clean(failure.get()).strip()))));
-            return Effect.NONE;
+        } else {
+            removeRun(
+                    run,
+                    agents.list(),
+                    "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
         }
-        removeRun(run, agents.list(), "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
+        cleanup.filter(batch -> batch.waiting().contains(runId)).ifPresent(batch -> {
+            Set<Long> left = new HashSet<>(batch.waiting());
+            left.remove(runId);
+            reportCleanup(new AgentCleanup(
+                    Set.copyOf(left),
+                    batch.removed() + (failure.isEmpty() ? 1 : 0),
+                    batch.skipped(),
+                    batch.failed() + (failure.isPresent() ? 1 : 0)));
+        });
         return Effect.NONE;
+    }
+
+    private void reportCleanup(AgentCleanup progress) {
+        cleanup = progress.waiting().isEmpty() ? Optional.empty() : Optional.of(progress);
+        setAgentList(agents.list().withNote(Optional.of(progress.summary())));
     }
 
     /**
@@ -17353,6 +17390,7 @@ public final class AppModel {
             // g goes to what the run works on: its repository, and Esc comes back here
             case COPILOT -> goToRun();
             case CLOSE -> proposeAgents(AgentList.Change.STOP);
+            case MARK, MARK_ALL -> markAgents(command == Command.MARK_ALL);
             case DELETE -> proposeAgents(AgentList.Change.REMOVE);
             case COPY_SHA -> copyAnswer();
             case OPEN_BROWSER -> openInBrowser();
@@ -17363,7 +17401,7 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 openAnswer();
-                yield followUp(selected.get());
+                yield agents.popup().isPresent() ? followUp(selected.get()) : Effect.NONE;
             }
             case START_FILTER -> startFilter();
             case SORT -> sort();
@@ -17388,6 +17426,10 @@ public final class AppModel {
     /** Esc: the note goes first, then the keyword, then the screen, back to where {@code ;} was pressed. */
     private Effect closeAgentsOverlay() {
         AgentList list = agents.list();
+        if (!list.marked().isEmpty()) {
+            setAgentList(list.withMarked(Set.of()).withNote(Optional.empty()));
+            return Effect.NONE;
+        }
         if (list.note().isPresent()) {
             setAgentList(list.withNote(Optional.empty()));
             return Effect.NONE;
@@ -17431,6 +17473,10 @@ public final class AppModel {
         stopTyping();
         Optional<AgentQuestion> run = agents.selected();
         if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (run.get().inTab().filter(AgentQuestion.InTab::closing).isPresent()) {
+            setAgentList(agents.list().withNote(Optional.of(Note.refused("Its Herdr tab is closing"))));
             return Effect.NONE;
         }
         setAgentList(agents.list().withCursor(Optional.of(run.get().id())).withNote(Optional.empty()));
@@ -17515,6 +17561,28 @@ public final class AppModel {
                 + pull.get().number() + ", Esc keeps " + (count == 1 ? "it" : "them"));
     }
 
+    private Effect markAgents(boolean all) {
+        stopTyping();
+        AgentList list = agents.list().withNote(Optional.empty());
+        Set<Long> marks = new HashSet<>(list.marked());
+        if (all) {
+            Set<Long> ended = new HashSet<>();
+            agents.rows().stream().filter(AgentQuestion::removable).forEach(run -> ended.add(run.id()));
+            marks = marks.equals(ended) ? Set.of() : ended;
+        } else if (agents.selected().isPresent()) {
+            AgentQuestion run = agents.selected().get();
+            if (!marks.remove(run.id())) {
+                if (!run.removable()) {
+                    setAgentList(list.withNote(Optional.of(Note.refused("Only finished runs can be marked"))));
+                    return Effect.NONE;
+                }
+                marks.add(run.id());
+            }
+        }
+        setAgentList(list.withMarked(marks));
+        return Effect.NONE;
+    }
+
     /**
      * {@code x} on a run that goes, {@code Delete} on one that ended: a confirmation that names the run, by its id. A key
      * that would do nothing says why instead.
@@ -17527,6 +17595,24 @@ public final class AppModel {
         }
         AgentQuestion run = selected.get();
         AgentList list = agents.list().withCursor(Optional.of(run.id()));
+        if (change == AgentList.Change.REMOVE && cleanup.isPresent()) {
+            setAgentList(list.withNote(Optional.of(cleanup.get().summary())));
+            return Effect.NONE;
+        }
+        if (change == AgentList.Change.REMOVE && !list.marked().isEmpty()) {
+            List<AgentQuestion> targets = agents.rows().stream()
+                    .filter(each -> list.marked().contains(each.id()) && each.removable())
+                    .toList();
+            if (targets.isEmpty()) {
+                setAgentList(
+                        list.withMarked(Set.of()).withNote(Optional.of(Note.refused("No marked run can be removed"))));
+                return Effect.NONE;
+            }
+            setAgentList(list.withNote(Optional.empty())
+                    .withProposed(Optional.of(
+                            new AgentList.Proposal(change, targets.getFirst().id(), targets))));
+            return Effect.NONE;
+        }
         if (change == AgentList.Change.STOP && !run.running()) {
             setAgentList(list.withNote(Optional.of(Note.refused("It ended already: Delete removes it from the list"))));
             return Effect.NONE;
@@ -17540,8 +17626,9 @@ public final class AppModel {
             setAgentList(list.withNote(Optional.of(Note.refused("Its Herdr tab is closing"))));
             return Effect.NONE;
         }
-        setAgentList(
-                list.withNote(Optional.empty()).withProposed(Optional.of(new AgentList.Proposal(change, run.id()))));
+        setAgentList(list.withNote(Optional.empty())
+                .withProposed(Optional.of(new AgentList.Proposal(
+                        change, run.id(), change == AgentList.Change.REMOVE ? List.of(run) : List.of()))));
         return Effect.NONE;
     }
 
@@ -17551,42 +17638,60 @@ public final class AppModel {
      */
     private Effect confirmAgents(AgentList.Proposal proposal) {
         AgentList list = agents.list().withProposed(Optional.empty());
+        setAgentList(list);
+        if (proposal.change() == AgentList.Change.REMOVE) {
+            return removeAgents(proposal.removals());
+        }
         Optional<AgentQuestion> named = agents.run(proposal.runId());
         if (named.isEmpty()) {
-            setAgentList(list);
             return Effect.NONE;
         }
         AgentQuestion run = named.get();
-        return switch (proposal.change()) {
-            case STOP -> {
-                if (!run.running()) {
-                    setAgentList(list.withNote(Optional.of(endedFirst(run))));
-                    yield Effect.NONE;
-                }
-                setAgentList(list.withNote(Optional.of(Note.info(run.kind().title() + " was stopped"))));
-                if (run.tabbed()) {
-                    agents = agents.with(run.stoppedInTab(now()).withSeen());
-                    yield new Effect.StopTab(run.id());
-                }
-                agents = agents.with(run.stopped(now()).withSeen());
-                yield new Effect.StopAgent(run.turn());
+        if (!run.running()) {
+            setAgentList(list.withNote(Optional.of(endedFirst(run))));
+            return Effect.NONE;
+        }
+        setAgentList(list.withNote(Optional.of(Note.info(run.kind().title() + " was stopped"))));
+        if (run.tabbed()) {
+            agents = agents.with(run.stoppedInTab(now()).withSeen());
+            return new Effect.StopTab(run.id());
+        }
+        agents = agents.with(run.stopped(now()).withSeen());
+        return new Effect.StopAgent(run.turn());
+    }
+
+    /** Recheck each confirmed snapshot: another turn may have started in the tab while the dialog was open. */
+    private Effect removeAgents(List<AgentQuestion> targets) {
+        List<Effect> closes = new ArrayList<>();
+        Set<Long> waiting = new HashSet<>();
+        setAgentList(agents.list().withMarked(Set.of()));
+        int removed = 0;
+        for (AgentQuestion run : targets) {
+            if (!run.removable() || agents.run(run.id()).filter(run::equals).isEmpty()) {
+                continue;
             }
-            case REMOVE -> {
-                if (run.tabOpen()) {
-                    agents = agents.with(run.closingTab(true));
-                    setAgentList(list.withNote(Optional.of(Note.info("Closing its Herdr tab"))));
-                    yield new Effect.CloseTab(
-                            run.id(),
-                            run.kind(),
-                            run.folder(),
-                            run.session(),
-                            run.inTab().flatMap(AgentQuestion.InTab::tab),
-                            tabTitle(run));
-                }
-                removeRun(run, list, "Removed the answer about " + run.subject());
-                yield Effect.NONE;
+            if (run.tabOpen()) {
+                agents = agents.with(run.closingTab(true));
+                waiting.add(run.id());
+                closes.add(new Effect.CloseTab(
+                        run.id(),
+                        run.kind(),
+                        run.folder(),
+                        run.session(),
+                        run.inTab().flatMap(AgentQuestion.InTab::tab),
+                        tabTitle(run)));
+            } else {
+                removeRun(run, agents.list(), "Removed the answer about " + run.subject());
+                removed++;
             }
-        };
+        }
+        int skipped = targets.size() - removed - closes.size();
+        if (targets.size() > 1 || skipped > 0) {
+            reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0));
+        } else if (!closes.isEmpty()) {
+            setAgentList(agents.list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
+        }
+        return Effect.all(closes);
     }
 
     /** The run off the list; the cursor on it goes to the next run, or to the one before the last. */

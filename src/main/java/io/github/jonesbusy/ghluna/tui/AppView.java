@@ -4206,7 +4206,9 @@ public final class AppView {
             // Only the rows in sight are laid out
             for (int index = start; index < Math.min(rows.size(), start + shown); index++) {
                 lines.add(MouseMap.picking(
-                        agentRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+                        agentRow(rows.get(index), index == cursor, list.marked(), inner, now),
+                        Optional.empty(),
+                        index));
             }
         }
         if (filter.active()) {
@@ -4226,7 +4228,10 @@ public final class AppView {
         String needing = (agents.running() == 0 ? "" : " · " + agents.running() + " running")
                 + (agents.needingYou() == 0 ? "" : " · " + agents.needingYou() + " needs you");
         AgentSort sort = agents.list().sort();
-        return count + needing + " · keeps " + AgentState.MAX_KEPT
+        String marked = agents.list().marked().isEmpty()
+                ? ""
+                : " · " + agents.list().marked().size() + " marked";
+        return count + marked + needing + " · keeps " + AgentState.MAX_KEPT
                 + (sort == AgentSort.NEEDS_YOU ? "" : " · " + sort.label().toLowerCase(Locale.ROOT));
     }
 
@@ -4234,16 +4239,25 @@ public final class AppView {
      * The cursor, the state in a symbol and a word, the agent, what it works on, the question, and how long it has run
      * or how long ago it ended. Every part reads without colour.
      */
-    private Line agentRow(AgentQuestion run, boolean selected, int inner, Instant now) {
+    private Line agentRow(AgentQuestion run, boolean selected, Set<Long> marks, int inner, Instant now) {
         boolean named = inner >= AGENT_NAME_FROM;
         int repoWidth = Math.min(26, Math.max(12, inner / 4));
-        int fixed = 2 + AGENT_STATE_WIDTH + (named ? AGENT_NAME_WIDTH : 0) + repoWidth + AGENT_TIME_WIDTH;
+        int fixed = 2
+                + (marks.isEmpty() ? 0 : 4)
+                + AGENT_STATE_WIDTH
+                + (named ? AGENT_NAME_WIDTH : 0)
+                + repoWidth
+                + AGENT_TIME_WIDTH;
         int questionWidth = Math.max(1, inner - fixed);
         String time = run.running()
                 ? AgentQuestion.clock(run.elapsed(now))
                 : age(run.ended().orElse(now), now);
         List<Span> spans = new ArrayList<>();
         spans.add(marker(selected));
+        if (!marks.isEmpty()) {
+            spans.add(
+                    Span.styled(marks.contains(run.id()) ? "[x] " : run.removable() ? "[ ] " : "    ", theme.label()));
+        }
         spans.add(Span.styled(
                 pad(run.status().symbol() + " " + run.status().word(), AGENT_STATE_WIDTH), agentStyle(run.status())));
         if (named) {
@@ -7334,8 +7348,9 @@ public final class AppView {
                     selected.isPresent(),
                     selected.map(AgentQuestion::running).orElse(false),
                     selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
-                    list.note().isPresent() || list.filter().active(),
-                    backName(list.back(), state));
+                    list.escapable(),
+                    backName(list.back(), state),
+                    !list.marked().isEmpty());
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
@@ -8222,7 +8237,18 @@ public final class AppView {
             AgentQuestion named = run.get();
             String agent = named.kind().title();
             danger = true;
-            if (proposal.get().change() == AgentList.Change.STOP) {
+            List<AgentQuestion> removals = proposal.get().removals();
+            if (removals.size() > 1) {
+                long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
+                question.add(questionLine("Remove " + removals.size() + " marked runs and their answers?"));
+                if (tabs > 0) {
+                    question.add(line(
+                            "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs")
+                                    + " with the agents in them.",
+                            theme.label()));
+                }
+                question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
+            } else if (proposal.get().change() == AgentList.Change.STOP) {
                 question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
                 question.add(line("What came so far stays on the agents screen.", theme.label()));
                 esc = KeyMap.KEEP_RUNNING;
@@ -8238,10 +8264,12 @@ public final class AppView {
                         "Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
                 question.add(line("gh-luna cannot bring it back: y copies the answer first.", theme.label()));
             }
-            question.add(line(
-                    "\u201c" + agentText(named.firstLine())
-                            + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
-                    theme.label()));
+            if (removals.size() <= 1) {
+                question.add(line(
+                        "\u201c" + agentText(named.firstLine())
+                                + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
+                        theme.label()));
+            }
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();
             if (proposal.isEmpty()) {
@@ -13085,8 +13113,8 @@ public final class AppView {
         }
         question.add(line(
                 asking.kind() == AgentKind.CODEX
-                        ? "Codex runs shell commands in its read-only sandbox in " + asking.folder()
-                                + ". It can read outside this folder. No approvals or web search."
+                        ? "Codex runs in the background without a Herdr tab. Its read-only sandbox allows shell commands in "
+                                + asking.folder() + ". It can read outside this folder. No approvals or web search."
                         : "It reads " + asking.folder()
                                 + " with file reading tools only: no shell, edit, web or MCP tool.",
                 Style.EMPTY));
@@ -13147,6 +13175,9 @@ public final class AppView {
 
     /** Where a conversation in a tab of Herdr is, after its state; nothing for a question run hidden. */
     static String tabState(AgentQuestion run) {
+        if (!run.kind().supportsTabs()) {
+            return " · background";
+        }
         if (run.inTab().isEmpty() || run.status() == AgentQuestion.Status.NEEDS_YOU) {
             return "";
         }
