@@ -1168,11 +1168,11 @@ class AppModelTest {
     void helpScrollsToItsLastRowAndTypingStartsOver() {
         AppModel model = picker();
         model.update(Command.TOGGLE_HELP, 10, 80, 24);
-        // 40 rows (headings and shortcuts) and 22 fit in 80x24: the last eighteen are below
+        // 41 rows (headings and shortcuts) and 22 fit in 80x24: the last nineteen are below
         model.update(Command.END, 10, 80, 24);
-        assertEquals(18, model.state().help().scroll());
+        assertEquals(19, model.state().help().scroll());
         model.update(Command.MOVE_DOWN, 10, 80, 24);
-        assertEquals(18, model.state().help().scroll());
+        assertEquals(19, model.state().help().scroll());
         model.update(Command.HOME, 10, 80, 24);
         assertEquals(0, model.state().help().scroll());
         model.update(Command.PAGE_DOWN, 10, 80, 24);

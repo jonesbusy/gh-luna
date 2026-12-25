@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TabMessage;
@@ -16,7 +18,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One run of a coding agent that gh-luna started, and what came back: today always a question ({@link RunKind}), and the
+ * One run of a coding agent that gh-luna started, and what came back: a question or write task, and the
  * follow-ups that continue it. An event is matched by its {@code turn} alone: one for a question that ended, that a
  * follow-up replaced, or whose run was removed from the list, changes nothing. What the agent says is cleaned as it
  * arrives.
@@ -170,11 +172,10 @@ public record AgentQuestion(
     }
 
     /**
-     * What a run is. A question answers once, read-only, and its answer shows in gh-luna. A session (#470) will be the
-     * user's own agent in a terminal of the backend, listed beside the questions.
+     * A question is read-only. A write task keeps its checkout through all turns.
      */
-    public enum RunKind {
-        QUESTION
+    public record RunKind(Optional<AgentTask> task) {
+        public static final RunKind QUESTION = new RunKind(Optional.empty());
     }
 
     /** Where a run stands. Each one reads without colour by its {@link #symbol()} and its {@link #word()}. */
@@ -301,9 +302,65 @@ public record AgentQuestion(
                 Optional.of(InTab.opening(prompt)));
     }
 
+    static AgentQuestion task(long id, AgentTask task, String prompt, Instant now) {
+        return new AgentQuestion(
+                id,
+                id,
+                new RunKind(Optional.of(task)),
+                task.repo(),
+                task.folder(),
+                task.kind(),
+                List.of(),
+                Optional.empty(),
+                prompt,
+                now,
+                Status.STARTING,
+                "",
+                "",
+                Optional.empty(),
+                "",
+                false,
+                Optional.of(InTab.opening(prompt)));
+    }
+
+    static AgentQuestion recovered(long id, AgentTasks.Saved saved, Instant now) {
+        AgentTask task = saved.task();
+        AgentQuestion run = task(id, task, "Write " + task.context(), now);
+        if (saved.tab().isEmpty()) return run.tabFailed("Task " + saved.status() + " · worktree retained", now);
+        InTab tab = new InTab(
+                saved.tab(),
+                false,
+                Optional.empty(),
+                Conversation.EMPTY,
+                saved.status().equals("BLOCKED"),
+                false,
+                Optional.empty(),
+                false);
+        Status status = switch (saved.status()) {
+            case "working" -> Status.WORKING;
+            case "BLOCKED" -> Status.NEEDS_YOU;
+            case "STARTING" -> Status.STARTING;
+            default -> Status.DONE;
+        };
+        return run.changed(
+                Optional.of(task.session()),
+                status,
+                "",
+                "",
+                status == Status.DONE ? Optional.of(now) : Optional.empty(),
+                "",
+                true,
+                Optional.of(tab));
+    }
+
+    public Optional<AgentTask> task() {
+        return runKind.task();
+    }
+
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
     public boolean continuable() {
         return !running()
+                && (task().isEmpty() || tabOpen())
                 && session.isPresent()
                 && inTab.filter(t -> t.closing() || t.record().refusal().isPresent())
                         .isEmpty();
@@ -390,7 +447,9 @@ public record AgentQuestion(
         if (state == Tab.State.GONE) {
             InTab gone = current.withTab(Optional.empty(), false);
             boolean cutShort = current.pending().isPresent() || current.record().answering() && !current.stopped();
-            return fromTab(cutShort ? gone.failed(TAB_CLOSED) : gone, now);
+            return fromTab(
+                    cutShort ? gone.failed(task().isPresent() ? "Task tab lost. Worktree retained" : TAB_CLOSED) : gone,
+                    now);
         }
         return fromTab(current.withBlocked(state == Tab.State.BLOCKED), now);
     }
@@ -461,7 +520,9 @@ public record AgentQuestion(
                 value = Status.STOPPED;
                 why = kind.title() + " was stopped";
             } else {
-                value = running() ? Status.DONE : status;
+                value = task().isPresent() && next.open() && session.isPresent() && status != Status.NEEDS_YOU
+                        ? status
+                        : running() ? Status.DONE : status;
                 why = message;
             }
         } else {

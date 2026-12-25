@@ -316,6 +316,46 @@ public class Git {
         return GitWorktree.parse(run(repository, List.of("worktree", "list", "--porcelain")));
     }
 
+    /** Resolve once so a moving ref cannot change the checkout during worktree add. */
+    public void addTask(Path source, Path folder, String branch, String base) throws IOException {
+        if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Folder already exists: " + folder);
+        String commit =
+                lastLine(run(source, List.of("rev-parse", "--verify", "--end-of-options", base + "^{commit}")), "");
+        if (!commit.matches("[0-9a-f]{40}|[0-9a-f]{64}")) throw new IOException("Cannot resolve " + base);
+        run(
+                source,
+                List.of("worktree", "add", "--quiet", "-b", branch, "--", folder.toString(), commit),
+                HOOKS_TIMEOUT);
+    }
+
+    public void verifyTask(Path source, Path folder, String branch) throws IOException {
+        if (!folder.toRealPath().equals(folder)
+                || !source.toRealPath().equals(source)
+                || worktrees(source).stream()
+                        .noneMatch(tree -> !tree.main()
+                                && tree.path().equals(folder)
+                                && tree.branch().equals(Optional.of(branch))
+                                && tree.prunable().isEmpty())
+                || !run(folder, List.of("symbolic-ref", "HEAD")).equals(List.of("refs/heads/" + branch))
+                || !run(folder, List.of("rev-parse", "--path-format=absolute", "--git-common-dir"))
+                        .equals(run(source, List.of("rev-parse", "--path-format=absolute", "--git-common-dir"))))
+            throw new IOException("Cannot verify " + branch + " in " + folder);
+    }
+
+    public void removeTask(Path source, Path folder, String branch) throws IOException {
+        verifyTask(source, folder, branch);
+        if (!run(
+                        folder,
+                        List.of(
+                                "status",
+                                "--porcelain",
+                                "--ignored",
+                                "--untracked-files=all",
+                                "--ignore-submodules=none"))
+                .isEmpty()) throw new IOException("Changes or ignored files remain in " + folder);
+        run(source, List.of("worktree", "remove", "--", folder.toString()));
+    }
+
     /** Whether the worktree at {@code folder} has changes to tracked files or untracked files. */
     public int worktreeChanges(Path folder) throws IOException {
         return (int) run(folder, List.of("status", "--porcelain", "--untracked-files=normal")).stream()

@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
@@ -817,6 +819,12 @@ public final class AppModel {
         /** Reads the account, the token's scopes, the rate limits and the tools for the doctor popup. */
         record Diagnose(long requestId) implements Effect {}
 
+        record PrepareTask(long id, AgentTask task, String base) implements Effect {}
+
+        record LaunchTask(long id, AgentTask task) implements Effect {}
+
+        record CleanTask(long id, AgentTask task) implements Effect {}
+
         /**
          * Looks for the terminal backend and the coding agents installed, then reads what {@code folder} holds for them:
          * {@link #onAgentsFound}. Read-only.
@@ -1164,6 +1172,10 @@ public final class AppModel {
     private Optional<StackMerge> stackMerge = Optional.empty();
 
     /** The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. */
+    private long delegationId;
+
+    private String taskContext = "";
+    private long preparing;
     private AgentState agents = AgentState.NONE;
 
     /** Asynchronous closes from one confirmation can finish in any order. */
@@ -2137,6 +2149,28 @@ public final class AppModel {
         if (agents.popup().isPresent()) {
             return agentCommand(agents.popup().get(), command, pageRows);
         }
+        if (command == Command.DELEGATE
+                && !state.helpVisible()
+                && (onOverview() || detailOpen())
+                && agentsReachable()
+                && !state.overlaid()
+                && state.open().proposed().isEmpty()) {
+            OpenRepo open = state.open();
+            if (open.path().isEmpty()) {
+                setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
+                return Effect.NONE;
+            }
+            Effect lookup = newQuestion(open.repo(), open.path().get());
+            if (lookup instanceof Effect.FindAgents find) {
+                delegationId = find.requestId();
+                taskContext = pullOpen()
+                        ? "PR #" + open.work().pull().orElseThrow().number()
+                        : issueOpen()
+                                ? "Issue #" + open.work().issue().orElseThrow().number()
+                                : "";
+            }
+            return lookup;
+        }
         if (command == Command.AGENT && !state.helpVisible()) {
             return openAgent();
         }
@@ -2338,7 +2372,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT, SHOW_AGENTS -> Effect.NONE;
+            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT, DELEGATE, TASK_BASE, SHOW_AGENTS -> Effect.NONE;
             case UPSTREAM -> upstream();
             // On a repository or the list, F shows its forks; the dashboard has none
             case FORKS -> state.screen() == Screen.DASHBOARD ? showFeed() : forks();
@@ -16725,6 +16759,10 @@ public final class AppModel {
 
     /** Esc while a question is prepared: a follow-up goes back to its conversation, a new question closes. */
     private Effect leaveQuestion(Optional<Long> follows) {
+        if (follows.filter(id -> id == preparing).isPresent()) {
+            onTabFailed(preparing, "Launch cancelled. Check the task folder before cleanup.");
+            preparing = 0;
+        }
         Optional<AgentQuestion> run = follows.flatMap(agents::run);
         return run.isPresent() ? showRun(run.get()) : closeAgentPopup();
     }
@@ -16815,6 +16853,30 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        if (asking.delegation().isPresent() && asking.follows().isEmpty()) {
+            if (command == Command.PREVIEW) {
+                setAgentPopup(asking.toggleMode());
+                return Effect.NONE;
+            }
+            if (asking.write() && command == Command.TASK_BASE) {
+                setAgentPopup(asking.switchField());
+                return Effect.NONE;
+            }
+            if (command == Command.CLOSE_OVERLAY && asking.delegation().get().editingBase()) {
+                setAgentPopup(asking.switchField());
+                return Effect.NONE;
+            }
+            if (command == Command.SAVE && asking.delegation().get().editingBase()) {
+                return askingCommand(asking.switchField(), command);
+            }
+            if (command == Command.SAVE
+                    && asking.write()
+                    && (asking.delegation().get().other().text().isBlank()
+                            || asking.delegation().get().other().text().contains("\n"))) {
+                setAgentPopup(asking.withNote("Use one Git revision as the base"));
+                return Effect.NONE;
+            }
+        }
         int room = AppView.agentTextWidth(width);
         TextEdit edit = edited(asking.edit(), command, room, Math.max(1, AppView.agentEditorRows(height) - 1));
         if (edit != null) {
@@ -16885,6 +16947,18 @@ public final class AppModel {
             agents = agents.with(next);
             setAgentPopup(AgentPopup.Showing.of(next.id()));
             return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
+        }
+        if (asking.delegation().isPresent()) {
+            AgentPopup.Delegation plan = asking.delegation().get();
+            if (!plan.context().isEmpty()) question = asking.repo().fullName() + " " + plan.context() + "\n" + question;
+            if (asking.write()) {
+                AgentTask task = plan.task().orElseThrow();
+                AgentQuestion run = AgentQuestion.task(id, task, question, now());
+                agents = agents.started(run).withChosen(asking.kind());
+                preparing = id;
+                setAgentPopup(new AgentPopup.Looking(id, task.repo(), task.folder(), Optional.of(id)));
+                return new Effect.PrepareTask(id, task, plan.other().text().strip());
+            }
         }
         if (asking.inTab()) {
             String sent = prompt(asking.repo(), question);
@@ -17046,6 +17120,7 @@ public final class AppModel {
      * opens again on the conversation first, read-only as before.
      */
     private Effect goToTab(AgentQuestion run, AgentPopup.Showing showing) {
+        if (run.task().isPresent() && !run.tabOpen()) return noteInRun("No verified task tab");
         if (run.inTab().orElseThrow().closing()) {
             return noteInRun("Its Herdr tab is closing");
         }
@@ -17073,6 +17148,13 @@ public final class AppModel {
             return Effect.NONE;
         }
         List<AgentKind> installed = lookup.installed();
+        if (requestId == delegationId) {
+            installed = installed.stream().filter(AgentKind::supportsTabs).toList();
+            if (!lookup.tabs() || installed.isEmpty()) {
+                setAgentPopup(new AgentPopup.Refused("Delegation needs Herdr and Claude Code, OpenCode or pi"));
+                return Effect.NONE;
+            }
+        }
         if (looking.follows().isPresent()) {
             Optional<AgentQuestion> run = agents.run(looking.follows().get());
             if (run.isEmpty() || !installed.contains(run.get().kind())) {
@@ -17089,7 +17171,8 @@ public final class AppModel {
                 .orElse(lookup.tabs());
         AgentTrust.Inspection seen = lookup.inspection().get();
         if (seen.trusted()) {
-            setAgentPopup(asking(looking.repo(), seen.folder(), installed, looking.follows(), Optional.empty(), tabs));
+            setAgentPopup(asking(
+                    requestId, looking.repo(), seen.folder(), installed, looking.follows(), Optional.empty(), tabs));
         } else {
             setAgentPopup(new AgentPopup.Trusting(
                     requestId, looking.repo(), seen, installed, looking.follows(), false, tabs));
@@ -17105,7 +17188,14 @@ public final class AppModel {
         }
         Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
                 + TerminalText.clean(why).strip());
+        if (requestId == preparing) {
+            AgentQuestion run = agents.run(requestId).orElseThrow();
+            preparing = 0;
+            setAgentPopup(AgentPopup.Showing.of(requestId));
+            return new Effect.LaunchTask(requestId, run.task().orElseThrow());
+        }
         setAgentPopup(asking(
+                requestId,
                 trusting.repo(),
                 trusting.seen().folder(),
                 trusting.installed(),
@@ -17117,6 +17207,7 @@ public final class AppModel {
 
     /** The editor, on the agent chosen earlier in the session when it is installed, else on the first one found. */
     private AgentPopup.Asking asking(
+            long requestId,
             RepoRef repo,
             Path folder,
             List<AgentKind> installed,
@@ -17124,7 +17215,13 @@ public final class AppModel {
             Optional<String> note,
             boolean tabs) {
         AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
-        return AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
+        AgentPopup.Asking editor = AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
+        if (requestId == delegationId) return editor.delegate(AgentPopup.Delegation.fresh(taskContext));
+        return follows.flatMap(agents::run)
+                .flatMap(AgentQuestion::task)
+                .map(task -> editor.delegate(
+                        new AgentPopup.Delegation(true, false, TextEdit.of(""), task.context(), Optional.of(task))))
+                .orElse(editor);
     }
 
     /**
@@ -17165,6 +17262,67 @@ public final class AppModel {
     /** The conversation's tab: matched by run id, since a conversation in a tab is one whatever its turns. */
     private Optional<AgentQuestion> tabbed(long runId) {
         return agents.run(runId).filter(AgentQuestion::tabbed);
+    }
+
+    public Effect onPrepared(long id, AgentTrust.Inspection seen) {
+        if (id != preparing
+                || !(agents.popup().orElse(null) instanceof AgentPopup.Looking looking)
+                || looking.requestId() != id) return Effect.NONE;
+        AgentQuestion run = agents.run(id).orElseThrow();
+        if (!seen.folder().equals(run.folder())) return taskFailed(id, "Task folder changed");
+        setAgentPopup(new AgentPopup.Trusting(id, run.repo(), seen, List.of(run.kind()), Optional.of(id), false, true));
+        return Effect.NONE;
+    }
+
+    public Effect taskFailed(long id, String reason) {
+        if (preparing == id) {
+            preparing = 0;
+            setAgentPopup(AgentPopup.Showing.of(id));
+        }
+        return onTabFailed(id, reason + " · Check branch and folder on the agents screen before cleanup");
+    }
+
+    public Effect onLaunched(long id, Agents.Opened opened) {
+        onTabOpened(id, opened);
+        AgentQuestion run = agents.run(id).orElseThrow();
+        return talk(run, run.inTab().orElseThrow().pending().map(AgentQuestion.Pending::text), false);
+    }
+
+    public Effect recovered(long requestId, List<AgentTasks.Saved> saved) {
+        if (agents.list().checkId() != requestId) return Effect.NONE;
+        List<Effect> watches = new ArrayList<>();
+        for (AgentTasks.Saved item : saved) {
+            AgentTask task = item.task();
+            Optional<AgentQuestion> existing = agents.runs().stream()
+                    .filter(run -> run.task().equals(Optional.of(task)))
+                    .findFirst();
+            if (existing.isPresent()) {
+                AgentQuestion before = existing.get();
+                if (item.tab().isEmpty() || before.tabOpen() || !before.removable()) continue;
+                AgentQuestion restored = AgentQuestion.recovered(before.id(), item, now());
+                agents = agents.with(restored);
+                watches.add(talk(restored, Optional.empty(), false));
+                continue;
+            }
+            AgentQuestion run = AgentQuestion.recovered(nextId(), item, now());
+            if (item.tab().isPresent()) watches.add(talk(run, Optional.empty(), false));
+            agents = agents.started(run.withSeen());
+        }
+        return Effect.all(watches);
+    }
+
+    public Effect onCleaned(long id, Optional<String> error) {
+        agents.run(id).filter(run -> run.inTab().orElseThrow().closing()).ifPresent(run -> {
+            if (error.isPresent()) {
+                agents = agents.with(run.closingTab(false));
+                setAgentList(agents.list().withNote(Optional.of(Note.refused(error.get()))));
+            } else
+                removeRun(
+                        run,
+                        agents.list(),
+                        "Removed worktree. Kept " + run.task().orElseThrow().branch());
+        });
+        return Effect.NONE;
     }
 
     /** Its tab is open, beside gh-luna, with the agent's id of the conversation. */
@@ -17229,6 +17387,10 @@ public final class AppModel {
             setAgentList(agents.list()
                     .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: "
                             + TerminalText.clean(failure.get()).strip()))));
+        } else if (run.task().isPresent()) {
+            agents = agents.with(run.closingTab(false).tabState(Tab.State.GONE, now()));
+            setAgentList(
+                    agents.list().withNote(Optional.of(Note.info("Tab closed. Delete again to clean the worktree"))));
         } else {
             removeRun(
                     run,
@@ -17567,11 +17729,17 @@ public final class AppModel {
         Set<Long> marks = new HashSet<>(list.marked());
         if (all) {
             Set<Long> ended = new HashSet<>();
-            agents.rows().stream().filter(AgentQuestion::removable).forEach(run -> ended.add(run.id()));
+            agents.rows().stream()
+                    .filter(run -> run.task().isEmpty() && run.removable())
+                    .forEach(run -> ended.add(run.id()));
             marks = marks.equals(ended) ? Set.of() : ended;
         } else if (agents.selected().isPresent()) {
             AgentQuestion run = agents.selected().get();
             if (!marks.remove(run.id())) {
+                if (run.task().isPresent()) {
+                    setAgentList(list.withNote(Optional.of(Note.refused("Clean up write tasks individually"))));
+                    return Effect.NONE;
+                }
                 if (!run.removable()) {
                     setAgentList(list.withNote(Optional.of(Note.refused("Only finished runs can be marked"))));
                     return Effect.NONE;
@@ -17680,6 +17848,9 @@ public final class AppModel {
                         run.session(),
                         run.inTab().flatMap(AgentQuestion.InTab::tab),
                         tabTitle(run)));
+            } else if (run.task().isPresent()) {
+                agents = agents.with(run.closingTab(true));
+                return new Effect.CleanTask(run.id(), run.task().get());
             } else {
                 removeRun(run, agents.list(), "Removed the answer about " + run.subject());
                 removed++;

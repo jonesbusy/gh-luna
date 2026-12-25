@@ -847,4 +847,11 @@ class KeyMapTest {
         assertTrue(KeyMap.RUN_HINTS.stream().noneMatch(hint -> hint.key().equals("x")));
         assertTrue(KeyMap.RUN_STEP_HINTS.stream().noneMatch(hint -> hint.key().equals("x")));
     }
+
+    @Test
+    void delegationKeys() {
+        assertEquals(Command.DELEGATE, KeyMap.actionFor(KeyEvent.ofChar('d', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
+        assertEquals(Command.TASK_BASE, KeyMap.actionFor(KeyEvent.ofChar('b', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+    }
 }

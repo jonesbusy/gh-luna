@@ -242,4 +242,16 @@ class AgentPopupGoldenTest {
     void trustWithHundredsOfChangedFiles() throws IOException {
         assertFrame("agent-trust-many-80x24.txt", AgentTrustBoundsTest.manyChanged(), 80, 24);
     }
+
+    @Test
+    void delegation() throws IOException {
+        AppModel model = overview();
+        var find = (Effect.FindAgents) model.update(Command.DELEGATE);
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        AgentFixtures.type(model, "Fix the build");
+        assertFrame("agent-delegate-60x16.txt", model, 60, 16);
+        assertFrame("agent-delegate-80x24.txt", model, 80, 24);
+    }
 }

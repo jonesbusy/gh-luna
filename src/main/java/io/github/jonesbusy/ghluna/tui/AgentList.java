@@ -54,7 +54,8 @@ public record AgentList(
             "is:stopped",
             "is:running",
             "is:ended",
-            "is:question");
+            "is:question",
+            "is:write");
 
     /** What a confirmation does to a run. */
     public enum Change {
@@ -216,7 +217,8 @@ public record AgentList(
                     case "stopped" -> Optional.of(run.status() == AgentQuestion.Status.STOPPED);
                     case "running" -> Optional.of(run.running());
                     case "ended" -> Optional.of(!run.running());
-                    case "question" -> Optional.of(run.runKind() == AgentQuestion.RunKind.QUESTION);
+                    case "question" -> Optional.of(run.task().isEmpty());
+                    case "write" -> Optional.of(run.task().isPresent());
                     default -> Optional.empty();
                 };
             default -> Optional.empty();
