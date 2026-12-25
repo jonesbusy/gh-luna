@@ -1280,11 +1280,14 @@ repository's own agent settings.
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own.
-6. **The conversation goes on**, once the answer ended or was stopped:
-   - `R` replies. The follow-up goes to the same agent, which remembers what was said, and shows under the first answer.
-     It is as read-only as the first question, the folder is checked again, and `Ctrl+S` then `Enter` send it. `Esc`
-     goes back to the conversation. The agents screen keeps one row for the whole conversation. In Herdr it goes to the
-     conversation's tab, once, whatever Herdr says of the agent afterwards: only the agent's record says it arrived.
+6. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
+   again. Type your instructions, then press `Ctrl+S` and `Enter` to send them to the same read-only agent.
+   - In Herdr you can steer while the agent works. For example, send “Include the tests in your review” and keep
+     browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
+   - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even
+     before the agent records the message. If delivery is uncertain, check the tab before trying again. gh-luna
+     never retries an ambiguous send or answers a permission prompt for you.
+   - In Herdr App, wait until the answer finishes or stop it before replying.
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
      tab, `t` or `R` opens it again on the same conversation, with the agent's resume option, read-only as before.
    - `t`, `x` and `Delete` also work once the folder is no longer trusted, or was deleted. Opening a tab again and

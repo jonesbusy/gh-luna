@@ -133,6 +133,9 @@ final class AgentWork {
         /** How Herdr says the agent of a tab stands, when it changed. */
         void tabState(long runId, Tab.State state);
 
+        /** The terminal accepted the message. The agent may still be working on its previous turn. */
+        void submitted(long runId, String message);
+
         /** The agent's record of a conversation in a tab, when it changed. */
         void recorded(long runId, Conversation conversation);
 
@@ -381,16 +384,20 @@ final class AgentWork {
             String title,
             boolean focus) {
         // A watch that is ending takes nothing more: a new one opens the tab again
-        TabWatch watch = watches.compute(
-                runId,
-                (id, running) -> running != null && running.alive
-                        ? running
-                        : new TabWatch(id, kind, folder, title, session, tab));
-        message.ifPresent(watch.outbox::add);
-        if (focus) {
-            watch.focus = true;
-        }
-        watch.wake();
+        watches.compute(runId, (id, running) -> {
+            boolean start = running == null || !running.alive;
+            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab) : running;
+            message.ifPresent(watch.outbox::add);
+            if (focus) {
+                watch.focus = true;
+            }
+            if (start) {
+                Thread.ofVirtual().name("gh-luna-agent-tab").start(watch::run);
+            } else {
+                watch.wake();
+            }
+            return watch;
+        });
         startTicking();
     }
 
@@ -609,7 +616,6 @@ final class AgentWork {
             this.title = title;
             this.session = session;
             this.tab = tab.orElse(null);
-            Thread.ofVirtual().name("gh-luna-agent-tab").start(this::run);
         }
 
         /** Whether the screen needs its ticks: the tab opens, a message waits, or the agent answers. */
@@ -698,7 +704,19 @@ final class AgentWork {
                     news = System.nanoTime();
                 }
             } catch (IOException | RuntimeException unknown) {
-                // As at the last look
+                // A stale READY must never authorize input to a pane we could not identify.
+                if (focus) {
+                    focus = false;
+                    answers.tabFocused(runId, Optional.of(messageOf(unknown, "Could not verify the tab")));
+                }
+                if (stop) {
+                    stop = false;
+                    answers.tabFailed(runId, messageOf(unknown, "Could not verify the tab to stop it"));
+                }
+                if (!ended) {
+                    read(false);
+                }
+                return !ended;
             }
             if (ended) {
                 return false;
@@ -764,6 +782,7 @@ final class AgentWork {
                 Tab.Sent sent = tools.send(tab, folder, message);
                 if (sent == Tab.Sent.SENT) {
                     outbox.poll();
+                    answers.submitted(runId, message);
                     answering = true;
                     news = System.nanoTime();
                 } else if (sent == Tab.Sent.BLOCKED) {

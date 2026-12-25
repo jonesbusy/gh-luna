@@ -55,8 +55,18 @@ public record AgentQuestion(
         boolean seen,
         Optional<InTab> inTab) {
 
-    /** A question that ended and what came back, whole or not, before the follow-up. */
+    /** A previous question and the answer so far, including a turn still in progress when the user steered. */
     public record Exchange(String question, String answer) {}
+
+    /** Herdr accepting input and the agent recording a turn are distinct events. */
+    public record Pending(String text, int known, boolean submitted) {
+        boolean recordedIn(Conversation value) {
+            String expected = question(text);
+            return value.turns().stream()
+                    .skip(value.cut() ? 0 : known)
+                    .anyMatch(turn -> shown(turn.question()).equals(expected));
+        }
+    }
 
     /**
      * A conversation in a tab of Herdr: the tab is the conversation, and its agent's own record is what shows here, the
@@ -66,7 +76,6 @@ public record AgentQuestion(
      * @param tab the tab as Herdr named it, while it is open; empty while it opens and once it is gone
      * @param opening whether gh-luna asked Herdr to open it and has no answer yet
      * @param pending the message gh-luna sends or sent that the record does not show yet; never sent twice
-     * @param known how many turns the record held when {@code pending} was asked: one more means it arrived
      * @param record the agent's record as read last
      * @param blocked whether Herdr says the agent waits for the user, such as a question of its own
      * @param stopped whether {@code x} stopped the turn on the record: it shows stopped until a new turn
@@ -76,8 +85,7 @@ public record AgentQuestion(
     public record InTab(
             Optional<Tab> tab,
             boolean opening,
-            Optional<String> pending,
-            int known,
+            Optional<Pending> pending,
             Conversation record,
             boolean blocked,
             boolean stopped,
@@ -88,8 +96,7 @@ public record AgentQuestion(
             return new InTab(
                     Optional.empty(),
                     true,
-                    Optional.of(message),
-                    0,
+                    Optional.of(new Pending(message, 0, false)),
                     Conversation.EMPTY,
                     false,
                     false,
@@ -103,17 +110,17 @@ public record AgentQuestion(
         }
 
         InTab withTab(Optional<Tab> value, boolean isOpening) {
-            return new InTab(value, isOpening, pending, known, record, false, stopped, failure, closing);
+            return new InTab(value, isOpening, pending, record, false, stopped, failure, closing);
         }
 
         InTab withRecord(Conversation value) {
-            boolean arrived = pending.isPresent() && value.turns().size() > known;
+            boolean arrived =
+                    pending.filter(message -> message.recordedIn(value)).isPresent();
             boolean newTurn = value.turns().size() > record.turns().size();
             return new InTab(
                     tab,
                     opening,
                     arrived ? Optional.empty() : pending,
-                    known,
                     value,
                     blocked,
                     stopped && !newTurn && !arrived,
@@ -122,15 +129,14 @@ public record AgentQuestion(
         }
 
         InTab withBlocked(boolean value) {
-            return new InTab(tab, opening, pending, known, record, value, stopped, failure, closing);
+            return new InTab(tab, opening, pending, record, value, stopped, failure, closing);
         }
 
         InTab sending(String message) {
             return new InTab(
                     tab,
                     tab.isEmpty(),
-                    Optional.of(message),
-                    record.turns().size(),
+                    Optional.of(new Pending(message, record.turns().size(), false)),
                     record,
                     false,
                     false,
@@ -138,16 +144,28 @@ public record AgentQuestion(
                     closing);
         }
 
+        InTab submitted() {
+            return new InTab(
+                    tab,
+                    opening,
+                    pending.map(p -> new Pending(p.text(), p.known(), true)),
+                    record,
+                    blocked,
+                    stopped,
+                    failure,
+                    closing);
+        }
+
         InTab asStopped() {
-            return new InTab(tab, opening, Optional.empty(), known, record, false, true, failure, closing);
+            return new InTab(tab, opening, Optional.empty(), record, false, true, failure, closing);
         }
 
         InTab failed(String why) {
-            return new InTab(tab, false, Optional.empty(), known, record, false, false, Optional.of(why), closing);
+            return new InTab(tab, false, Optional.empty(), record, false, false, Optional.of(why), closing);
         }
 
         InTab asClosing(boolean value) {
-            return new InTab(tab, opening, pending, known, record, blocked, stopped, failure, value);
+            return new InTab(tab, opening, pending, record, blocked, stopped, failure, value);
         }
     }
 
@@ -285,7 +303,23 @@ public record AgentQuestion(
 
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
     public boolean continuable() {
-        return !running() && session.isPresent() && inTab.filter(InTab::closing).isEmpty();
+        return !running()
+                && session.isPresent()
+                && inTab.filter(t -> t.closing() || t.record().refusal().isPresent())
+                        .isEmpty();
+    }
+
+    /** A live tab takes steering instructions even when the transcript is late. */
+    public boolean steerable() {
+        return status == Status.WORKING
+                && tabOpen()
+                && session.isPresent()
+                && inTab.filter(t -> !t.closing() && t.record().refusal().isEmpty())
+                        .isPresent();
+    }
+
+    AgentQuestion submitted(Instant now) {
+        return fromTab(inTab.orElseThrow().submitted(), now);
     }
 
     /** Whether it runs in a tab of Herdr rather than hidden. */
@@ -334,7 +368,6 @@ public record AgentQuestion(
                 Optional.of(tab),
                 false,
                 current.pending(),
-                current.known(),
                 current.record(),
                 !ready,
                 current.stopped(),
@@ -391,7 +424,7 @@ public record AgentQuestion(
         Optional<Conversation.Turn> last = Optional.empty();
         if (next.pending().isPresent()) {
             turns.forEach(each -> before.add(exchange(each)));
-            asked = question(next.pending().get());
+            asked = question(next.pending().get().text());
             said = "";
         } else if (!turns.isEmpty()) {
             turns.subList(0, turns.size() - 1).forEach(each -> before.add(exchange(each)));
@@ -409,6 +442,9 @@ public record AgentQuestion(
         } else if (next.blocked() && next.open()) {
             value = Status.NEEDS_YOU;
             doingNow = asks;
+        } else if (next.pending().filter(Pending::submitted).isPresent()) {
+            value = Status.WORKING;
+            doingNow = "sent to tab, awaiting agent record";
         } else if (next.pending().isPresent() || next.opening()) {
             value = Status.STARTING;
         } else if (last.isEmpty()) {

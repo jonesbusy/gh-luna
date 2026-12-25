@@ -147,6 +147,64 @@ class AgentTabTest {
     }
 
     @Test
+    void steerFromTheListWhileTheAgentWorks() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With", Ending.ANSWERING);
+        model.onAgentRecorded(id, record(first));
+        onAgentsScreen(model);
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        type(model, "Include tests");
+        model.update(Command.SAVE);
+        Effect.TabAgent steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        assertEquals(id, steer.runId());
+        assertEquals(Optional.of(TAB), steer.tab());
+        assertEquals(Optional.of("Include tests"), steer.message());
+        assertEquals(1, model.state().agents().runs().size());
+        assertTrue(model.state().agents().popup().isEmpty());
+        model.onTabSubmitted(id, "Include tests");
+        assertTrue(run(model).steerable());
+        model.onAgentRecorded(id, record(first, turn("From the tab", "Other", Ending.DONE)));
+        assertEquals("Include tests", run(model).question());
+        model.onAgentRecorded(
+                id,
+                record(first, turn("From the tab", "Other", Ending.DONE), turn("Include tests", "JUnit", Ending.DONE)));
+        assertEquals("JUnit", run(model).answer());
+    }
+
+    @Test
+    void aSubmittedPromptCanBeSteeredWithoutATranscriptButNeverIntoAnApproval() throws IOException {
+        AppModel model = overview();
+        Effect.TabAgent first = asked(model, "How is it built?");
+        long id = first.runId();
+        model.onTabOpened(id, new Agents.Opened(TAB, "c-1", true));
+        assertFalse(run(model).steerable());
+        model.onTabSubmitted(id, first.message().orElseThrow());
+        assertTrue(run(model).steerable());
+        ScreensGoldenTest.assertGolden("agent-steer-80x24.txt", model, 80, 24);
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        type(model, "Mention tests");
+        model.update(Command.SAVE);
+        model.onTabState(id, Tab.State.BLOCKED);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertFalse(run(model).steerable());
+        AgentPopup.Asking draft = assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
+        assertEquals("Mention tests", draft.edit().text());
+        model.onTabState(id, Tab.State.READY);
+        model.update(Command.SAVE);
+        Effect.TabAgent next = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        assertEquals(first.runId(), next.runId());
+        assertEquals(Optional.of(TAB), next.tab());
+        model.onTabSubmitted(id, first.message().orElseThrow());
+        assertFalse(run(model).steerable());
+        model.onAgentRecorded(id, record(turn(sent("How is it built?"), "Maven", Ending.DONE)));
+        assertEquals("Mention tests", run(model).question());
+    }
+
+    @Test
     void aReplyGoesToTheSameTabAndShowsUntilTheRecordHasIt() {
         AppModel model = answered();
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);

@@ -7333,6 +7333,7 @@ public final class AppView {
             return KeyMap.agentsHints(
                     selected.isPresent(),
                     selected.map(AgentQuestion::running).orElse(false),
+                    selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
                     list.note().isPresent() || list.filter().active(),
                     backName(list.back(), state));
         }
@@ -12794,7 +12795,7 @@ public final class AppView {
                 Optional<AgentQuestion> run = agents.run(showing.runId());
                 boolean tabbed = run.filter(AgentQuestion::tabbed).isPresent();
                 if (run.filter(AgentQuestion::running).isPresent()) {
-                    yield tabbed ? KeyMap.AGENT_TAB_RUNNING_HINTS : KeyMap.AGENT_RUNNING_HINTS;
+                    yield tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
                 }
                 yield KeyMap.agentEndedHints(
                         run.filter(AgentQuestion::continuable).isPresent(), tabbed);
@@ -13195,7 +13196,7 @@ public final class AppView {
             String keys;
             if (run.tabbed()) {
                 keys = run.running()
-                        ? " x stop · t go to tab · esc hide, it keeps running"
+                        ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
                         : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
             } else {
                 keys = run.running()

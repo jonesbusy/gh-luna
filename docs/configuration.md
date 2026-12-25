@@ -273,8 +273,8 @@ files or 64 MB of them.
 ### What leaves the machine
 
 A question asked with `:` goes to the agent you chose, which sends it to its own provider on your account and at your
-cost: the question, the name of the repository, and the files of the clone the agent chooses to read. A reply (`R`) goes
-with the conversation so far, which the agent keeps. In Herdr, what you type in the conversation's tab goes the same way.
+cost: the question, the name of the repository, and the files of the clone the agent chooses to read. Steering instructions and
+replies (`R`) go to the same agent, which keeps the conversation. In Herdr, what you type in the conversation's tab goes the same way.
 gh-luna sends nothing else, passes on none of GitHub's tokens, and writes nothing about the run: a tab gets its
 variables from Herdr's server, so gh-luna blanks `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
 `GITHUB_ENTERPRISE_TOKEN` for it (a shell startup file that sets them again wins). The agent keeps its own history of
