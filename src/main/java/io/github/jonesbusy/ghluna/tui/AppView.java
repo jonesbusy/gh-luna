@@ -13077,9 +13077,8 @@ public final class AppView {
                         ? "Continue the conversation with " + agent + "?"
                         : "Ask " + agent + " about " + asking.repo().fullName() + "?"));
         if (asking.tabs() && !reply) {
-            question.add(line(
-                    "It opens in a new Herdr tab, where you can follow it; you stay here and its answer shows here too.",
-                    Style.EMPTY));
+            question.add(
+                    line("It runs in a new Herdr tab, where you can follow it; its answer shows here.", Style.EMPTY));
         }
         question.add(line(
                 "It reads " + asking.folder() + " with file reading tools only: no shell, edit, web or MCP tool.",

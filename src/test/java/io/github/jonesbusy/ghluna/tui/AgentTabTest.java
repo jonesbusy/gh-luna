@@ -1,0 +1,343 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.overview;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.type;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
+import io.github.jonesbusy.ghluna.agent.Conversation.Turn;
+import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AgentQuestion.Status;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/**
+ * A conversation in a tab of Herdr: the question goes there, the answer shows here from the agent's own record, the
+ * messages typed in the tab too, and Delete closes the tab. No agent and no Herdr ever run.
+ */
+class AgentTabTest {
+
+    private static final Tab TAB = new Tab("w1:p4", "term_1", "luna-1");
+
+    private static AgentQuestion run(AppModel model) {
+        return model.state().agents().latest().orElseThrow();
+    }
+
+    private static Optional<String> note(AppModel model) {
+        return assertInstanceOf(
+                        AgentPopup.Showing.class, model.state().agents().popup().orElseThrow())
+                .note();
+    }
+
+    private static Turn turn(String question, String answer, Ending ending) {
+        return new Turn(question, answer, ending, Optional.empty(), "");
+    }
+
+    private static Conversation record(Turn... turns) {
+        return new Conversation(List.of(turns), false, Optional.empty());
+    }
+
+    /** {@code :} on the overview of a clone in Herdr, the folder trusted, the question asked: its effect. */
+    private static Effect.TabAgent asked(AppModel model, String question) {
+        AgentFixtures.lookedUp(
+                model,
+                AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
+                        .inTabs(true));
+        type(model, question);
+        model.update(Command.SAVE);
+        return assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+    }
+
+    /** The first message as the record holds it: gh-luna's words about the repository, then the question. */
+    private static String sent(String question) {
+        return AppModel.prompt(PullFixtures.GH_LUNA, question).strip();
+    }
+
+    /** A question asked, its tab open and its answer in the record. */
+    private static AppModel answered() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        model.onAgentRecorded(ask.runId(), record(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
+        return model;
+    }
+
+    @Test
+    void aQuestionGoesToANewTabWithoutTheFocusAndShowsHere() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+
+        assertEquals(Optional.empty(), ask.session());
+        assertEquals(Optional.empty(), ask.tab());
+        assertEquals(Optional.of(AppModel.prompt(PullFixtures.GH_LUNA, "How is it built?")), ask.message());
+        assertFalse(ask.focus());
+        assertEquals("gh-luna Claude Code", ask.title());
+        assertEquals(Status.STARTING, run(model).status());
+        assertEquals("How is it built?", run(model).question());
+
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        assertEquals(Optional.of("c-1"), run(model).session());
+        assertTrue(run(model).tabOpen());
+        assertEquals(Status.STARTING, run(model).status());
+
+        // Read before the question arrived, then while the answer comes, then whole
+        model.onAgentRecorded(ask.runId(), Conversation.EMPTY);
+        assertEquals(Status.STARTING, run(model).status());
+        model.onAgentRecorded(ask.runId(), record(turn(sent("How is it built?"), "With", Ending.ANSWERING)));
+        assertEquals(Status.WORKING, run(model).status());
+        assertEquals("How is it built?", run(model).question());
+        assertEquals("With", run(model).answer());
+        model.onAgentRecorded(ask.runId(), record(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("With **Maven**.", run(model).answer());
+        assertTrue(run(model).continuable());
+    }
+
+    @Test
+    void anAgentThatAsksTheUserFirstNeedsYouAndTSaysWhere() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", false));
+
+        assertEquals(Status.NEEDS_YOU, run(model).status());
+        assertTrue(run(model).doing().contains("t goes there"), run(model).doing());
+        Effect.TabAgent go = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+        assertTrue(go.focus());
+        assertEquals(Optional.empty(), go.message());
+
+        model.onTabState(ask.runId(), Tab.State.READY);
+        assertEquals(Status.STARTING, run(model).status());
+    }
+
+    @Test
+    void messagesTypedInTheTabShowHereWithTheirAnswers() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.onAgentRecorded(
+                id,
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("And the tests?", "With JUnit.", Ending.ANSWERING)));
+
+        assertEquals(Status.WORKING, run(model).status());
+        assertEquals("And the tests?", run(model).question());
+        assertEquals(
+                List.of(new AgentQuestion.Exchange("How is it built?", "With **Maven**.")),
+                run(model).earlier());
+        // The same record read again changes nothing
+        AgentQuestion before = run(model);
+        model.onAgentRecorded(
+                id,
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("And the tests?", "With JUnit.", Ending.ANSWERING)));
+        assertEquals(before, run(model));
+    }
+
+    @Test
+    void aReplyGoesToTheSameTabAndShowsUntilTheRecordHasIt() {
+        AppModel model = answered();
+        Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        type(model, "And tested?");
+        model.update(Command.SAVE);
+        Effect.TabAgent reply = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+
+        assertEquals(Optional.of("And tested?"), reply.message());
+        assertEquals(Optional.of("c-1"), reply.session());
+        assertEquals(Optional.of(TAB), reply.tab());
+        assertEquals(Status.STARTING, run(model).status());
+        assertEquals("And tested?", run(model).question());
+        assertEquals(1, run(model).earlier().size());
+
+        // Late: the record without the reply yet
+        model.onAgentRecorded(reply.runId(), record(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
+        assertEquals(Status.STARTING, run(model).status());
+        assertEquals("And tested?", run(model).question());
+        model.onAgentRecorded(
+                reply.runId(),
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("And tested?", "With JUnit.", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("With JUnit.", run(model).answer());
+    }
+
+    @Test
+    void tOnlyMovesTheFocusAndOpensAClosedTabAgain() {
+        AppModel model = answered();
+        Effect.TabAgent go = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+        assertTrue(go.focus());
+        assertEquals(Optional.of(TAB), go.tab());
+        assertEquals(Optional.of("Going to its Herdr tab"), note(model));
+
+        model.onTabState(go.runId(), Tab.State.GONE);
+        assertFalse(run(model).tabOpen());
+        assertEquals(Status.DONE, run(model).status());
+        Effect.TabAgent again = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+        assertEquals(Optional.empty(), again.tab());
+        assertEquals(Optional.of("c-1"), again.session());
+        assertEquals(Optional.of("Opening its Herdr tab again on this conversation"), note(model));
+    }
+
+    @Test
+    void aTabClosedBeforeItsAnswerSaysHowToGoOn() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        model.onTabState(ask.runId(), Tab.State.GONE);
+        assertEquals(Status.FAILED, run(model).status());
+        assertEquals(AgentQuestion.TAB_CLOSED, run(model).message());
+        assertTrue(run(model).continuable());
+    }
+
+    @Test
+    void xStopsTheAnswerAndKeepsTheConversationAndItsTab() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.onAgentRecorded(
+                id,
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("Write an essay", "The", Ending.ANSWERING)));
+        assertEquals(new Effect.StopTab(id), model.update(Command.CLOSE));
+        assertEquals(Status.STOPPED, run(model).status());
+        assertTrue(run(model).tabOpen());
+        // The record has not caught up yet: it stays stopped
+        model.onAgentRecorded(
+                id,
+                record(
+                        turn(sent("How is it built?"), "With **Maven**.", Ending.DONE),
+                        turn("Write an essay", "The Moon", Ending.ANSWERING)));
+        assertEquals(Status.STOPPED, run(model).status());
+        assertTrue(run(model).continuable());
+    }
+
+    @Test
+    void whyAMessageCouldNotGoIsSaid() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabFailed(ask.runId(), "Agent files changed since you trusted this folder: .mcp.json");
+        assertEquals(Status.FAILED, run(model).status());
+        assertEquals(
+                "Agent files changed since you trusted this folder: .mcp.json",
+                run(model).message());
+    }
+
+    private static AppModel onAgentsScreen(AppModel model) {
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.SHOW_AGENTS);
+        return model;
+    }
+
+    @Test
+    void deleteClosesTheTabFirstAndRemovesTheRowOnceItClosed() throws IOException {
+        AppModel model = onAgentsScreen(answered());
+        long id = run(model).id();
+        model.update(Command.DELETE);
+        ScreensGoldenTest.assertGolden("agents-delete-tab-80x24.txt", model, 80, 24);
+
+        Effect.CloseTab close = assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        assertEquals(
+                new Effect.CloseTab(
+                        id,
+                        AgentKind.CLAUDE,
+                        run(model).folder(),
+                        Optional.of("c-1"),
+                        Optional.of(TAB),
+                        "gh-luna Claude Code"),
+                close);
+        assertTrue(run(model).inTab().orElseThrow().closing());
+        model.update(Command.DELETE);
+        assertEquals(
+                "Its Herdr tab is closing",
+                model.state().agents().list().note().orElseThrow().text());
+
+        model.onTabClosed(id, Optional.empty());
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void aTabThatDidNotCloseKeepsItsRowAndSaysWhy() {
+        AppModel model = onAgentsScreen(answered());
+        long id = run(model).id();
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        model.onTabClosed(id, Optional.of("Herdr refused: server unavailable"));
+
+        assertEquals(1, model.state().agents().runs().size());
+        assertFalse(run(model).inTab().orElseThrow().closing());
+        assertEquals(
+                "Its Herdr tab did not close, so the run stays: Herdr refused: server unavailable",
+                model.state().agents().list().note().orElseThrow().text());
+    }
+
+    @Test
+    void aRunWhoseTabIsGoneIsRemovedAtOnce() {
+        AppModel model = onAgentsScreen(answered());
+        long id = run(model).id();
+        model.onTabState(id, Tab.State.GONE);
+        model.update(Command.DELETE);
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void aRunThatStillWorksIsStoppedBeforeItIsDeleted() {
+        AppModel model = overview();
+        asked(model, "How is it built?");
+        onAgentsScreen(model);
+        model.update(Command.DELETE);
+        assertEquals(
+                "It still runs: x stops it first",
+                model.state().agents().list().note().orElseThrow().text());
+    }
+
+    @Test
+    void inHerdrAppAQuestionStillRunsHidden() {
+        AppModel model = overview();
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
+        type(model, "How?");
+        model.update(Command.SAVE);
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        model.onAgentEvents(ask.runId(), List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.Done()));
+        assertFalse(run(model).tabbed());
+        assertEquals(Effect.NONE, model.update(Command.DRAFT));
+    }
+
+    @Test
+    void theStepsAsDrawn() throws IOException {
+        AppModel model = overview();
+        AgentFixtures.lookedUp(
+                model,
+                AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
+                        .inTabs(true));
+        type(model, "How is it built?");
+        model.update(Command.SAVE);
+        ScreensGoldenTest.assertGolden("agent-tab-proposed-80x24.txt", model, 80, 24);
+        Effect.TabAgent ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", false));
+        ScreensGoldenTest.assertGolden("agent-tab-needs-you-80x24.txt", model, 80, 24);
+        model.onTabState(ask.runId(), Tab.State.READY);
+        List<Turn> turns = new ArrayList<>(List.of(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
+        model.onAgentRecorded(ask.runId(), new Conversation(turns, false, Optional.empty()));
+        turns.add(turn("Typed in the tab: and tested?", "With JUnit.", Ending.DONE));
+        model.onAgentRecorded(ask.runId(), new Conversation(turns, false, Optional.empty()));
+        ScreensGoldenTest.assertGolden("agent-tab-answered-80x24.txt", model, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.QUIT);
+        ScreensGoldenTest.assertGolden("quit-tabs-open-80x24.txt", model, 80, 24);
+    }
+}

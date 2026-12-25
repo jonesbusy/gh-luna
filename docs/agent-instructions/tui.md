@@ -417,8 +417,17 @@
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
-  again with `follows` set. `t` proposes `Effect.OpenAgent` (`Showing.Opening`), which `Agents.open` runs through
-  `agent/Herdr`: the agent's name in Herdr comes from the conversation's id, so nothing is kept to find its tab again.
+  again with `follows` set. In Herdr (`AgentLookup.tabs`, carried by `Trusting` and `Asking`), Enter returns
+  `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
+  terminal id, never a position), the message `pending` until the record shows it, and the agent's record. Its
+  `AgentWork.TabWatch` opens the tab (`Agents.openTab`, `--no-focus`, the agent's `AgentKind.interactive` arguments),
+  sends a message once, only while Herdr says the agent is ready, and reads the record (`agent/RecordReader`, one
+  `AgentRecord` per agent) every `FAST` or `SLOW`; `onAgentRecorded` rebuilds the question, the answer and the state from
+  it (`AgentQuestion.fromTab`), so the messages typed in the tab show too. Herdr's state only sets `blocked`
+  (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it. A follow-up, `t` (focus, or the tab opened again on
+  the conversation) and the effects of `x` (`Effect.StopTab`) and `Delete` (`Effect.CloseTab`, the row kept until
+  `onTabClosed`) are matched by run id. Outside Herdr, `t` proposes `Effect.OpenAgent` (`Showing.Opening`), and
+  `Agents.open` gives the command to run in Herdr App.
   A child agent must start in a process group of its own (`Agents.ofItsOwn`): Herdr names a pane after an agent it finds
   in the foreground group, and would show gh-luna's pane as that agent.
   `AgentPopup.Showing` follows a run; Esc closes it while the run goes on, and `AgentState.reported` puts its line above

@@ -36,7 +36,10 @@
 
 - The agent popup is tested with fakes only: `AgentModelTest` drives the model, `AgentWorkTest` gives `AgentWork` fake
   `Tools` (no process starts), and `AgentPopupGoldenTest` draws every step. `AgentsScreenTest` drives the agents screen
-  (several runs, stop, remove, the cursor, the way back) and `AgentsScreenGoldenTest` draws it, with and without colour. None reads or writes the user's
+  (several runs, stop, remove, the cursor, the way back) and `AgentsScreenGoldenTest` draws it, with and without colour. `AgentTabTest` drives a conversation in a Herdr tab
+  through the model (the record late or read again, messages typed in the tab, a tab closed, Delete, an agent that needs
+  you), `AgentWorkTest` its watch with a fake Herdr, `AgentsTest` the exact Herdr commands with a script in place of
+  `herdr`, and `RecordReaderTest` the agents' records in `src/test/resources/agents/`. None reads or writes the user's
   configuration folder.
 
 ## Real agents
@@ -49,5 +52,7 @@
   ```
 
 - Run it when you change `AgentKind`, `Agents` or a transcript, and when an agent has a new major version. It checks
-  that an agent answers, writes and runs nothing, ignores the settings of a hostile folder, and stops with its children.
+  that an agent answers, writes and runs nothing, ignores the settings of a hostile folder, and stops with its children. Inside Herdr, it also opens each agent's
+  read-only interface in a tab of a Herdr session of its own (`-Dagents.herdr=true`), asks it to write a file, run a
+  command and call an MCP tool, and checks nothing was written, first in a new conversation and then in a resumed one.
 - The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so.

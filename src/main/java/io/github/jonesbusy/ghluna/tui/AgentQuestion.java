@@ -388,7 +388,7 @@ public record AgentQuestion(
             asked = shown(last.get().question());
             said = TerminalText.clean(last.get().answer());
         }
-        String asks = kind.title() + " asks something in its Herdr tab: t goes there";
+        String asks = "it asks you in its Herdr tab: t goes there";
         Status value;
         String why = "";
         String doingNow = "";

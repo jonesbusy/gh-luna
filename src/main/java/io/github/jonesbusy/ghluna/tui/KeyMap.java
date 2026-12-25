@@ -795,10 +795,10 @@ public final class KeyMap {
     /** A run in a tab of Herdr that goes: {@code t} goes to its tab, where the agent may ask something. */
     public static final List<Hint> AGENT_TAB_RUNNING_HINTS = List.of(
             new Hint("esc", "hide"),
-            new Hint("x", "stop"),
             new Hint("t", "go to tab"),
-            new Hint("↑↓", "scroll"),
+            new Hint("x", "stop"),
             new Hint("y", "copy"),
+            new Hint("↑↓", "scroll"),
             new Hint("q", "quit"));
 
     public static final List<Hint> AGENT_RUNNING_HINTS = List.of(

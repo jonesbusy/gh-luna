@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✓ Answered in 0:00 · in a Herdr tab                                      │ │
+│ │ Conversation of 2 questions                                              │ │
+│ │ Q  How is it built?                                                      │ │
+╰─│ With Maven.                                                              │─╯
+╭ │                                                                          │─╮
+│ │ Q  Typed in the tab: and tested?                                         │ │
+│ │ With JUnit.                                                              │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ R reply · t go to tab · n new question · esc close                       │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  close  R  reply  t  go to tab  y  copy  ↑↓  scroll  q  quit      ✓ 13:00
