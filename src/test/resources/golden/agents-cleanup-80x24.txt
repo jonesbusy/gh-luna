@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+╭ Agents 2 · 2 marked · keeps 20 ──────────────────────────────────────────────╮
+│ › [x] ✓ done      Claude Code octocat/gh-luna    How do I test it?       now │
+│   [x] ✓ done      Claude Code octocat/gh-luna    How is it built?        now │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Remove 2 marked runs and their answers?                    │       │
+│       │ This closes 2 Herdr tabs with the agents in them.            │       │
+│       │ Runs that changed since confirmation opened will stay.       │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ How do I test it?                                                            │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                │
+│ ✓ Answered in 0:00                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit

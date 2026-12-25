@@ -21,4 +21,4 @@
 │ Claude Code · octocat/gh-luna · /work/gh-luna                                                                        │
 │ ! Stopped after 28:00                                                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter  answer  esc  back  del  remove  g  repository  :  ask again  /  filter  S  sort  y  copy  ?  help  q  quit
+  enter  answer  esc  back  del  remove  space  mark  ctrl+a  mark ended  g  repository  ?  help  q  quit

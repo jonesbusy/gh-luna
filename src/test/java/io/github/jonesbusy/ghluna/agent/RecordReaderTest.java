@@ -202,4 +202,28 @@ class RecordReaderTest {
         assertEquals(1, reader.changed().orElseThrow().turns().size());
         assertEquals(Optional.empty(), reader.changed());
     }
+
+    @Test
+    void claudeUnwrapsOnlyAnEntirePasteWithMatchingIds() {
+        Conversation read = new ClaudeRecord().lines(List.of("""
+                {"type":"user","message":{"content":"<pasted_content id=\\"c1c7\\">\\nQuestion: !hello\\n</pasted_content id=\\"c1c7\\">"}}
+                """, """
+                {"type":"user","message":{"content":"<pasted_content id=\\"aaaa\\">example</pasted_content id=\\"bbbb\\">"}}
+                """), false);
+        assertEquals("Question: !hello", read.turns().getFirst().question());
+        assertTrue(read.turns().getLast().question().contains("example</pasted_content"));
+    }
+
+    @Test
+    void aTemporaryEmptyRecordDoesNotEraseAnAnswer() throws IOException {
+        Path file = home.resolve(".claude/projects/-work-gh-luna/c1.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, resource("claude-record.jsonl"));
+        RecordReader reader = reader(AgentKind.CLAUDE, "c1");
+        assertTrue(reader.changed().isPresent());
+        Files.writeString(file, "");
+        assertTrue(reader.changed().isEmpty());
+        Files.writeString(file, resource("claude-record.jsonl"));
+        assertTrue(reader.changed().isEmpty());
+    }
 }

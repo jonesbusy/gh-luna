@@ -356,6 +356,14 @@ public record AgentQuestion(
                 inTab);
     }
 
+    AgentQuestion reopening(Instant now) {
+        return fromTab(inTab.orElseThrow().withTab(Optional.empty(), true), now);
+    }
+
+    boolean removable() {
+        return !running() && inTab.filter(tab -> tab.closing() || tab.opening()).isEmpty();
+    }
+
     /** The next message of a conversation in a tab: it shows at once, and goes once its agent takes it. */
     AgentQuestion sendingInTab(String next, Instant now) {
         return fromTab(inTab.orElseThrow().sending(next), now);

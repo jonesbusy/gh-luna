@@ -443,7 +443,8 @@
 - `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows; `:` opens it
   too except on the overview of a clone (a question) and on the agents screen (a question about the run under the
   cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
-  `AgentList.Proposal` names the run a stop or a removal acts on, whatever the cursor is on by then. `AgentList.Back`
+  `AgentList.marked` keeps run ids. `AgentList.Proposal` names the run to stop or snapshots the finished runs to
+  remove. Recheck each snapshot on Enter and the live tab state before closing. `AgentList.Back`
   is where Esc goes: a repository screen comes back only while it is still the open repository, and `showAgents` never
   makes the agents screen its own way back. `g` opens a run's repository with `Screen.AGENTS` as its home, so Esc on it
   returns to the list. `agentsReachable` refuses under any popup that may hold a draft (a detail popup, a repository

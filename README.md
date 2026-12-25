@@ -128,7 +128,8 @@ confirm it.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. Codex runs behind gh-luna and reads
   files using shell commands in its read-only sandbox. It can read outside the clone. The other agents have
   file reading tools only. In [Herdr](https://herdr.dev) they run in a tab where `R` can also steer them while
-  they work. `t` on the answer focuses the tab. `Delete` on the agents screen closes it.
+  they work. `t` on the answer focuses the tab. On `;`, mark finished runs with `Space` or all matching
+  finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. Nothing starts
   before a confirmation that names the agent, the folder and what is sent. It runs only inside

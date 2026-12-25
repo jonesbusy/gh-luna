@@ -9,11 +9,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The agents screen: every run gh-luna started in the session, in all repositories. The cursor is a run's id, not a row
- * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A stop or a removal names the
- * run it asks about, and acts on that run only, whatever the cursor is on once confirmed.
+ * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A confirmation names the runs
+ * it acts on, whatever the cursor is on once confirmed.
  *
  * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the question, the
  * repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
@@ -21,6 +22,7 @@ import java.util.Optional;
  * {@code ended}, {@code question}). A leading {@code -} excludes.
  *
  * @param cursor the run under the cursor; the first row when that run is not listed
+ * @param marked ids of runs selected for cleanup
  * @param filter the keyword typed after {@code /}; its stale flag and order are not used here
  * @param sort the order of the rows
  * @param proposed the stop or removal waiting for Enter
@@ -32,6 +34,7 @@ import java.util.Optional;
  */
 public record AgentList(
         Optional<Long> cursor,
+        Set<Long> marked,
         ListFilter filter,
         AgentSort sort,
         Optional<Proposal> proposed,
@@ -61,8 +64,16 @@ public record AgentList(
         REMOVE
     }
 
-    /** A stop or a removal waiting for Enter, and the run it names. */
-    public record Proposal(Change change, long runId) {}
+    /** A stop names a run. A removal keeps snapshots of the runs the user is about to confirm. */
+    public record Proposal(Change change, long runId, List<AgentQuestion> removals) {
+        Proposal(Change change, long runId) {
+            this(change, runId, List.of());
+        }
+
+        public Proposal {
+            removals = List.copyOf(removals);
+        }
+    }
 
     /**
      * Where Esc goes: the screen the agents screen was opened from. A repository screen comes back only when that
@@ -78,6 +89,7 @@ public record AgentList(
 
     public static final AgentList INITIAL = new AgentList(
             Optional.empty(),
+            Set.of(),
             ListFilter.initial(),
             AgentSort.NEEDS_YOU,
             Optional.empty(),
@@ -87,6 +99,7 @@ public record AgentList(
             0);
 
     public AgentList {
+        marked = Set.copyOf(marked);
         filter = filter == null ? ListFilter.initial() : filter;
         sort = sort == null ? AgentSort.NEEDS_YOU : sort;
     }
@@ -119,7 +132,7 @@ public record AgentList(
 
     /** Whether Esc has something to drop before it leaves: a confirmation, a note, then the keyword. */
     public boolean escapable() {
-        return proposed.isPresent() || note.isPresent() || filter.active();
+        return proposed.isPresent() || !marked.isEmpty() || note.isPresent() || filter.active();
     }
 
     /** The cursor {@code delta} rows away among {@code rows}, kept inside the list. */
@@ -132,35 +145,48 @@ public record AgentList(
     }
 
     AgentList withCursor(Optional<Long> value) {
-        return new AgentList(value, filter, sort, proposed, note, back, unavailable, checkId);
+        return new AgentList(value, marked, filter, sort, proposed, note, back, unavailable, checkId);
+    }
+
+    AgentList withMarked(Set<Long> ids) {
+        return new AgentList(cursor, ids, filter, sort, proposed, note, back, unavailable, checkId);
     }
 
     AgentList withFilter(ListFilter value) {
-        return new AgentList(cursor, value, sort, proposed, note, back, unavailable, checkId);
+        return new AgentList(
+                cursor,
+                filter.keyword().equals(value.keyword()) ? marked : Set.of(),
+                value,
+                sort,
+                proposed,
+                note,
+                back,
+                unavailable,
+                checkId);
     }
 
     AgentList withSort(AgentSort value) {
-        return new AgentList(cursor, filter, value, proposed, note, back, unavailable, checkId);
+        return new AgentList(cursor, marked, filter, value, proposed, note, back, unavailable, checkId);
     }
 
     AgentList withProposed(Optional<Proposal> value) {
-        return new AgentList(cursor, filter, sort, value, note, back, unavailable, checkId);
+        return new AgentList(cursor, marked, filter, sort, value, note, back, unavailable, checkId);
     }
 
     AgentList withNote(Optional<Note> value) {
-        return new AgentList(cursor, filter, sort, proposed, value, back, unavailable, checkId);
+        return new AgentList(cursor, marked, filter, sort, proposed, value, back, unavailable, checkId);
     }
 
     AgentList withBack(Back value) {
-        return new AgentList(cursor, filter, sort, proposed, note, value, unavailable, checkId);
+        return new AgentList(cursor, marked, filter, sort, proposed, note, value, unavailable, checkId);
     }
 
     AgentList checking(long id) {
-        return new AgentList(cursor, filter, sort, proposed, note, back, unavailable, id);
+        return new AgentList(cursor, marked, filter, sort, proposed, note, back, unavailable, id);
     }
 
     AgentList withUnavailable(Optional<String> value) {
-        return new AgentList(cursor, filter, sort, proposed, note, back, value, checkId);
+        return new AgentList(cursor, marked, filter, sort, proposed, note, back, value, checkId);
     }
 
     private static boolean matchesText(AgentQuestion run, FilterQuery.Term term) {

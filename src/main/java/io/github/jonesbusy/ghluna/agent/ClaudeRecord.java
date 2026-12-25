@@ -18,6 +18,8 @@ final class ClaudeRecord extends AgentRecord {
     private static final Pattern NOT_ASKED =
             Pattern.compile("^<(command-|local-command-|bash-|user-memory|system-reminder|task-notification)");
 
+    private static final Pattern PASTE = Pattern.compile("<pasted_content id=\"([0-9a-f]{4})\">");
+
     private static final Set<String> FINISHED = Set.of("end_turn", "stop_sequence", "max_tokens", "refusal");
 
     @Override
@@ -44,12 +46,24 @@ final class ClaudeRecord extends AgentRecord {
                 return;
             }
         }
-        String text = plain(content).strip();
+        String text = unwrapPaste(plain(content).strip());
         if (text.startsWith(INTERRUPTED)) {
             ended(Ending.STOPPED, "");
         } else if (!text.isEmpty() && !NOT_ASKED.matcher(text).find()) {
             question(text);
         }
+    }
+
+    /** Claude wraps a pasted prompt and repeats its id on the closing tag. */
+    private static String unwrapPaste(String text) {
+        var start = PASTE.matcher(text);
+        if (start.lookingAt()) {
+            String end = "</pasted_content id=\"" + start.group(1) + "\">";
+            if (text.endsWith(end) && text.indexOf(end) == text.length() - end.length()) {
+                return text.substring(start.end(), text.length() - end.length()).strip();
+            }
+        }
+        return text;
     }
 
     private void assistant(JsonNode entry, JsonNode message) {

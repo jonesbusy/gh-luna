@@ -6,16 +6,16 @@
 ╰─│                                                                          │─╯
 ╭ │     ╭ Confirm ─────────────────────────────────────────────────────╮     │─╮
 │ │     │ ? Ask Codex about octocat/gh-luna?                           │     │ │
-│ │     │ Codex runs shell commands in its read-only sandbox in        │     │ │
-│ │     │ /work/gh-luna. It can read outside this folder. No           │     │ │
-│ │     │ approvals or web search.                                     │     │ │
-╰─│     │ Sent to Codex, on your account: your question, the           │     │─╯
-╭ │     │ repository's name and the files it reads.                    │     │─╮
+│ │     │ Codex runs in the background without a Herdr tab. Its        │     │ │
+│ │     │ read-only sandbox allows shell commands in /work/gh-luna.    │     │ │
+│ │     │ It can read outside this folder. No approvals or web         │     │ │
+╰─│     │ search.                                                      │     │─╯
+╭ │     │ Sent to Codex, on your account: your question, the           │     │─╮
+│ │     │ repository's name and the files it reads.                    │     │ │
 │ │     │ “How is it built?”                                           │     │ │
 │ │     │                                                              │     │ │
 │ │     │  enter  confirm    esc  back                                 │     │ │
 │ │     ╰──────────────────────────────────────────────────────────────╯     │ │
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

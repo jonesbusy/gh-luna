@@ -830,7 +830,7 @@ public final class KeyMap {
      * @param back where Esc goes then
      */
     public static List<Hint> agentsHints(
-            boolean selected, boolean running, boolean reply, boolean escapable, String back) {
+            boolean selected, boolean running, boolean reply, boolean escapable, String back, boolean marked) {
         List<Hint> hints = new ArrayList<>();
         if (selected) {
             hints.add(new Hint("enter", "answer"));
@@ -840,7 +840,15 @@ public final class KeyMap {
         }
         hints.add(new Hint("esc", escapable ? "clear" : "back to " + back));
         if (selected) {
-            hints.add(running ? new Hint("x", "stop") : new Hint("del", "remove"));
+            if (marked) {
+                hints.addFirst(new Hint("del", "remove marked"));
+            } else {
+                hints.add(running ? new Hint("x", "stop") : new Hint("del", "remove"));
+            }
+            if (!running) {
+                hints.add(new Hint("space", "mark"));
+            }
+            hints.add(new Hint("ctrl+a", "mark ended"));
             hints.add(new Hint("g", "repository"));
             hints.add(new Hint(":", "ask again"));
         }
