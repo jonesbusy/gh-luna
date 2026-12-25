@@ -1,0 +1,308 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.TerminalBackend;
+import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+
+/** The agent effects off the screen's thread, with fake agents: none is ever started. */
+class AgentWorkTest {
+
+    private static final Path CLONE = Path.of("/work/gh-luna");
+
+    /** A fake set of agents: what is installed, what the folder holds, and what asking does. */
+    private static class FakeTools implements AgentWork.Tools {
+
+        Optional<TerminalBackend> backend = Optional.of(TerminalBackend.HERDR);
+        Set<AgentKind> installed = Set.of(AgentKind.CLAUDE, AgentKind.PI);
+        IOException inspectFailure;
+        IOException trustFailure;
+        final List<AgentTrust.Inspection> trusted = Collections.synchronizedList(new ArrayList<>());
+        final AtomicInteger inspected = new AtomicInteger();
+
+        @Override
+        public Optional<TerminalBackend> backend() {
+            return backend;
+        }
+
+        @Override
+        public boolean installed(AgentKind kind) {
+            return installed.contains(kind);
+        }
+
+        @Override
+        public AgentTrust.Inspection inspect(Path folder) throws IOException {
+            inspected.incrementAndGet();
+            if (inspectFailure != null) {
+                throw inspectFailure;
+            }
+            return AgentFixtures.firstTime();
+        }
+
+        @Override
+        public void trust(AgentTrust.Inspection seen) throws IOException {
+            trusted.add(seen);
+            if (trustFailure != null) {
+                throw trustFailure;
+            }
+        }
+
+        @Override
+        public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events)
+                throws IOException {
+            throw new IOException("not expected");
+        }
+    }
+
+    /** What reaches the screen, in order. */
+    private static final class Recorded implements AgentWork.Answers {
+
+        final LinkedBlockingQueue<Object> answers = new LinkedBlockingQueue<>();
+        final AtomicInteger ticks = new AtomicInteger();
+
+        @Override
+        public void found(long requestId, AgentLookup lookup) {
+            answers.add(lookup);
+        }
+
+        @Override
+        public void trusted(long requestId, Optional<String> unsaved) {
+            answers.add(unsaved);
+        }
+
+        @Override
+        public void events(long runId, List<AgentEvent> events) {
+            answers.add(events);
+        }
+
+        @Override
+        public void notStarted(long runId, String message) {
+            answers.add(message);
+        }
+
+        @Override
+        public void tick() {
+            ticks.incrementAndGet();
+        }
+
+        Object next() throws InterruptedException {
+            Object answer = answers.poll(10, TimeUnit.SECONDS);
+            if (answer == null) {
+                throw new AssertionError("no answer came");
+            }
+            return answer;
+        }
+    }
+
+    @Test
+    void outsideABackendNothingElseIsLookedAt() {
+        FakeTools tools = new FakeTools();
+        tools.backend = Optional.empty();
+
+        AgentLookup lookup = new AgentWork(tools, new Recorded()).lookup(CLONE);
+
+        assertEquals(Optional.of(TerminalBackend.NEEDED), lookup.refusal());
+        assertEquals(0, tools.inspected.get());
+    }
+
+    @Test
+    void withNoAgentItSaysWhichOnesAreSupported() {
+        FakeTools tools = new FakeTools();
+        tools.installed = Set.of();
+
+        AgentLookup lookup = new AgentWork(tools, new Recorded()).lookup(CLONE);
+
+        String why = lookup.refusal().orElseThrow();
+        assertTrue(why.contains("Claude Code") && why.contains("OpenCode") && why.contains("pi"), why);
+        assertEquals(0, tools.inspected.get());
+    }
+
+    @Test
+    void aFolderGitMayNotRunInCannotRunAnAgentEither() {
+        FakeTools tools = new FakeTools();
+        tools.inspectFailure = new UntrustedFolderException(List.of("core.fsmonitor"));
+
+        AgentLookup lookup = new AgentWork(tools, new Recorded()).lookup(CLONE);
+
+        String why = lookup.refusal().orElseThrow();
+        assertTrue(why.contains("core.fsmonitor") && why.contains("No agent runs where git may not"), why);
+    }
+
+    @Test
+    void theAgentsFoundComeInTheirOrderWithTheFolder() throws InterruptedException {
+        Recorded recorded = new Recorded();
+        new AgentWork(new FakeTools(), recorded).find(1, CLONE);
+
+        AgentLookup lookup = assertInstanceOf(AgentLookup.class, recorded.next());
+        assertEquals(List.of(AgentKind.CLAUDE, AgentKind.PI), lookup.installed());
+        assertEquals(Optional.of(AgentFixtures.firstTime()), lookup.inspection());
+    }
+
+    @Test
+    void aTrustThatCannotBeWrittenIsReportedNotFailed() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.trustFailure = new IOException("Read-only file system");
+        Recorded recorded = new Recorded();
+        AgentTrust.Inspection shown = AgentFixtures.firstTime();
+
+        new AgentWork(tools, recorded).trust(2, shown);
+
+        assertEquals(Optional.of("Read-only file system"), recorded.next());
+        assertSame(shown, tools.trusted.getFirst(), "what the user was shown is trusted");
+    }
+
+    @Test
+    void aFastAnswerReachesTheScreenInAFewGroupsInOrder() throws InterruptedException {
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+                Thread.ofVirtual().start(() -> {
+                    for (int word = 0; word < 500; word++) {
+                        events.accept(new AgentEvent.TextAdded(word + " "));
+                    }
+                    events.accept(new AgentEvent.Done());
+                });
+                return () -> {};
+            }
+        };
+        Recorded recorded = new Recorded();
+        AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(200), Duration.ofSeconds(10));
+
+        work.ask(7, AgentKind.CLAUDE, CLONE, "prompt");
+
+        List<AgentEvent> all = new ArrayList<>();
+        int groups = 0;
+        while (all.isEmpty() || !(all.getLast() instanceof AgentEvent.Done)) {
+            @SuppressWarnings("unchecked")
+            List<AgentEvent> group = (List<AgentEvent>) recorded.next();
+            all.addAll(group);
+            groups++;
+        }
+        assertTrue(groups < 50, "500 words, " + groups + " groups");
+        StringBuilder text = new StringBuilder();
+        all.stream()
+                .filter(AgentEvent.TextAdded.class::isInstance)
+                .forEach(event -> text.append(((AgentEvent.TextAdded) event).text()));
+        assertTrue(text.toString().startsWith("0 1 2 3 "), text.toString());
+        assertTrue(text.toString().endsWith("498 499 "), "in order");
+        assertFalse(work.running(7), "the run ended");
+    }
+
+    @Test
+    void aStopPressedBeforeTheAgentFinishedStartingStopsIt() throws InterruptedException {
+        CountDownLatch starting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch stopped = new CountDownLatch(1);
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+                starting.countDown();
+                try {
+                    release.await();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return stopped::countDown;
+            }
+        };
+        AgentWork work = new AgentWork(tools, new Recorded());
+
+        work.ask(3, AgentKind.CLAUDE, CLONE, "prompt");
+        assertTrue(starting.await(10, TimeUnit.SECONDS));
+        work.stop(3);
+        release.countDown();
+
+        assertTrue(stopped.await(10, TimeUnit.SECONDS), "the process is stopped once it started");
+    }
+
+    @Test
+    void aRunStoppedBeforeItsThreadRanNeverStarts() throws InterruptedException {
+        AtomicInteger asked = new AtomicInteger();
+        CountDownLatch done = new CountDownLatch(1);
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+                asked.incrementAndGet();
+                return done::countDown;
+            }
+        };
+        AgentWork work = new AgentWork(tools, new Recorded());
+
+        work.ask(4, AgentKind.CLAUDE, CLONE, "prompt");
+        work.stop(4);
+
+        // Either it never started, or it started and was stopped at once
+        assertTrue(asked.get() == 0 || done.await(10, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void anAgentThatCannotStartSaysWhy() throws InterruptedException {
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events)
+                    throws IOException {
+                throw new IOException("Agents may not run in this folder: trust it first");
+            }
+        };
+        Recorded recorded = new Recorded();
+        AgentWork work = new AgentWork(tools, recorded);
+
+        work.ask(5, AgentKind.PI, CLONE, "prompt");
+
+        assertEquals("Agents may not run in this folder: trust it first", recorded.next());
+        assertFalse(work.running(5));
+    }
+
+    @Test
+    void theScreenIsDrawnAgainWhileARunSaysNothing() throws InterruptedException {
+        CountDownLatch end = new CountDownLatch(1);
+        AtomicInteger stops = new AtomicInteger();
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+                Thread.ofVirtual().start(() -> {
+                    try {
+                        end.await();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                    events.accept(new AgentEvent.Done());
+                });
+                return stops::incrementAndGet;
+            }
+        };
+        Recorded recorded = new Recorded();
+        AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofMillis(10));
+
+        work.ask(6, AgentKind.CLAUDE, CLONE, "prompt");
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (recorded.ticks.get() < 3 && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+        assertTrue(recorded.ticks.get() >= 3, "ticks while it runs");
+        end.countDown();
+        assertEquals(List.of(new AgentEvent.Done()), recorded.next());
+        assertEquals(0, stops.get());
+    }
+}

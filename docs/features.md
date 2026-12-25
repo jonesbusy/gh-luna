@@ -14,6 +14,7 @@
 - [Releases](#releases)
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
+- [Coding agents](#coding-agents)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
 - [What gh-luna writes](#what-gh-luna-writes)
@@ -1234,6 +1235,38 @@ marks.
   leave the screen (open an item, switch tab, or go to another screen). A change still running when you leave reports
   there when you come back.
 
+## Coding agents
+
+`:` on the overview of a clone asks a coding agent you already use about it: Claude Code, OpenCode or pi. gh-luna
+starts the agent's own command, which keeps its own login, model and billing; gh-luna holds no key of a model. The
+agent answers read-only: it gets file reading tools only, no shell, edit, web or MCP tool, and none of the
+repository's own agent settings.
+
+1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
+   what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
+   popup says to run gh-luna in one of them (`o` opens the link). With no agent installed, it names the three it works
+   with. A repository that is not cloned is refused first: `c` on the overview clones it. A folder whose own git config
+   was refused (see [trusted folders](configuration.md#trusted-folders)) runs no agent, and the popup says why.
+2. **Trust.** The first time, and again when a file that can make an agent run something was added, changed or removed,
+   a popup names the folder, its repository and the agent files found in it: those that can run something (hooks, MCP
+   servers, plugins, `.claude`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`), each marked `!`, and apart
+   from them those that only instruct an agent (`AGENTS.md`, `CLAUDE.md`). Asked again, it says what changed. `Enter`
+   trusts the folder as it was shown, `Esc` starts nothing. A plain clone is asked about too. When the answer cannot be
+   saved, it still counts until gh-luna quits, and the popup says so (see
+   [trusted for coding agents](configuration.md#trusted-for-coding-agents)).
+3. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Tab` picks
+   another, and the choice is kept for the session. `Ctrl+S` proposes the run: a confirmation names the agent, the folder
+   and what is sent. `Enter` starts it, `Esc` goes back to the text.
+4. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
+   pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
+   stops the run, after which what came stays readable. `y` copies the answer. `Esc` hides the popup and the agent goes
+   on: the row above the status bar of every screen says it runs, then that the answer is there, and `:` opens it again
+   from any screen. Once it ended, `n` asks a new question about the clone on screen.
+
+One question runs at a time. A new question replaces the last answer. An agent that is not signed in says so with the
+command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
+cleaned before they are drawn or copied, never run, and never posted anywhere.
+
 ## Doctor
 
 `!` opens the doctor over any screen, to find why gh-luna does not behave as expected. It only reads, and never shows
@@ -1254,7 +1287,7 @@ the token:
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode
-  and pi are installed, with their version. No screen starts an agent yet.
+  and pi are installed, with their version. See [coding agents](#coding-agents).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 
@@ -1291,7 +1324,8 @@ The full list of writes:
   delete the clone of a repository GitHub no longer has (only once you type its name, or the count for several, and
   only when GitHub answers "not found" for every repository its remotes name; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
-  trust in your own configuration folder (see [trusted folders](configuration.md#trusted-folders)).
+  trust, for git or for coding agents, in your own configuration folder (see
+  [trusted folders](configuration.md#trusted-folders)).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

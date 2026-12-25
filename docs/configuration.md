@@ -251,9 +251,6 @@ Delete a line to be asked again for that folder. A plain clone is never asked ab
 
 ### Trusted for coding agents
 
-> [!NOTE]
-> No screen starts an agent yet. This is the rule that applies once one does.
-
 A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
 is asked about once, a plain one too: its `.claude`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
 `opencode.json` can all make an agent run something. A worktree is asked about on its own.
@@ -263,9 +260,21 @@ a digest of each of those files, never their content. gh-luna asks again, naming
 or removed, and when the folder holds another repository. A change to `AGENTS.md`, `CLAUDE.md` or `.claude/rules` is not
 asked about: they instruct an agent but run nothing. Delete a line to be asked again.
 
+The question comes in a popup the first time `:` asks an agent about the clone (see
+[coding agents](features.md#coding-agents)): it names the folder, its repository and the files found, and `Enter`
+writes the line. When the file cannot be written, the answer counts until gh-luna quits and the popup says so.
+
 Not covered: a script elsewhere in the repository that one of those files calls, and the packages in a `node_modules`
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
+
+### What leaves the machine
+
+A question asked with `:` goes to the agent you chose, which sends it to its own provider on your account and at your
+cost: the question, the name of the repository, and the files of the clone the agent chooses to read. gh-luna sends
+nothing else, passes on none of GitHub's tokens, and writes nothing about the run. The agent keeps its own history of
+the session on disk, as it does for any run (Claude Code under `~/.claude/projects`, OpenCode and pi in their own data
+folders); remove it there.
 
 ## Blocked remotes
 

@@ -406,6 +406,21 @@
   `--version` of the tools and the coding agents on the `PATH`), and `DoctorText` lays the `Diagnosis` out (its `Security` row from
   `SignedIn.securityScope`: `repo` or `security_events`, never added to the required `Scope.USED`) for the popup and for the plain
   text `y` copies. The status bar never offers `!`: only the help lists it.
+- `:` (`Command.AGENT`) opens the agent popup (`AgentPopup`, held with the runs in `AgentState`, which the model keeps
+  outside the screens as it does `stackMerge`, and `AppModel.state()` hands to the view). `AppModel.dispatch` gives it
+  every key after the doctor's; `act` sends it typed and pasted text and drops clicks. On the overview of a clone it
+  starts `Effect.FindAgents` (`AgentPopup.Looking`, answered by `onAgentsFound` with an `AgentLookup`): a refusal shows
+  as `AgentPopup.Refused`, a folder not trusted for agents as `AgentPopup.Trusting`, whose Enter returns
+  `Effect.TrustAgentFolder` with the `AgentTrust.Inspection` shown (never a fresh one), then `AgentPopup.Asking`: the
+  editor, Tab picks the agent (`AgentState.chosen`, kept for the session), Ctrl+S sets `proposed`, Enter returns
+  `Effect.AskAgent` with a new run id. A run is an `AgentQuestion`, matched by that id alone: `onAgentEvents` folds the
+  events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
+  `AgentPopup.Showing` follows a run; Esc closes it while the run goes on, and `AgentState.reported` puts its line above
+  the status bar of every screen until its end was seen. `GhLunaApp` runs the effects through `AgentWork`, off the
+  screen's thread: it groups a run's events (`AgentWork.GROUPED`), ticks the screen while a run says nothing, and stops a
+  run asked to stop before it finished starting. `AgentAnswerText` lays out the answer's whole paragraphs once and the
+  last one again, so a long answer is not laid out whole per word. Never start an agent elsewhere: `Agents` is the only
+  way, through `AgentWork.of`.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 

@@ -24,6 +24,11 @@ class KeyMapTest {
         assertEquals(Command.TOGGLE_HELP, KeyMap.actionFor(KeyEvent.ofChar('?'), KeyMap.Mode.BROWSE));
         assertEquals(Command.DOCTOR, KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('!'), KeyMap.actionFor(KeyEvent.ofChar('!'), KeyMap.Mode.FILTER));
+        // : asks a coding agent, and stays a colon in every field that takes text
+        assertEquals(Command.AGENT, KeyMap.actionFor(KeyEvent.ofChar(':'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type(':'), KeyMap.actionFor(KeyEvent.ofChar(':'), KeyMap.Mode.FILTER));
+        assertEquals(new Action.Type(':'), KeyMap.actionFor(KeyEvent.ofChar(':'), KeyMap.Mode.EDIT));
+        assertEquals(new Action.Type(':'), KeyMap.actionFor(KeyEvent.ofChar(':'), KeyMap.Mode.CONTEXT));
         assertEquals(Command.SECURITY, KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('$'), KeyMap.actionFor(KeyEvent.ofChar('$'), KeyMap.Mode.FILTER));
         // x closes a pull request or an issue, and dismisses an alert in the security popup; its comment takes it as

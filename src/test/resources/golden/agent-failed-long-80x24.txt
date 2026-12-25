@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✗ Failed after 0:00                                                      │ │
+│ │ Q  How is gh-luna built and tested?                                      │ │
+│ │ Claude Code: the API is overloaded, try again in a few minutes           │ │
+╰─│                                                                          │─╯
+╭ │ Line 33 of the answer.                                                   │─╮
+│ │                                                                          │ │
+│ │ Line 34 of the answer.                                                   │ │
+│ │                                                                          │ │
+│ │ Line 35 of the answer.                                                   │ │
+╰─│                                                                          │─╯
+╭ │ Line 36 of the answer.                                                   │─╮
+│ │                                                                          │ │
+│ │ Line 37 of the answer.                                                   │ │
+│ │                                                                          │ │
+│ │ Line 38 of the answer.                                                   │ │
+│ │                                                                          │ │
+│ │ Line 39 of the answer.                                                   │ │
+│ │                                                                          │ │
+│ │ Line 40 of the answer.                                                   │ │
+╰─│ y copy · n new question · esc close  lines 65–79 of 79                   │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  close  y  copy  n  new question  ↑↓  scroll  q  quit             ✓ 13:00

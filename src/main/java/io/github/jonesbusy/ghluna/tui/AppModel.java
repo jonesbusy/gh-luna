@@ -1,5 +1,8 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
@@ -123,6 +126,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.ToIntFunction;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -811,6 +815,27 @@ public final class AppModel {
         record Diagnose(long requestId) implements Effect {}
 
         /**
+         * Looks for the terminal backend and the coding agents installed, then reads what {@code folder} holds for them:
+         * {@link #onAgentsFound}. Read-only.
+         */
+        record FindAgents(long requestId, Path folder) implements Effect {}
+
+        /**
+         * Lets coding agents run in the folder as the user was shown it, {@code seen}, never as it is read again:
+         * {@link #onAgentFolderTrusted}. Writes only gh-luna's own list of trusted folders.
+         */
+        record TrustAgentFolder(long requestId, AgentTrust.Inspection seen) implements Effect {}
+
+        /**
+         * Asks the agent, read-only, after the user confirmed it. Its events come back grouped, by run id:
+         * {@link #onAgentEvents}, or {@link #onAgentNotStarted} when nothing ran.
+         */
+        record AskAgent(long runId, AgentKind kind, Path folder, String prompt) implements Effect {}
+
+        /** Stops the run and its child processes, even while it is still starting. */
+        record StopAgent(long runId) implements Effect {}
+
+        /**
          * Captures the mouse for clicks and the wheel, or releases it so the terminal selects and copies text as it
          * does outside gh-luna.
          */
@@ -1094,6 +1119,9 @@ public final class AppModel {
     /** The stack merge GitHub runs, followed whatever the screen, or its result until the next key. */
     private Optional<StackMerge> stackMerge = Optional.empty();
 
+    /** The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. */
+    private AgentState agents = AgentState.NONE;
+
     /** How long a stack merge waits between two questions to GitHub: often first, then less, as a merge takes time. */
     static final Duration STACK_POLL = Duration.ofSeconds(2);
 
@@ -1179,7 +1207,7 @@ public final class AppModel {
     }
 
     public AppState state() {
-        return state.withMouseReleased(mouseReleased).withStackMerge(stackMerge);
+        return state.withMouseReleased(mouseReleased).withStackMerge(stackMerge).withAgents(agents);
     }
 
     /** Whether the terminal should leave the mouse to its own text selection. */
@@ -1394,6 +1422,14 @@ public final class AppModel {
     private Effect act(Action action, int pageRows) {
         if ((state.quitAsked() || state.doctor().isPresent()) && !(action instanceof Command)) {
             return Effect.NONE;
+        }
+        // The agent popup covers the screen: text goes to its question, and a click lands on nothing under it
+        if (agents.popup().isPresent() && !(action instanceof Command)) {
+            return switch (action) {
+                case Action.Type typed -> typeQuestion(new String(Character.toChars(typed.codePoint())));
+                case Action.Paste paste -> typeQuestion(paste.text());
+                default -> Effect.NONE;
+            };
         }
         // The text under the list of its links must not move, nor open a link, while the list covers it
         if (!(action instanceof Command) && TextLinks.shown(state, width).isPresent()) {
@@ -2031,6 +2067,13 @@ public final class AppModel {
             state = state.withDoctor(Optional.of(Doctor.opening(id)));
             return new Effect.Diagnose(id);
         }
+        // The agent popup opens over any screen and takes every key but the doctor's
+        if (agents.popup().isPresent()) {
+            return agentCommand(agents.popup().get(), command, pageRows);
+        }
+        if (command == Command.AGENT && !state.helpVisible()) {
+            return openAgent();
+        }
         // The help hides every dialog: a key must not propose or confirm what the user cannot see
         if (state.helpVisible()) {
             return helpCommand(command, pageRows);
@@ -2222,7 +2265,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR -> Effect.NONE;
+            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT -> Effect.NONE;
             case UPSTREAM -> upstream();
             // On a repository or the list, F shows its forks; the dashboard has none
             case FORKS -> state.screen() == Screen.DASHBOARD ? showFeed() : forks();
@@ -13353,7 +13396,9 @@ public final class AppModel {
      * of the screen on view shows.
      */
     public void onCopied(Note note) {
-        if (state.screen() == Screen.REPOSITORY
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            setAgentPopup(showing.withNote(note.text()));
+        } else if (state.screen() == Screen.REPOSITORY
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             setRepoPopup(page.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY
@@ -16486,5 +16531,291 @@ public final class AppModel {
 
     private void setPicker(PickerState picker) {
         state = state.withPicker(picker);
+    }
+
+    // Coding agents
+
+    /** Said where a question is asked about a repository that has no clone. */
+    static final String CLONE_FIRST = "An agent reads a clone: press c on the overview to clone this repository first";
+
+    /** Said where {@code :} is pressed outside the overview of a repository, with no run to open again. */
+    static final String AGENT_WHERE = "Press : on the overview of a cloned repository to ask a coding agent about it";
+
+    static final String ONE_AT_A_TIME = "One question at a time: x stops the one running";
+
+    /**
+     * {@code :}: the last run opens again, from any screen; without one, the overview of a clone starts a question. The
+     * agents are looked for and the folder checked off the screen's thread before anything is typed.
+     */
+    private Effect openAgent() {
+        Optional<AgentQuestion> latest = agents.latest();
+        if (latest.isPresent()) {
+            return showRun(latest.get());
+        }
+        return newQuestion();
+    }
+
+    private Effect newQuestion() {
+        if (!onOverview() || state.overlaid() || state.open().proposed().isPresent()) {
+            if (agents.popup().isPresent()) {
+                return noteInRun(AGENT_WHERE);
+            }
+            if (!state.overlaid()) {
+                showNote(Note.refused(AGENT_WHERE));
+            }
+            return Effect.NONE;
+        }
+        if (agents.running() >= AgentState.MAX_RUNNING) {
+            return noteInRun(ONE_AT_A_TIME);
+        }
+        OpenRepo open = state.open();
+        if (open.path().isEmpty()) {
+            setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setAgentPopup(new AgentPopup.Looking(id, open.repo(), open.path().get()));
+        return new Effect.FindAgents(id, open.path().get());
+    }
+
+    private Effect noteInRun(String text) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            setAgentPopup(showing.withNote(text));
+        }
+        return Effect.NONE;
+    }
+
+    private Effect showRun(AgentQuestion run) {
+        if (!run.running()) {
+            agents = agents.with(run.withSeen());
+        }
+        setAgentPopup(AgentPopup.Showing.of(run.id()));
+        return Effect.NONE;
+    }
+
+    private void setAgentPopup(AgentPopup popup) {
+        agents = agents.withPopup(Optional.of(popup));
+    }
+
+    private Effect closeAgentPopup() {
+        agents = agents.withPopup(Optional.empty());
+        return Effect.NONE;
+    }
+
+    /** The agent popup takes every key while it is open: what each does depends on its step. */
+    private Effect agentCommand(AgentPopup popup, Command command, int pageRows) {
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        return switch (popup) {
+            case AgentPopup.Looking _ -> command == Command.CLOSE_OVERLAY ? closeAgentPopup() : Effect.NONE;
+            case AgentPopup.Refused refused ->
+                switch (command) {
+                    case CLOSE_OVERLAY, OPEN, AGENT -> closeAgentPopup();
+                    case OPEN_BROWSER ->
+                        linkIn(refused.message())
+                                .<Effect>map(Effect.OpenUrl::new)
+                                .orElse(Effect.NONE);
+                    default -> Effect.NONE;
+                };
+            case AgentPopup.Trusting trusting -> trustCommand(trusting, command);
+            case AgentPopup.Asking asking -> askingCommand(asking, command);
+            case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
+        };
+    }
+
+    private static final Pattern LINK = Pattern.compile("https://\\S+");
+
+    private static Optional<String> linkIn(String text) {
+        Matcher matcher = LINK.matcher(text);
+        return matcher.find() ? Optional.of(matcher.group()) : Optional.empty();
+    }
+
+    /** Enter trusts the folder as shown, Esc starts nothing. */
+    private Effect trustCommand(AgentPopup.Trusting trusting, Command command) {
+        return switch (command) {
+            case OPEN -> {
+                if (trusting.saving()) {
+                    yield Effect.NONE;
+                }
+                setAgentPopup(trusting.asSaving());
+                yield new Effect.TrustAgentFolder(trusting.requestId(), trusting.seen());
+            }
+            case CLOSE_OVERLAY -> closeAgentPopup();
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The question's editor, then its proposal: Ctrl+S proposes, Enter starts, Esc goes back to the text. */
+    private Effect askingCommand(AgentPopup.Asking asking, Command command) {
+        if (asking.proposed()) {
+            return switch (command) {
+                case OPEN -> startAgent(asking);
+                case CLOSE_OVERLAY -> {
+                    setAgentPopup(asking.asProposed(false));
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
+        int room = AppView.agentTextWidth(width);
+        TextEdit edit = edited(asking.edit(), command, room, Math.max(1, AppView.agentEditorRows(height) - 1));
+        if (edit != null) {
+            setAgentPopup(asking.with(edit));
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case SAVE -> {
+                if (asking.edit().text().isBlank()) {
+                    setAgentPopup(asking.withNote("Type a question first"));
+                } else if (agents.running() >= AgentState.MAX_RUNNING) {
+                    setAgentPopup(asking.withNote(ONE_AT_A_TIME));
+                } else {
+                    setAgentPopup(asking.asProposed(true));
+                }
+                yield Effect.NONE;
+            }
+            case NEXT_TAB, PREVIOUS_TAB -> {
+                AgentPopup.Asking next = asking.nextAgent(command == Command.NEXT_TAB ? 1 : -1);
+                agents = agents.withChosen(next.kind());
+                setAgentPopup(next);
+                yield Effect.NONE;
+            }
+            case CLOSE_OVERLAY -> {
+                if (!asking.edit().text().isBlank() && !asking.discarding()) {
+                    setAgentPopup(asking.askingToDiscard());
+                    yield Effect.NONE;
+                }
+                yield closeAgentPopup();
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    /** Text typed or pasted while the question is written; dropped at any other step. */
+    private Effect typeQuestion(String text) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Asking asking && asking.writing()) {
+            setAgentPopup(asking.with(asking.edit().typed(text)));
+        }
+        return Effect.NONE;
+    }
+
+    /** Enter on the proposal: the run starts with its own id, and the popup follows it. */
+    private Effect startAgent(AgentPopup.Asking asking) {
+        if (agents.running() >= AgentState.MAX_RUNNING) {
+            setAgentPopup(asking.withNote(ONE_AT_A_TIME));
+            return Effect.NONE;
+        }
+        long id = nextId();
+        String question = asking.edit().text().strip();
+        AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now());
+        agents = agents.started(run).withChosen(asking.kind());
+        setAgentPopup(AgentPopup.Showing.of(id));
+        return new Effect.AskAgent(id, asking.kind(), asking.folder(), prompt(asking.repo(), question));
+    }
+
+    /** What the agent gets on its standard input: the question, and the repository it is about. */
+    static String prompt(RepoRef repo, String question) {
+        return "Answer a question about the GitHub repository " + repo.fullName()
+                + ", whose clone is the current folder. Read the files you need, and change nothing."
+                + " Answer in Markdown.\n\nQuestion:\n" + question + "\n";
+    }
+
+    /** A run: it scrolls, x stops it, y copies the answer, n asks another question, and Esc leaves it running. */
+    private Effect showingCommand(AgentPopup.Showing showing, Command command, int pageRows) {
+        Optional<AgentQuestion> shown = agents.run(showing.runId());
+        if (shown.isEmpty()) {
+            return closeAgentPopup();
+        }
+        AgentQuestion run = shown.get();
+        int visible = AppView.agentVisibleRows(run, width, height);
+        OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
+        if (step.isPresent()) {
+            int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(width), !run.running())
+                    .size();
+            int last = Math.max(0, total - visible);
+            int start = showing.following() ? last : Math.min(showing.scroll(), last);
+            int next = Math.min(Math.max(start + step.getAsInt(), 0), last);
+            setAgentPopup(showing.scrolled(next, next >= last));
+            return Effect.NONE;
+        }
+        return switch (command) {
+            case CLOSE_OVERLAY, AGENT -> closeAgentPopup();
+            case CLOSE -> {
+                if (!run.running()) {
+                    yield Effect.NONE;
+                }
+                agents = agents.with(run.stopped(now()).withSeen());
+                yield new Effect.StopAgent(run.id());
+            }
+            case COPY_SHA -> {
+                if (run.copied().isEmpty()) {
+                    setAgentPopup(showing.withNote("Nothing to copy yet"));
+                    yield Effect.NONE;
+                }
+                yield new Effect.Copy(run.copied(), "the answer");
+            }
+            case FORK -> newQuestion();
+            default -> Effect.NONE;
+        };
+    }
+
+    /** What the popup that asked needs: a question can be typed, or the folder must be trusted first. */
+    public Effect onAgentsFound(long requestId, AgentLookup lookup) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Looking looking) || looking.requestId() != requestId) {
+            return Effect.NONE;
+        }
+        if (lookup.refusal().isPresent()
+                || lookup.inspection().isEmpty()
+                || lookup.installed().isEmpty()) {
+            setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found")));
+            return Effect.NONE;
+        }
+        AgentTrust.Inspection seen = lookup.inspection().get();
+        if (seen.trusted()) {
+            setAgentPopup(asking(looking.repo(), seen.folder(), lookup.installed(), Optional.empty()));
+        } else {
+            setAgentPopup(new AgentPopup.Trusting(requestId, looking.repo(), seen, lookup.installed(), false));
+        }
+        return Effect.NONE;
+    }
+
+    /** The folder is trusted: an answer that could not be kept still counts for this session, and the popup says so. */
+    public Effect onAgentFolderTrusted(long requestId, Optional<String> unsaved) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Trusting trusting)
+                || trusting.requestId() != requestId) {
+            return Effect.NONE;
+        }
+        Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
+                + TerminalText.clean(why).strip());
+        setAgentPopup(asking(trusting.repo(), trusting.seen().folder(), trusting.installed(), note));
+        return Effect.NONE;
+    }
+
+    /** The editor, on the agent chosen earlier in the session when it is installed, else on the first one found. */
+    private AgentPopup.Asking asking(RepoRef repo, Path folder, List<AgentKind> installed, Optional<String> note) {
+        AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
+        return AgentPopup.Asking.of(repo, folder, installed, kind, note);
+    }
+
+    /**
+     * Events of a run, grouped. Matched by id alone: the run may be behind the popup, or the user on another screen. A
+     * run that ended, by itself or stopped, or that a newer one replaced, takes nothing more.
+     */
+    public Effect onAgentEvents(long runId, List<AgentEvent> events) {
+        agents.run(runId).ifPresent(run -> updateRun(run.with(events, now())));
+        return Effect.NONE;
+    }
+
+    /** Nothing ran: the reason shows where the answer would have. */
+    public Effect onAgentNotStarted(long runId, String message) {
+        agents.run(runId).ifPresent(run -> updateRun(run.notStarted(message, now())));
+        return Effect.NONE;
+    }
+
+    private void updateRun(AgentQuestion run) {
+        boolean shown =
+                agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == run.id();
+        agents = agents.with(shown && !run.running() ? run.withSeen() : run);
     }
 }

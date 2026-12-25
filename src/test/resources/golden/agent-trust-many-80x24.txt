@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Trust for agents ────────────────────────────────────────────────────────╮─╮
+│ │ ? Trust this folder for coding agents again?                             │ │
+│ │ Folder      /work/gh-luna                                                │ │
+│ │ Repository  octocat/gh-luna                                              │ │
+╰─│ ! Changed since you trusted it: .claude/skills/a-very-lon...,            │─╯
+╭ │ .claude/skills/a-very-lon..., .claude/skills/a-very-lon... and 297 more  │─╮
+│ │                                                                          │ │
+│ │ Files that can make an agent run something:                              │ │
+│ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
+│ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
+╰─│   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │─╯
+╭ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │─╮
+│ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
+│ │   … and 296 more                                                         │ │
+│ │ Instructions only: .claude/rules/a-very-long...,                         │ │
+│ │ .claude/rules/a-very-long..., .claude/rules/a-very-long... and 197 more  │ │
+│ │                                                                          │ │
+│ │ gh-luna asks read-only and leaves these settings out, but an agent       │ │
+│ │ started here by you reads them. Trust only a folder you know.            │ │
+│ │                                                                          │ │
+╰─│  enter  trust    esc  cancel                                             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  enter  trust  esc  cancel  q  quit                                    ✓ 13:00

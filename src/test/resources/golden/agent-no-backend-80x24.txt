@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
+│ │ ✗ Agents need gh-luna to run in Herdr or Herdr App: https://herdr.dev    │ │
+╰─│                                                                          │─╯
+╭ │  esc  close    o  open the link                                          │─╮
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ README.md                                                                    │
+│ pom.xml                                                                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  close  o  link  O  copy  q  quit                                 ✓ 13:00

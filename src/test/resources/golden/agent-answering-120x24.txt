@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
+╭ Local cl╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────────────────────────────╮ GitHub ─╮
+│ Path    │ ⋯ Working · 0:42 · searching GhLunaCommand                                                       │         │
+│ Branch  │ Q  How is gh-luna built and tested?                                                              │         │
+│ Changes │ gh-luna is built with Maven and runs on Quarkus.                                                 │         │
+╰─────────│                                                                                                  │         │
+╭ Commits │ How it builds                                                                                    │         │
+│ asking G│                                                                                                  │         │
+│         │ • ./mvnw verify runs the unit tests and Spotless                                                 │         │
+╰─────────│ • ./mvnw verify -Dnative builds the native executable                                            │─────────╯
+╭ Files 3 │                                                                                                  │─────────╮
+│ ▶ src/  │ The entry point is GhLunaCommand, which starts                                                   │         │
+│ README.m│                                                                                                  │         │
+│ pom.xml │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+╰─────────│ x stop · y copy · esc hide, it keeps running                                                     │─────────╯
+ main is u╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit                                                              ✓ 12:59

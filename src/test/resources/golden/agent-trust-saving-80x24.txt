@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ ╭ Trust for agents ────────────────────────────────────────────────────────╮ │
+╰─│ ? Let coding agents run in this folder?                                  │─╯
+╭ │ Folder      /work/gh-luna                                                │─╮
+│ │ Repository  octocat/gh-luna                                              │ │
+│ │                                                                          │ │
+│ │ Files that can make an agent run something:                              │ │
+│ │   ! .claude/settings.json                                                │ │
+╰─│   ! .mcp.json                                                            │─╯
+╭ │ Instructions only: AGENTS.md, CLAUDE.md                                  │─╮
+│ │                                                                          │ │
+│ │ gh-luna asks read-only and leaves these settings out, but an agent       │ │
+│ │ started here by you reads them. Trust only a folder you know.            │ │
+│ │                                                                          │ │
+│ │ ⋯ Keeping your answer                                                    │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  close  q  quit                                                   ✓ 13:00

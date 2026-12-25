@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Topics    asking GitHub                                                      │
+│ Commits   asking GitHub                                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Files 3 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│ pom.xml                                                                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+ ⋯ Claude Code is answering about octocat/gh-luna · 0:42 · searching GhLunaC...
+  esc  back  b  branch  tab  pull requests  ?  help  q  quit            ✓ 12:59

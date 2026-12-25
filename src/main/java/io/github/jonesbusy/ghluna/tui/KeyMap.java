@@ -764,6 +764,45 @@ public final class KeyMap {
     public static final List<Hint> SOURCE_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "show"), new Hint("esc", "close"));
 
+    /** The agent popup while it looks for the agents, or says why none can be asked. */
+    public static final List<Hint> AGENT_CLOSE_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+
+    /** The agent popup's question whether to trust the folder. */
+    public static final List<Hint> AGENT_TRUST_HINTS =
+            List.of(new Hint("enter", "trust"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
+    /** The agent popup's question being typed: Tab picks another agent when several are installed. */
+    public static List<Hint> agentEditHints(boolean several) {
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("ctrl+s", "done")));
+        if (several) {
+            hints.add(new Hint("tab", "agent"));
+        }
+        hints.add(new Hint("enter", "new line"));
+        hints.add(new Hint("↑↓←→", "move"));
+        hints.add(new Hint("esc", "cancel"));
+        return List.copyOf(hints);
+    }
+
+    /** The question proposed: Enter starts the agent. */
+    public static final List<Hint> AGENT_PROPOSED_HINTS =
+            List.of(new Hint("enter", "ask"), new Hint("esc", "back"), new Hint("q", "quit"));
+
+    /** A run while the agent answers: Esc hides the popup and the agent goes on. */
+    public static final List<Hint> AGENT_RUNNING_HINTS = List.of(
+            new Hint("esc", "hide"),
+            new Hint("x", "stop"),
+            new Hint("↑↓", "scroll"),
+            new Hint("y", "copy"),
+            new Hint("q", "quit"));
+
+    /** A run that ended. */
+    public static final List<Hint> AGENT_ENDED_HINTS = List.of(
+            new Hint("esc", "close"),
+            new Hint("y", "copy"),
+            new Hint("n", "new question"),
+            new Hint("↑↓", "scroll"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> DOCTOR_HINTS = List.of(
             new Hint("esc", "close"),
             new Hint("↑↓", "scroll"),
@@ -1984,7 +2023,8 @@ public final class KeyMap {
                             new Hint("d N F p", "Dashboard, inbox, feed, repository list"),
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
-                            new Hint("!", "Doctor: token, scopes, rate limits and tools"))),
+                            new Hint("!", "Doctor: token, scopes, rate limits and tools"),
+                            new Hint(":", "Overview: ask a coding agent; its answer"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2175,6 +2215,9 @@ public final class KeyMap {
         }
         if (event.isChar('!')) {
             return Command.DOCTOR;
+        }
+        if (event.isChar(':')) {
+            return Command.AGENT;
         }
         if (event.isChar('$')) {
             return Command.SECURITY;

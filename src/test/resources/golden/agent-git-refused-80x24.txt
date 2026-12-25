@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
+│ │ ✗ Git not run: this folder's own git config can run a program or reach   │ │
+│ │ outside it (core.sshcommand). No agent runs where git may not: trust     │ │
+╰─│ the folder for git first (r on the overview asks)                        │─╯
+╭ │                                                                          │─╮
+│ │  esc  close                                                              │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ pom.xml                                                                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  close  q  quit                                                   ✓ 13:00

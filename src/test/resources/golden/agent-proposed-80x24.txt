@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
+│ │ Agent  Claude Code   tab: OpenCode, pi                                   │ │
+│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │ How is gh-luna built and tested?                                         │ │
+╰─│ Which command runs the native build?                                     │─╯
+╭ │                                                                          │─╮
+│ │     ╭ Confirm ─────────────────────────────────────────────────────╮     │ │
+│ │     │ ? Ask Claude Code about octocat/gh-luna?                     │     │ │
+│ │     │ It reads /work/gh-luna with file reading tools only: no      │     │ │
+│ │     │ shell, edit, web or MCP tool.                                │     │ │
+╰─│     │ Sent to Claude Code, on your account: your question, the     │     │─╯
+╭ │     │ repository's name and the files it reads.                    │     │─╮
+│ │     │ “How is gh-luna built and tested? …”                         │     │ │
+│ │     │                                                              │     │ │
+│ │     │  enter  confirm    esc  back                                 │     │ │
+│ │     ╰──────────────────────────────────────────────────────────────╯     │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to ask · enter new line · esc cancel             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  enter  ask  esc  back  q  quit                                        ✓ 13:00

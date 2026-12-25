@@ -13,6 +13,9 @@ import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -149,6 +152,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final AppView view;
     private final Editor editor = Editor.system();
     private final FeedFilterFile feedFilter = FeedFilterFile.user();
+    private final AgentWork agents;
 
     private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
 
@@ -186,7 +190,10 @@ public final class GhLunaApp extends ToolkitApp {
             ContentClient contents,
             ActivityClient activity,
             DoctorClient doctor,
+            Agents agents,
+            AgentTrust trust,
             AppView view) {
+        this.agents = new AgentWork(AgentWork.of(agents, trust), new AgentAnswers());
         this.model = model;
         this.finder = finder;
         this.lister = lister;
@@ -267,6 +274,35 @@ public final class GhLunaApp extends ToolkitApp {
                 return;
             }
             editorFailure = editor.edit(editingFile, edit.checkout());
+        }
+    }
+
+    /** The answers of the agent work, each handed to the model on the screen's thread. */
+    private final class AgentAnswers implements AgentWork.Answers {
+
+        @Override
+        public void found(long requestId, AgentLookup lookup) {
+            post(() -> run(model.onAgentsFound(requestId, lookup)));
+        }
+
+        @Override
+        public void trusted(long requestId, Optional<String> unsaved) {
+            post(() -> run(model.onAgentFolderTrusted(requestId, unsaved)));
+        }
+
+        @Override
+        public void events(long runId, List<AgentEvent> events) {
+            post(() -> run(model.onAgentEvents(runId, events)));
+        }
+
+        @Override
+        public void notStarted(long runId, String message) {
+            post(() -> run(model.onAgentNotStarted(runId, message)));
+        }
+
+        @Override
+        public void tick() {
+            post(() -> {});
         }
     }
 
@@ -502,6 +538,10 @@ public final class GhLunaApp extends ToolkitApp {
         if (state.doctor().isPresent()) {
             return KeyMap.Mode.BROWSE;
         }
+        // The agent popup covers every screen: its question is the only text the keys can be
+        if (state.agents().popup().isPresent()) {
+            return state.agents().writing() ? KeyMap.Mode.EDIT : KeyMap.Mode.BROWSE;
+        }
         // The help covers everything under it: its keyword takes the keys only while it is typed
         if (state.helpVisible()) {
             return state.help().typing() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
@@ -680,6 +720,10 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadRelease load -> background("gh-luna-release", () -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
+            case AppModel.Effect.FindAgents find -> agents.find(find.requestId(), find.folder());
+            case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
+            case AppModel.Effect.AskAgent ask -> agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.prompt());
+            case AppModel.Effect.StopAgent stop -> agents.stop(stop.runId());
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();

@@ -320,6 +320,11 @@ public final class CommentText {
         return rows;
     }
 
+    /** The text laid out without keeping it: for a text that grows, whose every state would push others out. */
+    static List<Row> layoutUncached(String body, int width) {
+        return List.copyOf(laidOut(body == null ? "" : body, width, Links.NONE));
+    }
+
     private static List<Row> laidOut(String body, int width, Links links) {
         List<Row> rows = new ArrayList<>();
         Nesting nesting = new Nesting(width, links);

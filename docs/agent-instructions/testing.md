@@ -32,6 +32,12 @@
 - `./mvnw verify -Dnative` runs the same integration tests on the native executable. CI runs it on Linux, macOS and
   Windows on push to `main`, so run it locally before you change native configuration.
 
+## Agents in the screen
+
+- The agent popup is tested with fakes only: `AgentModelTest` drives the model, `AgentWorkTest` gives `AgentWork` fake
+  `Tools` (no process starts), and `AgentPopupGoldenTest` draws every step. None reads or writes the user's
+  configuration folder.
+
 ## Real agents
 
 - `RealAgentsIT` runs the `claude`, `opencode` and `pi` installed on your machine, with your accounts: it calls their
