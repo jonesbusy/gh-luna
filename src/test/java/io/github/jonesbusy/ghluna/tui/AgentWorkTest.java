@@ -69,9 +69,15 @@ class AgentWorkTest {
         }
 
         @Override
-        public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events)
+        public Runnable ask(
+                AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
                 throws IOException {
             throw new IOException("not expected");
+        }
+
+        @Override
+        public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
+            throw new IOException("Herdr refused");
         }
     }
 
@@ -102,6 +108,11 @@ class AgentWorkTest {
         }
 
         @Override
+        public void opened(long runId, Optional<String> failure) {
+            answers.add(failure);
+        }
+
+        @Override
         public void checked(long requestId, Optional<String> refusal) {
             answers.add(refusal);
         }
@@ -118,6 +129,20 @@ class AgentWorkTest {
             }
             return answer;
         }
+    }
+
+    @Test
+    void whatKeepsAConversationFromOpeningIsSaid() throws InterruptedException {
+        Recorded answers = new Recorded();
+        new AgentWork(new FakeTools(), answers).open(1, AgentKind.PI, CLONE, "s1", "gh-luna pi");
+        assertEquals(Optional.of("Herdr refused"), answers.next());
+
+        FakeTools opens = new FakeTools() {
+            @Override
+            public void open(AgentKind kind, Path folder, String session, String title) {}
+        };
+        new AgentWork(opens, answers).open(1, AgentKind.PI, CLONE, "s1", "gh-luna pi");
+        assertEquals(Optional.empty(), answers.next());
     }
 
     @Test
@@ -181,7 +206,8 @@ class AgentWorkTest {
     void aFastAnswerReachesTheScreenInAFewGroupsInOrder() throws InterruptedException {
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
                 Thread.ofVirtual().start(() -> {
                     for (int word = 0; word < 500; word++) {
                         events.accept(new AgentEvent.TextAdded(word + " "));
@@ -194,7 +220,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(200), Duration.ofSeconds(10));
 
-        work.ask(7, AgentKind.CLAUDE, CLONE, "prompt");
+        work.ask(7, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
 
         List<AgentEvent> all = new ArrayList<>();
         int groups = 0;
@@ -221,7 +247,8 @@ class AgentWorkTest {
         CountDownLatch stopped = new CountDownLatch(1);
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
                 starting.countDown();
                 try {
                     release.await();
@@ -233,7 +260,7 @@ class AgentWorkTest {
         };
         AgentWork work = new AgentWork(tools, new Recorded());
 
-        work.ask(3, AgentKind.CLAUDE, CLONE, "prompt");
+        work.ask(3, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
         assertTrue(starting.await(10, TimeUnit.SECONDS));
         work.stop(3);
         release.countDown();
@@ -247,14 +274,15 @@ class AgentWorkTest {
         CountDownLatch done = new CountDownLatch(1);
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
                 asked.incrementAndGet();
                 return done::countDown;
             }
         };
         AgentWork work = new AgentWork(tools, new Recorded());
 
-        work.ask(4, AgentKind.CLAUDE, CLONE, "prompt");
+        work.ask(4, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
         work.stop(4);
 
         // Either it never started, or it started and was stopped at once
@@ -265,7 +293,8 @@ class AgentWorkTest {
     void anAgentThatCannotStartSaysWhy() throws InterruptedException {
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events)
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
                     throws IOException {
                 throw new IOException("Agents may not run in this folder: trust it first");
             }
@@ -273,7 +302,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded);
 
-        work.ask(5, AgentKind.PI, CLONE, "prompt");
+        work.ask(5, AgentKind.PI, CLONE, Optional.empty(), "prompt");
 
         assertEquals("Agents may not run in this folder: trust it first", recorded.next());
         assertFalse(work.running(5));
@@ -285,7 +314,8 @@ class AgentWorkTest {
         AtomicInteger stops = new AtomicInteger();
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
                 Thread.ofVirtual().start(() -> {
                     try {
                         end.await();
@@ -300,7 +330,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofMillis(10));
 
-        work.ask(6, AgentKind.CLAUDE, CLONE, "prompt");
+        work.ask(6, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (recorded.ticks.get() < 3 && System.nanoTime() < deadline) {
             Thread.sleep(5);
@@ -333,7 +363,8 @@ class AgentWorkTest {
         List<Consumer<AgentEvent>> outputs = Collections.synchronizedList(new ArrayList<>());
         FakeTools tools = new FakeTools() {
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) {
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
                 long id = Long.parseLong(prompt);
                 outputs.add(events);
                 started.countDown();
@@ -343,9 +374,9 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofSeconds(10));
 
-        work.ask(11, AgentKind.CLAUDE, CLONE, "11");
-        work.ask(12, AgentKind.PI, CLONE, "12");
-        work.ask(13, AgentKind.CLAUDE, CLONE, "13");
+        work.ask(11, AgentKind.CLAUDE, CLONE, Optional.empty(), "11");
+        work.ask(12, AgentKind.PI, CLONE, Optional.empty(), "12");
+        work.ask(13, AgentKind.CLAUDE, CLONE, Optional.empty(), "13");
         assertTrue(started.await(10, TimeUnit.SECONDS));
         work.stop(12);
 

@@ -12771,10 +12771,16 @@ public final class AppView {
                 asking.proposed()
                         ? KeyMap.AGENT_PROPOSED_HINTS
                         : KeyMap.agentEditHints(asking.installed().size() > 1);
-            case AgentPopup.Showing showing ->
-                agents.run(showing.runId()).filter(AgentQuestion::running).isPresent()
+            case AgentPopup.Showing showing -> {
+                if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
+                    yield KeyMap.AGENT_OPEN_HINTS;
+                }
+                Optional<AgentQuestion> run = agents.run(showing.runId());
+                yield run.filter(AgentQuestion::running).isPresent()
                         ? KeyMap.AGENT_RUNNING_HINTS
-                        : KeyMap.AGENT_ENDED_HINTS;
+                        : KeyMap.agentEndedHints(
+                                run.filter(AgentQuestion::continuable).isPresent());
+            }
         };
     }
 
@@ -12809,7 +12815,9 @@ public final class AppView {
                         : agentAskDialog(asking, width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
-                        .map(run -> agentRunDialog(run, showing, width, height, now))
+                        .map(run -> showing.opening() == AgentPopup.Showing.Opening.PROPOSED
+                                ? stack(agentRunDialog(run, showing, width, height, now), agentOpenDialog(run, width))
+                                : agentRunDialog(run, showing, width, height, now))
                         .orElseGet(() -> agentRefusedDialog(new AgentPopup.Refused("This run is gone"), width));
         };
     }
@@ -13035,26 +13043,52 @@ public final class AppView {
             footer = line(" ctrl+s done, then enter to ask · enter new line · esc cancel", theme.label());
         }
         elements.add(lineElement(footer));
-        return popup(" Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ", elements)
-                .width(readerWidth(width))
-                .length(height - 2);
+        String title = asking.follows().isPresent()
+                ? " Reply to " + asking.kind().title() + " · " + asking.repo().fullName() + " "
+                : " Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ";
+        return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
     /** Nothing starts by itself: the agent, the folder and what is sent, then Enter. */
     private Element agentProposalDialog(AgentPopup.Asking asking, int width) {
         String agent = asking.kind().title();
         List<Line> question = new ArrayList<>();
-        question.add(questionLine("Ask " + agent + " about " + asking.repo().fullName() + "?"));
+        boolean reply = asking.follows().isPresent();
+        question.add(questionLine(
+                reply
+                        ? "Continue the conversation with " + agent + "?"
+                        : "Ask " + agent + " about " + asking.repo().fullName() + "?"));
         question.add(line(
                 "It reads " + asking.folder() + " with file reading tools only: no shell, edit, web or MCP tool.",
                 Style.EMPTY));
         question.add(line(
-                "Sent to " + agent + ", on your account: your question, the repository's name and the files it reads.",
+                "Sent to " + agent + ", on your account: "
+                        + (reply
+                                ? "your question, the conversation so far and the files it reads."
+                                : "your question, the repository's name and the files it reads."),
                 theme.label()));
         String first = asking.edit().text().strip().lines().findFirst().orElse("");
         question.add(line(
                 "\u201c" + first + (asking.edit().text().strip().contains("\n") ? " …" : "") + "\u201d",
                 theme.label()));
+        return agentConfirm(question, width);
+    }
+
+    /** The conversation leaves the read-only question behind: what the agent may do there, then Enter. */
+    private Element agentOpenDialog(AgentQuestion run, int width) {
+        String agent = run.kind().title();
+        return agentConfirm(
+                List.of(
+                        questionLine("Open this conversation with " + agent + " in a Herdr tab?"),
+                        line(
+                                agent + " runs there as you set it up, with its normal tools: it may change files in "
+                                        + run.folder() + ".",
+                                Style.EMPTY),
+                        line("It goes on when gh-luna quits. What is said there does not show here.", theme.label())),
+                width);
+    }
+
+    private Element agentConfirm(List<Line> question, int width) {
         int dialogWidth = confirmWidth(width);
         List<Element> rows = new ArrayList<>();
         for (Line line : question) {
@@ -13085,7 +13119,7 @@ public final class AppView {
     /** A run: its state, the question, and the answer laid out from Markdown as it arrives. */
     private Element agentRunDialog(AgentQuestion run, AgentPopup.Showing showing, int width, int height, Instant now) {
         int room = agentTextWidth(width);
-        List<CommentText.Row> rows = AgentAnswerText.rows(run.answer(), room, !run.running());
+        List<CommentText.Row> rows = AgentAnswerText.rows(run, room);
         int visible = agentVisibleRows(run, width, height);
         int last = Math.max(0, rows.size() - visible);
         int start = showing.following() ? last : Math.min(showing.scroll(), last);
@@ -13093,9 +13127,15 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(Line.from(
                 Span.raw(" "), Span.styled(fit(agentState(run, now), Math.max(1, room)), agentStyle(run.status())))));
-        elements.add(lineElement(Line.from(
-                Span.styled(" Q  ", theme.label()),
-                Span.styled(fit(TerminalText.clean(run.firstLine()), Math.max(1, room - 3)), Style.EMPTY.bold()))));
+        // A conversation has its questions among the rows below: this one then only counts them
+        elements.add(lineElement(
+                run.earlier().isEmpty()
+                        ? Line.from(
+                                Span.styled(" Q  ", theme.label()),
+                                Span.styled(
+                                        fit(TerminalText.clean(run.firstLine()), Math.max(1, room - 3)),
+                                        Style.EMPTY.bold()))
+                        : line(" Conversation of " + (run.earlier().size() + 1) + " questions", theme.label())));
         // A failure says why on fixed rows above the answer, wherever the answer is scrolled
         List<String> reason = agentReason(run, width);
         if (!reason.isEmpty()) {
@@ -13103,22 +13143,20 @@ public final class AppView {
             elements.add(lineElement(Line.empty()));
         }
         List<Line> text = new ArrayList<>();
-        if (run.answer().isBlank()) {
-            text.add(line(run.running() ? " Waiting for the answer…" : " No answer came", theme.label()));
-        } else {
-            for (int index = start; index < end; index++) {
-                text.add(indented(rowSpans(rows.get(index))));
-            }
+        for (int index = start; index < end; index++) {
+            text.add(indented(rowSpans(rows.get(index))));
         }
         elements.add(lines(text, visible));
         Line footer;
-        if (showing.note().isPresent()) {
+        if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+            footer = warningLine("⋯ Opening " + run.kind().title() + " in a Herdr tab");
+        } else if (showing.note().isPresent()) {
             footer = line(" " + TerminalText.clean(showing.note().get()), theme.label());
         } else {
             String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
             String keys = run.running()
                     ? " x stop · y copy · esc hide, it keeps running"
-                    : " y copy · n new question · esc close";
+                    : (run.continuable() ? " R reply · t open in Herdr" : " y copy") + " · n new question · esc close";
             footer = line(keys + position, theme.label());
         }
         elements.add(lineElement(footer));

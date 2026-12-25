@@ -1,8 +1,10 @@
 package io.github.jonesbusy.ghluna.agent;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * The coding agents gh-luna can run, each with the arguments that make it answer without changing anything: file
@@ -18,6 +20,7 @@ public enum AgentKind {
             "claude",
             "Claude Code",
             "claude auth login",
+            "--resume",
             List.of(
                     "-p",
                     "--output-format",
@@ -43,6 +46,7 @@ public enum AgentKind {
             "opencode",
             "OpenCode",
             "opencode auth login",
+            "--session",
             List.of("run", "--standalone", "--format", "json", "--agent", "gh-luna"),
             Map.of(
                     "OPENCODE_DISABLE_PROJECT_CONFIG",
@@ -57,13 +61,18 @@ public enum AgentKind {
             "pi",
             "pi",
             "pi auth login <provider>",
+            "--session",
             List.of("--mode", "json", "--tools", "read,grep,find,ls", "--no-mcp", "--no-approve"),
             Map.of(),
             PiTranscript::new);
 
+    /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
+    private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
+
     private final String program;
     private final String title;
     private final String signIn;
+    private final String resume;
     private final List<String> arguments;
     private final Map<String, String> environment;
     private final Supplier<Transcript> transcript;
@@ -72,12 +81,14 @@ public enum AgentKind {
             String program,
             String title,
             String signIn,
+            String resume,
             List<String> arguments,
             Map<String, String> environment,
             Supplier<Transcript> transcript) {
         this.program = program;
         this.title = title;
         this.signIn = signIn;
+        this.resume = resume;
         this.arguments = arguments;
         this.environment = environment;
         this.transcript = transcript;
@@ -99,6 +110,18 @@ public enum AgentKind {
 
     List<String> arguments() {
         return arguments;
+    }
+
+    /**
+     * The arguments that continue the conversation {@code session}, the same in the agent's own interface.
+     *
+     * @throws IOException when {@code session} is not an id
+     */
+    List<String> resuming(String session) throws IOException {
+        if (!SESSION.matcher(session).matches()) {
+            throw new IOException(title + " gave no usable id for this conversation: ask a new question");
+        }
+        return List.of(resume, session);
     }
 
     Map<String, String> environment() {

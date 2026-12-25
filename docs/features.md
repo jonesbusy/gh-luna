@@ -1263,7 +1263,18 @@ repository's own agent settings.
    stops the run, after which what came stays readable. `y` copies the answer. `Esc` hides the popup and the agent goes
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
-   the same repository.
+   the same repository, in a conversation of its own.
+5. **The conversation goes on**, once the answer ended or was stopped:
+   - `R` replies. The follow-up goes to the same agent, which remembers what was said, and shows under the first answer.
+     It is as read-only as the first question, the folder is checked again, and `Ctrl+S` then `Enter` send it. `Esc`
+     goes back to the conversation. The agents screen keeps one row for the whole conversation.
+   - `t` opens the conversation in the agent's own interface, in a new tab of Herdr that takes the focus, after a
+     confirmation. **It is no longer read-only there:** the agent has the tools and permissions you gave it, and may
+     change files in the clone. It keeps running when gh-luna quits, and gh-luna never closes its tab. What is said there
+     does not show in gh-luna. `t` again goes back to the tab while it is open. Claude Code may first ask in its tab
+     whether to trust the folder. In Herdr App, gh-luna gives the command to run instead.
+
+A question itself runs behind gh-luna, without a terminal: Herdr lists an agent only once `t` opened it.
 
 Up to 4 questions run at once; past that the popup says so, and nothing waits in a queue. The limit is checked again
 when `Enter` starts the question. An agent that is not signed in says so with the
@@ -1361,6 +1372,8 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust, for git or for coding agents, in your own configuration folder (see
   [trusted folders](configuration.md#trusted-folders)).
+- **In Herdr:** open a tab with a coding agent in it, or move the focus to it, when you press `t` on an answer and
+  confirm (`herdr tab create`, `agent start`, `agent focus`). What the agent changes there is between you and it.
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

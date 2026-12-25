@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ⋯ Starting · 0:00                                                        │ │
+│ │ Conversation of 2 questions                                              │ │
+│ │ Q  How is it built?                                                      │ │
+╰─│ With Maven.                                                              │─╯
+╭ │                                                                          │─╮
+│ │ Q  And tested?                                                           │ │
+│ │ Waiting for the answer…                                                  │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ x stop · y copy · esc hide, it keeps running                             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit           ⋯ 1 agent  ✓ 13:00

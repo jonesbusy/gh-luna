@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✓ Answered in 0:00                                                       │ │
+│ │ Q  How is it built?                                                      │ │
+│ │ With Maven.                                                              │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │     ╭ Confirm ─────────────────────────────────────────────────────╮     │ │
+│ │     │ ? Open this conversation with Claude Code in a Herdr tab?    │     │ │
+│ │     │ Claude Code runs there as you set it up, with its normal     │     │ │
+│ │     │ tools: it may change files in /work/gh-luna.                 │     │ │
+╰─│     │ It goes on when gh-luna quits. What is said there does not   │     │─╯
+╭ │     │ show here.                                                   │     │─╮
+│ │     │                                                              │     │ │
+│ │     │  enter  confirm    esc  back                                 │     │ │
+│ │     ╰──────────────────────────────────────────────────────────────╯     │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ R reply · t open in Herdr · n new question · esc close                   │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  enter  open  esc  back  q  quit                                       ✓ 13:00

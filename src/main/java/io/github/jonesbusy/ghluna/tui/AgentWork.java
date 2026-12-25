@@ -46,8 +46,15 @@ final class AgentWork {
 
         void trust(AgentTrust.Inspection seen) throws IOException;
 
-        /** Starts the agent and returns once it runs; {@code events} gets what it does, the last one ending it. */
-        Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) throws IOException;
+        /**
+         * Starts the agent, in the conversation {@code session} when there is one, and returns once it runs;
+         * {@code events} gets what it does, the last one ending it.
+         */
+        Runnable ask(AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                throws IOException;
+
+        /** Opens the conversation in the agent's own interface, and returns once it is there. */
+        void open(AgentKind kind, Path folder, String session, String title) throws IOException;
     }
 
     /** Where the answers go: {@link GhLunaApp} hands each to the model on the screen's thread. */
@@ -60,6 +67,9 @@ final class AgentWork {
         void events(long runId, List<AgentEvent> events);
 
         void notStarted(long runId, String message);
+
+        /** The conversation is open in the agent's own interface, or why it is not. */
+        void opened(long runId, Optional<String> failure);
 
         /** Why no agent can start in this session, for the agents screen; empty when one can. */
         void checked(long requestId, Optional<String> refusal);
@@ -113,10 +123,16 @@ final class AgentWork {
             }
 
             @Override
-            public Runnable ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events)
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
                     throws IOException {
-                AgentRun run = agents.ask(kind, folder, prompt, events);
+                AgentRun run = agents.ask(kind, folder, session, prompt, events);
                 return run::stop;
+            }
+
+            @Override
+            public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
+                agents.open(kind, folder, session, title);
             }
         };
     }
@@ -171,7 +187,19 @@ final class AgentWork {
         });
     }
 
-    void ask(long runId, AgentKind kind, Path folder, String prompt) {
+    void open(long runId, AgentKind kind, Path folder, String session, String title) {
+        background("gh-luna-agent-open", () -> {
+            Optional<String> failure = Optional.empty();
+            try {
+                tools.open(kind, folder, session, title);
+            } catch (IOException | RuntimeException failed) {
+                failure = Optional.of(messageOf(failed, kind.title() + " could not be opened"));
+            }
+            answers.opened(runId, failure);
+        });
+    }
+
+    void ask(long runId, AgentKind kind, Path folder, Optional<String> session, String prompt) {
         Handle handle = new Handle();
         handles.put(runId, handle);
         startTicking();
@@ -182,7 +210,7 @@ final class AgentWork {
             }
             Group group = new Group(runId);
             try {
-                handle.started(tools.ask(kind, folder, prompt, group::add));
+                handle.started(tools.ask(kind, folder, session, prompt, group::add));
             } catch (IOException | RuntimeException failed) {
                 handles.remove(runId);
                 answers.notStarted(runId, messageOf(failed, kind.title() + " could not be started"));

@@ -255,10 +255,13 @@ class AgentsScreenTest {
         AgentQuestion old = AgentQuestion.asked(1, repo, folder, AgentKind.CLAUDE, "Old", TestClock.NOW);
         AgentQuestion waiting = new AgentQuestion(
                 2,
+                2,
                 AgentQuestion.RunKind.QUESTION,
                 repo,
                 folder,
                 AgentKind.PI,
+                List.of(),
+                Optional.empty(),
                 "Waiting",
                 TestClock.NOW,
                 AgentQuestion.Status.NEEDS_YOU,

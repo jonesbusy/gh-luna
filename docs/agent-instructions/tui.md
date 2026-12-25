@@ -415,6 +415,12 @@
   editor, Tab picks the agent (`AgentState.chosen`, kept for the session), Ctrl+S sets `proposed`, Enter returns
   `Effect.AskAgent` with a new run id. A run is an `AgentQuestion`, matched by that id alone: `onAgentEvents` folds the
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
+  A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
+  what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
+  again with `follows` set. `t` proposes `Effect.OpenAgent` (`Showing.Opening`), which `Agents.open` runs through
+  `agent/Herdr`: the agent's name in Herdr comes from the conversation's id, so nothing is kept to find its tab again.
+  A child agent must start in a process group of its own (`Agents.ofItsOwn`): Herdr names a pane after an agent it finds
+  in the foreground group, and would show gh-luna's pane as that agent.
   `AgentPopup.Showing` follows a run; Esc closes it while the run goes on, and `AgentState.reported` puts its line above
   the status bar of every screen until its end was seen. `GhLunaApp` runs the effects through `AgentWork`, off the
   screen's thread: it groups a run's events (`AgentWork.GROUPED`), ticks the screen while a run says nothing, and stops a

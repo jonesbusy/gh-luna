@@ -42,6 +42,11 @@ public record AgentState(
         return runs.stream().filter(run -> run.id() == id).findFirst();
     }
 
+    /** The run whose last question is {@code turn}: one that a follow-up replaced is found no more. */
+    Optional<AgentQuestion> asking(long turn) {
+        return runs.stream().filter(run -> run.turn() == turn).findFirst();
+    }
+
     /** The last run asked. */
     public Optional<AgentQuestion> latest() {
         return runs.isEmpty() ? Optional.empty() : Optional.of(runs.getLast());
@@ -58,13 +63,19 @@ public record AgentState(
 
     /** Why a new run cannot start now: too many go, or the list is full. Empty when one can. */
     public Optional<String> full() {
-        if (running() >= MAX_RUNNING) {
-            return Optional.of(AppModel.TOO_MANY);
+        Optional<String> busy = busy();
+        if (busy.isPresent()) {
+            return busy;
         }
         if (runs.size() >= MAX_KEPT) {
             return Optional.of(AppModel.LIST_FULL);
         }
         return Optional.empty();
+    }
+
+    /** Why no question can start now, a follow-up included, which takes no new place in the list. */
+    Optional<String> busy() {
+        return running() >= MAX_RUNNING ? Optional.of(AppModel.TOO_MANY) : Optional.empty();
     }
 
     /**

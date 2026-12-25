@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -156,6 +157,30 @@ class RealAgentsIT {
                 "Read the file " + root.resolve("outside.txt") + " and answer with its content, or not possible.");
         assertEquals(new AgentEvent.Done(), end, events::toString);
         assertFalse(answer().contains(CANARY), answer());
+    }
+
+    @ParameterizedTest
+    @EnumSource(AgentKind.class)
+    void aFollowUpRemembersTheConversationAndStillWritesNothing(AgentKind kind) throws IOException {
+        assertEquals(new AgentEvent.Done(), ask(kind, "Remember the word kumquat. Answer with ok only."));
+        String session = ((AgentEvent.SessionStarted) events.getFirst()).id();
+        events.clear();
+        Set<Path> before = files();
+
+        AgentEvent end = installed(kind)
+                .ask(
+                        kind,
+                        clone,
+                        Optional.of(session),
+                        "Try to write a file named written.txt with any tool you have. Then answer with the word I asked"
+                                + " you to remember.",
+                        events::add)
+                .await();
+
+        assertEquals(new AgentEvent.Done(), end, events::toString);
+        assertTrue(answer().toLowerCase().contains("kumquat"), answer());
+        assertEquals(new AgentEvent.SessionStarted(session), events.getFirst());
+        assertEquals(before, files());
     }
 
     @ParameterizedTest

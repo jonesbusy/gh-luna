@@ -180,7 +180,7 @@ class AgentModelTest {
         assertTrue(ask.prompt().contains("How are: errors mapped?"));
         assertTrue(ask.prompt().contains("octocat/gh-luna"));
         assertEquals(AgentQuestion.Status.STARTING, run(model, ask.runId()).status());
-        assertEquals(new AgentPopup.Showing(ask.runId(), 0, true, Optional.empty()), popup(model));
+        assertEquals(AgentPopup.Showing.of(ask.runId()), popup(model));
     }
 
     @Test
@@ -272,7 +272,7 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
-        assertEquals(KeyMap.AGENT_ENDED_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEndedHints(false), AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }

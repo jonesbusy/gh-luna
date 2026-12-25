@@ -827,12 +827,23 @@ public final class AppModel {
         record TrustAgentFolder(long requestId, AgentTrust.Inspection seen) implements Effect {}
 
         /**
-         * Asks the agent, read-only, after the user confirmed it. Its events come back grouped, by run id:
+         * Asks the agent, read-only, after the user confirmed it. Its events come back grouped, by {@code runId}:
          * {@link #onAgentEvents}, or {@link #onAgentNotStarted} when nothing ran.
+         *
+         * @param runId the {@link AgentQuestion#turn() turn}: a follow-up has its own, so an event of the question before
+         *     it is never taken for one of its answer
+         * @param session the conversation a follow-up continues
          */
-        record AskAgent(long runId, AgentKind kind, Path folder, String prompt) implements Effect {}
+        record AskAgent(long runId, AgentKind kind, Path folder, Optional<String> session, String prompt)
+                implements Effect {}
 
-        /** Stops the run and its child processes, even while it is still starting. */
+        /**
+         * Opens the conversation of a run in the agent's own interface, in a tab of Herdr named {@code title}, after the
+         * user confirmed it: {@link #onAgentOpened}. The agent has its normal tools there.
+         */
+        record OpenAgent(long runId, AgentKind kind, Path folder, String session, String title) implements Effect {}
+
+        /** Stops the question asked under {@code runId} and its child processes, even while it is still starting. */
         record StopAgent(long runId) implements Effect {}
 
         /**
@@ -16601,6 +16612,9 @@ public final class AppModel {
     static final String TOO_MANY = "4 agents run already, the most at once: wait for one to end, or stop one with x on"
             + " the agents screen (;)";
 
+    /** Said where a conversation cannot go on: the agent ended before it gave its id. */
+    static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
+
     /** Said where a question would start while the agents screen holds {@link AgentState#MAX_KEPT} runs. */
     static final String LIST_FULL = "The agents screen keeps 20 runs with their answers: remove one that ended with"
             + " Delete there (;) to ask another";
@@ -16651,8 +16665,31 @@ public final class AppModel {
             return Effect.NONE;
         }
         long id = nextId();
-        setAgentPopup(new AgentPopup.Looking(id, repo, folder));
+        setAgentPopup(new AgentPopup.Looking(id, repo, folder, Optional.empty()));
         return new Effect.FindAgents(id, folder);
+    }
+
+    /**
+     * {@code R} on an answer: another question in the same conversation. The agents are looked for and the folder checked
+     * again, as for any question: its agent files may have changed since.
+     */
+    private Effect followUp(AgentQuestion run) {
+        if (!run.continuable()) {
+            return noteInRun(run.running() ? "Wait for the answer, or stop it with x" : NOT_CONTINUABLE);
+        }
+        Optional<String> busy = agents.busy();
+        if (busy.isPresent()) {
+            return noteInRun(busy.get());
+        }
+        long id = nextId();
+        setAgentPopup(new AgentPopup.Looking(id, run.repo(), run.folder(), Optional.of(run.id())));
+        return new Effect.FindAgents(id, run.folder());
+    }
+
+    /** Esc while a question is prepared: a follow-up goes back to its conversation, a new question closes. */
+    private Effect leaveQuestion(Optional<Long> follows) {
+        Optional<AgentQuestion> run = follows.flatMap(agents::run);
+        return run.isPresent() ? showRun(run.get()) : closeAgentPopup();
     }
 
     private Effect noteInRun(String text) {
@@ -16685,7 +16722,8 @@ public final class AppModel {
             return Effect.QUIT;
         }
         return switch (popup) {
-            case AgentPopup.Looking _ -> command == Command.CLOSE_OVERLAY ? closeAgentPopup() : Effect.NONE;
+            case AgentPopup.Looking looking ->
+                command == Command.CLOSE_OVERLAY ? leaveQuestion(looking.follows()) : Effect.NONE;
             case AgentPopup.Refused refused ->
                 switch (command) {
                     case CLOSE_OVERLAY, OPEN, AGENT -> closeAgentPopup();
@@ -16723,7 +16761,7 @@ public final class AppModel {
                 setAgentPopup(trusting.asSaving());
                 yield new Effect.TrustAgentFolder(trusting.requestId(), trusting.seen());
             }
-            case CLOSE_OVERLAY -> closeAgentPopup();
+            case CLOSE_OVERLAY -> leaveQuestion(trusting.follows());
             default -> Effect.NONE;
         };
     }
@@ -16750,8 +16788,8 @@ public final class AppModel {
             case SAVE -> {
                 if (asking.edit().text().isBlank()) {
                     setAgentPopup(asking.withNote("Type a question first"));
-                } else if (agents.full().isPresent()) {
-                    setAgentPopup(asking.withNote(agents.full().get()));
+                } else if (refused(asking).isPresent()) {
+                    setAgentPopup(asking.withNote(refused(asking).get()));
                 } else {
                     setAgentPopup(asking.asProposed(true));
                 }
@@ -16768,7 +16806,7 @@ public final class AppModel {
                     setAgentPopup(asking.askingToDiscard());
                     yield Effect.NONE;
                 }
-                yield closeAgentPopup();
+                yield leaveQuestion(asking.follows());
             }
             default -> Effect.NONE;
         };
@@ -16787,17 +16825,37 @@ public final class AppModel {
      * may have started from another popup while this one waited.
      */
     private Effect startAgent(AgentPopup.Asking asking) {
-        Optional<String> full = agents.full();
+        Optional<String> full = refused(asking);
         if (full.isPresent()) {
             setAgentPopup(asking.asProposed(false).withNote(full.get()));
             return Effect.NONE;
         }
         long id = nextId();
         String question = asking.edit().text().strip();
+        if (asking.follows().isPresent()) {
+            AgentQuestion next =
+                    agents.run(asking.follows().get()).orElseThrow().followedUp(id, question, now());
+            agents = agents.with(next);
+            setAgentPopup(AgentPopup.Showing.of(next.id()));
+            return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
+        }
         AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now());
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
-        return new Effect.AskAgent(id, asking.kind(), asking.folder(), prompt(asking.repo(), question));
+        return new Effect.AskAgent(
+                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question));
+    }
+
+    /** Why the question typed cannot start now. A follow-up needs no new place in the list, but its conversation. */
+    private Optional<String> refused(AgentPopup.Asking asking) {
+        if (asking.follows().isEmpty()) {
+            return agents.full();
+        }
+        boolean there = asking.follows()
+                .flatMap(agents::run)
+                .filter(AgentQuestion::continuable)
+                .isPresent();
+        return there ? agents.busy() : Optional.of(NOT_CONTINUABLE);
     }
 
     /** What the agent gets on its standard input: the question, and the repository it is about. */
@@ -16808,8 +16866,9 @@ public final class AppModel {
     }
 
     /**
-     * A run: it scrolls, x stops it, y copies the answer, n asks another question about the same repository, ; shows it
-     * on the agents screen, and Esc leaves it running.
+     * A run: it scrolls, x stops it, y copies the answer, R asks more in the same conversation, t opens it in the agent's
+     * own interface once Enter confirmed, n asks another question about the same repository, ; shows it on the agents
+     * screen, and Esc leaves it running.
      */
     private Effect showingCommand(AgentPopup.Showing showing, Command command, int pageRows) {
         Optional<AgentQuestion> shown = agents.run(showing.runId());
@@ -16817,11 +16876,28 @@ public final class AppModel {
             return closeAgentPopup();
         }
         AgentQuestion run = shown.get();
+        if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
+            return switch (command) {
+                case OPEN -> {
+                    setAgentPopup(showing.withOpening(AgentPopup.Showing.Opening.WAITING));
+                    yield new Effect.OpenAgent(
+                            run.id(),
+                            run.kind(),
+                            run.folder(),
+                            run.session().orElseThrow(),
+                            run.repo().name() + " " + run.kind().title());
+                }
+                case CLOSE_OVERLAY -> {
+                    setAgentPopup(showing.withOpening(AgentPopup.Showing.Opening.NO));
+                    yield Effect.NONE;
+                }
+                default -> Effect.NONE;
+            };
+        }
         int visible = AppView.agentVisibleRows(run, width, height);
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(width), !run.running())
-                    .size();
+            int total = AgentAnswerText.rows(run, AppView.agentTextWidth(width)).size();
             int last = Math.max(0, total - visible);
             int start = showing.following() ? last : Math.min(showing.scroll(), last);
             int next = Math.min(Math.max(start + step.getAsInt(), 0), last);
@@ -16835,7 +16911,20 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 agents = agents.with(run.stopped(now()).withSeen());
-                yield new Effect.StopAgent(run.id());
+                yield new Effect.StopAgent(run.turn());
+            }
+            // Two questions at once would split the conversation: while it opens in Herdr, it is not asked more here
+            case REPLY, REFRESH ->
+                showing.opening() == AgentPopup.Showing.Opening.WAITING ? Effect.NONE : followUp(run);
+            case DRAFT -> {
+                if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+                    yield Effect.NONE;
+                }
+                if (!run.continuable()) {
+                    yield noteInRun(run.running() ? "Wait for the answer, or stop it with x" : NOT_CONTINUABLE);
+                }
+                setAgentPopup(showing.withOpening(AgentPopup.Showing.Opening.PROPOSED));
+                yield Effect.NONE;
             }
             case COPY_SHA -> {
                 if (run.copied().isEmpty()) {
@@ -16864,11 +16953,22 @@ public final class AppModel {
             setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found")));
             return Effect.NONE;
         }
+        List<AgentKind> installed = lookup.installed();
+        if (looking.follows().isPresent()) {
+            Optional<AgentQuestion> run = agents.run(looking.follows().get());
+            if (run.isEmpty() || !installed.contains(run.get().kind())) {
+                setAgentPopup(new AgentPopup.Refused(run.map(gone -> gone.kind().title() + " is not installed any more")
+                        .orElse(NOT_CONTINUABLE)));
+                return Effect.NONE;
+            }
+            installed = List.of(run.get().kind());
+        }
         AgentTrust.Inspection seen = lookup.inspection().get();
         if (seen.trusted()) {
-            setAgentPopup(asking(looking.repo(), seen.folder(), lookup.installed(), Optional.empty()));
+            setAgentPopup(asking(looking.repo(), seen.folder(), installed, looking.follows(), Optional.empty()));
         } else {
-            setAgentPopup(new AgentPopup.Trusting(requestId, looking.repo(), seen, lookup.installed(), false));
+            setAgentPopup(
+                    new AgentPopup.Trusting(requestId, looking.repo(), seen, installed, looking.follows(), false));
         }
         return Effect.NONE;
     }
@@ -16881,28 +16981,50 @@ public final class AppModel {
         }
         Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
                 + TerminalText.clean(why).strip());
-        setAgentPopup(asking(trusting.repo(), trusting.seen().folder(), trusting.installed(), note));
+        setAgentPopup(
+                asking(trusting.repo(), trusting.seen().folder(), trusting.installed(), trusting.follows(), note));
         return Effect.NONE;
     }
 
     /** The editor, on the agent chosen earlier in the session when it is installed, else on the first one found. */
-    private AgentPopup.Asking asking(RepoRef repo, Path folder, List<AgentKind> installed, Optional<String> note) {
+    private AgentPopup.Asking asking(
+            RepoRef repo, Path folder, List<AgentKind> installed, Optional<Long> follows, Optional<String> note) {
         AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
-        return AgentPopup.Asking.of(repo, folder, installed, kind, note);
+        return AgentPopup.Asking.of(repo, folder, installed, kind, follows, note);
     }
 
     /**
-     * Events of a run, grouped. Matched by id alone: the run may be behind the popup, or the user on another screen. A
-     * run that ended, by itself or stopped, or that a newer one replaced, takes nothing more.
+     * The conversation is open in Herdr, whose tab has the focus, or it is not and the reason shows: over the answer, or
+     * on the agents screen when the popup was closed meanwhile.
+     */
+    public Effect onAgentOpened(long runId, Optional<String> failure) {
+        String said = failure.map(why -> TerminalText.clean(why).strip()).orElse("");
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing
+                && showing.runId() == runId
+                && showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+            setAgentPopup(
+                    failure.isPresent()
+                            ? new AgentPopup.Refused(said)
+                            : showing.withOpening(AgentPopup.Showing.Opening.NO)
+                                    .withNote("Open in Herdr: what is said there does not show here · t goes to it"));
+        } else if (failure.isPresent()) {
+            setAgentList(agents.list().withNote(Optional.of(Note.refused(said))));
+        }
+        return Effect.NONE;
+    }
+
+    /**
+     * Events of a question, grouped. Matched by its turn alone: the run may be behind the popup, or the user on another
+     * screen. A question that ended, by itself or stopped, or that a follow-up replaced, takes nothing more.
      */
     public Effect onAgentEvents(long runId, List<AgentEvent> events) {
-        agents.run(runId).ifPresent(run -> updateRun(run.with(events, now())));
+        agents.asking(runId).ifPresent(run -> updateRun(run.with(events, now())));
         return Effect.NONE;
     }
 
     /** Nothing ran: the reason shows where the answer would have. */
     public Effect onAgentNotStarted(long runId, String message) {
-        agents.run(runId).ifPresent(run -> updateRun(run.notStarted(message, now())));
+        agents.asking(runId).ifPresent(run -> updateRun(run.notStarted(message, now())));
         return Effect.NONE;
     }
 
@@ -17243,7 +17365,7 @@ public final class AppModel {
                 }
                 agents = agents.with(run.stopped(now()).withSeen());
                 setAgentList(list.withNote(Optional.of(Note.info(run.kind().title() + " was stopped"))));
-                yield new Effect.StopAgent(run.id());
+                yield new Effect.StopAgent(run.turn());
             }
             case REMOVE -> {
                 List<AgentQuestion> rows = agents.rows();

@@ -23,6 +23,49 @@ final class AgentAnswerText {
 
     private AgentAnswerText() {}
 
+    /**
+     * The rows of a run at {@code width}: its answer alone, or the whole conversation once a follow-up was asked, each
+     * question above its answer. The view and the model's scroll both count these.
+     */
+    static List<CommentText.Row> rows(AgentQuestion run, int width) {
+        List<CommentText.Row> answer = run.answer().isBlank()
+                ? List.of(new CommentText.Row(
+                        run.running() ? "Waiting for the answer…" : "No answer came", CommentText.Kind.QUOTE))
+                : rows(run.answer(), width, !run.running());
+        if (run.earlier().isEmpty()) {
+            return answer;
+        }
+        List<CommentText.Row> rows = new ArrayList<>();
+        for (AgentQuestion.Exchange exchange : run.earlier()) {
+            rows.addAll(question(exchange.question(), width));
+            rows.addAll(
+                    exchange.answer().isBlank()
+                            ? List.of(new CommentText.Row("No answer came", CommentText.Kind.QUOTE))
+                            : CommentText.layout(exchange.answer(), width));
+            rows.add(new CommentText.Row("", CommentText.Kind.TEXT));
+        }
+        rows.addAll(question(run.question(), width));
+        rows.addAll(answer);
+        return rows;
+    }
+
+    /** What the user asked, whole and as typed: it is no Markdown. */
+    private static List<CommentText.Row> question(String text, int width) {
+        List<CommentText.Row> rows = new ArrayList<>();
+        int room = Math.max(1, width - 3);
+        for (String line : TerminalText.clean(text).strip().lines().toList()) {
+            List<Integer> starts = TextEdit.starts(line, room);
+            for (int row = 0; row < starts.size(); row++) {
+                int end = row + 1 < starts.size() ? starts.get(row + 1) : line.length();
+                rows.add(new CommentText.Row(
+                        (rows.isEmpty() ? "Q  " : "   ")
+                                + line.substring(starts.get(row), end).stripTrailing(),
+                        CommentText.Kind.HEADING));
+            }
+        }
+        return rows;
+    }
+
     /** The rows of {@code answer} at {@code width}, the whole of it laid out once {@code ended}. */
     static List<CommentText.Row> rows(String answer, int width, boolean ended) {
         if (ended) {

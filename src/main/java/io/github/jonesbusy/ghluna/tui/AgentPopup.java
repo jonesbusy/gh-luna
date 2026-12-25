@@ -13,8 +13,12 @@ import java.util.Optional;
  */
 public sealed interface AgentPopup {
 
-    /** The agents are looked for and the clone checked, off the screen's thread. */
-    record Looking(long requestId, RepoRef repo, Path folder) implements AgentPopup {}
+    /**
+     * The agents are looked for and the clone checked, off the screen's thread.
+     *
+     * @param follows the run a follow-up continues, here and in the steps after; empty for a new question
+     */
+    record Looking(long requestId, RepoRef repo, Path folder, Optional<Long> follows) implements AgentPopup {}
 
     /** Nothing can be asked here, and why: no backend, no agent, no clone, or a folder git may not run in. */
     record Refused(String message) implements AgentPopup {}
@@ -27,7 +31,13 @@ public sealed interface AgentPopup {
      * @param installed the agents found, for the editor that follows
      * @param saving whether Enter was pressed and the answer is being kept
      */
-    record Trusting(long requestId, RepoRef repo, AgentTrust.Inspection seen, List<AgentKind> installed, boolean saving)
+    record Trusting(
+            long requestId,
+            RepoRef repo,
+            AgentTrust.Inspection seen,
+            List<AgentKind> installed,
+            Optional<Long> follows,
+            boolean saving)
             implements AgentPopup {
 
         public Trusting {
@@ -35,7 +45,7 @@ public sealed interface AgentPopup {
         }
 
         Trusting asSaving() {
-            return new Trusting(requestId, repo, seen, installed, true);
+            return new Trusting(requestId, repo, seen, installed, follows, true);
         }
     }
 
@@ -43,7 +53,7 @@ public sealed interface AgentPopup {
      * The question being typed, then proposed: Ctrl+S names what is sent and to which agent, Enter starts it, Esc goes
      * back to the text.
      *
-     * @param installed the agents found, at least one; Tab picks another
+     * @param installed the agents found, at least one; Tab picks another. A follow-up has its own agent alone
      * @param note why Ctrl+S did not propose, or that the trust could not be kept
      * @param discarding whether Esc was pressed once on a question typed: once more drops it
      */
@@ -52,6 +62,7 @@ public sealed interface AgentPopup {
             Path folder,
             List<AgentKind> installed,
             AgentKind kind,
+            Optional<Long> follows,
             TextEdit edit,
             boolean proposed,
             boolean discarding,
@@ -65,8 +76,14 @@ public sealed interface AgentPopup {
             }
         }
 
-        static Asking of(RepoRef repo, Path folder, List<AgentKind> installed, AgentKind kind, Optional<String> note) {
-            return new Asking(repo, folder, installed, kind, TextEdit.of(""), false, false, note);
+        static Asking of(
+                RepoRef repo,
+                Path folder,
+                List<AgentKind> installed,
+                AgentKind kind,
+                Optional<Long> follows,
+                Optional<String> note) {
+            return new Asking(repo, folder, installed, kind, follows, TextEdit.of(""), false, false, note);
         }
 
         /** Whether the keys type the question. */
@@ -75,26 +92,26 @@ public sealed interface AgentPopup {
         }
 
         Asking with(TextEdit value) {
-            return new Asking(repo, folder, installed, kind, value, false, false, Optional.empty());
+            return new Asking(repo, folder, installed, kind, follows, value, false, false, Optional.empty());
         }
 
         Asking withNote(String value) {
-            return new Asking(repo, folder, installed, kind, edit, false, false, Optional.of(value));
+            return new Asking(repo, folder, installed, kind, follows, edit, false, false, Optional.of(value));
         }
 
         Asking asProposed(boolean value) {
-            return new Asking(repo, folder, installed, kind, edit, value, false, Optional.empty());
+            return new Asking(repo, folder, installed, kind, follows, edit, value, false, Optional.empty());
         }
 
         Asking askingToDiscard() {
-            return new Asking(repo, folder, installed, kind, edit, false, true, note);
+            return new Asking(repo, folder, installed, kind, follows, edit, false, true, note);
         }
 
         /** The next agent installed, round. */
         Asking nextAgent(int step) {
             int at = installed.indexOf(kind);
             AgentKind next = installed.get(Math.floorMod(at + step, installed.size()));
-            return new Asking(repo, folder, installed, next, edit, false, false, note);
+            return new Asking(repo, folder, installed, next, follows, edit, false, false, note);
         }
     }
 
@@ -104,20 +121,33 @@ public sealed interface AgentPopup {
      * @param runId the run shown, matched by id
      * @param scroll the first row shown when {@code following} is off
      * @param following whether the view stays on the last rows as the answer grows
+     * @param opening whether the conversation opens in the agent's own interface
      * @param note what the last copy said
      */
-    record Showing(long runId, int scroll, boolean following, Optional<String> note) implements AgentPopup {
+    record Showing(long runId, int scroll, boolean following, Opening opening, Optional<String> note)
+            implements AgentPopup {
+
+        /** The way to the agent's own interface: asked first, then waited for. */
+        enum Opening {
+            NO,
+            PROPOSED,
+            WAITING
+        }
 
         static Showing of(long runId) {
-            return new Showing(runId, 0, true, Optional.empty());
+            return new Showing(runId, 0, true, Opening.NO, Optional.empty());
         }
 
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, Optional.empty());
+            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty());
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, Optional.of(value));
+            return new Showing(runId, scroll, following, opening, Optional.of(value));
+        }
+
+        Showing withOpening(Opening value) {
+            return new Showing(runId, scroll, following, value, Optional.empty());
         }
     }
 }

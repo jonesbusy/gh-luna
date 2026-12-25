@@ -126,7 +126,8 @@ confirm it.
   original and its forks, which open without a clone.
 - **Coding agents:** `:` on the overview of a clone asks your own Claude Code, OpenCode or pi a question about it,
   read-only: no shell, edit, web or MCP tool. The answer arrives laid out from Markdown, with what the agent reads and
-  the time spent; `Esc` hides it while it runs. Up to 4 questions run at once, and `;` lists every run of the session on
+  the time spent; `Esc` hides it while it runs. `R` replies in the same conversation, still read-only, and `t` opens it
+  in the agent's own interface in a [Herdr](https://herdr.dev) tab, where the agent has its normal tools. Up to 4 questions run at once, and `;` lists every run of the session on
   the agents screen, from any screen, with its answer. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. Nothing starts
   before a confirmation that names the agent, the folder and what is sent. It runs only inside

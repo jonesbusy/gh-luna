@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Failed;
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Reason;
+import io.github.jonesbusy.ghluna.process.Executables;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -190,8 +191,123 @@ class AgentsTest {
     void oneThatCannotStartDoesNotShowItsCommand() throws IOException {
         Path broken = Files.writeString(bin.resolve("pi"), "#!/no/such/interpreter\n");
         Files.setPosixFilePermissions(broken, PosixFilePermissions.fromString("rwxr-xr-x"));
-        IOException failed = assertThrows(IOException.class, () -> ask(AgentKind.PI, "hi"));
-        assertEquals("pi could not be started", failed.getMessage());
+        assertEquals(new Failed(Reason.OTHER, "pi could not be started"), ask(AgentKind.PI, "hi"));
+    }
+
+    /** In gh-luna's own process group, Herdr would show gh-luna's pane as the agent. */
+    @Test
+    void anAgentLeadsAProcessGroupOfItsOwnWithSetsidOrPerl() throws IOException {
+        Path seen = root.resolve("seen");
+        script(bin, "pi", "{ echo $$; ps -o pgid= -p $$; } | tr -d ' ' > " + seen + "\n");
+        ask(AgentKind.PI, "hi");
+        List<String> leader = Files.readAllLines(seen);
+        assertEquals(leader.getFirst(), leader.getLast());
+
+        // As on macOS, which has perl and no setsid
+        Path tools = Files.createDirectory(root.resolve("tools"));
+        for (String tool : List.of("perl", "ps", "tr")) {
+            Path found = Executables.onPath(tool, System.getenv("PATH"), false).orElseThrow();
+            Files.createSymbolicLink(tools.resolve(tool), found);
+        }
+        environment.put("PATH", bin + File.pathSeparator + tools);
+        ask(AgentKind.PI, "hi");
+        leader = Files.readAllLines(seen);
+        assertEquals(leader.getFirst(), leader.getLast());
+    }
+
+    @Test
+    void aFollowUpContinuesTheConversationWithTheSameReadOnlyArguments() throws IOException {
+        Path seen = root.resolve("seen");
+        Map<AgentKind, String> resumed = Map.of(
+                AgentKind.CLAUDE, "--resume s-1", AgentKind.OPENCODE, "--session s-1", AgentKind.PI, "--session s-1");
+        for (AgentKind kind : AgentKind.values()) {
+            script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
+            agents().ask(kind, clone, Optional.of("s-1"), "and then?", events::add)
+                    .await();
+            assertEquals(
+                    List.of(String.join(" ", kind.arguments()) + " " + resumed.get(kind), "and then?"),
+                    Files.readAllLines(seen));
+        }
+    }
+
+    @Test
+    void anIdThatCouldBeReadAsSomethingElseStartsNothing() throws IOException {
+        script(bin, "pi", "touch " + root.resolve("ran") + "\n");
+        script(bin, "herdr", "touch " + root.resolve("ran") + "\n");
+        for (String id : List.of("", "--yolo", "a b", "a;touch x", "$(id)", "../a")) {
+            assertThrows(
+                    IOException.class, () -> agents().ask(AgentKind.PI, clone, Optional.of(id), "hi", events::add), id);
+            assertThrows(IOException.class, () -> agents().open(AgentKind.PI, clone, id, "title"), id);
+        }
+        assertFalse(Files.exists(root.resolve("ran")));
+    }
+
+    /** A herdr that writes down each call, and answers {@code focus}, {@code create} and {@code start} as told. */
+    private Path herdr(String focus, String start) throws IOException {
+        Path calls = root.resolve("calls");
+        Files.deleteIfExists(calls);
+        script(bin, "herdr", """
+                echo "$*" >> %s
+                case "$1 $2" in
+                  'agent focus') %s ;;
+                  'tab create') echo '{"id":"x","result":{"root_pane":{"pane_id":"w1:p7"}}}' ;;
+                  'agent start') %s ;;
+                esac
+                """.formatted(calls, focus, start));
+        environment.put("HERDR_WORKSPACE_ID", "w1");
+        return calls;
+    }
+
+    private static String refusal(String code) {
+        return "echo '{\"error\":{\"code\":\"" + code + "\",\"message\":\"it said no\"}}' >&2; exit 1";
+    }
+
+    @Test
+    void aConversationOpensInATabOfHerdrThatHasTheFocus() throws IOException {
+        String name = Herdr.name(AgentKind.OPENCODE, "ses_1");
+        assertTrue(name.matches("[a-z][a-z0-9_-]{0,31}"), name);
+        // Blocked at its start is open: Claude Code asks there whether to trust the folder
+        for (String start : List.of("echo '{}'", refusal("agent_not_ready"))) {
+            Path calls = herdr(refusal("agent_not_found"), start);
+            agents().open(AgentKind.OPENCODE, clone, "ses_1", "gh-luna OpenCode");
+            assertEquals(
+                    List.of(
+                            "agent focus " + name,
+                            "tab create --workspace w1 --cwd " + clone + " --label gh-luna OpenCode --focus",
+                            "agent start " + name + " --kind opencode --pane w1:p7 --timeout 30000 -- --session ses_1"),
+                    Files.readAllLines(calls));
+        }
+    }
+
+    @Test
+    void aConversationAlreadyOpenOnlyGetsTheFocus() throws IOException {
+        Path calls = herdr("echo '{}'", "exit 1");
+        agents().open(AgentKind.CLAUDE, clone, "s1", "gh-luna");
+        assertEquals(List.of("agent focus " + Herdr.name(AgentKind.CLAUDE, "s1")), Files.readAllLines(calls));
+    }
+
+    @Test
+    void whatHerdrRefusesIsSaid() throws IOException {
+        Path calls = herdr(refusal("server_unavailable"), "exit 1");
+        IOException refused =
+                assertThrows(IOException.class, () -> agents().open(AgentKind.PI, clone, "s1", "gh-luna"));
+        assertEquals("Herdr refused: it said no", refused.getMessage());
+        assertEquals(1, Files.readAllLines(calls).size());
+
+        herdr(refusal("agent_not_found"), refusal("timeout"));
+        refused = assertThrows(IOException.class, () -> agents().open(AgentKind.PI, clone, "s1", "gh-luna"));
+        assertEquals("pi did not start in its Herdr tab: it said no", refused.getMessage());
+    }
+
+    @Test
+    void inHerdrAppTheCommandToContinueIsGiven() throws IOException {
+        Path calls = herdr("echo '{}'", "echo '{}'");
+        environment.remove("HERDR_ENV");
+        environment.put("HC_TERMINAL_ID", "t1");
+        IOException refused =
+                assertThrows(IOException.class, () -> agents().open(AgentKind.CLAUDE, clone, "s1", "gh-luna"));
+        assertTrue(refused.getMessage().endsWith("run: claude --resume s1"), refused.getMessage());
+        assertFalse(Files.exists(calls));
     }
 
     @Test

@@ -6,31 +6,40 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * One run of a coding agent that gh-luna started, and what came back: today always a question ({@link RunKind}). A run is
- * matched by its {@code id} alone: an event for a run that ended, or that was removed from the list, changes nothing.
- * What the agent says is cleaned as it arrives.
+ * One run of a coding agent that gh-luna started, and what came back: today always a question ({@link RunKind}), and the
+ * follow-ups that continue it. An event is matched by its {@code turn} alone: one for a question that ended, that a
+ * follow-up replaced, or whose run was removed from the list, changes nothing. What the agent says is cleaned as it
+ * arrives.
  *
- * @param id the run, given by the model, which every event carries
+ * @param id the run, given by the model, the same through its follow-ups
+ * @param turn the question asked last, which every event carries: the run's own id until a follow-up
  * @param runKind what the run is: the agents screen lists every kind in one list
  * @param folder the clone it reads
- * @param question what the user typed
- * @param answer the answer so far, Markdown
+ * @param earlier the questions before this one in the conversation, oldest first
+ * @param session the agent's own id of the conversation, which continues it; empty until the agent gave it
+ * @param question what the user typed last
+ * @param started when that question was asked
+ * @param answer its answer so far, Markdown
  * @param doing what the agent does now, such as {@code reading pom.xml}; empty when it writes or once it ended
  * @param message why it failed or stopped, empty otherwise
  * @param seen whether its end was on screen in the popup: until then, the status line says it ended
  */
 public record AgentQuestion(
         long id,
+        long turn,
         RunKind runKind,
         RepoRef repo,
         Path folder,
         AgentKind kind,
+        List<Exchange> earlier,
+        Optional<String> session,
         String question,
         Instant started,
         Status status,
@@ -39,6 +48,9 @@ public record AgentQuestion(
         Optional<Instant> ended,
         String message,
         boolean seen) {
+
+    /** A question that ended and what came back, whole or not, before the follow-up. */
+    public record Exchange(String question, String answer) {}
 
     /**
      * What a run is. A question answers once, read-only, and its answer shows in gh-luna. A session (#470) will be the
@@ -81,6 +93,7 @@ public record AgentQuestion(
     public AgentQuestion {
         Objects.requireNonNull(runKind, "runKind");
         Objects.requireNonNull(status, "status");
+        earlier = List.copyOf(earlier);
         answer = answer == null ? "" : answer;
         doing = doing == null ? "" : doing;
         message = message == null ? "" : message;
@@ -89,11 +102,42 @@ public record AgentQuestion(
     static AgentQuestion asked(long id, RepoRef repo, Path folder, AgentKind kind, String question, Instant now) {
         return new AgentQuestion(
                 id,
+                id,
                 RunKind.QUESTION,
                 repo,
                 folder,
                 kind,
+                List.of(),
+                Optional.empty(),
                 question,
+                now,
+                Status.STARTING,
+                "",
+                "",
+                Optional.empty(),
+                "",
+                false);
+    }
+
+    /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
+    public boolean continuable() {
+        return !running() && session.isPresent();
+    }
+
+    /** The next question of the same conversation, under a {@code turn} of its own. */
+    AgentQuestion followedUp(long turn, String next, Instant now) {
+        List<Exchange> before = new ArrayList<>(earlier);
+        before.add(new Exchange(question, answer));
+        return new AgentQuestion(
+                id,
+                turn,
+                runKind,
+                repo,
+                folder,
+                kind,
+                before,
+                session,
+                next,
                 now,
                 Status.STARTING,
                 "",
@@ -138,37 +182,12 @@ public record AgentQuestion(
             return this;
         }
         return switch (event) {
-            case AgentEvent.SessionStarted _ -> withStatus(Status.WORKING);
+            case AgentEvent.SessionStarted begun ->
+                changed(Optional.of(begun.id()), Status.WORKING, answer, doing, ended, message, seen);
             case AgentEvent.TextAdded added ->
-                new AgentQuestion(
-                        id,
-                        runKind,
-                        repo,
-                        folder,
-                        kind,
-                        question,
-                        started,
-                        Status.WORKING,
-                        answer + TerminalText.clean(added.text()),
-                        "",
-                        ended,
-                        message,
-                        seen);
+                changed(session, Status.WORKING, answer + TerminalText.clean(added.text()), "", ended, message, seen);
             case AgentEvent.ToolUsed tool ->
-                new AgentQuestion(
-                        id,
-                        runKind,
-                        repo,
-                        folder,
-                        kind,
-                        question,
-                        started,
-                        Status.WORKING,
-                        answer,
-                        doing(tool),
-                        ended,
-                        message,
-                        seen);
+                changed(session, Status.WORKING, answer, doing(tool), ended, message, seen);
             case AgentEvent.Done _ -> ending(Status.DONE, "", now);
             case AgentEvent.Failed failed ->
                 ending(
@@ -189,18 +208,24 @@ public record AgentQuestion(
     }
 
     AgentQuestion withSeen() {
-        return new AgentQuestion(
-                id, runKind, repo, folder, kind, question, started, status, answer, doing, ended, message, true);
+        return changed(session, status, answer, doing, ended, message, true);
     }
 
-    private AgentQuestion withStatus(Status value) {
+    private AgentQuestion changed(
+            Optional<String> session,
+            Status status,
+            String answer,
+            String doing,
+            Optional<Instant> ended,
+            String message,
+            boolean seen) {
         return new AgentQuestion(
-                id, runKind, repo, folder, kind, question, started, value, answer, doing, ended, message, seen);
+                id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
+                ended, message, seen);
     }
 
     private AgentQuestion ending(Status value, String why, Instant now) {
-        return new AgentQuestion(
-                id, runKind, repo, folder, kind, question, started, value, answer, "", Optional.of(now), why, seen);
+        return changed(session, value, answer, "", Optional.of(now), why, seen);
     }
 
     /** The tool as a few words: {@code reading pom.xml}, {@code searching TODO}. */
