@@ -328,7 +328,17 @@ public record AgentQuestion(
 
     /** Herdr opened the tab, with the agent's id of the conversation, or found it open still. */
     AgentQuestion tabOpened(Tab tab, String id, boolean ready, Instant now) {
-        InTab next = inTab.orElseThrow().withTab(Optional.of(tab), false).withBlocked(!ready);
+        InTab current = inTab.orElseThrow();
+        InTab next = new InTab(
+                Optional.of(tab),
+                false,
+                current.pending(),
+                current.known(),
+                current.record(),
+                !ready,
+                current.stopped(),
+                Optional.empty(),
+                current.closing());
         return withSession(Optional.of(id)).fromTab(next, now);
     }
 

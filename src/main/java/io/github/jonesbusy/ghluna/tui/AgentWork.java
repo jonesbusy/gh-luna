@@ -353,7 +353,12 @@ final class AgentWork {
             Optional<String> message,
             String title,
             boolean focus) {
-        TabWatch watch = watches.computeIfAbsent(runId, id -> new TabWatch(id, kind, folder, title, session, tab));
+        // A watch that is ending takes nothing more: a new one opens the tab again
+        TabWatch watch = watches.compute(
+                runId,
+                (id, running) -> running != null && running.alive
+                        ? running
+                        : new TabWatch(id, kind, folder, title, session, tab));
         message.ifPresent(watch.outbox::add);
         if (focus) {
             watch.focus = true;
@@ -526,6 +531,7 @@ final class AgentWork {
         volatile boolean focus;
         volatile boolean stop;
         private volatile boolean ended;
+        volatile boolean alive = true;
         private volatile boolean answering = true;
         private Optional<String> refusal = Optional.empty();
         private Tab.State state;
@@ -576,7 +582,20 @@ final class AgentWork {
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
             } finally {
+                alive = false;
                 watches.remove(runId, this);
+                // A message given while it ended still goes, in a new watch
+                if (!ended && (!outbox.isEmpty() || focus) && session.isPresent()) {
+                    talk(
+                            runId,
+                            kind,
+                            folder,
+                            session,
+                            Optional.empty(),
+                            Optional.ofNullable(outbox.poll()),
+                            title,
+                            focus);
+                }
             }
         }
 
