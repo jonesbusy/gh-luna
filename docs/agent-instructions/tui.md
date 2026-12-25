@@ -421,6 +421,19 @@
   run asked to stop before it finished starting. `AgentAnswerText` lays out the answer's whole paragraphs once and the
   last one again, so a long answer is not laid out whole per word. Never start an agent elsewhere: `Agents` is the only
   way, through `AgentWork.of`.
+- `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows; `:` opens it
+  too except on the overview of a clone (a question) and on the agents screen (a question about the run under the
+  cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
+  `AgentList.Proposal` names the run a stop or a removal acts on, whatever the cursor is on by then. `AgentList.Back`
+  is where Esc goes: a repository screen comes back only while it is still the open repository, and `showAgents` never
+  makes the agents screen its own way back. `g` opens a run's repository with `Screen.AGENTS` as its home, so Esc on it
+  returns to the list. The model keeps the runs outside `AppState`, so code in `AppModel` reads `agents`, never
+  `state.agents()`, and asks `filtering()` rather than `state.filtering()`. A run is an `AgentQuestion` with a
+  `RunKind`; a session (#470) is a new kind in the same list, and `Status.NEEDS_YOU` is its waiting state.
+  `AgentState.MAX_RUNNING` (4) and `MAX_KEPT` (20) refuse a new question with the reason, checked again on `Enter`;
+  nothing is queued and no answer is dropped. `Effect.CheckAgents` (`AgentWork.check`) tells the screen why none can
+  start. The status bar counts the runs that go (`AppView.agentCount`, not on the agents screen, whose title counts
+  them); the row above it (`agentLine`) announces only an end not seen yet.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 

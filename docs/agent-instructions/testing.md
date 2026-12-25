@@ -35,7 +35,8 @@
 ## Agents in the screen
 
 - The agent popup is tested with fakes only: `AgentModelTest` drives the model, `AgentWorkTest` gives `AgentWork` fake
-  `Tools` (no process starts), and `AgentPopupGoldenTest` draws every step. None reads or writes the user's
+  `Tools` (no process starts), and `AgentPopupGoldenTest` draws every step. `AgentsScreenTest` drives the agents screen
+  (several runs, stop, remove, the cursor, the way back) and `AgentsScreenGoldenTest` draws it, with and without colour. None reads or writes the user's
   configuration folder.
 
 ## Real agents

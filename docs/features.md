@@ -15,6 +15,7 @@
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Coding agents](#coding-agents)
+  - [Agents screen](#agents-screen)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
 - [What gh-luna writes](#what-gh-luna-writes)
@@ -1260,12 +1261,42 @@ repository's own agent settings.
 4. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
    pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
    stops the run, after which what came stays readable. `y` copies the answer. `Esc` hides the popup and the agent goes
-   on: the row above the status bar of every screen says it runs, then that the answer is there, and `:` opens it again
-   from any screen. Once it ended, `n` asks a new question about the clone on screen.
+   on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
+   until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
+   the same repository.
 
-One question runs at a time. A new question replaces the last answer. An agent that is not signed in says so with the
+Up to 4 questions run at once; past that the popup says so, and nothing waits in a queue. The limit is checked again
+when `Enter` starts the question. An agent that is not signed in says so with the
 command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
 cleaned before they are drawn or copied, never run, and never posted anywhere.
+
+### Agents screen
+
+`;` opens the agents screen from any screen: every run gh-luna started in the session, in all repositories. `:` opens it
+too, except on the overview of a clone, where it asks a question, and on the agents screen itself, where it asks about
+the repository of the run under the cursor.
+
+- **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
+  agent, the repository (`owner/name`), the question, and how long it has run or how long ago it ended. Under the list,
+  the run under the cursor in full, with why it failed. Those that need you come first, then the newest. A question never
+  needs you: that state is for the agent sessions to come.
+- **The cursor stays on its run** while runs start, end or go, under a filter and a sort too. The rows change in place,
+  and the screen is drawn again when a run changes, a few times a second at most however fast the agent writes.
+- `Enter` reads the answer in the popup, also while it is written; `Esc` comes back to the list. `g` goes to the run's
+  repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer.
+- `x` stops the run under the cursor and `Delete` removes one that ended from the list, with its answer. Both ask first,
+  and act on the run they named, whatever is under the cursor once confirmed. A run that ends while its stop is asked
+  closes the question: nothing is left to stop.
+- `/` filters and `S` sorts, as in the other lists (see [filtering and sorting](configuration.md#filtering-and-sorting)).
+- `Esc` clears a note, then the filter, then goes back to the screen `;` was pressed on.
+- **Limits.** Up to 4 runs go at once. The screen keeps 20 runs, the ended ones with their whole answer in memory, and
+  its title says so (`keeps 20`): with 20 kept, a new question is refused until `Delete` removes one. An answer is never
+  dropped without you asking. Nothing is kept once gh-luna quits.
+- **Outside Herdr and Herdr App** the screen still opens: it lists the runs before and their answers, and says why none
+  can start. With no agent installed, it says that too. `r` looks again.
+- **On every screen** the status bar counts the runs that go (`⋯ 2 agents · 1 needs you`). A run that ended says so on
+  the row above the status bar, without taking the keys, until the agents screen or its answer showed it: the row
+  takes a line of the screen only then.
 
 ## Doctor
 
