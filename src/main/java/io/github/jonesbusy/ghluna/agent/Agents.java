@@ -32,20 +32,16 @@ public class Agents {
     private static final Duration ANSWER_TIMEOUT = Duration.ofMinutes(15);
     private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(5);
 
+    /** GitHub's tokens: no program started here gets them. */
+    private static final Set<String> TOKENS =
+            Set.of("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN");
+
     /**
-     * Never passed to an agent: GitHub's tokens, a variable that would widen OpenCode's permissions, and what tells a
-     * Claude Code started from another one that it belongs to it.
+     * Never passed to an agent either: a variable that would widen OpenCode's permissions, and what tells a Claude Code
+     * started from another one that it belongs to it.
      */
-    private static final Set<String> WITHHELD = Set.of(
-            "GH_TOKEN",
-            "GITHUB_TOKEN",
-            "GH_ENTERPRISE_TOKEN",
-            "GITHUB_ENTERPRISE_TOKEN",
-            "OPENCODE_PERMISSION",
-            "CLAUDECODE",
-            "CLAUDE_PID",
-            "CLAUDE_CODE_ENTRYPOINT",
-            "CLAUDE_CODE_EXECPATH");
+    private static final Set<String> WITHHELD =
+            Set.of("OPENCODE_PERMISSION", "CLAUDECODE", "CLAUDE_PID", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_EXECPATH");
 
     /**
      * The terminal's own variables too: with them, Herdr's integration in the user's agent would report the state of
@@ -113,7 +109,7 @@ public class Agents {
         try {
             LiveCommand.Ending ending = LiveCommand.start(
                             new LiveCommand.Request(
-                                    List.of(program.get().toString(), "--version"),
+                                    ofItsOwn(List.of(program.get().toString(), "--version"), environment.apply("PATH")),
                                     folder,
                                     Map.of(),
                                     Agents::withheld,
@@ -141,6 +137,16 @@ public class Agents {
      * @throws IOException when nothing was started, with a message for the user
      */
     public AgentRun ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) throws IOException {
+        return ask(kind, folder, Optional.empty(), prompt, events);
+    }
+
+    /**
+     * As {@link #ask(AgentKind, Path, String, Consumer)}, in the conversation {@code session} when there is one, which
+     * started in the same folder. The read-only arguments are passed again: a conversation does not keep them.
+     */
+    public AgentRun ask(
+            AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+            throws IOException {
         if (backend().isEmpty()) {
             throw new IOException(TerminalBackend.NEEDED);
         }
@@ -155,6 +161,9 @@ public class Agents {
         List<String> command = new ArrayList<>();
         command.add(program.toString());
         command.addAll(kind.arguments());
+        if (session.isPresent()) {
+            command.addAll(kind.resuming(session.get()));
+        }
         Map<String, String> variables = new HashMap<>(kind.environment());
         variables.put("PATH", path);
         variables.putAll(extra);
@@ -164,7 +173,8 @@ public class Agents {
         LiveCommand started;
         try {
             started = LiveCommand.start(
-                    new LiveCommand.Request(command, real, variables, Agents::withheld, prompt, timeout),
+                    new LiveCommand.Request(
+                            ofItsOwn(command, path), real, variables, Agents::withheld, prompt, timeout),
                     line -> transcript.read(line, events));
         } catch (IOException cannotStart) {
             // The system's message holds the whole command
@@ -181,6 +191,49 @@ public class Agents {
         return new AgentRun(kind, started, last);
     }
 
+    /**
+     * Opens the conversation {@code session} in the agent's own interface, in a tab of the terminal backend, and moves
+     * the focus there. The agent has the user's own tools and permissions in it. Blocking, for as long as it starts.
+     *
+     * @throws IOException when it did not open, with a message for the user
+     */
+    public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
+        TerminalBackend backend = backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
+        List<String> resuming = kind.resuming(session);
+        if (backend != TerminalBackend.HERDR) {
+            throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
+                    + ", run: " + kind.program() + " " + String.join(" ", resuming));
+        }
+        Path real = folder.toRealPath();
+        trust.require(real);
+        Path herdr = Executables.onPath("herdr", pathOutside(real), windows)
+                .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
+        new Herdr(herdr, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID"))).open(kind, real, session, title);
+    }
+
+    /**
+     * {@code command} in a terminal session of its own, by {@code setsid}, or by perl where there is none (macOS). Herdr
+     * names a pane after the agent it finds in the foreground process group: an agent started in gh-luna's group would
+     * turn gh-luna's own pane into that agent's, and it stays so once the agent ended. Both replace themselves with the
+     * command, so its process is the one to stop. Without either, and on Windows, the command is left as it is.
+     */
+    private List<String> ofItsOwn(List<String> command, String path) {
+        if (windows) {
+            return command;
+        }
+        List<String> own = new ArrayList<>();
+        Optional<Path> setsid = Executables.onPath("setsid", path, false);
+        Optional<Path> perl = Executables.onPath("perl", path, false);
+        if (setsid.isPresent()) {
+            own.add(setsid.get().toString());
+        } else if (perl.isPresent()) {
+            own.addAll(List.of(
+                    perl.get().toString(), "-MPOSIX", "-e", "POSIX::setsid(); exec { $ARGV[0] } @ARGV or exit 127"));
+        }
+        own.addAll(command);
+        return own;
+    }
+
     private String missing(AgentKind kind, boolean inside) {
         if (inside) {
             return kind.title() + " was found only inside this repository, where gh-luna runs nothing";
@@ -188,9 +241,16 @@ public class Agents {
         return kind.title() + " is not installed: no " + kind.program() + (windows ? ".exe" : "") + " on the PATH";
     }
 
+    /** Whether {@code variable} may hold a token of GitHub. */
+    static boolean token(String variable) {
+        return TOKENS.contains(variable.toUpperCase(Locale.ROOT));
+    }
+
     static boolean withheld(String variable) {
         String name = variable.toUpperCase(Locale.ROOT);
-        return WITHHELD.contains(name) || WITHHELD_PREFIXES.stream().anyMatch(name::startsWith);
+        return token(name)
+                || WITHHELD.contains(name)
+                || WITHHELD_PREFIXES.stream().anyMatch(name::startsWith);
     }
 
     /**

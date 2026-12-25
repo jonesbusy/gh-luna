@@ -132,6 +132,10 @@ abstract class Transcript {
             return new AgentEvent.Failed(
                     Reason.TOO_OLD, kind.title() + " refused an option gh-luna needs: update " + kind.title());
         }
+        // What setsid, perl and the shell end with when the program itself cannot run
+        if (said.isBlank() && (ending.exitCode() == 126 || ending.exitCode() == 127)) {
+            return new AgentEvent.Failed(Reason.OTHER, kind.title() + " could not be started");
+        }
         String why = !said.isBlank()
                 ? ": " + oneLine(said)
                 : ending.exitCode() == 0 ? " ended without an answer" : " failed with exit code " + ending.exitCode();

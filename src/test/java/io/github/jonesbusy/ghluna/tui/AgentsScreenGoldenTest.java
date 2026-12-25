@@ -90,10 +90,13 @@ class AgentsScreenGoldenTest {
         AgentQuestion run = agents.run(waiting).orElseThrow();
         AgentQuestion needing = new AgentQuestion(
                 run.id(),
+                run.turn(),
                 run.runKind(),
                 run.repo(),
                 run.folder(),
                 AgentKind.PI,
+                run.earlier(),
+                run.session(),
                 run.question(),
                 run.started(),
                 AgentQuestion.Status.NEEDS_YOU,

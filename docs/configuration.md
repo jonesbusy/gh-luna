@@ -273,7 +273,8 @@ files or 64 MB of them.
 ### What leaves the machine
 
 A question asked with `:` goes to the agent you chose, which sends it to its own provider on your account and at your
-cost: the question, the name of the repository, and the files of the clone the agent chooses to read. gh-luna sends
+cost: the question, the name of the repository, and the files of the clone the agent chooses to read. A reply (`R`) goes
+with the conversation so far, which the agent keeps. gh-luna sends
 nothing else, passes on none of GitHub's tokens, and writes nothing about the run. The agent keeps its own history of
 the session on disk, as it does for any run (Claude Code under `~/.claude/projects`, OpenCode and pi in their own data
 folders); remove it there.

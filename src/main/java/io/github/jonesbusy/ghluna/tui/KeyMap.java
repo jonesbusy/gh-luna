@@ -783,6 +783,10 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** The conversation about to open in the agent's own interface. */
+    public static final List<Hint> AGENT_OPEN_HINTS =
+            List.of(new Hint("enter", "open"), new Hint("esc", "back"), new Hint("q", "quit"));
+
     /** The question proposed: Enter starts the agent. */
     public static final List<Hint> AGENT_PROPOSED_HINTS =
             List.of(new Hint("enter", "ask"), new Hint("esc", "back"), new Hint("q", "quit"));
@@ -824,13 +828,23 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    /** A run that ended. */
-    public static final List<Hint> AGENT_ENDED_HINTS = List.of(
-            new Hint("esc", "close"),
-            new Hint("y", "copy"),
-            new Hint("n", "new question"),
-            new Hint("↑↓", "scroll"),
-            new Hint("q", "quit"));
+    /**
+     * A run that ended.
+     *
+     * @param continuable whether its conversation can go on, here or in the agent's own interface
+     */
+    public static List<Hint> agentEndedHints(boolean continuable) {
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
+        if (continuable) {
+            hints.add(new Hint("R", "reply"));
+            hints.add(new Hint("t", "open in Herdr"));
+        }
+        hints.add(new Hint("y", "copy"));
+        hints.add(new Hint("n", "new question"));
+        hints.add(new Hint("↑↓", "scroll"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
 
     public static final List<Hint> DOCTOR_HINTS = List.of(
             new Hint("esc", "close"),
