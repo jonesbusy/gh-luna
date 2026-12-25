@@ -213,7 +213,7 @@ public class Agents {
 
     /** Whether a conversation runs in a tab, in the agent's own interface: in Herdr. In Herdr App it runs hidden. */
     public boolean tabs() {
-        return backend().filter(backend -> backend == TerminalBackend.HERDR).isPresent();
+        return backend().flatMap(TerminalBackend::tabs).isPresent();
     }
 
     /**
@@ -237,13 +237,12 @@ public class Agents {
         Path real = folder.toRealPath();
         String path = pathOutside(real);
         trust.require(real);
-        Herdr herdr = herdr(path);
+        Terminal terminal = terminal(path);
         Executables.onPath(kind.program(), path, windows)
                 .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
         String id = session.orElseGet(kind::newSession);
         List<String> arguments = kind.interactive(id, session.isPresent());
-        Herdr.Started started =
-                herdr.start(kind, real, Herdr.name(kind, id), arguments, title, tabEnvironment(kind, path), focus);
+        Terminal.Started started = terminal.start(kind, real, id, arguments, title, tabEnvironment(kind, path), focus);
         return new Opened(started.tab(), id, started.ready());
     }
 
@@ -263,7 +262,7 @@ public class Agents {
         }
         Path real = folder.toRealPath();
         trust.require(real);
-        return herdr(pathOutside(real)).prompt(tab, message);
+        return terminal(pathOutside(real)).prompt(tab, message);
     }
 
     // Following a tab, stopping its agent and closing it need no trust, and no folder: a pull that changed the agent
@@ -271,17 +270,17 @@ public class Agents {
 
     /** How the agent of {@code tab} stands, by Herdr. Not proof of a message's arrival nor of an answer's end. */
     public Tab.Look tabState(Tab tab, Path folder) throws IOException {
-        return herdrBeside(folder).look(tab);
+        return terminalBeside(folder).look(tab);
     }
 
     /** Stops the answer of the agent of {@code tab}, as Escape does in its interface. The conversation goes on. */
     public void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException {
-        herdrBeside(folder).keys(tab, kind.stopKeys());
+        terminalBeside(folder).stop(tab, kind);
     }
 
     /** Moves the focus to {@code tab}; false when it is gone. */
     public boolean focusTab(Tab tab, Path folder) throws IOException {
-        return herdrBeside(folder).focus(tab);
+        return terminalBeside(folder).focus(tab);
     }
 
     /**
@@ -289,7 +288,7 @@ public class Agents {
      * when it was gone already.
      */
     public boolean closeTab(Tab tab, Path folder) throws IOException {
-        return herdrBeside(folder).close(tab);
+        return terminalBeside(folder).close(tab);
     }
 
     /** The reader of the agent's own record of the conversation {@code session} in {@code folder}. */
@@ -355,26 +354,22 @@ public class Agents {
         return variables;
     }
 
-    /** Herdr's command on {@code path}, in Herdr only. */
-    private Herdr herdr(String path) throws IOException {
+    private Terminal terminal(String path) throws IOException {
         TerminalBackend backend = backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
-        if (backend != TerminalBackend.HERDR) {
-            throw new IOException("gh-luna opens a conversation in a tab in Herdr only for now");
-        }
-        Path herdr = Executables.onPath("herdr", path, windows)
-                .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
-        return new Herdr(herdr, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")));
+        return backend.tabs()
+                .orElseThrow(() -> new IOException("gh-luna opens a conversation in a tab in Herdr only for now"))
+                .connect(path, windows, environment);
     }
 
-    /** Herdr's command from outside {@code folder}, which may be gone by now. */
-    private Herdr herdrBeside(Path folder) throws IOException {
+    /** Resolve the terminal outside the clone even if the clone has since disappeared. */
+    private Terminal terminalBeside(Path folder) throws IOException {
         Path known;
         try {
             known = folder.toRealPath();
         } catch (IOException gone) {
             known = folder.toAbsolutePath().normalize();
         }
-        return herdr(pathOutside(known));
+        return terminal(pathOutside(known));
     }
 
     /**
