@@ -17,6 +17,14 @@ import org.junit.jupiter.api.Test;
 class KeyMapTest {
 
     @Test
+    void steeringIsOfferedOnlyWhenTheTabCanTakeInput() {
+        KeyMap.Hint steer = new KeyMap.Hint("R", "steer");
+        assertTrue(KeyMap.agentTabHints(true).contains(steer));
+        assertFalse(KeyMap.agentTabHints(false).contains(steer));
+        assertTrue(KeyMap.agentsHints(true, true, true, false, "home").contains(steer));
+    }
+
+    @Test
     void mapsKeysInBrowseMode() {
         assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.BROWSE));
         assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));

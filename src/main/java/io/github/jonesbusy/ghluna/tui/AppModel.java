@@ -16701,10 +16701,7 @@ public final class AppModel {
      * again, as for any question: its agent files may have changed since.
      */
     private Effect followUp(AgentQuestion run) {
-        if (!run.continuable()) {
-            return noteInRun(run.running() ? "Wait for the answer, or stop it with x" : NOT_CONTINUABLE);
-        }
-        Optional<String> busy = agents.busy();
+        Optional<String> busy = replyRefusal(run);
         if (busy.isPresent()) {
             return noteInRun(busy.get());
         }
@@ -16864,7 +16861,11 @@ public final class AppModel {
             if (before.tabbed()) {
                 AgentQuestion next = before.sendingInTab(question, now());
                 agents = agents.with(next);
-                setAgentPopup(AgentPopup.Showing.of(next.id()));
+                if (state.screen() == Screen.AGENTS && before.steerable()) {
+                    closeAgentPopup();
+                } else {
+                    setAgentPopup(AgentPopup.Showing.of(next.id()));
+                }
                 return talk(next, Optional.of(question), false);
             }
             AgentQuestion next = before.followedUp(id, question, now());
@@ -16892,11 +16893,27 @@ public final class AppModel {
         if (asking.follows().isEmpty()) {
             return agents.full();
         }
-        boolean there = asking.follows()
-                .flatMap(agents::run)
-                .filter(AgentQuestion::continuable)
-                .isPresent();
-        return there ? agents.busy() : Optional.of(NOT_CONTINUABLE);
+        return agents.run(asking.follows().get()).map(this::replyRefusal).orElse(Optional.of(NOT_CONTINUABLE));
+    }
+
+    private Optional<String> replyRefusal(AgentQuestion run) {
+        if (run.steerable()) {
+            return Optional.empty();
+        }
+        Optional<String> refusal = run.inTab().flatMap(tab -> tab.record().refusal());
+        if (refusal.isPresent()) {
+            return refusal;
+        }
+        if (run.needsYou()) {
+            return Optional.of("The agent needs you. Press t to go to its tab");
+        }
+        if (run.tabbed() && run.running()) {
+            return Optional.of("Wait for the tab to accept your message, or press t to go there");
+        }
+        if (!run.continuable()) {
+            return Optional.of(run.running() ? "Wait for the answer, or stop it with x" : NOT_CONTINUABLE);
+        }
+        return agents.busy();
     }
 
     /** The effect that takes a conversation to its tab: a message, the focus, or only its tab opened again. */
@@ -17146,6 +17163,17 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** Ignore a submission that has already been stopped or superseded. */
+    public Effect onTabSubmitted(long runId, String message) {
+        tabbed(runId)
+                .filter(run -> run.inTab()
+                        .flatMap(AgentQuestion.InTab::pending)
+                        .filter(pending -> pending.text().equals(message))
+                        .isPresent())
+                .ifPresent(run -> updateRun(run.submitted(now())));
+        return Effect.NONE;
+    }
+
     /** The agent's own record changed: the conversation shows as it holds it, the messages typed in the tab included. */
     public Effect onAgentRecorded(long runId, Conversation conversation) {
         tabbed(runId).ifPresent(run -> updateRun(run.recorded(conversation, now())));
@@ -17325,7 +17353,15 @@ public final class AppModel {
             case DELETE -> proposeAgents(AgentList.Change.REMOVE);
             case COPY_SHA -> copyAnswer();
             case OPEN_BROWSER -> openInBrowser();
-            case REFRESH, REPLY -> checkAgents();
+            case REFRESH -> checkAgents();
+            case REPLY -> {
+                Optional<AgentQuestion> selected = agents.selected();
+                if (selected.isEmpty()) {
+                    yield Effect.NONE;
+                }
+                openAnswer();
+                yield followUp(selected.get());
+            }
             case START_FILTER -> startFilter();
             case SORT -> sort();
             case COMPLETE -> complete();

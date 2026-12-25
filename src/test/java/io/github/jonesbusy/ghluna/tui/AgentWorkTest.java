@@ -94,6 +94,7 @@ class AgentWorkTest {
         IOException closeFailure;
         volatile Tab.State state = Tab.State.READY;
         volatile boolean working;
+        volatile boolean unavailable;
         final AtomicLong changes = new AtomicLong(1);
         final AtomicInteger reads = new AtomicInteger();
         final AtomicInteger reading = new AtomicInteger();
@@ -134,7 +135,8 @@ class AgentWorkTest {
         }
 
         @Override
-        public Tab.Look tabState(Tab tab, Path folder) {
+        public Tab.Look tabState(Tab tab, Path folder) throws IOException {
+            if (unavailable) throw new IOException("Herdr unavailable");
             return new Tab.Look(state, working, changes.get());
         }
 
@@ -186,6 +188,7 @@ class AgentWorkTest {
     private static final class Recorded implements AgentWork.Answers {
 
         final LinkedBlockingQueue<Object> answers = new LinkedBlockingQueue<>();
+        final List<String> submitted = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger ticks = new AtomicInteger();
 
         @Override
@@ -236,6 +239,11 @@ class AgentWorkTest {
         @Override
         public void tabState(long runId, Tab.State state) {
             answers.add(state);
+        }
+
+        @Override
+        public void submitted(long runId, String message) {
+            submitted.add(message);
         }
 
         @Override
@@ -557,6 +565,42 @@ class AgentWorkTest {
             Thread.sleep(10);
         }
         assertTrue(done.getAsBoolean());
+    }
+
+    @Test
+    void aFailedLookupCannotAuthorizeInputFromAnEarlierReadyState() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.unavailable = true;
+        Recorded answers = new Recorded();
+        quick(tools, answers)
+                .talk(1, AgentKind.CLAUDE, CLONE, Optional.empty(), Optional.empty(), Optional.of("what?"), "t", false);
+        answers.until(Agents.Opened.class);
+        eventually(() -> tools.reads.get() >= 2);
+        assertTrue(tools.sent.isEmpty());
+        tools.unavailable = false;
+        eventually(() -> tools.sent.size() == 1);
+    }
+
+    @Test
+    void steeringDoesNotWaitForTheAgentToFinishOrWriteItsRecord() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.working = true;
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(1, AgentKind.PI, CLONE, Optional.empty(), Optional.empty(), Optional.of("Investigate"), "t", false);
+        eventually(() -> answers.submitted.size() == 1);
+        work.talk(
+                1,
+                AgentKind.PI,
+                CLONE,
+                Optional.of("s-1"),
+                Optional.of(FakeTools.TAB),
+                Optional.of("Include tests"),
+                "t",
+                false);
+        eventually(() -> answers.submitted.size() == 2);
+        assertEquals(List.of("Investigate", "Include tests"), tools.sent);
+        assertEquals(List.of("open new"), tools.calls);
     }
 
     @Test

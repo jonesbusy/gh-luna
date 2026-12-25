@@ -419,7 +419,8 @@
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set. In Herdr (`AgentLookup.tabs`, carried by `Trusting` and `Asking`), Enter returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
-  terminal id, never a position), the message `pending` until the record shows it, and the agent's record. Its
+  terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.
+  `onTabSubmitted` allows `R` to steer the same run from the list or popup while the transcript catches up. Its
   `AgentWork.TabWatch` opens the tab (`Agents.openTab`, `--no-focus`, the agent's `AgentKind.interactive` arguments),
   sends a message once (`Agents.send` keeps it from being a command of the agent's interface with `TabMessage`, and
   `AgentQuestion.shown` takes that off again), only while Herdr says the agent is ready, and reads the record (`agent/RecordReader`, one

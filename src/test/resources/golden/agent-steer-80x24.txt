@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ⋯ Working · 0:00 · sent to tab, awaiting agent record · in a Herdr tab   │ │
+│ │ Q  How is it built?                                                      │ │
+│ │ Waiting for the answer…                                                  │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ R steer · x stop · t go to tab · esc hide, it keeps running              │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  R  steer  esc  hide  t  go to tab  ↑↓  scroll  q  quit     ⋯ 1 agent  ✓ 13:00
