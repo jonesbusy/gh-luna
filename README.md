@@ -158,6 +158,13 @@ Update with `gh extension upgrade luna`. It uses your `gh auth login` token.
 brew install jonesbusy/tap/gh-luna
 ```
 
+**Scoop** (Windows)
+
+```powershell
+scoop bucket add jonesbusy https://github.com/jonesbusy/scoop-bucket
+scoop install jonesbusy/gh-luna
+```
+
 **Nix** (flake)
 
 ```sh

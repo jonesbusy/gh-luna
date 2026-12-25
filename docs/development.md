@@ -37,7 +37,8 @@ The TUI tests run headless. To update the golden frames after a deliberate chang
 
 [Release Drafter](../.github/workflows/release-drafter.yml) keeps a draft for the next version on `main`. Push a bare
 `X.Y.Z` tag (no `v` prefix). [`release.yml`](../.github/workflows/release.yml) builds the native executables and the
-JAR, attaches them with `SHA256SUMS`, and publishes the release. JReleaser then updates the Homebrew formula.
+JAR, attaches them with `SHA256SUMS`, and publishes the release. JReleaser then updates the Homebrew formula and
+the Scoop manifest.
 
 ## More
 
