@@ -3,6 +3,8 @@ package io.github.jonesbusy.ghluna.agent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.jonesbusy.ghluna.agent.Tab.Sent;
+import io.github.jonesbusy.ghluna.agent.Tab.State;
 import io.github.jonesbusy.ghluna.process.LiveCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,8 +17,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Opens an agent in a tab of the Herdr gh-luna runs in, through Herdr's own command. Nothing is kept here: the name of
- * the agent comes from its conversation, so Herdr itself says whether it is open already. A tab is never closed.
+ * The tabs of conversations in the Herdr gh-luna runs in, through Herdr's own command: open one beside gh-luna, send it
+ * a message, ask how its agent stands, move the focus to it, close it. A tab is known by what Herdr answered when it was
+ * opened ({@link Tab}), never by its place or its label.
  */
 final class Herdr {
 
@@ -29,7 +32,7 @@ final class Herdr {
     private final Path program;
     private final Optional<String> workspace;
 
-    /** @param workspace the workspace of gh-luna's own pane, where the tab opens */
+    /** @param workspace the workspace of gh-luna's own pane, where the tabs open */
     Herdr(Path program, Optional<String> workspace) {
         this.program = program;
         this.workspace = workspace.filter(id -> !id.isBlank());
@@ -44,40 +47,184 @@ final class Herdr {
     }
 
     /**
-     * Moves the focus to the agent that has {@code session} open, or opens it in a new tab, which gets the focus first:
-     * the user sees the agent start, and what it says when it does not.
+     * A tab with its agent running, and whether the agent takes a message now: it may ask something first, such as
+     * whether to trust the folder, which only the user answers.
      */
-    void open(AgentKind kind, Path folder, String session, String title) throws IOException {
-        List<String> resuming = kind.resuming(session);
-        String name = name(kind, session);
-        Answer focused = run(ANSWER, folder, List.of("agent", "focus", name));
-        if (focused.ok()) {
-            return;
-        }
-        if (!focused.code().equals("agent_not_found")) {
-            throw refused(focused);
+    record Started(Tab tab, boolean ready) {}
+
+    /**
+     * Opens a tab in {@code folder} and starts the agent in it, named {@code name}, with {@code arguments}. When an agent
+     * of that name runs already, that one is the conversation's tab and nothing new opens.
+     *
+     * @param environment variables of the tab's shell, set over those of Herdr's server
+     * @param focus whether the tab takes the focus; otherwise the user stays in gh-luna
+     */
+    Started start(
+            AgentKind kind,
+            Path folder,
+            String name,
+            List<String> arguments,
+            String title,
+            Map<String, String> environment,
+            boolean focus)
+            throws IOException {
+        Optional<Started> running = running(name);
+        if (running.isPresent()) {
+            if (focus) {
+                focus(running.get().tab());
+            }
+            return running.get();
         }
 
         List<String> create = new ArrayList<>(List.of("tab", "create"));
         workspace.ifPresent(id -> create.addAll(List.of("--workspace", id)));
-        create.addAll(List.of("--cwd", folder.toString(), "--label", title, "--focus"));
+        create.addAll(List.of("--cwd", folder.toString(), "--label", title, focus ? "--focus" : "--no-focus"));
+        environment.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(variable -> create.addAll(List.of("--env", variable.getKey() + "=" + variable.getValue())));
         Answer created = run(ANSWER, folder, create);
         if (!created.ok()) {
             throw refused(created);
         }
-        String pane = created.result().path("root_pane").path("pane_id").asText("");
-        if (pane.isEmpty()) {
+        JsonNode root = created.result().path("root_pane");
+        Tab tab;
+        try {
+            tab = new Tab(
+                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name);
+        } catch (IllegalArgumentException unnamed) {
             throw new IOException("Herdr opened a tab but did not name its pane: update Herdr");
         }
 
         List<String> start = new ArrayList<>(List.of("agent", "start", name, "--kind", kind.program()));
-        start.addAll(List.of("--pane", pane, "--timeout", String.valueOf(READY.toMillis()), "--"));
-        start.addAll(resuming);
+        start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(READY.toMillis()), "--"));
+        start.addAll(arguments);
         Answer started = run(READY.plus(ANSWER), folder, start);
-        // Not ready is open all the same: the agent asks something first, such as whether to trust the folder
-        if (!started.ok() && !started.code().equals("agent_not_ready")) {
-            throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+        if (started.ok()) {
+            return new Started(tab, true);
         }
+        // Not ready is open all the same: the agent asks something first, such as whether to trust the folder
+        if (started.code().equals("agent_not_ready")) {
+            return new Started(tab, false);
+        }
+        try {
+            close(tab);
+        } catch (IOException leftOpen) {
+            // The reason it did not start matters more than the tab left behind
+        }
+        throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+    }
+
+    /** The agent named {@code name}, when it runs. */
+    private Optional<Started> running(String name) throws IOException {
+        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "get", name));
+        if (!found.ok()) {
+            if (found.code().equals("agent_not_found")) {
+                return Optional.empty();
+            }
+            throw refused(found);
+        }
+        JsonNode agent = found.result().path("agent");
+        if (agent.path("agent").asText("").isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            Tab tab = new Tab(
+                    agent.path("pane_id").asText(""), agent.path("terminal_id").asText(""), name);
+            return Optional.of(new Started(tab, state(agent) == State.READY));
+        } catch (IllegalArgumentException unnamed) {
+            return Optional.empty();
+        }
+    }
+
+    /** How the agent of {@code tab} stands. A pane that is not the one opened, though its id is, counts as gone. */
+    State state(Tab tab) throws IOException {
+        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "get", tab.name()));
+        if (!found.ok()) {
+            if (found.code().equals("agent_not_found")) {
+                return State.GONE;
+            }
+            throw refused(found);
+        }
+        JsonNode agent = found.result().path("agent");
+        if (!agent.path("pane_id").asText("").equals(tab.pane())
+                || !agent.path("terminal_id").asText("").equals(tab.terminal())
+                || agent.path("agent").asText("").isEmpty()) {
+            return State.GONE;
+        }
+        return state(agent);
+    }
+
+    private static State state(JsonNode agent) {
+        if (agent.path("launch_pending").asBoolean(false)) {
+            return agent.path("agent_status").asText().equals("blocked") ? State.BLOCKED : State.STARTING;
+        }
+        return agent.path("agent_status").asText().equals("blocked") ? State.BLOCKED : State.READY;
+    }
+
+    /**
+     * Types {@code text} into the agent of {@code tab} and submits it, once. Whether it arrived is for the agent's record
+     * to say: Herdr may call a message stalled that the agent took.
+     */
+    Sent prompt(Tab tab, String text) throws IOException {
+        Answer sent = run(
+                ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "prompt", tab.name(), text));
+        if (sent.ok()) {
+            return Sent.SENT;
+        }
+        return switch (sent.code()) {
+            case "agent_blocked" -> Sent.BLOCKED;
+            case "agent_not_found" -> Sent.GONE;
+            default -> throw refused(sent);
+        };
+    }
+
+    /** Presses {@code keys} in the agent of {@code tab}. */
+    void keys(Tab tab, List<String> keys) throws IOException {
+        List<String> command = new ArrayList<>(List.of("agent", "send-keys", tab.name()));
+        command.addAll(keys);
+        Answer pressed = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), command);
+        if (!pressed.ok() && !pressed.code().equals("agent_not_found")) {
+            throw refused(pressed);
+        }
+    }
+
+    /** Moves the focus to {@code tab}; false when it is gone. */
+    boolean focus(Tab tab) throws IOException {
+        Answer focused =
+                run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "focus", tab.name()));
+        if (focused.ok()) {
+            return true;
+        }
+        if (focused.code().equals("agent_not_found")) {
+            return false;
+        }
+        throw refused(focused);
+    }
+
+    /**
+     * Closes the pane of {@code tab}, with its agent, when it is still the one opened: same pane id and same terminal. A
+     * pane gone already, or whose id another pane took since, is left alone. False when there was nothing to close.
+     */
+    boolean close(Tab tab) throws IOException {
+        Path anywhere = Path.of(System.getProperty("java.io.tmpdir"));
+        Answer found = run(ANSWER, anywhere, List.of("pane", "get", tab.pane()));
+        if (!found.ok()) {
+            if (found.code().equals("pane_not_found")) {
+                return false;
+            }
+            throw refused(found);
+        }
+        if (!found.result().path("pane").path("terminal_id").asText("").equals(tab.terminal())) {
+            return false;
+        }
+        Answer closed = run(ANSWER, anywhere, List.of("pane", "close", tab.pane()));
+        if (closed.ok()) {
+            return true;
+        }
+        if (closed.code().equals("pane_not_found")) {
+            return false;
+        }
+        throw refused(closed);
     }
 
     /** Herdr's name for the agent of a conversation: the same each time, within the letters and length it takes. */
@@ -112,6 +259,10 @@ final class Herdr {
             return new Answer(json(output.toString()).path("result"), "", "");
         }
         JsonNode error = json(ending.errors()).path("error");
+        // Some refusals come on the standard output
+        if (error.isMissingNode()) {
+            error = json(output.toString()).path("error");
+        }
         String message = Transcript.oneLine(error.path("message").asText(""));
         return new Answer(
                 error,
@@ -121,7 +272,8 @@ final class Herdr {
 
     private static JsonNode json(String text) {
         try {
-            return JSON.readTree(text);
+            JsonNode node = JSON.readTree(text);
+            return node == null ? JSON.missingNode() : node;
         } catch (JsonProcessingException notJson) {
             return JSON.missingNode();
         }

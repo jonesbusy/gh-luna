@@ -792,6 +792,15 @@ public final class KeyMap {
             List.of(new Hint("enter", "ask"), new Hint("esc", "back"), new Hint("q", "quit"));
 
     /** A run while the agent answers: Esc hides the popup and the agent goes on. */
+    /** A run in a tab of Herdr that goes: {@code t} goes to its tab, where the agent may ask something. */
+    public static final List<Hint> AGENT_TAB_RUNNING_HINTS = List.of(
+            new Hint("esc", "hide"),
+            new Hint("x", "stop"),
+            new Hint("t", "go to tab"),
+            new Hint("↑↓", "scroll"),
+            new Hint("y", "copy"),
+            new Hint("q", "quit"));
+
     public static final List<Hint> AGENT_RUNNING_HINTS = List.of(
             new Hint("esc", "hide"),
             new Hint("x", "stop"),
@@ -834,10 +843,20 @@ public final class KeyMap {
      * @param continuable whether its conversation can go on, here or in the agent's own interface
      */
     public static List<Hint> agentEndedHints(boolean continuable) {
+        return agentEndedHints(continuable, false);
+    }
+
+    /**
+     * A run that ended.
+     *
+     * @param continuable whether its conversation can go on
+     * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
+     */
+    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (continuable) {
             hints.add(new Hint("R", "reply"));
-            hints.add(new Hint("t", "open in Herdr"));
+            hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
         }
         hints.add(new Hint("y", "copy"));
         hints.add(new Hint("n", "new question"));

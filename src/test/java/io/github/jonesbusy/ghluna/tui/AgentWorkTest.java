@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import java.io.IOException;
@@ -23,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
@@ -79,7 +83,88 @@ class AgentWorkTest {
         public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
             throw new IOException("Herdr refused");
         }
+
+        // A Herdr with tabs: what it opens, what it is sent, how its agent stands, and the agent's record
+
+        boolean tabs = true;
+        boolean ready = true;
+        IOException openFailure;
+        IOException closeFailure;
+        volatile Tab.State state = Tab.State.READY;
+        final LinkedBlockingQueue<Tab.Sent> sendResults = new LinkedBlockingQueue<>();
+        final List<String> calls = Collections.synchronizedList(new ArrayList<>());
+        final List<String> sent = Collections.synchronizedList(new ArrayList<>());
+        final List<Tab> closed = Collections.synchronizedList(new ArrayList<>());
+        volatile Conversation conversation = Conversation.EMPTY;
+        final AtomicInteger opened = new AtomicInteger();
+
+        static final Tab TAB = new Tab("w1:p4", "term_1", "luna-1");
+
+        @Override
+        public boolean tabs() {
+            return tabs;
+        }
+
+        @Override
+        public Agents.Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+                throws IOException {
+            calls.add("open " + session.orElse("new") + (focus ? " focus" : ""));
+            if (openFailure != null) {
+                throw openFailure;
+            }
+            int count = opened.incrementAndGet();
+            state = ready ? Tab.State.READY : Tab.State.BLOCKED;
+            return new Agents.Opened(
+                    new Tab("w1:p" + (3 + count), "term_" + count, "luna-1"), session.orElse("s-1"), ready);
+        }
+
+        @Override
+        public Tab.Sent send(Tab tab, Path folder, String text) {
+            sent.add(text);
+            Tab.Sent result = sendResults.poll();
+            return result == null ? Tab.Sent.SENT : result;
+        }
+
+        @Override
+        public Tab.State tabState(Tab tab, Path folder) {
+            return state;
+        }
+
+        @Override
+        public void stopTab(AgentKind kind, Tab tab, Path folder) {
+            calls.add("stop " + tab.pane());
+        }
+
+        @Override
+        public boolean focusTab(Tab tab, Path folder) {
+            calls.add("focus " + tab.pane());
+            return state != Tab.State.GONE;
+        }
+
+        @Override
+        public boolean closeTab(Tab tab, Path folder) throws IOException {
+            if (closeFailure != null) {
+                throw closeFailure;
+            }
+            closed.add(tab);
+            return true;
+        }
+
+        @Override
+        public AgentWork.Record record(AgentKind kind, Path folder, String session) {
+            AtomicReference<Conversation> last = new AtomicReference<>();
+            return () -> {
+                Conversation now = conversation;
+                return now.equals(last.getAndSet(now)) ? Optional.empty() : Optional.of(now);
+            };
+        }
     }
+
+    record Failed(String message) {}
+
+    record Closed(Optional<String> failure) {}
+
+    record Focused(Optional<String> failure) {}
 
     /** What reaches the screen, in order. */
     private static final class Recorded implements AgentWork.Answers {
@@ -120,6 +205,46 @@ class AgentWorkTest {
         @Override
         public void tick() {
             ticks.incrementAndGet();
+        }
+
+        @Override
+        public void tabOpened(long runId, Agents.Opened opened) {
+            answers.add(opened);
+        }
+
+        @Override
+        public void tabFailed(long runId, String message) {
+            answers.add(new Failed(message));
+        }
+
+        @Override
+        public void tabState(long runId, Tab.State state) {
+            answers.add(state);
+        }
+
+        @Override
+        public void recorded(long runId, Conversation conversation) {
+            answers.add(conversation);
+        }
+
+        @Override
+        public void tabClosed(long runId, Optional<String> failure) {
+            answers.add(new Closed(failure));
+        }
+
+        @Override
+        public void tabFocused(long runId, Optional<String> failure) {
+            answers.add(new Focused(failure));
+        }
+
+        /** The next answer of type {@code type}, past the others. */
+        <T> T until(Class<T> type) throws InterruptedException {
+            while (true) {
+                Object answer = next();
+                if (type.isInstance(answer)) {
+                    return type.cast(answer);
+                }
+            }
         }
 
         Object next() throws InterruptedException {

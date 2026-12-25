@@ -10,12 +10,23 @@ import java.util.Optional;
  * can be asked there.
  *
  * @param refusal why no agent can run here, with what to do about it; set alone
+ * @param tabs whether a conversation runs in a tab of Herdr, in the agent's own interface, rather than hidden
  */
 public record AgentLookup(
-        List<AgentKind> installed, Optional<AgentTrust.Inspection> inspection, Optional<String> refusal) {
+        List<AgentKind> installed, Optional<AgentTrust.Inspection> inspection, Optional<String> refusal, boolean tabs) {
 
     public AgentLookup {
         installed = List.copyOf(installed);
+    }
+
+    public AgentLookup(
+            List<AgentKind> installed, Optional<AgentTrust.Inspection> inspection, Optional<String> refusal) {
+        this(installed, inspection, refusal, false);
+    }
+
+    /** The same, with conversations in tabs of Herdr or not. */
+    AgentLookup inTabs(boolean value) {
+        return new AgentLookup(installed, inspection, refusal, value);
     }
 
     static AgentLookup refused(String why) {

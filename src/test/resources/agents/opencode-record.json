@@ -1,0 +1,16 @@
+{
+  "info": {"id": "ses_00000000000000000000000001", "agent": "gh-luna", "outcome": "succeeded"},
+  "messages": [
+    {"type": "user", "id": "msg_1", "text": "What does it build?", "files": [], "agents": []},
+    {"type": "assistant", "id": "msg_2", "agent": "gh-luna", "content": [
+      {"type": "tool", "id": "call_1", "name": "glob", "executed": false, "state": {"status": "completed", "input": {"pattern": "*"}, "content": [{"type": "text", "text": "README.md"}]}}
+    ], "finish": "tool-calls"},
+    {"type": "assistant", "id": "msg_3", "agent": "gh-luna", "content": [{"type": "reasoning", "text": "hmm"}, {"type": "text", "text": "A native terminal UI."}], "finish": "stop"},
+    {"type": "idle", "id": "msg_4", "outcome": "succeeded"},
+    {"type": "user", "id": "msg_5", "text": "Write an essay."},
+    {"type": "assistant", "id": "msg_6", "agent": "gh-luna", "content": [{"type": "text", "text": "The Moon has"}], "finish": "error", "error": {"type": "aborted", "message": "Step interrupted"}},
+    {"type": "idle", "id": "msg_7", "outcome": "interrupted"},
+    {"type": "user", "id": "msg_8", "text": "Keep reading"},
+    {"type": "assistant", "id": "msg_9", "agent": "gh-luna", "content": [{"type": "tool", "name": "read", "state": {"input": {"filePath": "src/App.java"}}}], "finish": "tool-calls"}
+  ]
+}
