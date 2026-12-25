@@ -127,6 +127,11 @@ public sealed interface Action {
         SELECT_TEXT,
         /** !: the doctor popup, over any screen: the token, its scopes, the rate limits and the local tools. */
         DOCTOR,
+        /**
+         * {@code :}: asks a coding agent about the clone on the overview, or opens the last question again, from any
+         * screen.
+         */
+        AGENT,
         NEXT_TAB,
         PREVIOUS_TAB,
         /** ]: the next link of the text on screen, a comment, release notes, an alert, a Markdown file or the README. */

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
+│ │ Agent  Claude Code                                                       │ │
+│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ! Trusted for this session only, not saved: Read-only file system        │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00

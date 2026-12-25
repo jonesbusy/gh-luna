@@ -1,5 +1,7 @@
 package io.github.jonesbusy.ghluna.cli;
 
+import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
@@ -94,6 +96,12 @@ public class GhLunaCommand implements Callable<Integer> {
     @Inject
     DoctorClient doctor;
 
+    @Inject
+    Agents agents;
+
+    @Inject
+    AgentTrust agentTrust;
+
     @CommandLine.Spec
     CommandLine.Model.CommandSpec spec;
 
@@ -155,6 +163,8 @@ public class GhLunaCommand implements Callable<Integer> {
                         contents,
                         activity,
                         doctor,
+                        agents,
+                        agentTrust,
                         new AppView(Theme.detect(System::getenv), VersionProvider.version()))
                 .run();
         return 0;

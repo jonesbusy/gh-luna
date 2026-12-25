@@ -39,6 +39,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
 | `?` | Show or hide help. In the help, `/` filters its shortcuts by a typed word (see above) |
 | `!` | Open the doctor over any screen: the token, its scopes, the rate limits, the local tools and the environment. In it, `r` reads them again, `y` copies them as plain text for a bug report, and `Esc` or `!` closes it. See [Doctor](features.md#doctor) |
+| `:` | On the overview of a clone: ask a coding agent about it (see [Coding agents](features.md#coding-agents)). Anywhere else, once a question was asked: open its answer again. In the popup, `Tab` picks another agent, `Ctrl+S` proposes the question and `Enter` starts it; on the answer, `x` stops it, `y` copies it, `n` asks a new question and `Esc` hides the popup while the agent goes on. In a filter or an editor, `:` is a colon |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
 | `Ctrl+C` | Quit at once, even while typing |
 | `Ctrl+A` | Worktrees (`Y`): mark every worktree that can be removed, or unmark them when all are marked. Branch picker (`b`): mark every branch the filter shows, or unmark them when all are marked already. Skips what `space` refuses, such as the default branch, and keeps the marks made under another filter |

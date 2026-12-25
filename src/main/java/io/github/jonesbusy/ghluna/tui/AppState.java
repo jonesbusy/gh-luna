@@ -32,7 +32,46 @@ public record AppState(
         boolean quitAsked,
         boolean mouseReleased,
         Optional<Doctor> doctor,
-        Optional<StackMerge> stackMerge) {
+        Optional<StackMerge> stackMerge,
+        AgentState agents) {
+
+    /** A state with no agent run nor popup: {@link AppModel#state()} sets those the model follows. */
+    public AppState(
+            Screen screen,
+            Screen home,
+            OpenRepo open,
+            PickerState picker,
+            Dashboard dashboard,
+            Inbox inbox,
+            Feed feed,
+            KeyHelp help,
+            Optional<Upstream> upstream,
+            Optional<Reader> reader,
+            Optional<RepoAction> repoAction,
+            Optional<SortMenu> sortMenu,
+            boolean quitAsked,
+            boolean mouseReleased,
+            Optional<Doctor> doctor,
+            Optional<StackMerge> stackMerge) {
+        this(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                feed,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                doctor,
+                stackMerge,
+                AgentState.NONE);
+    }
 
     /** A state with no stack merge to report: {@link AppModel#state()} sets the one the model follows. */
     public AppState(
@@ -265,7 +304,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withOpen(OpenRepo value) {
@@ -285,7 +325,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withPicker(PickerState value) {
@@ -305,7 +346,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withDashboard(Dashboard value) {
@@ -325,7 +367,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withInbox(Inbox value) {
@@ -345,7 +388,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withFeed(Feed value) {
@@ -365,7 +409,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withHelp(KeyHelp value) {
@@ -385,7 +430,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
@@ -405,7 +451,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
@@ -425,7 +472,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -453,7 +501,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withReader(Optional<Reader> value) {
@@ -473,7 +522,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
@@ -494,7 +544,8 @@ public record AppState(
                 value,
                 mouseReleased,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     AppState withMouseReleased(boolean value) {
@@ -514,7 +565,8 @@ public record AppState(
                 quitAsked,
                 value,
                 doctor,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     /** The stack merge running on GitHub, or its result until the next key. */
@@ -535,6 +587,29 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 doctor,
+                value,
+                agents);
+    }
+
+    /** The coding agents asked during the session, and their popup. */
+    AppState withAgents(AgentState value) {
+        return new AppState(
+                screen,
+                home,
+                open,
+                picker,
+                dashboard,
+                inbox,
+                feed,
+                help,
+                upstream,
+                reader,
+                repoAction,
+                sortMenu,
+                quitAsked,
+                mouseReleased,
+                doctor,
+                stackMerge,
                 value);
     }
 
@@ -556,7 +631,8 @@ public record AppState(
                 quitAsked,
                 mouseReleased,
                 value,
-                stackMerge);
+                stackMerge,
+                agents);
     }
 
     public enum Screen {
@@ -684,6 +760,7 @@ public record AppState(
     public boolean overlaid() {
         return helpVisible()
                 || doctor.isPresent()
+                || agents.popup().isPresent()
                 || quitAsked()
                 || repoAction().isPresent()
                 || upstream().isPresent()

@@ -1,0 +1,432 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.askedClaude;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.editing;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.lookedUp;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.overview;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.type;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.TerminalBackend;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** The agent popup through the model: what each key does, and how the events of a run are matched. */
+class AgentModelTest {
+
+    private static AgentState agents(AppModel model) {
+        return model.state().agents();
+    }
+
+    private static AgentPopup popup(AppModel model) {
+        return agents(model).popup().orElseThrow();
+    }
+
+    private static AgentQuestion run(AppModel model, long id) {
+        return agents(model).run(id).orElseThrow();
+    }
+
+    @Test
+    void colonOnTheOverviewOfACloneLooksForTheAgentsOffTheScreensThread() {
+        AppModel model = overview();
+
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+
+        assertEquals(CloneFixtures.CLONE, find.folder());
+        assertInstanceOf(AgentPopup.Looking.class, popup(model));
+        assertEquals(KeyMap.AGENT_CLOSE_HINTS, AppView.hintsFor(model.state()));
+    }
+
+    @Test
+    void withoutACloneItSaysToCloneFirstAndLooksForNothing() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
+                TestClock.FIXED);
+        model.start();
+
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
+
+        assertEquals(new AgentPopup.Refused(AppModel.CLONE_FIRST), popup(model));
+        assertTrue(AppModel.CLONE_FIRST.contains("press c"));
+    }
+
+    @Test
+    void outsideHerdrNothingStartsAndOOpensTheLink() {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.refused(TerminalBackend.NEEDED));
+
+        assertEquals(new AgentPopup.Refused(TerminalBackend.NEEDED), popup(model));
+        assertEquals(new Effect.OpenUrl("https://herdr.dev"), model.update(Command.OPEN_BROWSER));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).popup().isEmpty());
+        assertTrue(agents(model).runs().isEmpty());
+    }
+
+    @Test
+    void elsewhereWithNoRunColonOnlySaysWhereItWorks() {
+        AppModel model = overview();
+        model.update(Command.TAB_PULLS);
+
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
+
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(
+                Optional.of(Note.refused(AppModel.AGENT_WHERE)),
+                model.state().open().note());
+    }
+
+    @Test
+    void anUntrustedFolderIsAskedAboutAndEscStartsNothing() {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        assertInstanceOf(AgentPopup.Trusting.class, popup(model));
+        assertEquals(KeyMap.AGENT_TRUST_HINTS, AppView.hintsFor(model.state()));
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+
+        assertTrue(agents(model).popup().isEmpty());
+        assertTrue(agents(model).runs().isEmpty());
+    }
+
+    @Test
+    void enterTrustsTheFolderAsTheUserWasShownIt() {
+        AppModel model = overview();
+        AgentTrust.Inspection shown = AgentFixtures.firstTime();
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, shown));
+
+        Effect.TrustAgentFolder trust = assertInstanceOf(Effect.TrustAgentFolder.class, model.update(Command.OPEN));
+        assertSame(shown, trust.seen(), "the inspection shown, never a fresh one");
+        assertTrue(((AgentPopup.Trusting) popup(model)).saving());
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter twice trusts once");
+
+        model.onAgentFolderTrusted(trust.requestId(), Optional.empty());
+        AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
+        assertEquals(AgentKind.CLAUDE, asking.kind());
+        assertTrue(asking.note().isEmpty());
+    }
+
+    @Test
+    void aTrustThatCannotBeSavedStillCountsAndSaysSo() {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.firstTime()));
+        Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
+
+        model.onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
+
+        AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
+        assertTrue(
+                asking.note().orElseThrow().contains("this session only"),
+                asking.note().toString());
+        assertTrue(asking.note().orElseThrow().contains("Read-only file system"));
+    }
+
+    @Test
+    void aFolderRefusedForItsGitConfigCannotRunAnAgentAndSaysWhy() {
+        AppModel model = overview();
+        String why = "Git not run: this folder's own git config can run a program (core.sshcommand). No agent runs"
+                + " where git may not";
+        lookedUp(model, AgentLookup.refused(why));
+
+        assertEquals(new AgentPopup.Refused(why), popup(model));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(agents(model).popup().isEmpty());
+    }
+
+    @Test
+    void aLateLookupIsDropped() {
+        AppModel model = overview();
+        Effect.FindAgents find = (Effect.FindAgents) model.update(Command.AGENT);
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+
+        assertTrue(agents(model).popup().isEmpty());
+    }
+
+    @Test
+    void ctrlSProposesNamingTheAgentAndEnterStartsIt() {
+        AppModel model = overview();
+        editing(model, List.of(AgentKind.CLAUDE));
+        assertTrue(agents(model).writing());
+
+        model.update(Command.SAVE);
+        assertEquals(Optional.of("Type a question first"), ((AgentPopup.Asking) popup(model)).note());
+
+        type(model, "How are: errors mapped?");
+        model.update(Command.SAVE);
+        assertTrue(((AgentPopup.Asking) popup(model)).proposed());
+        assertFalse(agents(model).writing(), "q and Esc are keys, not text, once proposed");
+        assertEquals(KeyMap.AGENT_PROPOSED_HINTS, AppView.hintsFor(model.state()));
+
+        model.update(Command.CLOSE_OVERLAY);
+        AgentPopup.Asking back = (AgentPopup.Asking) popup(model);
+        assertFalse(back.proposed());
+        assertEquals("How are: errors mapped?", back.edit().text(), "Esc goes back to the text, kept");
+
+        model.update(Command.SAVE);
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        assertEquals(AgentKind.CLAUDE, ask.kind());
+        assertEquals(CloneFixtures.CLONE, ask.folder());
+        assertTrue(ask.prompt().contains("How are: errors mapped?"));
+        assertTrue(ask.prompt().contains("octocat/gh-luna"));
+        assertEquals(AgentQuestion.Status.STARTING, run(model, ask.runId()).status());
+        assertEquals(new AgentPopup.Showing(ask.runId(), 0, true, Optional.empty()), popup(model));
+    }
+
+    @Test
+    void escOnATypedQuestionAsksBeforeDroppingIt() {
+        AppModel model = overview();
+        editing(model, List.of(AgentKind.CLAUDE));
+        type(model, "Why?");
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(((AgentPopup.Asking) popup(model)).discarding());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).popup().isEmpty());
+    }
+
+    @Test
+    void theAgentChosenIsKeptForTheSession() {
+        AppModel model = overview();
+        editing(model, AgentFixtures.ALL);
+        model.update(Command.NEXT_TAB);
+        assertEquals(AgentKind.OPENCODE, ((AgentPopup.Asking) popup(model)).kind());
+        Effect.AskAgent first = AgentFixtures.asked(model, "One?");
+        assertEquals(AgentKind.OPENCODE, first.kind());
+        model.onAgentEvents(first.runId(), List.of(new AgentEvent.Done()));
+
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK));
+        assertEquals(CloneFixtures.CLONE, find.folder());
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+
+        assertEquals(AgentKind.OPENCODE, ((AgentPopup.Asking) popup(model)).kind());
+    }
+
+    @Test
+    void theAnswerArrivesWithWhatTheAgentDoes() {
+        AppModel model = overview();
+        long id = askedClaude(model, "What does pom.xml build?").runId();
+
+        model.onAgentEvents(
+                id, List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.ToolUsed("Read", "pom.xml")));
+        assertEquals(AgentQuestion.Status.WORKING, run(model, id).status());
+        assertEquals("reading pom.xml", run(model, id).doing());
+
+        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("A **native** "), new AgentEvent.TextAdded("app.")));
+        assertEquals("A **native** app.", run(model, id).answer());
+        assertEquals("", run(model, id).doing(), "writing, no longer reading");
+        assertEquals(KeyMap.AGENT_RUNNING_HINTS, AppView.hintsFor(model.state()));
+    }
+
+    @Test
+    void whatTheAgentSaysIsCleanedBeforeItIsDrawn() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Colours?").runId();
+
+        model.onAgentEvents(
+                id,
+                List.of(
+                        new AgentEvent.ToolUsed("Read\u001b]0;owned\u0007", "pom\u009b.xml"),
+                        new AgentEvent.TextAdded("red \u001b[31mtext‮")));
+        model.onAgentEvents(id, List.of(new AgentEvent.Failed(AgentEvent.Reason.OTHER, "bad\u001b[2J news")));
+
+        AgentQuestion run = run(model, id);
+        assertFalse(run.answer().chars().anyMatch(c -> TerminalText.unsafe((char) c)), run.answer());
+        assertFalse(run.message().chars().anyMatch(c -> TerminalText.unsafe((char) c)), run.message());
+        assertFalse(run.summary(TestClock.NOW).chars().anyMatch(c -> TerminalText.unsafe((char) c)));
+        assertFalse(AgentQuestion.doing(new AgentEvent.ToolUsed("Read\u0007", "a\u001bb"))
+                .chars()
+                .anyMatch(c -> TerminalText.unsafe((char) c)));
+    }
+
+    @Test
+    void escClosesThePopupAndTheRunGoesOnWhateverTheScreen() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Explain the build").runId();
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(agents(model).popup().isEmpty());
+        assertTrue(agents(model).reported().orElseThrow().summary(TestClock.NOW).contains("is answering"));
+
+        model.update(Command.SHOW_DASHBOARD);
+        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("Maven."), new AgentEvent.Done()));
+
+        AgentQuestion ended = run(model, id);
+        assertEquals(AgentQuestion.Status.DONE, ended.status());
+        assertEquals("Maven.", ended.answer());
+        assertTrue(agents(model).reported().orElseThrow().summary(TestClock.NOW).contains("answered"));
+
+        // : opens it again from the dashboard; once read, the status line says nothing more
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
+        assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
+        assertEquals(KeyMap.AGENT_ENDED_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).reported().isEmpty());
+    }
+
+    @Test
+    void anAnswerThatEndsWhileOnScreenIsSeen() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Q").runId();
+
+        model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+        model.update(Command.CLOSE_OVERLAY);
+
+        assertTrue(run(model, id).seen());
+        assertTrue(agents(model).reported().isEmpty());
+    }
+
+    @Test
+    void xStopsTheRunKeepsWhatCameAndALateEventChangesNothing() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Long one").runId();
+        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("First part.")));
+
+        assertEquals(new Effect.StopAgent(id), model.update(Command.CLOSE));
+        assertEquals(AgentQuestion.Status.STOPPED, run(model, id).status());
+
+        model.onAgentEvents(
+                id,
+                List.of(
+                        new AgentEvent.TextAdded(" More."),
+                        new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
+        model.onAgentNotStarted(id, "too late");
+
+        AgentQuestion stopped = run(model, id);
+        assertEquals(AgentQuestion.Status.STOPPED, stopped.status());
+        assertEquals("First part.", stopped.answer());
+        assertEquals(Effect.NONE, model.update(Command.CLOSE), "x again does nothing");
+        assertEquals(new Effect.Copy("First part.", "the answer"), model.update(Command.COPY_SHA));
+    }
+
+    @Test
+    void aStopPressedBeforeTheAgentStartedStillAsksForTheStop() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Quick").runId();
+        assertEquals(AgentQuestion.Status.STARTING, run(model, id).status());
+
+        assertEquals(new Effect.StopAgent(id), model.update(Command.CLOSE));
+        assertEquals(AgentQuestion.Status.STOPPED, run(model, id).status());
+    }
+
+    @Test
+    void aLateEventOfAReplacedRunChangesNothing() {
+        AppModel model = overview();
+        long first = askedClaude(model, "First").runId();
+        model.onAgentEvents(first, List.of(new AgentEvent.Done()));
+        model.update(Command.FORK);
+        AgentPopup.Looking looking = (AgentPopup.Looking) popup(model);
+        model.onAgentsFound(looking.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
+        long second = AgentFixtures.asked(model, "Second").runId();
+
+        model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("stale")));
+
+        assertTrue(agents(model).run(first).isEmpty(), "one question at a time: the first went");
+        assertEquals("", run(model, second).answer());
+        assertEquals(second, agents(model).latest().orElseThrow().id());
+    }
+
+    @Test
+    void oneQuestionAtATime() {
+        AppModel model = overview();
+        askedClaude(model, "Running");
+
+        model.update(Command.FORK);
+
+        assertEquals(Optional.of(AppModel.ONE_AT_A_TIME), ((AgentPopup.Showing) popup(model)).note());
+    }
+
+    @Test
+    void aRunThatCannotStartSaysWhyWhereTheAnswerWouldBe() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Q").runId();
+
+        model.onAgentNotStarted(id, "Agent files changed since you trusted this folder: .mcp.json");
+
+        AgentQuestion failed = run(model, id);
+        assertEquals(AgentQuestion.Status.FAILED, failed.status());
+        assertTrue(failed.message().contains(".mcp.json"));
+    }
+
+    @Test
+    void yCopiesTheAnswerAndTheNoteShowsInThePopup() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Q").runId();
+        assertEquals(Effect.NONE, model.update(Command.COPY_SHA));
+        assertEquals(Optional.of("Nothing to copy yet"), ((AgentPopup.Showing) popup(model)).note());
+
+        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("\n# Answer\n\nText.\n")));
+        Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
+        assertEquals("# Answer\n\nText.", copy.text());
+
+        model.onCopied(new Note(true, "Copied the answer"));
+        assertEquals(Optional.of("Copied the answer"), ((AgentPopup.Showing) popup(model)).note());
+    }
+
+    @Test
+    void theAnswerScrollsAndFollowsItsEndUntilMovedUp() {
+        AppModel model = overview();
+        long id = askedClaude(model, "Long").runId();
+        StringBuilder text = new StringBuilder();
+        for (int line = 1; line <= 60; line++) {
+            text.append("Line ").append(line).append("\n\n");
+        }
+        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(text.toString())));
+        assertTrue(((AgentPopup.Showing) popup(model)).following());
+
+        model.update(Command.MOVE_UP, 10, 80, 24);
+        AgentPopup.Showing moved = (AgentPopup.Showing) popup(model);
+        assertFalse(moved.following());
+        model.update(Command.END, 10, 80, 24);
+        assertTrue(((AgentPopup.Showing) popup(model)).following());
+        model.update(Command.HOME, 10, 80, 24);
+        assertEquals(0, ((AgentPopup.Showing) popup(model)).scroll());
+    }
+
+    @Test
+    void colonTypesAColonInTheQuestionAndQIsText() {
+        AppModel model = overview();
+        editing(model, List.of(AgentKind.CLAUDE));
+
+        model.update(new Action.Type(':'));
+        model.update(new Action.Paste("q\nnext"));
+
+        assertEquals(":q\nnext", ((AgentPopup.Asking) popup(model)).edit().text());
+        assertFalse(model.state().quitAsked());
+    }
+
+    @Test
+    void theTimeSpentMovesWithTheClock() {
+        AgentFixtures.MovingClock clock = new AgentFixtures.MovingClock(TestClock.NOW);
+        AppModel model = overview(clock);
+        long id = askedClaude(model, "Q").runId();
+        clock.advance(Duration.ofSeconds(72));
+        model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+
+        assertEquals(Duration.ofSeconds(72), run(model, id).elapsed(TestClock.NOW.plusSeconds(500)));
+        assertEquals("1:12", AgentQuestion.clock(run(model, id).elapsed(clock.instant())));
+    }
+
+    @Test
+    void theStatusLineOfAClosedPopupShowsOnEveryScreen() {
+        AppModel model = overview();
+        askedClaude(model, "Q");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.SHOW_DASHBOARD);
+
+        String frame = ScreensGoldenTest.frame(model, 80, 24);
+        assertTrue(frame.contains("⋯ Claude Code is answering about octocat/gh-luna"), frame);
+    }
+}

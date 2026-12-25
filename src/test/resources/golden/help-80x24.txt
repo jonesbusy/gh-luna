@@ -9,16 +9,16 @@
 ╰─────────│esc         Close, or leave a repository (back home)      │─────────╯
 ╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
-│   ● #8  │Open and change                                           │      1d │
-│   ● #9  │enter       Open, read, toggle a folder, or confirm       │      1d │
-│   … 1 mo│o O ] l T V GitHub, copy, a link, history, tags, select   │         │
-╰─────────│L           Overview: the repository's topics             │─────────╯
-╭ Reviewed│$           Security alerts; x dismisses, O copies link   │─────────╮
-│   ● #100│y           Copy a commit's hash or an alert's id         │s     3h │
-╰─────────│i           Overview: git details; assign yourself        │─────────╯
-╭ Selected│I           Overview: commits over time, top committers   │─────────╮
-│ #42  Cha│u U b w P   Pull; default branch; branch, reset, push     │         │
-│ open · p│z E Y       Stashes, remotes, worktrees of a clone        │go       │
-│ https://│c           Comment; scope, clone, or show closed         │         │
-╰─────────│r R H +     Refresh; reply, manage, react; README         │─────────╯
+│   ● #8  │:           Overview: ask a coding agent; its answer      │      1d │
+│   ● #9  │Open and change                                           │      1d │
+│   … 1 mo│enter       Open, read, toggle a folder, or confirm       │         │
+╰─────────│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╯
+╭ Reviewed│L           Overview: the repository's topics             │─────────╮
+│   ● #100│$           Security alerts; x dismisses, O copies link   │s     3h │
+╰─────────│y           Copy a commit's hash or an alert's id         │─────────╯
+╭ Selected│i           Overview: git details; assign yourself        │─────────╮
+│ #42  Cha│I           Overview: commits over time, top committers   │         │
+│ open · p│u U b w P   Pull; default branch; branch, reset, push     │go       │
+│ https://│z E Y       Stashes, remotes, worktrees of a clone        │         │
+╰─────────│c           Comment; scope, clone, or show closed         │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

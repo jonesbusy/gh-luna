@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ⋯ Working · 0:42 · searching GhLunaCommand                               │ │
+│ │ Q  How is gh-luna built and tested?                                      │ │
+│ │ gh-luna is built with Maven and runs on Quarkus.                         │ │
+╰─│                                                                          │─╯
+╭ │ How it builds                                                            │─╮
+│ │                                                                          │ │
+│ │ • ./mvnw verify runs the unit tests and Spotless                         │ │
+│ │ • ./mvnw verify -Dnative builds the native executable                    │ │
+│ │                                                                          │ │
+╰─│ The entry point is GhLunaCommand, which starts                           │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ x stop · y copy · esc hide, it keeps running                             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit                      ✓ 12:59

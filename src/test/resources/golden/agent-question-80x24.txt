@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
+│ │ Agent  Claude Code   tab: OpenCode, pi                                   │ │
+│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │ How is gh-luna built and tested?                                         │ │
+╰─│ Which command runs the native build?                                     │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to ask · enter new line · esc cancel             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  done  tab  agent  enter  new line  ↑↓←→  move  esc  cancel    ✓ 13:00

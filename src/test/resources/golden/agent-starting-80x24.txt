@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ⋯ Starting · 0:00                                                        │ │
+│ │ Q  How is gh-luna built and tested?                                      │ │
+│ │ Waiting for the answer…                                                  │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ x stop · y copy · esc hide, it keeps running                             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  esc  hide  x  stop  ↑↓  scroll  y  copy  q  quit                      ✓ 13:00

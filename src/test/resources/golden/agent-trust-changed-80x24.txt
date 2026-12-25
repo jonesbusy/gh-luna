@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ ╭ Trust for agents ────────────────────────────────────────────────────────╮ │
+╰─│ ? Trust this folder for coding agents again?                             │─╯
+╭ │ Folder      /work/gh-luna                                                │─╮
+│ │ Repository  octocat/gh-luna                                              │ │
+│ │ ! Changed since you trusted it: .mcp.json, .pi/hooks.ts                  │ │
+│ │                                                                          │ │
+│ │ Files that can make an agent run something:                              │ │
+╰─│   ! .claude/settings.json                                                │─╯
+╭ │   ! .mcp.json                                                   changed  │─╮
+│ │ Instructions only: AGENTS.md, CLAUDE.md                                  │ │
+│ │                                                                          │ │
+│ │ gh-luna asks read-only and leaves these settings out, but an agent       │ │
+│ │ started here by you reads them. Trust only a folder you know.            │ │
+│ │                                                                          │ │
+│ │  enter  trust    esc  cancel                                             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  trust  esc  cancel  q  quit                                    ✓ 13:00
