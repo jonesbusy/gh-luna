@@ -22,7 +22,8 @@ abstract class Transcript {
     /** The longest failure message or tool detail, in characters. */
     static final int MAX_MESSAGE = 300;
 
-    private static final Pattern UNKNOWN_OPTION = Pattern.compile("unknown option|unrecognized (flag|option|argument)");
+    private static final Pattern UNKNOWN_OPTION =
+            Pattern.compile("unknown option|unexpected argument|unrecognized (flag|option|argument|feature)");
 
     private static final Pattern SIGNED_OUT = Pattern.compile("not logged in|not signed in|no models available"
             + "|authentication|unauthorized|invalid (x-)?api[- ]key|\\b401\\b|/login");
@@ -100,6 +101,11 @@ abstract class Transcript {
     final void completed() {
         complete = true;
         problem = Optional.empty();
+    }
+
+    /** Classify an error that may contain command output or credentials without showing it verbatim. */
+    final void privateFailure(String message) {
+        failed(SIGNED_OUT.matcher(message.toLowerCase(Locale.ROOT)).find(), "The agent could not complete this turn");
     }
 
     final void failed(boolean signedOut, String message) {

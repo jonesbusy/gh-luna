@@ -860,7 +860,7 @@ public final class KeyMap {
      * @param continuable whether its conversation can go on, here or in the agent's own interface
      */
     public static List<Hint> agentEndedHints(boolean continuable) {
-        return agentEndedHints(continuable, false);
+        return agentEndedHints(continuable, false, true);
     }
 
     /**
@@ -868,12 +868,15 @@ public final class KeyMap {
      *
      * @param continuable whether its conversation can go on
      * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
+     * @param supportsTabs whether the agent can open an interactive conversation
      */
-    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed) {
+    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed, boolean supportsTabs) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (continuable) {
             hints.add(new Hint("R", "reply"));
-            hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
+            if (supportsTabs) {
+                hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
+            }
         }
         hints.add(new Hint("y", "copy"));
         hints.add(new Hint("n", "new question"));

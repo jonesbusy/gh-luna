@@ -33,7 +33,7 @@ public record AgentFiles(Map<String, String> runnable, List<String> instructions
     static final long MAX_BYTES = 64L * 1024 * 1024;
 
     private static final List<String> RUNNABLE =
-            List.of(".claude", ".opencode", ".pi", ".agents", ".mcp.json", "opencode.json", "opencode.jsonc");
+            List.of(".claude", ".codex", ".opencode", ".pi", ".agents", ".mcp.json", "opencode.json", "opencode.jsonc");
 
     private static final List<String> INSTRUCTIONS = List.of("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md");
 

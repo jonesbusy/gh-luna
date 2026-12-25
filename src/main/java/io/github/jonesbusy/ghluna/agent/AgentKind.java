@@ -12,12 +12,8 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * The coding agents gh-luna can run, each with the arguments that make it answer without changing anything: file
- * reading tools only, no MCP server, none of the repository's own agent settings, and never a question back. The
- * prompt goes through standard input. The user's own settings stay, since they hold the account and the model.
- *
- * <p>In Herdr, a conversation runs in the agent's own interface instead, in a tab, with the same restrictions: {@link
- * #interactive} are its arguments, proven read-only by {@code RealAgentsIT} with a real attempt to write.
+ * Installed coding agents with their read-only launch options. Background runs take the prompt on standard input.
+ * Agents that support restricted interactive sessions can also run in Herdr tabs.
  */
 public enum AgentKind {
     /**
@@ -94,7 +90,45 @@ public enum AgentKind {
             List.of("--tools", "read,grep,find,ls", "--no-mcp", "--no-approve"),
             1,
             Map.of(),
-            PiTranscript::new);
+            PiTranscript::new),
+    /** Codex chooses its own thread id and only exec can ignore the user's config. */
+    CODEX(
+            "codex",
+            "Codex",
+            "codex login",
+            "",
+            "resume",
+            List.of(
+                    "exec",
+                    "--json",
+                    "--ignore-user-config",
+                    "--ignore-rules",
+                    "--sandbox",
+                    "read-only",
+                    "--web-search",
+                    "disabled",
+                    // --no-subagents is rejected on resume.
+                    "--disable",
+                    "multi_agent",
+                    "--disable",
+                    "multi_agent_v2",
+                    "--disable",
+                    "apps",
+                    "--disable",
+                    "hooks",
+                    "--disable",
+                    "plugins",
+                    "-c",
+                    "mcp_servers={}",
+                    "-c",
+                    "approval_policy=\"never\"",
+                    "-c",
+                    "project_root_markers=[]",
+                    "--skip-git-repo-check"),
+            List.of(),
+            0,
+            Map.of(),
+            CodexTranscript::new);
 
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
@@ -140,6 +174,11 @@ public enum AgentKind {
         this.transcript = transcript;
     }
 
+    /** Whether the agent can start a restricted conversation in its own terminal under a chosen id. */
+    public boolean supportsTabs() {
+        return !interactive.isEmpty();
+    }
+
     /** The name of its program on the {@code PATH}. */
     public String program() {
         return program;
@@ -181,6 +220,9 @@ public enum AgentKind {
      * @throws IOException when {@code session} is not an id
      */
     List<String> interactive(String session, boolean resumed) throws IOException {
+        if (!supportsTabs()) {
+            throw new IOException(title + " only answers in gh-luna");
+        }
         List<String> all = new ArrayList<>(interactive);
         all.addAll(resumed ? resuming(session) : List.of(begin, valid(session)));
         return List.copyOf(all);

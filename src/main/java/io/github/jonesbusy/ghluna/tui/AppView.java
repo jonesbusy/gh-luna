@@ -12798,7 +12798,9 @@ public final class AppView {
                     yield tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
                 }
                 yield KeyMap.agentEndedHints(
-                        run.filter(AgentQuestion::continuable).isPresent(), tabbed);
+                        run.filter(AgentQuestion::continuable).isPresent(),
+                        tabbed,
+                        run.filter(each -> each.kind().supportsTabs()).isPresent());
             }
         };
     }
@@ -13077,12 +13079,16 @@ public final class AppView {
                 reply
                         ? "Continue the conversation with " + agent + "?"
                         : "Ask " + agent + " about " + asking.repo().fullName() + "?"));
-        if (asking.tabs() && !reply) {
+        if (asking.inTab() && !reply) {
             question.add(
                     line("It runs in a new Herdr tab, where you can follow it; its answer shows here.", Style.EMPTY));
         }
         question.add(line(
-                "It reads " + asking.folder() + " with file reading tools only: no shell, edit, web or MCP tool.",
+                asking.kind() == AgentKind.CODEX
+                        ? "Codex runs shell commands in its read-only sandbox in " + asking.folder()
+                                + ". It can read outside this folder. No approvals or web search."
+                        : "It reads " + asking.folder()
+                                + " with file reading tools only: no shell, edit, web or MCP tool.",
                 Style.EMPTY));
         question.add(line(
                 "Sent to " + agent + ", on your account: "
@@ -13198,6 +13204,8 @@ public final class AppView {
                 keys = run.running()
                         ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
                         : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
+            } else if (!run.running() && run.continuable() && !run.kind().supportsTabs()) {
+                keys = " R reply · y copy · n new question · esc close";
             } else {
                 keys = run.running()
                         ? " x stop · y copy · esc hide, it keeps running"

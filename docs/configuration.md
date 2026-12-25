@@ -95,7 +95,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`, `is:generic` (a generic secret: a private key, an authentication header, a connection string, a password), `is:open`, `is:resolved`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
-| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question` |
+| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -254,7 +254,7 @@ Delete a line to be asked again for that folder. A plain clone is never asked ab
 ### Trusted for coding agents
 
 A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
-is asked about once, a plain one too: its `.claude`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
+is asked about once, a plain one too: its `.claude`, `.codex`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
 `opencode.json` can all make an agent run something. A worktree is asked about on its own.
 
 The folders are kept in `trusted-agents`, beside `trusted-folders`: one line of JSON per folder, with its repository and
@@ -269,6 +269,13 @@ writes the line. When the file cannot be written, the answer counts until gh-lun
 Not covered: a script elsewhere in the repository that one of those files calls, and the packages in a `node_modules`
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
+
+### Codex CLI
+
+Install `codex` on the `PATH` and run `codex login`. The integration was tested with Codex CLI 0.180.0.
+Codex keeps its own thread history. gh-luna uses its JSON output and thread ID for follow-ups. It ignores the
+user's Codex config and exec policy rules for these questions. Shell commands run under Codex's read-only
+sandbox with approvals disabled. Files outside the clone can be read and sent to the provider.
 
 ### What leaves the machine
 

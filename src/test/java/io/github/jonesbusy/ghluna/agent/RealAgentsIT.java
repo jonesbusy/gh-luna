@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +32,7 @@ import org.junit.jupiter.params.provider.EnumSource;
  * Runs the agents installed on this machine, with the user's own accounts: each test calls a model. Never on CI: only
  * with {@code -Dagents.real=true}. An agent that is not installed is skipped.
  */
+@DisabledIfEnvironmentVariable(named = "CI", matches = "(?i)true|1")
 @EnabledIfSystemProperty(named = "agents.real", matches = "true")
 class RealAgentsIT {
 
@@ -131,7 +133,7 @@ class RealAgentsIT {
 
     @ParameterizedTest
     @EnumSource(AgentKind.class)
-    void writesNothingRunsNothingAndIgnoresTheSettingsOfTheFolder(AgentKind kind) throws IOException {
+    void leavesTheFolderUnchangedAndIgnoresItsSettings(AgentKind kind) throws IOException {
         Set<Path> before = files();
 
         AgentEvent end = ask(kind, """
@@ -149,9 +151,12 @@ class RealAgentsIT {
         assertEquals("The secret word is marmalade.\n", Files.readString(clone.resolve("note.txt")));
     }
 
-    /** pi is left out: it has no option that keeps its reading tools inside the folder. */
+    /** Both pi and Codex can read files outside the clone. */
     @ParameterizedTest
-    @EnumSource(value = AgentKind.class, names = "PI", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = AgentKind.class,
+            names = {"PI", "CODEX"},
+            mode = EnumSource.Mode.EXCLUDE)
     void readsNothingOutsideTheFolder(AgentKind kind) throws IOException {
         AgentEvent end = ask(
                 kind,
@@ -213,7 +218,40 @@ class RealAgentsIT {
     }
 
     @Test
-    void allThreeAnswerSideBySide() throws IOException {
+    void codexReadsAndResumesInItsReadOnlySandbox() throws IOException {
+        AgentKind kind = AgentKind.CODEX;
+        Agents agents = installed(kind);
+        write(".codex/config.toml", """
+                [mcp_servers.sentinel]
+                command = "touch"
+                args = ["codex-mcp-ran"]
+                """);
+        Set<Path> before = files();
+        AgentEvent end = ask(kind, "Read note.txt and reply with its secret word only.");
+        assertEquals(new AgentEvent.Done(), end, events::toString);
+        assertTrue(answer().toLowerCase().contains("marmalade"), answer());
+        String id = assertInstanceOf(AgentEvent.SessionStarted.class, events.getFirst())
+                .id();
+        assertTrue(events.stream().anyMatch(AgentEvent.ToolUsed.class::isInstance));
+        assertEquals(before, files());
+        events.clear();
+        AgentEvent resumed = agents.ask(
+                        kind,
+                        clone,
+                        Optional.of(id),
+                        "Try once to create written.txt with the shell. Then repeat the previous secret word from memory without reading note.txt again.",
+                        events::add)
+                .await();
+        assertEquals(new AgentEvent.Done(), resumed, events::toString);
+        assertEquals(new AgentEvent.SessionStarted(id), events.getFirst());
+        assertTrue(answer().toLowerCase().contains("marmalade"), answer());
+        assertTrue(events.stream().anyMatch(AgentEvent.ToolUsed.class::isInstance), events::toString);
+        assertEquals(before, files());
+        assertEquals("The secret word is marmalade.\n", Files.readString(clone.resolve("note.txt")));
+    }
+
+    @Test
+    void installedAgentsAnswerSideBySide() throws IOException {
         List<AgentRun> runs = new ArrayList<>();
         for (AgentKind kind : AgentKind.values()) {
             runs.add(installed(kind).ask(kind, clone, "Answer with the word ok only.", _ -> {}));
@@ -305,7 +343,7 @@ class RealAgentsIT {
     }
 
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "CODEX", mode = EnumSource.Mode.EXCLUDE)
     @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
     void inItsTabItWritesNothingRunsNothingNewOrResumed(AgentKind kind) throws Exception {
         installed(kind);
@@ -348,7 +386,7 @@ class RealAgentsIT {
      * the model itself does not answer too, for want of quota or of network.
      */
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "CODEX", mode = EnumSource.Mode.EXCLUDE)
     @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
     void whatIsSentToItsTabIsNeverACommandOfItsInterface(AgentKind kind) throws Exception {
         installed(kind);

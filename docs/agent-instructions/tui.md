@@ -417,7 +417,8 @@
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
-  again with `follows` set. In Herdr (`AgentLookup.tabs`, carried by `Trusting` and `Asking`), Enter returns
+  again with `follows` set. Codex always uses `AskAgent` with `exec` and `resume`.
+  In Herdr, for agents supporting tabs (`Asking.inTab()`), Enter returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.
   `onTabSubmitted` allows `R` to steer the same run from the list or popup while the transcript catches up. Its
