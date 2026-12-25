@@ -124,11 +124,11 @@ confirm it.
   review first. On a repository with more pull requests or issues than gh-luna has read, `Enter` asks GitHub's search
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
-- **Coding agents:** `:` on the overview of a clone asks your own Claude Code, OpenCode or pi a question about it,
-  read-only: no shell, edit, web or MCP tool. The answer arrives laid out from Markdown, with what the agent reads and
-  the time spent; `Esc` hides it while it runs. In [Herdr](https://herdr.dev) the conversation runs in the agent's own
-  interface in a new read-only tab. Press `R` on the answer or the agents screen (`;`) to steer the agent while
-  it works or follow up afterwards. `t` on the answer focuses the tab. `Delete` on the agents screen closes it.
+- **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
+  Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. Codex runs behind gh-luna and reads
+  files using shell commands in its read-only sandbox. It can read outside the clone. The other agents have
+  file reading tools only. In [Herdr](https://herdr.dev) they run in a tab where `R` can also steer them while
+  they work. `t` on the answer focuses the tab. `Delete` on the agents screen closes it.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. Nothing starts
   before a confirmation that names the agent, the folder and what is sent. It runs only inside

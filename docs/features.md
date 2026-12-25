@@ -1238,19 +1238,25 @@ marks.
 
 ## Coding agents
 
-`:` on the overview of a clone asks a coding agent you already use about it: Claude Code, OpenCode or pi. gh-luna
-starts the agent's own command, which keeps its own login, model and billing; gh-luna holds no key of a model. The
-agent answers read-only: it gets file reading tools only, no shell, edit, web or MCP tool, and none of the
-repository's own agent settings.
+`:` on the overview of a clone asks Claude Code, OpenCode, pi or Codex about it. gh-luna starts the installed
+command using the agent's own login and billing. Claude Code, OpenCode and pi get only file reading tools,
+with no shell, edit, web or MCP tool.
+
+**Codex** uses shell commands in its read-only sandbox. It may read files outside the clone. Sign in with
+`codex login`. gh-luna runs `codex exec --json` in the background in both Herdr and Herdr App. It disables
+approval prompts, web search, apps, hooks, plugins and subagents, skips user configuration and rules, and
+uses the CLI's default model. The confirmation shows the shell access before launch. Press `R` after the
+answer to resume the same thread with the same restrictions. Codex has no interactive tab, live steering
+or `t` shortcut in gh-luna. Quitting stops a running Codex question.
 
 1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
    what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
-   popup says to run gh-luna in one of them (`o` opens the link). With no agent installed, it names the three it works
+   popup says to run gh-luna in one of them (`o` opens the link). With no agent installed, it names the agents it works
    with. A repository that is not cloned is refused first: `c` on the overview clones it. A folder whose own git config
    was refused (see [trusted folders](configuration.md#trusted-folders)) runs no agent, and the popup says why.
 2. **Trust.** The first time, and again when a file that can make an agent run something was added, changed or removed,
    a popup names the folder, its repository and the agent files found in it: those that can run something (hooks, MCP
-   servers, plugins, `.claude`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`), each marked `!`, and apart
+   servers, plugins, `.claude`, `.codex`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`), each marked `!`, and apart
    from them those that only instruct an agent (`AGENTS.md`, `CLAUDE.md`). Asked again, it says what changed. `Enter`
    trusts the folder as it was shown, `Esc` starts nothing. A plain clone is asked about too. When the answer cannot be
    saved, it still counts until gh-luna quits, and the popup says so (see
@@ -1258,7 +1264,7 @@ repository's own agent settings.
 3. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Tab` picks
    another, and the choice is kept for the session. `Ctrl+S` proposes the run: a confirmation names the agent, the folder
    and what is sent. `Enter` starts it, `Esc` goes back to the text.
-4. **In Herdr, the conversation runs in a tab.** `Enter` starts the agent's own interface in a new tab of Herdr, in
+4. **Herdr tabs for Claude Code, OpenCode and pi.** `Enter` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
    record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, OpenCode through
@@ -1282,7 +1288,7 @@ repository's own agent settings.
    the same repository, in a conversation of its own.
 6. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
    again. Type your instructions, then press `Ctrl+S` and `Enter` to send them to the same read-only agent.
-   - In Herdr you can steer while the agent works. For example, send “Include the tests in your review” and keep
+   - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep
      browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
    - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even
      before the agent records the message. If delivery is uncertain, check the tab before trying again. gh-luna
@@ -1357,8 +1363,8 @@ the token:
   does not count against them.
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).
-- **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode
-  and pi are installed, with their version. See [coding agents](#coding-agents).
+- **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode,
+  pi and Codex are installed, with their version. See [coding agents](#coding-agents).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 

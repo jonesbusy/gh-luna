@@ -203,6 +203,9 @@ public class Agents {
      */
     public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
         backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
+        if (!kind.supportsTabs()) {
+            throw new IOException(kind.title() + " only answers in gh-luna");
+        }
         List<String> resuming = kind.resuming(session);
         throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
                 + ", run: " + kind.program() + " " + String.join(" ", resuming));

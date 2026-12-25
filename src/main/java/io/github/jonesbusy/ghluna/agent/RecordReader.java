@@ -138,7 +138,7 @@ public final class RecordReader {
                 Optional<Path> found = inside(expected, each -> each.endsWith(suffix));
                 yield found.isPresent() ? found : search(sessions, each -> each.endsWith(suffix));
             }
-            case OPENCODE -> Optional.empty();
+            case OPENCODE, CODEX -> Optional.empty();
         };
     }
 

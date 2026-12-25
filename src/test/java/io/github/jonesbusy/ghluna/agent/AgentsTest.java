@@ -101,6 +101,18 @@ class AgentsTest {
     }
 
     @Test
+    void codexUsesTheSandboxOnlyThroughExec() {
+        assertEquals(
+                "exec --json --ignore-user-config --ignore-rules --sandbox read-only --web-search disabled"
+                        + " --disable multi_agent --disable multi_agent_v2 --disable apps --disable hooks --disable plugins"
+                        + " -c mcp_servers={} -c approval_policy=\"never\" -c project_root_markers=[] --skip-git-repo-check",
+                String.join(" ", AgentKind.CODEX.arguments()));
+        assertFalse(AgentKind.CODEX.supportsTabs());
+        assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", true));
+        assertThrows(IOException.class, () -> agents().open(AgentKind.CODEX, clone, "c1", "tab"));
+    }
+
+    @Test
     void givesTheEventsInOrderAndTheLastOneOnce() throws IOException {
         script(bin, "pi", "cat > /dev/null\n" + ANSWER);
         assertEquals(new AgentEvent.Done(), ask(AgentKind.PI, "hi"));
@@ -221,7 +233,14 @@ class AgentsTest {
     void aFollowUpContinuesTheConversationWithTheSameReadOnlyArguments() throws IOException {
         Path seen = root.resolve("seen");
         Map<AgentKind, String> resumed = Map.of(
-                AgentKind.CLAUDE, "--resume s-1", AgentKind.OPENCODE, "--session s-1", AgentKind.PI, "--session s-1");
+                AgentKind.CLAUDE,
+                "--resume s-1",
+                AgentKind.OPENCODE,
+                "--session s-1",
+                AgentKind.PI,
+                "--session s-1",
+                AgentKind.CODEX,
+                "resume s-1");
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
             agents().ask(kind, clone, Optional.of("s-1"), "and then?", events::add)

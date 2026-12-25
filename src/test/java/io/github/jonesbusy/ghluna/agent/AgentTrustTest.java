@@ -147,6 +147,13 @@ class AgentTrustTest {
     }
 
     @Test
+    void codexSettingsInvalidateAnEarlierTrustDecision() throws IOException {
+        trustNow();
+        write(".codex/config.toml", "model = 'changed'");
+        assertFalse(trust().inspect(clone).trusted());
+    }
+
+    @Test
     void anInstructionThatChangesIsNotAskedAgain() throws IOException {
         write("AGENTS.md", "one");
         trustNow();

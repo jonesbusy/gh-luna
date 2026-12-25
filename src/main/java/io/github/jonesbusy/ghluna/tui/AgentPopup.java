@@ -91,6 +91,10 @@ public sealed interface AgentPopup {
             return new Asking(repo, folder, installed, kind, follows, TextEdit.of(""), false, false, note, tabs);
         }
 
+        boolean inTab() {
+            return tabs && kind.supportsTabs();
+        }
+
         /** Whether the keys type the question. */
         boolean writing() {
             return !proposed;

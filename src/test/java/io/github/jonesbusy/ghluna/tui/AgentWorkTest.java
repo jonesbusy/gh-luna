@@ -313,7 +313,9 @@ class AgentWorkTest {
         AgentLookup lookup = new AgentWork(tools, new Recorded()).lookup(CLONE);
 
         String why = lookup.refusal().orElseThrow();
-        assertTrue(why.contains("Claude Code") && why.contains("OpenCode") && why.contains("pi"), why);
+        assertTrue(
+                why.contains("Claude Code") && why.contains("OpenCode") && why.contains("pi") && why.contains("Codex"),
+                why);
         assertEquals(0, tools.inspected.get());
     }
 

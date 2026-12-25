@@ -54,6 +54,47 @@ class TranscriptTest {
     }
 
     @Test
+    void codexShowsOnlyTheAnswerAndToolName() {
+        List<AgentEvent> result = events(AgentKind.CODEX, """
+                {"type":"thread.started","thread_id":"thread-1"}
+                {"type":"turn.started"}
+                {"type":"item.started","item":{"type":"command_execution","command":"cat note.txt"}}
+                {"type":"item.completed","item":{"type":"command_execution","aggregated_output":"private"}}
+                {"type":"item.completed","item":{"type":"agent_message","text":"Answer","phase":"final_answer"}}
+                {"type":"turn.completed"}
+                """, OK);
+        assertEquals(
+                List.of(
+                        new AgentEvent.SessionStarted("thread-1"),
+                        new ToolUsed("shell", ""),
+                        new AgentEvent.TextAdded("Answer"),
+                        new AgentEvent.Done()),
+                result);
+    }
+
+    @Test
+    void codexSignInAndIncompleteAnswers() {
+        Failed error = failure(events(AgentKind.CODEX, """
+                {"type":"turn.failed","error":{"message":"401 Unauthorized"}}
+                """, OK));
+        assertEquals(Reason.NOT_SIGNED_IN, error.reason());
+        assertTrue(error.message().contains("codex login"));
+        assertFalse(failure(events(AgentKind.CODEX, """
+                {"type":"turn.failed","error":{"message":"request failed: private-value"}}
+                """, OK)).message().contains("private-value"));
+        assertEquals(
+                Reason.TOO_OLD,
+                failure(events(
+                                AgentKind.CODEX,
+                                "",
+                                new Ending(End.FINISHED, 2, "error: unexpected argument '--ignore-user-config'")))
+                        .reason());
+        assertEquals(Reason.OTHER, failure(events(AgentKind.CODEX, """
+                {"type":"turn.completed"}
+                """, OK)).reason());
+    }
+
+    @Test
     void claudeAnswers() throws IOException {
         List<AgentEvent> events = recorded(AgentKind.CLAUDE, "claude-answer", OK);
         assertInstanceOf(AgentEvent.SessionStarted.class, events.getFirst());

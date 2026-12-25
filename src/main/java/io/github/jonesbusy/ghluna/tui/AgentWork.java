@@ -55,7 +55,7 @@ final class AgentWork {
     static final Duration BACKSTOP = Duration.ofSeconds(30);
 
     static final String NONE_INSTALLED = "No coding agent found on the PATH. gh-luna works with Claude Code (claude),"
-            + " OpenCode (opencode) and pi (pi): install one and sign in to it, then press : again";
+            + " OpenCode (opencode), pi (pi) and Codex (codex): install one and sign in to it, then press : again";
 
     /** The parts of the agent package used here: tests give fakes, never a real agent. */
     interface Tools {
