@@ -280,7 +280,7 @@ class AgentTabTest {
             model.onTabFailed(id, "Cannot verify worktree");
             assertEquals(Status.WORKING, run(model).status());
             assertEquals("With", run(model).answer());
-            assertTrue(AppView.agentReason(run(model), 80).contains("Cannot verify worktree"));
+            assertTrue(AgentView.agentReason(run(model), 80).contains("Cannot verify worktree"));
             assertEquals("Create a PR", replying(model).edit().text());
         }
         model.onAgentRecorded(id, record(turn(sent("How is it built?"), "With Maven", Ending.DONE)));

@@ -48,7 +48,7 @@ class AgentLinksTest {
 
     private static List<CommentText.Link> links(AppModel model) {
         AgentQuestion run = model.state().agents().run(showing(model).runId()).orElseThrow();
-        return CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(80)));
+        return CommentText.links(AgentAnswerText.rows(run, AgentView.agentTextWidth(80)));
     }
 
     private static Optional<String> chosen(AppModel model) {

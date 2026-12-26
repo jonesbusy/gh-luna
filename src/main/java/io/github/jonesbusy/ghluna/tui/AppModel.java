@@ -17375,8 +17375,9 @@ public final class AppModel {
             }
             return Effect.NONE;
         }
-        int room = AppView.agentTextWidth(width);
-        TextEdit edit = edited(asking.edit(), command, room, Math.max(1, AppView.agentEditorRows(asking, height) - 1));
+        int room = AgentView.agentTextWidth(width);
+        TextEdit edit =
+                edited(asking.edit(), command, room, Math.max(1, AgentView.agentEditorRows(asking, height) - 1));
         if (edit != null) {
             setAgentPopup(asking.with(edit));
             return Effect.NONE;
@@ -17600,10 +17601,11 @@ public final class AppModel {
         if (showing.links().list().isPresent()) {
             return textLinksCommand(showing.links().list().get(), command, pageRows);
         }
-        int visible = AppView.agentVisibleRows(run, width, height);
+        int visible = AgentView.agentVisibleRows(run, width, height);
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
-            int total = AgentAnswerText.rows(run, AppView.agentTextWidth(width)).size();
+            int total =
+                    AgentAnswerText.rows(run, AgentView.agentTextWidth(width)).size();
             int last = Math.max(0, total - visible);
             int start = showing.following() ? last : Math.min(showing.scroll(), last);
             int next = Math.min(Math.max(start + step.getAsInt(), 0), last);
@@ -17668,7 +17670,7 @@ public final class AppModel {
      */
     private Optional<Effect> conversationLinkCommand(
             AgentPopup.Showing showing, AgentQuestion run, Command command, int visible) {
-        List<CommentText.Row> rows = AgentAnswerText.rows(run, AppView.agentTextWidth(width));
+        List<CommentText.Row> rows = AgentAnswerText.rows(run, AgentView.agentTextWidth(width));
         List<CommentText.Link> links = CommentText.links(rows);
         Optional<CommentText.Link> chosen = showing.links().link(links);
         return switch (command) {
@@ -17729,7 +17731,7 @@ public final class AppModel {
         }
         Optional<AgentQuestion> run = agents.run(showing.runId());
         if (run.isEmpty()
-                || CommentText.links(AgentAnswerText.rows(run.get(), AppView.agentTextWidth(width))).stream()
+                || CommentText.links(AgentAnswerText.rows(run.get(), AgentView.agentTextWidth(width))).stream()
                         .noneMatch(link -> link.target().equals(url))) {
             return Effect.NONE;
         }

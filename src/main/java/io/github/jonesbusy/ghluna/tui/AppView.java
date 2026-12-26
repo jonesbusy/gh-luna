@@ -22,8 +22,6 @@ import dev.tamboui.toolkit.elements.DialogElement;
 import dev.tamboui.toolkit.elements.Panel;
 import dev.tamboui.widgets.syntax.SyntaxTheme;
 import dev.tamboui.widgets.syntax.TokenType;
-import io.github.jonesbusy.ghluna.agent.AgentKind;
-import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.FileChange;
@@ -213,6 +211,7 @@ public final class AppView {
     private final Theme theme;
     private final String version;
     private final Clock clock;
+    private final AgentView agentView;
 
     public AppView(Theme theme, String version) {
         this(theme, version, Clock.systemDefaultZone());
@@ -223,6 +222,7 @@ public final class AppView {
         this.theme = theme;
         this.version = version;
         this.clock = clock;
+        this.agentView = new AgentView(theme, this);
     }
 
     /** Columns of comment text in the comment popup: the popup, less its borders and a space each side. */
@@ -235,7 +235,7 @@ public final class AppView {
         return readerTextWidth(width) - 1;
     }
 
-    private static int readerWidth(int width) {
+    static int readerWidth(int width) {
         return Math.min(width - 4, 100);
     }
 
@@ -265,7 +265,8 @@ public final class AppView {
         if (state.screen() != Screen.AGENTS) {
             state.agents()
                     .reported()
-                    .ifPresent(run -> running.add(agentLine(run, state.agents().unseen(), width, now)));
+                    .ifPresent(run ->
+                            running.add(agentView.agentLine(run, state.agents().unseen(), width, now)));
         }
         int bodyRows = height - CHROME_ROWS - running.size();
         int inner = width - TILE_COLUMNS;
@@ -275,7 +276,7 @@ public final class AppView {
             case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state, bodyRows, width, now);
-            case AGENTS -> agentsScreen(state.agents(), bodyRows, inner, now);
+            case AGENTS -> agentView.agentsScreen(state.agents(), bodyRows, inner, now);
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
         running.forEach(line -> parts.add(lineElement(line)));
@@ -286,7 +287,7 @@ public final class AppView {
             AppState under = state.withQuitAsked(false).withDoctor(Optional.empty());
             Element shown = stack(
                     overlays(under, screen, width, height, now),
-                    agentDialog(state, state.agents().popup().get(), width, height, now));
+                    agentView.agentDialog(state, state.agents().popup().get(), width, height, now));
             if (state.doctor().isPresent()) {
                 shown = stack(shown, doctorDialog(state.doctor().get(), width, height, now));
             }
@@ -474,7 +475,7 @@ public final class AppView {
      * The issues and pull requests a text links to, each once in reading order: state, reference and title, which GitHub
      * fills in as it answers. A row it does not know keeps its reference alone.
      */
-    private Element textLinksDialog(TextLinks list, RepoRef open, int width, int height) {
+    Element textLinksDialog(TextLinks list, RepoRef open, int width, int height) {
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
         List<String> references = list.rows().stream()
@@ -755,7 +756,7 @@ public final class AppView {
     // Tiles
 
     /** A bordered tile. The focused one, which holds the selection, wears the accent. */
-    private Panel tile(String title, String note, boolean focused, Element content) {
+    Panel tile(String title, String note, boolean focused, Element content) {
         Line heading = Line.from(
                 Span.styled(
                         " " + title, focused ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY.bold()),
@@ -958,7 +959,7 @@ public final class AppView {
      * The keyword of a list, with a caret while it takes typed text. While typing, the qualifiers the list knows follow
      * it, narrowed to those the word being typed could become, so they can be found without the README.
      */
-    private Line filterLine(String keyword, boolean typing, List<String> qualifiers) {
+    Line filterLine(String keyword, boolean typing, List<String> qualifiers) {
         Style accent = Style.EMPTY.fg(theme.accent()).bold();
         List<Span> spans = new ArrayList<>(
                 List.of(Span.styled("/ ", accent), Span.raw(keyword), Span.styled(typing ? "▏" : "", accent)));
@@ -3493,7 +3494,7 @@ public final class AppView {
     }
 
     /** A popup with the border of those that ask for no caution. */
-    private DialogElement popup(String title, List<Element> rows) {
+    DialogElement popup(String title, List<Element> rows) {
         return dialog(title, rows.toArray(Element[]::new)).rounded().borderColor(theme.accent());
     }
 
@@ -4195,169 +4196,6 @@ public final class AppView {
             case WARNING -> Style.EMPTY.fg(theme.warning());
             case NOTICE, TEXT -> Style.EMPTY;
             case COMMAND -> theme.label();
-        };
-    }
-
-    // Agents screen
-
-    /** Columns of the state on the agents screen: the symbol, the longest word ({@code needs you}) and a space. */
-    private static final int AGENT_STATE_WIDTH = 12;
-
-    /** Columns of the agent's name: the longest, {@code Claude Code}, and a space. */
-    private static final int AGENT_NAME_WIDTH = 12;
-
-    /** Columns of the time: a run's clock up to {@code 9:59:59}, or how long ago it ended. */
-    private static final int AGENT_TIME_WIDTH = 8;
-
-    /** Below this many columns the agent's name goes: the state, the repository and the question matter more. */
-    private static final int AGENT_NAME_FROM = 70;
-
-    /**
-     * The agents screen: why none can start or what the last key said, the runs, then the one under the cursor in
-     * full. It reads the runs as they are, so a row changes in place when its run does.
-     */
-    private Column agentsScreen(AgentState agents, int bodyRows, int inner, Instant now) {
-        AgentList list = agents.list();
-        List<Element> parts = new ArrayList<>();
-        List<Line> status = new ArrayList<>();
-        if (list.note().isPresent()) {
-            status.add(Line.from(Span.raw(" ")).append(noteLine(list.note().get())));
-        } else if (list.unavailable().isPresent()) {
-            status.add(Line.from(
-                    Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()),
-                    Span.raw(list.unavailable().get())));
-            status.add(line("   No agent can start here. The runs before and their answers stay.", theme.label()));
-        }
-        int free = bodyRows;
-        for (Line line : status) {
-            parts.add(lineElement(line));
-            free--;
-        }
-        List<AgentQuestion> rows = agents.rows();
-        Optional<AgentQuestion> selected = list.selected(rows);
-        boolean showDetail = selected.isPresent() && free - DETAIL_ROWS >= 1 + TILE_ROWS;
-        int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
-        List<Line> lines = new ArrayList<>();
-        ListFilter filter = list.filter();
-        if (rows.isEmpty()) {
-            lines.add(
-                    agents.runs().isEmpty()
-                            ? line("No agent asked yet. : on the overview of a clone asks one.", theme.label())
-                            : line("Nothing matches \"" + filter.keyword() + "\".", theme.label()));
-        } else {
-            int cursor = list.index(rows);
-            int shown = Math.max(1, room - (filter.active() ? 1 : 0));
-            int start = windowStart(rows.size(), cursor, shown);
-            // Only the rows in sight are laid out
-            for (int index = start; index < Math.min(rows.size(), start + shown); index++) {
-                lines.add(MouseMap.picking(
-                        agentRow(rows.get(index), index == cursor, list.marked(), inner, now),
-                        Optional.empty(),
-                        index));
-            }
-        }
-        if (filter.active()) {
-            lines.add(0, filterLine(filter.keyword(), filter.typing(), AgentList.QUALIFIERS));
-        }
-        parts.add(tile("Agents", agentsNote(agents, rows), true, lines(lines)).fill());
-        if (showDetail) {
-            parts.add(agentDetail(selected.get(), now));
-        }
-        return column(parts.toArray(Element[]::new)).fill();
-    }
-
-    /** The count after the tile's title, how many the screen keeps at most, and the order when not the default. */
-    private static String agentsNote(AgentState agents, List<AgentQuestion> rows) {
-        int all = agents.runs().size();
-        String count = agents.list().filter().keyword().isEmpty() ? String.valueOf(all) : rows.size() + " of " + all;
-        String needing = (agents.running() == 0 ? "" : " · " + agents.running() + " running")
-                + (agents.needingYou() == 0 ? "" : " · " + agents.needingYou() + " needs you");
-        AgentSort sort = agents.list().sort();
-        String marked = agents.list().marked().isEmpty()
-                ? ""
-                : " · " + agents.list().marked().size() + " marked";
-        return count + marked + needing + " · keeps " + AgentState.MAX_KEPT
-                + (sort == AgentSort.NEEDS_YOU ? "" : " · " + sort.label().toLowerCase(Locale.ROOT));
-    }
-
-    /**
-     * The cursor, the state in a symbol and a word, the agent, what it works on, the question, and how long it has run
-     * or how long ago it ended. Every part reads without colour.
-     */
-    private Line agentRow(AgentQuestion run, boolean selected, Set<Long> marks, int inner, Instant now) {
-        boolean named = inner >= AGENT_NAME_FROM;
-        int repoWidth = Math.min(26, Math.max(12, inner / 4));
-        int fixed = 2
-                + (marks.isEmpty() ? 0 : 4)
-                + AGENT_STATE_WIDTH
-                + (named ? AGENT_NAME_WIDTH : 0)
-                + repoWidth
-                + AGENT_TIME_WIDTH;
-        int questionWidth = Math.max(1, inner - fixed);
-        String time = run.running()
-                ? AgentQuestion.clock(run.elapsed(now))
-                : age(run.ended().orElse(now), now);
-        List<Span> spans = new ArrayList<>();
-        spans.add(marker(selected));
-        if (!marks.isEmpty()) {
-            spans.add(
-                    Span.styled(marks.contains(run.id()) ? "[x] " : run.removable() ? "[ ] " : "    ", theme.label()));
-        }
-        spans.add(Span.styled(
-                pad(run.status().symbol() + " " + run.status().word(), AGENT_STATE_WIDTH), agentStyle(run.status())));
-        if (named) {
-            spans.add(Span.styled(pad(fit(run.kind().title(), AGENT_NAME_WIDTH - 1), AGENT_NAME_WIDTH), theme.label()));
-        }
-        spans.add(Span.styled(
-                fit(TerminalText.clean(run.subject()), repoWidth - 1) + " ", Style.EMPTY.fg(theme.reference())));
-        spans.add(Span.styled(
-                fit(agentText(run.firstLine()), questionWidth - 1) + " ",
-                run.running() ? Style.EMPTY.bold() : Style.EMPTY));
-        spans.add(Span.styled(padLeft(time, AGENT_TIME_WIDTH), theme.label()));
-        return selectable(spans, selected, inner);
-    }
-
-    /** The run under the cursor in full: its question, the agent and the folder, and how it stands. */
-    private Element agentDetail(AgentQuestion run, Instant now) {
-        String reason = run.failureReason();
-        String stands = !reason.isBlank() ? agentState(run, now) + " · " + reason : agentState(run, now);
-        if (!run.running() || !reason.isBlank()) {
-            stands += run.undelivered().map(text -> " · " + text).orElse("");
-        }
-        stands += run.worktreeNote().map(text -> " · " + text).orElse("");
-        List<Line> lines;
-        if (run.task().isEmpty()) {
-            lines = List.of(
-                    Line.from(Span.styled(agentText(run.firstLine()), Style.EMPTY.bold())),
-                    Line.from(
-                            Span.styled(run.kind().title() + " · ", theme.label()),
-                            Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
-                            Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
-                    Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
-        } else {
-            var task = run.task().get();
-            lines = List.of(
-                    line(task.label() + " · " + task.branch(), theme.label()),
-                    line(task.folder().toString(), Style.EMPTY),
-                    line(stands, agentStyle(run.status())));
-        }
-        return tile("Run", "", false, cut(Text.from(lines.toArray(Line[]::new))))
-                .length(DETAIL_ROWS);
-    }
-
-    /** Text from outside on one row of the agents screen: escape sequences go whole, then what is left unsafe. */
-    private static String agentText(String text) {
-        return TerminalText.clean(TerminalText.withoutEscapes(text));
-    }
-
-    /** Where Esc goes from the agents screen, as its hint names it. */
-    private static String backName(AgentList.Back back, AppState state) {
-        return switch (back.target(Optional.ofNullable(state.open()).map(open -> open.repo()))) {
-            case DASHBOARD, AGENTS -> "dashboard";
-            case INBOX -> "inbox";
-            case FEED -> "feed";
-            case PICKER -> "repos";
-            case REPOSITORY -> "repository";
         };
     }
 
@@ -5613,7 +5451,7 @@ public final class AppView {
         return lines;
     }
 
-    private static Line indented(List<Span> spans) {
+    static Line indented(List<Span> spans) {
         return withGutter(Span.raw(" "), spans);
     }
 
@@ -5794,7 +5632,7 @@ public final class AppView {
     }
 
     /** A row of a text whose links ] chooses, with the runs of the chosen link marked. */
-    private List<Span> markedSpans(CommentText.Row row, Optional<CommentText.Link> chosen, int index) {
+    List<Span> markedSpans(CommentText.Row row, Optional<CommentText.Link> chosen, int index) {
         return rowSpans(row, row.text(), LinkedText.marked(chosen, index));
     }
 
@@ -5854,7 +5692,7 @@ public final class AppView {
     }
 
     /** A question waiting for Enter. */
-    private Line questionLine(String question) {
+    Line questionLine(String question) {
         return Line.from(
                 Span.styled("? ", Style.EMPTY.fg(theme.warning()).bold()), Span.styled(question, Style.EMPTY.bold()));
     }
@@ -5865,7 +5703,7 @@ public final class AppView {
     }
 
     /** The chips under a question, Esc worded for what it leaves as it is. */
-    private Line confirmChips(List<Span> middle, String esc) {
+    Line confirmChips(List<Span> middle, String esc) {
         List<Span> spans = new ArrayList<>(
                 List.of(Span.styled(" enter ", theme.keyChip()), Span.styled(" confirm   ", theme.keyLabel())));
         spans.addAll(middle);
@@ -5874,7 +5712,7 @@ public final class AppView {
         return Line.from(spans);
     }
 
-    private Line noteLine(AppState.OpenRepo.Note note) {
+    Line noteLine(AppState.OpenRepo.Note note) {
         if (note.info()) {
             return Line.from(Span.styled("· ", theme.label()), Span.styled(note.text(), theme.label()));
         }
@@ -6426,7 +6264,7 @@ public final class AppView {
         String working = agent.map(run -> run.status().symbol()
                         + (columns.title() - numberOverflow(item) < MIN_AGENT_TITLE ? " " : " agent "))
                 .orElse("");
-        agent.ifPresent(run -> spans.add(Span.styled(working, agentStyle(run.status()))));
+        agent.ifPresent(run -> spans.add(Span.styled(working, agentView.agentStyle(run.status()))));
         spans.addAll(titleSpans(item, columns.withoutTitle(CharWidth.of(working))));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
@@ -6581,13 +6419,13 @@ public final class AppView {
         };
     }
 
-    private Span marker(boolean selected) {
+    Span marker(boolean selected) {
         return Span.styled(
                 selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold());
     }
 
     /** The selected row is highlighted across the whole tile, so the eye finds it at once. */
-    private Line selectable(List<Span> spans, boolean selected, int inner) {
+    Line selectable(List<Span> spans, boolean selected, int inner) {
         Line row = Line.from(spans);
         if (!selected) {
             return row;
@@ -6669,7 +6507,7 @@ public final class AppView {
 
     // Overview facts
 
-    private static String plural(String count, String noun) {
+    static String plural(String count, String noun) {
         return plural(count, noun, noun + "s");
     }
 
@@ -7016,7 +6854,7 @@ public final class AppView {
     }
 
     /** The keys that act on the links of a text: ], then Enter and o once one is chosen. */
-    private static List<KeyMap.Hint> linkHints(Optional<CommentText.Link> chosen) {
+    static List<KeyMap.Hint> linkHints(Optional<CommentText.Link> chosen) {
         List<KeyMap.Hint> hints = new ArrayList<>(List.of(KeyMap.LINK_HINT));
         if (chosen.isPresent()) {
             if (CommentText.numbered(chosen.get().target()).isPresent()) {
@@ -7032,19 +6870,7 @@ public final class AppView {
                 .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
     }
 
-    /** The keys of a conversation with a link, or for which J lists an item, right after Esc, since a narrow bar drops the middle ones. */
-    private static List<KeyMap.Hint> withConversationLinks(
-            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean listed) {
-        List<KeyMap.Hint> added = links.isEmpty() ? new ArrayList<>() : linkHints(chosen);
-        if (listed) {
-            added.add(KeyMap.TEXT_LINKS_HINT);
-        }
-        List<KeyMap.Hint> shown = new ArrayList<>(hints);
-        shown.addAll(shown.stream().map(KeyMap.Hint::key).toList().indexOf("esc") + 1, added);
-        return List.copyOf(shown);
-    }
-
-    private static List<KeyMap.Hint> textLinksHints(TextLinks list) {
+    static List<KeyMap.Hint> textLinksHints(TextLinks list) {
         return list.rows().isEmpty()
                 ? List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"))
                 : KeyMap.LINKS_HINTS;
@@ -7058,7 +6884,7 @@ public final class AppView {
             return KeyMap.DOCTOR_HINTS;
         }
         if (state.agents().popup().isPresent()) {
-            return agentHints(state, state.agents().popup().get(), width);
+            return AgentView.agentHints(state, state.agents().popup().get(), width);
         }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
@@ -7473,26 +7299,7 @@ public final class AppView {
                     dashboard.focus() == Dashboard.Group.REVIEWED);
         }
         if (state.screen() == Screen.AGENTS) {
-            AgentState agents = state.agents();
-            AgentList list = agents.list();
-            if (list.typing()) {
-                return KeyMap.FILTER_HINTS;
-            }
-            if (list.proposed().isPresent()) {
-                AgentList.Proposal proposal = list.proposed().get();
-                return proposal.change() == AgentList.Change.STOP
-                        ? KeyMap.CANCEL_RUN_HINTS
-                        : removalHints(proposal.removals(), proposal.worktree());
-            }
-            Optional<AgentQuestion> selected = agents.selected();
-            return KeyMap.agentsHints(
-                    selected.isPresent(),
-                    selected.map(AgentQuestion::running).orElse(false),
-                    selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
-                    list.escapable(),
-                    backName(list.back(), state),
-                    !list.marked().isEmpty(),
-                    selected.filter(run -> listsItems(run, state, width)).isPresent());
+            return AgentView.screenHints(state, width);
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
@@ -8374,7 +8181,7 @@ public final class AppView {
     /** Wide enough for a question on two lines, narrow enough to leave the screen around it visible. */
     private static final int CONFIRM_WIDTH = 64;
 
-    private static int confirmWidth(int width) {
+    static int confirmWidth(int width) {
         return Math.min(CONFIRM_WIDTH, width - 4);
     }
 
@@ -8404,7 +8211,7 @@ public final class AppView {
                 return Optional.empty();
             }
             List<AgentQuestion> removals = proposal.get().removals();
-            return Optional.of(agentConfirmation(
+            return Optional.of(agentView.agentConfirmation(
                     removals.isEmpty() ? run.get() : removals.getFirst(),
                     removals,
                     proposal.get().worktree(),
@@ -8738,109 +8545,7 @@ public final class AppView {
         return Optional.of(confirmation(question, middle, esc, danger, width));
     }
 
-    /** How many of the files a worktree loses the second confirmation names. */
-    private static final int LOST_NAMES = 3;
-
-    /** The files a worktree takes with it, the first few by name. */
-    private static String lostFiles(List<String> files) {
-        if (files.isEmpty()) {
-            return "Git keeps it unless forced: it may hold changes, or submodules.";
-        }
-        String names = files.stream()
-                .limit(LOST_NAMES)
-                .map(name -> cut(agentText(name), TRUST_NAME_COLUMNS))
-                .collect(Collectors.joining(", "));
-        return plural(String.valueOf(files.size()), "file") + " changed or untracked: " + names
-                + (files.size() > LOST_NAMES ? " and " + (files.size() - LOST_NAMES) + " more" : "");
-    }
-
-    private Element agentConfirmation(
-            AgentQuestion named, List<AgentQuestion> removals, WorktreeChoice choice, int width) {
-        List<Line> question = new ArrayList<>();
-        String esc = "cancel";
-        String agent = named.kind().title();
-
-        if (removals.size() > 1) {
-            long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
-            question.add(questionLine("Remove " + removals.size() + " marked runs and their answers?"));
-            if (tabs > 0) {
-                question.add(line(
-                        "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs")
-                                + " with the agents in them.",
-                        theme.label()));
-            }
-            long worktrees =
-                    removals.stream().filter(AgentQuestion::hasWorktree).count();
-            if (worktrees > 0 && choice.mode() == WorktreeChoice.Mode.KEEP) {
-                question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
-            } else if (worktrees > 0) {
-                question.add(line(
-                        "Removes " + plural(String.valueOf(worktrees), "worktree") + " too, with ignored files and"
-                                + " every tab of their Herdr workspaces. Those with uncommitted work stay, and so do"
-                                + " all branches.",
-                        Style.EMPTY.fg(theme.warning())));
-            }
-            question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
-        } else if (removals.isEmpty()) {
-            question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
-            question.add(line("What came so far stays on the agents screen.", theme.label()));
-            esc = KeyMap.KEEP_RUNNING;
-        } else if (named.task().isPresent()) {
-            var task = named.task().get();
-            boolean keeping = choice.mode() == WorktreeChoice.Mode.KEEP || !named.hasWorktree();
-            if (!named.hasWorktree()) {
-                question.add(questionLine("Remove task? Its worktree is gone already."));
-            } else if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
-                question.add(questionLine("Delete the worktree with its uncommitted work, for good?"));
-            } else if (choice.mode() == WorktreeChoice.Mode.REMOVE) {
-                question.add(questionLine("Remove task and its worktree?"));
-            } else {
-                question.add(questionLine(
-                        named.tabOpen()
-                                ? named.status() == AgentQuestion.Status.FAILED
-                                        ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
-                                        : "Remove task and close its Herdr tab? Keep worktree in Y."
-                                : "Remove task and keep its worktree in Y?"));
-            }
-            question.add(line(task.folder().toString(), Style.EMPTY));
-            if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
-                question.add(line(lostFiles(choice.lost()), Style.EMPTY.fg(theme.warning())));
-            }
-            if (!keeping) {
-                question.add(line(
-                        "Its ignored files go too, and every tab of its Herdr workspace closes.",
-                        Style.EMPTY.fg(theme.warning())));
-            }
-            question.add(line(
-                    (keeping && named.hasWorktree() ? "Keep files and branch " : "Keep branch ") + task.branch(),
-                    theme.label()));
-        } else if (named.tabOpen()) {
-            question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
-                    + " and close its Herdr tab?"));
-            question.add(line(
-                    "The tab closes with " + agent + " in it. " + agent
-                            + " keeps its own history of the conversation; gh-luna cannot bring it back here.",
-                    theme.label()));
-        } else {
-            question.add(
-                    questionLine("Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
-            question.add(line("gh-luna cannot bring it back: y copies the answer first.", theme.label()));
-        }
-        if (removals.size() <= 1) {
-            question.add(line(
-                    "\u201c" + agentText(named.firstLine())
-                            + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
-                    theme.label()));
-        }
-        List<Span> middle = WorktreeChoice.offered(removals, choice)
-                ? List.of(
-                        Span.styled(" x ", theme.keyChip()),
-                        Span.styled(" " + KeyMap.worktreeSwitch(choice) + "   ", theme.keyLabel()))
-                : List.of();
-        return confirmation(question, middle, esc, true, width);
-    }
-
-    private Element confirmation(List<Line> question, List<Span> middle, String esc, boolean danger, int width) {
+    Element confirmation(List<Line> question, List<Span> middle, String esc, boolean danger, int width) {
         int dialogWidth = confirmWidth(width);
         List<Element> rows = new ArrayList<>();
         for (Line line : question) {
@@ -8921,7 +8626,7 @@ public final class AppView {
     }
 
     /** One column of space after the dialog's border. */
-    private static Line padded(Line line) {
+    static Line padded(Line line) {
         return Line.from(Span.raw(" ")).append(line);
     }
 
@@ -9036,7 +8741,7 @@ public final class AppView {
     }
 
     /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
-    private Line chooseKeys(String move, String enter) {
+    Line chooseKeys(String move, String enter) {
         return padded(Line.from(
                 Span.styled(" ↑↓ ", theme.keyChip()),
                 Span.styled(" " + move + "   ", theme.keyLabel()),
@@ -9478,7 +9183,7 @@ public final class AppView {
         return rows;
     }
 
-    private Line warningLine(String message) {
+    Line warningLine(String message) {
         return Line.from(Span.styled(" ! ", Style.EMPTY.fg(theme.warning()).bold()), Span.raw(message));
     }
 
@@ -9508,13 +9213,13 @@ public final class AppView {
     }
 
     /** The rows of a text being edited, wrapped at {@code room}, and the row of its cursor. */
-    private record EditorRows(List<Line> rows, int cursorRow) {}
+    record EditorRows(List<Line> rows, int cursorRow) {}
 
     /**
      * The text wrapped to {@code room} columns, the cursor's cell reversed when {@code cursor} is set. Without it, the
      * text shows from its start, as another field has the keys.
      */
-    private EditorRows editorRows(TextEdit edit, int room, boolean cursor) {
+    EditorRows editorRows(TextEdit edit, int room, boolean cursor) {
         List<Line> rows = new ArrayList<>();
         int cursorRow = 0;
         for (int index = 0; index < edit.lines().size(); index++) {
@@ -11358,13 +11063,13 @@ public final class AppView {
             Optional<AgentQuestion> run = agents.run(id);
             List<Span> spans = new ArrayList<>(List.of(
                     marker(selected),
-                    run.map(value -> Span.styled(value.status().symbol() + " ", agentStyle(value.status())))
+                    run.map(value -> Span.styled(value.status().symbol() + " ", agentView.agentStyle(value.status())))
                             .orElseGet(() -> Span.styled("· ", theme.label())),
                     Span.styled(pad("session", Math.max(RELATION_WIDTH, relationWidth)), theme.label())));
             if (run.isPresent()) {
                 spans.add(Span.styled(run.get().kind().title(), referenceStyle()));
                 spans.add(Span.raw(" " + run.get().status().word() + " · "
-                        + agentText(run.get().firstLine())));
+                        + AgentView.agentText(run.get().firstLine())));
             } else {
                 spans.add(Span.styled("removed", theme.label()));
             }
@@ -13082,25 +12787,25 @@ public final class AppView {
         return Line.from(Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()), Span.raw(message));
     }
 
-    private static Line line(String content, Style style) {
+    static Line line(String content, Style style) {
         return Line.from(Span.styled(content, style));
     }
 
     /** Text cut to its width with an ellipsis, each part keeping its colour. */
-    private static CutText cut(Text text) {
+    static CutText cut(Text text) {
         return new CutText(text);
     }
 
-    private static Element lineElement(Line line) {
+    static Element lineElement(Line line) {
         return cut(Text.from(line)).length(1);
     }
 
-    private static Element lines(List<Line> lines) {
+    static Element lines(List<Line> lines) {
         return cut(Text.from(lines.toArray(Line[]::new))).fill();
     }
 
     /** Lines in a block of exactly {@code rows} rows, where two blocks share a popup. */
-    private static Element lines(List<Line> lines, int rows) {
+    static Element lines(List<Line> lines, int rows) {
         return cut(Text.from(lines.toArray(Line[]::new))).length(rows);
     }
 
@@ -13116,764 +12821,19 @@ public final class AppView {
     }
 
     /** Padded to the display width, never cut: labels and keys are short. */
-    private static String pad(String value, int width) {
+    static String pad(String value, int width) {
         int gap = width - CharWidth.of(value);
         return gap > 0 ? value + " ".repeat(gap) : value + " ";
     }
 
-    private static String padLeft(String value, int width) {
+    static String padLeft(String value, int width) {
         return " ".repeat(Math.max(0, width - CharWidth.of(value))) + value;
     }
 
-    // Coding agents
-
-    /** Columns of text in the agent popup, for the question and the answer alike. */
-    static int agentTextWidth(int width) {
-        return bodyTextWidth(width);
-    }
-
-    /**
-     * Rows of the question being typed: the popup less its borders, the subject, the mode, the footer, and the rows that
-     * say what a mode does and which log or diff goes.
-     */
-    static int agentEditorRows(AgentPopup.Asking asking, int height) {
-        return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() || asking.sumsUp() ? 1 : 0));
-    }
-
-    /** Rows of the answer: the popup less its borders, the state, the question and the footer. */
-    static int agentAnswerRows(int height) {
-        return Math.max(1, height - 7);
-    }
-
-    /** The most rows the reason of a failure takes, so the answer above it keeps most of the popup. */
-    static final int AGENT_REASON_ROWS = 3;
-
-    /**
-     * Why a run failed, wrapped to the popup and cut to {@link #AGENT_REASON_ROWS}, with an ellipsis when cut. It stays
-     * above the answer at any scroll, before the message that did not go. Empty without either.
-     */
-    static List<String> agentReason(AgentQuestion run, int width) {
-        String reason = run.failureReason();
-        int room = Math.max(1, agentTextWidth(width) - 1);
-        List<String> undelivered = run.running() && reason.isBlank()
-                ? List.of()
-                : run.undelivered().map(text -> List.of(fit(text, room))).orElse(List.of());
-        if (reason.isBlank()) {
-            return undelivered;
-        }
-        String text = TerminalText.clean(reason).strip();
-        List<Integer> starts = TextEdit.starts(text, room);
-        List<String> rows = new ArrayList<>();
-        for (int chunk = 0; chunk < starts.size() && chunk < AGENT_REASON_ROWS; chunk++) {
-            int end = chunk + 1 < starts.size() ? starts.get(chunk + 1) : text.length();
-            rows.add(text.substring(starts.get(chunk), end).strip());
-        }
-        if (starts.size() > AGENT_REASON_ROWS) {
-            String last = rows.getLast();
-            rows.set(
-                    rows.size() - 1,
-                    CharWidth.of(last) + 1 > room
-                            ? CharWidth.truncateWithEllipsis(last, room, CharWidth.TruncatePosition.END)
-                            : last + "…");
-        }
-        rows.addAll(undelivered);
-        return List.copyOf(rows);
-    }
-
-    /**
-     * Rows of the answer in sight: those of {@link #agentAnswerRows} less the reason of a failure and the blank row under
-     * it. The view and the model's scroll both count with it, so the position shown and the last row agree.
-     */
-    static int agentVisibleRows(AgentQuestion run, int width, int height) {
-        int reason = agentReason(run, width).size();
-        return Math.max(1, agentAnswerRows(height) - (reason == 0 ? 0 : reason + 1));
-    }
-
-    /** The trust question's popup: wide enough for a path, narrow enough to leave the screen around it. */
-    private static int trustWidth(int width) {
-        return Math.min(76, width - 4);
-    }
-
-    private static List<KeyMap.Hint> removalHints(List<AgentQuestion> removals, WorktreeChoice choice) {
-        return KeyMap.removalHints(WorktreeChoice.offered(removals, choice), choice);
-    }
-
-    /** What each step of the agent popup lets the keys do. */
-    private static List<KeyMap.Hint> agentHints(AppState state, AgentPopup popup, int width) {
-        return switch (popup) {
-            case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
-            case AgentPopup.Refused refused ->
-                refused.message().contains("https://")
-                        ? List.of(
-                                new KeyMap.Hint("esc", leaving(refused)),
-                                new KeyMap.Hint("o", "link"),
-                                new KeyMap.Hint("q", "quit"))
-                        : KeyMap.agentLeaveHints(leaving(refused));
-            case AgentPopup.Trusting trusting ->
-                trusting.saving()
-                        ? KeyMap.agentLeaveHints(leaving(trusting.follows(), trusting.requestId()))
-                        : KeyMap.AGENT_TRUST_HINTS;
-            case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
-            case AgentPopup.Asking asking ->
-                KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
-            case AgentPopup.Showing showing -> {
-                if (showing.removal().isPresent()) {
-                    yield removalHints(List.of(showing.removal().get()), showing.worktree());
-                }
-                if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
-                    yield KeyMap.AGENT_OPEN_HINTS;
-                }
-                if (showing.links().list().isPresent()) {
-                    yield textLinksHints(showing.links().list().get());
-                }
-                Optional<AgentQuestion> run = state.agents().run(showing.runId());
-                List<KeyMap.Hint> hints = runHints(run, showing);
-                List<CommentText.Link> links = run.map(
-                                shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
-                        .orElse(List.of());
-                boolean listed =
-                        run.filter(shown -> listsItems(shown, state, width)).isPresent();
-                yield links.isEmpty() && !listed
-                        ? hints
-                        : withConversationLinks(hints, links, showing.links().link(links), listed);
-            }
-        };
-    }
-
-    /** What Esc does while a question is prepared: a reply goes back to its conversation, a Write task never launches. */
-    private static String leaving(Optional<Long> follows, long requestId) {
-        if (follows.isEmpty()) {
-            return "close";
-        }
-        return follows.get() == requestId ? "cancel" : "back";
-    }
-
-    private static String leaving(AgentPopup.Refused refused) {
-        return refused.follows().isPresent() ? "back" : "close";
-    }
-
-    /** Whether J has an issue or a pull request to go to from {@code run}. */
-    private static boolean listsItems(AgentQuestion run, AppState state, int width) {
-        return !ConversationLinks.listed(run, state.open(), width).rows().isEmpty();
-    }
-
-    private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {
-        boolean tabbed = run.filter(AgentQuestion::tabbed).isPresent();
-        if (run.filter(AgentQuestion::running).isPresent()) {
-            return tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
-        }
-        return KeyMap.agentEndedHints(
-                run.filter(AgentQuestion::continuable).isPresent(),
-                tabbed,
-                run.filter(AgentQuestion::reachable).isPresent(),
-                showing.opening() == AgentPopup.Showing.Opening.NO
-                        && run.filter(AgentQuestion::removable).isPresent());
-    }
-
-    private Style agentStyle(AgentQuestion.Status status) {
-        return switch (status) {
-            case STARTING, WORKING -> Style.EMPTY.fg(theme.warning());
-            case NEEDS_YOU -> Style.EMPTY.fg(theme.warning()).bold();
-            case DONE -> Style.EMPTY.fg(theme.success());
-            case FAILED -> Style.EMPTY.fg(theme.error()).bold();
-            case STOPPED -> Style.EMPTY.fg(theme.warning());
-        };
-    }
-
-    /**
-     * A run that ended unseen, on the row above the status bar of every screen but the agents screen, until it is seen.
-     * The runs that go are counted in the status bar instead, so the row costs the body a line only to announce an end.
-     */
-    private Line agentLine(AgentQuestion run, long unseen, int width, Instant now) {
-        String more = unseen > 1 ? " · " + (unseen - 1) + " more ended" : "";
-        return Line.from(Span.styled(
-                " " + fit(run.summary(now) + more, Math.max(1, width - 2)), agentStyle(run.status())));
-    }
-
-    private Element agentDialog(AppState state, AgentPopup popup, int width, int height, Instant now) {
-        AgentState agents = state.agents();
-        return switch (popup) {
-            case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
-            case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
-            case AgentPopup.Trusting trusting ->
-                agentTrustDialog(
-                        trusting,
-                        width,
-                        height,
-                        trusting.tabs()
-                                        && trusting.context()
-                                                .filter(IssueBrief::about)
-                                                .isPresent()
-                                || trusting.follows()
-                                        .flatMap(agents::run)
-                                        .flatMap(AgentQuestion::task)
-                                        .isPresent());
-            case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
-            case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
-            case AgentPopup.Showing showing ->
-                agents.run(showing.runId())
-                        .map(run -> {
-                            Element answer = agentRunDialog(run, showing, width, height, now);
-                            if (showing.removal().isPresent()) {
-                                AgentQuestion named = showing.removal().get();
-                                return stack(
-                                        answer, agentConfirmation(named, List.of(named), showing.worktree(), width));
-                            }
-                            if (showing.links().list().isPresent()) {
-                                return stack(
-                                        answer,
-                                        textLinksDialog(showing.links().list().get(), run.repo(), width, height));
-                            }
-                            return showing.opening() == AgentPopup.Showing.Opening.PROPOSED
-                                    ? stack(answer, agentOpenDialog(run, width))
-                                    : answer;
-                        })
-                        .orElseGet(() -> agentRefusedDialog(new AgentPopup.Refused("This run is gone"), width));
-        };
-    }
-
-    private Element agentLookingDialog(AgentPopup.Looking looking, int width) {
-        int dialogWidth = trustWidth(width);
-        List<Element> rows = new ArrayList<>();
-        boolean preparing = looking.follows().equals(Optional.of(looking.requestId()));
-        Line text = line(
-                (preparing ? "⋯ Preparing worktree " : "⋯ Looking for coding agents and checking ") + looking.folder(),
-                theme.label());
-        wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        String title = looking.context()
-                .filter(context -> IssueBrief.about(context) || JobBrief.about(context) || PullBrief.about(context))
-                .map(context -> "Ask an agent · " + context)
-                .orElse(preparing ? "Delegate" : "Ask an agent");
-        return popup(" " + title + " ", rows).width(dialogWidth).length(rows.size() + 2);
-    }
-
-    /** Why nothing can be asked here, and what to do about it. */
-    private Element agentRefusedDialog(AgentPopup.Refused refused, int width) {
-        int dialogWidth = trustWidth(width);
-        List<Element> rows = new ArrayList<>();
-        Line reason = Line.from(
-                Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
-                Span.raw(TerminalText.clean(refused.message())));
-        wrap(reason, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        rows.add(lineElement(Line.empty()));
-        List<Span> chips = new ArrayList<>(
-                List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" " + leaving(refused), theme.keyLabel())));
-        if (refused.message().contains("https://")) {
-            chips.add(Span.styled("   ", theme.keyLabel()));
-            chips.add(Span.styled(" o ", theme.keyChip()));
-            chips.add(Span.styled(" open the link", theme.keyLabel()));
-        }
-        rows.add(lineElement(padded(Line.from(chips))));
-        return dialog(" Ask an agent ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.error())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
-    }
-
-    /** The names a line of the trust question lists before it counts the others. */
-    private static final int TRUST_NAMES = 3;
-
-    /** The widest a name listed in a line of the trust question gets, so a long one leaves room for the others. */
-    private static final int TRUST_NAME_COLUMNS = 28;
-
     /** {@code value} cut to {@code width} columns with an ellipsis, never padded. */
-    private static String cut(String value, int width) {
+    static String cut(String value, int width) {
         return CharWidth.of(value) > width
                 ? CharWidth.truncateWithEllipsis(value, Math.max(1, width), CharWidth.TruncatePosition.END)
                 : value;
-    }
-
-    /**
-     * {@code lead} then the names, cleaned and cut, as many as fit in {@code cap} rows of {@code room} columns, and the
-     * count of the others: {@code a, b and 297 more}. With none of them fitting, only the count.
-     */
-    private static List<Line> nameRows(Span lead, String none, List<String> names, Style style, int cap, int room) {
-        for (int max = Math.min(names.size(), TRUST_NAMES); ; max--) {
-            String text;
-            if (names.isEmpty()) {
-                text = none;
-            } else if (max <= 0) {
-                text = plural(String.valueOf(names.size()), "file");
-            } else {
-                text = String.join(
-                        ", ",
-                        names.subList(0, max).stream()
-                                .map(name -> cut(TerminalText.clean(name), TRUST_NAME_COLUMNS))
-                                .toList());
-                if (names.size() > max) {
-                    text += " and " + (names.size() - max) + " more";
-                }
-            }
-            List<Line> rows = wrap(Line.from(lead, Span.styled(text, style)), room);
-            if (rows.size() <= cap || max <= 0) {
-                return rows.subList(0, Math.min(cap, rows.size()));
-            }
-        }
-    }
-
-    /**
-     * Whether agents may run in the clone: the folder, its repository, the files that can make an agent run something
-     * apart from those that only instruct it, and, asked again, what changed since. Every list is bounded, so the
-     * folder, the warning and the keys stay on screen whatever the folder holds.
-     */
-    private Element agentTrustDialog(AgentPopup.Trusting trusting, int width, int height, boolean write) {
-        int dialogWidth = trustWidth(width);
-        int room = dialogWidth - 5;
-        int inner = Math.max(1, height - 4);
-        AgentTrust.Inspection seen = trusting.seen();
-        Style warning = Style.EMPTY.fg(theme.warning());
-        List<Line> question = wrap(
-                questionLine(
-                        seen.known()
-                                ? "Trust this folder for coding agents again?"
-                                : "Let coding agents run in this folder?"),
-                room);
-        Line folder = Line.from(
-                Span.styled("Folder      ", theme.label()),
-                Span.raw(cut(TerminalText.clean(seen.folder().toString()), room - 12)));
-        Line repository = Line.from(
-                Span.styled("Repository  ", theme.label()),
-                Span.raw(cut(TerminalText.clean(seen.repository().orElse("none found on GitHub")), room - 12)));
-        Line heading = line("Files that can make an agent run something:", Style.EMPTY.bold());
-        List<Line> caution = wrap(
-                line(
-                        write
-                                ? "Write uses the agent’s normal permissions. These settings can run commands. No sandbox."
-                                : "gh-luna asks read-only and leaves these settings out, but an agent started here by you reads"
-                                        + " them. Trust only a folder you know.",
-                        theme.label()),
-                room);
-        Line keys = trusting.saving()
-                ? line("⋯ Keeping your answer", warning)
-                : Line.from(
-                        Span.styled(" enter ", theme.keyChip()),
-                        Span.styled(" trust   ", theme.keyLabel()),
-                        Span.styled(" esc ", theme.keyChip()),
-                        Span.styled(" cancel", theme.keyLabel()));
-        // Two rows for each list where they fit, one on a small screen; the files take what is left, one row at least
-        int fixed = question.size() + 3 + caution.size() + 1;
-        int cap = fixed + (seen.known() ? 2 : 0) + 2 + 1 <= inner ? 2 : 1;
-        List<Line> changedRows = !seen.known()
-                ? List.of()
-                : seen.changed().isEmpty()
-                        ? wrap(line("! It held another repository when you trusted it", warning), room)
-                                .subList(0, 1)
-                        : nameRows(
-                                Span.styled("! Changed since you trusted it: ", warning.bold()),
-                                "",
-                                seen.changed(),
-                                warning,
-                                cap,
-                                room);
-        List<Line> instructionRows = nameRows(
-                Span.styled("Instructions only: ", Style.EMPTY.bold()),
-                "none",
-                seen.files().instructions(),
-                Style.EMPTY,
-                cap,
-                room);
-        int spare = Math.max(0, inner - fixed - changedRows.size() - instructionRows.size() - 1);
-        // The blank rows go first when room is short: before the keys, before the warning, then under the repository
-        boolean blankKeys = spare-- > 0;
-        boolean blankCaution = spare-- > 0;
-        boolean blankTop = spare-- > 0;
-        int fileRows = 1 + Math.max(0, spare);
-
-        // The changed files first, so they are the ones listed when not all fit
-        List<String> runnable = new ArrayList<>(seen.files().runnable().keySet());
-        runnable.sort(Comparator.comparing((String name) -> !seen.changed().contains(name)));
-        long changedCount = runnable.stream().filter(seen.changed()::contains).count();
-        List<Line> files = new ArrayList<>();
-        if (runnable.isEmpty()) {
-            files.add(line("  none", theme.label()));
-        } else if (fileRows == 1 && runnable.size() > 1) {
-            files.add(Line.from(
-                    Span.styled("  ! ", warning),
-                    Span.raw(plural(String.valueOf(runnable.size()), "file")),
-                    Span.styled(changedCount == 0 ? "" : ", " + changedCount + " changed", warning.bold())));
-        } else {
-            int shown = runnable.size() > fileRows ? fileRows - 1 : runnable.size();
-            for (String name : runnable.subList(0, shown)) {
-                boolean changed = seen.changed().contains(name);
-                files.add(Line.from(
-                        Span.styled("  ! ", warning),
-                        Span.raw(cut(TerminalText.clean(name), room - 4 - (changed ? 9 : 0))),
-                        Span.styled(changed ? "  changed" : "", warning.bold())));
-            }
-            if (shown < runnable.size()) {
-                files.add(line("  … and " + (runnable.size() - shown) + " more", theme.label()));
-            }
-        }
-
-        List<Line> all = new ArrayList<>(question);
-        all.add(folder);
-        all.add(repository);
-        all.addAll(changedRows);
-        if (blankTop) {
-            all.add(Line.empty());
-        }
-        all.add(heading);
-        all.addAll(files);
-        all.addAll(instructionRows);
-        if (blankCaution) {
-            all.add(Line.empty());
-        }
-        all.addAll(caution);
-        if (blankKeys) {
-            all.add(Line.empty());
-        }
-        all.add(keys);
-        List<Element> rows = new ArrayList<>();
-        all.forEach(row -> rows.add(lineElement(padded(row))));
-        return dialog(" Trust for agents ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.warning())
-                .width(dialogWidth)
-                .length(Math.min(height - 2, rows.size() + 2));
-    }
-
-    /** The agents installed, one per row. */
-    private Element agentChooseDialog(AgentPopup.Choosing choosing, int width) {
-        int dialogWidth = confirmWidth(width);
-        AgentPopup.Asking editor = choosing.editor();
-        List<Element> rows = new ArrayList<>();
-        rows.add(lineElement(padded(line(
-                (editor.onIssue() || editor.sumsUp()
-                                ? editor.delegation().orElseThrow().context() + " of "
-                                : editor.onJob()
-                                        ? "A failed job of "
-                                        : editor.switchable() ? "Delegate work on " : "Ask about ")
-                        + editor.repo().fullName(),
-                theme.label()))));
-        rows.add(lineElement(Line.empty()));
-        for (int index = 0; index < choosing.choices().size(); index++) {
-            boolean selected = index == choosing.cursor();
-            rows.add(lineElement(selectable(
-                    List.of(
-                            marker(selected),
-                            Span.raw(choosing.choices().get(index).title())),
-                    selected,
-                    dialogWidth - 4)));
-        }
-        rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(
-                choosing.discarding()
-                        ? warningLine("Esc again drops your question; enter keeps it")
-                        : chooseKeys("agent", "choose")));
-        return popup(" Choose the agent ", rows).width(dialogWidth).length(rows.size() + 2);
-    }
-
-    /** The question being typed: which agent, the folder it reads, and the text. */
-    private Element agentAskDialog(AppState state, AgentPopup.Asking asking, int width, int height) {
-        EditorRows editor = editorRows(asking.edit(), agentTextWidth(width), true);
-        List<Element> elements = new ArrayList<>();
-        String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
-        Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
-        Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
-        Optional<JobBrief> job = JobBrief.of(state, asking);
-        Optional<PullBrief> pull = PullBrief.of(state, asking);
-        boolean reading = PullBrief.pending(state, asking);
-        String agent = asking.kind().title();
-        int room = agentTextWidth(width);
-        if (asking.onIssue()) {
-            boolean pending = issue.filter(IssueBrief::pending).isPresent();
-            elements.add(lineElement(agentIssueLine(brief, pending, room)));
-        } else if (asking.onJob()) {
-            elements.add(lineElement(agentJobLine(job, room)));
-        } else if (asking.sumsUp()) {
-            elements.add(lineElement(agentPullLine(context, pull, room)));
-        } else {
-            String about = context.isEmpty() ? "" : " · " + context;
-            elements.add(lineElement(Line.from(
-                    Span.styled(" Agent  ", theme.label()),
-                    Span.styled(agent, Style.EMPTY.bold()),
-                    Span.styled(cut(about, room - agent.length() - 8), theme.label()))));
-        }
-        boolean optional = (brief.isPresent() || job.isPresent() || pull.isPresent())
-                && asking.edit().text().isBlank();
-        if (asking.switchable()) {
-            elements.add(lineElement(agentModesLine(asking)));
-            elements.add(lineElement(line(
-                    cut("        " + agentLimits(asking), room),
-                    asking.write() ? Style.EMPTY.fg(theme.warning()) : theme.label())));
-        } else {
-            elements.add(lineElement(agentModeLine(asking, room)));
-        }
-        if (asking.onJob()) {
-            elements.add(lineElement(agentLogLine(job, agent, room)));
-        } else if (asking.sumsUp()) {
-            elements.add(lineElement(agentDiffLine(pull, reading, room)));
-        }
-        elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(asking, height))));
-        Line footer;
-        if (asking.discarding()) {
-            footer = warningLine("Esc again drops your question; ctrl+s sends it");
-        } else if (asking.note().isPresent()) {
-            footer = warningLine(TerminalText.clean(asking.note().get()));
-        } else {
-            footer = line(agentAskKeys(asking, optional, room), theme.label());
-        }
-        elements.add(lineElement(footer));
-        String title = asking.follows().isPresent()
-                ? " Reply to " + asking.kind().title() + " · " + asking.repo().fullName() + " "
-                : " Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ";
-        if (asking.onIssue()) {
-            title = " " + IssueBrief.titled(context, asking.write()) + (asking.write() ? " to " : " with ") + agent
-                    + " · " + asking.repo().fullName() + " ";
-        } else if (asking.onJob()) {
-            title = (asking.write() ? " Fix" : " Explain") + " a failed job with " + agent + " · "
-                    + asking.repo().fullName() + " ";
-        } else if (asking.sumsUp()) {
-            title = " Ask " + agent + " about " + PullBrief.named(asking.repo(), context) + " ";
-        } else if (asking.write()) {
-            title = " Delegate · " + asking.repo().fullName() + " ";
-        }
-        return popup(title, elements)
-                .borderColor(asking.write() ? theme.warning() : theme.accent())
-                .width(readerWidth(width))
-                .length(height - 2);
-    }
-
-    /** The keys of the question: on a narrow screen, those that say the least go first. */
-    private static String agentAskKeys(AgentPopup.Asking asking, boolean optional, int room) {
-        List<String> keys = new ArrayList<>();
-        keys.add("ctrl+s " + asking.verb(asking.write()));
-        if (asking.switchable()) {
-            keys.add("tab to " + (asking.write() ? "Read-only" : "Write"));
-        }
-        keys.add(optional ? "prompt optional" : "enter new line");
-        keys.add(asking.several() ? "esc back" : "esc cancel");
-        String all = " " + String.join(" · ", keys);
-        if (CharWidth.of(all) <= room) {
-            return all;
-        }
-        keys.remove(keys.size() - 2);
-        return " " + String.join(" · ", keys);
-    }
-
-    /** Both modes with what each does, the one on marked: Tab goes to the other. */
-    private Line agentModesLine(AgentPopup.Asking asking) {
-        boolean write = asking.write();
-        return Line.from(
-                Span.styled(" Mode   ", theme.label()),
-                Span.styled(
-                        (write ? "○" : "●") + " Read-only: " + asking.verb(false),
-                        write ? theme.label() : Style.EMPTY.fg(theme.success()).bold()),
-                Span.raw("  "),
-                Span.styled(
-                        (write ? "●" : "○") + " Write: " + asking.verb(true),
-                        write ? Style.EMPTY.fg(theme.warning()).bold() : theme.label()));
-    }
-
-    /** What the mode on lets the agent do, and where. */
-    private static String agentLimits(AgentPopup.Asking asking) {
-        boolean codex = asking.kind() == AgentKind.CODEX;
-        if (asking.write()) {
-            return (codex ? "Codex's workspace sandbox" : "No sandbox") + " · a new worktree and branch";
-        }
-        return "Changes nothing · " + (codex ? "shell in a read-only sandbox · " : "reads ") + asking.folder();
-    }
-
-    /** The failed job: its name and the step that failed. */
-    private Line agentJobLine(Optional<JobBrief> job, int room) {
-        String name = job.map(JobBrief::title).orElse("");
-        String step = job.map(JobBrief::step)
-                .filter(text -> !text.isEmpty())
-                .map(text -> " · failed at " + text)
-                .orElse(job.isEmpty() ? "its log is closed" : "");
-        String shown = cut(name, room - 8);
-        return Line.from(
-                Span.styled(" Job    ", theme.label()),
-                Span.styled(shown, Style.EMPTY.bold()),
-                Span.styled(cut(step, room - 8 - CharWidth.of(shown)), theme.label()));
-    }
-
-    /** That the log leaves the machine, and with what risk: GitHub masks only the secrets it knows. */
-    private Line agentLogLine(Optional<JobBrief> job, String agent, int room) {
-        String lines = plural(String.valueOf(job.map(JobBrief::lines).orElse(0)), "line");
-        String full = lines + " sent to " + agent + "'s provider · may hold secrets";
-        String text = CharWidth.of(full) <= room - 8 ? full : lines + " to its provider, may hold secrets";
-        return Line.from(
-                Span.styled(" Log    ", theme.label()),
-                Span.styled(cut(text, room - 8), Style.EMPTY.fg(theme.warning())));
-    }
-
-    /** The pull request, by its number and its title. */
-    private Line agentPullLine(String context, Optional<PullBrief> pull, int room) {
-        String title = pull.map(PullBrief::title).orElse("");
-        return Line.from(
-                Span.styled(" PR     ", theme.label()),
-                Span.styled(cut(context.substring("PR ".length()) + " " + title, room - 8), Style.EMPTY.bold()));
-    }
-
-    /** How much of the diff goes with the question, and which files do not. */
-    private Line agentDiffLine(Optional<PullBrief> pull, boolean reading, int room) {
-        String text = reading ? "⋯ reading it" : pull.map(PullBrief::diff).orElse("not read");
-        boolean warned = !reading && pull.filter(PullBrief::whole).isEmpty();
-        return Line.from(
-                Span.styled(" Diff   ", theme.label()),
-                Span.styled(cut(text, room - 8), warned ? Style.EMPTY.fg(theme.warning()) : theme.label()));
-    }
-
-    /** The issue, by its title, with what goes with it. */
-    private Line agentIssueLine(Optional<IssueBrief> brief, boolean pending, int room) {
-        String name = brief.map(IssueBrief::title).orElse("");
-        String state = pending ? "⋯ reading it" : brief.map(IssueBrief::said).orElse("could not be read");
-        String after = name.isEmpty() ? state : " · " + state;
-        return Line.from(
-                Span.styled(" Issue  ", theme.label()),
-                Span.styled(cut(name, room - 8 - CharWidth.of(after)), Style.EMPTY.bold()),
-                Span.styled(after, theme.label()));
-    }
-
-    /** What the agent may do, and where: the last thing said before Ctrl+S sends the question. */
-    private Line agentModeLine(AgentPopup.Asking asking, int room) {
-        String mode = asking.write() ? "Write" : "Read-only";
-        String where = asking.write() && asking.follows().isEmpty()
-                ? "a new worktree"
-                : asking.folder().toString();
-        boolean codex = asking.kind() == AgentKind.CODEX;
-        String limits = asking.write()
-                ? codex ? "Codex's workspace sandbox · " : "no sandbox · "
-                : codex ? "shell in a read-only sandbox · " : "";
-        Style style = Style.EMPTY.fg(asking.write() ? theme.warning() : theme.success());
-        return Line.from(
-                Span.styled(" Mode   ", theme.label()),
-                Span.styled(mode, style.bold()),
-                Span.styled(" · " + cut(limits + where, room - mode.length() - 11), theme.label()));
-    }
-
-    /** The conversation leaves the read-only question behind: what the agent may do there, then Enter. */
-    private Element agentOpenDialog(AgentQuestion run, int width) {
-        String agent = run.kind().title();
-        return agentConfirm(
-                List.of(
-                        questionLine("Open this conversation with " + agent + " in a Herdr tab?"),
-                        line(
-                                agent + " runs there as you set it up, with its normal tools: it may change files in "
-                                        + run.folder() + ".",
-                                Style.EMPTY),
-                        line("It goes on when gh-luna quits. What is said there does not show here.", theme.label())),
-                width);
-    }
-
-    private Element agentConfirm(List<Line> question, int width) {
-        int dialogWidth = confirmWidth(width);
-        List<Element> rows = new ArrayList<>();
-        for (Line line : question) {
-            wrap(line, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        }
-        rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(padded(confirmChips(List.of(), "back"))));
-        return dialog(" Confirm ", rows.toArray(Element[]::new))
-                .rounded()
-                .borderColor(theme.accent())
-                .width(dialogWidth)
-                .length(rows.size() + 2);
-    }
-
-    /** The state of a run in a few words, with the time spent and what the agent does now. */
-    static String agentState(AgentQuestion run, Instant now) {
-        String spent = AgentQuestion.clock(run.elapsed(now));
-        return switch (run.status()) {
-            case STARTING -> "⋯ Starting · " + spent;
-            case WORKING -> "⋯ Working · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
-            case NEEDS_YOU -> "? Needs you · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
-            case DONE -> "✓ Answered in " + spent;
-            case FAILED -> "✗ Failed after " + spent;
-            case STOPPED -> "! Stopped after " + spent;
-        };
-    }
-
-    /** Where a conversation is, after its state: hidden behind gh-luna, or in a tab of Herdr. */
-    static String tabState(AgentQuestion run) {
-        if (run.inTab().isEmpty()) {
-            return " · background";
-        }
-        if (run.status() == AgentQuestion.Status.NEEDS_YOU) {
-            return "";
-        }
-        AgentQuestion.InTab tab = run.inTab().get();
-        if (tab.closing()) {
-            return " · closing its Herdr tab";
-        }
-        if (tab.open()) {
-            return " · in a Herdr tab";
-        }
-        if (run.worktreeNote().isPresent()) {
-            return " · " + run.worktreeNote().get();
-        }
-        return tab.opening() ? " · opening a Herdr tab" : " · its Herdr tab is closed";
-    }
-
-    /** A run: its state, the question, and the answer laid out from Markdown as it arrives. */
-    private Element agentRunDialog(AgentQuestion run, AgentPopup.Showing showing, int width, int height, Instant now) {
-        int room = agentTextWidth(width);
-        List<CommentText.Row> rows = AgentAnswerText.rows(run, room);
-        int visible = agentVisibleRows(run, width, height);
-        int last = Math.max(0, rows.size() - visible);
-        int start = showing.following() ? last : Math.min(showing.scroll(), last);
-        int end = Math.min(rows.size(), start + visible);
-        List<Element> elements = new ArrayList<>();
-        elements.add(lineElement(Line.from(
-                Span.raw(" "),
-                Span.styled(
-                        fit(
-                                run.task().map(task -> task.label() + " · ").orElse("")
-                                        + agentState(run, now)
-                                        + tabState(run),
-                                Math.max(1, room)),
-                        agentStyle(run.status())))));
-        // A conversation has its questions among the rows below: this one then only counts them
-        elements.add(lineElement(
-                run.earlier().isEmpty()
-                        ? Line.from(
-                                Span.styled(" Q  ", theme.label()),
-                                Span.styled(
-                                        fit(TerminalText.clean(run.firstLine()), Math.max(1, room - 3)),
-                                        Style.EMPTY.bold()))
-                        : line(" Conversation of " + (run.earlier().size() + 1) + " questions", theme.label())));
-        // A failure says why, and what did not go, on fixed rows above the answer, wherever the answer is scrolled
-        List<String> reason = agentReason(run, width);
-        if (!reason.isEmpty()) {
-            reason.forEach(row -> elements.add(lineElement(line(" " + row, agentStyle(run.status())))));
-            elements.add(lineElement(Line.empty()));
-        }
-        Optional<CommentText.Link> chosen = showing.links().link(CommentText.links(rows));
-        List<Line> text = new ArrayList<>();
-        for (int index = start; index < end; index++) {
-            text.add(indented(markedSpans(rows.get(index), chosen, index)));
-        }
-        elements.add(lines(text, visible));
-        Line footer;
-        if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
-            footer = warningLine("⋯ Opening " + run.kind().title() + " in a Herdr tab");
-        } else if (showing.note().isPresent()) {
-            footer = line(" " + TerminalText.clean(showing.note().get()), theme.label());
-        } else {
-            String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-            String keys;
-            if (run.tabbed()) {
-                keys = run.running()
-                        ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply" : " y copy")
-                                + (run.continuable() || run.reachable() ? " · t go to tab" : "")
-                                + " · n new question · esc close";
-            } else {
-                keys = run.running()
-                        ? " x stop · y copy · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply · t open in Herdr" : " y copy")
-                                + " · n new question · esc close";
-            }
-            if (run.removable()) {
-                keys = " del remove ·" + keys;
-            }
-            footer = line(keys + position, theme.label());
-        }
-        elements.add(lineElement(footer));
-        return popup(" " + run.kind().title() + " · " + run.repo().fullName() + " ", elements)
-                .width(readerWidth(width))
-                .length(height - 2);
     }
 }

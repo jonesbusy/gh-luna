@@ -495,7 +495,7 @@
   `AgentState.MAX_RUNNING` (4) and `MAX_KEPT` (20) refuse a new question with the reason, checked again on `Enter`;
   nothing is queued and no answer is dropped. `Effect.CheckAgents` (`AgentWork.check`) tells the screen why none can
   start. The status bar counts the runs that go (`AppView.agentCount`, not on the agents screen, whose title counts
-  them); the row above it (`agentLine`) announces only an end not seen yet.
+  them); the row above it (`AgentView.agentLine`) announces only an end not seen yet.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 
