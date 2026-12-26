@@ -868,7 +868,7 @@ public final class KeyMap {
      * @param reply whether the selected run accepts a message
      * @param escapable whether Esc has a note or a keyword to clear before it leaves
      * @param back where Esc goes then
-     * @param linked whether the selected run is about an issue or a pull request, which J opens
+     * @param linked whether the selected run is about an issue or a pull request, or names one, which J opens
      */
     public static List<Hint> agentsHints(
             boolean selected,

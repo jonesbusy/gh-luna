@@ -301,6 +301,45 @@ class AgentSessionLinksTest {
     }
 
     @Test
+    void jIsOfferedForWhatTheAnswerNamesAndForThePullRequestOfTheBranch() {
+        AppModel model = with(working(reading("")));
+        long id = run(model).id();
+        model.onAgentRecorded(
+                id,
+                new Conversation(
+                        List.of(new Conversation.Turn(
+                                "Look", "It is #12", Conversation.Ending.DONE, Optional.empty(), "")),
+                        false,
+                        Optional.empty()));
+        model.update(Command.SHOW_AGENTS);
+        assertTrue(hinted(model, "J", "linked"));
+
+        AgentTask task = reading("");
+        model = with(working(task));
+        model.onPulls(model.state().open().listsId(), new Items.Ready(List.of(onBranch(task.branch()))));
+        model.update(Command.SHOW_AGENTS);
+        assertTrue(hinted(model, "J", "linked"));
+        model.update(Command.OPEN);
+        assertTrue(hinted(model, "J", "links"), AppView.hintsFor(model.state()).toString());
+    }
+
+    private static WorkItem onBranch(String branch) {
+        WorkItem item = PullFixtures.item(42);
+        return new WorkItem(
+                item.kind(),
+                item.repo(),
+                item.number(),
+                item.title(),
+                item.author(),
+                item.state(),
+                item.draft(),
+                Optional.of(branch),
+                List.of(),
+                item.updatedAt(),
+                item.url());
+    }
+
+    @Test
     void jOnARunAboutNothingSaysSo() {
         AppModel model = with(working(reading("")));
         model.update(Command.SHOW_AGENTS);

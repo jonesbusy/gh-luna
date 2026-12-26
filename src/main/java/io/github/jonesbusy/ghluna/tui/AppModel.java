@@ -17692,40 +17692,9 @@ public final class AppModel {
                     setAgentPopup(showing.withLinks(ConversationLinks.NONE));
                     return Effect.NONE;
                 });
-            case LINKED -> Optional.of(openTextLinks(sessionLinks(run), run.repo()));
+            case LINKED -> Optional.of(openTextLinks(ConversationLinks.listed(run, state.open(), width), run.repo()));
             default -> Optional.empty();
         };
-    }
-
-    /**
-     * What J lists for a session: the issue or the pull request it was asked about, the pull requests of its branch the
-     * open repository lists, then what its answers link to.
-     */
-    private TextLinks sessionLinks(AgentQuestion run) {
-        List<CommentText.Link> links = new ArrayList<>();
-        run.item().ifPresent(item -> links.add(itemLink(item)));
-        if (run.task().isPresent()
-                && state.open() != null
-                && state.open().repo().equals(run.repo())) {
-            Optional<String> branch = run.task().map(AgentTask::branch);
-            state.open().work().pulls().allRows().stream()
-                    .filter(pull -> pull.branch().equals(branch))
-                    .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
-        }
-        boolean own = !links.isEmpty();
-        links.addAll(CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(width))));
-        return TextLinks.of(
-                "agent:" + run.id(),
-                run.kind().title() + (own ? "'s session" : "'s answer"),
-                links,
-                run.repo(),
-                Optional.empty(),
-                List.of());
-    }
-
-    private static CommentText.Link itemLink(ItemRef item) {
-        return new CommentText.Link(
-                "https://github.com/" + item.repo().fullName() + "/issues/" + item.number(), List.of());
     }
 
     /** Whether {@code target} is what the conversation is over: closing it shows it, and leaves Esc nothing to undo. */
@@ -18599,7 +18568,7 @@ public final class AppModel {
         if (run.isEmpty()) {
             return Effect.NONE;
         }
-        TextLinks links = sessionLinks(run.get());
+        TextLinks links = ConversationLinks.listed(run.get(), state.open(), width);
         if (links.rows().isEmpty()) {
             setAgentList(agents.list()
                     .withNote(

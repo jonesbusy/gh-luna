@@ -7032,11 +7032,11 @@ public final class AppView {
                 .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
     }
 
-    /** The keys of a conversation {@code about} an item or with a link, right after Esc, since a narrow bar drops the middle ones. */
+    /** The keys of a conversation with a link, or for which J lists an item, right after Esc, since a narrow bar drops the middle ones. */
     private static List<KeyMap.Hint> withConversationLinks(
-            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean about) {
+            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean listed) {
         List<KeyMap.Hint> added = links.isEmpty() ? new ArrayList<>() : linkHints(chosen);
-        if (about || linksToItem(links)) {
+        if (listed) {
             added.add(KeyMap.TEXT_LINKS_HINT);
         }
         List<KeyMap.Hint> shown = new ArrayList<>(hints);
@@ -7058,7 +7058,7 @@ public final class AppView {
             return KeyMap.DOCTOR_HINTS;
         }
         if (state.agents().popup().isPresent()) {
-            return agentHints(state.agents(), state.agents().popup().get(), width);
+            return agentHints(state, state.agents().popup().get(), width);
         }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
@@ -7492,7 +7492,7 @@ public final class AppView {
                     list.escapable(),
                     backName(list.back(), state),
                     !list.marked().isEmpty(),
-                    selected.flatMap(AgentQuestion::item).isPresent());
+                    selected.filter(run -> listsItems(run, state, width)).isPresent());
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
@@ -13199,7 +13199,7 @@ public final class AppView {
     }
 
     /** What each step of the agent popup lets the keys do. */
-    private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup, int width) {
+    private static List<KeyMap.Hint> agentHints(AppState state, AgentPopup popup, int width) {
         return switch (popup) {
             case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
             case AgentPopup.Refused refused ->
@@ -13226,15 +13226,16 @@ public final class AppView {
                 if (showing.links().list().isPresent()) {
                     yield textLinksHints(showing.links().list().get());
                 }
-                Optional<AgentQuestion> run = agents.run(showing.runId());
+                Optional<AgentQuestion> run = state.agents().run(showing.runId());
                 List<KeyMap.Hint> hints = runHints(run, showing);
                 List<CommentText.Link> links = run.map(
                                 shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
                         .orElse(List.of());
-                boolean about = run.flatMap(AgentQuestion::item).isPresent();
-                yield links.isEmpty() && !about
+                boolean listed =
+                        run.filter(shown -> listsItems(shown, state, width)).isPresent();
+                yield links.isEmpty() && !listed
                         ? hints
-                        : withConversationLinks(hints, links, showing.links().link(links), about);
+                        : withConversationLinks(hints, links, showing.links().link(links), listed);
             }
         };
     }
@@ -13249,6 +13250,11 @@ public final class AppView {
 
     private static String leaving(AgentPopup.Refused refused) {
         return refused.follows().isPresent() ? "back" : "close";
+    }
+
+    /** Whether J has an issue or a pull request to go to from {@code run}. */
+    private static boolean listsItems(AgentQuestion run, AppState state, int width) {
+        return !ConversationLinks.listed(run, state.open(), width).rows().isEmpty();
     }
 
     private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {
