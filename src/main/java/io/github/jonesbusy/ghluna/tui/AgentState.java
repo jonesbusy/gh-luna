@@ -13,9 +13,14 @@ import java.util.Optional;
  * @param runs oldest first, each matched by its id; a run stays, its answer with it, until removed on the agents screen
  * @param chosen the agent picked in the popup, used again for the rest of the session while it is installed
  * @param list the agents screen, kept between two visits
+ * @param pull the changed files of the pull request the popup was opened on, dropped when it closes
  */
 public record AgentState(
-        List<AgentQuestion> runs, Optional<AgentPopup> popup, Optional<AgentKind> chosen, AgentList list) {
+        List<AgentQuestion> runs,
+        Optional<AgentPopup> popup,
+        Optional<AgentKind> chosen,
+        AgentList list,
+        Optional<PullBrief.Files> pull) {
 
     /** How many runs may go at once. Past it gh-luna says so, and queues nothing. */
     static final int MAX_RUNNING = 4;
@@ -27,7 +32,7 @@ public record AgentState(
     static final int MAX_KEPT = 20;
 
     public static final AgentState NONE =
-            new AgentState(List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL);
+            new AgentState(List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL, Optional.empty());
 
     public AgentState {
         runs = List.copyOf(runs);
@@ -108,34 +113,38 @@ public record AgentState(
     }
 
     AgentState withPopup(Optional<AgentPopup> value) {
-        return new AgentState(runs, value, chosen, list);
+        return new AgentState(runs, value, chosen, list, value.isEmpty() ? Optional.empty() : pull);
+    }
+
+    AgentState withPull(PullBrief.Files value) {
+        return new AgentState(runs, popup, chosen, list, Optional.of(value));
     }
 
     AgentState withChosen(AgentKind value) {
-        return new AgentState(runs, popup, Optional.of(value), list);
+        return new AgentState(runs, popup, Optional.of(value), list, pull);
     }
 
     AgentState withList(AgentList value) {
-        return new AgentState(runs, popup, chosen, value);
+        return new AgentState(runs, popup, chosen, value, pull);
     }
 
     /** {@code run} replaces the run of the same id; a run removed meanwhile stays removed. */
     AgentState with(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.replaceAll(each -> each.id() == run.id() ? run : each);
-        return new AgentState(kept, popup, chosen, list);
+        return new AgentState(kept, popup, chosen, list, pull);
     }
 
     /** A new run, beside the others: the runs that ended stay, with their answers. */
     AgentState started(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.add(run);
-        return new AgentState(kept, popup, chosen, list);
+        return new AgentState(kept, popup, chosen, list, pull);
     }
 
     /** The run of {@code id} off the list, with its answer. */
     AgentState without(long id) {
-        return new AgentState(runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list);
+        return new AgentState(runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull);
     }
 
     /** Every run that ended counts as seen: the agents screen shows how each one ended. */
@@ -146,6 +155,7 @@ public record AgentState(
                         .toList(),
                 popup,
                 chosen,
-                list);
+                list,
+                pull);
     }
 }

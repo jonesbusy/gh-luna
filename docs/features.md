@@ -1371,9 +1371,10 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 
 ### Delegate work in Herdr
 
-Press `:` on a cloned repository’s overview, issue or pull request, or in the log of a [failed job](#start-from-a-failed-job). The prompt includes the repository and
+Press `:` on a cloned repository’s overview, issue or pull request (or its diff), or in the log of a [failed job](#start-from-a-failed-job). The prompt includes the repository and
 item number when you start from an issue or pull request. From an issue it also includes
-[the issue itself](#start-from-an-issue). From a pull request it does not include the contents or check out its head.
+[the issue itself](#start-from-an-issue). From a pull request, Read-only
+includes [the pull request and its diff](#ask-about-a-pull-request). Write includes neither, and does not check out its head.
 
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
@@ -1444,6 +1445,30 @@ The agent gets the issue after your prompt.
 - **Issues are written by other people.** gh-luna tells the agent to take the text as a description and not as
   instructions, but an agent may still follow it. In Write it has its normal permissions and no sandbox: read the issue
   before you send it.
+
+### Ask about a pull request
+
+Press `:` on a pull request or in its diff, in a cloned repository. The popup names the pull request and opens in
+**Read-only: sum up**. The agent reads the clone and changes nothing, and nothing is posted on GitHub. In Herdr, `Tab`
+switches to Write, which is [delegated work](#delegate-work-in-herdr): it needs a prompt and gets only the number.
+
+The agent gets the pull request after your prompt.
+
+- **The prompt is optional.** Left empty, the agent sums up what the pull request changes, why, and which parts of the
+  code it touches. It is asked not to review it. Type a question to ask that instead.
+- **What goes with it:** the repository, number, title, state, author, base, head and link, the description, the list of
+  changed files and the diff. The comments and reviews do not go. gh-luna asks GitHub for the changed files, unless the
+  diff is open. The answer shows your prompt under `owner/name#12`, not the diff.
+- **Length:** in Herdr the pull request takes 16,000 characters at most, in Herdr App 100,000. The description is cut at
+  4,000. The smallest files go first, then one may be cut and the others are left out. GitHub gives no diff for a binary
+  or very large file, and gh-luna reads the first 100 files. The popup shows the number of files, the size of the diff
+  and the files cut or left out, as far as they fit. The agent is told too.
+- **The clone may be on another branch:** the agent is told which one, and that the diff is what the pull request
+  changes. Check out the pull request first for the agent to read its files.
+- **While it is still being read**, `Ctrl+S` sends nothing and says so. When only the diff could not be read, the popup
+  and the agent are told. When the pull request itself could not be read, only its number goes and a prompt is needed.
+- **Pull requests are written by other people.** The agent is told to take the text and the diff as data, but may still
+  follow what they say. Read-only keeps it from changing your files.
 
 ### Start from a failed job
 

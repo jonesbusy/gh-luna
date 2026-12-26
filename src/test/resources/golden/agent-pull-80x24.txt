@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Claude Code about octocat/gh-luna#42 ────────────────────────────────╮─╮
+│ │ PR     #42 Add the thing                                                 │ │
+│ │ Mode   ● Read-only: sum up  ○ Write: delegate                            │ │
+│ │        Changes nothing · reads /work/gh-luna                             │ │
+│ │ Diff   2 files · 21 B                                                    │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │ ctrl+s sum up · tab to Write · prompt optional · esc cancel              │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  sum up  tab  mode  enter  new line  ↑↓←→  move  esc  cancel ⋯ loading

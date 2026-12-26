@@ -13007,10 +13007,10 @@ public final class AppView {
 
     /**
      * Rows of the question being typed: the popup less its borders, the subject, the mode, the footer, and the rows that
-     * say what a mode does and which log goes.
+     * say what a mode does and which log or diff goes.
      */
     static int agentEditorRows(AgentPopup.Asking asking, int height) {
-        return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() ? 1 : 0));
+        return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() || asking.sumsUp() ? 1 : 0));
     }
 
     /** Rows of the answer: the popup less its borders, the state, the question and the footer. */
@@ -13191,7 +13191,7 @@ public final class AppView {
                 theme.label());
         wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         String title = looking.context()
-                .filter(context -> IssueBrief.about(context) || JobBrief.about(context))
+                .filter(context -> IssueBrief.about(context) || JobBrief.about(context) || PullBrief.about(context))
                 .map(context -> "Ask an agent · " + context)
                 .orElse(preparing ? "Delegate" : "Ask an agent");
         return popup(" " + title + " ", rows).width(dialogWidth).length(rows.size() + 2);
@@ -13389,7 +13389,7 @@ public final class AppView {
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
-                (editor.onIssue()
+                (editor.onIssue() || editor.sumsUp()
                                 ? editor.delegation().orElseThrow().context() + " of "
                                 : editor.onJob()
                                         ? "A failed job of "
@@ -13422,6 +13422,8 @@ public final class AppView {
         Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
         Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
         Optional<JobBrief> job = JobBrief.of(state, asking);
+        Optional<PullBrief> pull = PullBrief.of(state, asking);
+        boolean reading = PullBrief.pending(state, asking);
         String agent = asking.kind().title();
         int room = agentTextWidth(width);
         if (asking.onIssue()) {
@@ -13429,6 +13431,8 @@ public final class AppView {
             elements.add(lineElement(agentIssueLine(brief, pending, room)));
         } else if (asking.onJob()) {
             elements.add(lineElement(agentJobLine(job, room)));
+        } else if (asking.sumsUp()) {
+            elements.add(lineElement(agentPullLine(context, pull, room)));
         } else {
             String about = context.isEmpty() ? "" : " · " + context;
             elements.add(lineElement(Line.from(
@@ -13436,8 +13440,8 @@ public final class AppView {
                     Span.styled(agent, Style.EMPTY.bold()),
                     Span.styled(cut(about, room - agent.length() - 8), theme.label()))));
         }
-        boolean optional =
-                (brief.isPresent() || job.isPresent()) && asking.edit().text().isBlank();
+        boolean optional = (brief.isPresent() || job.isPresent() || pull.isPresent())
+                && asking.edit().text().isBlank();
         if (asking.switchable()) {
             elements.add(lineElement(agentModesLine(asking)));
             elements.add(lineElement(line(
@@ -13448,6 +13452,8 @@ public final class AppView {
         }
         if (asking.onJob()) {
             elements.add(lineElement(agentLogLine(job, agent, room)));
+        } else if (asking.sumsUp()) {
+            elements.add(lineElement(agentDiffLine(pull, reading, room)));
         }
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(asking, height))));
         Line footer;
@@ -13468,6 +13474,8 @@ public final class AppView {
         } else if (asking.onJob()) {
             title = (asking.write() ? " Fix" : " Explain") + " a failed job with " + agent + " · "
                     + asking.repo().fullName() + " ";
+        } else if (asking.sumsUp()) {
+            title = " Ask " + agent + " about " + PullBrief.named(asking.repo(), context) + " ";
         } else if (asking.write()) {
             title = " Delegate · " + asking.repo().fullName() + " ";
         }
@@ -13539,6 +13547,23 @@ public final class AppView {
         return Line.from(
                 Span.styled(" Log    ", theme.label()),
                 Span.styled(cut(text, room - 8), Style.EMPTY.fg(theme.warning())));
+    }
+
+    /** The pull request, by its number and its title. */
+    private Line agentPullLine(String context, Optional<PullBrief> pull, int room) {
+        String title = pull.map(PullBrief::title).orElse("");
+        return Line.from(
+                Span.styled(" PR     ", theme.label()),
+                Span.styled(cut(context.substring("PR ".length()) + " " + title, room - 8), Style.EMPTY.bold()));
+    }
+
+    /** How much of the diff goes with the question, and which files do not. */
+    private Line agentDiffLine(Optional<PullBrief> pull, boolean reading, int room) {
+        String text = reading ? "⋯ reading it" : pull.map(PullBrief::diff).orElse("not read");
+        boolean warned = !reading && pull.filter(PullBrief::whole).isEmpty();
+        return Line.from(
+                Span.styled(" Diff   ", theme.label()),
+                Span.styled(cut(text, room - 8), warned ? Style.EMPTY.fg(theme.warning()) : theme.label()));
     }
 
     /** The issue, by its title, with what goes with it. */

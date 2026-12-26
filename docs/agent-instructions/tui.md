@@ -436,7 +436,10 @@
   A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on
   view, matched by `Delegation.context()`), after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
   message there. One opened on the log of a failed job carries a `JobBrief` the same way, from the `LogView` on screen
-  (`JobBrief.shown`, which also decides whether `:` is offered). Both are cut there, so the run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
+  (`JobBrief.shown`, which also decides whether `:` is offered). A read-only one
+  opened on a pull request or its diff (`Asking.sumsUp`) carries a `PullBrief`: `:` also returns `Effect.LoadAgentPull`,
+  whose files wait in `AgentState.pull` until the popup closes, unless the open diff has them. All are cut there, so the
+  run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
   In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the messages `pending` until their matching turns appear (one turn each), those given
