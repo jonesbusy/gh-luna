@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * The tab on a repository screen and the lists behind the tabs. {@code pull} is the pull request open from the pull
@@ -9,8 +10,8 @@ import java.util.Optional;
  * of the tabs. At most one is open. {@code files} is the file tree on the overview: the clone's, or for a repository
  * that is not cloned the one {@code remote} read from GitHub.
  *
- * @param closedPulls whether the pull requests tab lists closed and merged pull requests too, not only open ones
- * @param closedIssues whether the issues tab lists closed issues too, not only open ones
+ * @param pullList the pull requests tab, whose closed ones are the merged ones too
+ * @param issueList the issues tab
  * @param popup the branch picker or the file viewer over the overview, the new issue popup, the workflow picker and a
  *     run over the actions tab, or a release over the releases tab
  * @param actions the workflow runs of the actions tab
@@ -22,14 +23,12 @@ import java.util.Optional;
  */
 public record RepoWork(
         Section section,
-        Pane pulls,
-        Pane issues,
+        ItemList pullList,
+        ItemList issueList,
         Optional<PullScreen> pull,
         Optional<IssueScreen> issue,
         FileTree files,
         Dashboard.Bulk bulk,
-        boolean closedPulls,
-        boolean closedIssues,
         Optional<RepoPopup> popup,
         ActionsTab actions,
         ReleasesTab releases,
@@ -45,17 +44,51 @@ public record RepoWork(
         conversation = pull.isEmpty() && issue.isEmpty() ? Optional.empty() : conversation;
     }
 
+    /**
+     * The list of a tab.
+     *
+     * @param closed whether it lists the closed ones too, not only the open ones
+     */
+    record ItemList(Pane pane, boolean closed) {
+
+        static final ItemList LOADING = new ItemList(Pane.loading(), false);
+
+        ItemList withPane(Pane value) {
+            return new ItemList(value, closed);
+        }
+
+        ItemList withClosed(boolean value) {
+            return new ItemList(pane, value);
+        }
+    }
+
+    public Pane pulls() {
+        return pullList.pane();
+    }
+
+    public Pane issues() {
+        return issueList.pane();
+    }
+
+    /** Whether the pull requests tab lists closed and merged pull requests too, not only open ones. */
+    public boolean closedPulls() {
+        return pullList.closed();
+    }
+
+    /** Whether the issues tab lists closed issues too, not only open ones. */
+    public boolean closedIssues() {
+        return issueList.closed();
+    }
+
     public static RepoWork initial() {
         return new RepoWork(
                 Section.OVERVIEW,
-                Pane.loading(),
-                Pane.loading(),
+                ItemList.LOADING,
+                ItemList.LOADING,
                 Optional.empty(),
                 Optional.empty(),
                 FileTree.EMPTY,
                 Dashboard.Bulk.none(),
-                false,
-                false,
                 Optional.empty(),
                 ActionsTab.initial(),
                 ReleasesTab.initial(),
@@ -67,27 +100,55 @@ public record RepoWork(
                 Optional.empty());
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        Section section = RepoWork.this.section;
+        ItemList pullList = RepoWork.this.pullList;
+        ItemList issueList = RepoWork.this.issueList;
+        Optional<PullScreen> pull = RepoWork.this.pull;
+        Optional<IssueScreen> issue = RepoWork.this.issue;
+        FileTree files = RepoWork.this.files;
+        Dashboard.Bulk bulk = RepoWork.this.bulk;
+        Optional<RepoPopup> popup = RepoWork.this.popup;
+        ActionsTab actions = RepoWork.this.actions;
+        ReleasesTab releases = RepoWork.this.releases;
+        RemoteFiles remote = RepoWork.this.remote;
+        ReadmeTile readme = RepoWork.this.readme;
+        YearCommits commits = RepoWork.this.commits;
+        ChosenLink link = RepoWork.this.link;
+        Optional<TextLinks> textLinks = RepoWork.this.textLinks;
+        Optional<ConversationBack> conversation = RepoWork.this.conversation;
+
+        RepoWork made() {
+            return new RepoWork(
+                    section,
+                    pullList,
+                    issueList,
+                    pull,
+                    issue,
+                    files,
+                    bulk,
+                    popup,
+                    actions,
+                    releases,
+                    remote,
+                    readme,
+                    commits,
+                    link,
+                    textLinks,
+                    conversation);
+        }
+    }
+
+    private RepoWork copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     /** The item open came from an agent's conversation, which Esc brings back. */
     RepoWork withConversation(ConversationBack value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                Optional.of(value));
+        return copy(next -> next.conversation = Optional.of(value));
     }
 
     /** The pull request or the issue on screen, if one is open. */
@@ -105,92 +166,23 @@ public record RepoWork(
     }
 
     public RepoWork withSection(Section value) {
-        return new RepoWork(
-                value,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.section = value);
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
-        return new RepoWork(
-                section,
-                pulls.withItems(items, readAt),
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.pullList = pullList.withPane(pulls().withItems(items, readAt)));
     }
 
     public RepoWork withIssues(Items items, Instant readAt) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues.withItems(items, readAt),
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.issueList = issueList.withPane(issues().withItems(items, readAt)));
     }
 
     /** Both lists' panes, as they are or changed: what a read of more items replaces. */
     public RepoWork withPanes(Pane pullsValue, Pane issuesValue) {
-        return new RepoWork(
-                section,
-                pullsValue,
-                issuesValue,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> {
+            next.pullList = pullList.withPane(pullsValue);
+            next.issueList = issueList.withPane(issuesValue);
+        });
     }
 
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
@@ -199,366 +191,82 @@ public record RepoWork(
             case OVERVIEW -> this;
             case ACTIONS -> withActions(actions.withFilter(value));
             case RELEASES -> withReleases(releases.withFilter(value));
-            case PULLS ->
-                new RepoWork(
-                        section,
-                        pulls.withFilter(value),
-                        issues,
-                        pull,
-                        issue,
-                        files,
-                        bulk,
-                        closedPulls,
-                        closedIssues,
-                        popup,
-                        actions,
-                        releases,
-                        remote,
-                        readme,
-                        commits,
-                        link,
-                        textLinks,
-                        conversation);
-            case ISSUES ->
-                new RepoWork(
-                        section,
-                        pulls,
-                        issues.withFilter(value),
-                        pull,
-                        issue,
-                        files,
-                        bulk,
-                        closedPulls,
-                        closedIssues,
-                        popup,
-                        actions,
-                        releases,
-                        remote,
-                        readme,
-                        commits,
-                        link,
-                        textLinks,
-                        conversation);
+            case PULLS -> copy(next -> next.pullList = pullList.withPane(pulls().withFilter(value)));
+            case ISSUES -> copy(next -> next.issueList = issueList.withPane(issues().withFilter(value)));
         };
     }
 
     public RepoWork withPull(Optional<PullScreen> value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                value,
-                value.isPresent() ? Optional.empty() : issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> {
+            next.pull = value;
+            next.issue = value.isPresent() ? Optional.empty() : issue;
+        });
     }
 
     /** Opening an issue closes the pull request, and the other way round. */
     public RepoWork withIssue(Optional<IssueScreen> value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                value.isPresent() ? Optional.empty() : pull,
-                value,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> {
+            next.pull = value.isPresent() ? Optional.empty() : pull;
+            next.issue = value;
+        });
     }
 
     public RepoWork withFiles(FileTree value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                value,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.files = value);
     }
 
     public RepoWork withRemote(RemoteFiles value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                value,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.remote = value);
     }
 
     public RepoWork withReadme(ReadmeTile value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                value,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.readme = value);
     }
 
     public RepoWork withCommits(YearCommits value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                value,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.commits = value);
     }
 
     public RepoWork withBulk(Dashboard.Bulk value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                value,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.bulk = value);
     }
 
     public RepoWork withClosedPulls(boolean value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                value,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.pullList = pullList.withClosed(value));
     }
 
     public RepoWork withClosedIssues(boolean value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                value,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.issueList = issueList.withClosed(value));
     }
 
     public RepoWork withPopup(Optional<RepoPopup> value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                value,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.popup = value);
     }
 
     public RepoWork withActions(ActionsTab value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                value,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.actions = value);
     }
 
     /** The link ] or [ chose in a release's notes, an alert's text, a Markdown file or the README. */
     public RepoWork withLink(ChosenLink value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                value,
-                textLinks,
-                conversation);
+        return copy(next -> next.link = value);
     }
 
     /** The list J opened over a text of the repository screen, of the issues and pull requests it links to. */
     public RepoWork withTextLinks(Optional<TextLinks> value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                releases,
-                remote,
-                readme,
-                commits,
-                link,
-                value,
-                conversation);
+        return copy(next -> next.textLinks = value);
     }
 
     public RepoWork withReleases(ReleasesTab value) {
-        return new RepoWork(
-                section,
-                pulls,
-                issues,
-                pull,
-                issue,
-                files,
-                bulk,
-                closedPulls,
-                closedIssues,
-                popup,
-                actions,
-                value,
-                remote,
-                readme,
-                commits,
-                link,
-                textLinks,
-                conversation);
+        return copy(next -> next.releases = value);
     }
 
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
     public Optional<Pane> pane() {
         return switch (section) {
             case OVERVIEW, ACTIONS, RELEASES -> Optional.empty();
-            case PULLS -> Optional.of(pulls);
-            case ISSUES -> Optional.of(issues);
+            case PULLS -> Optional.of(pulls());
+            case ISSUES -> Optional.of(issues());
         };
     }
 
@@ -574,46 +282,8 @@ public record RepoWork(
     public RepoWork moved(int delta) {
         return switch (section) {
             case OVERVIEW -> this;
-            case PULLS ->
-                new RepoWork(
-                        section,
-                        pulls.moved(delta),
-                        issues,
-                        pull,
-                        issue,
-                        files,
-                        bulk,
-                        closedPulls,
-                        closedIssues,
-                        popup,
-                        actions,
-                        releases,
-                        remote,
-                        readme,
-                        commits,
-                        link,
-                        textLinks,
-                        conversation);
-            case ISSUES ->
-                new RepoWork(
-                        section,
-                        pulls,
-                        issues.moved(delta),
-                        pull,
-                        issue,
-                        files,
-                        bulk,
-                        closedPulls,
-                        closedIssues,
-                        popup,
-                        actions,
-                        releases,
-                        remote,
-                        readme,
-                        commits,
-                        link,
-                        textLinks,
-                        conversation);
+            case PULLS -> copy(next -> next.pullList = pullList.withPane(pulls().moved(delta)));
+            case ISSUES -> copy(next -> next.issueList = issueList.withPane(issues().moved(delta)));
             case ACTIONS -> withActions(actions.moved(delta));
             case RELEASES -> withReleases(releases.moved(delta));
         };
