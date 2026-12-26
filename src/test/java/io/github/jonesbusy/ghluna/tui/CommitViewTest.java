@@ -10,9 +10,9 @@ import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -76,7 +76,7 @@ class CommitViewTest {
     private static AppModel opened(List<Effect> effects) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
-        model.onHistory(load.requestId(), new PullClient.CommitPage(List.of(COMMIT), false));
+        model.onHistory(load.requestId(), new CommitClient.CommitPage(List.of(COMMIT), false));
         effects.addAll(Effects.flatten(model.update(Command.OPEN)));
         return model;
     }
@@ -117,7 +117,7 @@ class CommitViewTest {
         Effect.LoadCommitChecks checks = find(effects, Effect.LoadCommitChecks.class);
 
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         model.onCommitChecks(checks.requestId() + 1000, CHECKS);
         assertTrue(diff(model).about().orElseThrow().checks().isEmpty(), "an answer for another read is dropped");
 
@@ -133,7 +133,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = opened(effects);
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         model.update(Command.END);
         DiffText.Layout before = DiffText.layout(diff(model), AppView.readerTextWidth(80), true);
         Optional<DiffText.Anchor> line = before.anchorAt(diff(model).cursor());
@@ -151,7 +151,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
-        model.onHistory(load.requestId(), new PullClient.CommitPage(List.of(COMMIT), false));
+        model.onHistory(load.requestId(), new CommitClient.CommitPage(List.of(COMMIT), false));
 
         Effect.Copy fromList = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
         assertEquals(SHA, fromList.text());
@@ -198,7 +198,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = opened(effects);
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
         Theme theme = Theme.RGB;
         Buffer buffer =
@@ -225,7 +225,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = opened(effects);
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
         Buffer buffer =
                 Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24);
@@ -240,7 +240,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = opened(effects);
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         ScreensGoldenTest.assertGolden("commit-view-reading-80x24.txt", model, 80, 24);
 
         model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
@@ -252,7 +252,7 @@ class CommitViewTest {
         List<Effect> effects = new ArrayList<>();
         AppModel model = opened(effects);
         model.onCommitDiff(
-                find(effects, Effect.LoadCommitDiff.class).requestId(), new PullClient.CommitRead(DETAIL, FILES));
+                find(effects, Effect.LoadCommitDiff.class).requestId(), new CommitClient.CommitRead(DETAIL, FILES));
         model.onCommitChecks(find(effects, Effect.LoadCommitChecks.class).requestId(), CHECKS);
         ScreensGoldenTest.assertGolden("commit-view-60x16.txt", model, 60, 16);
     }

@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
@@ -1278,7 +1279,7 @@ public sealed interface RepoPopup {
          * The commits of the next page after the ones read, the cursor where it was. A push between two pages shifts them:
          * the commits read already are not listed twice.
          */
-        History withPage(PullClient.CommitPage page) {
+        History withPage(CommitClient.CommitPage page) {
             List<io.github.jonesbusy.ghluna.github.Commit> next = graph.unseen(page.commits());
             List<io.github.jonesbusy.ghluna.github.Commit> all =
                     new ArrayList<>(commits.commits().orElse(List.of()));

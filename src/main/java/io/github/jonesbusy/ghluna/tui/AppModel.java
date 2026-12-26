@@ -30,6 +30,7 @@ import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -5780,7 +5781,7 @@ public final class AppModel {
     }
 
     /** One commit's files, and what GitHub says about the commit, for the diff that asked for them. */
-    public void onCommitDiff(long requestId, PullClient.CommitRead read) {
+    public void onCommitDiff(long requestId, CommitClient.CommitRead read) {
         updateDiff(requestId, diff -> {
             PullPopup.Diff filled = diff.withFiles(read.files());
             return diff.about()
@@ -11621,7 +11622,7 @@ public final class AppModel {
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
-    public Effect onHistory(long requestId, PullClient.CommitPage page) {
+    public Effect onHistory(long requestId, CommitClient.CommitPage page) {
         Optional<RepoPopup.History> shown = updateHistory(requestId, history -> history.withPage(page));
         return Effect.all(
                 shown.map(history -> checkRollups(history.commits(), page.commits()))

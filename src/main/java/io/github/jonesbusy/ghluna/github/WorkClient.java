@@ -475,7 +475,7 @@ public class WorkClient {
                         .append(") { reviewDecision ")
                         .append(StackClient.GRAPH_FIELDS)
                         .append(' ')
-                        .append(PullClient.ROLLUP_FIELDS)
+                        .append(CommitClient.ROLLUP_FIELDS)
                         .append(" }");
             }
             fields.append(" }");
@@ -502,7 +502,7 @@ public class WorkClient {
                                 new Key(repos.get(index), number),
                                 new Decided(
                                         ReviewDecision.of(decision.isTextual() ? decision.asText() : null),
-                                        Optional.of(PullClient.rollup(pull.path("statusCheckRollup"))),
+                                        Optional.of(CommitClient.rollup(pull.path("statusCheckRollup"))),
                                         StackClient.placeOfGraph(pull),
                                         askedAt));
                     }

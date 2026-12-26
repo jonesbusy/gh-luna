@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -81,12 +82,12 @@ class CompareRefsTest {
     private static AppModel historyOfFeature() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory main = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(main.requestId(), new PullClient.CommitPage(commits(0, 3), false));
+        model.onHistory(main.requestId(), new CommitClient.CommitPage(commits(0, 3), false));
         Effect.LoadGitHubBranches branches = (Effect.LoadGitHubBranches) model.update(Command.BRANCHES);
         model.onGitHubBranches(branches.requestId(), BRANCHES);
         type(model, "feat/picker");
         Effect.LoadHistory feature = (Effect.LoadHistory) model.update(Command.OPEN);
-        model.onHistory(feature.requestId(), new PullClient.CommitPage(commits(0, 3), false));
+        model.onHistory(feature.requestId(), new CommitClient.CommitPage(commits(0, 3), false));
         return model;
     }
 

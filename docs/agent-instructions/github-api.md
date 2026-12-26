@@ -67,11 +67,11 @@
   `PullClient.lock`) and unlocking it (`DELETE .../issues/{n}/lock`, `PullClient.unlock`), each after it reads the
   issue's `locked` again,
   and a new comment in the conversation (`POST .../issues/{n}/comments` in `PullClient.comment`, for both). A
-  commit's comments are read whole beside its diff (`GET .../commits/{sha}/comments`, `PullClient.commitComments`), and
-  a new one is `POST` on the same path (`PullClient.commentOnCommit`): with `path` and `position`, the line's place in
+  commit's comments are read whole beside its diff (`GET .../commits/{sha}/comments`, `CommitClient.commitComments`), and
+  a new one is `POST` on the same path (`CommitClient.commentOnCommit`): with `path` and `position`, the line's place in
   the file's patch, for a line comment, since GitHub has deprecated `line` there. The user's own is edited with `PATCH
-  .../comments/{id}` (`PullClient.editCommitComment`, `body` only) and deleted with `DELETE .../comments/{id}`
-  (`PullClient.deleteCommitComment`); the author is compared with the signed-in login, so another person's comment is
+  .../comments/{id}` (`CommitClient.editCommitComment`, `body` only) and deleted with `DELETE .../comments/{id}`
+  (`CommitClient.deleteCommitComment`); the author is compared with the signed-in login, so another person's comment is
   never proposed. The commit lists count each commit's comments from REST's `commit.comment_count` (`Commit.comments`),
   with no extra request. A pull request's review threads are read with GraphQL `reviewThreads` (100 a page, 100
   comments each, `PullClient.reviewThreads`) beside its diff; a review comment is `POST .../pulls/{n}/comments`
@@ -221,10 +221,10 @@
   `FeedClient.poll` sends the first page's `ETag` with `If-None-Match`: a `304` costs no rate limit and keeps the last
   events, with no title query. The next read waits `X-Poll-Interval` (`GitHubHttp.Response.pollInterval`, 60 s when
   absent). Do not poll faster, and do not word the screen as live: GitHub publishes events 30 s to 6 h late.
-- The commit history's search is `GET /search/commits` (`PullClient.searchCommits`), the words quoted so that nothing
+- The commit history's search is `GET /search/commits` (`CommitClient.searchCommits`), the words quoted so that nothing
   typed is a qualifier. GitHub searches the default branch only, whole words only, 1000 results at most, and finds nothing
   in a fork: `History.searchable` says where it may be asked. The commits of the matching tags are one GraphQL query
-  (`PullClient.commitsBySha`).
+  (`CommitClient.commitsBySha`).
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive
@@ -326,20 +326,20 @@
   says which it is. `GET /user` names the user beside the pages, and is saved so the saved list shows before it
   answers. The organisations for the scope dialog are read beside the list, not before it.
 - The commit history of the overview reads a branch's commits a page of 100 at a time (`GET
-  .../commits?sha={branch}`, `PullClient.branchCommits`), the next page only when the cursor reaches the last commit
-  read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `PullClient.commit` (`GET .../commits/{sha}`,
+  .../commits?sha={branch}`, `CommitClient.branchCommits`), the next page only when the cursor reaches the last commit
+  read; `more` is the `rel="next"` of the `Link` header. A commit's diff is `CommitClient.commit` (`GET .../commits/{sha}`,
   one read for the files and the `CommitDetail`: message, author, committer, parents, verification; co-authors are
   the message's `Co-authored-by` trailers). Its checks and the pull requests that contain it are
-  `PullClient.commitChecks`, read beside it (`Effect.LoadCommitChecks`, its own id in `PullPopup.About`): the same
+  `CommitClient.commitChecks`, read beside it (`Effect.LoadCommitChecks`, its own id in `PullPopup.About`): the same
   check runs and statuses as a pull request's head, and `GET .../commits/{sha}/pulls` (the first 100), each failure
   kept in the answer, never thrown.
-- Two refs are compared with `GET .../compare/{base}...{head}` (`PullClient.compare`): asked without a page, GitHub
+- Two refs are compared with `GET .../compare/{base}...{head}` (`CommitClient.compare`): asked without a page, GitHub
   sends the newest `Comparison.COMMIT_LIMIT` commits, oldest first (reversed for the popup), `total_commits`, and up to
   `Comparison.FILE_LIMIT` files. Older commits are pages of 100 of `{base sha}...{newest sha}`
-  (`PullClient.compareCommits`), which GitHub numbers from the oldest commit: `Compare.olderPage` picks the page that
+  (`CommitClient.compareCommits`), which GitHub numbers from the oldest commit: `Compare.olderPage` picks the page that
   holds the newest unread one, and `Compare.withOlder` keeps only those older than the ones read.
 - The checks of each commit in a commit list (a pull request's commits, the history, a comparison) are one aliased
-  GraphQL query per `PullClient.ROLLUP_CHUNK` commits (`PullClient.checkRollups`: `c0: object(oid: $c0) { ... on
+  GraphQL query per `CommitClient.ROLLUP_CHUNK` commits (`CommitClient.checkRollups`: `c0: object(oid: $c0) { ... on
   Commit { statusCheckRollup { state contexts { totalCount checkRunCountsByState statusContextCountsByState } } } }`),
   never two REST calls per commit. Each page's answer (`onHistory`, `onComparison`, `onCompareCommits`, `onCommits`)
   returns `Effect.LoadCheckRollups` for its own commits, under the list's `PullPopup.Commits.Rollups` id, so the list
@@ -347,8 +347,8 @@
   `state`; `n/m` counts as passed what `Check.Outcome.passed` does (success, neutral, skipped, stale), and the
   commit view counts its checks with the same rule (`CheckRollup.of`).
 - The checks of the pull requests in a list come in the query of their review decisions (`WorkClient.readReviewChunk`),
-  as each pull request's own `statusCheckRollup`, with the same fields and parsing (`PullClient.ROLLUP_FIELDS`,
-  `PullClient.rollup`). Do not read them through `commits(last: 1)`: measured on 100 pull requests of a large
+  as each pull request's own `statusCheckRollup`, with the same fields and parsing (`CommitClient.ROLLUP_FIELDS`,
+  `CommitClient.rollup`). Do not read them through `commits(last: 1)`: measured on 100 pull requests of a large
   repository, it takes about 3 to 7 s, against 1 to 3 s.
   A repository's list is reported again as each query answers, the first rows first, so they never wait for the last
   pages.

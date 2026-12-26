@@ -8,9 +8,9 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.style.Color;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Linked;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.RepoListing.Listed;
@@ -86,7 +86,7 @@ class ColourTest {
         AppModel.Effect.LoadHistory load = (AppModel.Effect.LoadHistory) model.update(Command.HISTORY);
         model.onHistory(
                 load.requestId(),
-                new PullClient.CommitPage(CommitGraphTest.commits("m1: b1 x1", "x1: a0", "b1: a0", "a0:"), false));
+                new CommitClient.CommitPage(CommitGraphTest.commits("m1: b1 x1", "x1: a0", "b1: a0", "a0:"), false));
         Buffer buffer = render(model);
 
         assertEquals(Optional.of(THEME.lane(0)), styleOf(buffer, "○").fg());

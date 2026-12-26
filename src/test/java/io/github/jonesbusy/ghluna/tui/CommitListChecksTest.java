@@ -11,6 +11,7 @@ import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -97,7 +98,7 @@ class CommitListChecksTest {
         AppModel model = openingHistory(loads);
 
         Effect.LoadCheckRollups read =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 3), true)));
+                checks(model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 3), true)));
 
         assertEquals(3, history(model).commits().orElseThrow().size(), "the commits show before their checks");
         assertEquals(shas(commits(0, 3)), read.shas());
@@ -110,8 +111,8 @@ class CommitListChecksTest {
     void theChecksFillTheColumnWhenGitHubAnswers() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        Effect.LoadCheckRollups read =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 3), false)));
+        Effect.LoadCheckRollups read = checks(
+                model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 3), false)));
         assertFalse(plain(model, 80, 24).contains("4/4"), "no column before the answer");
 
         model.onCheckRollups(
@@ -134,8 +135,8 @@ class CommitListChecksTest {
     void theColumnShowsOnlyWhenSomeCommitHasChecks() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        Effect.LoadCheckRollups read =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false)));
+        Effect.LoadCheckRollups read = checks(
+                model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 2), false)));
         String before = plain(model, 80, 24);
 
         model.onCheckRollups(
@@ -149,8 +150,8 @@ class CommitListChecksTest {
     void anAnswerForAnotherListIsDropped() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        Effect.LoadCheckRollups read =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false)));
+        Effect.LoadCheckRollups read = checks(
+                model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 2), false)));
 
         model.onCheckRollups(read.requestId() + 1000, Map.of(commit(0).sha(), PASSED));
 
@@ -162,13 +163,13 @@ class CommitListChecksTest {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
         Effect.LoadCheckRollups first =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), true)));
+                checks(model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 2), true)));
         model.onCheckRollups(
                 first.requestId(), Map.of(commit(0).sha(), PASSED, commit(1).sha(), FAILED));
         Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.MOVE_DOWN));
 
         Effect.LoadCheckRollups second =
-                checks(model.onHistory(next.requestId(), new PullClient.CommitPage(commits(2, 2), false)));
+                checks(model.onHistory(next.requestId(), new CommitClient.CommitPage(commits(2, 2), false)));
 
         assertEquals(shas(commits(2, 2)), second.shas());
         assertEquals(first.requestId(), second.requestId(), "the same list, so the same id");
@@ -182,7 +183,7 @@ class CommitListChecksTest {
     void withoutAnAnswerTheListHasNoColumnAndStillOpensACommit() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
+        model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 2), false));
 
         // GhLunaApp reports no answer when the read fails
         assertInstanceOf(
@@ -194,7 +195,7 @@ class CommitListChecksTest {
     void checksThatAnsweredWhileTheHistoryWasHiddenAreAskedAgainWhenItShows() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        Effect page = model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 2), false));
+        Effect page = model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 2), false));
         Effect.LoadCheckRollups read = checks(page);
         model.onHistoryTags(
                 Effects.find(page, Effect.LoadHistoryTags.class).requestId(),
@@ -241,7 +242,7 @@ class CommitListChecksTest {
     void aComparisonAndItsOlderCommitsAskForTheirChecks() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory main = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(main.requestId(), new PullClient.CommitPage(commits(0, 3), false));
+        model.onHistory(main.requestId(), new CommitClient.CommitPage(commits(0, 3), false));
         Effect pick = model.update(Command.CHANGE_SCOPE);
         model.onGitHubBranches(
                 Effects.find(pick, Effect.LoadGitHubBranches.class).requestId(),
@@ -273,8 +274,8 @@ class CommitListChecksTest {
     void theMarkTakesTheColourOfItsStateAndTheCountKeepsIt() {
         List<Effect.LoadHistory> loads = new ArrayList<>();
         AppModel model = openingHistory(loads);
-        Effect.LoadCheckRollups read =
-                checks(model.onHistory(loads.getFirst().requestId(), new PullClient.CommitPage(commits(0, 3), false)));
+        Effect.LoadCheckRollups read = checks(
+                model.onHistory(loads.getFirst().requestId(), new CommitClient.CommitPage(commits(0, 3), false)));
         model.onCheckRollups(
                 read.requestId(),
                 Map.of(

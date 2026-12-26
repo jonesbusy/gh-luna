@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.Commit;
-import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -458,7 +458,7 @@ class TagsTest {
         Commit second = new Commit(SHA_2, "Second change", "alice", TestClock.NOW);
         model.onHistory(
                 history.requestId(),
-                new PullClient.CommitPage(
+                new CommitClient.CommitPage(
                         List.of(new Commit(SHA_1, "First change", "bob", TestClock.NOW), second), false));
         model.update(Command.MOVE_DOWN);
 
@@ -611,7 +611,7 @@ class TagsTest {
         Commit second = new Commit(SHA_2, "Second change", "alice", TestClock.NOW);
         model.onHistory(
                 history.requestId(),
-                new PullClient.CommitPage(
+                new CommitClient.CommitPage(
                         List.of(new Commit(SHA_1, "First change", "bob", TestClock.NOW), second), false));
         model.update(Command.MOVE_DOWN);
         Effect.LoadTags load = (Effect.LoadTags) model.update(Command.TAGS);

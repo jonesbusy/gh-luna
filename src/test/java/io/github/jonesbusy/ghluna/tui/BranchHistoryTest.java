@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -55,7 +55,7 @@ class BranchHistoryTest {
     private static AppModel withHistory(List<Commit> page, boolean more) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
-        model.onHistory(load.requestId(), new PullClient.CommitPage(page, more));
+        model.onHistory(load.requestId(), new CommitClient.CommitPage(page, more));
         return model;
     }
 
@@ -106,7 +106,7 @@ class BranchHistoryTest {
         assertEquals(2, next.page());
         assertEquals(Effect.NONE, model.update(Command.END), "one read of the next page at a time");
 
-        model.onHistory(next.requestId(), new PullClient.CommitPage(commits(3, 2), false));
+        model.onHistory(next.requestId(), new CommitClient.CommitPage(commits(3, 2), false));
 
         RepoPopup.History history = history(model);
         assertEquals(commits(0, 5), history.commits().commits().orElseThrow());
@@ -124,10 +124,10 @@ class BranchHistoryTest {
         model.update(Command.CLOSE_OVERLAY);
         Effect.LoadHistory second = (Effect.LoadHistory) model.update(Command.HISTORY);
 
-        model.onHistory(first.requestId(), new PullClient.CommitPage(commits(0, 1), false));
+        model.onHistory(first.requestId(), new CommitClient.CommitPage(commits(0, 1), false));
         assertTrue(history(model).commits().commits().isEmpty());
 
-        model.onHistory(second.requestId(), new PullClient.CommitPage(commits(0, 2), false));
+        model.onHistory(second.requestId(), new CommitClient.CommitPage(commits(0, 2), false));
         assertEquals(2, history(model).commits().commits().orElseThrow().size());
     }
 
@@ -222,7 +222,7 @@ class BranchHistoryTest {
         AppModel model = withHistory(all.subList(0, 3), true);
         Effect.LoadHistory next = (Effect.LoadHistory) model.update(Command.END);
 
-        model.onHistory(next.requestId(), new PullClient.CommitPage(all.subList(3, 6), false));
+        model.onHistory(next.requestId(), new CommitClient.CommitPage(all.subList(3, 6), false));
 
         assertEquals(CommitGraph.of(all), history(model).graph());
     }
@@ -281,7 +281,7 @@ class BranchHistoryTest {
         AppModel model = withHistory(commits(0, 3), true);
         Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.END));
 
-        model.onHistory(next.requestId(), new PullClient.CommitPage(commits(2, 3), false));
+        model.onHistory(next.requestId(), new CommitClient.CommitPage(commits(2, 3), false));
 
         assertEquals(commits(0, 5), history(model).commits().commits().orElseThrow());
     }

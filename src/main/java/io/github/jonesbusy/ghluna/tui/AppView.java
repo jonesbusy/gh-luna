@@ -47,6 +47,7 @@ import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
@@ -10896,7 +10897,8 @@ public final class AppView {
             int deletions = files.stream().mapToInt(FileDiff::deletions).sum();
             // GitHub gives a commit's files more at once than a pull request's
             boolean cut = onGitHub
-                    && files.size() == (diff.commit().isEmpty() ? PullClient.PAGE_LIMIT : PullClient.COMMIT_FILE_LIMIT);
+                    && files.size()
+                            == (diff.commit().isEmpty() ? PullClient.PAGE_LIMIT : CommitClient.COMMIT_FILE_LIMIT);
             String more = cut ? " (first page)" : "";
             DiffText.Layout layout = DiffText.layout(diff, readerTextWidth(width), onGitHub);
             String heading = subject + " · " + plural(String.valueOf(files.size()), "file") + more + " · +" + additions
@@ -11581,9 +11583,9 @@ public final class AppView {
         if (older.messages()) {
             return older.more()
                     ? Optional.of(line("  More found: move down to read them", theme.label()))
-                    : source.equals("GitHub") && older.pages() == PullClient.SEARCH_PAGES
+                    : source.equals("GitHub") && older.pages() == CommitClient.SEARCH_PAGES
                             ? Optional.of(line(
-                                    "  GitHub's search stops at " + PullClient.SEARCH_PAGES * PullClient.PAGE_LIMIT
+                                    "  GitHub's search stops at " + CommitClient.SEARCH_PAGES * PullClient.PAGE_LIMIT
                                             + " commits: narrow the keyword",
                                     Style.EMPTY.fg(theme.warning())))
                             : Optional.empty();
