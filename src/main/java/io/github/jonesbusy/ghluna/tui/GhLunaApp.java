@@ -316,6 +316,11 @@ public final class GhLunaApp extends ToolkitApp {
         }
 
         @Override
+        public void settled(long runId, String message) {
+            post(() -> run(model.onTabSettled(runId, message)));
+        }
+
+        @Override
         public void recorded(long runId, Conversation conversation) {
             post(() -> run(model.onAgentRecorded(runId, conversation)));
         }

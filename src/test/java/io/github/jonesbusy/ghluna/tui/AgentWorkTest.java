@@ -190,6 +190,7 @@ class AgentWorkTest {
 
         final LinkedBlockingQueue<Object> answers = new LinkedBlockingQueue<>();
         final List<String> submitted = Collections.synchronizedList(new ArrayList<>());
+        final List<String> settled = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger ticks = new AtomicInteger();
 
         @Override
@@ -245,6 +246,11 @@ class AgentWorkTest {
         @Override
         public void submitted(long runId, String message) {
             submitted.add(message);
+        }
+
+        @Override
+        public void settled(long runId, String message) {
+            settled.add(message);
         }
 
         @Override
@@ -551,7 +557,31 @@ class AgentWorkTest {
     private static final Duration QUICK = Duration.ofMillis(10);
 
     private static AgentWork quick(FakeTools tools, Recorded answers) {
-        return new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, QUICK, QUICK);
+        return new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, QUICK, QUICK, Duration.ofMillis(150));
+    }
+
+    @Test
+    void anAgentIdleSinceAMessageIsSaidOnceAndTheMessageNeverGoesAgain() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.working = true;
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(1, AgentKind.CLAUDE, CLONE, Optional.empty(), Optional.empty(), Optional.of("what?"), "t", false);
+        eventually(() -> answers.submitted.size() == 1);
+        // Neither an agent at work nor one that waits for the user is idle
+        Thread.sleep(400);
+        assertEquals(List.of(), answers.settled);
+        tools.state = Tab.State.BLOCKED;
+        tools.working = false;
+        Thread.sleep(400);
+        assertEquals(List.of(), answers.settled);
+
+        tools.state = Tab.State.READY;
+        eventually(() -> !answers.settled.isEmpty());
+        Thread.sleep(400);
+        assertEquals(List.of("what?"), answers.settled);
+        assertEquals(List.of("what?"), tools.sent);
+        work.forget(1);
     }
 
     private static Conversation conversation(Conversation.Ending... endings) {
@@ -791,7 +821,7 @@ class AgentWorkTest {
     /** The watch of an OpenCode conversation, whose record is a process each time, looked at every 10 ms. */
     private static void openCode(FakeTools tools, Recorded answers, Duration gap, Duration backstop)
             throws InterruptedException {
-        new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, gap, backstop)
+        new AgentWork(tools, answers, QUICK, QUICK, QUICK, QUICK, gap, backstop, AgentWork.SETTLED)
                 .talk(1, AgentKind.OPENCODE, CLONE, Optional.of("s-1"), Optional.empty(), Optional.empty(), "t", false);
         answers.until(Conversation.class);
     }

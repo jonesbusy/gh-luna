@@ -177,6 +177,63 @@ class AgentTabTest {
         assertEquals("JUnit", run(model).answer());
     }
 
+    /** {@code R} and a message, which Herdr accepts. */
+    private static void steer(AppModel model, String message) {
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
+        type(model, message);
+        assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+        model.onTabSubmitted(run(model).id(), message);
+    }
+
+    @Test
+    void aRunSteeredTwiceWhileItWorksEndsWithTheLastAnswer() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With", Ending.ANSWERING);
+        model.onAgentRecorded(id, record(first));
+        steer(model, "Include tests");
+        steer(model, "And the docs");
+        Turn second = turn("Include tests", "", Ending.ANSWERING);
+        model.onAgentRecorded(id, record(first, second));
+        assertEquals("And the docs", run(model).question());
+        assertTrue(run(model).running());
+
+        model.onAgentRecorded(id, record(first, second, turn("And the docs", "All of it.", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("All of it.", run(model).answer());
+        assertEquals(2, run(model).earlier().size());
+        assertTrue(run(model).continuable());
+        assertTrue(run(model).removable());
+
+        // The record had it: that the agent is idle since is no news
+        model.onTabSettled(id, "And the docs");
+        assertEquals(Status.DONE, run(model).status());
+    }
+
+    @Test
+    void aMessageTheRecordNeverShowsEndsTheRunAsUnknownUntilItShows() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With **Maven**.", Ending.DONE);
+        steer(model, "Include tests");
+        assertEquals(Status.WORKING, run(model).status());
+        model.onTabSettled(id, "An older message");
+        assertEquals(Status.WORKING, run(model).status());
+
+        assertEquals(Effect.NONE, model.onTabSettled(id, "Include tests"));
+        assertEquals(Status.FAILED, run(model).status());
+        assertTrue(
+                run(model).message().contains("delivery is unknown"), run(model).message());
+        assertEquals("With **Maven**.", run(model).answer());
+        assertTrue(run(model).continuable());
+        assertTrue(run(model).removable());
+
+        model.onAgentRecorded(id, record(first, turn("Include tests", "JUnit", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("JUnit", run(model).answer());
+    }
+
     @Test
     void aSubmittedPromptCanBeSteeredWithoutATranscriptButNeverIntoAnApproval() throws IOException {
         AppModel model = overview();

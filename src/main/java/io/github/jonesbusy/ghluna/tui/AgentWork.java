@@ -56,6 +56,9 @@ final class AgentWork {
     /** How long an idle conversation's record goes without an export when Herdr reports nothing new. */
     static final Duration BACKSTOP = Duration.ofSeconds(30);
 
+    /** How long an agent is idle after a message, with nothing new in its record, before its delivery is unknown. */
+    static final Duration SETTLED = Duration.ofSeconds(10);
+
     static final String NONE_INSTALLED = "No coding agent found on the PATH. gh-luna works with Claude Code (claude),"
             + " OpenCode (opencode), pi (pi) and Codex (codex): install one and sign in to it, then press : again";
 
@@ -138,6 +141,9 @@ final class AgentWork {
         /** The terminal accepted the message. The agent may still be working on its previous turn. */
         void submitted(long runId, String message);
 
+        /** The agent has been idle for a while since {@code message}, the last one, and its record says nothing new. */
+        void settled(long runId, String message);
+
         /** The agent's record of a conversation in a tab, when it changed. */
         void recorded(long runId, Conversation conversation);
 
@@ -156,6 +162,7 @@ final class AgentWork {
     private final Duration slow;
     private final Duration exportGap;
     private final Duration backstop;
+    private final Duration settled;
 
     /** The runs started and not ended, by id. */
     private final Map<Long, Handle> handles = new ConcurrentHashMap<>();
@@ -173,12 +180,13 @@ final class AgentWork {
     }
 
     AgentWork(Tools tools, Answers answers, Duration grouped, Duration tick) {
-        this(tools, answers, grouped, tick, FAST, SLOW, EXPORT_GAP, BACKSTOP);
+        this(tools, answers, grouped, tick, FAST, SLOW, EXPORT_GAP, BACKSTOP, SETTLED);
     }
 
     /**
      * @param fast how often a tab is looked at while its agent answers, and {@code slow} otherwise
      * @param exportGap the least time between two exports of a record, and {@code backstop} the most while idle
+     * @param settled how long an agent stays idle after a message before {@link Answers#settled} says so
      */
     AgentWork(
             Tools tools,
@@ -188,7 +196,8 @@ final class AgentWork {
             Duration fast,
             Duration slow,
             Duration exportGap,
-            Duration backstop) {
+            Duration backstop,
+            Duration settled) {
         this.tools = tools;
         this.answers = answers;
         this.grouped = grouped;
@@ -197,6 +206,7 @@ final class AgentWork {
         this.slow = slow;
         this.exportGap = exportGap;
         this.backstop = backstop;
+        this.settled = settled;
     }
 
     /** The real agents: {@link Agents} is the only way one starts, and it checks the trust again just before. */
@@ -623,6 +633,9 @@ final class AgentWork {
         /** Whether the agent answers, by its record, or was just sent a message the record does not show yet. */
         private volatile boolean answering;
 
+        /** Whether it answers by its record alone. */
+        private boolean recordAnswers;
+
         private Optional<String> refusal = Optional.empty();
         private Tab.State state;
         private boolean working;
@@ -641,6 +654,12 @@ final class AgentWork {
 
         /** When the conversation last showed something new, by {@link System#nanoTime}. */
         private long news = System.nanoTime();
+
+        /** The message sent last, until the agent settled after it. */
+        private Optional<String> unsettled = Optional.empty();
+
+        /** When the agent was last seen at work or waiting for the user, or its record changed. */
+        private long active = System.nanoTime();
 
         private final Object nap = new Object();
 
@@ -826,7 +845,19 @@ final class AgentWork {
             }
             send();
             read(false);
+            settle();
             return true;
+        }
+
+        /** Says once that the agent is idle since the last message: whether the record showed it is the model's to know. */
+        private void settle() {
+            if (working || state != Tab.State.READY || !outbox.isEmpty()) {
+                active = System.nanoTime();
+            } else if (unsettled.isPresent() && System.nanoTime() - active >= settled.toNanos()) {
+                answers.settled(runId, unsettled.get());
+                unsettled = Optional.empty();
+                answering = recordAnswers;
+            }
         }
 
         /** The message that waits, once the agent takes one: not while it starts or asks the user something. */
@@ -847,6 +878,8 @@ final class AgentWork {
                     answers.submitted(runId, message);
                     answering = true;
                     news = System.nanoTime();
+                    active = news;
+                    unsettled = Optional.of(message);
                 } else if (sent == Tab.Sent.BLOCKED) {
                     state = Tab.State.BLOCKED;
                     answers.tabState(runId, state);
@@ -912,7 +945,9 @@ final class AgentWork {
                 Optional<Conversation> changed = record.changed();
                 if (changed.isPresent()) {
                     news = System.nanoTime();
-                    answering = changed.get().answering();
+                    active = news;
+                    recordAnswers = changed.get().answering();
+                    answering = recordAnswers;
                     refusal = changed.get().refusal();
                     answers.recorded(runId, changed.get());
                 }

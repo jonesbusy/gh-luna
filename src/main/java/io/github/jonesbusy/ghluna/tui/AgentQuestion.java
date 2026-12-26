@@ -443,6 +443,13 @@ public record AgentQuestion(
         return fromTab(inTab.orElseThrow().asStopped(), now);
     }
 
+    /** The record never showed the message on its way, and the agent is idle: it is not sent again. */
+    AgentQuestion unrecorded(Instant now) {
+        return tabFailed(
+                kind.title() + " did not record your last message: its delivery is unknown. Check its Herdr tab (t)",
+                now);
+    }
+
     AgentQuestion closingTab(boolean value) {
         return changed(session, status, answer, doing, ended, message, seen, inTab.map(tab -> tab.asClosing(value)));
     }
