@@ -1335,7 +1335,7 @@ item number when you start from an issue or pull request. It does not fetch the 
 5. Open `;` after restarting gh-luna to find your tasks. `r` checks again. A live pane must match the saved
    terminal, pane and ownership token. If Herdr forgets the token, gh-luna cannot take control of that pane.
    Quitting gh-luna leaves the tab and checkout alone.
-6. On `;`, select one finished task and confirm `Delete`. This removes its saved record and closes its verified
+6. On `;`, select a finished task, or mark several with `Space`, and confirm `Delete`. This removes its saved record and closes its verified
    idle tab. A failed task can be forgotten even when its tab cannot be closed. The worktree, files and branch
    stay in place. Open `Y` from the original clone to remove the worktree separately. `Delete` removes it
    with its uncommitted changes, after a confirmation, and keeps the branch.
@@ -1358,11 +1358,12 @@ the repository of the run under the cursor.
   repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer. When the screen
   was opened from a pull request whose review keeps comments not sent yet, `g` would drop them: it asks once, and a
   second `g` goes. Any other key keeps them, and `Esc` goes back to the pull request to send them.
-- **Clean up finished runs.** Use `Space` to toggle a mark, or `Ctrl+A` to mark all finished questions matching the
+- **Clean up finished runs.** Use `Space` to toggle a mark, or `Ctrl+A` to mark all finished runs matching the
   filter, including rows off screen. Press `Ctrl+A` again to clear them. `Delete` asks once before removing the marked
   answers and closing their Herdr tabs. `Esc` cancels the confirmation. Another `Esc` clears the marks, as does
   changing the filter. Runs that changed while the confirmation was open stay in the list. A tab that Herdr reports
   as active or waiting for you stays open. Failed closes keep their rows for another try.
+  Write tasks can be marked too, whatever their worktrees hold: worktrees and branches stay.
 - `x` stops the run under the cursor. With no marks, `Delete` removes one finished run and its answer. Both ask first,
   and act on the run they named, whatever is under the cursor once confirmed. `Delete` on a conversation in a Herdr tab
   also closes that tab, with its agent, and its confirmation says so: only the tab gh-luna opened, known by what Herdr

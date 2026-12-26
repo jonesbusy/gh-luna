@@ -11,6 +11,7 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.style.Color;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust.Inspection;
 import io.github.jonesbusy.ghluna.agent.Agents;
@@ -629,6 +630,69 @@ class AgentTabTest {
         assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(launch.id(), Optional.empty()));
         model.onCleaned(launch.id(), Optional.empty());
         assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void writeTasksAreMarkedAndRemovedWithTheOtherRuns() {
+        AppModel model = answered();
+        long question = run(model).id();
+        onAgentsScreen(model);
+        var open = task();
+        var closed = task();
+        var broken = task();
+        model.recovered(
+                model.state().agents().list().checkId(),
+                List.of(
+                        new AgentTasks.Saved(open, Optional.of(new Tab("w1:p8", "term_8", "luna-3")), "READY"),
+                        new AgentTasks.Saved(closed, Optional.empty(), "closed"),
+                        new AgentTasks.Saved(broken, Optional.empty(), "closed")));
+        long withTab = idOf(model, open);
+        // Its watch says the agent is idle
+        model.onTabState(withTab, Tab.State.READY);
+        model.onAgentRecorded(withTab, record(turn("Fix it", "Fixed", Ending.DONE)));
+
+        model.update(Command.MARK_ALL);
+        assertEquals(4, model.state().agents().list().marked().size());
+        model.update(Command.MARK);
+        assertEquals(3, model.state().agents().list().marked().size());
+        model.update(Command.MARK);
+        assertEquals(4, model.state().agents().list().marked().size(), "Space marks a task as any run");
+        model.update(Command.DELETE);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Worktrees and branches stay"));
+
+        var batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        assertEquals(4, batch.effects().size());
+        assertEquals(
+                2,
+                batch.effects().stream()
+                        .filter(Effect.CleanTask.class::isInstance)
+                        .count());
+        model.onTabClosed(question, Optional.empty());
+        assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(withTab, Optional.empty()));
+        model.onCleaned(withTab, Optional.empty());
+        model.onCleaned(idOf(model, closed), Optional.empty());
+        model.onCleaned(idOf(model, broken), Optional.of("Task changed"));
+
+        AgentState left = model.state().agents();
+        assertEquals(
+                List.of(broken),
+                left.runs().stream().map(each -> each.task().orElseThrow()).toList());
+        assertFalse(left.list().note().orElseThrow().ok());
+        // The removal is over: another one can start
+        model.update(Command.DELETE);
+        assertTrue(model.state().agents().list().proposed().isPresent());
+    }
+
+    private static AgentTask task() {
+        return AgentTask.plan(PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, "");
+    }
+
+    private static long idOf(AppModel model, AgentTask task) {
+        return model.state().agents().runs().stream()
+                .filter(run -> run.task().equals(Optional.of(task)))
+                .findFirst()
+                .orElseThrow()
+                .id();
     }
 
     @Test

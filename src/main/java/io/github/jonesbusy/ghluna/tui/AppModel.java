@@ -17302,6 +17302,7 @@ public final class AppModel {
                         run.tabOpen()
                                 ? "Removed task. Check Herdr tab. Worktree kept in Y"
                                 : "Removed task. Worktree kept in Y");
+            countCleanup(id, error.isEmpty());
         });
         return Effect.NONE;
     }
@@ -17379,16 +17380,21 @@ public final class AppModel {
                     agents.list(),
                     "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
         }
+        countCleanup(runId, failure.isEmpty());
+        return Effect.NONE;
+    }
+
+    /** One run of the removal under way is settled: gone, or left with its row. */
+    private void countCleanup(long runId, boolean removed) {
         cleanup.filter(batch -> batch.waiting().contains(runId)).ifPresent(batch -> {
             Set<Long> left = new HashSet<>(batch.waiting());
             left.remove(runId);
             reportCleanup(new AgentCleanup(
                     Set.copyOf(left),
-                    batch.removed() + (failure.isEmpty() ? 1 : 0),
+                    batch.removed() + (removed ? 1 : 0),
                     batch.skipped(),
-                    batch.failed() + (failure.isPresent() ? 1 : 0)));
+                    batch.failed() + (removed ? 0 : 1)));
         });
-        return Effect.NONE;
     }
 
     private void reportCleanup(AgentCleanup progress) {
@@ -17711,17 +17717,11 @@ public final class AppModel {
         Set<Long> marks = new HashSet<>(list.marked());
         if (all) {
             Set<Long> ended = new HashSet<>();
-            agents.rows().stream()
-                    .filter(run -> run.task().isEmpty() && run.removable())
-                    .forEach(run -> ended.add(run.id()));
+            agents.rows().stream().filter(AgentQuestion::removable).forEach(run -> ended.add(run.id()));
             marks = marks.equals(ended) ? Set.of() : ended;
         } else if (agents.selected().isPresent()) {
             AgentQuestion run = agents.selected().get();
             if (!marks.remove(run.id())) {
-                if (run.task().isPresent()) {
-                    setAgentList(list.withNote(Optional.of(Note.refused("Clean up write tasks individually"))));
-                    return Effect.NONE;
-                }
                 if (!run.removable()) {
                     setAgentList(list.withNote(Optional.of(Note.refused("Only finished runs can be marked"))));
                     return Effect.NONE;
@@ -17832,7 +17832,8 @@ public final class AppModel {
                         tabTitle(run)));
             } else if (run.task().isPresent()) {
                 agents = agents.with(run.closingTab(true));
-                return new Effect.CleanTask(run.id(), run.task().get());
+                waiting.add(run.id());
+                closes.add(new Effect.CleanTask(run.id(), run.task().get()));
             } else {
                 removeRun(run, agents.list(), "Removed the answer about " + run.subject());
                 removed++;
@@ -17841,7 +17842,7 @@ public final class AppModel {
         int skipped = targets.size() - removed - closes.size();
         if (targets.size() > 1 || skipped > 0) {
             reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0));
-        } else if (!closes.isEmpty()) {
+        } else if (targets.stream().anyMatch(AgentQuestion::tabOpen)) {
             setAgentList(agents.list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
         }
         return Effect.all(closes);

@@ -122,6 +122,32 @@ class AgentTasksTest {
     }
 
     @Test
+    void severalTasksAreForgottenAtOnce() throws Exception {
+        List<AgentTask> all = new ArrayList<>();
+        for (int count = 0; count < 4; count++) {
+            AgentTask task = plan();
+            tasks.prepare(task, "HEAD");
+            Files.writeString(task.folder().resolve("unsaved"), "keep");
+            all.add(task);
+        }
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var cleaned = all.stream()
+                    .map(task -> pool.submit(() -> {
+                        tasks.clean(task);
+                        return true;
+                    }))
+                    .toList();
+            for (var each : cleaned) {
+                assertTrue(each.get());
+            }
+        }
+        assertTrue(tasks.recover().isEmpty());
+        for (AgentTask task : all) {
+            assertTrue(Files.exists(task.folder().resolve("unsaved")));
+        }
+    }
+
+    @Test
     void collisionAndFailedLaunchNeverStartInSource() throws IOException {
         AgentTask collision = plan();
         git(source, "branch", collision.branch());

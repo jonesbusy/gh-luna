@@ -8254,6 +8254,9 @@ public final class AppView {
                                     + " with the agents in them.",
                             theme.label()));
                 }
+                if (removals.stream().anyMatch(each -> each.task().isPresent())) {
+                    question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
+                }
                 question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
             } else if (proposal.get().change() == AgentList.Change.STOP) {
                 question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));

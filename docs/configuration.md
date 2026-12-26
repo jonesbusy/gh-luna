@@ -271,7 +271,7 @@ Not covered: a script elsewhere in the repository that one of those files calls,
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
 
-On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished questions
+On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished runs
 matching the filter. Changing the filter clears the marks. `Delete` asks before removing them.
 
 ### Herdr write tasks
@@ -282,7 +282,7 @@ line in `trusted-agents`, so a later change to its agent files is asked about. W
 the selected item number and files to its provider and can execute commands with your account's access.
 The `agent-tasks` folder beside `trusted-agents` keeps the repository, source path, context, branch identifier,
 agent session, status and pane identity for recovery. These files contain no prompts or answers. Treat them as
-private. Removing a run keeps the worktree, its branch and the agent’s own history. Write tasks are excluded from bulk removal.
+private. Removing a run keeps the worktree, its branch and the agent’s own history.
 
 ### Codex CLI
 
