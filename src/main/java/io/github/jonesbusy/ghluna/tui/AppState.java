@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, the inbox,
@@ -35,146 +36,10 @@ public record AppState(
         Optional<StackMerge> stackMerge,
         AgentState agents) {
 
-    /** A state with no agent run nor popup: {@link AppModel#state()} sets those the model follows. */
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            Inbox inbox,
-            Feed feed,
-            KeyHelp help,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader,
-            Optional<RepoAction> repoAction,
-            Optional<SortMenu> sortMenu,
-            boolean quitAsked,
-            boolean mouseReleased,
-            Optional<Doctor> doctor,
-            Optional<StackMerge> stackMerge) {
-        this(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                AgentState.NONE);
-    }
-
-    /** A state with no stack merge to report: {@link AppModel#state()} sets the one the model follows. */
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            Inbox inbox,
-            Feed feed,
-            KeyHelp help,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader,
-            Optional<RepoAction> repoAction,
-            Optional<SortMenu> sortMenu,
-            boolean quitAsked,
-            boolean mouseReleased,
-            Optional<Doctor> doctor) {
-        this(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                Optional.empty());
-    }
-
-    /** A state with no doctor popup: only {@code !} opens it. */
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            Inbox inbox,
-            Feed feed,
-            KeyHelp help,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader,
-            Optional<RepoAction> repoAction,
-            Optional<SortMenu> sortMenu,
-            boolean quitAsked,
-            boolean mouseReleased) {
-        this(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                Optional.empty());
-    }
-
-    /** A state whose mouse is captured: {@link AppModel#state()} sets the flag the model keeps across screens. */
-    public AppState(
-            Screen screen,
-            Screen home,
-            OpenRepo open,
-            PickerState picker,
-            Dashboard dashboard,
-            Inbox inbox,
-            Feed feed,
-            KeyHelp help,
-            Optional<Upstream> upstream,
-            Optional<Reader> reader,
-            Optional<RepoAction> repoAction,
-            Optional<SortMenu> sortMenu,
-            boolean quitAsked) {
-        this(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                false);
-    }
-
+    /**
+     * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
+     * mouse, the stack merge and the agents.
+     */
     public AppState(
             Screen screen,
             Screen home,
@@ -197,7 +62,11 @@ public record AppState(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                false);
+                false,
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                AgentState.NONE);
     }
 
     /**
@@ -287,193 +156,91 @@ public record AppState(
         }
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        Screen screen = AppState.this.screen;
+        Screen home = AppState.this.home;
+        OpenRepo open = AppState.this.open;
+        PickerState picker = AppState.this.picker;
+        Dashboard dashboard = AppState.this.dashboard;
+        Inbox inbox = AppState.this.inbox;
+        Feed feed = AppState.this.feed;
+        KeyHelp help = AppState.this.help;
+        Optional<Upstream> upstream = AppState.this.upstream;
+        Optional<Reader> reader = AppState.this.reader;
+        Optional<RepoAction> repoAction = AppState.this.repoAction;
+        Optional<SortMenu> sortMenu = AppState.this.sortMenu;
+        boolean quitAsked = AppState.this.quitAsked;
+        boolean mouseReleased = AppState.this.mouseReleased;
+        Optional<Doctor> doctor = AppState.this.doctor;
+        Optional<StackMerge> stackMerge = AppState.this.stackMerge;
+        AgentState agents = AppState.this.agents;
+
+        AppState made() {
+            return new AppState(
+                    screen,
+                    home,
+                    open,
+                    picker,
+                    dashboard,
+                    inbox,
+                    feed,
+                    help,
+                    upstream,
+                    reader,
+                    repoAction,
+                    sortMenu,
+                    quitAsked,
+                    mouseReleased,
+                    doctor,
+                    stackMerge,
+                    agents);
+        }
+    }
+
+    private AppState copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     AppState withScreen(Screen value, Screen newHome) {
-        return new AppState(
-                value,
-                newHome,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> {
+            next.screen = value;
+            next.home = newHome;
+        });
     }
 
     AppState withOpen(OpenRepo value) {
-        return new AppState(
-                screen,
-                home,
-                value,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.open = value);
     }
 
     AppState withPicker(PickerState value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                value,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.picker = value);
     }
 
     AppState withDashboard(Dashboard value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                value,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.dashboard = value);
     }
 
     AppState withInbox(Inbox value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                value,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.inbox = value);
     }
 
     AppState withFeed(Feed value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                value,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.feed = value);
     }
 
     AppState withHelp(KeyHelp value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                value,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.help = value);
     }
 
     AppState withUpstream(Optional<Upstream> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                value,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.upstream = value);
     }
 
     AppState withRepoAction(Optional<RepoAction> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                value,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.repoAction = value);
     }
 
     /** Whether a delete or bulk change popup takes typed text: the name or the phrase that confirms it. */
@@ -485,154 +252,35 @@ public record AppState(
     }
 
     AppState withSortMenu(Optional<SortMenu> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                value,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.sortMenu = value);
     }
 
     AppState withReader(Optional<Reader> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                value,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.reader = value);
     }
 
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
     AppState withQuitAsked(boolean value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                value,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.quitAsked = value);
     }
 
     AppState withMouseReleased(boolean value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                value,
-                doctor,
-                stackMerge,
-                agents);
+        return copy(next -> next.mouseReleased = value);
     }
 
     /** The stack merge running on GitHub, or its result until the next key. */
     AppState withStackMerge(Optional<StackMerge> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                value,
-                agents);
+        return copy(to -> to.stackMerge = value);
     }
 
     /** The coding agents asked during the session, and their popup. */
     AppState withAgents(AgentState value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                doctor,
-                stackMerge,
-                value);
+        return copy(next -> next.agents = value);
     }
 
     /** The doctor popup, open over every screen, or closed. */
     AppState withDoctor(Optional<Doctor> value) {
-        return new AppState(
-                screen,
-                home,
-                open,
-                picker,
-                dashboard,
-                inbox,
-                feed,
-                help,
-                upstream,
-                reader,
-                repoAction,
-                sortMenu,
-                quitAsked,
-                mouseReleased,
-                value,
-                stackMerge,
-                agents);
+        return copy(next -> next.doctor = value);
     }
 
     public enum Screen {
