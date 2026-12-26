@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.overview;
 import static io.github.jonesbusy.ghluna.tui.AgentFixtures.type;
 import static io.github.jonesbusy.ghluna.tui.IssueBriefTest.asking;
 import static io.github.jonesbusy.ghluna.tui.IssueBriefTest.launched;
@@ -96,14 +97,33 @@ class JobBriefTest {
 
     @Test
     void theLogOfACheckNamesItsPullRequest() {
-        AppModel model = ActionsTest.pullWithChecks();
+        AppModel model = overview();
+        model.update(Command.TAB_PULLS);
+        model.onPullDetail(PullFixtures.openedPull(model.update(Command.OPEN)), ActionsTest.checkedPull());
         model.update(Command.CHECKS);
         var load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
         assertFalse(AppView.hintsFor(model.state()).contains(OFFERED), "its log is on its way");
         model.onJobLog(load.requestId(), LogText.clean(ActionsTest.log()));
 
         assertTrue(AppView.hintsFor(model.state()).contains(OFFERED));
+        assertTrue(frame(model, 80, 24).contains("· : explain or fix ·"), "in the popup too");
         assertTrue(brief(model).contains("Job: build\nPull request: #42 "), brief(model));
+    }
+
+    @Test
+    void theLogPopupKeepsTheKeyOnANarrowTerminal() {
+        assertTrue(frame(ActionsTest.onLog(), 60, 16).contains("· : explain or fix · esc back"));
+    }
+
+    @Test
+    void theLogOfAFailedJobIsNotOfferedWithoutAClone() {
+        AppModel model = ActionsTest.pullWithChecks();
+        model.update(Command.CHECKS);
+        var load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN));
+        model.onJobLog(load.requestId(), LogText.clean(ActionsTest.log()));
+
+        assertFalse(AppView.hintsFor(model.state()).contains(OFFERED));
+        assertFalse(frame(model, 80, 24).contains("explain or fix"));
     }
 
     @Test

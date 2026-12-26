@@ -96,6 +96,17 @@ class IssueBriefTest {
     }
 
     @Test
+    void theIssueShowsTheKeyInACloneOnly() {
+        KeyMap.Hint offered = new KeyMap.Hint(":", "ask agent");
+        AppModel model = opened(IssueFixtures.open(), COMMENTS);
+        assertTrue(AppView.hintsFor(model.state()).contains(offered));
+        assertTrue(ScreensGoldenTest.frame(model, 60, 16).contains(" :  ask agent "));
+
+        AppModel remote = IssueFixtures.opened(IssueFixtures.open(), COMMENTS);
+        assertFalse(AppView.hintsFor(remote.state()).contains(offered));
+    }
+
+    @Test
     void writeStartsFromTheIssueWithoutAPrompt() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), true);
 
