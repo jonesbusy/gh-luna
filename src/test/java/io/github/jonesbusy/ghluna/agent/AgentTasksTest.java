@@ -263,9 +263,9 @@ class AgentTasksTest {
             metadata='%s'
             space='{"workspace_id":"w7","worktree":{"checkout_path":"%s","is_linked_worktree":true}}'
             case "$1 $2" in
-              'pane report-metadata') shift 5; echo -n '' > "$metadata"
+              'pane report-metadata') shift 5; : > "$metadata"
                 while [ "$#" -gt 0 ]; do
-                  echo -n '\"'"${2%%%%=*}"'\":\"'"${2#*=}"'\",' >> "$metadata"; shift 2
+                  printf '"%%s":"%%s",' "${2%%%%=*}" "${2#*=}" >> "$metadata"; shift 2
                 done ;;
 
               'agent get') if [ ! -f '%s' ]; then echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1; fi ;;
@@ -363,7 +363,7 @@ class AgentTasksTest {
                 "herdr",
                 fake.replace(
                         "'agent start')",
-                        "'agent start') echo '{\"error\":{\"code\":\"agent_start_failed\",\"message\":\"no\"}}' >&2; exit 1"));
+                        "'agent start') echo '{\"error\":{\"code\":\"agent_start_failed\",\"message\":\"no\"}}' >&2; exit 1;"));
         IOException failed = assertThrows(IOException.class, () -> tasks.launch(task));
         assertTrue(failed.getMessage().contains("Inspect Herdr pane p7"), failed.getMessage());
         assertTrue(calls().contains("pane close p1"));
