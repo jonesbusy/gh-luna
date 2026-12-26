@@ -21,9 +21,7 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.http.HttpConnectTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -70,28 +68,6 @@ public class PullClient {
 
     /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
-
-    /** Linked pull requests and issues read per request, of each kind: the most GraphQL returns at once. */
-    public static final int LINKED_LIMIT = 100;
-
-    /** Requests read at most for one kind of linked item: ten thousand, so in practice all of them. */
-    static final int LINKED_PAGES = 100;
-
-    /** The fields read of each linked item. */
-    private static final String LINKED_FIELDS = "number title state url repository { nameWithOwner }";
-
-    /** The fields read of an issue or a pull request that is either, with the kind it is. */
-    private static final String EITHER_FIELDS =
-            "__typename ... on Issue { " + LINKED_FIELDS + " } ... on PullRequest { " + LINKED_FIELDS + " }";
-
-    /** The fields read of each event of the timeline where another item mentions this one. */
-    private static final String MENTION_FIELDS = "... on CrossReferencedEvent { source { " + EITHER_FIELDS + " } }";
-
-    /** The timeline's events that are mentions: GitHub's "mentioned this" entries. */
-    private static final String MENTION_ARGUMENTS = ", itemTypes: [CROSS_REFERENCED_EVENT]";
-
-    /** References a conversation names that one read asks GitHub about at most: the first ones, in reading order. */
-    public static final int MENTIONS_LIMIT = 50;
 
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
@@ -160,27 +136,6 @@ public class PullClient {
         }
     }
 
-    /** Blocking. One issue, with its description. */
-    public Issue issue(RepoRef repo, int number) throws IOException {
-        JsonNode node = http.send("GET", "/repos/" + repo.fullName() + "/issues/" + number, Optional.empty());
-        return new Issue(
-                repo,
-                node.path("number").asInt(),
-                text(node, "title"),
-                author(node),
-                "closed".equals(node.path("state").asText()) ? WorkItem.State.CLOSED : WorkItem.State.OPEN,
-                text(node, "state_reason"),
-                instant(node, "created_at"),
-                text(node, "html_url"),
-                logins(node.path("assignees")),
-                names(node.path("labels")),
-                text(node, "body"),
-                colors(node.path("labels")),
-                tally(node.path("reactions")),
-                Optional.empty(),
-                lock(node));
-    }
-
     /** Whether the conversation of a pull request or an issue is locked, and why, as REST reports it. */
     static Lock lock(JsonNode node) {
         return new Lock(node.path("locked").asBoolean(false), LockReason.of(text(node, "active_lock_reason")));
@@ -233,58 +188,6 @@ public class PullClient {
         JsonNode nodes = http.every(
                 "/repos/" + repo.fullName() + "/issues/" + number + "/timeline", COMMENTS_LIMIT, COMMENTS_PAGES);
         return Timeline.events(nodes, repo.fullName());
-    }
-
-    /**
-     * Blocking. Closes the issue as completed or as not planned. GitHub accepts it on a closed issue too, and only the
-     * reason changes then.
-     */
-    public void closeIssue(RepoRef repo, int number, CloseReason reason) throws IOException {
-        http.patch(
-                "/repos/" + repo.fullName() + "/issues/" + number,
-                "state",
-                "closed",
-                "state_reason",
-                reason.apiValue());
-    }
-
-    /** Blocking. Reopens a closed issue; GitHub records the reason as reopened. */
-    public void reopenIssue(RepoRef repo, int number) throws IOException {
-        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "state", "open");
-    }
-
-    /** Blocking. Whether the issue is pinned to its repository: only GraphQL says. */
-    public boolean pinned(RepoRef repo, int number) throws IOException {
-        return pinState(repo, number).path("isPinned").asBoolean(false);
-    }
-
-    /**
-     * Blocking. Pins the issue to its repository with GraphQL's {@code pinIssue}, or unpins it with {@code unpinIssue}.
-     * It is read first, so one already in that state is reported; GitHub's own reason is shown when it refuses, as it
-     * does once the repository has as many pinned issues as it allows.
-     */
-    public void pin(RepoRef repo, int number, boolean pin) throws IOException {
-        JsonNode issue = pinState(repo, number);
-        String id = text(issue, "id");
-        if (id.isEmpty()) {
-            throw new IOException("GitHub did not find issue #" + number);
-        }
-        if (issue.path("isPinned").asBoolean(false) == pin) {
-            throw new IOException("#" + number + " is already " + (pin ? "pinned" : "unpinned"));
-        }
-        String mutation = pin ? "pinIssue" : "unpinIssue";
-        http.graphql(
-                "mutation($id: ID!) { " + mutation + "(input: {issueId: $id}) { issue { isPinned } } }",
-                Map.of("id", id));
-    }
-
-    private JsonNode pinState(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = GitHubHttp.variables(repo);
-        variables.put("number", number);
-        return http.graphql("""
-                        query($owner: String!, $name: String!, $number: Int!) {
-                          repository(owner: $owner, name: $name) { issue(number: $number) { id isPinned } }
-                        }""", variables).path("data").path("repository").path("issue");
     }
 
     /**
@@ -357,11 +260,6 @@ public class PullClient {
             default ->
                 throw new IOException("GitHub has no issue or pull request #" + number + " in " + repo.fullName());
         };
-    }
-
-    /** Blocking. Gives the issue a new title; nothing else about it changes. */
-    public void renameIssue(RepoRef repo, int number, String title) throws IOException {
-        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "title", requireTitle(title));
     }
 
     /** Blocking. The pull request alone, in one request: what most bulk changes check before they change anything. */
@@ -791,238 +689,6 @@ public class PullClient {
         return list.reversed().subList(0, Math.min(PAGE_LIMIT, list.size()));
     }
 
-    /**
-     * Blocking. Every issue the pull request closes when it merges, from a closing keyword or a link made by hand. Only
-     * GraphQL lists them.
-     */
-    public List<Linked> closingIssues(RepoRef repo, int number) throws IOException {
-        List<Linked> links = new ArrayList<>();
-        connection(repo, number, "pullRequest", "closingIssuesReferences", "", null, LINKED_FIELDS)
-                .forEach(node -> linkOf(node, WorkItem.Kind.ISSUE, Linked.Relation.CLOSES)
-                        .ifPresent(links::add));
-        return links;
-    }
-
-    /**
-     * Blocking. What J lists from the pull request: the issues it closes, then the pull requests and issues that mention
-     * it, as GitHub's timeline shows them.
-     */
-    public List<Linked> pullLinks(RepoRef repo, int number) throws IOException {
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<List<Linked>> closing = pool.submit(() -> closingIssues(repo, number));
-            Future<List<JsonNode>> timeline = pool.submit(() ->
-                    connection(repo, number, "pullRequest", "timelineItems", MENTION_ARGUMENTS, null, MENTION_FIELDS));
-            return Linked.merged(GitHubHttp.join(closing), mentionsOf(repo, number, GitHubHttp.join(timeline)));
-        }
-    }
-
-    /**
-     * The items that mention #{@code number} from the events of its timeline, each once and in the order GitHub gave,
-     * without the item itself.
-     */
-    private static List<Linked> mentionsOf(RepoRef repo, int number, List<JsonNode> events) {
-        List<Linked> links = new ArrayList<>();
-        for (JsonNode event : events) {
-            either(event.path("source"), Linked.Relation.MENTIONED_IN)
-                    .filter(item -> !(item.repo().equals(repo) && item.number() == number))
-                    .ifPresent(links::add);
-        }
-        return Linked.merged(List.of(), links);
-    }
-
-    /**
-     * Blocking. The pull requests and issues behind short references, such as {@code #12} or {@code owner/name#12},
-     * each as one a conversation mentions: the first {@link #MENTIONS_LIMIT}, in one GraphQL query. A reference to
-     * nothing GitHub shows the user, or to a discussion, is left out. Read-only.
-     */
-    public List<Linked> mentioned(List<ItemRef> references) throws IOException {
-        List<ItemRef> asked =
-                references.stream().distinct().limit(MENTIONS_LIMIT).toList();
-        if (asked.isEmpty()) {
-            return List.of();
-        }
-        ObjectNode variables = JSON.createObjectNode();
-        StringBuilder parameters = new StringBuilder();
-        StringBuilder fields = new StringBuilder();
-        for (int index = 0; index < asked.size(); index++) {
-            ItemRef reference = asked.get(index);
-            variables.put("o" + index, reference.repo().owner());
-            variables.put("n" + index, reference.repo().name());
-            variables.put("k" + index, reference.number());
-            parameters
-                    .append(index == 0 ? "" : ", ")
-                    .append("$o")
-                    .append(index)
-                    .append(": String!, $n")
-                    .append(index)
-                    .append(": String!, $k")
-                    .append(index)
-                    .append(": Int!");
-            fields.append(" m")
-                    .append(index)
-                    .append(": repository(owner: $o")
-                    .append(index)
-                    .append(", name: $n")
-                    .append(index)
-                    .append(") { issueOrPullRequest(number: $k")
-                    .append(index)
-                    .append(") { ")
-                    .append(EITHER_FIELDS)
-                    .append(" } }");
-        }
-        JsonNode data =
-                http.partialGraphql("query(" + parameters + ") {" + fields + " }", variables, "GitHub sent no answer");
-        List<Linked> links = new ArrayList<>();
-        for (int index = 0; index < asked.size(); index++) {
-            either(data.path("m" + index).path("issueOrPullRequest"), Linked.Relation.MENTIONS)
-                    .ifPresent(links::add);
-        }
-        return links;
-    }
-
-    /** An issue or a pull request read with {@link #EITHER_FIELDS}, or empty when it is neither. */
-    private static Optional<Linked> either(JsonNode node, Linked.Relation relation) {
-        return switch (text(node, "__typename")) {
-            case "Issue" -> linkOf(node, WorkItem.Kind.ISSUE, relation);
-            case "PullRequest" -> linkOf(node, WorkItem.Kind.PULL_REQUEST, relation);
-            default -> Optional.empty();
-        };
-    }
-
-    /**
-     * Blocking. What GitHub links to the issue: its parent, its sub-issues, the issues it is blocked by and the ones it
-     * blocks, the issue it was closed as a duplicate of, the pull requests that close it, open, merged or closed, then
-     * the pull requests and issues that mention it, as GitHub's timeline shows them.
-     * All of them: one query reads the first {@link #LINKED_LIMIT} of each kind, and a kind with more reads the rest
-     * after it.
-     */
-    public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
-        ObjectNode variables = GitHubHttp.variables(repo);
-        variables.put("number", number);
-        variables.put("limit", LINKED_LIMIT);
-        String page = "(first: $limit) { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS + " } }";
-        JsonNode item = http.graphql(
-                        "query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {"
-                                + " repository(owner: $owner, name: $name) { item: issue(number: $number) {"
-                                + " parent { " + LINKED_FIELDS + " }"
-                                + " subIssues" + page
-                                + " blockedBy" + page
-                                + " blocking" + page
-                                + " duplicateOf { " + LINKED_FIELDS + " }"
-                                + " closedByPullRequestsReferences"
-                                + page.replace("(first: $limit)", "(first: $limit, includeClosedPrs: true)")
-                                + " timelineItems"
-                                + page.replace("(first: $limit)", "(first: $limit" + MENTION_ARGUMENTS + ")")
-                                        .replace(LINKED_FIELDS, MENTION_FIELDS)
-                                + " } } }",
-                        variables)
-                .path("data")
-                .path("repository")
-                .path("item");
-        List<Linked> links = new ArrayList<>();
-        linkOf(item.path("parent"), WorkItem.Kind.ISSUE, Linked.Relation.PARENT).ifPresent(links::add);
-        for (var kind : List.of(
-                Map.entry("subIssues", Linked.Relation.SUB_ISSUE),
-                Map.entry("blockedBy", Linked.Relation.BLOCKED_BY),
-                Map.entry("blocking", Linked.Relation.BLOCKING))) {
-            connection(repo, number, "issue", kind.getKey(), "", item.path(kind.getKey()), LINKED_FIELDS)
-                    .forEach(node ->
-                            linkOf(node, WorkItem.Kind.ISSUE, kind.getValue()).ifPresent(links::add));
-        }
-        linkOf(item.path("duplicateOf"), WorkItem.Kind.ISSUE, Linked.Relation.DUPLICATE_OF)
-                .ifPresent(links::add);
-        connection(
-                        repo,
-                        number,
-                        "issue",
-                        "closedByPullRequestsReferences",
-                        ", includeClosedPrs: true",
-                        item.path("closedByPullRequestsReferences"),
-                        LINKED_FIELDS)
-                .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
-                        .ifPresent(links::add));
-        return Linked.merged(
-                links,
-                mentionsOf(
-                        repo,
-                        number,
-                        connection(
-                                repo,
-                                number,
-                                "issue",
-                                "timelineItems",
-                                MENTION_ARGUMENTS,
-                                item.path("timelineItems"),
-                                MENTION_FIELDS)));
-    }
-
-    /**
-     * Blocking. Every node of one connection of a pull request or an issue ({@code item} names which), page after page
-     * from {@code read}, its first page when one query read it already: GraphQL gives a cursor to the next page only
-     * once the one before is in. Up to {@link #LINKED_PAGES} pages, each node with {@code fields}.
-     */
-    private List<JsonNode> connection(
-            RepoRef repo, int number, String item, String field, String arguments, JsonNode read, String fields)
-            throws IOException {
-        List<JsonNode> nodes = new ArrayList<>();
-        JsonNode page = read;
-        String cursor = null;
-        for (int count = 0; count < LINKED_PAGES; count++) {
-            if (page == null) {
-                ObjectNode variables = GitHubHttp.variables(repo);
-                variables.put("number", number);
-                variables.put("limit", LINKED_LIMIT);
-                if (cursor == null) {
-                    variables.putNull("after");
-                } else {
-                    variables.put("after", cursor);
-                }
-                page = http.graphql(
-                                "query($owner: String!, $name: String!, $number: Int!, $limit: Int!, $after: String) {"
-                                        + " repository(owner: $owner, name: $name) { item: " + item
-                                        + "(number: $number) { links: " + field
-                                        + "(first: $limit, after: $after" + arguments
-                                        + ") { pageInfo { hasNextPage endCursor } nodes { " + fields
-                                        + " } } } } }",
-                                variables)
-                        .path("data")
-                        .path("repository")
-                        .path("item")
-                        .path("links");
-            }
-            page.path("nodes").forEach(nodes::add);
-            JsonNode info = page.path("pageInfo");
-            String next = info.path("endCursor").asText("");
-            if (!info.path("hasNextPage").asBoolean(false) || next.isEmpty()) {
-                break;
-            }
-            cursor = next;
-            page = null;
-        }
-        return nodes;
-    }
-
-    /** One linked item, or empty when the node is missing or broken. */
-    private static Optional<Linked> linkOf(JsonNode node, WorkItem.Kind kind, Linked.Relation relation) {
-        Optional<RepoRef> owner = RepoRef.parse(text(node.path("repository"), "nameWithOwner"));
-        int number = node.path("number").asInt(0);
-        if (owner.isEmpty() || number <= 0) {
-            return Optional.empty();
-        }
-        return Optional.of(new Linked(
-                kind,
-                owner.get(),
-                number,
-                text(node, "title"),
-                switch (text(node, "state")) {
-                    case "MERGED" -> WorkItem.State.MERGED;
-                    case "CLOSED" -> WorkItem.State.CLOSED;
-                    default -> WorkItem.State.OPEN;
-                },
-                text(node, "url"),
-                relation));
-    }
-
     /** Pages of review threads read at most: ten thousand threads, so in practice all of them. */
     static final int THREAD_PAGES = 100;
 
@@ -1360,282 +1026,6 @@ public class PullClient {
         http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "body", description);
     }
 
-    /** Blocking. Replaces the description of the issue; nothing else about it changes. */
-    public void describeIssue(RepoRef repo, int number, String description) throws IOException {
-        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "body", description);
-    }
-
-    /** Where GitHub keeps the issue templates of a repository. */
-    static final String TEMPLATE_FOLDER = ".github/ISSUE_TEMPLATE";
-
-    /** Template files read at most: a template chooser longer than this would not fit the popup anyway. */
-    static final int TEMPLATE_LIMIT = 20;
-
-    /**
-     * Blocking. The issue templates a new issue of {@code repo} can start from. As on GitHub, a repository without any
-     * takes those of its owner's {@code .github} repository. A template that cannot be read or parsed is left out.
-     */
-    public IssueTemplates issueTemplates(RepoRef repo) throws IOException {
-        Optional<IssueTemplates> own = templatesOf(repo);
-        if (own.isPresent()) {
-            return own.get();
-        }
-        if (!repo.name().equalsIgnoreCase(".github")) {
-            Optional<IssueTemplates> shared;
-            try {
-                shared = templatesOf(new RepoRef(repo.owner(), ".github"));
-            } catch (ViewerClient.RejectedTokenException rejected) {
-                throw rejected;
-            } catch (IOException unreadable) {
-                // The owner's shared templates are a fallback: when they cannot be read, a blank issue still can
-                shared = Optional.empty();
-            }
-            if (shared.isPresent()) {
-                return shared.get();
-            }
-        }
-        return IssueTemplates.none(repo.fullName());
-    }
-
-    /** The templates in the repository's template folder, or empty when it has no such folder. */
-    private Optional<IssueTemplates> templatesOf(RepoRef repo) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER;
-        GitHubHttp.Response response = http.get(path);
-        if (response.status() == 404) {
-            return Optional.empty();
-        }
-        if (!response.ok()) {
-            throw GitHubHttp.failure(response, path);
-        }
-        JsonNode entries = response.json();
-        if (!entries.isArray()) {
-            return Optional.empty();
-        }
-        List<String> files = new ArrayList<>();
-        Optional<String> config = Optional.empty();
-        for (JsonNode entry : entries) {
-            String name = text(entry, "name");
-            if (!"file".equals(text(entry, "type"))) {
-                continue;
-            }
-            if (IssueTemplates.isConfig(name)) {
-                config = Optional.of(name);
-            } else if (IssueTemplates.templateFile(name) && files.size() < TEMPLATE_LIMIT) {
-                files.add(name);
-            }
-        }
-        if (files.isEmpty() && config.isEmpty()) {
-            return Optional.empty();
-        }
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Optional<String>>> reads = files.stream()
-                    .map(name -> pool.submit(() -> templateText(repo, name)))
-                    .toList();
-            Optional<String> configName = config;
-            Future<Optional<String>> configRead = pool.submit(
-                    () -> configName.isPresent() ? templateText(repo, configName.get()) : Optional.<String>empty());
-            List<IssueTemplate> templates = new ArrayList<>();
-            for (int index = 0; index < files.size(); index++) {
-                String name = files.get(index);
-                GitHubHttp.join(reads.get(index))
-                        .flatMap(text -> IssueTemplates.parse(name, text))
-                        .ifPresent(templates::add);
-            }
-            return Optional.of(IssueTemplates.of(templates, GitHubHttp.join(configRead), repo.fullName()));
-        }
-    }
-
-    /** The text of one file of the template folder, or empty when GitHub does not give it. */
-    private Optional<String> templateText(RepoRef repo, String name) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/contents/" + TEMPLATE_FOLDER + "/" + GitHubHttp.segment(name);
-        GitHubHttp.Response response = http.get(path);
-        if (!response.ok()) {
-            return Optional.empty();
-        }
-        JsonNode node = response.json();
-        if (!"base64".equals(text(node, "encoding"))) {
-            return Optional.empty();
-        }
-        try {
-            byte[] bytes = Base64.getMimeDecoder().decode(text(node, "content"));
-            return Optional.of(new String(bytes, StandardCharsets.UTF_8));
-        } catch (IllegalArgumentException invalid) {
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * Blocking. Creates an issue in {@code repo}. A type GitHub refuses, such as one the organisation no longer has,
-     * would block the issue: it is then created again without the type, which the answer names.
-     */
-    public IssueDraft.Created createIssue(RepoRef repo, IssueDraft draft) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/issues";
-        GitHubHttp.Response response = http.exchange(
-                http.token(), "POST", path, Optional.of(issueBody(draft, true)), Map.of(), GitHubHttp.TIMEOUT);
-        Optional<String> dropped = Optional.empty();
-        if (response.status() == 422 && draft.type().isPresent()) {
-            response = http.exchange(
-                    http.token(), "POST", path, Optional.of(issueBody(draft, false)), Map.of(), GitHubHttp.TIMEOUT);
-            dropped = draft.type();
-        }
-        if (!response.ok()) {
-            throw GitHubHttp.failure(response, path);
-        }
-        JsonNode node = response.json();
-        return new IssueDraft.Created(
-                node.path("id").asLong(), node.path("number").asInt(), text(node, "html_url"), dropped);
-    }
-
-    /** Blocking. Makes the issue with GitHub's id {@code subIssueId} a sub-issue of issue {@code parent}. */
-    public void addSubIssue(RepoRef repo, int parent, long subIssueId) throws IOException {
-        addSubIssue(repo, parent, subIssueId, false);
-    }
-
-    /** With {@code replaceParent}, the sub-issue leaves the parent it has: GitHub refuses it otherwise. */
-    private void addSubIssue(RepoRef repo, int parent, long subIssueId, boolean replaceParent) throws IOException {
-        ObjectNode body = JSON.createObjectNode();
-        body.put("sub_issue_id", subIssueId);
-        if (replaceParent) {
-            body.put("replace_parent", true);
-        }
-        http.write("POST", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues", Optional.of(body));
-    }
-
-    /**
-     * Blocking. Adds or removes how the issue {@code other} relates to issue {@code number}: a parent, a sub-issue, an
-     * issue it is blocked by or one it blocks, or the issue it duplicates, which closes it. GitHub's calls take issue
-     * ids, read first; a pull request is refused. Setting a parent on an issue that has one replaces it. With {@link
-     * Linked.Relation#CLOSES}, {@code number} is a pull request and the issue is one it closes ({@link #closingLink}).
-     */
-    public void relate(RepoRef repo, int number, Linked.Relation relation, RepoRef otherRepo, int other, boolean add)
-            throws IOException {
-        if (relation == Linked.Relation.CLOSES) {
-            closingLink(repo, number, otherRepo, other, add);
-            return;
-        }
-        if (relation == Linked.Relation.DUPLICATE_OF) {
-            if (!add) {
-                throw new IllegalArgumentException("Reopen the issue to take back a duplicate");
-            }
-            closeAsDuplicate(repo, number, otherRepo, other);
-            return;
-        }
-        long self = issueId(repo, number);
-        long otherId = issueId(otherRepo, other);
-        switch (relation) {
-            case SUB_ISSUE -> subIssue(repo, number, otherId, add, false);
-            case PARENT -> subIssue(otherRepo, other, self, add, true);
-            case BLOCKED_BY -> blockedBy(repo, number, otherId, add);
-            case BLOCKING -> blockedBy(otherRepo, other, self, add);
-            case CLOSES -> throw new IllegalStateException("A closing link is made from the pull request");
-            case CLOSED_BY -> throw new IllegalArgumentException("Link the pull request from the pull request");
-            case MENTIONED_IN, MENTIONS -> throw new IllegalArgumentException("A mention is made in a comment");
-            case DUPLICATE_OF -> throw new IllegalStateException("A duplicate closes the issue");
-        }
-    }
-
-    /**
-     * Blocking. Links issue {@code issue} to pull request {@code number} by hand, as GitHub's Development sidebar does:
-     * merging the pull request then closes it. Without {@code add}, removes such a link. GitHub's mutation leaves a link
-     * made by a closing keyword in the description, and says nothing, so that one is refused here first.
-     */
-    public void closingLink(RepoRef repo, int number, RepoRef issueRepo, int issue, boolean add) throws IOException {
-        String issueId = issueNode(issueRepo, issue).path("node_id").asText("");
-        if (issueId.isEmpty()) {
-            throw new IOException("GitHub gave no id for #" + issue);
-        }
-        String pullId = nodeId(repo, number);
-        String reference = (issueRepo.equals(repo) ? "" : issueRepo.fullName()) + "#" + issue;
-        if (!add) {
-            boolean byHand = connection(
-                            repo,
-                            number,
-                            "pullRequest",
-                            "closingIssuesReferences",
-                            ", userLinkedOnly: true",
-                            null,
-                            LINKED_FIELDS)
-                    .stream()
-                    .anyMatch(node -> node.path("number").asInt(0) == issue
-                            && issueRepo.fullName().equalsIgnoreCase(text(node.path("repository"), "nameWithOwner")));
-            if (!byHand) {
-                throw new IOException(reference + " is linked by a keyword in the description of #" + number
-                        + ": edit the description to unlink it");
-            }
-        }
-        String mutation = add ? "addCloseIssueReferences" : "removeCloseIssueReferences";
-        ObjectNode variables = JSON.createObjectNode();
-        variables.put("issue", issueId);
-        variables.putArray("pulls").add(pullId);
-        http.graphql(
-                "mutation($issue: ID!, $pulls: [ID!]!) { " + mutation
-                        + "(input: {issueId: $issue, pullRequestIds: $pulls}) { clientMutationId } }",
-                variables);
-    }
-
-    /**
-     * Blocking. Closes the issue as a duplicate of issue {@code original}, which GitHub then names on the issue. REST's
-     * {@code state_reason} cannot name the original, so this is GraphQL's {@code closeIssue} with {@code
-     * duplicateIssueId}; both node ids are read first, and a pull request is refused.
-     */
-    public void closeAsDuplicate(RepoRef repo, int number, RepoRef originalRepo, int original) throws IOException {
-        if (repo.equals(originalRepo) && number == original) {
-            throw new IllegalArgumentException("#" + number + " cannot be a duplicate of itself");
-        }
-        String id = issueNode(repo, number).path("node_id").asText("");
-        String originalId = issueNode(originalRepo, original).path("node_id").asText("");
-        if (id.isEmpty() || originalId.isEmpty()) {
-            throw new IOException("GitHub gave no id for #" + (id.isEmpty() ? number : original));
-        }
-        http.graphql("""
-                mutation($id: ID!, $original: ID!) {
-                  closeIssue(input: {issueId: $id, stateReason: DUPLICATE, duplicateIssueId: $original}) {
-                    clientMutationId
-                  }
-                }""", Map.of("id", id, "original", originalId));
-    }
-
-    private void subIssue(RepoRef repo, int parent, long childId, boolean add, boolean replaceParent)
-            throws IOException {
-        if (add) {
-            addSubIssue(repo, parent, childId, replaceParent);
-            return;
-        }
-        ObjectNode body = JSON.createObjectNode();
-        body.put("sub_issue_id", childId);
-        http.write("DELETE", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issue", Optional.of(body));
-    }
-
-    private void blockedBy(RepoRef repo, int blocked, long blockerId, boolean add) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/issues/" + blocked + "/dependencies/blocked_by";
-        if (add) {
-            ObjectNode body = JSON.createObjectNode();
-            body.put("issue_id", blockerId);
-            http.write("POST", path, Optional.of(body));
-        } else {
-            http.write("DELETE", path + "/" + blockerId, Optional.empty());
-        }
-    }
-
-    /** GitHub's id of issue {@code number}, which its relationship calls take; a pull request is refused. */
-    private long issueId(RepoRef repo, int number) throws IOException {
-        return issueNode(repo, number).path("id").asLong();
-    }
-
-    /** Issue {@code number} as REST gives it, with both its ids; a pull request is refused. */
-    private JsonNode issueNode(RepoRef repo, int number) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/issues/" + number;
-        GitHubHttp.Response response = http.get(path);
-        if (!response.ok()) {
-            throw GitHubHttp.failure(response, path);
-        }
-        JsonNode node = response.json();
-        if (node.hasNonNull("pull_request")) {
-            throw new IOException(repo.fullName() + "#" + number + " is a pull request, not an issue");
-        }
-        return node;
-    }
-
     /**
      * Blocking. Opens a pull request in {@code repo}, which may be the parent of the fork that has the head branch.
      * GitHub's own reason comes with a refusal, such as a pull request that already exists for the branch.
@@ -1651,24 +1041,6 @@ public class PullClient {
         }
         JsonNode node = http.posted(path, body);
         return new PullDraft.Created(node.path("number").asInt(), text(node, "html_url"));
-    }
-
-    private static ObjectNode issueBody(IssueDraft draft, boolean withType) {
-        ObjectNode body = JSON.createObjectNode();
-        body.put("title", draft.title());
-        if (!draft.body().isBlank()) {
-            body.put("body", draft.body());
-        }
-        if (!draft.labels().isEmpty()) {
-            draft.labels().forEach(body.putArray("labels")::add);
-        }
-        if (!draft.assignees().isEmpty()) {
-            draft.assignees().forEach(body.putArray("assignees")::add);
-        }
-        if (withType) {
-            draft.type().ifPresent(type -> body.put("type", type));
-        }
-        return body;
     }
 
     /**
@@ -1890,7 +1262,7 @@ public class PullClient {
         http.write("PATCH", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.of(body));
     }
 
-    private static String requireTitle(String title) {
+    static String requireTitle(String title) {
         if (title == null || title.isBlank()) {
             throw new IllegalArgumentException("A title cannot be blank");
         }
@@ -2084,7 +1456,7 @@ public class PullClient {
      */
     public void enableAutoMerge(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
         requireHead(number, headSha);
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         http.graphql("""
                 mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
                   enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) {
@@ -2100,7 +1472,7 @@ public class PullClient {
      */
     public void updateBranch(RepoRef repo, int number, String headSha, UpdateMethod method) throws IOException {
         requireHead(number, headSha);
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         http.graphql("""
                 mutation($id: ID!, $method: PullRequestBranchUpdateMethod!, $head: GitObjectID!) {
                   updatePullRequestBranch(input: {pullRequestId: $id, updateMethod: $method, expectedHeadOid: $head}) {
@@ -2111,7 +1483,7 @@ public class PullClient {
 
     /** Blocking. Turns auto-merge off: the pull request stays open and waits for someone to merge it. */
     public void disableAutoMerge(RepoRef repo, int number) throws IOException {
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         http.graphql("""
                 mutation($id: ID!) {
                   disablePullRequestAutoMerge(input: {pullRequestId: $id}) {
@@ -2125,7 +1497,7 @@ public class PullClient {
      * this is GraphQL's {@code markPullRequestReadyForReview}.
      */
     public void markReady(RepoRef repo, int number) throws IOException {
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         http.graphql("""
                 mutation($id: ID!) {
                   markPullRequestReadyForReview(input: {pullRequestId: $id}) {
@@ -2140,7 +1512,7 @@ public class PullClient {
      * for it, so this is GraphQL's {@code revertPullRequest}. Returns the new pull request.
      */
     public Reverted revert(RepoRef repo, int number) throws IOException {
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         JsonNode created = http.graphql("""
                         mutation($id: ID!) {
                           revertPullRequest(input: {pullRequestId: $id}) {
@@ -2165,7 +1537,7 @@ public class PullClient {
 
     /** Blocking. Turns the pull request back into a draft, which cannot merge: GraphQL's {@code convertPullRequestToDraft}. */
     public void convertToDraft(RepoRef repo, int number) throws IOException {
-        String id = nodeId(repo, number);
+        String id = http.pullId(repo, number);
         http.graphql("""
                 mutation($id: ID!) {
                   convertPullRequestToDraft(input: {pullRequestId: $id}) {
@@ -2271,16 +1643,6 @@ public class PullClient {
         if (headSha == null || headSha.isBlank()) {
             throw new IllegalArgumentException("The head commit of #" + number + " is not known yet");
         }
-    }
-
-    /** The GraphQL id of the pull request, which the auto-merge and draft mutations take instead of its number. */
-    private String nodeId(RepoRef repo, int number) throws IOException {
-        String id =
-                text(http.send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty()), "node_id");
-        if (id.isEmpty()) {
-            throw new IOException("GitHub gave no id for #" + number);
-        }
-        return id;
     }
 
     static PullRequest pullRequest(RepoRef repo, JsonNode node) {

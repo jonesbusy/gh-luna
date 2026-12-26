@@ -49,6 +49,7 @@ import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.HeadBranch;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
@@ -148,6 +149,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Git git;
     private final WorkClient work;
     private final PullClient pulls;
+    private final IssueClient issues;
     private final BranchClient branches;
     private final CommitClient commits;
     private final ActionsClient actions;
@@ -192,6 +194,7 @@ public final class GhLunaApp extends ToolkitApp {
             Git git,
             WorkClient work,
             PullClient pulls,
+            IssueClient issues,
             BranchClient branches,
             CommitClient commits,
             ActionsClient actions,
@@ -215,6 +218,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.git = git;
         this.work = work;
         this.pulls = pulls;
+        this.issues = issues;
         this.branches = branches;
         this.commits = commits;
         this.actions = actions;
@@ -1506,7 +1510,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         if (parts.contains(PullScreen.Part.LINKED)) {
             part(
-                    () -> pulls.pullLinks(load.repo(), number),
+                    () -> issues.pullLinks(load.repo(), number),
                     linked -> model.onPullLinked(id, number, linked),
                     message -> run(model.onPullFailure(id, number, PullScreen.Part.LINKED, message)));
         }
@@ -1547,7 +1551,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         if (load.parts().contains(IssueScreen.Part.LINKED)) {
             part(
-                    () -> pulls.issueLinks(load.repo(), number),
+                    () -> issues.issueLinks(load.repo(), number),
                     linked -> model.onIssueLinked(id, number, linked),
                     message -> run(model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message)));
         }
@@ -1569,22 +1573,22 @@ public final class GhLunaApp extends ToolkitApp {
     private void performIssue(AppModel.Effect.RunIssue run) {
         PullActionResult done = act(run.requestId(), run.operation(), run.number(), () -> switch (run.operation()) {
             case CLOSE, CLOSE_NOT_PLANNED -> {
-                pulls.closeIssue(run.repo(), run.number(), closeReason(run.operation()));
+                issues.closeIssue(run.repo(), run.number(), closeReason(run.operation()));
                 yield closedMessage(run.operation(), run.number());
             }
             case REOPEN -> {
-                pulls.reopenIssue(run.repo(), run.number());
+                issues.reopenIssue(run.repo(), run.number());
                 yield "Reopened #" + run.number();
             }
             case PIN, UNPIN -> {
-                pulls.pin(run.repo(), run.number(), run.operation() == PullOperation.PIN);
+                issues.pin(run.repo(), run.number(), run.operation() == PullOperation.PIN);
                 yield pinnedMessage(run.operation(), run.number());
             }
             case RELATE -> {
                 PullChange.Relate relate =
                         chosen(run.change(), PullChange.Relate.class, "No relationship chosen on #" + run.number());
                 Linked other = relate.other();
-                pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
+                issues.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
                 yield RelationText.done(run.number(), relate);
             }
             case APPROVE, WITHDRAW_REVIEW, MERGE, ADMIN_MERGE ->
@@ -1596,18 +1600,18 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadIssueTemplates(AppModel.Effect.LoadIssueTemplates load) {
         read(
-                () -> pulls.issueTemplates(load.repo()),
+                () -> issues.issueTemplates(load.repo()),
                 templates -> model.onIssueTemplates(load.requestId(), templates),
                 message -> model.onIssueTemplatesFailure(load.requestId(), message));
     }
 
     private void createIssue(AppModel.Effect.CreateIssue create) {
         try {
-            IssueDraft.Created created = pulls.createIssue(create.repo(), create.draft());
+            IssueDraft.Created created = issues.createIssue(create.repo(), create.draft());
             Optional<String> unlinked = Optional.empty();
             if (create.parent().isPresent()) {
                 try {
-                    pulls.addSubIssue(create.repo(), create.parent().get(), created.id());
+                    issues.addSubIssue(create.repo(), create.parent().get(), created.id());
                 } catch (IOException | RuntimeException failure) {
                     unlinked = Optional.of(messageOf(failure));
                 }
@@ -1912,7 +1916,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void resolveMentions(AppModel.Effect.ResolveMentions resolve) {
         read(
-                () -> pulls.mentioned(resolve.references()),
+                () -> issues.mentioned(resolve.references()),
                 mentioned -> model.onMentions(resolve.requestId(), mentioned),
                 message -> model.onMentionsFailure(resolve.requestId(), message));
     }
@@ -2896,11 +2900,11 @@ public final class GhLunaApp extends ToolkitApp {
      */
     private Issue issueHead(RepoRef repo, int number) throws IOException {
         CompletableFuture<Optional<Boolean>> pinned =
-                beside(() -> hint(() -> Optional.of(pulls.pinned(repo, number)), Optional.empty()));
+                beside(() -> hint(() -> Optional.of(issues.pinned(repo, number)), Optional.empty()));
         // The reactions with the user's own, which REST does not say
         CompletableFuture<Optional<ReactionTally>> reactions = beside(() -> descriptionReactions(repo, number));
         CompletableFuture<Optional<Subscription>> subscription = beside(() -> subscription(repo, number));
-        Issue read = pulls.issue(repo, number);
+        Issue read = issues.issue(repo, number);
         Issue reacted = reactions.join().map(read::withReactions).orElse(read);
         Issue issue = pinned.join().map(reacted::withPinned).orElse(reacted);
         return subscription.join().map(issue::withSubscription).orElse(issue);
@@ -2971,7 +2975,7 @@ public final class GhLunaApp extends ToolkitApp {
                 PullChange.Relate relate =
                         chosen(run.change(), PullChange.Relate.class, "No issue chosen for #" + run.number());
                 Linked other = relate.other();
-                pulls.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
+                issues.relate(run.repo(), run.number(), other.relation(), other.repo(), other.number(), relate.add());
                 yield RelationText.done(run.number(), relate);
             }
             case DELETE_BRANCH -> {
@@ -3172,7 +3176,7 @@ public final class GhLunaApp extends ToolkitApp {
                 yield switch (edit) {
                     case PullChange.Title title -> {
                         if (issue) {
-                            pulls.renameIssue(repo, number, title.title());
+                            issues.renameIssue(repo, number, title.title());
                         } else {
                             pulls.rename(repo, number, title.title());
                         }
@@ -3180,7 +3184,7 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                     case PullChange.Body body -> {
                         if (issue) {
-                            pulls.describeIssue(repo, number, body.body());
+                            issues.describeIssue(repo, number, body.body());
                         } else {
                             pulls.describe(repo, number, body.body());
                         }
@@ -3340,25 +3344,25 @@ public final class GhLunaApp extends ToolkitApp {
             // An issue closes as completed or as not planned, or reopens; it is read first, as a pull request is, so
             // one already in that state is reported
             if (item.kind() == WorkItem.Kind.ISSUE && operation.pins()) {
-                pulls.pin(item.repo(), item.number(), operation == PullOperation.PIN);
+                issues.pin(item.repo(), item.number(), operation == PullOperation.PIN);
                 return done(item, pinnedMessage(operation, item.number()));
             }
             if (item.kind() == WorkItem.Kind.ISSUE) {
                 if (!operation.closes() && operation != PullOperation.REOPEN) {
                     return refused(item, operation.label() + " is for pull requests");
                 }
-                Issue issue = pulls.issue(item.repo(), item.number());
+                Issue issue = issues.issue(item.repo(), item.number());
                 if (operation == PullOperation.REOPEN) {
                     if (issue.state() == WorkItem.State.OPEN) {
                         return refused(item, "#" + item.number() + " is already open");
                     }
-                    pulls.reopenIssue(item.repo(), item.number());
+                    issues.reopenIssue(item.repo(), item.number());
                     return done(item, "Reopened #" + item.number());
                 }
                 if (issue.state() != WorkItem.State.OPEN) {
                     return refused(item, "#" + item.number() + " is already closed");
                 }
-                pulls.closeIssue(item.repo(), item.number(), closeReason(operation));
+                issues.closeIssue(item.repo(), item.number(), closeReason(operation));
                 return done(item, closedMessage(operation, item.number()));
             }
             // A pull request has no close reason: marked with issues closed as not planned, it closes without merging
