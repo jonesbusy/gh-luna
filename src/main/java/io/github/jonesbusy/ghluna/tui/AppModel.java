@@ -1379,6 +1379,10 @@ public final class AppModel {
         if (!place().equals(before)) {
             dropBulkNote(before);
         }
+        // The list shows how each run ended, whichever way it came on screen
+        if (state.screen() == Screen.AGENTS && before.screen() != Screen.AGENTS) {
+            agents = agents.allSeen();
+        }
         effect = withCommitsShown(withFeedShown(before.screen(), home, effect));
         if (!recapture) {
             return effect;
@@ -17884,9 +17888,6 @@ public final class AppModel {
     private Effect backToConversation(ConversationBack back) {
         showScreen(back.screen(), back.home(), back.open().orElse(null));
         setAgentList(agents.list().withBack(back.list()));
-        if (back.screen() == Screen.AGENTS) {
-            agents = agents.allSeen();
-        }
         agents.run(back.showing().runId()).filter(run -> !run.closing()).ifPresent(run -> {
             showRun(run);
             setAgentPopup(back.showing());
@@ -18420,7 +18421,7 @@ public final class AppModel {
         if (cursor.isPresent()) {
             list = list.withCursor(cursor);
         }
-        agents = agents.allSeen().withList(list);
+        setAgentList(list);
         state = new AppState(
                 Screen.AGENTS,
                 home,

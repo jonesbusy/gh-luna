@@ -347,6 +347,23 @@ class AgentsScreenTest {
     }
 
     @Test
+    void aRunThatEndedWhileGShowedItsRepositoryIsSeenOnceBackOnTheList() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        model.update(Command.SHOW_DASHBOARD);
+        shown(model);
+        model.update(Command.COPILOT);
+        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        assertEquals(one, agents(model).reported().orElseThrow().id());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertTrue(run(model, one).seen(), "the list shows how it ended");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).reported().isEmpty(), "it is not announced again");
+    }
+
+    @Test
     void escGoesBackToTheRepositoryItWasOpenedFromAndNeverLoops() {
         AppModel model = overview();
         asked(model, "One?");
