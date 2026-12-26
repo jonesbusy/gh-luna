@@ -8649,13 +8649,24 @@ public final class AppView {
         int dialogWidth = confirmWidth(width);
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(questionLine("Quit gh-luna?"))));
-        long tabs =
-                state.agents().runs().stream().filter(AgentQuestion::tabOpen).count();
-        if (tabs > 0) {
-            String stay = (tabs == 1 ? "1 Herdr tab of an agent stays open" : tabs + " Herdr tabs of agents stay open")
-                    + ", with the conversation in it" + (tabs == 1 ? "" : "s") + ".";
-            wrap(line(stay, theme.label()), dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        }
+        var runs = state.agents().runs();
+        long tabs = runs.stream().filter(AgentQuestion::tabOpen).count();
+        long local = runs.stream()
+                .filter(run -> run.running() && run.inTab().isEmpty())
+                .count();
+        long unread = runs.stream()
+                .filter(run -> !run.running() && !run.seen() && !run.tabOpen())
+                .count();
+        if (tabs > 0)
+            rows.add(lineElement(padded(
+                    line(tabs == 1 ? "1 Herdr tab stays open." : tabs + " Herdr tabs stay open.", theme.label()))));
+        if (local > 0)
+            rows.add(lineElement(
+                    padded(line(local == 1 ? "1 local agent stops." : local + " local agents stop.", theme.label()))));
+        if (unread > 0)
+            rows.add(lineElement(padded(line(
+                    unread == 1 ? "1 unread result will be lost." : unread + " unread results will be lost.",
+                    theme.label()))));
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(padded(chips)));
         return dialog(" Quit ", rows.toArray(Element[]::new))

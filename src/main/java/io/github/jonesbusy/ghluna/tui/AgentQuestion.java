@@ -288,15 +288,14 @@ public record AgentQuestion(
                 Optional.of(InTab.opening(prompt)));
     }
 
-    /** A write task found again: how it stands comes from its pane until its record is read. */
-    static AgentQuestion recovered(long id, AgentTasks.Saved saved, Instant now) {
+    /** A conversation found again: how it stands comes from its pane until its record is read. */
+    static AgentQuestion recovered(long id, AgentTasks.Recovered saved, Instant now) {
         AgentTask task = saved.task();
-        AgentQuestion run = task(id, task, task.label(), now);
-        if (saved.live().isEmpty()) {
-            return run.tabFailed("Task " + saved.status().word() + " · worktree retained", now);
-        }
-        Tab tab = saved.live().get().tab();
-        Tab.Look look = saved.live().get().look();
+        AgentQuestion run = saved.write()
+                ? task(id, task, task.label(), now)
+                : inTab(id, task.repo(), task.source(), task.kind(), "Read-only", "", now);
+        Tab tab = saved.tab();
+        Tab.Look look = saved.look();
         Status status = Status.DONE;
         if (look.working()) {
             status = Status.WORKING;
@@ -352,7 +351,7 @@ public record AgentQuestion(
         return inTab.isPresent();
     }
 
-    /** Whether {@code Delete} asked for its tab to close, or its receipt to go, and the row waits for the answer. */
+    /** Whether {@code Delete} asked for its tab to close, or its row to go, and the row waits for the answer. */
     boolean closing() {
         return inTab.filter(InTab::closing).isPresent();
     }
@@ -415,7 +414,7 @@ public record AgentQuestion(
     }
 
     /** How Herdr says the agent stands: it waits for the user, or not; or its tab is gone. */
-    AgentQuestion tabState(Tab.State state, Instant now) {
+    AgentQuestion tabState(Tab.State state, boolean working, Instant now) {
         InTab current = inTab.orElseThrow();
         if (state == Tab.State.GONE) {
             InTab gone = current.withTab(Optional.empty(), false);
@@ -424,7 +423,26 @@ public record AgentQuestion(
                     cutShort ? gone.failed(task().isPresent() ? "Task tab lost. Worktree retained" : TAB_CLOSED) : gone,
                     now);
         }
-        return fromTab(current.withBlocked(state == Tab.State.BLOCKED), now);
+        InTab next = current.withBlocked(state == Tab.State.BLOCKED);
+        if (current.record().turns().isEmpty()
+                && current.pending().isEmpty()
+                && !current.stopped()
+                && current.failure().isEmpty()
+                && state == Tab.State.READY
+                && current.open()) {
+            Status live = working ? Status.WORKING : Status.DONE;
+            if (status == live && !current.blocked()) return this;
+            return changed(
+                    session,
+                    live,
+                    answer,
+                    "",
+                    working ? Optional.empty() : Optional.of(now),
+                    "",
+                    seen && !running(),
+                    Optional.of(next));
+        }
+        return fromTab(next, now);
     }
 
     /** The agent's own record, read again: what shows comes from it. */
@@ -501,7 +519,7 @@ public record AgentQuestion(
                 why = kind.title() + " was stopped";
             } else {
                 // Its record is not read yet: what Herdr said of it last holds
-                boolean live = task().isPresent() && next.open() && session.isPresent();
+                boolean live = next.open() && session.isPresent();
                 boolean settled = live && status == Status.FAILED;
                 boolean kept = live && status != Status.NEEDS_YOU;
                 value = settled || running() && !kept ? Status.DONE : status;
@@ -525,11 +543,10 @@ public record AgentQuestion(
         }
         boolean newQuestion = before.size() != earlier.size() || !asked.equals(question);
         // The first read of a task found again shows what was asked before this session: no news
-        boolean found = task().isPresent()
-                && inTab.filter(tab -> tab.pending().isEmpty()
-                                && !tab.stopped()
-                                && tab.record().turns().isEmpty())
-                        .isPresent();
+        boolean found = inTab.filter(tab -> tab.pending().isEmpty()
+                        && !tab.stopped()
+                        && tab.record().turns().isEmpty())
+                .isPresent();
         boolean wasRunning = running();
         boolean isRunning = value == Status.STARTING || value == Status.WORKING || value == Status.NEEDS_YOU;
         Instant begun = newQuestion ? now : started;

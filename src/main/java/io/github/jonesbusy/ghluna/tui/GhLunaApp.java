@@ -80,6 +80,7 @@ import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.WorkflowBadge;
 import io.github.jonesbusy.ghluna.github.WorkflowRun;
 import io.github.jonesbusy.ghluna.process.Editor;
+import io.github.jonesbusy.ghluna.process.LiveCommand;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
 import io.github.jonesbusy.ghluna.repo.CloneFinder;
@@ -273,13 +274,17 @@ public final class GhLunaApp extends ToolkitApp {
         if (!System.getProperty("os.name", "").startsWith("Windows")) {
             System.getProperties().putIfAbsent(JLINE_PROVIDER, "exec");
         }
-        while (true) {
-            super.run();
-            AppModel.Effect.EditFile edit = editing;
-            if (edit == null) {
-                return;
+        try {
+            while (true) {
+                super.run();
+                AppModel.Effect.EditFile edit = editing;
+                if (edit == null) {
+                    return;
+                }
+                editorFailure = editor.edit(editingFile, edit.checkout());
             }
-            editorFailure = editor.edit(editingFile, edit.checkout());
+        } finally {
+            LiveCommand.stopAll();
         }
     }
 
@@ -307,8 +312,8 @@ public final class GhLunaApp extends ToolkitApp {
         }
 
         @Override
-        public void tabState(long runId, Tab.State state) {
-            post(() -> run(model.onTabState(runId, state)));
+        public void tabState(long runId, Tab.State state, boolean working) {
+            post(() -> run(model.onTabState(runId, state, working)));
         }
 
         @Override
@@ -798,7 +803,8 @@ public final class GhLunaApp extends ToolkitApp {
                         talk.tab(),
                         talk.message(),
                         talk.title(),
-                        talk.focus());
+                        talk.focus(),
+                        Optional.of(talk.repo()));
             case AppModel.Effect.StopTab stop -> agents.stopTab(stop.runId());
             case AppModel.Effect.CloseTab close ->
                 agents.closeTab(
@@ -821,16 +827,10 @@ public final class GhLunaApp extends ToolkitApp {
                         post(() -> run(model.taskFailed(launch.id(), messageOf(error))));
                     }
                 });
-            case AppModel.Effect.CleanTask clean ->
-                background("gh-luna-clean", () -> {
-                    try {
-                        tasks.clean(clean.task());
-                        agents.forget(clean.id());
-                        post(() -> run(model.onCleaned(clean.id(), Optional.empty())));
-                    } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.onCleaned(clean.id(), Optional.of(messageOf(error)))));
-                    }
-                });
+            case AppModel.Effect.CleanTask clean -> {
+                agents.forget(clean.id());
+                run(model.onCleaned(clean.id(), Optional.empty()));
+            }
             case AppModel.Effect.CheckAgents check ->
                 background("gh-luna-agents-check", () -> {
                     agents.check(check.requestId());

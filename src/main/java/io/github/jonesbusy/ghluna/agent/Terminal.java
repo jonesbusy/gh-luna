@@ -26,17 +26,17 @@ interface Terminal {
             String title,
             Map<String, String> environment,
             boolean focus,
-            Optional<String> owner)
+            Optional<PaneIdentity> owner)
             throws IOException;
 
     /**
      * Wait for an agent that names its own conversations to show one: {@code session}, or a new one. The answer keeps it
      * in {@link Tab#thread}. Close the tab when none shows.
      */
-    Tab shown(Tab tab, Optional<String> session) throws IOException;
+    Tab shown(Tab tab, Optional<String> session, Optional<PaneIdentity> identity) throws IOException;
 
     /** Only agents with a Luna token are candidates for recovery. */
-    Map<Tab, Tab.Look> owned() throws IOException;
+    List<AgentTasks.Recovered> owned() throws IOException;
 
     /** Submit once. Only the agent's record can confirm delivery. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;

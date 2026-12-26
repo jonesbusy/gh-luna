@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+ ⋯ Asking GitHub for your work
+╭ Your pull requests ──────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Quit ────────────────────────────────────────────────────────╮       │
+│       │ ? Quit gh-luna?                                              │       │
+│       │ 1 local agent stops.                                         │       │
+│       │ 2 unread results will be lost.                               │       │
+╰───────│                                                              │───────╯
+╭ Review│  enter  quit    esc  cancel                                  │───────╮
+│ ⋯ Aski╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Assigned to you ─────────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Reviewed by you ─────────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ✓ Claude Code answered about octocat/gh-luna · ; reads it · 1 more ended
+  enter q  quit  esc  cancel                               ⋯ 1 agent  ⋯ loading

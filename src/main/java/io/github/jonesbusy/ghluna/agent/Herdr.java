@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -88,7 +87,7 @@ final class Herdr implements Terminal {
             String title,
             Map<String, String> environment,
             boolean focus,
-            Optional<String> owner)
+            Optional<PaneIdentity> owner)
             throws IOException {
         String name = name(kind, session);
         Optional<Started> running = running(name);
@@ -114,24 +113,13 @@ final class Herdr implements Terminal {
         Tab tab;
         try {
             tab = new Tab(
-                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name, owner);
+                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name);
         } catch (IllegalArgumentException unnamed) {
             throw new IOException("Herdr opened a tab but did not name its pane: update Herdr");
         }
 
         if (owner.isPresent()) {
-            Answer marked = run(
-                    answer,
-                    folder,
-                    List.of(
-                            "pane",
-                            "report-metadata",
-                            tab.pane(),
-                            "--source",
-                            "custom:gh-luna",
-                            "--token",
-                            "luna=" + owner.get()));
-            if (!marked.ok()) throw refused(marked);
+            tab = mark(tab, owner.get());
             verifyPane(tab, folder);
         }
         try {
@@ -143,6 +131,40 @@ final class Herdr implements Terminal {
             }
             throw failed;
         }
+    }
+
+    // Herdr silently cuts values at 80 characters. One of the 16 tokens holds the encoded length.
+    private static final int CHUNK = 80;
+    private static final int LIMIT = 15 * CHUNK;
+
+    private Tab mark(Tab tab, PaneIdentity identity) throws IOException {
+        String token = identity.encode(tab);
+        if (token.length() > LIMIT) throw new IOException("Task identity too long for Herdr");
+        List<String> command = new ArrayList<>(List.of(
+                "pane",
+                "report-metadata",
+                tab.pane(),
+                "--source",
+                "custom:gh-luna",
+                "--token",
+                "luna=" + token.length()));
+        for (int i = 0; i < token.length(); i += CHUNK) {
+            command.addAll(List.of(
+                    "--token", "luna" + (i / CHUNK) + "=" + token.substring(i, Math.min(i + CHUNK, token.length()))));
+        }
+        Answer marked = ask(command);
+        if (!marked.ok()) throw refused(marked);
+        return new Tab(tab.pane(), tab.terminal(), tab.name(), Optional.of(token), tab.thread());
+    }
+
+    private static String token(JsonNode pane) {
+        JsonNode tokens = pane.path("tokens");
+        int length = tokens.path("luna").asInt(0);
+        if (length <= 0 || length > LIMIT) return "";
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < length; i += CHUNK)
+            value.append(tokens.path("luna" + (i / CHUNK)).asText(""));
+        return value.length() == length ? value.toString() : "";
     }
 
     /** Starts the agent in the pane of {@code tab}, once its shell takes a command. */
@@ -178,14 +200,14 @@ final class Herdr implements Terminal {
     }
 
     @Override
-    public Map<Tab, Tab.Look> owned() throws IOException {
+    public List<AgentTasks.Recovered> owned() throws IOException {
         Answer found = ask(List.of("agent", "list"));
         if (!found.ok()) throw refused(found);
         JsonNode agents = found.result().path("agents");
         if (!agents.isArray()) throw new IOException("Herdr did not list its agents. Check its version with !");
-        Map<Tab, Tab.Look> owned = new HashMap<>();
+        List<AgentTasks.Recovered> owned = new ArrayList<>();
         for (JsonNode agent : agents) {
-            String token = agent.path("tokens").path("luna").asText("");
+            String token = token(agent);
             if (token.isEmpty() || agent.path("agent").asText("").isEmpty()) continue;
             try {
                 Tab tab = new Tab(
@@ -193,19 +215,22 @@ final class Herdr implements Terminal {
                         agent.path("terminal_id").asText(""),
                         agent.path("name").asText(""),
                         Optional.of(token));
-                owned.put(tab, look(tab, agent));
+                var bound = PaneIdentity.decode(tab);
+                tab = bound.tab();
+                var identity = bound.identity();
+                owned.add(new AgentTasks.Recovered(identity.task(), identity.write(), tab, look(tab, agent)));
             } catch (IllegalArgumentException | IOException unknown) {
                 // A partial identity or unknown state is never enough to take control.
             }
         }
-        return Map.copyOf(owned);
+        return List.copyOf(owned);
     }
 
     private static void verifyOwner(Tab tab, JsonNode pane) throws IOException {
         if (tab.owner().isEmpty()) {
             return;
         }
-        if (!tab.owner().get().equals(pane.path("tokens").path("luna").asText(""))
+        if (!tab.owner().get().equals(token(pane))
                 || !tab.pane().equals(pane.path("pane_id").asText(""))
                 || !tab.terminal().equals(pane.path("terminal_id").asText(""))) {
             throw new IOException("Cannot verify ownership of Herdr pane " + tab.pane());
@@ -272,6 +297,14 @@ final class Herdr implements Terminal {
     private static Tab.Look look(Tab tab, JsonNode agent) throws IOException {
         if (tab.owner().isPresent()) {
             verifyOwner(tab, agent);
+            if (tab.thread().isPresent()
+                    && !CodexTab.shows(title(agent), tab.thread().get()))
+                throw new IOException("Cannot verify Codex thread");
+            var identity = PaneIdentity.decode(tab).identity();
+            String program = identity.task().kind().program();
+            if (!program.equalsIgnoreCase(agent.path("agent").asText(""))) {
+                throw new IOException("Agent changed in Herdr");
+            }
             boolean known = STATUSES.contains(agent.path("agent_status").asText(""));
             if (!known && !agent.path("launch_pending").asBoolean()) {
                 throw new IOException("Unknown Herdr agent state");
@@ -311,7 +344,7 @@ final class Herdr implements Terminal {
      * folder without its settings is confirmed, once; any other is for the user, and the tab closes.
      */
     @Override
-    public Tab shown(Tab tab, Optional<String> session) throws IOException {
+    public Tab shown(Tab tab, Optional<String> session, Optional<PaneIdentity> identity) throws IOException {
         long deadline = System.nanoTime() + ready.toNanos();
         boolean confirmed = false;
         try {
@@ -326,7 +359,11 @@ final class Herdr implements Terminal {
                 Optional<String> thread =
                         session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
                 if (thread.isPresent()) {
-                    return tab.showing(thread.get());
+                    Tab shown = tab.showing(thread.get());
+                    if (identity.isEmpty()) return shown;
+                    Tab marked = mark(shown, identity.get());
+                    verifyPane(marked, identity.get().folder());
+                    return marked;
                 }
                 if (!confirmed && CodexTab.asksToOpenRestricted(screen(tab))) {
                     confirmed = true;
@@ -373,6 +410,8 @@ final class Herdr implements Terminal {
     @Override
     public Sent prompt(Tab tab, String text) throws IOException {
         requireTask(tab);
+        if (tab.owner().isPresent())
+            verifyPane(tab, PaneIdentity.decode(tab).identity().folder());
         if (moved(tab)) {
             return Sent.GONE;
         }
@@ -447,6 +486,7 @@ final class Herdr implements Terminal {
             return false;
         }
         verifyOwner(tab, found.result().path("pane"));
+        requireTask(tab);
         Answer closed = ask(List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;

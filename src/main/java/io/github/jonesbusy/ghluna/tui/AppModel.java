@@ -886,6 +886,7 @@ public final class AppModel {
          * {@code focus} moves the focus there. Answered by {@link #onTabOpened}, {@link #onAgentRecorded} and the others.
          */
         record TabAgent(
+                RepoRef repo,
                 long runId,
                 AgentKind kind,
                 Path folder,
@@ -17266,6 +17267,7 @@ public final class AppModel {
     /** The effect that takes a conversation to its tab: a message, the focus, or only its tab opened again. */
     private static Effect talk(AgentQuestion run, Optional<String> message, boolean focus) {
         return new Effect.TabAgent(
+                run.repo(),
                 run.id(),
                 run.kind(),
                 run.folder(),
@@ -17539,37 +17541,37 @@ public final class AppModel {
         return talk(run, run.inTab().orElseThrow().pending().map(AgentQuestion.Pending::text), false);
     }
 
-    /** The write tasks with a receipt: those not listed are added, and one whose tab is there again is taken up. */
-    public Effect recovered(long requestId, List<AgentTasks.Saved> saved) {
+    /** Take up newly discovered tabs once, even when two instances have them open. */
+    public Effect recovered(long requestId, List<AgentTasks.Recovered> saved) {
         if (agents.list().checkId() != requestId) {
             return Effect.NONE;
         }
         List<Effect> watches = new ArrayList<>();
-        for (AgentTasks.Saved item : saved) {
-            AgentTask task = item.task();
+        for (AgentTasks.Recovered item : saved) {
+            // Herdr can list a new question before its opening watch has given us the pane id.
+            if (!item.write()
+                    && agents.runs().stream()
+                            .anyMatch(run -> run.kind() == item.task().kind()
+                                    && run.folder().equals(item.task().source())
+                                    && run.inTab()
+                                            .filter(AgentQuestion.InTab::opening)
+                                            .isPresent())) continue;
             Optional<AgentQuestion> existing = agents.runs().stream()
-                    .filter(run -> run.task().equals(Optional.of(task)))
+                    .filter(run -> item.write()
+                            ? run.task().equals(Optional.of(item.task()))
+                            : run.inTab().flatMap(AgentQuestion.InTab::tab).equals(Optional.of(item.tab())))
                     .findFirst();
-            if (existing.isPresent()) {
-                AgentQuestion before = existing.get();
-                if (item.live().isEmpty() || before.tabOpen() || !before.removable()) {
-                    continue;
-                }
-                AgentQuestion restored = AgentQuestion.recovered(before.id(), item, now());
-                agents = agents.with(restored);
-                watches.add(talk(restored, Optional.empty(), false));
-                continue;
-            }
-            AgentQuestion run = AgentQuestion.recovered(nextId(), item, now());
-            if (item.live().isPresent()) {
-                watches.add(talk(run, Optional.empty(), false));
-            }
-            agents = agents.started(run.withSeen());
+            if (existing.isPresent()
+                    && (existing.get().tabOpen() || !existing.get().removable())) continue;
+            long id = existing.map(AgentQuestion::id).orElseGet(this::nextId);
+            AgentQuestion run = AgentQuestion.recovered(id, item, now());
+            agents = existing.isPresent() ? agents.with(run) : agents.started(run);
+            watches.add(talk(run, Optional.empty(), false));
         }
         return Effect.all(watches);
     }
 
-    /** The receipt of a write task is gone, and its row with it, or why it is not. */
+    /** Finish removing a task from this instance. */
     public Effect onCleaned(long id, Optional<String> error) {
         agents.run(id).filter(AgentQuestion::closing).ifPresent(run -> {
             if (error.isPresent()) {
@@ -17578,7 +17580,7 @@ public final class AppModel {
             } else {
                 removeRun(
                         run,
-                        // A recovery started before deletion may still contain this receipt.
+                        // A recovery started before deletion may still contain this tab.
                         agents.list().checking(0),
                         run.tabOpen()
                                 ? "Removed task. Check Herdr tab. Worktree kept in Y"
@@ -17603,7 +17605,11 @@ public final class AppModel {
 
     /** Herdr says the agent waits for the user, or not, or that its tab is gone. */
     public Effect onTabState(long runId, Tab.State state) {
-        tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, now())));
+        return onTabState(runId, state, false);
+    }
+
+    public Effect onTabState(long runId, Tab.State state, boolean working) {
+        tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, working, now())));
         return Effect.NONE;
     }
 
@@ -17656,7 +17662,7 @@ public final class AppModel {
         AgentQuestion run = named.get();
         if (run.task().isPresent() && (failure.isEmpty() || run.status() == AgentQuestion.Status.FAILED)) {
             if (failure.isEmpty()) {
-                agents = agents.with(run.tabState(Tab.State.GONE, now()));
+                agents = agents.with(run.tabState(Tab.State.GONE, false, now()));
             }
             return new Effect.CleanTask(run.id(), run.task().get());
         }
@@ -17668,7 +17674,7 @@ public final class AppModel {
         } else {
             removeRun(
                     run,
-                    agents.list(),
+                    agents.list().checking(0),
                     "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
         }
         countCleanup(runId, failure.isEmpty());

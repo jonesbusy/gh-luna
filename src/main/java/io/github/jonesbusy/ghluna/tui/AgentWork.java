@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -86,7 +87,13 @@ final class AgentWork {
         /** Whether a conversation runs in a tab of Herdr rather than hidden. */
         boolean tabs();
 
-        Agents.Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+        Agents.Opened openTab(
+                AgentKind kind,
+                Path folder,
+                Optional<String> session,
+                String title,
+                boolean focus,
+                Optional<RepoRef> repo)
                 throws IOException;
 
         Tab.Sent send(Tab tab, Path folder, String text) throws IOException;
@@ -136,7 +143,7 @@ final class AgentWork {
         void tabFailed(long runId, String message);
 
         /** How Herdr says the agent of a tab stands, when it changed. */
-        void tabState(long runId, Tab.State state);
+        void tabState(long runId, Tab.State state, boolean working);
 
         /** The terminal accepted the message. The agent may still be working on its previous turn. */
         void submitted(long runId, String message);
@@ -252,14 +259,19 @@ final class AgentWork {
 
             @Override
             public Agents.Opened openTab(
-                    AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+                    AgentKind kind,
+                    Path folder,
+                    Optional<String> session,
+                    String title,
+                    boolean focus,
+                    Optional<RepoRef> repo)
                     throws IOException {
-                return agents.openTab(kind, folder, session, title, focus);
+                return agents.openTab(kind, folder, session, title, focus, repo);
             }
 
             @Override
             public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
-                return agents.send(tab, folder, text);
+                return tasks.send(tab, folder, text);
             }
 
             @Override
@@ -280,12 +292,7 @@ final class AgentWork {
             @Override
             public boolean closeTab(Tab tab, Path folder) throws IOException {
                 boolean closed = agents.closeTab(tab, folder);
-                if (tab.owner().isPresent()) {
-                    if (!closed) {
-                        throw new IOException("Could not verify task pane");
-                    }
-                    tasks.closed(tab);
-                }
+                if (tab.owner().isPresent() && !closed) throw new IOException("Could not verify task pane");
                 return closed;
             }
 
@@ -406,10 +413,23 @@ final class AgentWork {
             Optional<String> message,
             String title,
             boolean focus) {
+        talk(runId, kind, folder, session, tab, message, title, focus, Optional.empty());
+    }
+
+    void talk(
+            long runId,
+            AgentKind kind,
+            Path folder,
+            Optional<String> session,
+            Optional<Tab> tab,
+            Optional<String> message,
+            String title,
+            boolean focus,
+            Optional<RepoRef> repo) {
         // A watch that is ending takes nothing more: a new one opens the tab again
         watches.compute(runId, (id, running) -> {
             boolean start = running == null || !running.alive;
-            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab) : running;
+            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab, repo) : running;
             message.ifPresent(watch.outbox::add);
             if (focus) {
                 watch.focus = true;
@@ -621,6 +641,7 @@ final class AgentWork {
         private final long runId;
         private final AgentKind kind;
         private final Path folder;
+        private final Optional<RepoRef> repo;
         private final String title;
         private volatile Optional<String> session;
         private volatile Tab tab;
@@ -663,7 +684,15 @@ final class AgentWork {
 
         private final Object nap = new Object();
 
-        TabWatch(long runId, AgentKind kind, Path folder, String title, Optional<String> session, Optional<Tab> tab) {
+        TabWatch(
+                long runId,
+                AgentKind kind,
+                Path folder,
+                String title,
+                Optional<String> session,
+                Optional<Tab> tab,
+                Optional<RepoRef> repo) {
+            this.repo = repo;
             this.runId = runId;
             this.kind = kind;
             this.folder = folder;
@@ -721,7 +750,8 @@ final class AgentWork {
                             Optional.empty(),
                             Optional.ofNullable(outbox.poll()),
                             title,
-                            focus);
+                            focus,
+                            repo);
                 }
             }
         }
@@ -731,7 +761,7 @@ final class AgentWork {
             try {
                 boolean focused = focus;
                 focus = false;
-                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused);
+                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused, repo);
                 session = Optional.of(opened.session());
                 tab = opened.tab();
                 record = null;
@@ -751,6 +781,7 @@ final class AgentWork {
 
         /** One look at the tab; false once it is gone for good or was closed. */
         private boolean step() throws InterruptedException {
+            boolean wasWorking = working;
             Tab.State now;
             try {
                 Tab.Look look = tools.tabState(tab, folder);
@@ -794,7 +825,7 @@ final class AgentWork {
                     exports.remove(runId);
                     outbox.clear();
                     focus = false;
-                    answers.tabState(runId, Tab.State.GONE);
+                    answers.tabState(runId, Tab.State.GONE, false);
                     return false;
                 }
                 tab = null;
@@ -806,7 +837,7 @@ final class AgentWork {
                 if (!ended) {
                     exports.remove(runId);
                 }
-                answers.tabState(runId, Tab.State.GONE);
+                answers.tabState(runId, Tab.State.GONE, false);
                 return false;
             }
             if (lost) {
@@ -816,9 +847,9 @@ final class AgentWork {
                 }
                 dropped = false;
             }
-            if (now != state) {
+            if (now != state || wasWorking != working) {
                 state = now;
-                answers.tabState(runId, now);
+                answers.tabState(runId, now, working);
             }
             if (focus) {
                 focus = false;
@@ -882,7 +913,7 @@ final class AgentWork {
                     unsettled = Optional.of(message);
                 } else if (sent == Tab.Sent.BLOCKED) {
                     state = Tab.State.BLOCKED;
-                    answers.tabState(runId, state);
+                    answers.tabState(runId, state, working);
                 }
             } catch (IOException | RuntimeException failed) {
                 outbox.clear();
@@ -939,8 +970,7 @@ final class AgentWork {
                     if (session.isEmpty()) {
                         return;
                     }
-                    record = tools.record(
-                            kind, folder, session.get(), tab.owner().isPresent());
+                    record = tools.record(kind, folder, session.get(), tab.writable());
                 }
                 Optional<Conversation> changed = record.changed();
                 if (changed.isPresent()) {

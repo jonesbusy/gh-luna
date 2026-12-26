@@ -131,8 +131,9 @@ confirm it.
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
-  question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab. In
-  Herdr App it runs in the background. Codex reads files using shell commands in its read-only sandbox, and can read
+  question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab.
+  Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
+  Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
   outside the clone. The other agents have file reading tools only. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   Up to 4 questions run at once. Every clone is trusted for agents
@@ -203,7 +204,7 @@ Then:
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | Ask from a clone’s overview, issue or PR. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only and Write. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
-| `;` | The agents screen, also a tab of the header: every coding agent run of the session, with its answer |
+| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
