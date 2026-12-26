@@ -4,14 +4,14 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub╭ Confirm ─────────────────────────────────────────────────────╮itHub ─╮
-│ Fork  │ ? Remove 2 worktrees?                                        │       │
-│ Defaul│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
-│ Topics│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
-│ Commit│ Their folders are deleted with the ignored files in them     │       │
-╰───────│ too (target/, a .env). The branches they had stay in the     │───────╯
-╭ Files │ clone. A worktree with changes is skipped, and the others    │───────╮
-│ ▶ src/│ still go.                                                    │       │
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork  ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Defaul│ ? Remove 2 worktrees?                                        │       │
+│ Topics│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
+│ Commit│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
+╰───────│ Uncommitted changes, untracked and ignored files (target/,   │───────╯
+╭ Files │ a .env) are deleted for good. The branches stay in the       │───────╮
+│ ▶ src/│ clone.                                                       │       │
 │ README│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │

@@ -8254,6 +8254,9 @@ public final class AppView {
                                     + " with the agents in them.",
                             theme.label()));
                 }
+                if (removals.stream().anyMatch(each -> each.task().isPresent())) {
+                    question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
+                }
                 question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
             } else if (proposal.get().change() == AgentList.Change.STOP) {
                 question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
@@ -12830,12 +12833,7 @@ public final class AppView {
             case AgentPopup.Trusting trusting ->
                 trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
-            case AgentPopup.Asking asking ->
-                asking.proposed()
-                        ? asking.write()
-                                ? List.of(new KeyMap.Hint("enter", "confirm"), new KeyMap.Hint("esc", "back"))
-                                : KeyMap.AGENT_PROPOSED_HINTS
-                        : KeyMap.agentEditHints(asking.several());
+            case AgentPopup.Asking asking -> KeyMap.agentEditHints(asking.several(), asking.switchable());
             case AgentPopup.Showing showing -> {
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
                     yield KeyMap.AGENT_OPEN_HINTS;
@@ -12885,10 +12883,7 @@ public final class AppView {
                                 .flatMap(AgentQuestion::task)
                                 .isPresent());
             case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
-            case AgentPopup.Asking asking ->
-                asking.proposed()
-                        ? stack(agentAskDialog(asking, width, height), agentProposalDialog(asking, width))
-                        : agentAskDialog(asking, width, height);
+            case AgentPopup.Asking asking -> agentAskDialog(asking, width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
                         .map(run -> showing.opening() == AgentPopup.Showing.Opening.PROPOSED
@@ -13126,40 +13121,25 @@ public final class AppView {
 
     /** The question being typed: which agent, the folder it reads, and the text. */
     private Element agentAskDialog(AgentPopup.Asking asking, int width, int height) {
-        EditorRows editor = editorRows(asking.edit(), agentTextWidth(width), asking.writing());
+        EditorRows editor = editorRows(asking.edit(), agentTextWidth(width), true);
         List<Element> elements = new ArrayList<>();
+        String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
         elements.add(lineElement(Line.from(
                 Span.styled(" Agent  ", theme.label()),
-                Span.styled(asking.kind().title(), Style.EMPTY.bold()))));
-        if (asking.delegation().isPresent()) {
-            var plan = asking.delegation().get();
-            String mode = asking.write() ? "Write" : "Read-only";
-            String field = asking.follows().isPresent()
-                    ? asking.folder().toString()
-                    : plan.editingBase()
-                            ? "Editing base revision"
-                            : asking.write()
-                                    ? "Base " + plan.other().text()
-                                    : asking.folder().toString();
-            elements.add(lineElement(line(
-                    " " + mode + " · " + (plan.context().isEmpty() ? "" : plan.context() + " · ") + field,
-                    theme.label())));
-        } else
-            elements.add(lineElement(Line.from(
-                    Span.styled(" Reads  ", theme.label()),
-                    Span.raw(asking.folder().toString()),
-                    Span.styled(" · read-only", theme.label()))));
+                Span.styled(asking.kind().title(), Style.EMPTY.bold()),
+                Span.styled(context.isEmpty() ? "" : " · " + context, theme.label()))));
+        elements.add(lineElement(agentModeLine(asking, agentTextWidth(width))));
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
         Line footer;
         if (asking.discarding()) {
-            footer = warningLine("Esc again drops your question; F4 keeps it");
+            footer = warningLine("Esc again drops your question; ctrl+s sends it");
         } else if (asking.note().isPresent()) {
             footer = warningLine(TerminalText.clean(asking.note().get()));
         } else {
             String esc = asking.several() ? "esc back" : "esc cancel";
-            footer = asking.delegation().isPresent() && asking.follows().isEmpty()
-                    ? line(" F2 mode · F3 base (Write) · F4 preview · " + esc, theme.label())
-                    : line(" F4 preview, then enter to ask · enter new line · " + esc, theme.label());
+            footer = line(
+                    " ctrl+s send · " + (asking.switchable() ? "tab mode · " : "") + "enter new line · " + esc,
+                    theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()
@@ -13169,64 +13149,21 @@ public final class AppView {
         return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
-    /** Nothing starts by itself: the agent, the folder and what is sent, then Enter. */
-    private Element agentProposalDialog(AgentPopup.Asking asking, int width) {
-        String agent = asking.kind().title();
-        List<Line> question = new ArrayList<>();
-        boolean reply = asking.follows().isPresent();
-        if (asking.write()) {
-            var plan = asking.delegation().get();
-            var task = plan.task().orElseThrow();
-            question.add(questionLine(
-                    (reply ? "Continue with " : "Delegate to ") + agent + " · Write " + task.context() + "?"));
-            if (!reply) question.add(line("Base " + plan.other().text().strip(), Style.EMPTY));
-            question.add(line(task.branch(), theme.label()));
-            question.add(line(task.folder().toString(), Style.EMPTY));
-            question.add(
-                    line("Normal permissions including shell and edits. No sandbox. Approve in Herdr.", theme.label()));
-            question.add(line(
-                    "“"
-                            + fit(
-                                    asking.edit()
-                                            .text()
-                                            .strip()
-                                            .lines()
-                                            .findFirst()
-                                            .orElse(""),
-                                    Math.max(1, confirmWidth(width) - 9))
-                            + "”",
-                    theme.label()));
-            return agentConfirm(question, width);
-        }
-        question.add(questionLine(
-                reply
-                        ? "Continue the conversation with " + agent + "?"
-                        : "Ask " + agent + " about " + asking.repo().fullName() + "?"));
-        if (asking.inTab() && !reply) {
-            question.add(
-                    line("It runs in a new Herdr tab, where you can follow it; its answer shows here.", Style.EMPTY));
-        }
-        if (!asking.inTab() && !reply) {
-            question.add(line("It runs in the background, without a tab; its answer shows here.", Style.EMPTY));
-        }
-        question.add(line(
-                asking.kind() == AgentKind.CODEX
-                        ? "Its read-only sandbox allows shell commands in " + asking.folder()
-                                + ". It can read outside this folder. No approvals or web search."
-                        : "It reads " + asking.folder()
-                                + " with file reading tools only: no shell, edit, web or MCP tool.",
-                Style.EMPTY));
-        question.add(line(
-                "Sent to " + agent + ", on your account: "
-                        + (reply
-                                ? "your question, the conversation so far and the files it reads."
-                                : "your question, the repository's name and the files it reads."),
-                theme.label()));
-        String first = asking.edit().text().strip().lines().findFirst().orElse("");
-        question.add(line(
-                "\u201c" + first + (asking.edit().text().strip().contains("\n") ? " …" : "") + "\u201d",
-                theme.label()));
-        return agentConfirm(question, width);
+    /** What the agent may do, and where: the last thing said before Ctrl+S sends the question. */
+    private Line agentModeLine(AgentPopup.Asking asking, int room) {
+        String mode = asking.write() ? "Write" : "Read-only";
+        String where = asking.write() && asking.follows().isEmpty()
+                ? "a new worktree"
+                : asking.folder().toString();
+        boolean codex = asking.kind() == AgentKind.CODEX;
+        String limits = asking.write()
+                ? codex ? "Codex's workspace sandbox · " : "no sandbox · "
+                : codex ? "shell in a read-only sandbox · " : "";
+        Style style = Style.EMPTY.fg(asking.write() ? theme.warning() : theme.success());
+        return Line.from(
+                Span.styled(" Mode   ", theme.label()),
+                Span.styled(mode, style.bold()),
+                Span.styled(" · " + cut(limits + where, room - mode.length() - 11), theme.label()));
     }
 
     /** The conversation leaves the read-only question behind: what the agent may do there, then Enter. */

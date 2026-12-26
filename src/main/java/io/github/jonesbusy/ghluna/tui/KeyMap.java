@@ -777,21 +777,21 @@ public final class KeyMap {
             new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
     /** The agent popup's question being typed: Esc goes back to the agents when several are installed. */
-    public static List<Hint> agentEditHints(boolean several) {
-        return List.of(
-                new Hint("F4", "preview"),
-                new Hint("enter", "new line"),
-                new Hint("↑↓←→", "move"),
-                new Hint("esc", several ? "back to agents" : "cancel"));
+    public static List<Hint> agentEditHints(boolean several, boolean switchable) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("ctrl+s", "send"));
+        if (switchable) {
+            hints.add(new Hint("tab", "mode"));
+        }
+        hints.add(new Hint("enter", "new line"));
+        hints.add(new Hint("↑↓←→", "move"));
+        hints.add(new Hint("esc", several ? "back to agents" : "cancel"));
+        return List.copyOf(hints);
     }
 
     /** The conversation about to open in the agent's own interface. */
     public static final List<Hint> AGENT_OPEN_HINTS =
             List.of(new Hint("enter", "open"), new Hint("esc", "back"), new Hint("q", "quit"));
-
-    /** The question proposed: Enter starts the agent. */
-    public static final List<Hint> AGENT_PROPOSED_HINTS =
-            List.of(new Hint("enter", "ask"), new Hint("esc", "back"), new Hint("q", "quit"));
 
     private static final List<Hint> TAB_HINTS = List.of(
             new Hint("esc", "hide"),
@@ -2051,7 +2051,6 @@ public final class KeyMap {
             hints.add(new Hint("del", "remove " + marked));
         } else if (onWorktree) {
             hints.add(new Hint("del", "remove"));
-            hints.add(new Hint("x", "discard and remove"));
         }
         if (onWorktree) {
             hints.add(new Hint("ctrl+a", "mark all"));
@@ -2115,7 +2114,7 @@ public final class KeyMap {
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
                             new Hint(": ;", "Ask a coding agent; ; every run, its answer"),
-                            new Hint("F2", "Switch read/write in the Herdr agent popup"))),
+                            new Hint("tab", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2240,10 +2239,7 @@ public final class KeyMap {
             return textKey(event, false);
         }
         if (mode == Mode.EDIT || mode == Mode.AGENT_EDIT) {
-            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F2)) return Command.PREVIEW;
-            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F3)) return Command.TASK_BASE;
-            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F4)) return Command.SAVE;
-            if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('s')) {
+            if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
                 return Command.SAVE;
             }
             if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('p')) {

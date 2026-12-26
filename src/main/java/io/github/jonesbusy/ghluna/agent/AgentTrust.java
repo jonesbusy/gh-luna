@@ -163,6 +163,31 @@ public class AgentTrust {
     }
 
     /**
+     * Trusts {@code worktree} as the user trusted {@code source}, the clone it was made from, when it brings nothing
+     * new: each file that can make an agent run something is there, unchanged, in the clone they trusted.
+     *
+     * @return the worktree, trusted, or as {@code worktree} was when it must be asked about
+     */
+    Inspection inherit(Path source, Inspection worktree) throws IOException {
+        Inspection from = inspect(source);
+        if (worktree.trusted()
+                || !from.trusted()
+                || !key(from.repository()).equals(key(worktree.repository()))
+                || !from.files()
+                        .runnable()
+                        .entrySet()
+                        .containsAll(worktree.files().runnable().entrySet())) {
+            return worktree;
+        }
+        try {
+            trust(worktree);
+        } catch (IOException unsaved) {
+            // It still counts for this run
+        }
+        return inspect(worktree.folder());
+    }
+
+    /**
      * Passes only when agents may run in {@code folder} as it is at this moment.
      *
      * @throws IOException when they may not, with a message for the user

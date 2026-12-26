@@ -37,11 +37,12 @@ public final class AgentTasks {
         git.addTask(task.source(), task.folder(), task.branch(), base);
         git.verifyTask(task.source(), task.folder(), task.branch());
         save(task, Optional.empty(), "prepared");
-        return trust.inspect(task.folder());
+        return trust.inherit(task.source(), trust.inspect(task.folder()));
     }
 
     // Another Luna may have recovered a prepared task while this process is asking for trust.
-    private void transition(AgentTask task, String next, String... allowed) throws IOException {
+    // Synchronized, as clean is: a file lock fails, rather than waits, when this process holds it already.
+    private synchronized void transition(AgentTask task, String next, String... allowed) throws IOException {
         try (var channel = FileChannel.open(
                         directory.resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
                 var lock = channel.lock()) {
@@ -74,7 +75,7 @@ public final class AgentTasks {
     }
 
     /** Forget the run only. The worktrees screen owns removal of the checkout. */
-    public void clean(AgentTask task) throws IOException {
+    public synchronized void clean(AgentTask task) throws IOException {
         Path receipt = directory.resolve(task.id());
         if (Files.notExists(receipt)) return;
         try (var channel = FileChannel.open(

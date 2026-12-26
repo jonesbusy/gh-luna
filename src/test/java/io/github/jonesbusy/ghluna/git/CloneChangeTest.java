@@ -94,7 +94,8 @@ class CloneChangeTest {
 
         assertEquals("Stashed the changes as stash@{0}.", git.change(clone, new CloneChange.Stash("half done", true)));
 
-        assertEquals(0, git.worktreeChanges(clone));
+        assertFalse(Files.exists(clone.resolve("new.txt")));
+        assertEquals("one\n", Files.readString(clone.resolve("README.md")).replace("\r", ""));
         List<GitStash> stashes = git.stashes(clone);
         assertEquals(1, stashes.size());
         assertEquals("stash@{0}", stashes.getFirst().ref());
@@ -222,7 +223,7 @@ class CloneChangeTest {
     }
 
     @Test
-    void aWorktreeIsAddedForANewBranchListedAndRemovedOnlyWhenClean() throws Exception {
+    void aWorktreeIsAddedForANewBranchListedAndRemoved() throws Exception {
         Path clone = aClone();
         Path folder = dir.resolve("clone.worktrees").resolve("feat-x");
 
@@ -233,16 +234,6 @@ class CloneChangeTest {
         assertTrue(worktrees.getFirst().main());
         assertEquals(Optional.of("feat/x"), worktrees.get(1).branch());
         assertEquals(folder.toRealPath(), worktrees.get(1).path().toRealPath());
-
-        Files.writeString(folder.resolve("work.txt"), "x\n");
-        IOException dirty = assertThrows(
-                IOException.class,
-                () -> git.change(
-                        clone,
-                        new CloneChange.RemoveWorktrees(
-                                List.of(git.worktrees(clone).get(1)))));
-        assertTrue(dirty.getMessage().contains("has changes"), dirty.getMessage());
-        Files.delete(folder.resolve("work.txt"));
 
         git.change(
                 clone,
@@ -257,20 +248,45 @@ class CloneChangeTest {
     }
 
     @Test
-    void discardRemovesOnlyTheConfirmedDirtyCheckout() throws Exception {
+    void aWorktreeWithChangesIsRemovedAndItsBranchStays() throws Exception {
         Path clone = aClone();
         Path folder = dir.resolve("dirty");
         git.change(clone, new CloneChange.AddWorktree(folder, "task", true));
-        var discard =
-                new CloneChange.RemoveWorktrees(List.of(git.worktrees(clone).get(1)), true);
         Files.writeString(folder.resolve("untracked"), "local");
-        git.change(clone, discard);
+        try (var tracked = Files.list(folder)) {
+            Path file = tracked.filter(
+                            path -> Files.isRegularFile(path) && !path.endsWith(".git") && !path.endsWith("untracked"))
+                    .findFirst()
+                    .orElseThrow();
+            Files.writeString(file, "edited");
+        }
+
+        git.change(
+                clone,
+                new CloneChange.RemoveWorktrees(List.of(git.worktrees(clone).get(1))));
+
         assertFalse(Files.exists(folder));
         assertTrue(Files.isDirectory(clone));
+        run(clone, "rev-parse", "--verify", "refs/heads/task");
     }
 
     @Test
-    void severalWorktreesGoAtOnceAndTheOneWithChangesOrALockIsLeft() throws Exception {
+    void aWorktreeThatSwitchedBranchSinceItWasConfirmedIsLeft() throws Exception {
+        Path clone = aClone();
+        Path folder = dir.resolve("moved");
+        git.change(clone, new CloneChange.AddWorktree(folder, "task", true));
+        var remove =
+                new CloneChange.RemoveWorktrees(List.of(git.worktrees(clone).get(1)));
+        run(folder, "switch", "-c", "other");
+
+        IOException moved = assertThrows(IOException.class, () -> git.change(clone, remove));
+
+        assertTrue(moved.getMessage().contains("changed since you confirmed"), moved.getMessage());
+        assertTrue(Files.isDirectory(folder));
+    }
+
+    @Test
+    void severalWorktreesGoAtOnceAndTheLockedOneIsLeft() throws Exception {
         Path clone = aClone();
         List<Path> folders = new ArrayList<>();
         for (String name : List.of("a", "b", "c", "d", "locked")) {
@@ -296,15 +312,13 @@ class CloneChangeTest {
                     ended.add(done);
                 }));
 
-        assertTrue(partial.getMessage().startsWith("removed 3 of 5 worktrees, left:"), partial.getMessage());
-        assertTrue(partial.getMessage().contains("has changes"), partial.getMessage());
+        assertTrue(partial.getMessage().startsWith("removed 4 of 5 worktrees, left:"), partial.getMessage());
         assertTrue(partial.getMessage().contains("locked"), partial.getMessage());
         assertEquals(5, ended.size());
         assertEquals(5, ended.stream().max(Integer::compare).orElseThrow());
         List<GitWorktree> left = git.worktrees(clone);
-        assertEquals(3, left.size());
-        assertEquals(folders.get(1).toRealPath(), left.get(1).path().toRealPath());
-        assertEquals(folders.get(4).toRealPath(), left.get(2).path().toRealPath());
+        assertEquals(2, left.size());
+        assertEquals(folders.get(4).toRealPath(), left.get(1).path().toRealPath());
     }
 
     @Test

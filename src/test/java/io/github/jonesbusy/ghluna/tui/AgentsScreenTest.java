@@ -380,15 +380,14 @@ class AgentsScreenTest {
     }
 
     @Test
-    void theLimitIsCheckedAgainWhenTheQuestionIsProposed() {
+    void theLimitIsCheckedAgainWhenTheQuestionIsSent() {
         AppModel model = overview();
         for (int count = 0; count < AgentState.MAX_RUNNING - 1; count++) {
             asked(model, "Q" + count);
         }
         AgentFixtures.editing(model, List.of(AgentKind.CLAUDE));
         AgentFixtures.type(model, "Fourth");
-        model.update(Command.SAVE);
-        assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN), "the fourth may go");
+        assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE), "the fourth may go");
         model.update(Command.CLOSE_OVERLAY);
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));

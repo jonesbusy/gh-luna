@@ -1,24 +1,24 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
 │ │ Agent  Codex                                                             │ │
-│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │ Mode   Read-only · shell in a read-only sandbox · /work/gh-luna          │ │
 │ │ How is it built?                                                         │ │
-╰─│     ╭ Confirm ─────────────────────────────────────────────────────╮     │─╯
-╭ │     │ ? Ask Codex about octocat/gh-luna?                           │     │─╮
-│ │     │ It runs in the background, without a tab; its answer shows   │     │ │
-│ │     │ here.                                                        │     │ │
-│ │     │ Its read-only sandbox allows shell commands in               │     │ │
-│ │     │ /work/gh-luna. It can read outside this folder. No           │     │ │
-╰─│     │ approvals or web search.                                     │     │─╯
-╭ │     │ Sent to Codex, on your account: your question, the           │     │─╮
-│ │     │ repository's name and the files it reads.                    │     │ │
-│ │     │ “How is it built?”                                           │     │ │
-│ │     │                                                              │     │ │
-│ │     │  enter  confirm    esc  back                                 │     │ │
-│ │     ╰──────────────────────────────────────────────────────────────╯     │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ F4 preview, then enter to ask · enter new line · esc back                │─╯
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s send · enter new line · esc back                                  │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  enter  ask  esc  back  q  quit                                        ✓ 13:00
+  ctrl+s  send  enter  new line  ↑↓←→  move  esc  back to agents        ✓ 13:00

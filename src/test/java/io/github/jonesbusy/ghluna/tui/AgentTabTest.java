@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.tamboui.buffer.Buffer;
+import dev.tamboui.style.Color;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust.Inspection;
 import io.github.jonesbusy.ghluna.agent.Agents;
@@ -58,8 +61,7 @@ class AgentTabTest {
                 AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
                         .inTabs(true));
         type(model, question);
-        model.update(Command.SAVE);
-        return assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        return assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
     }
 
     /** The first message as the record holds it: gh-luna's words about the repository, then the question. */
@@ -158,8 +160,7 @@ class AgentTabTest {
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
         type(model, "Include tests");
-        model.update(Command.SAVE);
-        Effect.TabAgent steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        Effect.TabAgent steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(id, steer.runId());
         assertEquals(Optional.of(TAB), steer.tab());
         assertEquals(Optional.of("Include tests"), steer.message());
@@ -188,16 +189,14 @@ class AgentTabTest {
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
         type(model, "Mention tests");
-        model.update(Command.SAVE);
         model.onTabState(id, Tab.State.BLOCKED);
-        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.SAVE));
         assertFalse(run(model).steerable());
         AgentPopup.Asking draft = assertInstanceOf(
                 AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
         assertEquals("Mention tests", draft.edit().text());
         model.onTabState(id, Tab.State.READY);
-        model.update(Command.SAVE);
-        Effect.TabAgent next = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        Effect.TabAgent next = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(first.runId(), next.runId());
         assertEquals(Optional.of(TAB), next.tab());
         model.onTabSubmitted(id, first.message().orElseThrow());
@@ -212,8 +211,7 @@ class AgentTabTest {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
         type(model, "And tested?");
-        model.update(Command.SAVE);
-        Effect.TabAgent reply = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        Effect.TabAgent reply = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
 
         assertEquals(Optional.of("And tested?"), reply.message());
         assertEquals(Optional.of("c-1"), reply.session());
@@ -414,9 +412,8 @@ class AgentTabTest {
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
         type(model, "How is it built?");
-        model.update(Command.SAVE);
         ScreensGoldenTest.assertGolden(golden, model, 80, 24);
-        return model.update(Command.OPEN);
+        return model.update(Command.SAVE);
     }
 
     @Test
@@ -452,8 +449,7 @@ class AgentTabTest {
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
         model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted()));
         type(model, "And tests?");
-        model.update(Command.SAVE);
-        Effect.AskAgent reply = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        Effect.AskAgent reply = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
         assertEquals(Optional.of("c1"), reply.session());
         assertEquals(AgentKind.CODEX, reply.kind());
     }
@@ -463,8 +459,7 @@ class AgentTabTest {
         AppModel model = overview();
         AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
         type(model, "How?");
-        model.update(Command.SAVE);
-        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
         model.onAgentEvents(ask.runId(), List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.Done()));
         assertFalse(run(model).tabbed());
         assertEquals(Effect.NONE, model.update(Command.DRAFT));
@@ -478,9 +473,8 @@ class AgentTabTest {
                 AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
                         .inTabs(true));
         type(model, "How is it built?");
-        model.update(Command.SAVE);
-        ScreensGoldenTest.assertGolden("agent-tab-proposed-80x24.txt", model, 80, 24);
-        Effect.TabAgent ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        ScreensGoldenTest.assertGolden("agent-tab-question-80x24.txt", model, 80, 24);
+        Effect.TabAgent ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", false));
         ScreensGoldenTest.assertGolden("agent-tab-needs-you-80x24.txt", model, 80, 24);
         model.onTabState(ask.runId(), Tab.State.READY);
@@ -545,7 +539,7 @@ class AgentTabTest {
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
         model.update(Command.OPEN);
-        model.update(Command.PREVIEW);
+        model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
         return model;
     }
@@ -559,17 +553,16 @@ class AgentTabTest {
                 AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted())
                         .inTabs(true));
         type(model, "Fix it");
-        model.update(Command.PREVIEW);
-        model.update(Command.SAVE);
+        model.update(Command.NEXT_TAB);
         assertEquals(
                 AgentKind.CODEX,
-                assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN))
+                assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE))
                         .task()
                         .kind());
     }
 
     @Test
-    void changingAgentKeepsTheWritePromptAndBase() {
+    void changingAgentKeepsTheWritePrompt() {
         var model = overview();
         var find = (Effect.FindAgents) model.update(Command.AGENT);
         model.onAgentsFound(
@@ -577,27 +570,21 @@ class AgentTabTest {
                 AgentLookup.found(List.of(AgentKind.PI, AgentKind.CODEX), AgentFixtures.trusted())
                         .inTabs(true));
         model.update(Command.OPEN);
-        model.update(Command.PREVIEW);
+        model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
-        model.update(Command.TASK_BASE);
-        type(model, "~1");
-        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
-        model.update(Command.SAVE);
-        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         assertEquals(AgentKind.CODEX, prepare.task().kind());
-        assertEquals("HEAD~1", prepare.base());
         assertEquals("Fix the build", run(model).question());
     }
 
     @Test
     void readOnlyDelegationUsesTheExistingRestrictions() {
         AppModel model = delegating();
-        model.update(Command.PREVIEW);
-        model.update(Command.SAVE);
-        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        model.update(Command.NEXT_TAB);
+        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertTrue(ask.message().get().contains("change nothing"));
         assertTrue(run(model).task().isEmpty());
     }
@@ -605,11 +592,7 @@ class AgentTabTest {
     @Test
     void writeTrustSteerAndRemove() {
         AppModel model = delegating();
-        model.update(Command.TASK_BASE);
-        type(model, "~1");
-        model.update(Command.SAVE);
-        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
-        assertEquals("HEAD~1", prepare.base());
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         var task = prepare.task();
 
         var original = AgentFixtures.trusted();
@@ -637,8 +620,7 @@ class AgentTabTest {
                                         task.folder(), original.repository(), original.files(), true, List.of(), true))
                         .inTabs(true));
         type(model, "Run tests");
-        model.update(Command.SAVE);
-        var steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        var steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(task.folder(), steer.folder());
         assertEquals(Optional.of(TAB), steer.tab());
         assertInstanceOf(Effect.StopTab.class, model.update(Command.CLOSE));
@@ -651,10 +633,133 @@ class AgentTabTest {
     }
 
     @Test
+    void writeTasksAreMarkedAndRemovedWithTheOtherRuns() {
+        AppModel model = answered();
+        long question = run(model).id();
+        onAgentsScreen(model);
+        var open = task();
+        var closed = task();
+        var broken = task();
+        model.recovered(
+                model.state().agents().list().checkId(),
+                List.of(
+                        new AgentTasks.Saved(open, Optional.of(new Tab("w1:p8", "term_8", "luna-3")), "READY"),
+                        new AgentTasks.Saved(closed, Optional.empty(), "closed"),
+                        new AgentTasks.Saved(broken, Optional.empty(), "closed")));
+        long withTab = idOf(model, open);
+        // Its watch says the agent is idle
+        model.onTabState(withTab, Tab.State.READY);
+        model.onAgentRecorded(withTab, record(turn("Fix it", "Fixed", Ending.DONE)));
+
+        model.update(Command.MARK_ALL);
+        assertEquals(4, model.state().agents().list().marked().size());
+        model.update(Command.MARK);
+        assertEquals(3, model.state().agents().list().marked().size());
+        model.update(Command.MARK);
+        assertEquals(4, model.state().agents().list().marked().size(), "Space marks a task as any run");
+        model.update(Command.DELETE);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Worktrees and branches stay"));
+
+        var batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        assertEquals(4, batch.effects().size());
+        assertEquals(
+                2,
+                batch.effects().stream()
+                        .filter(Effect.CleanTask.class::isInstance)
+                        .count());
+        model.onTabClosed(question, Optional.empty());
+        assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(withTab, Optional.empty()));
+        model.onCleaned(withTab, Optional.empty());
+        model.onCleaned(idOf(model, closed), Optional.empty());
+        model.onCleaned(idOf(model, broken), Optional.of("Task changed"));
+
+        AgentState left = model.state().agents();
+        assertEquals(
+                List.of(broken),
+                left.runs().stream().map(each -> each.task().orElseThrow()).toList());
+        assertFalse(left.list().note().orElseThrow().ok());
+        // The removal is over: another one can start
+        model.update(Command.DELETE);
+        assertTrue(model.state().agents().list().proposed().isPresent());
+    }
+
+    private static AgentTask task() {
+        return AgentTask.plan(PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, "");
+    }
+
+    private static long idOf(AppModel model, AgentTask task) {
+        return model.state().agents().runs().stream()
+                .filter(run -> run.task().equals(Optional.of(task)))
+                .findFirst()
+                .orElseThrow()
+                .id();
+    }
+
+    @Test
+    void aWorktreeThatInheritedItsTrustLaunchesWithoutAsking() {
+        AppModel model = delegating();
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
+        var original = AgentFixtures.trusted();
+        var seen =
+                new Inspection(prepare.task().folder(), original.repository(), original.files(), true, List.of(), true);
+        var launch = assertInstanceOf(Effect.LaunchTask.class, model.onPrepared(prepare.id(), seen));
+        assertEquals(prepare.task(), launch.task());
+        assertEquals(
+                AgentPopup.Showing.of(prepare.id()),
+                model.state().agents().popup().orElseThrow());
+        assertEquals(Effect.NONE, model.onPrepared(prepare.id(), seen), "launched once");
+    }
+
+    @Test
+    void tabSwitchesTheModeAndAReplyKeepsIts() {
+        AppModel model = delegating();
+        assertTrue(asking(model).write());
+        model.update(Command.PREVIOUS_TAB);
+        assertFalse(asking(model).write());
+        assertEquals("Fix the build", asking(model).edit().text());
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")));
+
+        AppModel answered = answered();
+        Effect.FindAgents find = (Effect.FindAgents) answered.update(Command.REPLY);
+        answered.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        answered.update(Command.NEXT_TAB);
+        assertFalse(asking(answered).write());
+        assertFalse(AppView.hintsFor(answered.state()).contains(new KeyMap.Hint("tab", "mode")));
+    }
+
+    @Test
+    void eachModeHasItsColour() {
+        AppModel model = delegating();
+        assertEquals(Optional.of(Theme.RGB.warning()), colourOf(model, "Write · "));
+        model.update(Command.NEXT_TAB);
+        assertEquals(Optional.of(Theme.RGB.success()), colourOf(model, "Read-only · "));
+    }
+
+    private static Optional<Color> colourOf(AppModel model, String text) {
+        Buffer buffer =
+                Frames.render(new AppView(Theme.RGB, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24);
+        for (int y = 0; y < buffer.height(); y++) {
+            StringBuilder row = new StringBuilder();
+            for (int x = 0; x < buffer.width(); x++) {
+                row.append(buffer.get(x, y).symbol());
+            }
+            int at = row.indexOf(text);
+            if (at >= 0) {
+                return buffer.get(at, y).style().fg();
+            }
+        }
+        throw new AssertionError("Not on screen: " + text);
+    }
+
+    private static AgentPopup.Asking asking(AppModel model) {
+        return assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
+    }
+
+    @Test
     void failedTaskCanBeForgottenWhenHerdrCannotCloseIt() {
         AppModel model = delegating();
-        model.update(Command.SAVE);
-        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         var task = prepare.task();
         var original = AgentFixtures.trusted();
         model.onPrepared(
@@ -675,16 +780,12 @@ class AgentTabTest {
     }
 
     @Test
-    void taskDisplaysTheCheckoutBeforeCreatingItAndCancellationNeverLaunches() {
+    void cancellingTheTrustOfANewWorktreeNeverLaunches() {
         AppModel model = delegating();
-        model.update(Command.SAVE);
-        var proposal = assertInstanceOf(
-                AgentPopup.Asking.class, model.state().agents().popup().get());
-        var task = proposal.delegation().get().task().get();
-        String rendered = ScreensGoldenTest.frame(model, 80, 24).replace('\\', '/');
-        assertTrue(rendered.contains(task.branch()), rendered);
-        assertTrue(rendered.contains("No sandbox"), rendered);
-        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        String rendered = ScreensGoldenTest.frame(model, 80, 24);
+        assertTrue(rendered.contains("Write · no sandbox · a new worktree"), rendered);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
+        var task = prepare.task();
         var original = AgentFixtures.trusted();
         model.onPrepared(
                 prepare.id(),
@@ -705,10 +806,9 @@ class AgentTabTest {
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
         model.update(Command.OPEN);
-        model.update(Command.PREVIEW);
+        model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
-        model.update(Command.SAVE);
-        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         assertEquals("PR #42", prepare.task().context());
         assertTrue(run(model).question().contains("PR #42"));
     }

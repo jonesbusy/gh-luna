@@ -162,15 +162,6 @@ class AgentPopupGoldenTest {
     }
 
     @Test
-    void proposed() throws IOException {
-        AppModel model = overview();
-        AgentFixtures.editing(model, AgentFixtures.ALL);
-        AgentFixtures.type(model, "How is gh-luna built and tested?\nWhich command runs the native build?");
-        model.update(Command.SAVE);
-        assertFrame("agent-proposed-80x24.txt", model, 80, 24);
-    }
-
-    @Test
     void starting() throws IOException {
         AppModel model = overview();
         askedClaude(model, "How is gh-luna built and tested?");
@@ -269,7 +260,7 @@ class AgentPopupGoldenTest {
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
         model.update(Command.OPEN);
-        model.update(Command.PREVIEW);
+        model.update(Command.NEXT_TAB);
         AgentFixtures.type(model, "Fix the build");
         assertFrame("agent-delegate-60x16.txt", model, 60, 16);
         assertFrame("agent-delegate-80x24.txt", model, 80, 24);

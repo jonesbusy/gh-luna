@@ -342,13 +342,6 @@ public class Git {
             throw new IOException("Cannot verify " + branch + " in " + folder);
     }
 
-    /** Whether the worktree at {@code folder} has changes to tracked files or untracked files. */
-    public int worktreeChanges(Path folder) throws IOException {
-        return (int) run(folder, List.of("status", "--porcelain", "--untracked-files=normal")).stream()
-                .filter(line -> !line.isBlank())
-                .count();
-    }
-
     /** Runs a change the user confirmed, and says what it did. */
     public String change(Path repository, CloneChange change) throws IOException {
         return change(repository, change, (done, total) -> {});
@@ -378,8 +371,7 @@ public class Git {
             }
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
-            case CloneChange.RemoveWorktrees remove ->
-                removeWorktrees(repository, remove.worktrees(), remove.discard(), progress);
+            case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
             case CloneChange.PruneWorktrees _ -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
@@ -517,20 +509,19 @@ public class Git {
     }
 
     /**
-     * Checks and removes the worktrees, {@link #PARALLEL_REMOVALS} at once. A worktree with changes, or that git refuses,
-     * is left and the others still go. Never forced: a worktree with changes is never removed, and git refuses a locked
-     * one. Fails with what was removed and why each one left when any is left.
+     * Checks and removes the worktrees, {@link #PARALLEL_REMOVALS} at once. One that is locked, that
+     * changed branch since it was confirmed, or that git refuses is left, and the others still go. Fails with what was removed and why each one left when any is left.
      */
-    private String removeWorktrees(
-            Path repository, List<GitWorktree> worktrees, boolean discard, BiConsumer<Integer, Integer> progress)
+    private String removeWorktrees(Path repository, List<GitWorktree> worktrees, BiConsumer<Integer, Integer> progress)
             throws IOException {
         if (worktrees.isEmpty()) {
             throw new IOException("No worktree to remove");
         }
+        List<GitWorktree> listed = worktrees(repository);
         List<Optional<IOException>> outcomes = runAll(
                 worktrees,
                 PARALLEL_REMOVALS,
-                worktree -> removeWorktree(repository, worktree, discard),
+                worktree -> removeWorktree(repository, worktree, listed),
                 done -> progress.accept(done, worktrees.size()));
         int removed = 0;
         List<String> reasons = new ArrayList<>();
@@ -553,33 +544,29 @@ public class Git {
                 "removed " + removed + " of " + worktrees.size() + " worktrees, left: " + String.join("; ", reasons));
     }
 
-    /** Recheck the confirmed branch and commit before discarding changes. */
-    private void removeWorktree(Path repository, GitWorktree worktree, boolean discard) throws IOException {
-        if (worktree.main()) {
+    /** Forced, so that uncommitted changes go too: the worktree must still be the one the user confirmed. */
+    private void removeWorktree(Path repository, GitWorktree confirmed, List<GitWorktree> listed) throws IOException {
+        Path path = confirmed.path();
+        GitWorktree now = listed.stream()
+                .filter(worktree -> worktree.path().equals(path))
+                .findFirst()
+                .orElseThrow(() -> new IOException(path + " is not a worktree any more: refresh the list"));
+        if (now.main()) {
             throw new IOException("The main worktree is the clone itself: gh-luna does not remove it");
         }
-        if (worktree.locked().isPresent()) {
-            throw new IOException(worktree.path() + " is locked: unlock it with git worktree unlock first");
+        if (now.locked().isPresent()) {
+            throw new IOException(path + " is locked: unlock it with git worktree unlock first");
         }
-        if (discard) {
-            if (worktree.prunable().isPresent()
-                    || !worktrees(repository).contains(worktree)
-                    || Files.isSameFile(repository, worktree.path()))
-                throw new IOException("Worktree changed or in use. Refresh and check it again");
-            run(
-                    repository,
-                    List.of(
-                            "worktree",
-                            "remove",
-                            "--force",
-                            "--",
-                            worktree.path().toString()));
-            return;
+        // Without a branch, only the folder leads to its commits
+        boolean same = now.branch().equals(confirmed.branch())
+                && (now.branch().isPresent() || now.head().equals(confirmed.head()));
+        if (!same) {
+            throw new IOException(path + " changed since you confirmed: refresh the list and check it again");
         }
-        if (Files.isDirectory(worktree.path()) && worktreeChanges(worktree.path()) > 0) {
-            throw new IOException(worktree.path() + " has changes: commit or stash them, or x to discard and remove");
+        if (Files.exists(path) && Files.isSameFile(repository, path)) {
+            throw new IOException("The overview shows " + path + ": open another worktree first");
         }
-        run(repository, List.of("worktree", "remove", "--", worktree.path().toString()));
+        run(repository, List.of("worktree", "remove", "--force", "--", path.toString()));
     }
 
     /** Updates the checked-out branch from its upstream. Git refuses when that needs a merge commit. */

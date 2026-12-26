@@ -255,7 +255,8 @@ Delete a line to be asked again for that folder. A plain clone is never asked ab
 
 A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
 is asked about once, a plain one too: its `.claude`, `.codex`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
-`opencode.json` can all make an agent run something. A worktree is asked about on its own.
+`opencode.json` can all make an agent run something. A worktree is asked about on its
+own, except one gh-luna creates for a [Write task](#herdr-write-tasks).
 
 The folders are kept in `trusted-agents`, beside `trusted-folders`: one line of JSON per folder, with its repository and
 a digest of each of those files, never their content. gh-luna asks again, naming the files, when one is added, changed
@@ -270,17 +271,18 @@ Not covered: a script elsewhere in the repository that one of those files calls,
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
 
-On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished questions
+On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished runs
 matching the filter. Changing the filter clears the marks. `Delete` asks before removing them.
 
 ### Herdr write tasks
 
-Write mode (`:`, then `F2`) requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. Each new checkout has
-its own trust decision. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
+Write mode (`:`, then `Tab`) requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. A new checkout
+inherits the trust of its clone when it holds no agent file that differs from those you trusted there. It then has its own
+line in `trusted-agents`, so a later change to its agent files is asked about. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.
 The `agent-tasks` folder beside `trusted-agents` keeps the repository, source path, context, branch identifier,
 agent session, status and pane identity for recovery. These files contain no prompts or answers. Treat them as
-private. Removing a run keeps the worktree, its branch and the agent’s own history. Write tasks are excluded from bulk removal.
+private. Removing a run keeps the worktree, its branch and the agent’s own history.
 
 ### Codex CLI
 

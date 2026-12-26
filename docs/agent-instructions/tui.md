@@ -414,16 +414,17 @@
   `Effect.TrustAgentFolder` with the `AgentTrust.Inspection` shown (never a fresh one), then, with
   several agents installed, `AgentPopup.Choosing`: the list of them, whose Enter keeps the agent for the session
   (`AgentState.chosen`) and which holds the `Asking` it goes on to, so Esc on the question comes back to it with the text
-  kept. Then `AgentPopup.Asking`: the editor, F4 sets `proposed`, Enter returns
+  kept. Then `AgentPopup.Asking`: the editor, whose Ctrl+S returns
   `Effect.AskAgent` with a new run id. A run is an `AgentQuestion`, matched by that id alone: `onAgentEvents` folds the
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
-  In Herdr, F2 switches a new question from the overview, issue or pull request to Write and back. F3 edits
-  the Git base in Write. Confirming Write prepares a worktree, then asks for trust before launching the agent.
+  In Herdr, Tab switches a new question from the overview, issue or pull request to Write and back
+  (`Asking.switchable()`). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
+  (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   Removing the task keeps its worktree for `Y`.
-  In Herdr (`Asking.inTab()`), confirming a read-only question returns
+  In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.
   `onTabSubmitted` allows `R` to steer the same run from the list or popup while the transcript catches up. Its

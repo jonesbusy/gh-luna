@@ -120,11 +120,10 @@ final class AgentFixtures {
         text.codePoints().forEach(c -> model.update(new Action.Type(c)));
     }
 
-    /** The question typed, proposed and confirmed: the run's effect. */
+    /** The question typed and sent: the run's effect. */
     static Effect.AskAgent asked(AppModel model, String question) {
         type(model, question);
-        model.update(Command.SAVE);
-        return (Effect.AskAgent) model.update(Command.OPEN);
+        return (Effect.AskAgent) model.update(Command.SAVE);
     }
 
     /** {@code :} on the overview, the folder trusted, Claude Code alone installed, and {@code question} asked. */

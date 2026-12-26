@@ -49,8 +49,7 @@ class AgentConversationTest {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
         type(model, question);
-        model.update(Command.SAVE);
-        return (Effect.AskAgent) model.update(Command.OPEN);
+        return (Effect.AskAgent) model.update(Command.SAVE);
     }
 
     @Test

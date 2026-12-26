@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
+│ │ Agent  Claude Code                                                       │ │
+│ │ Mode   Read-only · /work/gh-luna                                         │ │
+│ │ How is it built?                                                         │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s send · tab mode · enter new line · esc cancel                     │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  send  tab  mode  enter  new line  ↑↓←→  move  esc  cancel     ✓ 13:00
