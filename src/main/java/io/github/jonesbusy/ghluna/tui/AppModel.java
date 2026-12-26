@@ -17139,7 +17139,7 @@ public final class AppModel {
                 setAgentList(agents.list().withNote(Optional.of(Note.refused(AGENT_WHERE))));
                 return Effect.NONE;
             }
-            return newQuestion(run.get().repo(), run.get().folder(), Optional.empty());
+            return newQuestion(run.get().repo(), cloneOf(run.get()), Optional.empty());
         }
         Optional<JobBrief> job = JobBrief.shown(state);
         if (job.isPresent()) {
@@ -17633,7 +17633,7 @@ public final class AppModel {
                 }
                 yield new Effect.Copy(run.copied(), "the answer");
             }
-            case FORK -> newQuestion(run.repo(), run.folder(), Optional.empty());
+            case FORK -> newQuestion(run.repo(), cloneOf(run), Optional.empty());
             case SHOW_AGENTS -> {
                 closeAgentPopup();
                 yield agentsReachable() ? showAgents(Optional.of(run.id())) : Effect.NONE;
@@ -18472,6 +18472,7 @@ public final class AppModel {
             // g goes to what the run works on: its repository, and Esc comes back here
             case COPILOT -> goToRun();
             case LINKED -> openRunLinks();
+            case FORK -> openAgent();
             case CLOSE -> proposeAgents(AgentList.Change.STOP);
             case MARK, MARK_ALL -> markAgents(command == Command.MARK_ALL);
             case DELETE -> proposeAgents(AgentList.Change.REMOVE);

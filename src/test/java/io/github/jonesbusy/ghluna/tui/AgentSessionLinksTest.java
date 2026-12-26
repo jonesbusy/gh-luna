@@ -339,4 +339,44 @@ class AgentSessionLinksTest {
         model.update(Command.LINKED);
         ScreensGoldenTest.assertGolden("issue-sessions-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void aNewQuestionAfterAWriteTaskIsAboutTheClone() {
+        AppModel model = with(saved(TASK, true, Tab.State.READY, false));
+        assertFalse(run(model).folder().equals(CloneFixtures.CLONE), "the task has a worktree of its own");
+        model.onWorktreeGone(run(model).id());
+        model.update(Command.SHOW_AGENTS);
+
+        for (Command key : List.of(Command.FORK, Command.AGENT)) {
+            assertEquals(
+                    CloneFixtures.CLONE,
+                    assertInstanceOf(Effect.FindAgents.class, model.update(key)).folder(),
+                    "on the list");
+            model.update(Command.CLOSE_OVERLAY);
+        }
+
+        model.update(Command.OPEN);
+        assertEquals(
+                CloneFixtures.CLONE,
+                assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK))
+                        .folder(),
+                "in its answer");
+    }
+
+    @Test
+    void aPullRequestFindsTheTaskThatNamesItBetweenBackticks() {
+        AppModel model = PullFixtures.linkedPull(List.of());
+        model.recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
+        long id = run(model).id();
+        model.onAgentRecorded(
+                id,
+                new Conversation(
+                        List.of(new Conversation.Turn(
+                                "Work on it", "Opened `#42`", Conversation.Ending.DONE, Optional.empty(), "")),
+                        false,
+                        Optional.empty()));
+
+        model.update(Command.LINKED);
+        assertEquals(Optional.of(id), shown(model));
+    }
 }

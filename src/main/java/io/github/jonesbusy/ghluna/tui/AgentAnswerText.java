@@ -80,7 +80,7 @@ final class AgentAnswerText {
 
     /** A short reference such as {@code #12} leads to the repository of the run, whichever is on screen. */
     private static CommentText.Links links(AgentQuestion run) {
-        return CommentText.Links.in(run.repo().fullName());
+        return CommentText.Links.ofAgent(run.repo().fullName());
     }
 
     /** What the user asked, whole and as typed: it is no Markdown, so nothing in it is a link. */

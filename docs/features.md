@@ -1312,7 +1312,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own.
    An issue, a pull request or a commit the answers name (`#12`, `GH-12`, `owner/name#12`, or a GitHub address) is a
-   link, also while the agent answers. `#12` is in the repository of the question, whichever is on screen, and your own
+   link, also while the agent answers and when it wrote the reference alone between backticks. `#12` is in the repository of the question, whichever is on screen, and your own
    questions show as typed, without links. `]` and `[` choose a link through the whole conversation, which stops
    following the answer; `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the browser, `O`
    copies it, and `Esc` lets it go. `J` lists the issues and pull requests, and a click works as in the other texts.
@@ -1527,7 +1527,8 @@ its Herdr tab again after a restart.
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
 too, except on a clone’s overview, issue or pull request, where it asks a question, and on the agents screen itself, where it asks about
-the repository of the run under the cursor.
+the repository of the run under the cursor, as `n` does. After a Write task the question is about your clone, not the
+task's worktree, so it can be asked once the worktree is gone.
 
 - **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
   agent, the repository (`owner/name`), the question, and how long it has run or how long ago it ended. Under the list,

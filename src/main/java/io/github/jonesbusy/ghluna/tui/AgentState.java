@@ -146,7 +146,11 @@ public record AgentState(
                         && run.answers()
                                 .filter(text -> text.contains(number))
                                 .flatMap(text ->
-                                        CommentText.mentions(text, run.repo().fullName()).stream())
+                                        CommentText.mentions(
+                                                text,
+                                                CommentText.Links.ofAgent(
+                                                        run.repo().fullName()))
+                                                .stream())
                                 .anyMatch(named -> named.number() == item.number()
                                         && named.repo()
                                                 .equalsIgnoreCase(item.repo().fullName())))
