@@ -275,15 +275,15 @@ public record AgentQuestion(
         return begun(id, RunKind.QUESTION, repo, folder, kind, question, now, Optional.of(InTab.opening(prompt)));
     }
 
-    /** A write task: {@code prompt} goes to the tab of its worktree. */
-    static AgentQuestion task(long id, AgentTask task, String prompt, Instant now) {
+    /** A write task: {@code prompt} goes to the tab of its worktree, and {@code question} is what shows meanwhile. */
+    static AgentQuestion task(long id, AgentTask task, String question, String prompt, Instant now) {
         return begun(
                 id,
                 new RunKind(Optional.of(task)),
                 task.repo(),
                 task.folder(),
                 task.kind(),
-                prompt,
+                question,
                 now,
                 Optional.of(InTab.opening(prompt)));
     }
@@ -292,7 +292,7 @@ public record AgentQuestion(
     static AgentQuestion recovered(long id, AgentTasks.Recovered saved, Instant now) {
         AgentTask task = saved.task();
         AgentQuestion run = saved.write()
-                ? task(id, task, task.label(), now)
+                ? task(id, task, task.label(), task.label(), now)
                 : inTab(id, task.repo(), task.source(), task.kind(), "Read-only", "", now);
         Tab tab = saved.tab();
         Tab.Look look = saved.look();
@@ -588,12 +588,19 @@ public record AgentQuestion(
         return question(TabMessage.typed(sent.strip()));
     }
 
-    /** The question of a message: gh-luna's first one holds it after what it says about the repository. */
+    /**
+     * The question of a message: gh-luna's first one holds it after what it says about the repository, and before the
+     * issue it is about.
+     */
     private static String question(String message) {
         String text = message.strip();
         int at = text.indexOf("\n\n" + QUESTION_MARK + "\n");
         if (text.startsWith(PROMPT_START) && at >= 0) {
             text = text.substring(at + QUESTION_MARK.length() + 3).strip();
+        }
+        int issue = text.indexOf("\n" + IssueBrief.MARK);
+        if (issue >= 0) {
+            text = text.substring(0, issue).strip();
         }
         return TerminalText.clean(text);
     }

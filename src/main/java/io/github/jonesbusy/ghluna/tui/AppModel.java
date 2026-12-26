@@ -16940,6 +16940,9 @@ public final class AppModel {
     static final String TOO_MANY = "4 agents run already, the most at once: wait for one to end, or stop one with x on"
             + " the agents screen (;)";
 
+    /** Said where a question about an issue would go without it. */
+    static final String ISSUE_PENDING = "Still reading the issue and its comments: press ctrl+s again in a moment";
+
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
@@ -16987,7 +16990,7 @@ public final class AppModel {
         if (pullOpen()) {
             return "PR #" + open.work().pull().orElseThrow().number();
         }
-        return issueOpen() ? "Issue #" + open.work().issue().orElseThrow().number() : "";
+        return issueOpen() ? IssueBrief.label(open.work().issue().orElseThrow().number()) : "";
     }
 
     /**
@@ -17147,11 +17150,17 @@ public final class AppModel {
         }
         return switch (command) {
             case SAVE -> {
-                if (asking.edit().text().isBlank()) {
+                Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
+                if (issue.filter(IssueBrief::pending).isPresent()) {
+                    setAgentPopup(asking.withNote(ISSUE_PENDING));
+                    yield Effect.NONE;
+                }
+                Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
+                if (asking.edit().text().isBlank() && brief.isEmpty()) {
                     setAgentPopup(asking.withNote("Type a question first"));
                     yield Effect.NONE;
                 }
-                yield startAgent(asking);
+                yield startAgent(asking, brief);
             }
             case CLOSE_OVERLAY -> {
                 if (asking.several()) {
@@ -17178,9 +17187,10 @@ public final class AppModel {
 
     /**
      * Ctrl+S on the question: the run starts with its own id, and the popup follows it. The limit is checked again: runs
-     * may have started from another popup while this one waited.
+     * may have started from another popup while this one waited. The issue of {@code brief} goes after the question, which
+     * may be empty then.
      */
-    private Effect startAgent(AgentPopup.Asking asking) {
+    private Effect startAgent(AgentPopup.Asking asking, Optional<IssueBrief> brief) {
         Optional<String> full = refused(asking);
         if (full.isPresent()) {
             setAgentPopup(asking.withNote(full.get()));
@@ -17205,6 +17215,10 @@ public final class AppModel {
             setAgentPopup(AgentPopup.Showing.of(next.id()));
             return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
         }
+        if (question.isEmpty()) {
+            question = asking.write() ? IssueBrief.WRITE : IssueBrief.READ;
+        }
+        String issue = brief.map(value -> "\n\n" + value.text()).orElse("");
         if (asking.delegation().isPresent()) {
             AgentPopup.Delegation plan = asking.delegation().get();
             if (!plan.context().isEmpty()) {
@@ -17212,7 +17226,7 @@ public final class AppModel {
             }
             if (asking.write()) {
                 AgentTask task = AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context());
-                AgentQuestion run = AgentQuestion.task(id, task, question, now());
+                AgentQuestion run = AgentQuestion.task(id, task, question, question + issue, now());
                 agents = agents.started(run).withChosen(asking.kind());
                 preparing = id;
                 setAgentPopup(
@@ -17221,7 +17235,7 @@ public final class AppModel {
             }
         }
         if (asking.inTab()) {
-            String sent = prompt(asking.repo(), question);
+            String sent = prompt(asking.repo(), question + issue);
             AgentQuestion run =
                     AgentQuestion.inTab(id, asking.repo(), asking.folder(), asking.kind(), question, sent, now());
             agents = agents.started(run).withChosen(asking.kind());
@@ -17232,7 +17246,7 @@ public final class AppModel {
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
         return new Effect.AskAgent(
-                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question));
+                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question + issue));
     }
 
     /** Why the question typed cannot start now. A follow-up needs no new place in the list, but its conversation. */
@@ -17448,7 +17462,6 @@ public final class AppModel {
         AgentPopup.Asking question = AgentPopup.Asking.of(
                 trusted.repo(), trusted.seen().folder(), installed, kind, trusted.follows(), note, trusted.tabs());
         AgentPopup.Asking editor = trusted.context()
-                .filter(_ -> trusted.tabs())
                 .map(context -> question.delegate(new AgentPopup.Delegation(false, context)))
                 .orElse(question);
         if (editor.several()) {

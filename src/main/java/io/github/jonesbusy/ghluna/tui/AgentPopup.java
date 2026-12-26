@@ -57,7 +57,7 @@ public sealed interface AgentPopup {
         }
     }
 
-    /** What a question may become in Herdr: Write works in a worktree of its own. */
+    /** What a question is about, and in Herdr what it may become: Write works in a worktree of its own. */
     record Delegation(boolean write, String context) {}
 
     /**
@@ -141,7 +141,7 @@ public sealed interface AgentPopup {
 
         /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with. */
         boolean switchable() {
-            return delegation.isPresent() && follows.isEmpty();
+            return tabs && delegation.isPresent() && follows.isEmpty();
         }
 
         Asking toggleMode() {

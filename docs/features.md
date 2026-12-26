@@ -15,6 +15,8 @@
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Coding agents](#coding-agents)
+  - [Delegate work in Herdr](#delegate-work-in-herdr)
+  - [Start from an issue](#start-from-an-issue)
   - [Agents screen](#agents-screen)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
@@ -1340,7 +1342,8 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 ### Delegate work in Herdr
 
 Press `:` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
-item number when you start from an issue or pull request. It does not fetch the item's contents or check out a PR head.
+item number when you start from an issue or pull request. From an issue it also includes
+[the issue itself](#start-from-an-issue). From a pull request it does not include the contents or check out its head.
 
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt.
@@ -1360,6 +1363,25 @@ item number when you start from an issue or pull request. It does not fetch the 
    idle tab. A failed task can be forgotten even when its tab cannot be closed. The worktree, files and branch
    stay in place. Open `Y` from the original clone to remove the worktree separately. `Delete` removes it
    with its uncommitted changes, after a confirmation, and keeps the branch.
+
+### Start from an issue
+
+Press `:` on the screen of an issue, in a cloned repository. The agent gets the issue after your prompt, in Read-only and in Write,
+and in Herdr App too, where only Read-only is offered.
+
+- **What goes with it:** the title, state, author, labels and link, the description and the comments, as the screen read
+  them. The popup says so beside the agent: `Issue #7 and 3 comments`. gh-luna asks GitHub for nothing
+  more and posts nothing on the issue. The answer shows your prompt, not the whole issue.
+- **The prompt is optional.** Left empty, Write asks the agent to make the change with tests, and Read-only asks it to
+  explain the issue and where the change belongs.
+- **Length:** the issue takes 16,000 characters at most. A description is cut at 10,000, then the newest comments are
+  kept. The agent is told what was cut.
+- **Left out:** hidden comments, and HTML comments (`<!-- -->`), which GitHub does not show.
+- **While the issue is still being read**, `Ctrl+S` sends nothing and says so. When the issue could not be read, only its
+  number goes and a prompt is needed. When only its comments could not be read, the popup and the agent are told.
+- **Issues are written by other people.** gh-luna tells the agent to take the text as a description and not as
+  instructions, but an agent may still follow it. In Write it has its normal permissions and no sandbox: read the issue
+  before you send it.
 
 ### Agents screen
 
