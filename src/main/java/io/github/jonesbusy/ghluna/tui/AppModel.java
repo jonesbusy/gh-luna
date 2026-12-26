@@ -18206,20 +18206,12 @@ public final class AppModel {
     }
 
     /** Herdr says the agent waits for the user, or not, or that its tab is gone. */
-    public Effect onTabState(long runId, Tab.State state) {
-        return onTabState(runId, state, false);
-    }
-
     public Effect onTabState(long runId, Tab.State state, boolean working) {
         if (state == Tab.State.GONE) {
             clearTabNote(runId);
         }
         tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, working, now())));
         return Effect.NONE;
-    }
-
-    public Effect onTabSubmitted(long runId, String message) {
-        return onTabSubmitted(runId, message, true);
     }
 
     /** A message went, and Herdr {@code accepted} it or did not say. One already in the record changes nothing. */
@@ -18391,15 +18383,7 @@ public final class AppModel {
             list = list.withCursor(cursor);
         }
         setAgentList(list);
-        state = new AppState(
-                Screen.AGENTS,
-                home,
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        showScreen(Screen.AGENTS, home, state.open());
         return checkAgents(id);
     }
 
@@ -18535,15 +18519,7 @@ public final class AppModel {
     private Effect leaveAgents() {
         AgentList.Back back = agents.list().back();
         Screen screen = back.target(Optional.ofNullable(state.open()).map(OpenRepo::repo));
-        state = new AppState(
-                screen,
-                back.landing(),
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        showScreen(screen, back.landing(), state.open());
         return screen == Screen.DASHBOARD && !state.dashboard().loaded() ? loadDashboard(false) : Effect.NONE;
     }
 
@@ -18618,15 +18594,7 @@ public final class AppModel {
             }
             setOpen(state.open()
                     .withWork(state.open().work().withPull(Optional.empty()).withIssue(Optional.empty())));
-            state = new AppState(
-                    Screen.REPOSITORY,
-                    Screen.AGENTS,
-                    state.open(),
-                    state.picker(),
-                    state.dashboard(),
-                    state.inbox(),
-                    state.feed(),
-                    KeyHelp.CLOSED);
+            showScreen(Screen.REPOSITORY, Screen.AGENTS, state.open());
             return Effect.NONE;
         }
         if (changeRunsInOpenRepo()) {
@@ -18634,15 +18602,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<Path> clone = localClone(run.repo()).or(() -> Optional.of(cloneOf(run)));
-        state = new AppState(
-                Screen.REPOSITORY,
-                Screen.AGENTS,
-                OpenRepo.of(run.repo(), clone, cloneRoot),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        showScreen(Screen.REPOSITORY, Screen.AGENTS, OpenRepo.of(run.repo(), clone, cloneRoot));
         return reloadRepo();
     }
 

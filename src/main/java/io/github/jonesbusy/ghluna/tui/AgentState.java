@@ -56,11 +56,6 @@ public record AgentState(
         return runs.stream().filter(run -> run.turn() == turn).findFirst();
     }
 
-    /** The last run asked. */
-    public Optional<AgentQuestion> latest() {
-        return runs.isEmpty() ? Optional.empty() : Optional.of(runs.getLast());
-    }
-
     /** How many runs go: they count against {@link #MAX_RUNNING}. */
     public long running() {
         return runs.stream().filter(AgentQuestion::running).count();

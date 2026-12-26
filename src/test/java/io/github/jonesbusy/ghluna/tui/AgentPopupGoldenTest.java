@@ -182,7 +182,7 @@ class AgentPopupGoldenTest {
     @Test
     void answered() throws IOException {
         AppModel model = running(Duration.ofSeconds(72));
-        long id = model.state().agents().latest().orElseThrow().id();
+        long id = model.state().agents().runs().getLast().id();
         model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(" picocli and the screen."), new AgentEvent.Done()));
         assertFrame("agent-answered-80x24.txt", model, 80, 24);
         model.update(Command.DELETE);
@@ -235,7 +235,7 @@ class AgentPopupGoldenTest {
     @Test
     void answerReadyOnTheDashboard() throws IOException {
         AppModel model = running(Duration.ofSeconds(42));
-        long id = model.state().agents().latest().orElseThrow().id();
+        long id = model.state().agents().runs().getLast().id();
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.SHOW_DASHBOARD);
         model.onAgentEvents(id, List.of(new AgentEvent.Done()));

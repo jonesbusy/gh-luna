@@ -396,7 +396,7 @@ class AgentModelTest {
 
         assertEquals("One.", run(model, first).answer(), "the ended run kept its answer, and takes nothing more");
         assertEquals("", run(model, second).answer());
-        assertEquals(second, agents(model).latest().orElseThrow().id());
+        assertEquals(second, agents(model).runs().getLast().id());
     }
 
     @Test

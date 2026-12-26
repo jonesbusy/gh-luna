@@ -47,7 +47,7 @@ class AgentTabTest {
     private static final Tab TAB = new Tab("w1:p4", "term_1", "luna-1");
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     private static Optional<String> note(AppModel model) {
@@ -128,7 +128,7 @@ class AgentTabTest {
         assertTrue(go.focus());
         assertEquals(Optional.empty(), go.message());
 
-        model.onTabState(ask.runId(), Tab.State.READY);
+        model.onTabState(ask.runId(), Tab.State.READY, false);
         assertEquals(Status.STARTING, run(model).status());
     }
 
@@ -173,7 +173,7 @@ class AgentTabTest {
         assertEquals(Optional.of("Include tests"), steer.message());
         assertEquals(1, model.state().agents().runs().size());
         assertTrue(model.state().agents().popup().isEmpty());
-        model.onTabSubmitted(id, "Include tests");
+        model.onTabSubmitted(id, "Include tests", true);
         assertTrue(run(model).steerable());
         model.onAgentRecorded(id, record(first, turn("From the tab", "Other", Ending.DONE)));
         assertEquals("Include tests", run(model).question());
@@ -189,7 +189,7 @@ class AgentTabTest {
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, message);
         assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
-        model.onTabSubmitted(run(model).id(), message);
+        model.onTabSubmitted(run(model).id(), message, true);
     }
 
     @Test
@@ -340,7 +340,7 @@ class AgentTabTest {
     void aTabClosedOrStoppedWithAMessageOnItsWayKeepsTheMessage() {
         AppModel closed = answered();
         steer(closed, "Include tests");
-        closed.onTabState(run(closed).id(), Tab.State.GONE);
+        closed.onTabState(run(closed).id(), Tab.State.GONE, false);
         assertEquals(Status.FAILED, run(closed).status());
         assertTrue(run(closed).draftMayHaveArrived());
         assertEquals("Include tests", run(closed).draft());
@@ -353,7 +353,7 @@ class AgentTabTest {
         assertEquals("Include tests", run(stopped).draft());
         assertFalse(run(stopped).draftMayHaveArrived());
         // It was on its way when x was pressed
-        stopped.onTabSubmitted(run(stopped).id(), "Include tests");
+        stopped.onTabSubmitted(run(stopped).id(), "Include tests", true);
         assertEquals(Status.DONE, run(stopped).status());
         assertTrue(run(stopped).draftMayHaveArrived());
     }
@@ -402,23 +402,23 @@ class AgentTabTest {
         long id = first.runId();
         model.onTabOpened(id, new Agents.Opened(TAB, "c-1", true));
         assertFalse(run(model).steerable());
-        model.onTabSubmitted(id, first.message().orElseThrow());
+        model.onTabSubmitted(id, first.message().orElseThrow(), true);
         assertTrue(run(model).steerable());
         ScreensGoldenTest.assertGolden("agent-steer-80x24.txt", model, 80, 24);
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, "Mention tests");
-        model.onTabState(id, Tab.State.BLOCKED);
+        model.onTabState(id, Tab.State.BLOCKED, false);
         assertEquals(Effect.NONE, model.update(Command.SAVE));
         assertFalse(run(model).steerable());
         AgentPopup.Asking draft = assertInstanceOf(
                 AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
         assertEquals("Mention tests", draft.edit().text());
-        model.onTabState(id, Tab.State.READY);
+        model.onTabState(id, Tab.State.READY, false);
         Effect.TabAgent next = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(first.runId(), next.runId());
         assertEquals(Optional.of(TAB), next.tab());
-        model.onTabSubmitted(id, first.message().orElseThrow());
+        model.onTabSubmitted(id, first.message().orElseThrow(), true);
         assertFalse(run(model).steerable());
         model.onAgentRecorded(id, record(turn(sent("How is it built?"), "Maven", Ending.DONE)));
         assertEquals("Mention tests", run(model).question());
@@ -460,7 +460,7 @@ class AgentTabTest {
         assertEquals(Optional.of(TAB), go.tab());
         assertEquals(Optional.of("Going to its Herdr tab"), note(model));
 
-        model.onTabState(go.runId(), Tab.State.GONE);
+        model.onTabState(go.runId(), Tab.State.GONE, false);
         assertFalse(run(model).tabOpen());
         assertEquals(Status.DONE, run(model).status());
         Effect.TabAgent again = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
@@ -528,7 +528,7 @@ class AgentTabTest {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");
         model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
-        model.onTabState(ask.runId(), Tab.State.GONE);
+        model.onTabState(ask.runId(), Tab.State.GONE, false);
         assertEquals(Status.FAILED, run(model).status());
         assertEquals(AgentQuestion.TAB_CLOSED, run(model).message());
         assertTrue(run(model).continuable());
@@ -567,7 +567,7 @@ class AgentTabTest {
         assertEquals("How is it built?", run(model).question());
         // Its record is still empty
         model.onAgentRecorded(ask.runId(), Conversation.EMPTY);
-        model.onTabState(ask.runId(), Tab.State.READY);
+        model.onTabState(ask.runId(), Tab.State.READY, false);
         assertEquals(Status.STOPPED, run(model).status());
         assertTrue(run(model).continuable());
     }
@@ -659,7 +659,7 @@ class AgentTabTest {
     void aRunWhoseTabIsGoneIsRemovedAtOnce() {
         AppModel model = onAgentsScreen(answered());
         long id = run(model).id();
-        model.onTabState(id, Tab.State.GONE);
+        model.onTabState(id, Tab.State.GONE, false);
         model.update(Command.DELETE);
         assertEquals(Effect.NONE, model.update(Command.OPEN));
         assertTrue(model.state().agents().runs().isEmpty());
@@ -696,7 +696,7 @@ class AgentTabTest {
         assertEquals(Optional.empty(), ask.session());
         assertFalse(ask.focus());
         model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c1", true));
-        model.onTabSubmitted(ask.runId(), ask.message().orElseThrow());
+        model.onTabSubmitted(ask.runId(), ask.message().orElseThrow(), true);
         assertTrue(run(model).steerable());
         assertEquals(Optional.of("c1"), run(model).session());
         assertTrue(AppView.hintsFor(model.state()).stream()
@@ -746,7 +746,7 @@ class AgentTabTest {
         Effect.TabAgent ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", false));
         ScreensGoldenTest.assertGolden("agent-tab-needs-you-80x24.txt", model, 80, 24);
-        model.onTabState(ask.runId(), Tab.State.READY);
+        model.onTabState(ask.runId(), Tab.State.READY, false);
         List<Turn> turns = new ArrayList<>(List.of(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
         model.onAgentRecorded(ask.runId(), new Conversation(turns, false, Optional.empty()));
         turns.add(turn("Typed in the tab: and tested?", "With JUnit.", Ending.DONE));
@@ -806,7 +806,7 @@ class AgentTabTest {
     @Test
     void deleteCannotLoseATabWhileItReopens() {
         AppModel model = answered();
-        model.onTabState(run(model).id(), Tab.State.GONE);
+        model.onTabState(run(model).id(), Tab.State.GONE, false);
         model.update(Command.DRAFT);
         onAgentsScreen(model);
         model.update(Command.DELETE);
@@ -908,7 +908,7 @@ class AgentTabTest {
                 Effect.TabAgent.class, model.onLaunched(launch.id(), new Agents.Opened(TAB, task.session(), true)));
         assertEquals(task.folder(), talk.folder());
         assertEquals(Optional.of("Fix the build"), talk.message());
-        model.onTabSubmitted(launch.id(), "Fix the build");
+        model.onTabSubmitted(launch.id(), "Fix the build", true);
         var follow = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
         assertEquals(task.folder(), follow.folder());
         model.onAgentsFound(
@@ -950,11 +950,11 @@ class AgentTabTest {
                         live(open, new Tab("w1:p8", "term_8", "luna-3")),
                         live(closed, new Tab("w1:p9", "term_9", "luna-4")),
                         live(broken, new Tab("w1:p10", "term_10", "luna-5"))));
-        model.onTabState(idOf(model, closed), Tab.State.GONE);
-        model.onTabState(idOf(model, broken), Tab.State.GONE);
+        model.onTabState(idOf(model, closed), Tab.State.GONE, false);
+        model.onTabState(idOf(model, broken), Tab.State.GONE, false);
         long withTab = idOf(model, open);
         // Its watch says the agent is idle
-        model.onTabState(withTab, Tab.State.READY);
+        model.onTabState(withTab, Tab.State.READY, false);
         model.onAgentRecorded(withTab, record(turn("Fix it", "Fixed", Ending.DONE)));
 
         model.update(Command.MARK_ALL);
@@ -995,7 +995,7 @@ class AgentTabTest {
         model.update(Command.SHOW_AGENTS);
         model.recovered(model.state().agents().list().checkId(), List.of(live(task, TAB)));
         long id = idOf(model, task);
-        model.onTabState(id, Tab.State.READY);
+        model.onTabState(id, Tab.State.READY, false);
         model.onAgentRecorded(id, record(turn("Fix it", "Fixed", Ending.DONE)));
         return model;
     }
@@ -1099,7 +1099,7 @@ class AgentTabTest {
         AppModel model = finished(task);
         long id = idOf(model, task);
         model.onWorktreeGone(id);
-        model.onTabState(id, Tab.State.GONE);
+        model.onTabState(id, Tab.State.GONE, false);
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("its worktree was removed, its branch stays"));
         assertEquals(Status.DONE, run(model).status(), "its answer is as good as before");
         model.update(Command.DELETE);
@@ -1131,7 +1131,7 @@ class AgentTabTest {
         AppModel model = finished(task);
         long id = idOf(model, task);
         assertEquals(Map.of(), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees(), "its tab is watched");
-        model.onTabState(id, Tab.State.GONE);
+        model.onTabState(id, Tab.State.GONE, false);
         assertEquals(Map.of(id, task.folder()), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees());
         model.onWorktreeGone(id);
         assertEquals(Map.of(), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees());

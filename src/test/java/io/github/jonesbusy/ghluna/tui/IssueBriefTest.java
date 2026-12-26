@@ -82,7 +82,7 @@ class IssueBriefTest {
     }
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     private static String brief(Issue issue, List<Comment> comments) {

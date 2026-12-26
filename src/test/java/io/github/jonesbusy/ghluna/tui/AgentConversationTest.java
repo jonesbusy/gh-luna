@@ -55,7 +55,7 @@ class AgentConversationTest {
     @Test
     void aReplyContinuesTheSameConversationInTheSameRun() {
         AppModel model = answered();
-        AgentQuestion first = agents(model).latest().orElseThrow();
+        AgentQuestion first = agents(model).runs().getLast();
 
         Effect.AskAgent ask = reply(model, "And tested?");
 
@@ -63,14 +63,14 @@ class AgentConversationTest {
         assertEquals("And tested?\n", ask.prompt());
         assertEquals(AgentKind.CLAUDE, ask.kind());
         assertEquals(1, agents(model).runs().size());
-        AgentQuestion next = agents(model).latest().orElseThrow();
+        AgentQuestion next = agents(model).runs().getLast();
         assertEquals(first.id(), next.id());
         assertEquals(ask.runId(), next.turn());
         assertTrue(next.running());
         assertEquals(List.of(new AgentQuestion.Exchange("How is it built?", "With **Maven**.")), next.earlier());
 
         model.onAgentEvents(ask.runId(), List.of(new AgentEvent.TextAdded("With JUnit."), new AgentEvent.Done()));
-        AgentQuestion done = agents(model).latest().orElseThrow();
+        AgentQuestion done = agents(model).runs().getLast();
         assertEquals("With JUnit.", done.answer());
         assertTrue(done.continuable());
         assertEquals(
@@ -94,7 +94,7 @@ class AgentConversationTest {
                         new AgentEvent.TextAdded("late"),
                         new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
 
-        AgentQuestion run = agents(model).latest().orElseThrow();
+        AgentQuestion run = agents(model).runs().getLast();
         assertTrue(run.running());
         assertEquals("", run.answer());
         assertEquals(new Effect.StopAgent(ask.runId()), model.update(Command.CLOSE));
@@ -118,7 +118,7 @@ class AgentConversationTest {
     @Test
     void escFromAReplyGoesBackToTheConversationAtEveryStep() {
         AppModel model = answered();
-        long id = agents(model).latest().orElseThrow().id();
+        long id = agents(model).runs().getLast().id();
 
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
         model.update(Command.CLOSE_OVERLAY);
@@ -198,7 +198,7 @@ class AgentConversationTest {
     @Test
     void tOpensTheConversationInHerdrOnlyOnceConfirmed() {
         AppModel model = answered();
-        AgentQuestion run = agents(model).latest().orElseThrow();
+        AgentQuestion run = agents(model).runs().getLast();
 
         assertEquals(Effect.NONE, model.update(Command.DRAFT));
         assertEquals(KeyMap.AGENT_OPEN_HINTS, AppView.hintsFor(model.state()));
@@ -220,7 +220,7 @@ class AgentConversationTest {
     @Test
     void whyItDidNotOpenIsSaidEvenOnceThePopupClosed() {
         AppModel model = answered();
-        long id = agents(model).latest().orElseThrow().id();
+        long id = agents(model).runs().getLast().id();
         model.update(Command.DRAFT);
         model.update(Command.OPEN);
         model.onAgentOpened(id, Optional.of("Herdr refused: no"));

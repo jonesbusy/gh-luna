@@ -89,7 +89,7 @@ class AgentSessionLinksTest {
     }
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     private static String row(AppModel model, int width) {
@@ -120,9 +120,9 @@ class AgentSessionLinksTest {
 
         List<Long> ids =
                 model.state().agents().runs().stream().map(AgentQuestion::id).toList();
-        model.onTabState(ids.getFirst(), Tab.State.GONE);
+        model.onTabState(ids.getFirst(), Tab.State.GONE, false);
         assertTrue(row(model, 80).contains("⋯ agent "), "one still works");
-        model.onTabState(ids.getLast(), Tab.State.GONE);
+        model.onTabState(ids.getLast(), Tab.State.GONE, false);
         assertFalse(row(model, 80).contains("agent"), row(model, 80));
     }
 
