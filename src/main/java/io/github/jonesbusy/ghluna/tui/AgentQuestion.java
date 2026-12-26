@@ -468,23 +468,23 @@ public record AgentQuestion(
                         .about(task.context());
         Tab tab = saved.tab();
         Tab.Look look = saved.look();
-        Status status = Status.DONE;
-        if (look.working()) {
-            status = Status.WORKING;
-        } else if (look.state() == Tab.State.BLOCKED) {
-            status = Status.NEEDS_YOU;
-        } else if (look.state() == Tab.State.STARTING) {
-            status = Status.STARTING;
-        }
-        return run.changed(
-                tab.thread().or(() -> Optional.of(task.session())),
-                status,
-                "",
-                "",
-                status == Status.DONE ? Optional.of(now) : Optional.empty(),
-                "",
-                true,
-                Optional.of(InTab.found(tab, status == Status.NEEDS_YOU)));
+        Status status = look.working()
+                ? Status.WORKING
+                : switch (look.state()) {
+                    case BLOCKED -> Status.NEEDS_YOU;
+                    case STARTING -> Status.STARTING;
+                    default -> Status.DONE;
+                };
+        return run.copy(next -> {
+            next.session = tab.thread().or(() -> Optional.of(task.session()));
+            next.status = status;
+            next.answer = "";
+            next.doing = "";
+            next.ended = status == Status.DONE ? Optional.of(now) : Optional.empty();
+            next.message = "";
+            next.seen = true;
+            next.inTab = Optional.of(InTab.found(tab, status == Status.NEEDS_YOU));
+        });
     }
 
     public Optional<AgentTask> task() {
@@ -524,9 +524,7 @@ public record AgentQuestion(
     }
 
     private AgentQuestion withRunKind(RunKind value) {
-        return new AgentQuestion(
-                id, turn, value, repo, folder, kind, earlier, session, question, started, status, answer, doing, ended,
-                message, seen, inTab);
+        return copy(next -> next.runKind = value);
     }
 
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
@@ -617,27 +615,21 @@ public record AgentQuestion(
     }
 
     /** The next question of the same conversation, under a {@code turn} of its own. */
-    AgentQuestion followedUp(long turn, String next, Instant now) {
+    AgentQuestion followedUp(long nextTurn, String asked, Instant now) {
         List<Exchange> before = new ArrayList<>(earlier);
         before.add(new Exchange(question, answer));
-        return new AgentQuestion(
-                id,
-                turn,
-                runKind,
-                repo,
-                folder,
-                kind,
-                before,
-                session,
-                next,
-                now,
-                Status.STARTING,
-                "",
-                "",
-                Optional.empty(),
-                "",
-                false,
-                inTab);
+        return copy(next -> {
+            next.turn = nextTurn;
+            next.earlier = before;
+            next.question = asked;
+            next.started = now;
+            next.status = Status.STARTING;
+            next.answer = "";
+            next.doing = "";
+            next.ended = Optional.empty();
+            next.message = "";
+            next.seen = false;
+        });
     }
 
     AgentQuestion reopening(Instant now) {
@@ -675,15 +667,14 @@ public record AgentQuestion(
                 && current.open()) {
             Status live = working ? Status.WORKING : Status.DONE;
             if (status == live && !current.blocked()) return this;
-            return changed(
-                    session,
-                    live,
-                    answer,
-                    "",
-                    working ? Optional.empty() : Optional.of(now),
-                    "",
-                    seen && !running(),
-                    Optional.of(next));
+            return copy(run -> {
+                run.status = live;
+                run.doing = "";
+                run.ended = working ? Optional.empty() : Optional.of(now);
+                run.message = "";
+                run.seen = seen && !running();
+                run.inTab = Optional.of(next);
+            });
         }
         return fromTab(next, now);
     }
@@ -728,7 +719,7 @@ public record AgentQuestion(
     }
 
     AgentQuestion closingTab(boolean value) {
-        return changed(session, status, answer, doing, ended, message, seen, inTab.map(tab -> tab.asClosing(value)));
+        return copy(next -> next.inTab = inTab.map(tab -> tab.asClosing(value)));
     }
 
     /** Said where a tab closed before its answer came. */
@@ -828,24 +819,18 @@ public record AgentQuestion(
             end = ended;
         }
         boolean seenNow = !(wasRunning && !isRunning) && (!newQuestion || found) && seen;
-        return new AgentQuestion(
-                id,
-                turn,
-                runKind,
-                repo,
-                folder,
-                kind,
-                before,
-                session,
-                asked,
-                begun,
-                value,
-                said,
-                doingNow,
-                end,
-                why,
-                seenNow,
-                Optional.of(next));
+        Copy run = new Copy();
+        run.earlier = before;
+        run.question = asked;
+        run.started = begun;
+        run.status = value;
+        run.answer = said;
+        run.doing = doingNow;
+        run.ended = end;
+        run.message = why;
+        run.seen = seenNow;
+        run.inTab = Optional.of(next);
+        return run.made();
     }
 
     private static Exchange exchange(Conversation.Turn turn) {
@@ -877,7 +862,7 @@ public record AgentQuestion(
     }
 
     private AgentQuestion withSession(Optional<String> value) {
-        return changed(value, status, answer, doing, ended, message, seen, inTab);
+        return copy(next -> next.session = value);
     }
 
     /** Whether the agent may still answer: it counts against {@link AgentState#MAX_RUNNING}. */
@@ -916,11 +901,21 @@ public record AgentQuestion(
         }
         return switch (event) {
             case AgentEvent.SessionStarted begun ->
-                changed(Optional.of(begun.id()), Status.WORKING, answer, doing, ended, message, seen);
+                copy(next -> {
+                    next.session = Optional.of(begun.id());
+                    next.status = Status.WORKING;
+                });
             case AgentEvent.TextAdded added ->
-                changed(session, Status.WORKING, answer + TerminalText.clean(added.text()), "", ended, message, seen);
+                copy(next -> {
+                    next.status = Status.WORKING;
+                    next.answer = answer + TerminalText.clean(added.text());
+                    next.doing = "";
+                });
             case AgentEvent.ToolUsed tool ->
-                changed(session, Status.WORKING, answer, doing(tool), ended, message, seen);
+                copy(next -> {
+                    next.status = Status.WORKING;
+                    next.doing = doing(tool);
+                });
             case AgentEvent.Done _ -> ending(Status.DONE, "", now);
             case AgentEvent.Failed failed ->
                 ending(
@@ -941,36 +936,49 @@ public record AgentQuestion(
     }
 
     AgentQuestion withSeen() {
-        return changed(session, status, answer, doing, ended, message, true);
+        return copy(next -> next.seen = true);
     }
 
-    private AgentQuestion changed(
-            Optional<String> session,
-            Status status,
-            String answer,
-            String doing,
-            Optional<Instant> ended,
-            String message,
-            boolean seen) {
-        return changed(session, status, answer, doing, ended, message, seen, inTab);
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        long id = AgentQuestion.this.id;
+        long turn = AgentQuestion.this.turn;
+        RunKind runKind = AgentQuestion.this.runKind;
+        RepoRef repo = AgentQuestion.this.repo;
+        Path folder = AgentQuestion.this.folder;
+        AgentKind kind = AgentQuestion.this.kind;
+        List<Exchange> earlier = AgentQuestion.this.earlier;
+        Optional<String> session = AgentQuestion.this.session;
+        String question = AgentQuestion.this.question;
+        Instant started = AgentQuestion.this.started;
+        Status status = AgentQuestion.this.status;
+        String answer = AgentQuestion.this.answer;
+        String doing = AgentQuestion.this.doing;
+        Optional<Instant> ended = AgentQuestion.this.ended;
+        String message = AgentQuestion.this.message;
+        boolean seen = AgentQuestion.this.seen;
+        Optional<InTab> inTab = AgentQuestion.this.inTab;
+
+        AgentQuestion made() {
+            return new AgentQuestion(
+                    id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
+                    ended, message, seen, inTab);
+        }
     }
 
-    private AgentQuestion changed(
-            Optional<String> session,
-            Status status,
-            String answer,
-            String doing,
-            Optional<Instant> ended,
-            String message,
-            boolean seen,
-            Optional<InTab> tab) {
-        return new AgentQuestion(
-                id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
-                ended, message, seen, tab);
+    private AgentQuestion copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
     }
 
     private AgentQuestion ending(Status value, String why, Instant now) {
-        return changed(session, value, answer, "", Optional.of(now), why, seen);
+        return copy(next -> {
+            next.status = value;
+            next.doing = "";
+            next.ended = Optional.of(now);
+            next.message = why;
+        });
     }
 
     /** The tool as a few words: {@code reading pom.xml}, {@code searching TODO}. */
