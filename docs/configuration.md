@@ -276,9 +276,20 @@ matching the filter. Changing the filter clears the marks. `Delete` asks before 
 ### Codex CLI
 
 Install `codex` on the `PATH` and run `codex login`. The integration was tested with Codex CLI 0.180.0.
-Codex keeps its own thread history. gh-luna uses its JSON output and thread ID for follow-ups. It ignores the
-user's Codex config and exec policy rules for these questions. Shell commands run under Codex's read-only
+Codex keeps its own thread history, in `~/.codex` or in `CODEX_HOME`. Shell commands run under Codex's read-only
 sandbox with approvals disabled. Files outside the clone can be read and sent to the provider.
+
+In the background (Herdr App), gh-luna ignores your Codex config and exec policy rules. In a Herdr tab, Codex's own
+interface has no option for that, so gh-luna closes each part it can for that launch, and saves nothing in your config:
+
+- **Turned off:** each of your MCP servers, notifications, hooks, plugins, apps, subagents and web search, and the
+  repository's own `.codex` settings, which Codex reads only in a folder it trusts. When Codex does not list its MCP
+  servers, no tab opens.
+- **Rules:** a rule that allows a command does not take it out of the sandbox, and Codex's `auth.json` cannot be read.
+- **Still yours:** the model, the provider and the other settings of `config.toml`. Codex's interface also lets the
+  model list and read your other Codex threads, and rename or archive them, but not write to them.
+- **Permissions changed in the tab**, such as with `/permissions`: gh-luna sends nothing more to that conversation once
+  a turn ran with them.
 
 ### What leaves the machine
 
@@ -289,7 +300,7 @@ gh-luna sends nothing else, passes on none of GitHub's tokens, and writes nothin
 variables from Herdr's server, so gh-luna blanks `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
 `GITHUB_ENTERPRISE_TOKEN` for it (a shell startup file that sets them again wins). The agent keeps its own history of
 the session on disk, as it does for any run (Claude Code under `~/.claude/projects`, pi under
-`~/.pi/agent/sessions`, OpenCode in its own data folder); gh-luna reads it there to show the conversation, and never
+`~/.pi/agent/sessions`, Codex under `~/.codex/sessions`, OpenCode in its own data folder); gh-luna reads it there to show the conversation, and never
 deletes it, not even when `Delete` closes the tab: remove it there.
 
 ## Blocked remotes

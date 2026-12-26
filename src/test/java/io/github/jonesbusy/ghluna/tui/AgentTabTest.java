@@ -403,31 +403,51 @@ class AgentTabTest {
                 model.state().agents().list().note().orElseThrow().text());
     }
 
-    @Test
-    void codexUsesExecEvenInHerdrAndResumesAfterAnAnswer() throws IOException {
-        AppModel model = overview();
+    /** A question to Codex on the overview, confirmed, in Herdr or in Herdr App. */
+    private static Effect askedCodex(AppModel model, boolean inTabs, String golden) throws IOException {
         AgentFixtures.lookedUp(
                 model,
                 AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.CODEX), AgentFixtures.trusted())
-                        .inTabs(true));
+                        .inTabs(inTabs));
         model.update(Command.NEXT_TAB);
         type(model, "How is it built?");
         model.update(Command.SAVE);
-        ScreensGoldenTest.assertGolden("agent-codex-80x24.txt", model, 80, 24);
-        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        ScreensGoldenTest.assertGolden(golden, model, 80, 24);
+        return model.update(Command.OPEN);
+    }
+
+    @Test
+    void codexRunsInATabOfHerdrWhereItsThreadIsKnownOnceItIsOpen() throws IOException {
+        AppModel model = overview();
+        Effect.TabAgent ask =
+                assertInstanceOf(Effect.TabAgent.class, askedCodex(model, true, "agent-codex-tab-80x24.txt"));
+        assertEquals(AgentKind.CODEX, ask.kind());
+        assertEquals(Optional.empty(), ask.session());
+        assertFalse(ask.focus());
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c1", true));
+        model.onTabSubmitted(ask.runId(), ask.message().orElseThrow());
+        assertTrue(run(model).steerable());
+        assertEquals(Optional.of("c1"), run(model).session());
+        assertTrue(AppView.hintsFor(model.state()).stream()
+                .anyMatch(hint -> hint.key().equals("t")));
+
+        Effect.TabAgent go = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+        assertTrue(go.focus());
+        assertEquals(Optional.of(TAB), go.tab());
+    }
+
+    @Test
+    void codexRunsHiddenInHerdrAppAndResumesAfterAnAnswer() throws IOException {
+        AppModel model = overview();
+        Effect.AskAgent ask =
+                assertInstanceOf(Effect.AskAgent.class, askedCodex(model, false, "agent-codex-80x24.txt"));
         assertEquals(AgentKind.CODEX, ask.kind());
         model.onAgentEvents(
                 ask.runId(),
                 List.of(new AgentEvent.SessionStarted("c1"), new AgentEvent.TextAdded("Maven"), new AgentEvent.Done()));
         assertFalse(run(model).tabbed());
-        assertFalse(AppView.hintsFor(model.state()).stream()
-                .anyMatch(hint -> hint.key().equals("t")));
-        model.update(Command.DRAFT);
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
-        model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted())
-                        .inTabs(true));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted()));
         type(model, "And tests?");
         model.update(Command.SAVE);
         Effect.AskAgent reply = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));

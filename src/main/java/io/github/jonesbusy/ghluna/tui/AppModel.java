@@ -17010,9 +17010,6 @@ public final class AppModel {
             case REPLY, REFRESH ->
                 showing.opening() == AgentPopup.Showing.Opening.WAITING ? Effect.NONE : followUp(run);
             case DRAFT -> {
-                if (!run.kind().supportsTabs()) {
-                    yield noteInRun(run.kind().title() + " runs in gh-luna. Use R after the answer to follow up");
-                }
                 if (run.tabbed()) {
                     yield goToTab(run, showing);
                 }

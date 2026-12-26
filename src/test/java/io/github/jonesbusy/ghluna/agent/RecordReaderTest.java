@@ -14,6 +14,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,6 +91,98 @@ class RecordReaderTest {
                         turn("Write an essay.", "# The Moon", Ending.STOPPED),
                         new Turn("And now?", "", Ending.FAILED, Optional.empty(), "pi: 429 rate limited")),
                 read.turns());
+    }
+
+    private static final String THREAD = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
+
+    /** The record of {@link #THREAD}, in the folder of the day its id says, moved by {@code days}. */
+    private Path rollout(Path codex, int days, String suffix) throws IOException {
+        LocalDate day = Instant.ofEpochMilli(Long.parseLong("01a2af3025ff", 16))
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .plusDays(days);
+        Path folder = codex.resolve("sessions").resolve(day.format(DateTimeFormatter.ofPattern("yyyy/MM/dd")));
+        Files.createDirectories(folder);
+        return folder.resolve("rollout-" + day + "T22-51-38-" + THREAD + suffix + ".jsonl");
+    }
+
+    @Test
+    void codexsRecordGivesTheQuestionsOfTheUserAndHowEachTurnEnded() throws IOException {
+        Path file = rollout(home.resolve(".codex"), 0, "");
+        Files.writeString(file, resource("codex-record.jsonl"));
+        // A thread beside it, in the same folder and at the same time
+        Files.writeString(
+                Path.of(file.toString().replace(THREAD, "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a11")),
+                "{\"type\":\"event_msg\",\"payload\":{}}\n");
+
+        Conversation read = reader(AgentKind.CODEX, THREAD).changed().orElseThrow();
+
+        assertEquals(
+                List.of(
+                        turn(
+                                "What does it build?",
+                                "I'll read the build file.\n\nIt builds a **native** terminal UI.",
+                                Ending.DONE),
+                        turn("Write an essay.", "# The Moon", Ending.ANSWERING),
+                        // Steered during the turn, then stopped: its command says it ended only later
+                        turn("Shorter, please.", "The Moon is", Ending.STOPPED),
+                        // The provider's own message may hold anything
+                        new Turn(
+                                "And now?",
+                                "",
+                                Ending.FAILED,
+                                Optional.empty(),
+                                "Codex could not complete this turn. Press t to see why in its tab"),
+                        new Turn(
+                                "Keep reading",
+                                "",
+                                Ending.ANSWERING,
+                                Optional.of(new AgentEvent.ToolUsed("shell", "src/App.java")),
+                                "")),
+                read.turns());
+        assertEquals(Optional.empty(), read.refusal());
+    }
+
+    @Test
+    void aCodexTurnThatMayDoMoreEndsTheConversationHere() throws IOException {
+        String record = resource("codex-record.jsonl");
+        // A hidden run names no profile
+        assertEquals(
+                Optional.empty(),
+                codex(record.replace("{\"id\": \"gh-luna\"}", "null")).refusal());
+        for (String more : List.of(
+                record.replaceFirst("\"type\": \"read-only\"", "\"type\": \"workspace-write\""),
+                record.replaceFirst("\"approval_policy\": \"never\"", "\"approval_policy\": \"on-request\""),
+                record.replaceFirst("\"id\": \"gh-luna\"", "\"id\": \":read-only\""))) {
+            assertTrue(codex(more).refusal().orElseThrow().contains("not read-only"));
+        }
+    }
+
+    private static Conversation codex(String record) {
+        return new CodexRecord().lines(record.lines().toList(), false);
+    }
+
+    @Test
+    void codexsRecordIsFoundInItsOwnFolderNearMidnightAndWhereItGoesOn() throws IOException {
+        Path codex = home.resolve("codex home");
+        environment.put("CODEX_HOME", codex.toString());
+        RecordReader reader = reader(AgentKind.CODEX, THREAD);
+        assertEquals(Optional.empty(), reader.changed());
+
+        String first =
+                "{\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":{\"type\":\"UserMessage\","
+                        + "\"content\":[{\"type\":\"text\",\"text\":\"one\"}]}}}\n";
+        Path file = Files.writeString(rollout(codex, -1, ""), first);
+        Files.setLastModifiedTime(file, FileTime.from(Instant.now().minusSeconds(60)));
+        assertEquals(
+                List.of(turn("one", "", Ending.ANSWERING)),
+                reader.changed().orElseThrow().turns());
+
+        Files.writeString(rollout(codex, 1, "_01a2af33-476e-7c02-8a40-3e9d1b6f2c55"), first.replace("one", "two"));
+        assertEquals(
+                List.of(turn("two", "", Ending.ANSWERING)),
+                reader.changed().orElseThrow().turns());
+        assertEquals(Optional.empty(), reader(AgentKind.CODEX, "not-a-thread").changed());
     }
 
     @Test

@@ -33,6 +33,9 @@ public class Agents {
     private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration EXPORT_TIMEOUT = Duration.ofSeconds(20);
 
+    private static final String UNLISTED =
+            "Codex did not say which MCP servers it has, so they could not be turned off: update Codex, then ask again";
+
     /** The longest message sent to a tab, in characters: Herdr takes it as one argument. */
     static final int MAX_MESSAGE = 100_000;
 
@@ -203,9 +206,6 @@ public class Agents {
      */
     public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
         backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
-        if (!kind.supportsTabs()) {
-            throw new IOException(kind.title() + " only answers in gh-luna");
-        }
         List<String> resuming = kind.resuming(session);
         throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
                 + ", run: " + kind.program() + " " + String.join(" ", resuming));
@@ -219,7 +219,7 @@ public class Agents {
     /**
      * A conversation's tab: the agent's own interface in Herdr, read-only, beside gh-luna.
      *
-     * @param session the agent's id of the conversation, which gh-luna chose
+     * @param session the agent's id of the conversation, which gh-luna chose, or Codex
      * @param ready whether the agent takes a message now; otherwise it asks the user something first, in its tab
      */
     public record Opened(Tab tab, String session, boolean ready) {}
@@ -238,13 +238,66 @@ public class Agents {
         String path = pathOutside(real);
         trust.require(real);
         Herdr herdr = herdr(path);
-        Executables.onPath(kind.program(), path, windows)
+        Path program = Executables.onPath(kind.program(), path, windows)
                 .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        if (kind.namesItsSessions()) {
+            return openCodex(herdr, program, real, path, session, title, focus);
+        }
         String id = session.orElseGet(kind::newSession);
         List<String> arguments = kind.interactive(id, session.isPresent());
         Herdr.Started started =
                 herdr.start(kind, real, Herdr.name(kind, id), arguments, title, tabEnvironment(kind, path), focus);
         return new Opened(started.tab(), id, started.ready());
+    }
+
+    /** As {@link #openTab}, for Codex: the tab is named before its thread is known, so each one has a name of its own. */
+    private Opened openCodex(
+            Herdr herdr, Path program, Path folder, String path, Optional<String> session, String title, boolean focus)
+            throws IOException {
+        if (session.isPresent()) {
+            AgentKind.CODEX.resuming(session.get());
+        }
+        List<String> arguments = CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session);
+        String name = Herdr.name(AgentKind.CODEX, AgentKind.CODEX.newSession());
+        Map<String, String> variables = tabEnvironment(AgentKind.CODEX, path);
+        // Its record is read from there: Herdr's server may have another one, or none
+        variables.put(
+                "CODEX_HOME",
+                Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
+        Herdr.Started started = herdr.start(AgentKind.CODEX, folder, name, arguments, title, variables, focus);
+        Tab tab = herdr.shown(started.tab(), session);
+        return new Opened(tab, tab.thread().orElseThrow(), true);
+    }
+
+    private Path codexHome() {
+        Path home = RecordReader.codexHome(environment);
+        try {
+            return home.toRealPath();
+        } catch (IOException missing) {
+            return home;
+        }
+    }
+
+    /** The MCP servers Codex would start. Without the list, one could not be turned off, and no tab opens. */
+    private List<String> codexServers(Path program, Path folder, String path) throws IOException {
+        List<String> command = new ArrayList<>(List.of(program.toString()));
+        command.addAll(CodexTab.listing(folder));
+        Map<String, String> variables = new HashMap<>(extra);
+        variables.put("PATH", path);
+        StringBuilder answer = new StringBuilder();
+        try {
+            LiveCommand.Ending ending = LiveCommand.start(
+                            new LiveCommand.Request(
+                                    ofItsOwn(command, path), folder, variables, Agents::withheld, "", EXPORT_TIMEOUT),
+                            line -> answer.append(line).append('\n'))
+                    .await();
+            if (ending.end() == LiveCommand.End.FINISHED && ending.exitCode() == 0) {
+                return CodexTab.servers(answer.toString());
+            }
+        } catch (IOException unlisted) {
+            throw new IOException(UNLISTED, unlisted);
+        }
+        throw new IOException(UNLISTED);
     }
 
     /**

@@ -12826,9 +12826,7 @@ public final class AppView {
                     yield tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
                 }
                 yield KeyMap.agentEndedHints(
-                        run.filter(AgentQuestion::continuable).isPresent(),
-                        tabbed,
-                        run.filter(each -> each.kind().supportsTabs()).isPresent());
+                        run.filter(AgentQuestion::continuable).isPresent(), tabbed);
             }
         };
     }
@@ -13111,10 +13109,13 @@ public final class AppView {
             question.add(
                     line("It runs in a new Herdr tab, where you can follow it; its answer shows here.", Style.EMPTY));
         }
+        if (!asking.inTab() && !reply) {
+            question.add(line("It runs in the background, without a tab; its answer shows here.", Style.EMPTY));
+        }
         question.add(line(
                 asking.kind() == AgentKind.CODEX
-                        ? "Codex runs in the background without a Herdr tab. Its read-only sandbox allows shell commands in "
-                                + asking.folder() + ". It can read outside this folder. No approvals or web search."
+                        ? "Its read-only sandbox allows shell commands in " + asking.folder()
+                                + ". It can read outside this folder. No approvals or web search."
                         : "It reads " + asking.folder()
                                 + " with file reading tools only: no shell, edit, web or MCP tool.",
                 Style.EMPTY));
@@ -13173,12 +13174,12 @@ public final class AppView {
         };
     }
 
-    /** Where a conversation in a tab of Herdr is, after its state; nothing for a question run hidden. */
+    /** Where a conversation is, after its state: hidden behind gh-luna, or in a tab of Herdr. */
     static String tabState(AgentQuestion run) {
-        if (!run.kind().supportsTabs()) {
+        if (run.inTab().isEmpty()) {
             return " · background";
         }
-        if (run.inTab().isEmpty() || run.status() == AgentQuestion.Status.NEEDS_YOU) {
+        if (run.status() == AgentQuestion.Status.NEEDS_YOU) {
             return "";
         }
         AgentQuestion.InTab tab = run.inTab().get();
@@ -13235,8 +13236,6 @@ public final class AppView {
                 keys = run.running()
                         ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
                         : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
-            } else if (!run.running() && run.continuable() && !run.kind().supportsTabs()) {
-                keys = " R reply · y copy · n new question · esc close";
             } else {
                 keys = run.running()
                         ? " x stop · y copy · esc hide, it keeps running"
