@@ -16814,6 +16814,7 @@ public final class AppModel {
                     default -> Effect.NONE;
                 };
             case AgentPopup.Trusting trusting -> trustCommand(trusting, command);
+            case AgentPopup.Choosing choosing -> choosingCommand(choosing, command);
             case AgentPopup.Asking asking -> askingCommand(asking, command);
             case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
         };
@@ -16839,6 +16840,29 @@ public final class AppModel {
             case CLOSE_OVERLAY -> leaveQuestion(trusting.follows());
             default -> Effect.NONE;
         };
+    }
+
+    /** Enter goes on to the question with the agent under the cursor, kept for the session. Esc starts nothing. */
+    private Effect choosingCommand(AgentPopup.Choosing choosing, Command command) {
+        switch (command) {
+            case MOVE_UP -> setAgentPopup(choosing.moved(-1));
+            case MOVE_DOWN -> setAgentPopup(choosing.moved(1));
+            case HOME -> setAgentPopup(choosing.moved(-FAR));
+            case END -> setAgentPopup(choosing.moved(FAR));
+            case OPEN -> {
+                AgentPopup.Asking chosen = choosing.chosen();
+                agents = agents.withChosen(chosen.kind());
+                setAgentPopup(chosen);
+            }
+            case CLOSE_OVERLAY -> {
+                if (choosing.editor().edit().text().isBlank() || choosing.discarding()) {
+                    return leaveQuestion(choosing.editor().follows());
+                }
+                setAgentPopup(choosing.askingToDiscard());
+            }
+            default -> {}
+        }
+        return Effect.NONE;
     }
 
     /** The question's editor, then its proposal: Ctrl+S proposes, Enter starts, Esc goes back to the text. */
@@ -16894,13 +16918,11 @@ public final class AppModel {
                 }
                 yield Effect.NONE;
             }
-            case NEXT_TAB, PREVIOUS_TAB -> {
-                AgentPopup.Asking next = asking.nextAgent(command == Command.NEXT_TAB ? 1 : -1);
-                agents = agents.withChosen(next.kind());
-                setAgentPopup(next);
-                yield Effect.NONE;
-            }
             case CLOSE_OVERLAY -> {
+                if (asking.several()) {
+                    setAgentPopup(AgentPopup.Choosing.of(asking.asProposed(false)));
+                    yield Effect.NONE;
+                }
                 if (!asking.edit().text().isBlank() && !asking.discarding()) {
                     setAgentPopup(asking.askingToDiscard());
                     yield Effect.NONE;
@@ -17202,8 +17224,11 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The editor, on the agent chosen earlier in the session when it is installed, else on the first one found. */
-    private AgentPopup.Asking asking(
+    /**
+     * The question, or first the choice of the agent when several are installed: on the one chosen earlier in the
+     * session when it is still installed, else on the first one found.
+     */
+    private AgentPopup asking(
             long requestId,
             RepoRef repo,
             Path folder,
@@ -17212,8 +17237,10 @@ public final class AppModel {
             Optional<String> note,
             boolean tabs) {
         AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
-        AgentPopup.Asking editor = AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
-        if (requestId == delegationId) return editor.delegate(AgentPopup.Delegation.fresh(taskContext));
+        AgentPopup.Asking question = AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
+        AgentPopup.Asking editor =
+                requestId == delegationId ? question.delegate(AgentPopup.Delegation.fresh(taskContext)) : question;
+        if (editor.several()) return AgentPopup.Choosing.of(editor);
         return follows.flatMap(agents::run)
                 .flatMap(AgentQuestion::task)
                 .map(task -> editor.delegate(

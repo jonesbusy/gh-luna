@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
-│ │ Agent  Codex   tab: Claude Code                                          │ │
+│ │ Agent  Codex                                                             │ │
 │ │ Reads  /work/gh-luna · read-only                                         │ │
 │ │ How is it built?                                                         │ │
 ╰─│     ╭ Confirm ─────────────────────────────────────────────────────╮     │─╯
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s done, then enter to ask · enter new line · esc cancel             │─╯
+╰─│ ctrl+s done, then enter to ask · enter new line · esc back               │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   enter  ask  esc  back  q  quit                                        ✓ 13:00

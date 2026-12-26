@@ -1260,10 +1260,12 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    trusts the folder as it was shown, `Esc` starts nothing. A plain clone is asked about too. When the answer cannot be
    saved, it still counts until gh-luna quits, and the popup says so (see
    [trusted for coding agents](configuration.md#trusted-for-coding-agents)).
-3. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Tab` picks
-   another, and the choice is kept for the session. `Ctrl+S` proposes the run: a confirmation names the agent, the folder
-   and what is sent. `Enter` starts it, `Esc` goes back to the text.
-4. **Herdr tabs.** In Herdr, `Enter` starts the agent's own interface in a new tab of Herdr, in
+3. **The agent.** With several agents installed, a popup lists them: `↑` `↓` move, `Enter` chooses, `Esc` starts
+   nothing. The cursor starts on the agent chosen last in the session. With one agent installed, this step is skipped.
+4. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Esc` goes back
+   to the list with the text kept; `Esc` there asks once more before it drops the text. `Ctrl+S` proposes the run: a
+   confirmation names the agent, the folder and what is sent. `Enter` starts it, `Esc` goes back to the text.
+5. **Herdr tabs.** In Herdr, `Enter` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
    record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, Codex under
@@ -1281,13 +1283,13 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    gh-luna confirms it, and Codex saves nothing. A Codex tab that shows no conversation within 30 seconds, for example
    because Codex asks to sign in, is closed, and the run says what to do. GitHub's tokens are blanked in the tab. In Herdr App, the question runs
    hidden behind gh-luna, without a terminal: the confirmation says so, and so does `background` beside its state.
-5. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
+6. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
    pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
    stops the answer, after which what came stays readable; a conversation in a Herdr tab goes on there, and its tab stays. `y` copies the answer. `Esc` hides the popup and the agent goes
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own.
-6. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
+7. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
    again. Type your instructions, then press `Ctrl+S` and `Enter` to send them to the same read-only agent.
    - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep
      browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
@@ -1316,8 +1318,8 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 Press `Ctrl+D` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
 item number when you start from an issue or pull request. It does not fetch the item's contents or check out a PR head.
 
-1. Choose Claude Code, OpenCode or pi with `Tab`. Write is the default. `Ctrl+P` switches to a read-only question
-   in the original clone. The usual `:` questions stay read-only.
+1. Choose Claude Code, OpenCode or pi in the list, when several are installed. Write is the default. `Ctrl+P` switches
+   to a read-only question in the original clone. The usual `:` questions stay read-only.
 2. Type your instructions. In Write, `Ctrl+B` switches between the prompt and the base Git revision. Replace
    `HEAD` with a local ref or commit if needed. `Ctrl+S` shows the new branch and folder. Confirm with `Enter`.
 3. Git creates a linked worktree beside the clone on a fresh `luna/<id>` branch. Your current branch, index and

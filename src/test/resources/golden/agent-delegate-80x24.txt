@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Delegate · octocat/gh-luna ──────────────────────────────────────────────╮─╮
-│ │ Agent  Claude Code   tab: OpenCode, pi                                   │ │
+│ │ Agent  Claude Code                                                       │ │
 │ │ Write · Base HEAD                                                        │ │
 │ │ Fix the build                                                            │ │
 ╰─│                                                                          │─╯
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+p mode · ctrl+b base · ctrl+s done · esc cancel                     │─╯
+╰─│ ctrl+p mode · ctrl+b base · ctrl+s done · esc back                       │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  tab  agent  enter  new line  ↑↓←→  move  esc  cancel    ✓ 13:00
+  ctrl+s  done  enter  new line  ↑↓←→  move  esc  back to agents        ✓ 13:00

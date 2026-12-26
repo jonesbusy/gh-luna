@@ -110,6 +110,8 @@ class AgentModelTest {
         assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter twice trusts once");
 
         model.onAgentFolderTrusted(trust.requestId(), Optional.empty());
+        assertInstanceOf(AgentPopup.Choosing.class, popup(model));
+        model.update(Command.OPEN);
         AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
         assertEquals(AgentKind.CLAUDE, asking.kind());
         assertTrue(asking.note().isEmpty());
@@ -198,8 +200,10 @@ class AgentModelTest {
     @Test
     void theAgentChosenIsKeptForTheSession() {
         AppModel model = overview();
-        editing(model, AgentFixtures.ALL);
-        model.update(Command.NEXT_TAB);
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        assertEquals(0, ((AgentPopup.Choosing) popup(model)).cursor());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
         assertEquals(AgentKind.OPENCODE, ((AgentPopup.Asking) popup(model)).kind());
         Effect.AskAgent first = AgentFixtures.asked(model, "One?");
         assertEquals(AgentKind.OPENCODE, first.kind());
@@ -209,7 +213,73 @@ class AgentModelTest {
         assertEquals(CloneFixtures.CLONE, find.folder());
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
 
+        AgentPopup.Choosing again = assertInstanceOf(AgentPopup.Choosing.class, popup(model));
+        assertEquals(AgentKind.OPENCODE, again.choices().get(again.cursor()));
+        model.update(Command.OPEN);
         assertEquals(AgentKind.OPENCODE, ((AgentPopup.Asking) popup(model)).kind());
+    }
+
+    @Test
+    void aloneAnAgentIsNotChosen() {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted()));
+
+        assertEquals(
+                AgentKind.PI,
+                assertInstanceOf(AgentPopup.Asking.class, popup(model)).kind());
+        assertEquals(KeyMap.agentEditHints(false), AppView.hintsFor(model.state()));
+    }
+
+    @Test
+    void escOnTheAgentsStartsNothing() {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        assertEquals(KeyMap.AGENT_CHOOSE_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.MOVE_DOWN);
+
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+
+        assertTrue(agents(model).popup().isEmpty());
+        assertTrue(agents(model).runs().isEmpty());
+        assertTrue(agents(model).chosen().isEmpty(), "only Enter chooses");
+    }
+
+    @Test
+    void tabNoLongerChangesTheAgentOfTheQuestion() {
+        AppModel model = overview();
+        editing(model, AgentFixtures.ALL);
+        type(model, "Why?");
+        AgentPopup before = popup(model);
+
+        model.update(Command.NEXT_TAB);
+        model.update(Command.PREVIOUS_TAB);
+
+        assertEquals(before, popup(model));
+    }
+
+    @Test
+    void escOnTheQuestionGoesBackToTheAgentsAndKeepsTheText() {
+        AppModel model = overview();
+        editing(model, AgentFixtures.ALL);
+        type(model, "Why?");
+        assertEquals(KeyMap.agentEditHints(true), AppView.hintsFor(model.state()));
+
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.END);
+        model.update(Command.OPEN);
+        AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
+        assertEquals(AgentKind.PI, asking.kind());
+        assertEquals("Why?", asking.edit().text());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(2, ((AgentPopup.Choosing) popup(model)).cursor(), "on the agent the question was for");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(((AgentPopup.Choosing) popup(model)).discarding(), "a question typed is not dropped at once");
+        model.update(Command.MOVE_UP);
+        assertFalse(((AgentPopup.Choosing) popup(model)).discarding());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).popup().isEmpty());
     }
 
     @Test

@@ -12827,12 +12827,13 @@ public final class AppView {
                         : KeyMap.AGENT_CLOSE_HINTS;
             case AgentPopup.Trusting trusting ->
                 trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
+            case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 asking.proposed()
                         ? asking.write()
                                 ? List.of(new KeyMap.Hint("enter", "confirm"), new KeyMap.Hint("esc", "back"))
                                 : KeyMap.AGENT_PROPOSED_HINTS
-                        : KeyMap.agentEditHints(asking.installed().size() > 1);
+                        : KeyMap.agentEditHints(asking.several());
             case AgentPopup.Showing showing -> {
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
                     yield KeyMap.AGENT_OPEN_HINTS;
@@ -12881,6 +12882,7 @@ public final class AppView {
                                 .flatMap(agents::run)
                                 .flatMap(AgentQuestion::task)
                                 .isPresent());
+            case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
             case AgentPopup.Asking asking ->
                 asking.proposed()
                         ? stack(agentAskDialog(asking, width, height), agentProposalDialog(asking, width))
@@ -13093,21 +13095,40 @@ public final class AppView {
                 .length(Math.min(height - 2, rows.size() + 2));
     }
 
+    /** The agents installed, one per row. */
+    private Element agentChooseDialog(AgentPopup.Choosing choosing, int width) {
+        int dialogWidth = confirmWidth(width);
+        AgentPopup.Asking editor = choosing.editor();
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(padded(line(
+                (editor.delegation().isPresent() ? "Delegate work on " : "Ask about ")
+                        + editor.repo().fullName(),
+                theme.label()))));
+        rows.add(lineElement(Line.empty()));
+        for (int index = 0; index < choosing.choices().size(); index++) {
+            boolean selected = index == choosing.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.raw(choosing.choices().get(index).title())),
+                    selected,
+                    dialogWidth - 4)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(
+                choosing.discarding()
+                        ? warningLine("Esc again drops your question; enter keeps it")
+                        : chooseKeys("agent", "choose")));
+        return popup(" Choose the agent ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
     /** The question being typed: which agent, the folder it reads, and the text. */
     private Element agentAskDialog(AgentPopup.Asking asking, int width, int height) {
         EditorRows editor = editorRows(asking.edit(), agentTextWidth(width), asking.writing());
         List<Element> elements = new ArrayList<>();
-        List<Span> agent = new ArrayList<>(List.of(
+        elements.add(lineElement(Line.from(
                 Span.styled(" Agent  ", theme.label()),
-                Span.styled(asking.kind().title(), Style.EMPTY.bold())));
-        if (asking.installed().size() > 1) {
-            List<String> others = asking.installed().stream()
-                    .filter(kind -> kind != asking.kind())
-                    .map(AgentKind::title)
-                    .toList();
-            agent.add(Span.styled("   tab: " + String.join(", ", others), theme.label()));
-        }
-        elements.add(lineElement(Line.from(agent)));
+                Span.styled(asking.kind().title(), Style.EMPTY.bold()))));
         if (asking.delegation().isPresent()) {
             var plan = asking.delegation().get();
             String mode = asking.write() ? "Write" : "Read-only";
@@ -13133,9 +13154,10 @@ public final class AppView {
         } else if (asking.note().isPresent()) {
             footer = warningLine(TerminalText.clean(asking.note().get()));
         } else {
+            String esc = asking.several() ? "esc back" : "esc cancel";
             footer = asking.delegation().isPresent() && asking.follows().isEmpty()
-                    ? line(" ctrl+p mode · ctrl+b base · ctrl+s done · esc cancel", theme.label())
-                    : line(" ctrl+s done, then enter to ask · enter new line · esc cancel", theme.label());
+                    ? line(" ctrl+p mode · ctrl+b base · ctrl+s done · " + esc, theme.label())
+                    : line(" ctrl+s done, then enter to ask · enter new line · " + esc, theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()
