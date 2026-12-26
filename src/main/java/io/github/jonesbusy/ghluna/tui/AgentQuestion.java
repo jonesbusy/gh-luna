@@ -84,7 +84,10 @@ public record AgentQuestion(
      *
      * @param known how many turns of the record cannot be this message: those there before it, and once recorded its own
      */
-    public record Pending(String text, int known, Delivery delivery) {
+    public record Pending(String text, int known, Delivery delivery, Optional<String> rejection) {
+        Pending(String text, int known, Delivery delivery) {
+            this(text, known, delivery, Optional.empty());
+        }
 
         Pending as(Delivery value) {
             return new Pending(text, known, value);
@@ -273,6 +276,15 @@ public record AgentQuestion(
 
         InTab asStopped() {
             return new InTab(tab, opening, List.of(), givenUp(), record, false, true, failure, closing);
+        }
+
+        InTab rejected(String why) {
+            List<Pending> drafts = givenUp().stream()
+                    .map(each -> each.delivery() == Delivery.WAITING
+                            ? new Pending(each.text(), each.known(), each.delivery(), Optional.of(why))
+                            : each)
+                    .toList();
+            return new InTab(tab, false, List.of(), drafts, record, blocked, stopped, Optional.empty(), closing);
         }
 
         InTab failed(String why) {
@@ -510,6 +522,14 @@ public record AgentQuestion(
         return kept().stream().anyMatch(Pending::handed);
     }
 
+    String failureReason() {
+        if (status == Status.FAILED) return message;
+        return kept().stream()
+                .flatMap(each -> each.rejection().stream())
+                .findFirst()
+                .orElse("");
+    }
+
     /** The message given up, on one line with how far it went; empty without any. */
     Optional<String> undelivered() {
         if (kept().isEmpty()) {
@@ -633,6 +653,9 @@ public record AgentQuestion(
     /** The tab could not open, or the message could not go: nothing more is sent until the user asks again. */
     AgentQuestion tabFailed(String why, Instant now) {
         InTab current = inTab.orElseThrow();
+        if (current.open() && current.waiting().isPresent() && (current.record().answering() || current.blocked())) {
+            return fromTab(current.rejected(oneLine(why)), now);
+        }
         return fromTab(current.withTab(current.tab(), false).failed(oneLine(why)), now);
     }
 

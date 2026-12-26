@@ -170,6 +170,17 @@ class AgentTasksTest {
     }
 
     @Test
+    void steeringRejectsAReplacementWorktreeEvenOnTheOriginalBranch() throws IOException {
+        AgentTask task = plan();
+        trust.trust(tasks.prepare(task, "main"));
+        program("herdr", fakeHerdr(task));
+        Tab tab = tasks.launch(task).tab();
+        git(source, "worktree", "remove", task.folder().toString());
+        git(source, "worktree", "add", task.folder().toString(), task.branch());
+        assertThrows(IOException.class, () -> tasks.send(tab, task.folder(), "continue"));
+    }
+
+    @Test
     void restartChecksTheTokenAndCloseKeepsTheCheckout() throws IOException {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
@@ -179,8 +190,14 @@ class AgentTasksTest {
         var restarted = new AgentTasks(git, trust, agents);
         assertEquals(opened.tab(), restarted.recover().getFirst().tab());
         tasks.send(opened.tab(), task.folder(), "continue");
-        git(task.folder(), "switch", "-c", "changed");
+        git(source, "update-ref", "refs/remotes/origin/main", "main");
+        git(task.folder(), "switch", "-c", "feat/worktrees-data-folder", "origin/main");
+        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertEquals(
+                Tab.Sent.SENT, restarted.send(restarted.recover().getFirst().tab(), task.folder(), "continue"));
+        program("herdr", fake.replace("term7", "replacement"));
         assertThrows(IOException.class, () -> tasks.send(opened.tab(), task.folder(), "continue"));
+        program("herdr", fake);
         agents.stopTab(task.kind(), opened.tab(), task.folder());
         program("herdr", fake.replace("\"claude\"", "\"pi\""));
         assertTrue(restarted.recover().isEmpty());

@@ -4301,11 +4301,9 @@ public final class AppView {
 
     /** The run under the cursor in full: its question, the agent and the folder, and how it stands. */
     private Element agentDetail(AgentQuestion run, Instant now) {
-        String stands =
-                run.status() == AgentQuestion.Status.FAILED && !run.message().isBlank()
-                        ? agentState(run, now) + " · " + run.message()
-                        : agentState(run, now);
-        if (!run.running()) {
+        String reason = run.failureReason();
+        String stands = !reason.isBlank() ? agentState(run, now) + " · " + reason : agentState(run, now);
+        if (!run.running() || !reason.isBlank()) {
             stands += run.undelivered().map(text -> " · " + text).orElse("");
         }
         stands += run.worktreeNote().map(text -> " · " + text).orElse("");
@@ -13111,14 +13109,15 @@ public final class AppView {
      * above the answer at any scroll, before the message that did not go. Empty without either.
      */
     static List<String> agentReason(AgentQuestion run, int width) {
+        String reason = run.failureReason();
         int room = Math.max(1, agentTextWidth(width) - 1);
-        List<String> undelivered = run.running()
+        List<String> undelivered = run.running() && reason.isBlank()
                 ? List.of()
                 : run.undelivered().map(text -> List.of(fit(text, room))).orElse(List.of());
-        if (run.status() != AgentQuestion.Status.FAILED || run.message().isBlank()) {
+        if (reason.isBlank()) {
             return undelivered;
         }
-        String text = TerminalText.clean(run.message()).strip();
+        String text = TerminalText.clean(reason).strip();
         List<Integer> starts = TextEdit.starts(text, room);
         List<String> rows = new ArrayList<>();
         for (int chunk = 0; chunk < starts.size() && chunk < AGENT_REASON_ROWS; chunk++) {

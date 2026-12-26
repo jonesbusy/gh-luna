@@ -28,13 +28,13 @@ public final class AgentTasks {
         trust.require(task.source());
 
         git.addTask(task.source(), task.folder(), task.branch(), base);
-        git.verifyTask(task.source(), task.folder(), task.branch());
+        git.verifyTask(task.source(), task.folder(), Optional.of(task.branch()));
 
         return trust.inherit(task.source(), trust.inspect(task.folder()));
     }
 
     public Agents.Opened launch(AgentTask task) throws IOException {
-        git.verifyTask(task.source(), task.folder(), task.branch());
+        git.verifyTask(task.source(), task.folder(), Optional.of(task.branch()));
         trust.require(task.folder());
         return agents.delegate(task);
     }
@@ -42,9 +42,15 @@ public final class AgentTasks {
     /** Check the checkout again before steering a writable task. Stopping and closing need no checkout. */
     public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
         if (tab.writable()) {
-            AgentTask task = PaneIdentity.decode(tab).identity().task();
+            PaneIdentity identity = PaneIdentity.decode(tab).identity();
+            AgentTask task = identity.task();
             trust.require(folder);
-            git.verifyTask(task.source(), folder, task.branch());
+            identity.verifyCheckout(folder);
+            // Older panes have no checkout identity, so keep their original branch constraint.
+            git.verifyTask(
+                    task.source(),
+                    folder,
+                    identity.checkout().isPresent() ? Optional.empty() : Optional.of(task.branch()));
         }
         return agents.send(tab, folder, text);
     }
