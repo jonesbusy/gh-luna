@@ -190,6 +190,8 @@ Check these first: each was found, then left on purpose. Fix one only when its r
 - **A failed read of the viewed marks** of a diff is kept in `PullPopup.Viewed.failure` and never shown.
 - **The contributor statistics** (`ActivityClient.history`, `Activity.ranking`) have no screen yet: they are for the
   Activity screen of issues #376 and #379 to #381, not dead code.
+- **`n` in an agent's answer, then `Esc`,** closes the popup instead of going back to the answer: a new question belongs to
+  no conversation (`AppModel.leaveQuestion`). A reply goes back.
 - **Cleanup not done yet** (no behaviour change, worth a pass of its own): the copies of canonical constructor calls in
   the withers of `PullScreen`, `RepoWork`, `PullRequest`, `IssueScreen`, `PickerState` and `AppState` (one record a
   commit: two swapped arguments of the same type compile); the auxiliary constructors only tests use on `PullRequest`,
