@@ -36,18 +36,20 @@ class AgentConversationTest {
     private static AppModel answered() {
         AppModel model = overview();
         long id = askedClaude(model, "How is it built?").runId();
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.SessionStarted("s1"),
-                        new AgentEvent.TextAdded("With **Maven**."),
-                        new AgentEvent.Done()));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.SessionStarted("s1"),
+                                new AgentEvent.TextAdded("With **Maven**."),
+                                new AgentEvent.Done()));
         return model;
     }
 
     private static Effect.AskAgent reply(AppModel model, String question) {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, question);
         return (Effect.AskAgent) model.update(Command.SAVE);
     }
@@ -69,7 +71,8 @@ class AgentConversationTest {
         assertTrue(next.running());
         assertEquals(List.of(new AgentQuestion.Exchange("How is it built?", "With **Maven**.")), next.earlier());
 
-        model.onAgentEvents(ask.runId(), List.of(new AgentEvent.TextAdded("With JUnit."), new AgentEvent.Done()));
+        model.agents()
+                .onAgentEvents(ask.runId(), List.of(new AgentEvent.TextAdded("With JUnit."), new AgentEvent.Done()));
         AgentQuestion done = agents(model).runs().getLast();
         assertEquals("With JUnit.", done.answer());
         assertTrue(done.continuable());
@@ -84,15 +87,16 @@ class AgentConversationTest {
     void whatTheStoppedQuestionStillSaysIsNotTakenForTheReplysAnswer() {
         AppModel model = overview();
         long first = askedClaude(model, "How is it built?").runId();
-        model.onAgentEvents(first, List.of(new AgentEvent.SessionStarted("s1")));
+        model.agents().onAgentEvents(first, List.of(new AgentEvent.SessionStarted("s1")));
         model.update(Command.CLOSE);
         Effect.AskAgent ask = reply(model, "Shorter?");
 
-        model.onAgentEvents(
-                first,
-                List.of(
-                        new AgentEvent.TextAdded("late"),
-                        new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
+        model.agents()
+                .onAgentEvents(
+                        first,
+                        List.of(
+                                new AgentEvent.TextAdded("late"),
+                                new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
 
         AgentQuestion run = agents(model).runs().getLast();
         assertTrue(run.running());
@@ -106,12 +110,12 @@ class AgentConversationTest {
         long id = askedClaude(model, "How is it built?").runId();
         assertEquals(Effect.NONE, model.update(Command.REPLY));
         // Behind gh-luna, it has no terminal that takes a message
-        assertEquals(Optional.of(AppModel.NOT_STEERABLE), note(model));
+        assertEquals(Optional.of(AgentModel.NOT_STEERABLE), note(model));
 
-        model.onAgentNotStarted(id, "Claude Code could not be started");
+        model.agents().onAgentNotStarted(id, "Claude Code could not be started");
         for (Command key : List.of(Command.REPLY, Command.DRAFT)) {
             assertEquals(Effect.NONE, model.update(key));
-            assertEquals(Optional.of(AppModel.NOT_CONTINUABLE), note(model));
+            assertEquals(Optional.of(AgentModel.NOT_CONTINUABLE), note(model));
         }
     }
 
@@ -124,19 +128,24 @@ class AgentConversationTest {
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AgentPopup.Showing.of(id), popup(model));
         // The lookup's answer comes late: nothing opens over the conversation
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         assertEquals(AgentPopup.Showing.of(id), popup(model));
 
         find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         assertInstanceOf(AgentPopup.Trusting.class, popup(model));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AgentPopup.Showing.of(id), popup(model));
 
         find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
-        model.onAgentFolderTrusted(trust.requestId(), Optional.empty());
+        model.agents().onAgentFolderTrusted(trust.requestId(), Optional.empty());
         AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
         assertEquals(List.of(AgentKind.CLAUDE), asking.installed());
         assertEquals(Optional.of(id), asking.follows());
@@ -150,7 +159,9 @@ class AgentConversationTest {
     void anAgentUninstalledSinceIsSaid() {
         AppModel model = answered();
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted(), false));
         assertEquals(
                 new AgentPopup.Refused(
                         "Claude Code is not installed any more",
@@ -165,7 +176,7 @@ class AgentConversationTest {
             long id = agents(model).runs().getLast().id();
             Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
             assertEquals("back", escHint(model), "a reply goes back while the folder is checked too");
-            model.onAgentsFound(find.requestId(), AgentLookup.refused("This folder is gone"));
+            model.agents().onAgentsFound(find.requestId(), AgentLookup.refused("This folder is gone"));
             assertInstanceOf(AgentPopup.Refused.class, popup(model));
             assertEquals("back", escHint(model));
 
@@ -180,7 +191,7 @@ class AgentConversationTest {
         long id = agents(model).runs().getLast().id();
         model.update(Command.DRAFT);
         model.update(Command.OPEN);
-        model.onAgentOpened(id, Optional.of("Run claude in a terminal"));
+        model.agents().onAgentOpened(id, Optional.of("Run claude in a terminal"));
         assertInstanceOf(AgentPopup.Refused.class, popup(model));
 
         model.update(Command.CLOSE_OVERLAY);
@@ -213,7 +224,7 @@ class AgentConversationTest {
         assertEquals(Effect.NONE, model.update(Command.DRAFT));
         assertEquals(Effect.NONE, model.update(Command.REPLY));
 
-        model.onAgentOpened(run.id(), Optional.empty());
+        model.agents().onAgentOpened(run.id(), Optional.empty());
         assertTrue(note(model).orElseThrow().startsWith("Open in Herdr"));
     }
 
@@ -223,14 +234,14 @@ class AgentConversationTest {
         long id = agents(model).runs().getLast().id();
         model.update(Command.DRAFT);
         model.update(Command.OPEN);
-        model.onAgentOpened(id, Optional.of("Herdr refused: no"));
+        model.agents().onAgentOpened(id, Optional.of("Herdr refused: no"));
         assertEquals(new AgentPopup.Refused("Herdr refused: no", Optional.of(id)), popup(model));
 
         model = answered();
         model.update(Command.DRAFT);
         model.update(Command.OPEN);
         model.update(Command.CLOSE_OVERLAY);
-        model.onAgentOpened(id, Optional.of("Herdr refused: no"));
+        model.agents().onAgentOpened(id, Optional.of("Herdr refused: no"));
         assertFalse(agents(model).popup().isPresent());
         assertEquals(
                 "Herdr refused: no", agents(model).list().note().orElseThrow().text());
@@ -244,7 +255,8 @@ class AgentConversationTest {
         model.update(Command.CLOSE_OVERLAY);
         Effect.AskAgent ask = reply(model, "And tested?");
         ScreensGoldenTest.assertGolden("agent-reply-waiting-80x24.txt", model, 80, 24);
-        model.onAgentEvents(ask.runId(), List.of(new AgentEvent.TextAdded("With JUnit."), new AgentEvent.Done()));
+        model.agents()
+                .onAgentEvents(ask.runId(), List.of(new AgentEvent.TextAdded("With JUnit."), new AgentEvent.Done()));
         ScreensGoldenTest.assertGolden("agent-replied-80x24.txt", model, 80, 24);
     }
 }

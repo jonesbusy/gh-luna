@@ -753,6 +753,27 @@ public record AppState(
         return repoPopup().filter(RepoPopup.Branches.class::isInstance).isPresent();
     }
 
+    /** Whether the overview of a repository is what the keys go to. */
+    boolean onOverview() {
+        return screen() == Screen.REPOSITORY
+                && open().work().section() == Section.OVERVIEW
+                && !open().work().detailOpen()
+                && upstream().isEmpty();
+    }
+
+    /** Whether a pull request or an issue is on screen. */
+    boolean detailOpen() {
+        return screen() == Screen.REPOSITORY && open().work().detailOpen();
+    }
+
+    boolean issueOpen() {
+        return screen() == Screen.REPOSITORY && open().work().issue().isPresent();
+    }
+
+    boolean pullOpen() {
+        return screen() == Screen.REPOSITORY && open().work().pull().isPresent();
+    }
+
     /** Whether the help covers the screen. */
     public boolean helpVisible() {
         return help.visible();

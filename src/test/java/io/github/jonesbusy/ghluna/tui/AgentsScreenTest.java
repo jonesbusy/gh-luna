@@ -45,7 +45,7 @@ class AgentsScreenTest {
     /** The agents screen opened with ; and the check of the backend answered: one can start. */
     private static void shown(AppModel model) {
         Effect.CheckAgents check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
-        model.onAgentsChecked(check.requestId(), Optional.empty());
+        model.agents().onAgentsChecked(check.requestId(), Optional.empty());
     }
 
     @Test
@@ -55,11 +55,11 @@ class AgentsScreenTest {
         long two = asked(model, "Two?");
         long three = asked(model, "Three?");
 
-        model.onAgentEvents(two, List.of(new AgentEvent.TextAdded("B1 ")));
-        model.onAgentEvents(one, List.of(new AgentEvent.TextAdded("A1 ")));
-        model.onAgentEvents(three, List.of(new AgentEvent.TextAdded("C1"), new AgentEvent.Done()));
-        model.onAgentEvents(two, List.of(new AgentEvent.TextAdded("B2")));
-        model.onAgentEvents(one, List.of(new AgentEvent.Failed(AgentEvent.Reason.OTHER, "overloaded")));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.TextAdded("B1 ")));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.TextAdded("A1 ")));
+        model.agents().onAgentEvents(three, List.of(new AgentEvent.TextAdded("C1"), new AgentEvent.Done()));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.TextAdded("B2")));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Failed(AgentEvent.Reason.OTHER, "overloaded")));
 
         assertEquals("A1 ", run(model, one).answer());
         assertEquals(AgentQuestion.Status.FAILED, run(model, one).status());
@@ -78,7 +78,7 @@ class AgentsScreenTest {
         long one = asked(model, "One?");
         long two = asked(model, "Two?");
         long three = asked(model, "Three?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
         model.update(Command.SHOW_DASHBOARD);
 
         shown(model);
@@ -97,8 +97,8 @@ class AgentsScreenTest {
         AppModel model = overview();
         long one = asked(model, "One?");
         long two = asked(model, "Two?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
-        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.Done()));
         shown(model);
         model.update(Command.MARK_ALL);
         long keep = selected(model) == one ? two : one;
@@ -128,7 +128,7 @@ class AgentsScreenTest {
                 agents(model).list().proposed());
         assertEquals(KeyMap.CANCEL_RUN_HINTS, AppView.hintsFor(model.state()));
         // A new run arrives at the top meanwhile: the confirmation still names the same run
-        model.onAgentEvents(three, List.of(new AgentEvent.TextAdded("still going")));
+        model.agents().onAgentEvents(three, List.of(new AgentEvent.TextAdded("still going")));
 
         assertEquals(new Effect.StopAgent(two), model.update(Command.OPEN));
 
@@ -158,7 +158,7 @@ class AgentsScreenTest {
         shown(model);
         model.update(Command.CLOSE);
 
-        model.onAgentEvents(one, List.of(new AgentEvent.TextAdded("All."), new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.TextAdded("All."), new AgentEvent.Done()));
 
         assertTrue(agents(model).list().proposed().isEmpty(), "the question no longer holds");
         assertTrue(agents(model).list().note().orElseThrow().text().contains("ended before it was stopped"));
@@ -177,14 +177,14 @@ class AgentsScreenTest {
         assertTrue(agents(model).list().proposed().isEmpty(), "a run that goes is not removed");
         assertTrue(agents(model).list().note().orElseThrow().text().contains("x stops it first"));
 
-        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.Done()));
         model.update(Command.DELETE);
         assertEquals(Effect.NONE, model.update(Command.OPEN));
 
         assertTrue(agents(model).run(two).isEmpty());
         assertEquals(one, selected(model), "the cursor goes to the next run");
-        model.onAgentEvents(two, List.of(new AgentEvent.TextAdded("late"), new AgentEvent.Done()));
-        model.onAgentNotStarted(two, "late");
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.TextAdded("late"), new AgentEvent.Done()));
+        model.agents().onAgentNotStarted(two, "late");
         assertEquals(
                 List.of(one),
                 agents(model).runs().stream().map(AgentQuestion::id).toList());
@@ -194,7 +194,7 @@ class AgentsScreenTest {
     void xOnAnEndedRunSaysWhyAndProposesNothing() {
         AppModel model = overview();
         long one = asked(model, "One?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
         shown(model);
 
         assertEquals(Effect.NONE, model.update(Command.CLOSE));
@@ -249,7 +249,7 @@ class AgentsScreenTest {
         AppModel model = overview();
         long one = asked(model, "Build?");
         long two = asked(model, "Tests?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
         shown(model);
         model.update(Command.START_FILTER);
 
@@ -307,12 +307,12 @@ class AgentsScreenTest {
         long two = asked(model, "Two?");
         shown(model);
         model.update(Command.MOVE_DOWN);
-        model.onAgentEvents(one, List.of(new AgentEvent.TextAdded("So far")));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.TextAdded("So far")));
 
         model.update(Command.OPEN);
         assertEquals(one, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
         assertEquals(KeyMap.AGENT_RUNNING_HINTS, AppView.hintsFor(model.state()));
-        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.Done()));
         assertFalse(run(model, two).running());
 
         model.update(Command.CLOSE_OVERLAY);
@@ -353,7 +353,7 @@ class AgentsScreenTest {
         model.update(Command.SHOW_DASHBOARD);
         shown(model);
         model.update(Command.COPILOT);
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
         assertEquals(one, agents(model).reported().orElseThrow().id());
 
         model.update(Command.CLOSE_OVERLAY);
@@ -473,7 +473,7 @@ class AgentsScreenTest {
     void nInAnAnswerOpenedAwayFromTheOverviewAsksAboutItsRepository() {
         AppModel model = overview();
         long one = asked(model, "One?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
         model.update(Command.SHOW_DASHBOARD);
         shown(model);
         model.update(Command.OPEN);
@@ -496,8 +496,9 @@ class AgentsScreenTest {
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
         assertEquals(
-                new AgentPopup.Refused(AppModel.TOO_MANY), agents(model).popup().orElseThrow());
-        assertTrue(AppModel.TOO_MANY.contains("4") && AppModel.TOO_MANY.contains(";"));
+                new AgentPopup.Refused(AgentModel.TOO_MANY),
+                agents(model).popup().orElseThrow());
+        assertTrue(AgentModel.TOO_MANY.contains("4") && AgentModel.TOO_MANY.contains(";"));
     }
 
     @Test
@@ -505,13 +506,13 @@ class AgentsScreenTest {
         AppModel model = overview();
         for (int count = 0; count < AgentState.MAX_KEPT; count++) {
             long id = asked(model, "Q" + count);
-            model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("A" + count), new AgentEvent.Done()));
+            model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("A" + count), new AgentEvent.Done()));
         }
 
         model.update(Command.AGENT);
 
         assertEquals(
-                new AgentPopup.Refused(AppModel.LIST_FULL),
+                new AgentPopup.Refused(AgentModel.LIST_FULL),
                 agents(model).popup().orElseThrow());
         assertEquals(AgentState.MAX_KEPT, agents(model).runs().size());
         // ; from the refusal goes to the list, where Delete makes room
@@ -523,13 +524,13 @@ class AgentsScreenTest {
     void outsideABackendTheScreenOpensListsTheRunsAndSaysWhy() {
         AppModel model = overview();
         long one = asked(model, "One?");
-        model.onAgentEvents(one, List.of(new AgentEvent.TextAdded("Kept."), new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.TextAdded("Kept."), new AgentEvent.Done()));
         Effect.CheckAgents first = (Effect.CheckAgents) model.update(Command.SHOW_AGENTS);
         model.update(Command.REFRESH);
 
-        model.onAgentsChecked(first.requestId(), Optional.empty());
+        model.agents().onAgentsChecked(first.requestId(), Optional.empty());
         assertTrue(agents(model).list().unavailable().isEmpty(), "an older look is dropped");
-        model.onAgentsChecked(agents(model).list().checkId(), Optional.of(TerminalBackend.NEEDED));
+        model.agents().onAgentsChecked(agents(model).list().checkId(), Optional.of(TerminalBackend.NEEDED));
 
         assertEquals(Optional.of(TerminalBackend.NEEDED), agents(model).list().unavailable());
         model.update(Command.OPEN);
@@ -657,8 +658,8 @@ class AgentsScreenTest {
         long one = asked(model, "One?");
         long two = asked(model, "Two?");
         long three = asked(model, "Three?");
-        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
-        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(two, List.of(new AgentEvent.Done()));
         shown(model);
         model.update(Command.MARK_ALL);
         model.update(Command.DELETE);
@@ -666,7 +667,7 @@ class AgentsScreenTest {
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(3, agents(model).runs().size());
         model.update(Command.DELETE);
-        model.onAgentEvents(three, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(three, List.of(new AgentEvent.Done()));
         model.update(Command.OPEN);
         assertEquals(
                 List.of(three),
@@ -680,7 +681,7 @@ class AgentsScreenTest {
         long one = asked(model, "Keep one");
         long two = asked(model, "Keep two");
         for (long id : List.of(hidden, one, two)) {
-            model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+            model.agents().onAgentEvents(id, List.of(new AgentEvent.Done()));
         }
         shown(model);
         model.update(Command.START_FILTER);

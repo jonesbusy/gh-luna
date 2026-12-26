@@ -72,14 +72,14 @@ public record AgentState(
             return busy;
         }
         if (runs.size() >= MAX_KEPT) {
-            return Optional.of(AppModel.LIST_FULL);
+            return Optional.of(AgentModel.LIST_FULL);
         }
         return Optional.empty();
     }
 
     /** Why no question can start now, a follow-up included, which takes no new place in the list. */
     Optional<String> busy() {
-        return running() >= MAX_RUNNING ? Optional.of(AppModel.TOO_MANY) : Optional.empty();
+        return running() >= MAX_RUNNING ? Optional.of(AgentModel.TOO_MANY) : Optional.empty();
     }
 
     /**

@@ -49,13 +49,14 @@ class AgentPopupGoldenTest {
         AgentFixtures.MovingClock clock = new AgentFixtures.MovingClock(TestClock.NOW.minus(ago));
         AppModel model = overview(clock);
         long id = askedClaude(model, "How is gh-luna built and tested?").runId();
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.SessionStarted("s1"),
-                        new AgentEvent.ToolUsed("Read", "pom.xml"),
-                        new AgentEvent.TextAdded(ANSWER),
-                        new AgentEvent.ToolUsed("Grep", "GhLunaCommand")));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.SessionStarted("s1"),
+                                new AgentEvent.ToolUsed("Read", "pom.xml"),
+                                new AgentEvent.TextAdded(ANSWER),
+                                new AgentEvent.ToolUsed("Grep", "GhLunaCommand")));
         clock.set(TestClock.NOW);
         return model;
     }
@@ -158,7 +159,7 @@ class AgentPopupGoldenTest {
         AppModel model = overview();
         lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
-        model.onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
+        model.agents().onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
         assertFrame("agent-question-unsaved-80x24.txt", model, 80, 24);
     }
 
@@ -183,7 +184,9 @@ class AgentPopupGoldenTest {
     void answered() throws IOException {
         AppModel model = running(Duration.ofSeconds(72));
         long id = model.state().agents().runs().getLast().id();
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(" picocli and the screen."), new AgentEvent.Done()));
+        model.agents()
+                .onAgentEvents(
+                        id, List.of(new AgentEvent.TextAdded(" picocli and the screen."), new AgentEvent.Done()));
         assertFrame("agent-answered-80x24.txt", model, 80, 24);
         model.update(Command.DELETE);
         assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
@@ -200,11 +203,12 @@ class AgentPopupGoldenTest {
     void failed() throws IOException {
         AppModel model = overview();
         long id = askedClaude(model, "How is gh-luna built and tested?").runId();
-        model.onAgentEvents(
-                id,
-                List.of(new AgentEvent.Failed(
-                        AgentEvent.Reason.NOT_SIGNED_IN,
-                        "Claude Code is not signed in, or its account was refused: run claude auth login")));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(new AgentEvent.Failed(
+                                AgentEvent.Reason.NOT_SIGNED_IN,
+                                "Claude Code is not signed in, or its account was refused: run claude auth login")));
         assertFrame("agent-failed-80x24.txt", model, 80, 24);
         model.update(Command.DELETE);
         assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
@@ -238,7 +242,7 @@ class AgentPopupGoldenTest {
         long id = model.state().agents().runs().getLast().id();
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.SHOW_DASHBOARD);
-        model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.Done()));
         assertFrame("agent-status-answered-80x24.txt", model, 80, 24);
     }
 
@@ -250,11 +254,12 @@ class AgentPopupGoldenTest {
         for (int line = 1; line <= 40; line++) {
             text.append("Line ").append(line).append(" of the answer.\n\n");
         }
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.TextAdded(text.toString()),
-                        new AgentEvent.Failed(AgentEvent.Reason.OTHER, reason)));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.TextAdded(text.toString()),
+                                new AgentEvent.Failed(AgentEvent.Reason.OTHER, reason)));
         return model;
     }
 
@@ -276,7 +281,8 @@ class AgentPopupGoldenTest {
     void delegation() throws IOException {
         AppModel model = overview();
         var find = (Effect.FindAgents) model.update(Command.AGENT);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
+        model.agents()
+                .onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         AgentFixtures.type(model, "Fix the build");
@@ -288,12 +294,13 @@ class AgentPopupGoldenTest {
     void links() throws IOException {
         AppModel model = overview(new AgentFixtures.MovingClock(TestClock.NOW));
         long id = askedClaude(model, "Why is the start slow?").runId();
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.TextAdded(
-                                "Reported in #12 and fixed by quarkusio/quarkus#34, in octocat/gh-luna@abc1234.\n"),
-                        new AgentEvent.Done()));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.TextAdded(
+                                        "Reported in #12 and fixed by quarkusio/quarkus#34, in octocat/gh-luna@abc1234.\n"),
+                                new AgentEvent.Done()));
         model.update(Command.NEXT_LINK);
         assertFrame("agent-link-chosen-80x24.txt", model, 80, 24);
         assertFrame("agent-link-chosen-120x24.txt", model, 120, 24);

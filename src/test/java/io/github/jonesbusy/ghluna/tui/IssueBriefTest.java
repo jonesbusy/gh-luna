@@ -53,8 +53,9 @@ class IssueBriefTest {
     /** {@code :} on the issue, up to the editor. */
     static AppModel asking(AppModel model, boolean tabs) {
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
-        model.onAgentsFound(
-                find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
         return model;
     }
 
@@ -62,23 +63,25 @@ class IssueBriefTest {
     static Effect.TabAgent launched(AppModel model, Effect.PrepareTask prepare) {
         var launch = assertInstanceOf(
                 Effect.LaunchTask.class,
-                model.onPrepared(
-                        prepare.id(),
-                        new AgentTrust.Inspection(
-                                prepare.task().folder(),
-                                AgentFixtures.trusted().repository(),
-                                AgentFixtures.trusted().files(),
-                                true,
-                                List.of(),
-                                true)));
+                model.agents()
+                        .onPrepared(
+                                prepare.id(),
+                                new AgentTrust.Inspection(
+                                        prepare.task().folder(),
+                                        AgentFixtures.trusted().repository(),
+                                        AgentFixtures.trusted().files(),
+                                        true,
+                                        List.of(),
+                                        true)));
         return assertInstanceOf(
                 Effect.TabAgent.class,
-                model.onLaunched(
-                        launch.id(),
-                        new Agents.Opened(
-                                new Tab("w1:p2", "term_2", "luna-1"),
-                                prepare.task().session(),
-                                true)));
+                model.agents()
+                        .onLaunched(
+                                launch.id(),
+                                new Agents.Opened(
+                                        new Tab("w1:p2", "term_2", "luna-1"),
+                                        prepare.task().session(),
+                                        true)));
     }
 
     private static AgentQuestion run(AppModel model) {
@@ -125,12 +128,14 @@ class IssueBriefTest {
         assertTrue(sent.indexOf("Only with an empty") < sent.indexOf("Confirmed on 1.2."), "oldest first");
 
         assertEquals(shown, run(model).question(), "the issue does not show as typed");
-        model.onAgentRecorded(
-                prepare.id(),
-                new Conversation(
-                        List.of(new Conversation.Turn(sent, "Fixed", Conversation.Ending.DONE, Optional.empty(), "")),
-                        false,
-                        Optional.empty()));
+        model.agents()
+                .onAgentRecorded(
+                        prepare.id(),
+                        new Conversation(
+                                List.of(new Conversation.Turn(
+                                        sent, "Fixed", Conversation.Ending.DONE, Optional.empty(), "")),
+                                false,
+                                Optional.empty()));
         assertEquals(shown, run(model).question());
         assertEquals(AgentQuestion.Status.DONE, run(model).status(), "its record is matched to the message sent");
     }
@@ -177,9 +182,10 @@ class IssueBriefTest {
         AppModel model = opened(IssueFixtures.open(), COMMENTS);
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Ask an agent · Issue #7"));
-        model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.PI), AgentFixtures.trusted(), true));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(),
+                        AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.PI), AgentFixtures.trusted(), true));
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Issue #7 of octocat/gh-luna"));
     }
 
