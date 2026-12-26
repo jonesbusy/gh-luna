@@ -21,7 +21,8 @@ import java.util.function.Function;
 
 /**
  * The tabs of conversations in the Herdr gh-luna runs in, through Herdr's own command: open one beside gh-luna, send it
- * a message, ask how its agent stands, move the focus to it, close it. A tab is known by what Herdr answered when it was
+ * a message, ask how its agent stands, move the focus to it, close it. A write task gets a workspace of its own, on its
+ * worktree. A tab is known by what Herdr answered when it was
  * opened ({@link Tab}), never by its place or its label.
  */
 final class Herdr implements Terminal {
@@ -41,6 +42,14 @@ final class Herdr implements Terminal {
     private static final Duration SHELL = Duration.ofSeconds(15);
 
     private static final Duration SHELL_LOOK = Duration.ofMillis(200);
+
+    /** How long Herdr may take to open or remove a worktree: git reads or deletes all of its files. */
+    private static final Duration WORKTREE = Duration.ofMinutes(2);
+
+    /** The name of a tab without an agent, only used here. */
+    private static final String FIRST_TAB = "luna-first";
+
+    private static final Set<String> ACTIVE = Set.of("working", "blocked");
 
     private static final Set<String> STATUSES = Set.of("working", "idle", "blocked", "done");
 
@@ -112,28 +121,21 @@ final class Herdr implements Terminal {
             return running.get();
         }
 
-        List<String> create = new ArrayList<>(List.of("tab", "create"));
-        workspace.ifPresent(id -> create.addAll(List.of("--workspace", id)));
-        create.addAll(List.of("--cwd", folder.toString(), "--label", title, focus ? "--focus" : "--no-focus"));
-        environment.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(variable -> create.addAll(List.of("--env", variable.getKey() + "=" + variable.getValue())));
-        Answer created = run(answer, folder, create);
-        if (!created.ok()) {
-            throw refused(created);
+        Optional<Checkout> checkout = Optional.empty();
+        if (owner.filter(PaneIdentity::write).isPresent()) {
+            checkout = Optional.of(openWorktree(owner.get().task()));
         }
-        JsonNode root = created.result().path("root_pane");
         Tab tab;
         try {
-            tab = new Tab(
-                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name);
-        } catch (IllegalArgumentException unnamed) {
-            throw new IOException("Herdr opened a tab but did not name its pane: update Herdr");
-        }
-
-        if (owner.isPresent()) {
-            tab = mark(tab, owner.get());
-            verifyPane(tab, folder);
+            tab = openTab(
+                    checkout.map(Checkout::workspace).or(() -> workspace), folder, name, title, environment, focus);
+            if (owner.isPresent()) {
+                tab = mark(tab, owner.get());
+                verifyPane(tab, folder);
+            }
+        } finally {
+            // Its shell may have GitHub's tokens, so no agent starts there. The last tab closes its workspace
+            checkout.flatMap(Checkout::first).ifPresent(this::closeQuietly);
         }
         try {
             return startIn(tab, kind, folder, arguments);
@@ -143,6 +145,151 @@ final class Herdr implements Terminal {
                 closeQuietly(tab);
             }
             throw failed;
+        }
+    }
+
+    private Tab openTab(
+            Optional<String> in, Path folder, String name, String title, Map<String, String> environment, boolean focus)
+            throws IOException {
+        List<String> create = new ArrayList<>(List.of("tab", "create"));
+        in.ifPresent(id -> create.addAll(List.of("--workspace", id)));
+        create.addAll(List.of("--cwd", folder.toString(), "--label", title, focus ? "--focus" : "--no-focus"));
+        environment.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(variable -> create.addAll(List.of("--env", variable.getKey() + "=" + variable.getValue())));
+        Answer created = run(answer, folder, create);
+        if (!created.ok()) {
+            throw refused(created);
+        }
+        try {
+            return rootPane(created, name);
+        } catch (IllegalArgumentException unnamed) {
+            throw new IOException("Herdr opened a tab but did not name its pane: update Herdr");
+        }
+    }
+
+    private static Tab rootPane(Answer opened, String name) {
+        JsonNode root = opened.result().path("root_pane");
+        return new Tab(root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name);
+    }
+
+    /**
+     * The workspace of a task's worktree.
+     *
+     * @param first the tab Herdr opened with it, which cannot be given variables; empty when the workspace was open
+     *     already, and its tabs are the user's
+     */
+    private record Checkout(String workspace, Optional<Tab> first) {}
+
+    /**
+     * Opens the worktree of {@code task} as a workspace of its repository, named after the task, without the focus. When
+     * the clone has no workspace, Herdr opens one for it too: it is the user's from then on.
+     */
+    private Checkout openWorktree(AgentTask task) throws IOException {
+        Answer opened = run(
+                WORKTREE,
+                anywhere(),
+                List.of(
+                        "worktree",
+                        "open",
+                        "--cwd",
+                        task.source().toString(),
+                        "--path",
+                        task.folder().toString(),
+                        "--label",
+                        task.repo().name() + " " + task.label(),
+                        "--no-focus"));
+        if (!opened.ok()) {
+            throw refused(opened);
+        }
+        JsonNode space = opened.result().path("workspace");
+        Optional<Tab> first = Optional.empty();
+        try {
+            if (!opened.result().path("already_open").asBoolean(true)) {
+                first = Optional.of(rootPane(opened, FIRST_TAB));
+            }
+            if (isOn(space, task.folder())) {
+                return new Checkout(Tab.id(space.path("workspace_id").asText("")), first);
+            }
+        } catch (IllegalArgumentException unnamed) {
+            // Said below, as for another folder
+        }
+        first.ifPresent(this::closeQuietly);
+        throw new IOException("Herdr did not open a workspace on " + task.folder() + ": check its version with !");
+    }
+
+    /** Whether {@code space} is the workspace of the linked worktree {@code checkout}: ids are given again, so by folder. */
+    private static boolean isOn(JsonNode space, Path checkout) {
+        JsonNode worktree = space.path("worktree");
+        return worktree.path("is_linked_worktree").asBoolean(false)
+                && checkout.toString().equals(worktree.path("checkout_path").asText(""));
+    }
+
+    /** The one workspace open on {@code checkout}. */
+    private Optional<JsonNode> workspaceOn(Path checkout) throws IOException {
+        Answer listed = ask(List.of("workspace", "list"));
+        if (!listed.ok()) {
+            throw refused(listed);
+        }
+        List<JsonNode> found = new ArrayList<>();
+        for (JsonNode space : listed.result().path("workspaces")) {
+            if (isOn(space, checkout)) {
+                found.add(space);
+            }
+        }
+        // Before 0.9.2, Herdr could take the clone's own workspace for that of its worktree
+        if (found.size() > 1) {
+            throw new IOException("Herdr has several workspaces on " + checkout + ": close one there first");
+        }
+        return found.stream().findFirst();
+    }
+
+    private String idToClose(JsonNode space) throws IOException {
+        String id;
+        try {
+            id = Tab.id(space.path("workspace_id").asText(""));
+        } catch (IllegalArgumentException unnamed) {
+            throw new IOException("Herdr did not name its workspace: update Herdr");
+        }
+        if (workspace.filter(id::equals).isPresent()) {
+            throw new IOException("gh-luna runs in the Herdr workspace of this worktree");
+        }
+        return id;
+    }
+
+    @Override
+    public Removal removeWorktree(Path checkout, boolean force) throws IOException {
+        Optional<JsonNode> space = workspaceOn(checkout);
+        if (space.isEmpty()) {
+            return Removal.NOT_OPEN;
+        }
+        String id = idToClose(space.get());
+        if (ACTIVE.contains(space.get().path("agent_status").asText(""))) {
+            throw new IOException("An agent is active in the Herdr workspace of this worktree, or needs you");
+        }
+        List<String> remove = new ArrayList<>(List.of("worktree", "remove", "--workspace", id));
+        if (force) {
+            remove.add("--force");
+        }
+        Answer removed = run(WORKTREE, anywhere(), remove);
+        if (removed.ok()) {
+            return Removal.REMOVED;
+        }
+        if (!force && removed.code().equals("dirty_worktree_requires_force")) {
+            return Removal.DIRTY;
+        }
+        throw refused(removed);
+    }
+
+    @Override
+    public void closeWorkspace(Path checkout) throws IOException {
+        Optional<JsonNode> space = workspaceOn(checkout);
+        if (space.isEmpty()) {
+            return;
+        }
+        Answer closed = ask(List.of("workspace", "close", idToClose(space.get())));
+        if (!closed.ok() && !closed.code().equals("workspace_not_found")) {
+            throw refused(closed);
         }
     }
 

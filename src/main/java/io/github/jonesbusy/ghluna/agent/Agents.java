@@ -318,8 +318,8 @@ public class Agents {
     }
 
     /**
-     * Opens the tab of a write task in its worktree, with the agent's normal tools: none of the read-only restrictions,
-     * and GitHub's tokens blanked all the same.
+     * Opens the tab of a write task in the workspace of its worktree, with the agent's normal tools: none of the
+     * read-only restrictions, and GitHub's tokens blanked all the same.
      */
     Opened delegate(AgentTask task) throws IOException {
         Path real = task.folder().toRealPath();
@@ -340,7 +340,7 @@ public class Agents {
                 real,
                 task.session(),
                 kind.writable(task.session()),
-                task.repo().name() + " " + task.branch(),
+                kind.title(),
                 variables,
                 false,
                 Optional.of(new PaneIdentity(task, true)));
@@ -402,6 +402,18 @@ public class Agents {
      */
     public boolean closeTab(Tab tab, Path folder) throws IOException {
         return terminalBeside(folder).close(tab);
+    }
+
+    /** Removes a worktree with its workspace in Herdr: {@link Terminal#removeWorktree}. */
+    Terminal.Removal removeWorktree(Path checkout, boolean force) throws IOException {
+        return terminalBeside(checkout).removeWorktree(checkout, force);
+    }
+
+    /** Closes the workspace Herdr still has open on a worktree that is gone. Nothing outside Herdr. */
+    public void closeWorkspace(Path checkout) throws IOException {
+        if (tabs()) {
+            terminalBeside(checkout).closeWorkspace(checkout);
+        }
     }
 
     /** The reader of the agent's own record of the conversation {@code session} in {@code folder}. */

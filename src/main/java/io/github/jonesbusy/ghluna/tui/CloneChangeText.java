@@ -73,7 +73,7 @@ final class CloneChangeText {
                                 : "The folder is beside the clone, so gh-luna lists the clone once.");
             case CloneChange.RemoveWorktrees _ ->
                 Optional.of("Uncommitted changes, untracked and ignored files (target/, a .env) are deleted for good."
-                        + " The branches stay in the clone.");
+                        + " The branches stay in the clone. In Herdr, a workspace open on one closes with its tabs.");
             default -> Optional.empty();
         };
     }

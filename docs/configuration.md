@@ -276,7 +276,9 @@ matching the filter. Changing the filter clears the marks. `Delete` asks before 
 
 ### Herdr write tasks
 
-Write mode (`:`, then `Tab`) requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. A new checkout
+Write mode (`:`, then `Tab`) requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`: it was tested
+with Herdr 0.9.5. An older one that cannot open a worktree as a workspace starts no task, and asks you to check it: gh-luna does
+not fall back to a tab. A new checkout
 inherits the trust of its clone when it holds no agent file that differs from those you trusted there. It then has its own
 line in `trusted-agents`, so a later change to its agent files is asked about. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.

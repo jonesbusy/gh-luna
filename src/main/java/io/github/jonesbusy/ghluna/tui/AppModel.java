@@ -849,6 +849,14 @@ public final class AppModel {
         record CleanTask(long id, AgentTask task) implements Effect {}
 
         /**
+         * Removes the worktree of a finished write task with its tab, after the user confirmed it: {@link
+         * #onTaskRemoved} or {@link #onTaskKept}. The branch stays.
+         *
+         * @param discard whether the user confirmed, a second time, that uncommitted work is lost
+         */
+        record RemoveTask(long id, AgentTask task, Optional<Tab> tab, boolean discard) implements Effect {}
+
+        /**
          * Looks for the terminal backend and the coding agents installed, then reads what {@code folder} holds for them:
          * {@link #onAgentsFound}. Read-only.
          */
@@ -907,9 +915,14 @@ public final class AppModel {
 
         /**
          * Looks for the terminal backend and the coding agents installed, for the agents screen to say why none can
-         * start: {@link #onAgentsChecked}. Read-only, and nothing about a folder.
+         * start: {@link #onAgentsChecked}. Read-only, and of folders only whether {@code worktrees}, those of the write
+         * tasks without a tab by run id, are still there: {@link #onWorktreeGone}.
          */
-        record CheckAgents(long requestId) implements Effect {}
+        record CheckAgents(long requestId, Map<Long, Path> worktrees) implements Effect {
+            public CheckAgents {
+                worktrees = Map.copyOf(worktrees);
+            }
+        }
 
         /**
          * Captures the mouse for clicks and the wheel, or releases it so the terminal selects and copies text as it
@@ -1202,13 +1215,17 @@ public final class AppModel {
     private AgentState agents = AgentState.NONE;
 
     /** Asynchronous closes from one confirmation can finish in any order. */
-    private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed) {
+    private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed, int kept) {
         Note summary() {
             String text = "Removed " + removed + (waiting.isEmpty() ? "" : " · closing " + waiting.size())
                     + (skipped == 0 ? "" : " · skipped " + skipped);
-            return failed == 0
-                    ? Note.info(text)
-                    : Note.refused(text + " · could not close " + failed + (failed == 1 ? " tab" : " tabs"));
+            if (failed > 0) {
+                text += " · could not close " + failed + (failed == 1 ? " tab" : " tabs");
+            }
+            if (kept > 0) {
+                text += " · kept " + kept + (kept == 1 ? " worktree" : " worktrees") + ": Delete on its row says why";
+            }
+            return failed + kept == 0 ? Note.info(text) : Note.refused(text);
         }
     }
 
@@ -17382,10 +17399,15 @@ public final class AppModel {
         }
         AgentQuestion run = shown.get();
         if (showing.removal().isPresent()) {
+            List<AgentQuestion> removal = List.of(showing.removal().get());
+            if (command == Command.CLOSE && WorktreeChoice.offered(removal, showing.worktree())) {
+                setAgentPopup(showing.withRemoval(
+                        showing.removal(), showing.worktree().toggled()));
+            }
             if (command == Command.CLOSE_OVERLAY || command == Command.OPEN) {
                 setAgentPopup(showing.withRemoval(Optional.empty()));
                 if (command == Command.OPEN) {
-                    return removeAgents(List.of(showing.removal().get()));
+                    return removeAgents(removal, showing.worktree());
                 }
             }
             return Effect.NONE;
@@ -17924,6 +17946,79 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** The worktree of a task went with its tab, or it holds uncommitted work, which is asked about once more. */
+    public Effect onTaskRemoved(long id, AgentTasks.Removal removal) {
+        Optional<AgentQuestion> named = agents.run(id).filter(AgentQuestion::closing);
+        if (named.isEmpty()) {
+            return Effect.NONE;
+        }
+        AgentQuestion run = named.get();
+        switch (removal) {
+            case AgentTasks.Removal.Removed _ -> {
+                removeRun(
+                        run,
+                        // A recovery started before deletion may still contain this tab.
+                        agents.list().checking(0),
+                        "Removed task and its worktree. Branch "
+                                + run.task().orElseThrow().branch() + " stays");
+                countCleanup(id, true);
+            }
+            case AgentTasks.Removal.Uncommitted work -> {
+                if (cleanup.filter(batch -> batch.waiting().contains(id)).isPresent()) {
+                    return keepTask(run, "");
+                }
+                AgentQuestion kept = run.closingTab(false);
+                agents = agents.with(kept);
+                WorktreeChoice choice = WorktreeChoice.discarding(work.files());
+                if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == id) {
+                    setAgentPopup(showing.withNote("Its worktree holds uncommitted work")
+                            .withRemoval(Optional.of(kept), choice));
+                } else if (state.screen() == Screen.AGENTS
+                        && agents.popup().isEmpty()
+                        && agents.list().proposed().isEmpty()
+                        && !agents.list().typing()) {
+                    setAgentList(agents.list()
+                            .withNote(Optional.empty())
+                            .withProposed(Optional.of(
+                                    new AgentList.Proposal(AgentList.Change.REMOVE, id, List.of(kept), choice))));
+                } else {
+                    agentFailure(id, "The worktree holds uncommitted work, so the task stays: Delete asks again");
+                }
+            }
+        }
+        return Effect.NONE;
+    }
+
+    /** The worktree of a task stays, and its row with it. */
+    public Effect onTaskKept(long id, String reason) {
+        return agents.run(id)
+                .filter(AgentQuestion::closing)
+                .map(run -> keepTask(run, TerminalText.clean(reason).strip()))
+                .orElse(Effect.NONE);
+    }
+
+    private Effect keepTask(AgentQuestion run, String reason) {
+        agents = agents.with(run.closingTab(false));
+        Optional<AgentCleanup> batch =
+                cleanup.filter(progress -> progress.waiting().contains(run.id()));
+        if (batch.isEmpty()) {
+            agentFailure(run.id(), "Worktree not removed: " + reason);
+            return Effect.NONE;
+        }
+        AgentCleanup progress = batch.get();
+        Set<Long> left = new HashSet<>(progress.waiting());
+        left.remove(run.id());
+        reportCleanup(
+                new AgentCleanup(left, progress.removed(), progress.skipped(), progress.failed(), progress.kept() + 1));
+        return Effect.NONE;
+    }
+
+    /** The worktree of a task was removed outside its row, which stays and says so. */
+    public Effect onWorktreeGone(long id) {
+        agents.run(id).filter(AgentQuestion::hasWorktree).ifPresent(run -> updateRun(run.withWorktreeGone()));
+        return Effect.NONE;
+    }
+
     /** Its tab is open, beside gh-luna, with the agent's id of the conversation. */
     public Effect onTabOpened(long runId, Agents.Opened opened) {
         tabbed(runId).ifPresent(run -> updateRun(run.tabOpened(opened.tab(), opened.session(), opened.ready(), now())));
@@ -18025,7 +18120,8 @@ public final class AppModel {
                     Set.copyOf(left),
                     batch.removed() + (removed ? 1 : 0),
                     batch.skipped(),
-                    batch.failed() + (removed ? 0 : 1)));
+                    batch.failed() + (removed ? 0 : 1),
+                    batch.kept()));
         });
     }
 
@@ -18114,7 +18210,15 @@ public final class AppModel {
                 state.inbox(),
                 state.feed(),
                 KeyHelp.CLOSED);
-        return new Effect.CheckAgents(id);
+        return checkAgents(id);
+    }
+
+    private Effect checkAgents(long id) {
+        Map<Long, Path> worktrees = new HashMap<>();
+        agents.runs().stream()
+                .filter(run -> run.hasWorktree() && !run.running() && !run.tabOpen())
+                .forEach(run -> worktrees.put(run.id(), run.folder()));
+        return new Effect.CheckAgents(id, worktrees);
     }
 
     /** Why no agent can start in this session, or nothing: the agents screen says it above the runs. */
@@ -18140,6 +18244,13 @@ public final class AppModel {
             return switch (command) {
                 case QUIT -> Effect.QUIT;
                 case OPEN -> confirmAgents(list.proposed().get());
+                case CLOSE -> {
+                    AgentList.Proposal proposal = list.proposed().get();
+                    if (WorktreeChoice.offered(proposal.removals(), proposal.worktree())) {
+                        setAgentList(list.withProposed(Optional.of(proposal.toggled())));
+                    }
+                    yield Effect.NONE;
+                }
                 case CLOSE_OVERLAY -> {
                     setAgentList(list.withProposed(Optional.empty()));
                     yield Effect.NONE;
@@ -18198,7 +18309,7 @@ public final class AppModel {
     private Effect checkAgents() {
         long id = nextId();
         setAgentList(agents.list().checking(id));
-        return new Effect.CheckAgents(id);
+        return checkAgents(id);
     }
 
     private Effect moveAgents(int delta) {
@@ -18433,7 +18544,7 @@ public final class AppModel {
         setAgentList(list);
         if (proposal.change() == AgentList.Change.REMOVE) {
             setAgentList(list.withMarked(Set.of()));
-            return removeAgents(proposal.removals());
+            return removeAgents(proposal.removals(), proposal.worktree());
         }
         Optional<AgentQuestion> named = agents.run(proposal.runId());
         if (named.isEmpty()) {
@@ -18459,7 +18570,7 @@ public final class AppModel {
     }
 
     /** Recheck each confirmed snapshot: another turn may have started in the tab while the dialog was open. */
-    private Effect removeAgents(List<AgentQuestion> targets) {
+    private Effect removeAgents(List<AgentQuestion> targets, WorktreeChoice worktree) {
         List<Effect> closes = new ArrayList<>();
         Set<Long> waiting = new HashSet<>();
         int removed = 0;
@@ -18467,7 +18578,16 @@ public final class AppModel {
             if (!run.removable() || agents.run(run.id()).filter(run::equals).isEmpty()) {
                 continue;
             }
-            if (run.tabOpen()) {
+            if (worktree.mode() != WorktreeChoice.Mode.KEEP && run.hasWorktree()) {
+                agents = agents.with(run.closingTab(true));
+                waiting.add(run.id());
+                closes.add(new Effect.RemoveTask(
+                        run.id(),
+                        run.task().get(),
+                        run.inTab().flatMap(AgentQuestion.InTab::tab),
+                        // Asked about one task at a time, whatever a proposal says
+                        worktree.mode() == WorktreeChoice.Mode.DISCARD && targets.size() == 1));
+            } else if (run.tabOpen()) {
                 agents = agents.with(run.closingTab(true));
                 waiting.add(run.id());
                 closes.add(new Effect.CloseTab(
@@ -18488,10 +18608,13 @@ public final class AppModel {
         }
         int skipped = targets.size() - removed - closes.size();
         if (targets.size() > 1 || skipped > 0) {
-            reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0));
+            reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0, 0));
             if (skipped > 0) {
                 noteInRun("The conversation changed, so it was kept");
             }
+        } else if (closes.stream().anyMatch(Effect.RemoveTask.class::isInstance)) {
+            setAgentList(agents.list().withNote(Optional.of(Note.info("Removing its worktree"))));
+            noteInRun("Removing its worktree");
         } else if (targets.stream().anyMatch(AgentQuestion::tabOpen)) {
             setAgentList(agents.list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
             noteInRun("Closing its Herdr tab");

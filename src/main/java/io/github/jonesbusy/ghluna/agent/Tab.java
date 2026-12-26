@@ -66,9 +66,15 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
 
     public Tab {
         for (String id : new String[] {pane, terminal, name}) {
-            if (id == null || !ID.matcher(id).matches()) {
-                throw new IllegalArgumentException("Herdr gave an id gh-luna does not use: " + id);
-            }
+            id(id);
         }
+    }
+
+    /** {@code id} when Herdr may have given it. */
+    static String id(String id) {
+        if (id == null || !ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Herdr gave an id gh-luna does not use: " + id);
+        }
+        return id;
     }
 }

@@ -127,8 +127,9 @@ confirm it.
 - **Delegate work** with `:` in Herdr from a clone’s overview, issue or pull request. Choose an agent and press `Tab` for Write. This starts Claude Code,
   OpenCode, pi or Codex in a new worktree and branch. From an issue it is always Write: the agent gets the
   description and comments, and your prompt is optional. The agent has its normal permissions and can run shell commands.
-  The worktree inherits the trust you gave the clone. Removing the task keeps its worktree. On `Y`, `Delete` removes
-  it with its uncommitted changes, after a confirmation. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+  In Herdr the task has a workspace of its own, under its repository.
+  The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you press `x` in the
+  confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna

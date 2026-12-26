@@ -62,6 +62,8 @@
   also run two threads side by side, steer one and stop the other
   (`-Dit.test='RealAgentsIT#twoCodexTabsOfOneFolderAreSteeredAndStoppedApart'`). Run them with a new version of Codex:
   its title, its first screens and its settings are what `CodexTab` relies on.
+- `RealAgentsIT#aWriteTaskHasTheWorkspaceOfItsWorktreeAndGoesWithIt` runs a Write task in the workspace of its worktree,
+  recovers it, focuses it and removes it. It sends no message, so it calls no model: run it with a new version of Herdr.
 - A test that needs a real agent belongs in `RealAgentsIT`, never in a test CI runs. The others put scripts in place of the
   agents and of `herdr`, so they pass on a machine that has none.
 - The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so.

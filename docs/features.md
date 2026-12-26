@@ -590,7 +590,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   that was locked or changed branch since the list was read, or that git refuses, is
   left and the others still go, and the summary says which are left and why. The popup shows `n of m done` while git
   works, then reads the list again: the worktrees left stay marked. A worktree whose folder is gone can be removed like the
-  others. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
+  others. In Herdr, the workspace open on a removed worktree closes with its tabs, unless gh-luna runs in it. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so, and `x` offers to delete the clone from the disk only when every GitHub
   repository its remotes name is gone too: the clone of a deleted fork stays while its parent exists, and the popup
@@ -1380,15 +1380,41 @@ item number when you start from an issue or pull request. From an issue it also 
    committing it, gh-luna asks: `Enter` trusts the new folder, `Esc` cancels the launch and leaves the checkout for
    inspection. A failure never redirects the agent to your original clone.
 4. **A worktree provides no sandbox.** The agent has its usual permissions, including edits, builds and shell
-   commands. It can access other folders and shared Git history. Handle approvals in the new Herdr tab.
+   commands. It can access other folders and shared Git history. Handle approvals in its Herdr tab.
    `t` focuses it, `R` sends more instructions there and `x` interrupts without removing work.
+   The task has a [Herdr workspace of its own](#the-workspace-of-a-write-task).
 5. Open `;` after restarting gh-luna. `r` checks again. A missing or incomplete identity, including after
    a Herdr restart, prevents recovery. Tabs from older versions may need to be managed directly in Herdr.
    A missing folder or changed trust blocks sending instructions. You can still stop or close a verified tab.
-6. On `;`, select a finished task, or mark several with `Space`, and confirm `Delete`. This closes its verified
-   idle tab. A failed task can be forgotten even when its tab cannot be closed. The worktree, files and branch
-   stay in place. Open `Y` from the original clone to remove the worktree separately. `Delete` removes it
-   with its uncommitted changes, after a confirmation, and keeps the branch.
+6. On `;`, select a finished task, or mark several with `Space`, and press `Delete`. `Enter` closes its verified
+   idle tab and keeps the worktree, its files and the branch. `x` in the confirmation switches to
+   [removing the worktree too](#remove-the-worktree-of-a-write-task). A failed task can be forgotten even when its tab
+   cannot be closed. You can also remove the worktree later, on `Y` from the original clone.
+
+#### The workspace of a Write task
+
+In Herdr, a Write task opens as a workspace on its worktree, under its repository and named after the task, such as
+`gh-luna Write PR #12`. The focus stays in gh-luna. A Read-only question stays a tab beside gh-luna.
+
+- When the clone has no workspace, Herdr opens one for it too, to group its worktrees. gh-luna never closes that one:
+  you may be using it.
+- The workspace opens only once the worktree is checked and trusted. GitHub's tokens are blank in the agent's tab. The
+  first tab Herdr opens could not have them blanked, so gh-luna closes it before the agent starts.
+- When the agent does not start, its tab stays for you to inspect.
+- Closing the last tab closes the workspace. The worktree and the branch stay.
+- Tasks started as tabs by an older gh-luna are still found, followed and closed.
+
+#### Remove the worktree of a Write task
+
+- **From gh-luna:** press `Delete` on the finished task, on `;` or in its answer, then `x`, then `Enter`. The worktree
+  goes with its workspace, every tab you opened there and its ignored files (`target/`, a `.env`). The branch stays.
+- **Uncommitted work is never lost on the first confirmation.** When there are changed or untracked files, nothing is
+  removed: gh-luna names the folder and the files, and asks once more. With several marked tasks it never asks: those
+  with uncommitted work stay in the list.
+- **It stays** when an agent is active in its workspace, when gh-luna itself runs there, when it is locked, or when it is
+  on no branch, as its commits could be lost. The row says why.
+- **From Herdr:** remove the worktree with Herdr's own command (`herdr worktree remove`). The row on `;` then says that the
+  worktree was removed, and `Delete` takes it off the list.
 
 ### Start from an issue
 
@@ -1435,11 +1461,12 @@ the repository of the run under the cursor.
   answers and closing their Herdr tabs. `Esc` cancels the confirmation. Another `Esc` clears the marks, as does
   changing the filter. Runs that changed while the confirmation was open stay in the list. A tab that Herdr reports
   as active or waiting for you stays open. Failed closes keep their rows for another try.
-  Write tasks can be marked too, whatever their worktrees hold: worktrees and branches stay.
+  Write tasks can be marked too, whatever their worktrees hold: worktrees and branches stay, unless `x` in the
+  confirmation [removes the worktrees](#remove-the-worktree-of-a-write-task) without uncommitted work.
 - In the answer popup, `Delete` asks to remove only the conversation you’re reading, even if other runs are marked.
   Stop a running agent with `x` first. `Esc` keeps the answer open. `Enter` removes it and returns to the screen
   underneath. If the conversation changed or its Herdr tab cannot close, the popup explains why it stayed.
-  For a Write task, the worktree, files and branch stay.
+  For a Write task, the worktree, files and branch stay unless you press `x` to remove the worktree too.
 - `x` stops the run under the cursor. With no marks, `Delete` removes one finished run and its answer. Both ask first,
   and act on the run they named, whatever is under the cursor once confirmed. `Delete` on a conversation in a Herdr tab
   also closes that tab, with its agent, and its confirmation says so: only the tab gh-luna opened, known by what Herdr
@@ -1521,11 +1548,16 @@ The full list of writes:
   [trusted folders](configuration.md#trusted-folders)).
 - **Write tasks** create a local Git branch and linked worktree. Both Write and Read-only tabs carry
   [recovery metadata](configuration.md) in Herdr. Removing a task closes its verified idle tab.
-  Its files stay in the worktree until you remove it separately on `Y`. The branch stays.
+  Its files stay in the worktree until you remove it, with the task or on `Y`. The branch stays. Removing the worktree with the task
+  runs `herdr worktree remove`, or `git worktree remove` when it has no workspace, with `--force` only after a second
+  confirmation when it holds uncommitted work.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you sent (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
   key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
-  `Delete` in the answer popup or on the agents screen for one run or several marked runs (`pane close`).
+  `Delete` in the answer popup or on the agents screen for one run or several marked runs (`pane close`). For a Write
+  task, open a workspace on its worktree (`worktree open --no-focus`) and close its empty first tab. Remove that
+  workspace with its worktree when you confirm it (`worktree remove`), and close the one of a worktree you removed on `Y`
+  (`workspace close`).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once
   GitHub said no tag has the name.

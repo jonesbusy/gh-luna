@@ -25,11 +25,16 @@ import io.github.jonesbusy.ghluna.tui.AgentQuestion.Status;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -907,6 +912,138 @@ class AgentTabTest {
         // The removal is over: another one can start
         model.update(Command.DELETE);
         assertTrue(model.state().agents().list().proposed().isPresent());
+    }
+
+    /** The agents screen on one finished task in its workspace. */
+    private static AppModel finished(AgentTask task) {
+        AppModel model = overview();
+        model.update(Command.SHOW_AGENTS);
+        model.recovered(model.state().agents().list().checkId(), List.of(live(task, TAB)));
+        long id = idOf(model, task);
+        model.onTabState(id, Tab.State.READY);
+        model.onAgentRecorded(id, record(turn("Fix it", "Fixed", Ending.DONE)));
+        return model;
+    }
+
+    @Test
+    void deleteKeepsTheWorktreeUnlessAskedAndNeverDiscardsWorkOnTheFirstConfirmation() throws IOException {
+        AgentTask task = new AgentTask(
+                UUID.fromString("7a1c2f30-0000-4000-8000-000000000001"),
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.CLAUDE,
+                "7a1c2f30-0000-4000-8000-000000000002",
+                "PR #12");
+        AppModel model = finished(task);
+        long id = idOf(model, task);
+        model.update(Command.DELETE);
+        assertFrame("agents-delete-task-80x24.txt", model);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "remove worktree")));
+        model.update(Command.CLOSE);
+        assertFrame("agents-delete-worktree-80x24.txt", model);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "keep worktree")));
+
+        assertEquals(new Effect.RemoveTask(id, task, Optional.of(TAB), false), model.update(Command.OPEN));
+        assertEquals(1, model.state().agents().runs().size(), "the row stays while its worktree goes");
+        model.onTaskRemoved(id, new AgentTasks.Removal.Uncommitted(List.of("pom.xml", "a", "b", "c")));
+        assertFrame("agents-discard-worktree-80x24.txt", model);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        // Esc keeps all of it, and the next Delete starts from the safe choice
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        model.onTabClosed(id, Optional.of("busy"));
+
+        model.update(Command.DELETE);
+        model.update(Command.CLOSE);
+        model.update(Command.OPEN);
+        model.onTaskRemoved(id, new AgentTasks.Removal.Uncommitted(List.of()));
+        assertEquals(new Effect.RemoveTask(id, task, Optional.of(TAB), true), model.update(Command.OPEN));
+        model.onTaskRemoved(id, new AgentTasks.Removal.Removed());
+        assertTrue(model.state().agents().runs().isEmpty());
+        assertTrue(model.state().agents().list().note().orElseThrow().text().contains(task.branch()));
+    }
+
+    private static void assertFrame(String name, AppModel model) throws IOException {
+        String actual = ScreensGoldenTest.frame(model, 80, 24);
+        if (Boolean.getBoolean("golden.update")) {
+            Files.writeString(Path.of("src/test/resources/golden", name), actual);
+        }
+        try (var in = Objects.requireNonNull(AgentTabTest.class.getResourceAsStream("/golden/" + name), name)) {
+            assertEquals(new String(in.readAllBytes(), StandardCharsets.UTF_8), actual);
+        }
+    }
+
+    @Test
+    void theAnswerPopupOffersTheWorktreeTooAndSaysWhyItStays() {
+        AgentTask task = task();
+        AppModel model = finished(task);
+        long id = idOf(model, task);
+        model.update(Command.OPEN);
+        model.update(Command.DELETE);
+        model.update(Command.CLOSE);
+        assertInstanceOf(Effect.RemoveTask.class, model.update(Command.OPEN));
+        model.onTaskRemoved(id, new AgentTasks.Removal.Uncommitted(List.of("pom.xml")));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("1 file changed or untracked: pom.xml"));
+        assertTrue(assertInstanceOf(Effect.RemoveTask.class, model.update(Command.OPEN))
+                .discard());
+        model.onTaskKept(id, "it is locked");
+        assertEquals(Optional.of("Worktree not removed: it is locked"), note(model));
+        assertTrue(run(model).removable());
+    }
+
+    @Test
+    void severalMarkedTasksNeverDiscardWork() {
+        AgentTask clean = task();
+        AgentTask dirty = task();
+        AppModel model = overview();
+        model.update(Command.SHOW_AGENTS);
+        model.recovered(
+                model.state().agents().list().checkId(),
+                List.of(live(clean, TAB), live(dirty, new Tab("w2:p4", "term_2", "luna-2"))));
+        model.update(Command.MARK_ALL);
+        model.update(Command.DELETE);
+        model.update(Command.CLOSE);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Removes 2 worktrees too"));
+        var batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        assertTrue(batch.effects().stream()
+                .allMatch(each -> each instanceof Effect.RemoveTask remove && !remove.discard()));
+        model.onTaskRemoved(idOf(model, dirty), new AgentTasks.Removal.Uncommitted(List.of("a")));
+        assertTrue(model.state().agents().list().proposed().isEmpty(), "nothing asks to discard it");
+        model.onTaskRemoved(idOf(model, clean), new AgentTasks.Removal.Removed());
+        assertEquals(dirty, run(model).task().orElseThrow());
+        var note = model.state().agents().list().note().orElseThrow();
+        assertFalse(note.ok());
+        assertTrue(note.text().contains("Removed 1 · kept 1 worktree"), note.text());
+    }
+
+    @Test
+    void aWorktreeRemovedFromHerdrLeavesARowThatSaysSoAndCanGo() {
+        AgentTask task = task();
+        AppModel model = finished(task);
+        long id = idOf(model, task);
+        model.onWorktreeGone(id);
+        model.onTabState(id, Tab.State.GONE);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("its worktree was removed, its branch stays"));
+        assertEquals(Status.DONE, run(model).status(), "its answer is as good as before");
+        model.update(Command.DELETE);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE);
+        assertInstanceOf(Effect.CleanTask.class, model.update(Command.OPEN));
+        model.onCleaned(id, Optional.empty());
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void theWorktreesOfTasksWithoutATabAreLookedForAgain() {
+        AgentTask task = task();
+        AppModel model = finished(task);
+        long id = idOf(model, task);
+        assertEquals(Map.of(), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees(), "its tab is watched");
+        model.onTabState(id, Tab.State.GONE);
+        assertEquals(Map.of(id, task.folder()), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees());
+        model.onWorktreeGone(id);
+        assertEquals(Map.of(), ((Effect.CheckAgents) model.update(Command.REFRESH)).worktrees());
     }
 
     /** A task whose pane was found again, its agent idle. */

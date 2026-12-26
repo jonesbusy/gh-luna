@@ -4,14 +4,14 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork  ╭ Confirm ─────────────────────────────────────────────────────╮       │
-│ Defaul│ ? Remove 2 worktrees?                                        │       │
-│ Topics│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
-│ Commit│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
-╰───────│ Uncommitted changes, untracked and ignored files (target/,   │───────╯
-╭ Files │ a .env) are deleted for good. The branches stay in the       │───────╮
-│ ▶ src/│ clone.                                                       │       │
+╭ GitHub╭ Confirm ─────────────────────────────────────────────────────╮itHub ─╮
+│ Fork  │ ? Remove 2 worktrees?                                        │       │
+│ Defaul│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
+│ Topics│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
+│ Commit│ Uncommitted changes, untracked and ignored files (target/,   │       │
+╰───────│ a .env) are deleted for good. The branches stay in the       │───────╯
+╭ Files │ clone. In Herdr, a workspace open on one closes with its     │───────╮
+│ ▶ src/│ tabs.                                                        │       │
 │ README│                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
