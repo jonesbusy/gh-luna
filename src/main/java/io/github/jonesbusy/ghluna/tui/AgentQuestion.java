@@ -343,7 +343,7 @@ public record AgentQuestion(
             default -> Status.DONE;
         };
         return run.changed(
-                Optional.of(task.session()),
+                saved.tab().flatMap(Tab::thread).or(() -> Optional.of(task.session())),
                 status,
                 "",
                 "",

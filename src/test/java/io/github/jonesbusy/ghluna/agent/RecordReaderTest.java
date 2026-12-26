@@ -146,6 +146,10 @@ class RecordReaderTest {
     @Test
     void aCodexTurnThatMayDoMoreEndsTheConversationHere() throws IOException {
         String record = resource("codex-record.jsonl");
+        assertTrue(new CodexRecord(true)
+                .lines(record.replace("read-only", "workspace-write").lines().toList(), false)
+                .refusal()
+                .isEmpty());
         // A hidden run names no profile
         assertEquals(
                 Optional.empty(),
@@ -159,7 +163,7 @@ class RecordReaderTest {
     }
 
     private static Conversation codex(String record) {
-        return new CodexRecord().lines(record.lines().toList(), false);
+        return new CodexRecord(false).lines(record.lines().toList(), false);
     }
 
     @Test

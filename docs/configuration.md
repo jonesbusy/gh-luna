@@ -275,20 +275,21 @@ matching the filter. Changing the filter clears the marks. `Delete` asks before 
 
 ### Herdr write tasks
 
-`Ctrl+D` requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. Each new checkout has
+Write mode (`:`, then `F2`) requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. Each new checkout has
 its own trust decision. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.
 The `agent-tasks` folder beside `trusted-agents` keeps the repository, source path, context, branch identifier,
 agent session, status and pane identity for recovery. These files contain no prompts or answers. Treat them as
-private. Cleanup keeps the branch and the agent’s own history. Write tasks are excluded from bulk removal.
+private. Removing a run keeps the worktree, its branch and the agent’s own history. Write tasks are excluded from bulk removal.
 
 ### Codex CLI
 
 Install `codex` on the `PATH` and run `codex login`. The integration was tested with Codex CLI 0.180.0.
-Codex keeps its own thread history, in `~/.codex` or in `CODEX_HOME`. Shell commands run under Codex's read-only
+Codex keeps its own thread history, in `~/.codex` or in `CODEX_HOME`. Write tasks use `--sandbox workspace-write` and retain the thread ID for recovery.
+For read-only questions, shell commands run under Codex's read-only
 sandbox with approvals disabled. Files outside the clone can be read and sent to the provider.
 
-In the background (Herdr App), gh-luna ignores your Codex config and exec policy rules. In a Herdr tab, Codex's own
+For read-only questions in the background (Herdr App), gh-luna ignores your Codex config and exec policy rules. In a Herdr tab, Codex's own
 interface has no option for that, so gh-luna closes each part it can for that launch, and saves nothing in your config:
 
 - **Turned off:** each of your MCP servers, notifications, hooks, plugins, apps, subagents and web search, and the

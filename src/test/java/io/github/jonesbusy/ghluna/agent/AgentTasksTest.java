@@ -91,12 +91,9 @@ class AgentTasksTest {
         assertEquals("dirty", Files.readString(source.resolve("file")));
         assertThrows(IOException.class, () -> tasks.launch(a));
         Files.writeString(a.folder().resolve("extra"), "keep");
-        assertThrows(IOException.class, () -> tasks.clean(a));
-        Files.delete(a.folder().resolve("extra"));
-        git(a.folder(), "commit", "--allow-empty", "-m", "unmerged");
         tasks.clean(a);
-        assertFalse(Files.exists(a.folder()));
-        assertEquals("unmerged", git(source, "log", "-1", "--format=%s", a.branch()));
+        assertEquals("keep", Files.readString(a.folder().resolve("extra")));
+        assertEquals(a.branch(), git(a.folder(), "branch", "--show-current"));
         assertTrue(Files.exists(b.folder()));
     }
 
@@ -105,14 +102,12 @@ class AgentTasksTest {
         AgentTask collision = plan();
         git(source, "branch", collision.branch());
         assertThrows(IOException.class, () -> tasks.prepare(collision, "HEAD"));
-        assertThrows(IOException.class, () -> tasks.clean(collision));
+        tasks.clean(collision);
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
         program("herdr", "exit 1");
         assertThrows(IOException.class, () -> tasks.launch(task));
         assertTrue(Files.exists(task.folder()));
-        assertThrows(IOException.class, () -> tasks.clean(task));
-        program("herdr", "echo '{\"result\":{\"panes\":[]}}'");
         tasks.clean(task);
         assertTrue(Files.exists(source));
     }
@@ -121,28 +116,11 @@ class AgentTasksTest {
     void restartChecksTheTokenAndCloseKeepsTheCheckout() throws IOException {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
-        String fake = """
-            echo "$*" >> '%s'
-            case "$1 $2" in
-              'agent get') if [ ! -f '%s' ]; then echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1; fi ;;
-              'agent start') touch '%s' ;;
-              'pane list') echo '{"result":{"panes":[]}}'; exit 0 ;;
-            esac
-            pane='{"name":"%s","cwd":"%s","agent":"claude","agent_status":"idle","terminal_id":"term7","pane_id":"p7","tokens":{"luna":"%s"}}'
-            if [ "$1 $2" = "agent list" ]; then echo "{\\"result\\":{\\"agents\\":[$pane]}}"; exit 0; fi
-            echo "{\\"result\\":{\\"agent\\":$pane,\\"pane\\":$pane,\\"root_pane\\":$pane}}"
-            """.formatted(
-                        root.resolve("calls"),
-                        root.resolve("started"),
-                        root.resolve("started"),
-                        Herdr.name(task.kind(), task.session()),
-                        task.folder(),
-                        task.id());
+        String fake = fakeHerdr(task);
         program("herdr", fake);
         var opened = tasks.launch(task);
         var restarted = new AgentTasks(git, trust, agents);
         assertEquals(Optional.of(opened.tab()), restarted.recover().getFirst().tab());
-        assertThrows(IOException.class, () -> tasks.clean(task));
         agents.send(opened.tab(), task.folder(), "continue");
         agents.stopTab(task.kind(), opened.tab(), task.folder());
         program("herdr", fake.replace(task.id(), "lost"));
@@ -162,21 +140,59 @@ class AgentTasksTest {
         assertTrue(restarted.recover().isEmpty());
     }
 
+    private String fakeHerdr(AgentTask task) {
+        return """
+            echo "$*" >> '%s'
+            case "$1 $2" in
+              'agent get') if [ ! -f '%s' ]; then echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1; fi ;;
+              'agent start') touch '%s' ;;
+              'pane list') echo '{"result":{"panes":[]}}'; exit 0 ;;
+            esac
+            pane='{"name":"%s","cwd":"%s","agent":"claude","agent_status":"done","terminal_id":"term7","pane_id":"p7","tokens":{"luna":"%s"}}'
+            if [ "$1 $2" = "agent list" ]; then echo "{\\"result\\":{\\"agents\\":[$pane]}}"; exit 0; fi
+            echo "{\\"result\\":{\\"agent\\":$pane,\\"pane\\":$pane,\\"root_pane\\":$pane}}"
+            """.formatted(
+                        root.resolve("calls"),
+                        root.resolve("started"),
+                        root.resolve("started"),
+                        Herdr.name(task.kind(), task.session()),
+                        task.folder(),
+                        task.id());
+    }
+
     @Test
-    void cleanupRequiresTheOriginalBranchAndNoPaneOrIgnoredFiles() throws IOException {
+    void codexRecoversTheActualThread() throws IOException {
+        program("codex", "exit 1");
+        AgentTask task = AgentTask.plan(plan().repo(), source, AgentKind.CODEX, "");
+        trust.trust(tasks.prepare(task, "main"));
+        String id = "01a2af33-476e-7c02-8a40-3e9d1b6f2c55";
+        program(
+                "herdr",
+                fakeHerdr(task)
+                        .replace("claude", "codex")
+                        .replace(
+                                "done\"",
+                                "done\",\"terminal_title\":\"⠋ " + id.substring(0, 29) + "... | " + id + "\""));
+        var opened = tasks.launch(task);
+        assertEquals(id, opened.session());
+        assertEquals(Optional.of(id), opened.tab().thread());
+        assertEquals(
+                Optional.of(opened.tab()),
+                new AgentTasks(git, trust, agents).recover().getFirst().tab());
+        program("herdr", fakeHerdr(task).replace(task.id(), "lost"));
+        assertTrue(tasks.recover().getFirst().tab().isEmpty());
+    }
+
+    @Test
+    void cleanupLeavesChangedBranchAndIgnoredFilesAlone() throws IOException {
         AgentTask task = plan();
         tasks.prepare(task, "main");
         git(task.folder(), "switch", "-c", "replacement");
-        assertThrows(IOException.class, () -> tasks.clean(task));
-        git(task.folder(), "switch", task.branch());
         Files.writeString(task.folder().resolve(".gitignore"), "output");
-        git(task.folder(), "add", ".gitignore");
-        git(task.folder(), "commit", "-m", "ignore output");
         Path output = Files.writeString(task.folder().resolve("output"), "important");
-        assertThrows(IOException.class, () -> tasks.clean(task));
-        Files.delete(output);
-        program("herdr", "echo '{\"result\":{\"panes\":[{\"cwd\":\"" + task.folder() + "/src\"}]}}'");
-        assertThrows(IOException.class, () -> tasks.clean(task));
+        tasks.clean(task);
+        assertTrue(tasks.recover().isEmpty());
+        assertEquals("important", Files.readString(output));
         assertTrue(Files.isDirectory(task.folder()));
     }
 }

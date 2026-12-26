@@ -2149,28 +2149,6 @@ public final class AppModel {
         if (agents.popup().isPresent()) {
             return agentCommand(agents.popup().get(), command, pageRows);
         }
-        if (command == Command.DELEGATE
-                && !state.helpVisible()
-                && (onOverview() || detailOpen())
-                && agentsReachable()
-                && !state.overlaid()
-                && state.open().proposed().isEmpty()) {
-            OpenRepo open = state.open();
-            if (open.path().isEmpty()) {
-                setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
-                return Effect.NONE;
-            }
-            Effect lookup = newQuestion(open.repo(), open.path().get());
-            if (lookup instanceof Effect.FindAgents find) {
-                delegationId = find.requestId();
-                taskContext = pullOpen()
-                        ? "PR #" + open.work().pull().orElseThrow().number()
-                        : issueOpen()
-                                ? "Issue #" + open.work().issue().orElseThrow().number()
-                                : "";
-            }
-            return lookup;
-        }
         if (command == Command.AGENT && !state.helpVisible()) {
             return openAgent();
         }
@@ -2372,7 +2350,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT, DELEGATE, TASK_BASE, SHOW_AGENTS -> Effect.NONE;
+            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT, TASK_BASE, SHOW_AGENTS -> Effect.NONE;
             case UPSTREAM -> upstream();
             // On a repository or the list, F shows its forks; the dashboard has none
             case FORKS -> state.screen() == Screen.DASHBOARD ? showFeed() : forks();
@@ -8821,7 +8799,9 @@ public final class AppModel {
             }
             case MARK -> markWorktree(worktrees, list, selected);
             case MARK_ALL -> markAllWorktrees(worktrees, list);
-            case DELETE -> {
+            case DELETE, CLOSE -> {
+                if (command == Command.CLOSE && !worktrees.marked().isEmpty())
+                    yield refuse(worktrees, list, "Unmark worktrees before discarding changes");
                 List<GitWorktree> targets = worktrees.targets();
                 if (targets.isEmpty()) {
                     yield Effect.NONE;
@@ -8832,7 +8812,7 @@ public final class AppModel {
                         yield refuse(worktrees, list, refusal.get());
                     }
                 }
-                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets));
+                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets, command == Command.CLOSE));
             }
             case PUSH ->
                 list.list().stream().anyMatch(worktree -> worktree.prunable().isPresent())
@@ -16694,7 +16674,7 @@ public final class AppModel {
             + " Delete there (;) to ask another";
 
     /**
-     * {@code :} asks a coding agent where there is something to ask about: on the overview of a clone, about it; on the
+     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue or pull request; on the
      * agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
      * every answer is, as {@code ;} does. The agents are looked for and the folder checked off the screen's thread
      * before anything is typed.
@@ -16711,7 +16691,7 @@ public final class AppModel {
             }
             return newQuestion(run.get().repo(), run.get().folder());
         }
-        if (onOverview()) {
+        if (onOverview() || (detailOpen() && agentsReachable())) {
             if (state.overlaid() || state.open().proposed().isPresent()) {
                 return Effect.NONE;
             }
@@ -16720,7 +16700,16 @@ public final class AppModel {
                 setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
                 return Effect.NONE;
             }
-            return newQuestion(open.repo(), open.path().get());
+            Effect lookup = newQuestion(open.repo(), open.path().get());
+            if (lookup instanceof Effect.FindAgents find) {
+                delegationId = find.requestId();
+                taskContext = pullOpen()
+                        ? "PR #" + open.work().pull().orElseThrow().number()
+                        : issueOpen()
+                                ? "Issue #" + open.work().issue().orElseThrow().number()
+                                : "";
+            }
+            return lookup;
         }
         return agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
     }
@@ -16865,7 +16854,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** The question's editor, then its proposal: Ctrl+S proposes, Enter starts, Esc goes back to the text. */
+    /** The question's editor, then its proposal: F4 proposes, Enter starts, Esc goes back to the text. */
     private Effect askingCommand(AgentPopup.Asking asking, Command command) {
         if (asking.proposed()) {
             return switch (command) {
@@ -17167,13 +17156,6 @@ public final class AppModel {
             return Effect.NONE;
         }
         List<AgentKind> installed = lookup.installed();
-        if (requestId == delegationId) {
-            installed = installed.stream().filter(AgentKind::writes).toList();
-            if (!lookup.tabs() || installed.isEmpty()) {
-                setAgentPopup(new AgentPopup.Refused("Delegation needs Herdr and Claude Code, OpenCode or pi"));
-                return Effect.NONE;
-            }
-        }
         if (looking.follows().isPresent()) {
             Optional<AgentQuestion> run = agents.run(looking.follows().get());
             if (run.isEmpty() || !installed.contains(run.get().kind())) {
@@ -17238,8 +17220,9 @@ public final class AppModel {
             boolean tabs) {
         AgentKind kind = agents.chosen().filter(installed::contains).orElse(installed.getFirst());
         AgentPopup.Asking question = AgentPopup.Asking.of(repo, folder, installed, kind, follows, note, tabs);
-        AgentPopup.Asking editor =
-                requestId == delegationId ? question.delegate(AgentPopup.Delegation.fresh(taskContext)) : question;
+        AgentPopup.Asking editor = tabs && requestId == delegationId
+                ? question.delegate(AgentPopup.Delegation.fresh(taskContext))
+                : question;
         if (editor.several()) return AgentPopup.Choosing.of(editor);
         return follows.flatMap(agents::run)
                 .flatMap(AgentQuestion::task)
@@ -17343,8 +17326,11 @@ public final class AppModel {
             } else
                 removeRun(
                         run,
-                        agents.list(),
-                        "Removed worktree. Kept " + run.task().orElseThrow().branch());
+                        // A recovery started before deletion may still contain this receipt.
+                        agents.list().checking(0),
+                        run.tabOpen()
+                                ? "Removed task. Check Herdr tab. Worktree kept in Y"
+                                : "Removed task. Worktree kept in Y");
         });
         return Effect.NONE;
     }
@@ -17398,7 +17384,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** {@code Delete}: its tab closed, and the row goes; or it did not, and the row stays with why. */
+    /** Failed tasks may be forgotten even when their pane could not be verified. */
     public Effect onTabClosed(long runId, Optional<String> failure) {
         Optional<AgentQuestion> named = agents.run(runId)
                 .filter(run -> run.inTab().filter(AgentQuestion.InTab::closing).isPresent());
@@ -17406,15 +17392,16 @@ public final class AppModel {
             return Effect.NONE;
         }
         AgentQuestion run = named.get();
+        if (run.task().isPresent() && (failure.isEmpty() || run.status() == AgentQuestion.Status.FAILED)) {
+            if (failure.isEmpty())
+                agents = agents.with(run.tabState(Tab.State.GONE, now()).closingTab(true));
+            return new Effect.CleanTask(run.id(), run.task().get());
+        }
         if (failure.isPresent()) {
             agents = agents.with(run.closingTab(false));
             setAgentList(agents.list()
                     .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: "
                             + TerminalText.clean(failure.get()).strip()))));
-        } else if (run.task().isPresent()) {
-            agents = agents.with(run.closingTab(false).tabState(Tab.State.GONE, now()));
-            setAgentList(
-                    agents.list().withNote(Optional.of(Note.info("Tab closed. Delete again to clean the worktree"))));
         } else {
             removeRun(
                     run,

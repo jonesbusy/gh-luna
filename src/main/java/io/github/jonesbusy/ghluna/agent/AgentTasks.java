@@ -73,19 +73,15 @@ public final class AgentTasks {
         save(task, Optional.empty(), "closed");
     }
 
+    /** Forget the run only. The worktrees screen owns removal of the checkout. */
     public void clean(AgentTask task) throws IOException {
-        transition(task, "cleaning", "prepared", "failed", "closed");
-        try {
-            agents.requireAbsent(task);
-            git.removeTask(task.source(), task.folder(), task.branch());
-        } catch (IOException | RuntimeException failed) {
-            save(task, Optional.empty(), "closed");
-            throw failed;
-        }
-        try {
-            Files.delete(directory.resolve(task.id()));
-        } catch (IOException failed) {
-            throw new IOException("Worktree removed. Branch and task record remain: " + task.branch());
+        Path receipt = directory.resolve(task.id());
+        if (Files.notExists(receipt)) return;
+        try (var channel = FileChannel.open(
+                        directory.resolve(".lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                var lock = channel.lock()) {
+            if (!read(receipt).task().equals(task)) throw new IOException("Task changed");
+            Files.delete(receipt);
         }
     }
 
@@ -111,8 +107,19 @@ public final class AgentTasks {
                 }
                 if (saved.tab().isPresent()) {
                     Tab tab = saved.tab().get();
-                    if (owned == null) owned = agents.owned(saved.task().folder());
-                    Tab.Look look = owned.get(tab);
+                    Tab.Look look;
+                    if (tab.thread().isPresent()) {
+                        try {
+                            look = agents.tabState(tab, saved.task().folder());
+                            if (look.state() == Tab.State.GONE) look = null;
+                        } catch (IOException unverified) {
+                            // A lost Codex pane must not hide the other saved tasks.
+                            look = null;
+                        }
+                    } else {
+                        if (owned == null) owned = agents.owned(saved.task().folder());
+                        look = owned.get(tab);
+                    }
                     saved = look == null
                             ? new Saved(saved.task(), Optional.empty(), "unknown")
                             : new Saved(
@@ -142,6 +149,11 @@ public final class AgentTasks {
         task.kind().writable(task.session());
         Optional<Tab> tab = Optional.ofNullable(p.getProperty("pane"))
                 .map(id -> new Tab(id, p.getProperty("terminal"), p.getProperty("name"), Optional.of(task.id())));
+        if (task.kind().namesItsSessions() && tab.isPresent()) {
+            String thread = p.getProperty("thread", "");
+            task.kind().resuming(thread);
+            tab = Optional.of(tab.get().showing(thread));
+        }
         return new Saved(task, tab, p.getProperty("status", "unknown"));
     }
 
@@ -157,6 +169,7 @@ public final class AgentTasks {
             p.setProperty("pane", t.pane());
             p.setProperty("terminal", t.terminal());
             p.setProperty("name", t.name());
+            t.thread().ifPresent(thread -> p.setProperty("thread", thread));
         });
         Path temp = Files.createTempFile(directory, "task", ".tmp");
         try (var output = Files.newOutputStream(temp)) {

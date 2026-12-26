@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ! Trusted for this session only, not saved: Read-only file system        │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
+  F4  preview  enter  new line  ↑↓←→  move  esc  cancel                 ✓ 13:00

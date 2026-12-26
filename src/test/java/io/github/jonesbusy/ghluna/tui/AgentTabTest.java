@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust.Inspection;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
@@ -539,33 +540,56 @@ class AgentTabTest {
 
     private static AppModel delegating() {
         AppModel model = overview();
-        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
+        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
         model.update(Command.OPEN);
+        model.update(Command.PREVIEW);
         type(model, "Fix the build");
         return model;
     }
 
     @Test
-    void codexIsNeverOfferedATaskThatWrites() {
-        for (boolean alone : List.of(false, true)) {
-            AppModel model = overview();
-            var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
-            List<AgentKind> found = alone ? List.of(AgentKind.CODEX) : List.of(AgentKind.CODEX, AgentKind.PI);
-            model.onAgentsFound(
-                    find.requestId(),
-                    AgentLookup.found(found, AgentFixtures.trusted()).inTabs(true));
-            AgentPopup popup = model.state().agents().popup().orElseThrow();
-            if (alone) {
-                assertInstanceOf(AgentPopup.Refused.class, popup);
-            } else {
-                assertEquals(
-                        List.of(AgentKind.PI),
-                        assertInstanceOf(AgentPopup.Asking.class, popup).installed());
-            }
-        }
+    void codexCanWriteInItsOwnCheckout() {
+        var model = overview();
+        var find = (Effect.FindAgents) model.update(Command.AGENT);
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted())
+                        .inTabs(true));
+        type(model, "Fix it");
+        model.update(Command.PREVIEW);
+        model.update(Command.SAVE);
+        assertEquals(
+                AgentKind.CODEX,
+                assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN))
+                        .task()
+                        .kind());
+    }
+
+    @Test
+    void changingAgentKeepsTheWritePromptAndBase() {
+        var model = overview();
+        var find = (Effect.FindAgents) model.update(Command.AGENT);
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(List.of(AgentKind.PI, AgentKind.CODEX), AgentFixtures.trusted())
+                        .inTabs(true));
+        model.update(Command.OPEN);
+        model.update(Command.PREVIEW);
+        type(model, "Fix the build");
+        model.update(Command.TASK_BASE);
+        type(model, "~1");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.SAVE);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        assertEquals(AgentKind.CODEX, prepare.task().kind());
+        assertEquals("HEAD~1", prepare.base());
+        assertEquals("Fix the build", run(model).question());
     }
 
     @Test
@@ -579,7 +603,7 @@ class AgentTabTest {
     }
 
     @Test
-    void writeTrustSteerCloseThenClean() {
+    void writeTrustSteerAndRemove() {
         AppModel model = delegating();
         model.update(Command.TASK_BASE);
         type(model, "~1");
@@ -621,14 +645,32 @@ class AgentTabTest {
         model.update(Command.SHOW_AGENTS);
         model.update(Command.DELETE);
         assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
-        model.onTabClosed(launch.id(), Optional.empty());
-        assertFalse(run(model).tabOpen());
-        model.update(Command.DELETE);
-        assertEquals(
-                task,
-                assertInstanceOf(Effect.CleanTask.class, model.update(Command.OPEN))
-                        .task());
+        assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(launch.id(), Optional.empty()));
         model.onCleaned(launch.id(), Optional.empty());
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void failedTaskCanBeForgottenWhenHerdrCannotCloseIt() {
+        AppModel model = delegating();
+        model.update(Command.SAVE);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        var task = prepare.task();
+        var original = AgentFixtures.trusted();
+        model.onPrepared(
+                prepare.id(),
+                new Inspection(task.folder(), original.repository(), original.files(), false, List.of(), false));
+        model.update(Command.OPEN);
+        model.onAgentFolderTrusted(prepare.id(), Optional.empty());
+        model.onLaunched(prepare.id(), new Agents.Opened(TAB, task.session(), true));
+        model.onTabFailed(prepare.id(), "Unknown Herdr agent state");
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(prepare.id(), Optional.of("unverified")));
+        long reading = model.state().agents().list().checkId();
+        model.onCleaned(prepare.id(), Optional.empty());
+        model.recovered(reading, List.of(new AgentTasks.Saved(task, Optional.of(TAB), "READY")));
         assertTrue(model.state().agents().runs().isEmpty());
     }
 
@@ -658,11 +700,12 @@ class AgentTabTest {
         AppModel model = overview();
         model.update(Command.NEXT_TAB);
         model.update(Command.OPEN);
-        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
+        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
         model.update(Command.OPEN);
+        model.update(Command.PREVIEW);
         type(model, "Fix the build");
         model.update(Command.SAVE);
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));

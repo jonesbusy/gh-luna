@@ -1,7 +1,7 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
 │ │ Agent  Claude Code                                                       │ │
-│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │ Read-only · /work/gh-luna                                                │ │
 │ │ How is it built?                                                         │ │
 ╰─│                                                                          │─╯
 ╭ │     ╭ Confirm ─────────────────────────────────────────────────────╮     │─╮
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s done, then enter to ask · enter new line · esc cancel             │─╯
+╰─│ F2 mode · F3 base (Write) · F4 preview · esc cancel                      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   enter  ask  esc  back  q  quit                                        ✓ 13:00

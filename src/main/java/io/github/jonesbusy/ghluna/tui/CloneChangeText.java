@@ -42,7 +42,8 @@ final class CloneChangeText {
                         + "?";
             case CloneChange.RemoveWorktrees remove ->
                 remove.worktrees().size() == 1
-                        ? "Remove the worktree " + remove.worktrees().getFirst().path() + " ("
+                        ? (remove.discard() ? "Discard changes and remove " : "Remove the worktree ")
+                                + remove.worktrees().getFirst().path() + " ("
                                 + remove.worktrees().getFirst().what() + ")?"
                         : "Remove " + remove.worktrees().size() + " worktrees?";
             case CloneChange.PruneWorktrees _ -> "Prune the worktrees whose folders are gone?";
@@ -73,11 +74,13 @@ final class CloneChangeText {
                                 : "The folder is beside the clone, so gh-luna lists the clone once.");
             case CloneChange.RemoveWorktrees remove ->
                 Optional.of(
-                        "Their folders are deleted with the ignored files in them too (target/, a .env). The branches"
-                                + " they had stay in the clone."
-                                + (remove.worktrees().size() > 1
-                                        ? " A worktree with changes is skipped, and the others still go."
-                                        : ""));
+                        remove.discard()
+                                ? "Permanently deletes uncommitted changes, untracked and ignored files. The branch stays."
+                                : "Their folders are deleted with the ignored files in them too (target/, a .env). The branches"
+                                        + " they had stay in the clone."
+                                        + (remove.worktrees().size() > 1
+                                                ? " A worktree with changes is skipped, and the others still go."
+                                                : ""));
             default -> Optional.empty();
         };
     }

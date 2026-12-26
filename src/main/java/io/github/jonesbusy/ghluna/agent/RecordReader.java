@@ -41,6 +41,7 @@ public final class RecordReader {
         Optional<String> read() throws IOException;
     }
 
+    private final boolean write;
     private final AgentKind kind;
     private final Path folder;
     private final String session;
@@ -54,6 +55,17 @@ public final class RecordReader {
     private record Stamp(long size, Instant modified) {}
 
     RecordReader(AgentKind kind, Path folder, String session, Function<String, String> environment, Export export) {
+        this(kind, folder, session, environment, export, false);
+    }
+
+    RecordReader(
+            AgentKind kind,
+            Path folder,
+            String session,
+            Function<String, String> environment,
+            Export export,
+            boolean write) {
+        this.write = write;
         this.kind = kind;
         this.folder = folder;
         this.session = session;
@@ -105,7 +117,7 @@ public final class RecordReader {
         Tail tail = tail(file.get());
         AgentRecord record = switch (kind) {
             case CLAUDE -> new ClaudeRecord();
-            case CODEX -> new CodexRecord();
+            case CODEX -> new CodexRecord(write);
             case PI, OPENCODE -> new PiRecord();
         };
         Conversation read = record.lines(tail.text().lines().toList(), tail.cut());

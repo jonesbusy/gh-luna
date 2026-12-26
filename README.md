@@ -124,9 +124,10 @@ confirm it.
   review first. On a repository with more pull requests or issues than gh-luna has read, `Enter` asks GitHub's search
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
-- **Delegate work** with `Ctrl+D` in Herdr from a clone’s overview, issue or pull request. Write starts Claude Code,
-  OpenCode or pi in a new worktree and branch. The agent has its normal permissions and can run shell commands.
-  Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+- **Delegate work** with `:` in Herdr from a clone’s overview, issue or pull request. Choose an agent and press `F2` for Write. This starts Claude Code,
+  OpenCode, pi or Codex in a new worktree and branch. The agent has its normal permissions and can run shell commands.
+  Removing the task keeps its worktree. On `Y`, use `Delete` for a clean worktree or `x` to discard changes and
+  remove it. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
@@ -200,8 +201,7 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `Ctrl+D` | Delegate work in Herdr. `Ctrl+P` switches mode and `Ctrl+B` edits the base revision |
-| `:` | On the overview of a clone: ask a coding agent about it; on the agents screen: ask about the run's repository; elsewhere: the agents screen |
+| `:` | Ask from a clone’s overview, issue or PR. In Herdr, `F2` switches mode and `F3` edits the base. `F4` previews. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
 | `;` | The agents screen: every coding agent run of the session, with its answer |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |

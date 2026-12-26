@@ -342,20 +342,6 @@ public class Git {
             throw new IOException("Cannot verify " + branch + " in " + folder);
     }
 
-    public void removeTask(Path source, Path folder, String branch) throws IOException {
-        verifyTask(source, folder, branch);
-        if (!run(
-                        folder,
-                        List.of(
-                                "status",
-                                "--porcelain",
-                                "--ignored",
-                                "--untracked-files=all",
-                                "--ignore-submodules=none"))
-                .isEmpty()) throw new IOException("Changes or ignored files remain in " + folder);
-        run(source, List.of("worktree", "remove", "--", folder.toString()));
-    }
-
     /** Whether the worktree at {@code folder} has changes to tracked files or untracked files. */
     public int worktreeChanges(Path folder) throws IOException {
         return (int) run(folder, List.of("status", "--porcelain", "--untracked-files=normal")).stream()
@@ -392,7 +378,8 @@ public class Git {
             }
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
-            case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
+            case CloneChange.RemoveWorktrees remove ->
+                removeWorktrees(repository, remove.worktrees(), remove.discard(), progress);
             case CloneChange.PruneWorktrees _ -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
@@ -534,7 +521,8 @@ public class Git {
      * is left and the others still go. Never forced: a worktree with changes is never removed, and git refuses a locked
      * one. Fails with what was removed and why each one left when any is left.
      */
-    private String removeWorktrees(Path repository, List<GitWorktree> worktrees, BiConsumer<Integer, Integer> progress)
+    private String removeWorktrees(
+            Path repository, List<GitWorktree> worktrees, boolean discard, BiConsumer<Integer, Integer> progress)
             throws IOException {
         if (worktrees.isEmpty()) {
             throw new IOException("No worktree to remove");
@@ -542,7 +530,7 @@ public class Git {
         List<Optional<IOException>> outcomes = runAll(
                 worktrees,
                 PARALLEL_REMOVALS,
-                worktree -> removeWorktree(repository, worktree),
+                worktree -> removeWorktree(repository, worktree, discard),
                 done -> progress.accept(done, worktrees.size()));
         int removed = 0;
         List<String> reasons = new ArrayList<>();
@@ -565,16 +553,31 @@ public class Git {
                 "removed " + removed + " of " + worktrees.size() + " worktrees, left: " + String.join("; ", reasons));
     }
 
-    /** Never forced: git refuses a worktree with changes or a lock, and the message says so. */
-    private void removeWorktree(Path repository, GitWorktree worktree) throws IOException {
+    /** Recheck the confirmed branch and commit before discarding changes. */
+    private void removeWorktree(Path repository, GitWorktree worktree, boolean discard) throws IOException {
         if (worktree.main()) {
             throw new IOException("The main worktree is the clone itself: gh-luna does not remove it");
         }
         if (worktree.locked().isPresent()) {
             throw new IOException(worktree.path() + " is locked: unlock it with git worktree unlock first");
         }
+        if (discard) {
+            if (worktree.prunable().isPresent()
+                    || !worktrees(repository).contains(worktree)
+                    || Files.isSameFile(repository, worktree.path()))
+                throw new IOException("Worktree changed or in use. Refresh and check it again");
+            run(
+                    repository,
+                    List.of(
+                            "worktree",
+                            "remove",
+                            "--force",
+                            "--",
+                            worktree.path().toString()));
+            return;
+        }
         if (Files.isDirectory(worktree.path()) && worktreeChanges(worktree.path()) > 0) {
-            throw new IOException(worktree.path() + " has changes: commit or stash them there first");
+            throw new IOException(worktree.path() + " has changes: commit or stash them, or x to discard and remove");
         }
         run(repository, List.of("worktree", "remove", "--", worktree.path().toString()));
     }

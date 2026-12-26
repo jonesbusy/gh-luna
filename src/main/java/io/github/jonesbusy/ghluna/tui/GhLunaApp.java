@@ -590,7 +590,7 @@ public final class GhLunaApp extends ToolkitApp {
         }
         // The agent popup covers every screen: its question is the only text the keys can be
         if (state.agents().popup().isPresent()) {
-            return state.agents().writing() ? KeyMap.Mode.EDIT : KeyMap.Mode.BROWSE;
+            return state.agents().writing() ? KeyMap.Mode.AGENT_EDIT : KeyMap.Mode.BROWSE;
         }
         // The help covers everything under it: its keyword takes the keys only while it is typed
         if (state.helpVisible()) {
@@ -813,6 +813,7 @@ public final class GhLunaApp extends ToolkitApp {
                 background("gh-luna-clean", () -> {
                     try {
                         tasks.clean(clean.task());
+                        agents.forget(clean.id());
                         post(() -> run(model.onCleaned(clean.id(), Optional.empty())));
                     } catch (IOException | RuntimeException error) {
                         post(() -> run(model.onCleaned(clean.id(), Optional.of(messageOf(error)))));

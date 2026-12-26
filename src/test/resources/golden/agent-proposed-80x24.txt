@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s done, then enter to ask · enter new line · esc back               │─╯
+╰─│ F4 preview, then enter to ask · enter new line · esc back                │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   enter  ask  esc  back  q  quit                                        ✓ 13:00

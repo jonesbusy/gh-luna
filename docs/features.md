@@ -576,7 +576,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   (`target/`, a `.env`) go too. Up to 4 are checked and removed at once; a worktree with changes, or one git refuses, is
   left and the others still go, and the summary says which are left and why. The popup shows `n of m done` while git
   works, then reads the list again: the worktrees left stay marked. A worktree whose folder is gone can be removed like the
-  others. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
+  others. With no marks, `x` asks to remove one worktree with `--force`. Confirming permanently discards
+  uncommitted changes, untracked files and ignored files. The branch stays. `P` prunes the worktrees whose folder is gone (`git worktree prune`).
 - **Clones of deleted repositories:** when GitHub answers "not found" for a clone's repository (you deleted the fork,
   for example), the overview says so, and `x` offers to delete the clone from the disk only when every GitHub
   repository its remotes name is gone too: the clone of a deleted fork stays while its parent exists, and the popup
@@ -1239,7 +1240,8 @@ marks.
 ## Coding agents
 
 `:` on the overview of a clone asks Claude Code, OpenCode, pi or Codex about it. gh-luna starts the installed
-command using the agent's own login and billing. Claude Code, OpenCode and pi get only file reading tools,
+command using the agent's own login and billing. The default mode is Read-only. See [Write mode](#delegate-work-in-herdr)
+for delegation. For read-only questions, Claude Code, OpenCode and pi get only file reading tools,
 with no shell, edit, web or MCP tool.
 
 **Codex** uses shell commands in its read-only sandbox. It may read files outside the clone. Sign in with
@@ -1263,7 +1265,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
 3. **The agent.** With several agents installed, a popup lists them: `↑` `↓` move, `Enter` chooses, `Esc` starts
    nothing. The cursor starts on the agent chosen last in the session. With one agent installed, this step is skipped.
 4. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Esc` goes back
-   to the list with the text kept; `Esc` there asks once more before it drops the text. `Ctrl+S` proposes the run: a
+   to the list with the text kept; `Esc` there asks once more before it drops the text. `F4` proposes the run: a
    confirmation names the agent, the folder and what is sent. `Enter` starts it, `Esc` goes back to the text.
 5. **Herdr tabs.** In Herdr, `Enter` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
@@ -1290,7 +1292,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own.
 7. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
-   again. Type your instructions, then press `Ctrl+S` and `Enter` to send them to the same read-only agent.
+   again. Type your instructions, then press `F4` and `Enter` to send them to the same read-only agent.
    - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep
      browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
    - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even
@@ -1315,13 +1317,13 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 
 ### Delegate work in Herdr
 
-Press `Ctrl+D` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
+Press `:` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
 item number when you start from an issue or pull request. It does not fetch the item's contents or check out a PR head.
 
-1. Choose Claude Code, OpenCode or pi in the list, when several are installed. Write is the default. `Ctrl+P` switches
-   to a read-only question in the original clone. The usual `:` questions stay read-only.
-2. Type your instructions. In Write, `Ctrl+B` switches between the prompt and the base Git revision. Replace
-   `HEAD` with a local ref or commit if needed. `Ctrl+S` shows the new branch and folder. Confirm with `Enter`.
+1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
+   `F2` switches between Read-only and Write without losing the prompt.
+2. Type your instructions. In Write, `F3` switches between the prompt and the base Git revision. Replace
+   `HEAD` with a local ref or commit if needed. `F4` shows the new branch and folder. Confirm with `Enter`.
 3. Git creates a linked worktree beside the clone on a fresh `luna/<id>` branch. Your current branch, index and
    local edits stay in place. Check the new folder's agent settings before trusting it with `Enter`. Esc cancels
    launch and leaves the checkout for inspection. A failure never redirects the agent to your original clone.
@@ -1331,17 +1333,17 @@ item number when you start from an issue or pull request. It does not fetch the 
 5. Open `;` after restarting gh-luna to find your tasks. `r` checks again. A live pane must match the saved
    terminal, pane and ownership token. If Herdr forgets the token, gh-luna cannot take control of that pane.
    Quitting gh-luna leaves the tab and checkout alone.
-6. Select a finished task individually and confirm `Delete` to close its tab. Confirm `Delete` separately to
-   remove the worktree. You can also request cleanup after cancelling trust or a failed launch. Commit or move
-   changes and ignored files first. If the task is active or ownership cannot be verified, inspect the folder
-   and Herdr manually. The branch stays, even after a merge. Cleanup never pushes or merges.
+6. On `;`, select one finished task and confirm `Delete`. This removes its saved record and closes its verified
+   idle tab. A failed task can be forgotten even when its tab cannot be closed. The worktree, files and branch
+   stay in place. Open `Y` from the original clone to remove the worktree separately. Use `Delete` for a clean
+   checkout or `x` with no marks to discard changes after confirmation. Both keep the branch.
 
 ### Agents screen
 
 `;` opens the agents screen from any screen: every run from this session and recovered Write tasks across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
-too, except on the overview of a clone, where it asks a question, and on the agents screen itself, where it asks about
+too, except on a clone’s overview, issue or pull request, where it asks a question, and on the agents screen itself, where it asks about
 the repository of the run under the cursor.
 
 - **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
@@ -1426,7 +1428,8 @@ The full list of writes:
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
   it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
   [blocked remotes](configuration.md#blocked-remotes)), add a worktree beside the clone (with a new branch when the
-  name has none), remove worktrees without changes (several at once, after one confirmation), prune the worktrees whose folder is gone, create a tag (annotated or lightweight) and push
+  name has none), remove clean worktrees in a batch, discard changes and remove one worktree after a separate
+  confirmation, prune worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the
   default branch, delete branches (never the default branch, nor the one checked out) locally, on a remote
@@ -1437,8 +1440,8 @@ The full list of writes:
   trust, for git or for coding agents, in your own configuration folder (see
   [trusted folders](configuration.md#trusted-folders)).
 - **Write tasks** create a local Git branch and linked worktree, save task details under `agent-tasks` in the
-  configuration folder and mark the pane with a random token. The agent runs with normal permissions. Separate
-  confirmations close its tab and remove its clean worktree and task record. The branch stays.
+  configuration folder and mark the pane with a random token. Removing a task closes its verified idle tab and deletes the saved record.
+  Its files stay in the worktree until you remove it separately on `Y`. The branch stays.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you confirmed (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
   key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm

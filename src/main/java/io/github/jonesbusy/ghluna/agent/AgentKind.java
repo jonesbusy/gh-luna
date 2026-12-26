@@ -185,14 +185,6 @@ public enum AgentKind {
         return begin.isEmpty();
     }
 
-    /**
-     * Whether it takes a task that writes. Not Codex yet: a task is saved with its session before the agent starts, and
-     * {@link CodexTab} only knows how to keep it read-only.
-     */
-    public boolean writes() {
-        return !namesItsSessions();
-    }
-
     /** The name of its program on the {@code PATH}. */
     public String program() {
         return program;
@@ -244,7 +236,15 @@ public enum AgentKind {
     }
 
     List<String> writable(String session) throws IOException {
-        if (!writes()) throw new IOException("This agent needs a read-only question");
+        if (namesItsSessions()) {
+            valid(session);
+            return List.of(
+                    "--no-daemon",
+                    "--sandbox",
+                    "workspace-write",
+                    "-c",
+                    "tui.terminal_title=[\"spinner\",\"thread-id\",\"thread\"]");
+        }
         return List.of(begin, valid(session));
     }
 

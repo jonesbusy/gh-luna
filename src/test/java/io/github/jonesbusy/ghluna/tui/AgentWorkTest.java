@@ -161,7 +161,7 @@ class AgentWorkTest {
         }
 
         @Override
-        public AgentWork.Record record(AgentKind kind, Path folder, String session) {
+        public AgentWork.Record record(AgentKind kind, Path folder, String session, boolean write) {
             AtomicReference<Conversation> last = new AtomicReference<>();
             return () -> {
                 mostAtOnce.accumulateAndGet(reading.incrementAndGet(), Math::max);
