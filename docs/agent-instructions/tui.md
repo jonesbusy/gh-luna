@@ -424,8 +424,8 @@
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
-  In Herdr, Tab switches a new question from the overview, issue or pull request to Write and back
-  (`Asking.switchable()`). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
+  In Herdr, Tab switches a new question from the overview or a pull request to Write and back
+  (`Asking.switchable()`). An issue is always Write (`Asking.onIssue()`), and refused in Herdr App. Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   Removing the task keeps its worktree for `Y`.
   A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on

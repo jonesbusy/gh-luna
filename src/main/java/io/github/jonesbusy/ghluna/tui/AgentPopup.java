@@ -58,7 +58,13 @@ public sealed interface AgentPopup {
     }
 
     /** What a question is about, and in Herdr what it may become: Write works in a worktree of its own. */
-    record Delegation(boolean write, String context) {}
+    record Delegation(boolean write, String context) {
+
+        /** Work on an issue is always handed over: Read-only is not offered there. */
+        static Delegation of(String context) {
+            return new Delegation(IssueBrief.about(context), context);
+        }
+    }
 
     /**
      * Which agent answers, asked before the question when several are installed. Esc on the question comes back here.
@@ -96,7 +102,8 @@ public sealed interface AgentPopup {
     }
 
     /**
-     * The question being typed: Ctrl+S sends it, Tab switches between Read-only and Write where both are offered.
+     * The question being typed: Ctrl+S sends it, Tab switches between Read-only and Write where both are offered. On an issue
+     * it is always Write.
      *
      * @param installed the agents found, at least one. A follow-up has its own agent alone
      * @param note why Ctrl+S did not send, or that the trust could not be kept
@@ -139,9 +146,18 @@ public sealed interface AgentPopup {
             return new Asking(repo, folder, installed, kind, follows, edit, false, note, tabs, Optional.of(plan));
         }
 
-        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with. */
+        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with, an issue is Write. */
         boolean switchable() {
-            return tabs && delegation.isPresent() && follows.isEmpty();
+            return tabs && delegation.isPresent() && follows.isEmpty() && !onIssue();
+        }
+
+        /** Whether this hands an issue over, rather than replies in a conversation that began on one. */
+        boolean onIssue() {
+            return follows.isEmpty()
+                    && delegation
+                            .map(Delegation::context)
+                            .filter(IssueBrief::about)
+                            .isPresent();
         }
 
         Asking toggleMode() {
