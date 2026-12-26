@@ -5146,7 +5146,7 @@ public final class AppView {
         boolean idle = detail.running().isEmpty();
         boolean linked =
                 idle && detail.reachable().filter(items -> !items.isEmpty()).isPresent();
-        Optional<PullOperation> lock = idle ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
+        Optional<PullOperation> lock = lockOffer(detail);
         Optional<PullOperation> subscription =
                 idle ? detail.subscription().map(PullPlan::subscriptionToggle) : Optional.empty();
         boolean stacked = idle
@@ -5154,7 +5154,7 @@ public final class AppView {
                 && pull.head().flatMap(PullRequest::stack).isPresent();
         return KeyMap.withStack(
                 KeyMap.withLinked(
-                        KeyMap.withSubscription(KeyMap.withLock(hints, lock), subscription),
+                        KeyMap.withSubscription(KeyMap.withLock(hints, lock, onDescription(detail)), subscription),
                         linked,
                         detail.back()
                                 .map(AppView::backName)
@@ -5872,6 +5872,15 @@ public final class AppView {
     private static boolean replyable(DetailScreen detail) {
         List<Comment> rows = detail.conversation();
         return !rows.isEmpty() && !rows.get(detail.clampedCursor()).inline();
+    }
+
+    private static boolean onDescription(DetailScreen detail) {
+        return !detail.conversation().isEmpty() && detail.isDescription(detail.clampedCursor());
+    }
+
+    /** What z would propose now: nothing while a change runs, or while GitHub has not said whether it is locked. */
+    private static Optional<PullOperation> lockOffer(DetailScreen detail) {
+        return detail.running().isEmpty() ? detail.lock().map(PullPlan::lockToggle) : Optional.empty();
     }
 
     /** Whether H can open the comment popup: the row under the cursor is a comment the user may hide or delete. */
@@ -6974,7 +6983,9 @@ public final class AppView {
                 return KeyMap.READER_HINTS;
             }
             if (reader.description()) {
-                return withReaderLinks(KeyMap.DESCRIPTION_HINTS, reader, state.open(), width);
+                Optional<PullOperation> lock = state.open().work().detail().flatMap(AppView::lockOffer);
+                return withReaderLinks(
+                        KeyMap.withLock(KeyMap.DESCRIPTION_HINTS, lock, true), reader, state.open(), width);
             }
             List<KeyMap.Hint> hints = reader.comment().inline() ? KeyMap.DIFF_COMMENT_HINTS : KeyMap.COMMENT_HINTS;
             // H on a comment the user may not hide or delete is refused, and so is e on another person's comment:

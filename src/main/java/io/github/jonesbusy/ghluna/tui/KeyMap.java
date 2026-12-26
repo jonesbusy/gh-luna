@@ -151,7 +151,7 @@ public final class KeyMap {
             new Hint("↑↓", "scroll"),
             new Hint("esc", "source"));
 
-    /** The reader on a description: e edits it, R replies to it. */
+    /** The reader on a description: e edits it, R replies to it. {@link #withLock} adds z. */
     public static final List<Hint> DESCRIPTION_HINTS = List.of(
             new Hint("↑↓", "scroll"),
             new Hint("e", "edit"),
@@ -1064,17 +1064,20 @@ public final class KeyMap {
     }
 
     /**
-     * The status bar of a pull request or an issue with z, before o: lock the conversation, or unlock it. Nothing while
-     * GitHub has not said whether it is locked.
+     * The status bar of a pull request or an issue with z: lock the conversation, or unlock it. On the description it
+     * follows R, where a comment has H, so a narrow bar keeps it; elsewhere it comes before o. Nothing while GitHub has
+     * not said whether it is locked.
      */
-    public static List<Hint> withLock(List<Hint> hints, Optional<PullOperation> lock) {
+    public static List<Hint> withLock(List<Hint> hints, Optional<PullOperation> lock, boolean description) {
         if (lock.isEmpty()) {
             return hints;
         }
         List<Hint> next = new ArrayList<>(hints);
-        int browser = next.stream().map(Hint::key).toList().indexOf("o");
+        List<String> keys = next.stream().map(Hint::key).toList();
+        int reply = description ? keys.indexOf("R") : -1;
+        int browser = keys.indexOf("o");
         next.add(
-                browser < 0 ? next.size() : browser,
+                reply >= 0 ? reply + 1 : browser < 0 ? next.size() : browser,
                 new Hint("z", lock.get() == PullOperation.LOCK ? "lock" : "unlock"));
         return List.copyOf(next);
     }
@@ -2153,6 +2156,7 @@ public final class KeyMap {
                     List.of(
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
+                            new Hint("z W", "Lock or unlock the conversation; subscribe"),
                             new Hint("v e l g C b B", "Diff, title, labels, Copilot, checks; B base"))),
             new HelpSection(
                     "Inbox and feed",

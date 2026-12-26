@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.LockReason;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.util.List;
@@ -148,10 +149,59 @@ class LockTest {
         List<KeyMap.Hint> hints = List.of(new KeyMap.Hint("c", "comment"), new KeyMap.Hint("o", "browser"));
         assertEquals(
                 List.of(new KeyMap.Hint("c", "comment"), new KeyMap.Hint("z", "lock"), new KeyMap.Hint("o", "browser")),
-                KeyMap.withLock(hints, Optional.of(PullOperation.LOCK)));
+                KeyMap.withLock(hints, Optional.of(PullOperation.LOCK), false));
         assertEquals(
                 new KeyMap.Hint("z", "unlock"),
-                KeyMap.withLock(hints, Optional.of(PullOperation.UNLOCK)).get(1));
-        assertEquals(hints, KeyMap.withLock(hints, Optional.empty()));
+                KeyMap.withLock(hints, Optional.of(PullOperation.UNLOCK), false).get(1));
+        assertEquals(hints, KeyMap.withLock(hints, Optional.empty(), false));
+    }
+
+    /** The status bar as a terminal this wide draws it, without the hints that do not fit. */
+    private static String bar(AppModel model, int width) {
+        return Frames.toPlainText(Frames.render(VIEW.render(model.state(), width, 24), width, 24))
+                .stripTrailing()
+                .lines()
+                .reduce("", (before, line) -> line);
+    }
+
+    @Test
+    void theDescriptionOffersTheLockWhereACommentOffersManage() {
+        List<KeyMap.Hint> hints =
+                List.of(new KeyMap.Hint("R", "reply"), new KeyMap.Hint("e", "title"), new KeyMap.Hint("o", "browser"));
+        assertEquals(
+                new KeyMap.Hint("z", "lock"),
+                KeyMap.withLock(hints, Optional.of(PullOperation.LOCK), true).get(1));
+        AppModel model = issue(Lock.UNLOCKED);
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
+        assertTrue(bar(model, 100).contains(" z  lock "), bar(model, 100));
+    }
+
+    @Test
+    void zInTheDescriptionPopupLocksOrUnlocks() {
+        for (AppModel model : List.of(issue(Lock.UNLOCKED), pull(Lock.UNLOCKED))) {
+            model.update(Command.OPEN);
+            assertTrue(model.state().reader().orElseThrow().description());
+            assertTrue(bar(model, 80).contains(" z  lock "), bar(model, 80));
+            model.update(Command.LOCK);
+            assertTrue(model.state().reader().isEmpty());
+            assertInstanceOf(PullPopup.Lock.class, model.state().detailPopup().orElseThrow());
+        }
+        AppModel locked = issue(HEATED);
+        locked.update(Command.OPEN);
+        assertTrue(bar(locked, 80).contains(" z  unlock "), bar(locked, 80));
+        locked.update(Command.LOCK);
+        assertTrue(locked.state().reader().isEmpty());
+        assertEquals(Optional.of(PullOperation.UNLOCK), detail(locked).proposed());
+    }
+
+    @Test
+    void theHelpFindsTheLock() {
+        for (String keyword : List.of("lock", "unlock", "conversation")) {
+            assertTrue(
+                    KeyMap.matching(keyword).stream()
+                            .flatMap(section -> section.hints().stream())
+                            .anyMatch(hint -> hint.key().startsWith("z ")),
+                    keyword);
+        }
     }
 }

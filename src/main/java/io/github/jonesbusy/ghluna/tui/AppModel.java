@@ -2553,6 +2553,8 @@ public final class AppModel {
             case MODERATE ->
                 !reader.description() && popupAllowed() ? openModerate(Optional.of(reader.comment())) : Effect.NONE;
             case REACT -> popupAllowed() ? openReactions(Optional.of(reader)) : Effect.NONE;
+            // The lock is on the whole conversation: offered on the description, as H is on a comment
+            case LOCK -> reader.description() && popupAllowed() ? lockOrUnlock() : Effect.NONE;
             case LINKED -> openReaderLinks(reader, links);
             default -> Effect.NONE;
         };
@@ -2884,10 +2886,10 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(Note.refused("Still loading " + what))));
             return Effect.NONE;
         }
+        setReader(Optional.empty());
         if (lock.get().locked()) {
             return proposeDetail(PullOperation.UNLOCK);
         }
-        setReader(Optional.empty());
         updateDetail(current -> current.withProposed(Optional.empty())
                 .withNote(Optional.empty())
                 .withPopup(Optional.of(PullPopup.Lock.of())));
