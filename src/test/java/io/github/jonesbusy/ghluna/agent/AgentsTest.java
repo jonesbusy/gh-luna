@@ -779,4 +779,19 @@ class AgentsTest {
         script(bin, "claude", "echo broken; exit 1\n");
         assertEquals(Optional.empty(), agents().version(AgentKind.CLAUDE));
     }
+
+    @Test
+    void aTabWhoseAgentHerdrNeverAnswersAboutIsNotLeftOpen() throws IOException {
+        Path calls = herdr(
+                refusal("agent_not_found"),
+                "exec sleep 30",
+                "echo '{\"result\":{\"pane\":{\"terminal_id\":\"term_7\"}}}'");
+        Herdr herdr = new Herdr(bin.resolve("herdr"), Optional.of("w1"), Duration.ofSeconds(2), Duration.ofMillis(100));
+        IOException late = assertThrows(
+                IOException.class,
+                () -> herdr.start(AgentKind.PI, clone, "p1", List.of(), "t", Map.of(), false, Optional.empty()));
+        assertEquals("Herdr did not answer in time", late.getMessage());
+        List<String> seen = Files.readAllLines(calls);
+        assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(3, 5));
+    }
 }

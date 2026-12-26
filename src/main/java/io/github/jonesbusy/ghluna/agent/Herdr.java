@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
@@ -28,7 +29,7 @@ final class Herdr implements Terminal {
     static Herdr connect(String path, boolean windows, Function<String, String> environment) throws IOException {
         Path program = Executables.onPath("herdr", path, windows)
                 .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
-        return new Herdr(program, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")));
+        return new Herdr(program, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")), ANSWER, READY);
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -42,15 +43,25 @@ final class Herdr implements Terminal {
 
     private static final Duration SHELL_LOOK = Duration.ofMillis(200);
 
+    private static final Set<String> STATUSES = Set.of("working", "idle", "blocked", "done");
+
     private static final Tab.Look GONE = new Tab.Look(State.GONE, false, 0);
 
     private final Path program;
     private final Optional<String> workspace;
+    private final Duration answer;
+    private final Duration ready;
 
-    /** @param workspace the workspace of gh-luna's own pane, where the tabs open */
-    private Herdr(Path program, Optional<String> workspace) {
+    /**
+     * @param workspace the workspace of gh-luna's own pane, where the tabs open
+     * @param answer how long Herdr may take to answer
+     * @param ready how long Herdr waits for a new agent
+     */
+    Herdr(Path program, Optional<String> workspace, Duration answer, Duration ready) {
         this.program = program;
         this.workspace = workspace.filter(id -> !id.isBlank());
+        this.answer = answer;
+        this.ready = ready;
     }
 
     /** What Herdr answered: its result, or the code and the message of its refusal. */
@@ -95,7 +106,7 @@ final class Herdr implements Terminal {
         environment.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(variable -> create.addAll(List.of("--env", variable.getKey() + "=" + variable.getValue())));
-        Answer created = run(ANSWER, folder, create);
+        Answer created = run(answer, folder, create);
         if (!created.ok()) {
             throw refused(created);
         }
@@ -110,7 +121,7 @@ final class Herdr implements Terminal {
 
         if (owner.isPresent()) {
             Answer marked = run(
-                    ANSWER,
+                    answer,
                     folder,
                     List.of(
                             "pane",
@@ -123,10 +134,23 @@ final class Herdr implements Terminal {
             if (!marked.ok()) throw refused(marked);
             verifyPane(tab, folder);
         }
-        List<String> start = new ArrayList<>(List.of("agent", "start", name, "--kind", kind.program()));
-        start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(READY.toMillis()), "--"));
+        try {
+            return startIn(tab, kind, folder, arguments);
+        } catch (IOException failed) {
+            // The pane of a write task stays for the user to inspect
+            if (owner.isEmpty()) {
+                closeQuietly(tab);
+            }
+            throw failed;
+        }
+    }
+
+    /** Starts the agent in the pane of {@code tab}, once its shell takes a command. */
+    private Started startIn(Tab tab, AgentKind kind, Path folder, List<String> arguments) throws IOException {
+        List<String> start = new ArrayList<>(List.of("agent", "start", tab.name(), "--kind", kind.program()));
+        start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(ready.toMillis()), "--"));
         start.addAll(arguments);
-        Answer started = run(READY.plus(ANSWER), folder, start);
+        Answer started = run(ready.plus(answer), folder, start);
         // Refused before anything was typed: the tab's shell is still running its startup files
         long deadline = System.nanoTime() + SHELL.toNanos();
         while (started.code().equals("agent_pane_busy") && System.nanoTime() < deadline) {
@@ -137,7 +161,7 @@ final class Herdr implements Terminal {
                 break;
             }
             verifyPane(tab, folder);
-            started = run(READY.plus(ANSWER), folder, start);
+            started = run(ready.plus(answer), folder, start);
         }
         if (started.ok()) {
             return new Started(tab, true);
@@ -146,16 +170,16 @@ final class Herdr implements Terminal {
         if (started.code().equals("agent_not_ready")) {
             return new Started(tab, false);
         }
-        if (owner.isPresent())
+        if (tab.owner().isPresent()) {
             throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
                     + ": " + started.message());
-        closeQuietly(tab);
+        }
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
     }
 
     @Override
     public Map<Tab, Tab.Look> owned() throws IOException {
-        Answer found = run(ANSWER, anywhere(), List.of("agent", "list"));
+        Answer found = ask(List.of("agent", "list"));
         if (!found.ok()) throw refused(found);
         JsonNode agents = found.result().path("agents");
         if (!agents.isArray()) throw new IOException("Herdr did not list its agents. Check its version with !");
@@ -178,16 +202,19 @@ final class Herdr implements Terminal {
     }
 
     private static void verifyOwner(Tab tab, JsonNode pane) throws IOException {
-        if (tab.owner().isPresent()
-                && (!tab.owner().get().equals(pane.path("tokens").path("luna").asText(""))
-                        || !tab.pane().equals(pane.path("pane_id").asText(""))
-                        || !tab.terminal().equals(pane.path("terminal_id").asText(""))))
+        if (tab.owner().isEmpty()) {
+            return;
+        }
+        if (!tab.owner().get().equals(pane.path("tokens").path("luna").asText(""))
+                || !tab.pane().equals(pane.path("pane_id").asText(""))
+                || !tab.terminal().equals(pane.path("terminal_id").asText(""))) {
             throw new IOException("Cannot verify ownership of Herdr pane " + tab.pane());
+        }
     }
 
     private void verifyPane(Tab tab, Path folder) throws IOException {
         if (tab.owner().isEmpty()) return;
-        Answer found = run(ANSWER, anywhere(), List.of("pane", "get", tab.pane()));
+        Answer found = ask(List.of("pane", "get", tab.pane()));
         if (!found.ok()) throw refused(found);
         JsonNode pane = found.result().path("pane");
         verifyOwner(tab, pane);
@@ -196,9 +223,13 @@ final class Herdr implements Terminal {
             throw new IOException("Herdr pane " + tab.pane() + " did not open in " + folder);
     }
 
+    private Answer agent(String name) throws IOException {
+        return ask(List.of("agent", "get", name));
+    }
+
     /** The agent named {@code name}, when it runs. */
     private Optional<Started> running(String name) throws IOException {
-        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", name));
+        Answer found = agent(name);
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
                 return Optional.empty();
@@ -221,7 +252,7 @@ final class Herdr implements Terminal {
     /** How the agent of {@code tab} stands. A pane that is not the one opened, though its id is, counts as gone. */
     @Override
     public Tab.Look look(Tab tab) throws IOException {
-        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
+        Answer found = agent(tab.name());
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
                 return GONE;
@@ -241,9 +272,10 @@ final class Herdr implements Terminal {
     private static Tab.Look look(Tab tab, JsonNode agent) throws IOException {
         if (tab.owner().isPresent()) {
             verifyOwner(tab, agent);
-            if (!List.of("working", "idle", "blocked", "done")
-                            .contains(agent.path("agent_status").asText(""))
-                    && !agent.path("launch_pending").asBoolean()) throw new IOException("Unknown Herdr agent state");
+            boolean known = STATUSES.contains(agent.path("agent_status").asText(""));
+            if (!known && !agent.path("launch_pending").asBoolean()) {
+                throw new IOException("Unknown Herdr agent state");
+            }
         }
         return new Tab.Look(
                 state(agent),
@@ -265,7 +297,7 @@ final class Herdr implements Terminal {
         if (tab.thread().isEmpty()) {
             return false;
         }
-        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
+        Answer found = agent(tab.name());
         return found.ok() && showsAnother(tab, found.result().path("agent"));
     }
 
@@ -280,11 +312,11 @@ final class Herdr implements Terminal {
      */
     @Override
     public Tab shown(Tab tab, Optional<String> session) throws IOException {
-        long deadline = System.nanoTime() + READY.toNanos();
+        long deadline = System.nanoTime() + ready.toNanos();
         boolean confirmed = false;
         try {
             while (System.nanoTime() < deadline) {
-                Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
+                Answer found = agent(tab.name());
                 if (!found.ok()) {
                     break;
                 }
@@ -323,15 +355,15 @@ final class Herdr implements Terminal {
 
     /** What the pane of {@code tab} shows, as text; empty when Herdr does not say. */
     private String screen(Tab tab) throws IOException {
-        Output read = output(ANSWER, anywhere(), List.of("pane", "read", tab.pane()));
+        Output read = output(answer, anywhere(), List.of("pane", "read", tab.pane()));
         return read.exitCode() == 0 ? read.text() : "";
     }
 
     private static State state(JsonNode agent) {
-        if (agent.path("launch_pending").asBoolean(false)) {
-            return agent.path("agent_status").asText().equals("blocked") ? State.BLOCKED : State.STARTING;
+        if (agent.path("agent_status").asText().equals("blocked")) {
+            return State.BLOCKED;
         }
-        return agent.path("agent_status").asText().equals("blocked") ? State.BLOCKED : State.READY;
+        return agent.path("launch_pending").asBoolean(false) ? State.STARTING : State.READY;
     }
 
     /**
@@ -340,11 +372,11 @@ final class Herdr implements Terminal {
      */
     @Override
     public Sent prompt(Tab tab, String text) throws IOException {
-        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
+        requireTask(tab);
         if (moved(tab)) {
             return Sent.GONE;
         }
-        Answer sent = run(ANSWER, anywhere(), List.of("agent", "prompt", tab.name(), text));
+        Answer sent = ask(List.of("agent", "prompt", tab.name(), text));
         if (sent.ok()) {
             return Sent.SENT;
         }
@@ -358,16 +390,23 @@ final class Herdr implements Terminal {
     /** Presses the stop keys in the agent of {@code tab}. */
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
-        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
+        requireTask(tab);
         if (!moved(tab)) {
             keys(tab, kind.stopKeys());
+        }
+    }
+
+    /** A write task whose pane is gone is never typed into: another agent may have taken its name. */
+    private void requireTask(Tab tab) throws IOException {
+        if (tab.owner().isPresent() && look(tab).state() == State.GONE) {
+            throw new IOException("Task pane is gone");
         }
     }
 
     private void keys(Tab tab, List<String> keys) throws IOException {
         List<String> command = new ArrayList<>(List.of("agent", "send-keys", tab.name()));
         command.addAll(keys);
-        Answer pressed = run(ANSWER, anywhere(), command);
+        Answer pressed = ask(command);
         if (!pressed.ok() && !pressed.code().equals("agent_not_found")) {
             throw refused(pressed);
         }
@@ -376,11 +415,11 @@ final class Herdr implements Terminal {
     /** Moves the focus to {@code tab}; false when it is gone. */
     @Override
     public boolean focus(Tab tab) throws IOException {
-        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
+        requireTask(tab);
         if (moved(tab)) {
             return false;
         }
-        Answer focused = run(ANSWER, anywhere(), List.of("agent", "focus", tab.name()));
+        Answer focused = ask(List.of("agent", "focus", tab.name()));
         if (focused.ok()) {
             return true;
         }
@@ -397,7 +436,7 @@ final class Herdr implements Terminal {
      */
     @Override
     public boolean close(Tab tab) throws IOException {
-        Answer found = run(ANSWER, anywhere(), List.of("pane", "get", tab.pane()));
+        Answer found = ask(List.of("pane", "get", tab.pane()));
         if (!found.ok()) {
             if (found.code().equals("pane_not_found")) {
                 return false;
@@ -408,7 +447,7 @@ final class Herdr implements Terminal {
             return false;
         }
         verifyOwner(tab, found.result().path("pane"));
-        Answer closed = run(ANSWER, anywhere(), List.of("pane", "close", tab.pane()));
+        Answer closed = ask(List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;
         }
@@ -425,8 +464,8 @@ final class Herdr implements Terminal {
         return "luna-" + id.substring(0, 18);
     }
 
-    private static IOException refused(Answer answer) {
-        return new IOException("Herdr refused: " + answer.message());
+    private static IOException refused(Answer refusal) {
+        return new IOException("Herdr refused: " + refusal.message());
     }
 
     private static Path anywhere() {
@@ -453,6 +492,10 @@ final class Herdr implements Terminal {
             throw new IOException("Herdr did not answer in time");
         }
         return new Output(ending.exitCode(), output.toString(), ending.errors());
+    }
+
+    private Answer ask(List<String> arguments) throws IOException {
+        return run(answer, anywhere(), arguments);
     }
 
     private Answer run(Duration timeout, Path folder, List<String> arguments) throws IOException {
