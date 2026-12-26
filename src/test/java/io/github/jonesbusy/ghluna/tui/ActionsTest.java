@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.JobLog;
+import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
 import io.github.jonesbusy.ghluna.github.Workflow;
@@ -648,7 +649,11 @@ class ActionsTest {
     }
 
     static AppModel pullWithChecks() {
-        return PullFixtures.openPull(PullFixtures.withChecks(
+        return PullFixtures.openPull(checkedPull());
+    }
+
+    static PullDetail checkedPull() {
+        return PullFixtures.withChecks(
                 PullFixtures.detail(PullFixtures.clean()),
                 List.of(
                         new Check(
@@ -675,7 +680,7 @@ class ActionsTest {
                                 Optional.of(56L),
                                 Optional.of(56L),
                                 Optional.of(Duration.ofSeconds(12)))),
-                Optional.empty()));
+                Optional.empty());
     }
 
     @Test

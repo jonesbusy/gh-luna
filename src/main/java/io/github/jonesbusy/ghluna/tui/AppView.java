@@ -406,7 +406,7 @@ public final class AppView {
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
                         case RepoPopup.Run run ->
                             run.log().isPresent()
-                                    ? logDialog(run.log().get(), width, height)
+                                    ? logDialog(run.log().get(), jobOffered(state), width, height)
                                     : run.stepsShown()
                                             ? runStepsDialog(run, width, height, now)
                                             : runDialog(run, width, height, now);
@@ -4076,8 +4076,16 @@ public final class AppView {
                 .length(height - 2);
     }
 
-    /** The log of a job, from its first error when it has one; ← and → jump between its steps. */
-    private Element logDialog(LogView log, int width, int height) {
+    /** Whether : hands the failed job whose log is on screen to a coding agent, which reads the clone. */
+    private static boolean jobOffered(AppState state) {
+        return state.open().path().isPresent() && JobBrief.shown(state).isPresent();
+    }
+
+    /**
+     * The log of a job, from its first error when it has one; ← and → jump between its steps. {@code agent} is whether
+     * : hands the job to a coding agent.
+     */
+    private Element logDialog(LogView log, boolean agent, int width, int height) {
         List<Element> elements = new ArrayList<>();
         int visible = readerRows(height);
         String position = "";
@@ -4113,9 +4121,19 @@ public final class AppView {
                     .map(message -> failure("Cannot read the log: " + message))
                     .orElseGet(() -> pending("Asking GitHub for the log")))));
         }
-        String keys = log.live().isPresent()
-                ? " ↑↓ scroll · end follow · o browser · esc back"
-                : " ↑↓ scroll · ←→ step · o browser · esc back";
+        List<String> choices = log.live().isPresent()
+                ? List.of(" ↑↓ scroll · end follow · o browser · esc back")
+                : agent
+                        ? List.of(
+                                " ↑↓ scroll · ←→ step · : explain or fix · o browser · esc back",
+                                " ↑↓ scroll · ←→ step · : explain or fix · esc back",
+                                " ↑↓ scroll · : explain or fix · esc back")
+                        : List.of(" ↑↓ scroll · ←→ step · o browser · esc back");
+        int room = readerTextWidth(width) - CharWidth.of(position);
+        String keys = choices.stream()
+                .filter(choice -> CharWidth.of(choice) <= room)
+                .findFirst()
+                .orElse(choices.getLast());
         elements.add(lineElement(line(keys + position, theme.label())));
         return popup(" " + log.title() + " ", elements)
                 .width(readerWidth(width))
@@ -4123,11 +4141,11 @@ public final class AppView {
     }
 
     /** The keys of a log: a job that runs shows its steps, and End follows them. */
-    private static List<KeyMap.Hint> logHints(LogView log, boolean failed) {
+    private static List<KeyMap.Hint> logHints(LogView log, boolean agent) {
         if (log.live().isPresent()) {
             return KeyMap.FOLLOW_HINTS;
         }
-        return failed ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
+        return agent ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
     }
 
     /**
@@ -7287,7 +7305,7 @@ public final class AppView {
                                                     : KeyMap.SECURITY_EMPTY_HINTS);
                 case RepoPopup.Run run -> {
                     List<KeyMap.Hint> hints = run.log().isPresent()
-                            ? logHints(run.log().get(), JobBrief.shown(state).isPresent())
+                            ? logHints(run.log().get(), jobOffered(state))
                             : run.stepsShown()
                                     ? KeyMap.RUN_STEP_HINTS
                                     : run.artifacts().cursor().isPresent()
@@ -7397,7 +7415,11 @@ public final class AppView {
                                     !labels.filter().isEmpty())
                             : KeyMap.LABEL_HINTS;
                 }
-                case PullPopup.Diff diff -> diffHints(width, KeyMap.DIFF_HINTS, Optional.of(diff));
+                case PullPopup.Diff diff ->
+                    diffHints(
+                            width,
+                            state.open().path().isPresent() ? KeyMap.AGENT_DIFF_HINTS : KeyMap.DIFF_HINTS,
+                            Optional.of(diff));
                 case PullPopup.Links _ -> KeyMap.LINKS_HINTS;
                 case PullPopup.Stack _ -> KeyMap.STACK_HINTS;
                 case PullPopup.StackMerge merge -> merge.confirming() ? KeyMap.CONFIRM_HINTS : KeyMap.STACK_MERGE_HINTS;
@@ -7419,7 +7441,7 @@ public final class AppView {
                             .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
-                        yield logHints(checks.log().get(), JobBrief.shown(state).isPresent());
+                        yield logHints(checks.log().get(), jobOffered(state));
                     }
                     Optional<PullScreen> pull = state.open().work().pull();
                     if (pull.flatMap(PullScreen::proposed).isPresent()) {
@@ -7526,14 +7548,14 @@ public final class AppView {
                 List<KeyMap.Hint> hints = KeyMap.withCheckOut(
                         KeyMap.withBase(pullHints(pull, state.picker().login(), onSession(state, pull)), base),
                         checkOut);
-                return backHome(state.home(), withAnswerBack(hints, open.work()));
+                return backHome(state.home(), withAnswerBack(withAgent(hints, open), open.work()));
             }
             if (open.work().issue().isPresent()) {
                 List<KeyMap.Hint> hints = issueHints(
                         open.work().issue().get(),
                         state.picker().login(),
                         onSession(state, open.work().issue().get()));
-                return backHome(state.home(), withAnswerBack(hints, open.work()));
+                return backHome(state.home(), withAnswerBack(withAgent(hints, open), open.work()));
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -7654,6 +7676,12 @@ public final class AppView {
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
         return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
+    }
+
+    /** The keys of an open pull request or issue, with : where a clone lets an agent work on it; none over a question. */
+    private static List<KeyMap.Hint> withAgent(List<KeyMap.Hint> hints, AppState.OpenRepo open) {
+        boolean asked = open.work().detail().flatMap(DetailScreen::proposed).isPresent();
+        return open.path().isPresent() && !asked ? KeyMap.withAgent(hints) : hints;
     }
 
     /** The hints of an item opened from the inbox or the feed name that screen after Esc. */
@@ -8309,10 +8337,11 @@ public final class AppView {
             case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, offer, width, height);
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
-            case PullPopup.Diff diff -> diffDialog(diff, (PullScreen) detail, width, height);
+            case PullPopup.Diff diff ->
+                diffDialog(diff, (PullScreen) detail, open.path().isPresent(), width, height);
             case PullPopup.Commits commits ->
                 commits.diff().isPresent()
-                        ? diffDialog(commits.diff().get(), (PullScreen) detail, width, height)
+                        ? diffDialog(commits.diff().get(), (PullScreen) detail, false, width, height)
                         : commitsDialog(commits, (PullScreen) detail, width, height);
             case PullPopup.Links links -> linksDialog(links, detail, agents, width, height);
             // Only a pull request is in a stack
@@ -8330,7 +8359,13 @@ public final class AppView {
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
                 checks.log().isPresent()
-                        ? logDialog(checks.log().get(), width, height)
+                        ? logDialog(
+                                checks.log().get(),
+                                open.path().isPresent()
+                                        && JobBrief.of(checks, (PullScreen) detail)
+                                                .isPresent(),
+                                width,
+                                height)
                         : checksDialog(checks, (PullScreen) detail, width, height);
             case PullPopup.Relations relations -> relationsDialog(relations, detail, open, width, height);
         };
@@ -11097,15 +11132,24 @@ public final class AppView {
 
     /**
      * The changed files, of the pull request or of one commit: an index, then each patch, scrolled by the arrows; ← and
-     * → jump between files.
+     * → jump between files. {@code agent} is whether : asks a coding agent about the pull request from here.
      */
-    private Element diffDialog(PullPopup.Diff diff, PullScreen pull, int width, int height) {
+    private Element diffDialog(PullPopup.Diff diff, PullScreen pull, boolean agent, int width, int height) {
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
         List<String> keys = diff.commit().isPresent()
                 ? List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back")
-                : List.of("↑↓ line", "space range", "tab commits", "o browser", "←→ file", "esc close");
+                : agent
+                        ? List.of(
+                                "↑↓ line",
+                                "space range",
+                                ": ask agent",
+                                "tab commits",
+                                "o browser",
+                                "←→ file",
+                                "esc close")
+                        : List.of("↑↓ line", "space range", "tab commits", "o browser", "←→ file", "esc close");
         String title = diff.commit()
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                 .orElse(" Diff ");

@@ -19,6 +19,6 @@
 ╭ │ [ERROR] Tests run: 12, Failures: 1                                       │─╮
 │ │ ✗ Process completed with exit code 1.                                    │ │
 │ │ ━━ – Upload reports · skipped                                            │ │
-│ │ ↑↓ scroll · ←→ step · o browser · esc back  lines 22–39 of 39            │ │
+│ │ ↑↓ scroll · ←→ step · : explain or fix · esc back  lines 22–39 of 39     │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  ←→  step  :  explain or fix  esc  back  q  quit           ✓ 13:00

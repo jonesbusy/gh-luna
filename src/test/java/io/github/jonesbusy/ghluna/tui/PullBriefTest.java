@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 /** A read-only question about a pull request: the diff it waits for, and what the agent gets with the prompt. */
 class PullBriefTest {
 
+    private static final KeyMap.Hint OFFERED = new KeyMap.Hint(":", "ask agent");
+
     private static final List<FileDiff> FILES = List.of(
             file("src/App.java", "@@ -1 +1 @@\n-old\n+new"),
             new FileDiff("logo.png", "", "added", 0, 0, Optional.empty()));
@@ -106,6 +108,35 @@ class PullBriefTest {
 
     private static AgentQuestion run(AppModel model) {
         return model.state().agents().latest().orElseThrow();
+    }
+
+    @Test
+    void thePullRequestAndItsDiffShowTheKey() {
+        AppModel model = opened(described(""));
+        assertTrue(AppView.hintsFor(model.state()).contains(OFFERED));
+        assertAll(
+                () -> assertTrue(frame(model, 80, 24).contains(" :  ask agent ")),
+                () -> assertTrue(frame(model, 60, 16).contains(" :  ask agent ")));
+
+        var load = assertInstanceOf(Effect.LoadDiff.class, model.update(Command.VIEW_DIFF));
+        model.onDiff(load.requestId(), FILES);
+
+        String diff = frame(model, 80, 24);
+        assertTrue(diff.contains("· : ask agent ·"), diff);
+        assertTrue(diff.contains(" :  ask agent "), diff);
+    }
+
+    @Test
+    void theKeyIsNotOfferedWithoutACloneNorOverAQuestion() {
+        AppModel remote = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        assertFalse(AppView.hintsFor(remote.state()).contains(OFFERED));
+        remote.update(Command.VIEW_DIFF);
+        assertFalse(AppView.hintsFor(remote.state()).contains(OFFERED));
+
+        AppModel model = opened(described(""));
+        model.update(Command.CLOSE);
+        assertTrue(model.state().open().work().pull().orElseThrow().proposed().isPresent());
+        assertFalse(AppView.hintsFor(model.state()).contains(OFFERED));
     }
 
     @Test

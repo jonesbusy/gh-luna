@@ -323,9 +323,9 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     /** The log of a job that failed: an agent can explain it or fix it. */
-    public static final List<Hint> FAILED_LOG_HINTS = withAgent();
+    public static final List<Hint> FAILED_LOG_HINTS = failedLogHints();
 
-    private static List<Hint> withAgent() {
+    private static List<Hint> failedLogHints() {
         List<Hint> hints = new ArrayList<>(LOG_HINTS);
         hints.add(2, new Hint(":", "explain or fix"));
         return List.copyOf(hints);
@@ -500,6 +500,20 @@ public final class KeyMap {
             new Hint("pgup/dn", "page"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    private static final Hint AGENT_HINT = new Hint(":", "ask agent");
+
+    /**
+     * The diff of a pull request of a cloned repository: : asks a coding agent about it. It comes before the comment
+     * and thread keys, so a narrow bar keeps it; the popup's own line lists those first.
+     */
+    public static final List<Hint> AGENT_DIFF_HINTS = agentDiffHints();
+
+    private static List<Hint> agentDiffHints() {
+        List<Hint> hints = new ArrayList<>(DIFF_HINTS);
+        hints.add(1, AGENT_HINT);
+        return List.copyOf(hints);
+    }
 
     /** The commit form: Ctrl+S proposes the commit, which Enter then confirms. */
     public static final List<Hint> COMMIT_HINTS =
@@ -1090,6 +1104,18 @@ public final class KeyMap {
         int after = next.stream().map(Hint::key).toList().indexOf("J");
         int esc = next.stream().map(Hint::key).toList().indexOf("esc");
         next.add((after >= 0 ? after : esc) + 1, new Hint("S", "stack"));
+        return List.copyOf(next);
+    }
+
+    /**
+     * The status bar of a pull request or an issue with :, which asks a coding agent about it. It follows Esc, J and S,
+     * where a narrow bar keeps it.
+     */
+    public static List<Hint> withAgent(List<Hint> hints) {
+        List<String> keys = hints.stream().map(Hint::key).toList();
+        int after = Math.max(keys.indexOf("esc"), Math.max(keys.indexOf("J"), keys.indexOf("S")));
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(after + 1, AGENT_HINT);
         return List.copyOf(next);
     }
 

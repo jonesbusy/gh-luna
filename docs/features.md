@@ -1377,6 +1377,9 @@ item number when you start from an issue or pull request. From an issue it also 
 [the issue itself](#start-from-an-issue). From a pull request, Read-only
 includes [the pull request and its diff](#ask-about-a-pull-request). Write includes neither, and does not check out its head.
 
+In a cloned repository, `:` is on the status bar of an issue, a pull request and its diff (`ask agent`), and of the log of a
+failed job (`explain or fix`). The diff and the log show it on the last line of their popup too.
+
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
 2. Type your instructions and press `Ctrl+S`. In Write, this creates the worktree and starts the agent.

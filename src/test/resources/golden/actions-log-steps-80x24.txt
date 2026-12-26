@@ -19,6 +19,6 @@
 ╭ │ [INFO] Building module 10                                                │─╮
 │ │ [INFO] Building module 11                                                │ │
 │ │ [INFO] Building module 12                                                │ │
-│ │ ↑↓ scroll · ←→ step · o browser · esc back  lines 1–18 of 39             │ │
+│ │ ↑↓ scroll · ←→ step · : explain or fix · esc back  lines 1–18 of 39      │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  ←→  step  :  explain or fix  esc  back  q  quit           ✓ 13:00
