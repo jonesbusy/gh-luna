@@ -58,10 +58,6 @@ public class AgentTrust {
         }
     }
 
-    Path tasks() {
-        return file.resolveSibling("agent-tasks");
-    }
-
     /** A trusted folder as it was then. */
     private record Entry(String repository, Map<String, String> files) {}
 
@@ -112,6 +108,11 @@ public class AgentTrust {
         this.file = file;
     }
 
+    /** The folder of the write tasks' receipts, beside the list. */
+    Path tasks() {
+        return file.resolveSibling("agent-tasks");
+    }
+
     /**
      * Reads what {@code folder} holds now. Blocking.
      *
@@ -149,7 +150,9 @@ public class AgentTrust {
     public synchronized void trust(Inspection seen) throws IOException {
         Entry entry = new Entry(key(seen.repository()), seen.files().runnable());
         session.put(seen.folder(), entry);
-        List<String> lines = new ArrayList<>(lines().stream()
+        // A list that cannot be read is left as it is: written over, every other folder in it would be asked about
+        // again
+        List<String> lines = new ArrayList<>(readLines().stream()
                 .filter(line -> !folderOf(line).equals(Optional.of(seen.folder().toString())))
                 .toList());
         ObjectNode line = JSON.createObjectNode();
@@ -249,8 +252,17 @@ public class AgentTrust {
         }
     }
 
+    /** The list as it is trusted from: one that cannot be read trusts nothing. */
     private List<String> lines() {
-        if (!Files.isRegularFile(file)) {
+        try {
+            return readLines();
+        } catch (IOException unreadable) {
+            return List.of();
+        }
+    }
+
+    private List<String> readLines() throws IOException {
+        if (!Files.exists(file)) {
             return List.of();
         }
         try {
@@ -258,7 +270,8 @@ public class AgentTrust {
                     .filter(line -> !line.isBlank())
                     .toList();
         } catch (IOException unreadable) {
-            return List.of();
+            // The system's message is the path alone, or a byte count
+            throw new IOException("the list of trusted folders could not be read: " + file, unreadable);
         }
     }
 }
