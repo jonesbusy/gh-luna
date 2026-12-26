@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The security alerts of the repository ({@code $}), one {@link SecurityKind} at a time: its open alerts, or every
@@ -306,19 +307,34 @@ public record SecurityPopup(
         return alerts.orElse(List.of());
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        SecurityKind kind = SecurityPopup.this.kind;
+        long requestId = SecurityPopup.this.requestId;
+        Optional<List<SecurityAlert>> alerts = SecurityPopup.this.alerts;
+        Paging paging = SecurityPopup.this.paging;
+        Optional<String> failure = SecurityPopup.this.failure;
+        int cursor = SecurityPopup.this.cursor;
+        Optional<AlertPage> page = SecurityPopup.this.page;
+        Optional<Dismissal> dismissal = SecurityPopup.this.dismissal;
+        Optional<AppState.OpenRepo.Note> note = SecurityPopup.this.note;
+        Choices choices = SecurityPopup.this.choices;
+        Fixes fixes = SecurityPopup.this.fixes;
+
+        SecurityPopup made() {
+            return new SecurityPopup(
+                    kind, requestId, alerts, paging, failure, cursor, page, dismissal, note, choices, fixes);
+        }
+    }
+
+    private SecurityPopup copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     SecurityPopup withOpened(Optional<Opened> value) {
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                paging,
-                failure,
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices.withOpened(value),
-                fixes);
+        return copy(next -> next.choices = choices.withOpened(value));
     }
 
     /** Whether a notification of the inbox opened the popup: Esc on its list goes back there. */
@@ -347,18 +363,10 @@ public record SecurityPopup(
     }
 
     SecurityPopup withMarked(Set<String> value) {
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                paging,
-                failure,
-                cursor,
-                page,
-                dismissal,
-                Optional.empty(),
-                choices.withMarked(value),
-                fixes);
+        return copy(next -> {
+            next.note = Optional.empty();
+            next.choices = choices.withMarked(value);
+        });
     }
 
     /** Whether the closed alerts of the kind shown are listed too. */
@@ -368,18 +376,7 @@ public record SecurityPopup(
 
     /** The closed alerts of the kind shown listed too, or not: the list read is asked again by the caller. */
     SecurityPopup withClosed(boolean value) {
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                paging,
-                failure,
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices.withClosed(kind, value),
-                fixes);
+        return copy(next -> next.choices = choices.withClosed(kind, value));
     }
 
     /** The order of the kind shown. */
@@ -443,18 +440,12 @@ public record SecurityPopup(
      * is added to them meanwhile. What the fixes lookup said is asked again once it does.
      */
     SecurityPopup rereading(long id) {
-        return new SecurityPopup(
-                kind,
-                id,
-                alerts,
-                new Paging(paging.next(), true, 0, Optional.empty()),
-                Optional.empty(),
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices,
-                fixes.rereading());
+        return copy(copied -> {
+            copied.requestId = id;
+            copied.paging = new Paging(paging.next(), true, 0, Optional.empty());
+            copied.failure = Optional.empty();
+            copied.fixes = fixes.rereading();
+        });
     }
 
     /** The first page GitHub listed, sorted; the cursor stays on the alert it was on, when it is still listed. */
@@ -465,18 +456,11 @@ public record SecurityPopup(
     /** {@code value} sorted in place of the alerts, the cursor on the alert it was on when it is still there. */
     private SecurityPopup listing(List<SecurityAlert> value, Paging next) {
         Optional<String> id = selected().map(SecurityAlert::id);
-        SecurityPopup listed = new SecurityPopup(
-                kind,
-                requestId,
-                Optional.of(value.stream().sorted(ORDER).toList()),
-                next,
-                Optional.empty(),
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices,
-                fixes);
+        SecurityPopup listed = copy(to -> {
+            to.alerts = Optional.of(value.stream().sorted(ORDER).toList());
+            to.paging = next;
+            to.failure = Optional.empty();
+        });
         return listed.anchoredTo(id);
     }
 
@@ -490,8 +474,7 @@ public record SecurityPopup(
     }
 
     private SecurityPopup withCursor(int value) {
-        return new SecurityPopup(
-                kind, requestId, alerts, paging, failure, value, page, dismissal, note, choices, fixes);
+        return copy(next -> next.cursor = value);
     }
 
     /** The kind's list was read: its tab no longer reads refused. */
@@ -505,22 +488,14 @@ public record SecurityPopup(
     }
 
     SecurityPopup withChoices(Choices value) {
-        return new SecurityPopup(kind, requestId, alerts, paging, failure, cursor, page, dismissal, note, value, fixes);
+        return copy(next -> next.choices = value);
     }
 
     SecurityPopup withFailure(String message) {
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                new Paging(paging.next(), false, 0, paging.failure()),
-                Optional.of(message),
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices,
-                fixes);
+        return copy(to -> {
+            to.paging = new Paging(paging.next(), false, 0, paging.failure());
+            to.failure = Optional.of(message);
+        });
     }
 
     /**
@@ -533,18 +508,7 @@ public record SecurityPopup(
 
     /** The next page is read under {@code id}. */
     SecurityPopup growing(long id) {
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                new Paging(paging.next(), false, id, Optional.empty()),
-                failure,
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices,
-                fixes);
+        return copy(to -> to.paging = new Paging(paging.next(), false, id, Optional.empty()));
     }
 
     /** Whether {@code id} is the read of the next page under way. */
@@ -577,70 +541,33 @@ public record SecurityPopup(
         if (!growsBy(id)) {
             return this;
         }
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                new Paging(paging.next(), false, 0, Optional.of(message)),
-                failure,
-                cursor,
-                page,
-                dismissal,
-                note,
-                choices,
-                fixes);
+        return copy(to -> to.paging = new Paging(paging.next(), false, 0, Optional.of(message)));
     }
 
     /** A move clears the note, which was about the alert the cursor left, and ends typing: the keyword stays. */
     SecurityPopup moved(int delta) {
         int last = Math.max(0, rows().size() - 1);
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                paging,
-                failure,
-                Math.min(Math.max(cursor + delta, 0), last),
-                page,
-                dismissal,
-                Optional.empty(),
-                choices.withFilter(kind, filter().withTyping(false)),
-                fixes);
+        return copy(next -> {
+            next.cursor = Math.min(Math.max(cursor + delta, 0), last);
+            next.note = Optional.empty();
+            next.choices = choices.withFilter(kind, filter().withTyping(false));
+        });
     }
 
     /** A new keyword starts at the top; the same keyword, typed or not, keeps the cursor. */
     SecurityPopup withFilter(ListFilter value) {
         int next = value.keyword().equals(filter().keyword()) ? cursor : 0;
-        return new SecurityPopup(
-                kind,
-                requestId,
-                alerts,
-                paging,
-                failure,
-                next,
-                page,
-                dismissal,
-                Optional.empty(),
-                choices.withFilter(kind, value),
-                fixes);
+        return copy(to -> {
+            to.cursor = next;
+            to.note = Optional.empty();
+            to.choices = choices.withFilter(kind, value);
+        });
     }
 
     /** A new order keeps the cursor on the alert it was on. */
     SecurityPopup withSort(AlertSort value) {
         Optional<String> id = selected().map(SecurityAlert::id);
-        return new SecurityPopup(
-                        kind,
-                        requestId,
-                        alerts,
-                        paging,
-                        failure,
-                        cursor,
-                        page,
-                        dismissal,
-                        note,
-                        choices.withSort(kind, value),
-                        fixes)
-                .anchoredTo(id);
+        return copy(next -> next.choices = choices.withSort(kind, value)).anchoredTo(id);
     }
 
     /** Whether the keyword asks which alerts have a fixing pull request and some read are not known yet. */
@@ -661,39 +588,26 @@ public record SecurityPopup(
 
     SecurityPopup withFixes(Fixes value) {
         Optional<String> id = selected().map(SecurityAlert::id);
-        return new SecurityPopup(
-                        kind, requestId, alerts, paging, failure, cursor, page, dismissal, note, choices, value)
-                .anchoredTo(id);
+        return copy(next -> next.fixes = value).anchoredTo(id);
     }
 
     SecurityPopup withPage(Optional<AlertPage> value) {
-        return new SecurityPopup(
-                kind, requestId, alerts, paging, failure, cursor, value, dismissal, note, choices, fixes);
+        return copy(next -> next.page = value);
     }
 
     SecurityPopup withDismissal(Optional<Dismissal> value) {
-        return new SecurityPopup(
-                kind, requestId, alerts, paging, failure, cursor, page, value, Optional.empty(), choices, fixes);
+        return copy(next -> {
+            next.dismissal = value;
+            next.note = Optional.empty();
+        });
     }
 
     /** A note under the list, or on the page when one is open. */
     SecurityPopup withNote(AppState.OpenRepo.Note value) {
         if (page.isPresent()) {
-            return new SecurityPopup(
-                    kind,
-                    requestId,
-                    alerts,
-                    paging,
-                    failure,
-                    cursor,
-                    page.map(open -> open.withNote(Optional.of(value))),
-                    dismissal,
-                    note,
-                    choices,
-                    fixes);
+            return copy(next -> next.page = page.map(open -> open.withNote(Optional.of(value))));
         }
-        return new SecurityPopup(
-                kind, requestId, alerts, paging, failure, cursor, page, dismissal, Optional.of(value), choices, fixes);
+        return copy(next -> next.note = Optional.of(value));
     }
 
     /**
