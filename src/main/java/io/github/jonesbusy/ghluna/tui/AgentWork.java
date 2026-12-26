@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -270,7 +271,9 @@ final class AgentWork {
             public boolean closeTab(Tab tab, Path folder) throws IOException {
                 boolean closed = agents.closeTab(tab, folder);
                 if (tab.owner().isPresent()) {
-                    if (!closed) throw new IOException("Could not verify task pane");
+                    if (!closed) {
+                        throw new IOException("Could not verify task pane");
+                    }
                     tasks.closed(tab);
                 }
                 return closed;
@@ -287,8 +290,9 @@ final class AgentWork {
         background("gh-luna-agents", () -> answers.found(requestId, lookup(folder)));
     }
 
+    /** Says whether an agent can start. Blocking, so that what is looked for next answers after it. */
     void check(long requestId) {
-        background("gh-luna-agents-check", () -> answers.checked(requestId, availability()));
+        answers.checked(requestId, availability());
     }
 
     /** Why no agent can start at all: outside a backend, or with none installed. Nothing about a folder. */
@@ -311,10 +315,13 @@ final class AgentWork {
             return AgentLookup.refused(NONE_INSTALLED);
         }
         try {
-            return AgentLookup.found(installed, tools.inspect(folder)).inTabs(tools.tabs());
+            return AgentLookup.found(installed, tools.inspect(folder), tools.tabs());
         } catch (UntrustedFolderException refused) {
             return AgentLookup.refused(refused.getMessage()
                     + ". No agent runs where git may not: trust the folder for git first (r on the overview asks)");
+        } catch (NoSuchFileException gone) {
+            // The system's message is the path alone
+            return AgentLookup.refused("This folder is gone, so no agent can run in it: " + folder);
         } catch (IOException | RuntimeException unchecked) {
             return AgentLookup.refused(messageOf(unchecked, "This folder could not be checked for agents"));
         }
@@ -457,7 +464,9 @@ final class AgentWork {
 
     void forget(long runId) {
         TabWatch watch = watches.remove(runId);
-        if (watch != null) watch.end();
+        if (watch != null) {
+            watch.end();
+        }
         exports.remove(runId);
     }
 
@@ -619,6 +628,12 @@ final class AgentWork {
         private boolean working;
         private Record record;
 
+        /** Whether the screen was told that the pane of a write task could not be verified, and nothing else since. */
+        private boolean lost;
+
+        /** Whether a message was dropped then: why it did not go stays on screen. */
+        private boolean dropped;
+
         /** Herdr's counter at the last look, and at the last export. */
         private long changes;
 
@@ -717,7 +732,7 @@ final class AgentWork {
 
         /** One look at the tab; false once it is gone for good or was closed. */
         private boolean step() throws InterruptedException {
-            Tab.State now = state;
+            Tab.State now;
             try {
                 Tab.Look look = tools.tabState(tab, folder);
                 now = look.state();
@@ -728,7 +743,9 @@ final class AgentWork {
                 }
             } catch (IOException | RuntimeException unknown) {
                 working = false;
-                if (tab.owner().isPresent()) {
+                if (tab.owner().isPresent() && (!lost || !outbox.isEmpty())) {
+                    lost = true;
+                    dropped |= !outbox.isEmpty();
                     outbox.clear();
                     answers.tabFailed(runId, messageOf(unknown, "Unknown task state"));
                 }
@@ -773,7 +790,14 @@ final class AgentWork {
                 answers.tabState(runId, Tab.State.GONE);
                 return false;
             }
-            if (now != null && now != state) {
+            if (lost) {
+                lost = false;
+                if (!dropped) {
+                    answers.tabOpened(runId, new Agents.Opened(tab, session.orElseThrow(), now != Tab.State.BLOCKED));
+                }
+                dropped = false;
+            }
+            if (now != state) {
                 state = now;
                 answers.tabState(runId, now);
             }

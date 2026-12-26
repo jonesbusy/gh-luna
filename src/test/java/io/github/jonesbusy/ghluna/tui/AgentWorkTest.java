@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import java.io.IOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -934,5 +935,51 @@ class AgentWorkTest {
         int reads = tools.reads.get();
         Thread.sleep(200);
         assertEquals(reads, tools.reads.get());
+    }
+
+    private static final Tab TASK = new Tab("w1:p9", "term_9", "luna-9", Optional.of("token"));
+
+    private static void watchTask(AgentWork work, Optional<String> message) {
+        work.talk(1, AgentKind.CLAUDE, CLONE, Optional.of("s-1"), Optional.of(TASK), message, "t", false);
+    }
+
+    @Test
+    void aWriteTaskHerdrLostForAMomentIsTakenUpAgain() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.unavailable = true;
+        Recorded answers = new Recorded();
+        watchTask(quick(tools, answers), Optional.empty());
+        assertEquals("Herdr unavailable", answers.until(Failed.class).message());
+        int reads = tools.reads.get();
+        eventually(() -> tools.reads.get() >= reads + 5);
+        assertFalse(answers.answers.stream().anyMatch(Failed.class::isInstance), "said once");
+
+        tools.unavailable = false;
+        Agents.Opened again = answers.until(Agents.Opened.class);
+        assertEquals(new Agents.Opened(TASK, "s-1", true), again);
+        assertEquals(List.of(), tools.calls, "the tab is the same one");
+    }
+
+    @Test
+    void aMessageDroppedWhileHerdrWasLostStaysSaid() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.unavailable = true;
+        Recorded answers = new Recorded();
+        watchTask(quick(tools, answers), Optional.of("Run the tests"));
+        answers.until(Failed.class);
+        tools.unavailable = false;
+        answers.until(Tab.State.class);
+        Thread.sleep(100);
+        assertFalse(answers.answers.stream().anyMatch(Agents.Opened.class::isInstance));
+        assertEquals(List.of(), tools.sent, "never sent later on its own");
+    }
+
+    @Test
+    void aFolderDeletedSinceIsSaidInWords() {
+        FakeTools tools = new FakeTools();
+        tools.inspectFailure = new NoSuchFileException(CLONE.toString());
+        String why =
+                new AgentWork(tools, new Recorded()).lookup(CLONE).refusal().orElseThrow();
+        assertEquals("This folder is gone, so no agent can run in it: " + CLONE, why);
     }
 }

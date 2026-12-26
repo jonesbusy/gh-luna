@@ -16,12 +16,7 @@ final class PiRecord extends AgentRecord {
         }
         JsonNode message = entry.path("message");
         switch (message.path("role").asText()) {
-            case "user" -> {
-                String text = plain(message.path("content")).strip();
-                if (!text.isEmpty()) {
-                    question(text);
-                }
-            }
+            case "user" -> question(plain(message.path("content")));
             case "assistant" -> assistant(message);
             default -> {}
         }

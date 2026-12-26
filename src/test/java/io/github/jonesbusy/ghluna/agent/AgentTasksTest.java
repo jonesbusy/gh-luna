@@ -170,11 +170,13 @@ class AgentTasksTest {
         program("herdr", fake);
         var opened = tasks.launch(task);
         var restarted = new AgentTasks(git, trust, agents);
-        assertEquals(Optional.of(opened.tab()), restarted.recover().getFirst().tab());
+        assertEquals(
+                Optional.of(opened.tab()), restarted.recover().getFirst().live().map(AgentTasks.Live::tab));
         agents.send(opened.tab(), task.folder(), "continue");
         agents.stopTab(task.kind(), opened.tab(), task.folder());
         program("herdr", fake.replace(task.id(), "lost"));
-        assertTrue(restarted.recover().getFirst().tab().isEmpty());
+        assertTrue(
+                restarted.recover().getFirst().live().map(AgentTasks.Live::tab).isEmpty());
         assertThrows(IOException.class, () -> agents.closeTab(opened.tab(), task.folder()));
         String calls = Files.readString(root.resolve("calls"));
         assertTrue(calls.contains("--cwd " + task.folder() + " --label repo " + task.branch() + " --no-focus"));
@@ -228,9 +230,9 @@ class AgentTasksTest {
         assertEquals(Optional.of(id), opened.tab().thread());
         assertEquals(
                 Optional.of(opened.tab()),
-                new AgentTasks(git, trust, agents).recover().getFirst().tab());
+                new AgentTasks(git, trust, agents).recover().getFirst().live().map(AgentTasks.Live::tab));
         program("herdr", fakeHerdr(task).replace(task.id(), "lost"));
-        assertTrue(tasks.recover().getFirst().tab().isEmpty());
+        assertTrue(tasks.recover().getFirst().live().map(AgentTasks.Live::tab).isEmpty());
     }
 
     @Test
@@ -244,5 +246,18 @@ class AgentTasksTest {
         assertTrue(tasks.recover().isEmpty());
         assertEquals("important", Files.readString(output));
         assertTrue(Files.isDirectory(task.folder()));
+    }
+
+    @Test
+    void anAgentFoundOnlyInTheRepositoryIsSaidAsSuch() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        Path inside = Files.createDirectory(task.folder().resolve("bin"));
+        Files.move(root.resolve("claude"), inside.resolve("claude"));
+        var env = Map.of("HERDR_ENV", "1", "PATH", inside + ":" + root);
+        var hostile = new Agents(_ -> {}, env::get, false, Duration.ofSeconds(10), Map.of());
+        IOException refused = assertThrows(IOException.class, () -> hostile.delegate(task));
+        assertEquals(
+                "Claude Code was found only inside this repository, where gh-luna runs nothing", refused.getMessage());
     }
 }

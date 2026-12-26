@@ -3,6 +3,8 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -47,5 +49,20 @@ class AgentAnswerTextTest {
         // The rows of the first two paragraphs are the very same objects: they were kept, not laid out again
         assertSame(before.getFirst(), after.getFirst());
         assertEquals("Third grows", after.getLast().text());
+    }
+
+    @Test
+    void aConversationIsLaidOutOnceForAllItsFrames() {
+        AgentQuestion first = AgentQuestion.asked(
+                1, PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, "One?", TestClock.NOW);
+        AgentQuestion second = first.with(
+                        List.of(new AgentEvent.TextAdded("First."), new AgentEvent.Done()), TestClock.NOW)
+                .followedUp(2, "Two?", TestClock.NOW);
+        List<CommentText.Row> rows = AgentAnswerText.rows(second, 60);
+        assertSame(rows, AgentAnswerText.rows(second.withSeen(), 60));
+
+        AgentQuestion more = second.with(List.of(new AgentEvent.TextAdded("Second.")), TestClock.NOW);
+        assertEquals("Second.", AgentAnswerText.rows(more, 60).getLast().text());
+        assertEquals(rows, AgentAnswerText.rows(second, 60));
     }
 }

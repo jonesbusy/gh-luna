@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.agent;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -309,5 +310,21 @@ class AgentTrustTest {
         assertEquals(2, AgentFiles.read(clone, 3, 10).runnable().size());
         assertThrows(IOException.class, () -> AgentFiles.read(clone, 2, 10));
         assertThrows(IOException.class, () -> AgentFiles.read(clone, 3, 9));
+    }
+
+    @Test
+    void aListThatCannotBeReadIsNotWrittenOver() throws IOException {
+        trustNow();
+        // Not UTF-8: a line of it was broken by hand
+        byte[] broken = Files.readAllBytes(list);
+        broken[broken.length - 3] = (byte) 0xff;
+        Files.write(list, broken);
+
+        AgentTrust trust = trust();
+        IOException unsaved = assertThrows(IOException.class, () -> trust.trust(trust.inspect(clone)));
+
+        assertTrue(unsaved.getMessage().contains("could not be read"), unsaved.getMessage());
+        assertArrayEquals(broken, Files.readAllBytes(list));
+        assertTrue(trust.inspect(clone).trusted(), "it still counts for this run");
     }
 }

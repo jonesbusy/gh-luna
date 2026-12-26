@@ -269,7 +269,8 @@ class AgentsScreenTest {
                 "",
                 Optional.empty(),
                 "",
-                false);
+                false,
+                Optional.empty());
         AgentQuestion recent = AgentQuestion.asked(3, repo, folder, AgentKind.OPENCODE, "Recent", TestClock.NOW);
 
         List<AgentQuestion> rows = AgentList.INITIAL.rows(List.of(old, waiting, recent));

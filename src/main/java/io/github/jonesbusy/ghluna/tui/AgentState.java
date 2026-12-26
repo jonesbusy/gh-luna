@@ -34,10 +34,6 @@ public record AgentState(
         list = list == null ? AgentList.INITIAL : list;
     }
 
-    public AgentState(List<AgentQuestion> runs, Optional<AgentPopup> popup, Optional<AgentKind> chosen) {
-        this(runs, popup, chosen, AgentList.INITIAL);
-    }
-
     public Optional<AgentQuestion> run(long id) {
         return runs.stream().filter(run -> run.id() == id).findFirst();
     }

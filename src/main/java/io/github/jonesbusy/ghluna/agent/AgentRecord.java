@@ -60,16 +60,14 @@ abstract class AgentRecord {
         }
     }
 
-    /** A new question: the turn before ends here, whatever it said. */
+    /** A new question: the turn before ends here, whatever it said. Blank, it is none. */
     final void question(String text) {
+        if (text.isBlank()) {
+            return;
+        }
         close();
         open = true;
         question = text.strip();
-    }
-
-    /** Whether a question was read: what an agent says before one belongs to a part of the record not read. */
-    final boolean asked() {
-        return open;
     }
 
     /** A block of the answer: blocks are paragraphs apart. */

@@ -110,7 +110,7 @@ final class AgentFixtures {
 
     /** The editor open on a folder already trusted, with {@code installed} found and the first one chosen. */
     static void editing(AppModel model, List<AgentKind> installed) {
-        lookedUp(model, AgentLookup.found(installed, trusted()));
+        lookedUp(model, AgentLookup.found(installed, trusted(), false));
         if (installed.size() > 1) {
             model.update(Command.OPEN);
         }

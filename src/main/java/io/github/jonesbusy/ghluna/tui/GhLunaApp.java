@@ -819,9 +819,9 @@ public final class GhLunaApp extends ToolkitApp {
                         post(() -> run(model.onCleaned(clean.id(), Optional.of(messageOf(error)))));
                     }
                 });
-            case AppModel.Effect.CheckAgents check -> {
-                agents.check(check.requestId());
-                background("gh-luna-recover", () -> {
+            case AppModel.Effect.CheckAgents check ->
+                background("gh-luna-agents-check", () -> {
+                    agents.check(check.requestId());
                     try {
                         var saved = tasks.recover();
                         post(() -> run(model.recovered(check.requestId(), saved)));
@@ -829,7 +829,6 @@ public final class GhLunaApp extends ToolkitApp {
                         post(() -> run(model.onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
                     }
                 });
-            }
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();
