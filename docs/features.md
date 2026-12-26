@@ -962,7 +962,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   GitHub's reason (off-topic, too heated, resolved, spam) or `without a reason`. Only collaborators may comment or
   react then. `z` opens the lock popup: lock without a reason, or as one of GitHub's; Enter proposes it, and a second
   Enter locks it. On a locked conversation, `z` proposes unlocking it instead. The status bar says which (`z lock` or
-  `z unlock`). It is read again first, so one already in that state is reported; GitHub refuses it without push
+  `z unlock`), right after `R reply` on the description, where a comment has `H manage`. `z` works in the description
+  popup too. It is read again first, so one already in that state is reported; GitHub refuses it without push
   access, and gh-luna shows its reason.
 - **Subscribe and unsubscribe:** `W` on a pull request or an issue proposes subscribing to it, so GitHub notifies you
   of all its activity, or unsubscribing from it when you are subscribed: GitHub then notifies you only when you take

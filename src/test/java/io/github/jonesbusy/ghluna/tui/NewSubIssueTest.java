@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -124,6 +125,7 @@ class NewSubIssueTest {
     void theStatusBarOffersNOnceTheIssueArrived() {
         AppModel model =
                 IssueFixtures.opened(IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), ""), List.of());
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
         String wide = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 160, 24), 160, 24));
         assertTrue(wide.contains("sub-issue"), wide);
     }
