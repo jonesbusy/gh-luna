@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The agents screen: every run gh-luna started in the session, in all repositories. The cursor is a run's id, not a row
@@ -169,49 +170,66 @@ public record AgentList(
         return withCursor(Optional.of(rows.get(at).id()));
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        Optional<Long> cursor = AgentList.this.cursor;
+        Set<Long> marked = AgentList.this.marked;
+        ListFilter filter = AgentList.this.filter;
+        AgentSort sort = AgentList.this.sort;
+        Optional<Proposal> proposed = AgentList.this.proposed;
+        Optional<Note> note = AgentList.this.note;
+        Back back = AgentList.this.back;
+        Optional<String> unavailable = AgentList.this.unavailable;
+        long checkId = AgentList.this.checkId;
+
+        AgentList made() {
+            return new AgentList(cursor, marked, filter, sort, proposed, note, back, unavailable, checkId);
+        }
+    }
+
+    private AgentList copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     AgentList withCursor(Optional<Long> value) {
-        return new AgentList(value, marked, filter, sort, proposed, note, back, unavailable, checkId);
+        return copy(next -> next.cursor = value);
     }
 
     AgentList withMarked(Set<Long> ids) {
-        return new AgentList(cursor, ids, filter, sort, proposed, note, back, unavailable, checkId);
+        return copy(next -> next.marked = ids);
     }
 
     AgentList withFilter(ListFilter value) {
-        return new AgentList(
-                cursor,
-                filter.keyword().equals(value.keyword()) ? marked : Set.of(),
-                value,
-                sort,
-                proposed,
-                note,
-                back,
-                unavailable,
-                checkId);
+        return copy(next -> {
+            next.marked = filter.keyword().equals(value.keyword()) ? marked : Set.of();
+            next.filter = value;
+        });
     }
 
     AgentList withSort(AgentSort value) {
-        return new AgentList(cursor, marked, filter, value, proposed, note, back, unavailable, checkId);
+        return copy(next -> next.sort = value);
     }
 
     AgentList withProposed(Optional<Proposal> value) {
-        return new AgentList(cursor, marked, filter, sort, value, note, back, unavailable, checkId);
+        return copy(next -> next.proposed = value);
     }
 
     AgentList withNote(Optional<Note> value) {
-        return new AgentList(cursor, marked, filter, sort, proposed, value, back, unavailable, checkId);
+        return copy(next -> next.note = value);
     }
 
     AgentList withBack(Back value) {
-        return new AgentList(cursor, marked, filter, sort, proposed, note, value, unavailable, checkId);
+        return copy(next -> next.back = value);
     }
 
     AgentList checking(long id) {
-        return new AgentList(cursor, marked, filter, sort, proposed, note, back, unavailable, id);
+        return copy(next -> next.checkId = id);
     }
 
     AgentList withUnavailable(Optional<String> value) {
-        return new AgentList(cursor, marked, filter, sort, proposed, note, back, value, checkId);
+        return copy(next -> next.unavailable = value);
     }
 
     private static boolean matchesText(AgentQuestion run, FilterQuery.Term term) {
