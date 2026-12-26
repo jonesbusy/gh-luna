@@ -170,5 +170,14 @@ class AgentsScreenGoldenTest {
         model.update(Command.SHOW_DASHBOARD);
         assertFrame("agents-announced-80x24.txt", model.state(), 80, 24);
         assertFrame("agents-announced-60x16.txt", model.state(), 60, 16);
+        model.update(Command.QUIT);
+        assertFrame("quit-local-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().quitAsked());
+        assertEquals(
+                1,
+                model.state().agents().runs().stream()
+                        .filter(AgentQuestion::running)
+                        .count());
     }
 }

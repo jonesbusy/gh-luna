@@ -197,7 +197,9 @@ public final class LiveCommand {
     public static void stopAll() {
         List<LiveCommand> running = List.copyOf(RUNNING);
         running.forEach(LiveCommand::stop);
-        running.forEach(LiveCommand::await);
+        CompletableFuture.allOf(running.stream().map(command -> command.ended).toArray(CompletableFuture[]::new))
+                .completeOnTimeout(null, 3, TimeUnit.SECONDS)
+                .join();
     }
 
     private static void endAll() {

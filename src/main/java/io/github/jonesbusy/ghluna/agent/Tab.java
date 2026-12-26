@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * @param pane Herdr's id of the pane, such as {@code w1:p4}
  * @param terminal Herdr's id of the terminal in that pane, such as {@code term_66377bd538b1a2}
  * @param name the agent's name in Herdr, which gh-luna gave it
- * @param owner the token on the pane of a write task, which says that it is gh-luna's
+ * @param owner the identity on a managed pane, which says that it is gh-luna's
  * @param thread the conversation the tab must show, for an agent whose title says which one it shows
  */
 public record Tab(String pane, String terminal, String name, Optional<String> owner, Optional<String> thread) {
@@ -52,6 +52,10 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
 
     public Tab(String pane, String terminal, String name, Optional<String> owner) {
         this(pane, terminal, name, owner, Optional.empty());
+    }
+
+    public boolean writable() {
+        return owner.filter(value -> value.startsWith("W1.")).isPresent();
     }
 
     Tab showing(String session) {

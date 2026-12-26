@@ -59,7 +59,7 @@ class AgentTasksTest {
         agents = new Agents(trust::require, env::get, false, Duration.ofSeconds(10), Map.of());
         tasks = new AgentTasks(git, trust, agents);
         program("claude", "exit 1");
-        program("herdr", "echo '{\"result\":{\"panes\":[]}}'");
+        program("herdr", "echo '{\"result\":{\"agents\":[]}}'");
     }
 
     void program(String name, String script) throws IOException {
@@ -90,7 +90,6 @@ class AgentTasksTest {
         assertEquals("staged", git(source, "show", ":file"));
         assertEquals("dirty", Files.readString(source.resolve("file")));
         Files.writeString(a.folder().resolve("extra"), "keep");
-        tasks.clean(a);
         assertEquals("keep", Files.readString(a.folder().resolve("extra")));
         assertEquals(a.branch(), git(a.folder(), "branch", "--show-current"));
         assertTrue(Files.exists(b.folder()));
@@ -122,43 +121,15 @@ class AgentTasksTest {
     }
 
     @Test
-    void severalTasksAreForgottenAtOnce() throws Exception {
-        List<AgentTask> all = new ArrayList<>();
-        for (int count = 0; count < 4; count++) {
-            AgentTask task = plan();
-            tasks.prepare(task, "HEAD");
-            Files.writeString(task.folder().resolve("unsaved"), "keep");
-            all.add(task);
-        }
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var cleaned = all.stream()
-                    .map(task -> pool.submit(() -> {
-                        tasks.clean(task);
-                        return true;
-                    }))
-                    .toList();
-            for (var each : cleaned) {
-                assertTrue(each.get());
-            }
-        }
-        assertTrue(tasks.recover().isEmpty());
-        for (AgentTask task : all) {
-            assertTrue(Files.exists(task.folder().resolve("unsaved")));
-        }
-    }
-
-    @Test
     void collisionAndFailedLaunchNeverStartInSource() throws IOException {
         AgentTask collision = plan();
         git(source, "branch", collision.branch());
         assertThrows(IOException.class, () -> tasks.prepare(collision, "HEAD"));
-        tasks.clean(collision);
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
         program("herdr", "exit 1");
         assertThrows(IOException.class, () -> tasks.launch(task));
         assertTrue(Files.exists(task.folder()));
-        tasks.clean(task);
         assertTrue(Files.exists(source));
     }
 
@@ -170,46 +141,84 @@ class AgentTasksTest {
         program("herdr", fake);
         var opened = tasks.launch(task);
         var restarted = new AgentTasks(git, trust, agents);
-        assertEquals(
-                Optional.of(opened.tab()), restarted.recover().getFirst().live().map(AgentTasks.Live::tab));
-        agents.send(opened.tab(), task.folder(), "continue");
+        assertEquals(opened.tab(), restarted.recover().getFirst().tab());
+        tasks.send(opened.tab(), task.folder(), "continue");
+        git(task.folder(), "switch", "-c", "changed");
+        assertThrows(IOException.class, () -> tasks.send(opened.tab(), task.folder(), "continue"));
         agents.stopTab(task.kind(), opened.tab(), task.folder());
-        program("herdr", fake.replace(task.id(), "lost"));
-        assertTrue(
-                restarted.recover().getFirst().live().map(AgentTasks.Live::tab).isEmpty());
+        program("herdr", fake.replace("\"claude\"", "\"pi\""));
+        assertTrue(restarted.recover().isEmpty());
         assertThrows(IOException.class, () -> agents.closeTab(opened.tab(), task.folder()));
+        program("herdr", fake.replace("term7", "replacement"));
+        assertTrue(restarted.recover().isEmpty());
+        assertFalse(agents.closeTab(opened.tab(), task.folder()));
         String calls = Files.readString(root.resolve("calls"));
         assertTrue(calls.contains("--cwd " + task.folder() + " --label repo " + task.branch() + " --no-focus"));
-        assertTrue(calls.contains("pane report-metadata p7 --source custom:gh-luna --token luna=" + task.id()));
+        assertTrue(calls.contains("pane report-metadata p7 --source custom:gh-luna --token luna="));
         assertTrue(calls.contains("-- --session-id " + task.session()));
         assertFalse(calls.contains("--tools"));
         assertFalse(calls.contains("pane close"));
         program("herdr", fake);
         assertTrue(agents.closeTab(opened.tab(), task.folder()));
-        restarted.closed(opened.tab());
         assertTrue(Files.exists(task.folder()));
-        restarted.clean(task);
-        assertTrue(restarted.recover().isEmpty());
+        assertFalse(Files.exists(root.resolve("agent-tasks")));
+    }
+
+    @Test
+    void twoInstancesFindTheSameReadOnlyTabWithoutHistoryOrTrust() throws IOException {
+        AgentTask task = plan();
+        String fake = fakeHerdr(task)
+                .replace(task.folder().toString(), source.toString())
+                .replace("\"done\"", "\"working\"");
+        program("herdr", fake);
+        var opened = agents.openTab(
+                task.kind(), source, Optional.of(task.session()), "Review", false, Optional.of(task.repo()));
+        var found = tasks.recover().getFirst();
+        assertEquals(found, new AgentTasks(git, trust, agents).recover().getFirst());
+        assertFalse(found.write());
+        assertEquals(source, found.task().source());
+        assertEquals(task.repo(), found.task().repo());
+        assertTrue(found.look().working());
+        Tab tab = found.tab();
+        assertEquals(opened.tab(), tab);
+        Files.writeString(source.resolve(".mcp.json"), "{}");
+        assertThrows(IOException.class, () -> agents.send(tab, source, "continue"));
+        assertTrue(agents.focusTab(tab, source));
+        agents.stopTab(task.kind(), tab, source);
+        Files.move(source, root.resolve("moved"));
+        assertEquals(found, tasks.recover().getFirst());
+        assertThrows(IOException.class, () -> agents.send(tab, source, "continue"));
+        assertTrue(agents.closeTab(tab, source));
+        Files.writeString(root.resolve("tokens"), "");
+        assertTrue(tasks.recover().isEmpty());
+        assertThrows(IOException.class, () -> agents.focusTab(tab, source));
+        assertThrows(IOException.class, () -> agents.closeTab(tab, source));
     }
 
     private String fakeHerdr(AgentTask task) {
         return """
             echo "$*" >> '%s'
+            metadata='%s'
             case "$1 $2" in
+              'pane report-metadata') shift 5; echo -n '' > "$metadata"
+                while [ "$#" -gt 0 ]; do
+                  echo -n '\"'"${2%%%%=*}"'\":\"'"${2#*=}"'\",' >> "$metadata"; shift 2
+                done ;;
+
               'agent get') if [ ! -f '%s' ]; then echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1; fi ;;
               'agent start') touch '%s' ;;
-              'pane list') echo '{"result":{"panes":[]}}'; exit 0 ;;
+              'pane list') echo '{"result":{"agents":[]}}'; exit 0 ;;
             esac
-            pane='{"name":"%s","cwd":"%s","agent":"claude","agent_status":"done","terminal_id":"term7","pane_id":"p7","tokens":{"luna":"%s"}}'
+            pane='{"name":"%s","cwd":"%s","agent":"claude","agent_status":"done","terminal_id":"term7","pane_id":"p7","tokens":{'$(cat "$metadata" 2>/dev/null)'"end":"x"}}'
             if [ "$1 $2" = "agent list" ]; then echo "{\\"result\\":{\\"agents\\":[$pane]}}"; exit 0; fi
             echo "{\\"result\\":{\\"agent\\":$pane,\\"pane\\":$pane,\\"root_pane\\":$pane}}"
             """.formatted(
                         root.resolve("calls"),
+                        root.resolve("tokens"),
                         root.resolve("started"),
                         root.resolve("started"),
                         Herdr.name(task.kind(), task.session()),
-                        task.folder(),
-                        task.id());
+                        task.folder());
     }
 
     @Test
@@ -229,20 +238,19 @@ class AgentTasksTest {
         assertEquals(id, opened.session());
         assertEquals(Optional.of(id), opened.tab().thread());
         assertEquals(
-                Optional.of(opened.tab()),
-                new AgentTasks(git, trust, agents).recover().getFirst().live().map(AgentTasks.Live::tab));
-        program("herdr", fakeHerdr(task).replace(task.id(), "lost"));
-        assertTrue(tasks.recover().getFirst().live().map(AgentTasks.Live::tab).isEmpty());
+                opened.tab(),
+                new AgentTasks(git, trust, agents).recover().getFirst().tab());
+        program("herdr", fakeHerdr(task).replace("term7", "replacement"));
+        assertTrue(tasks.recover().isEmpty());
     }
 
     @Test
-    void cleanupLeavesChangedBranchAndIgnoredFilesAlone() throws IOException {
+    void discoveryLeavesUnlaunchedCheckoutsAndIgnoredFilesAlone() throws IOException {
         AgentTask task = plan();
         tasks.prepare(task, "main");
         git(task.folder(), "switch", "-c", "replacement");
         Files.writeString(task.folder().resolve(".gitignore"), "output");
         Path output = Files.writeString(task.folder().resolve("output"), "important");
-        tasks.clean(task);
         assertTrue(tasks.recover().isEmpty());
         assertEquals("important", Files.readString(output));
         assertTrue(Files.isDirectory(task.folder()));

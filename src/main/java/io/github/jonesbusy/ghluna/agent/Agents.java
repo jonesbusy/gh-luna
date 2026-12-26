@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.agent;
 
 import io.github.jonesbusy.ghluna.process.Executables;
 import io.github.jonesbusy.ghluna.process.LiveCommand;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.File;
@@ -233,18 +234,31 @@ public class Agents {
      */
     public Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
             throws IOException {
+        return openTab(kind, folder, session, title, focus, Optional.empty());
+    }
+
+    public Opened openTab(
+            AgentKind kind, Path folder, Optional<String> session, String title, boolean focus, Optional<RepoRef> repo)
+            throws IOException {
         Path real = folder.toRealPath();
         String path = pathOutside(real);
         trust.require(real);
         Terminal terminal = terminal(path);
         Path program = program(kind, path);
         if (kind.namesItsSessions()) {
-            return openCodex(terminal, program, real, path, session, title, focus);
+            return openCodex(terminal, program, real, path, session, title, focus, repo);
         }
         String id = session.orElseGet(kind::newSession);
         List<String> arguments = kind.interactive(id, session.isPresent());
-        Terminal.Started started =
-                terminal.start(kind, real, id, arguments, title, tabEnvironment(kind, path), focus, Optional.empty());
+        Terminal.Started started = terminal.start(
+                kind,
+                real,
+                id,
+                arguments,
+                title,
+                tabEnvironment(kind, path),
+                focus,
+                repo.map(r -> PaneIdentity.question(r, real, kind, id)));
         return new Opened(started.tab(), id, started.ready());
     }
 
@@ -256,23 +270,19 @@ public class Agents {
             String path,
             Optional<String> session,
             String title,
-            boolean focus)
+            boolean focus,
+            Optional<RepoRef> repo)
             throws IOException {
         if (session.isPresent()) {
             AgentKind.CODEX.resuming(session.get());
         }
         List<String> arguments = CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session);
         Map<String, String> variables = tabEnvironment(AgentKind.CODEX, path);
-        Terminal.Started started = terminal.start(
-                AgentKind.CODEX,
-                folder,
-                AgentKind.CODEX.newSession(),
-                arguments,
-                title,
-                variables,
-                focus,
-                Optional.empty());
-        Tab tab = terminal.shown(started.tab(), session);
+        String id = AgentKind.CODEX.newSession();
+        var identity = repo.map(r -> PaneIdentity.question(r, folder, AgentKind.CODEX, id));
+        Terminal.Started started =
+                terminal.start(AgentKind.CODEX, folder, id, arguments, title, variables, focus, identity);
+        Tab tab = terminal.shown(started.tab(), session, identity);
         return new Opened(tab, tab.thread().orElseThrow(), true);
     }
 
@@ -333,17 +343,17 @@ public class Agents {
                 task.repo().name() + " " + task.branch(),
                 variables,
                 false,
-                Optional.of(task.id()));
+                Optional.of(new PaneIdentity(task, true)));
         if (kind.namesItsSessions()) {
-            Tab tab = terminal.shown(started.tab(), Optional.empty());
+            Tab tab = terminal.shown(started.tab(), Optional.empty(), Optional.of(new PaneIdentity(task, true)));
             return new Opened(tab, tab.thread().orElseThrow(), true);
         }
         return new Opened(started.tab(), task.session(), started.ready());
     }
 
-    /** The panes that carry a write task's token, with how their agents stand. */
-    Map<Tab, Tab.Look> owned(Path folder) throws IOException {
-        return terminalBeside(folder).owned();
+    /** The live conversations in this terminal session. */
+    List<AgentTasks.Recovered> owned() throws IOException {
+        return terminalBeside(Path.of("")).owned();
     }
 
     /**
@@ -361,6 +371,9 @@ public class Agents {
             throw new IOException("The question is too long to send: keep it under " + MAX_MESSAGE + " characters");
         }
         Path real = folder.toRealPath();
+        if (tab.owner().isPresent()
+                && !real.equals(PaneIdentity.decode(tab).identity().folder()))
+            throw new IOException("Task folder changed");
         trust.require(real);
         return terminal(pathOutside(real)).prompt(tab, message);
     }

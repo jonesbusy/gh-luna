@@ -692,8 +692,10 @@ class AgentTabTest {
                 model.state().agents().list().checkId(),
                 List.of(
                         live(open, new Tab("w1:p8", "term_8", "luna-3")),
-                        new AgentTasks.Saved(closed, AgentTasks.Status.CLOSED, Optional.empty()),
-                        new AgentTasks.Saved(broken, AgentTasks.Status.CLOSED, Optional.empty())));
+                        live(closed, new Tab("w1:p9", "term_9", "luna-4")),
+                        live(broken, new Tab("w1:p10", "term_10", "luna-5"))));
+        model.onTabState(idOf(model, closed), Tab.State.GONE);
+        model.onTabState(idOf(model, broken), Tab.State.GONE);
         long withTab = idOf(model, open);
         // Its watch says the agent is idle
         model.onTabState(withTab, Tab.State.READY);
@@ -732,11 +734,8 @@ class AgentTabTest {
     }
 
     /** A task whose pane was found again, its agent idle. */
-    private static AgentTasks.Saved live(AgentTask task, Tab tab) {
-        return new AgentTasks.Saved(
-                task,
-                AgentTasks.Status.OPEN,
-                Optional.of(new AgentTasks.Live(tab, new Tab.Look(Tab.State.READY, false, 1))));
+    private static AgentTasks.Recovered live(AgentTask task, Tab tab) {
+        return new AgentTasks.Recovered(task, true, tab, new Tab.Look(Tab.State.READY, false, 1));
     }
 
     private static AgentTask task() {
@@ -882,6 +881,27 @@ class AgentTabTest {
         Effect.CheckAgents check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
         model.recovered(check.requestId(), List.of(live(task, TAB)));
         return idOf(model, task);
+    }
+
+    @Test
+    void readOnlyRecoveryTracksHerdrWithoutATranscriptAndNeverResends() {
+        AppModel model = overview();
+        var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        AgentTask task = task();
+        var saved = new AgentTasks.Recovered(task, false, TAB, new Tab.Look(Tab.State.READY, true, 1));
+        var watch = assertInstanceOf(Effect.TabAgent.class, model.recovered(check.requestId(), List.of(saved)));
+        assertTrue(watch.message().isEmpty());
+        assertEquals(task.source(), watch.folder());
+        assertTrue(run(model).task().isEmpty());
+        assertTrue(run(model).steerable());
+        assertEquals(Effect.NONE, model.recovered(check.requestId(), List.of(saved)));
+        assertEquals(1, model.state().agents().runs().size());
+        model.onTabState(watch.runId(), Tab.State.BLOCKED, false);
+        assertEquals(Status.NEEDS_YOU, run(model).status());
+        model.onTabState(watch.runId(), Tab.State.READY, false);
+        assertEquals(Status.DONE, run(model).status());
+        model.onTabState(watch.runId(), Tab.State.READY, true);
+        assertTrue(run(model).steerable());
     }
 
     @Test

@@ -108,11 +108,6 @@ public class AgentTrust {
         this.file = file;
     }
 
-    /** The folder of the write tasks' receipts, beside the list. */
-    Path tasks() {
-        return file.resolveSibling("agent-tasks");
-    }
-
     /**
      * Reads what {@code folder} holds now. Blocking.
      *

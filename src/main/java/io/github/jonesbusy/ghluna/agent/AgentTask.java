@@ -4,7 +4,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** One writable checkout. Its name is independent of the model's process-local run numbers. */
+/** A conversation identity independent of process-local run numbers. Only Write uses its branch and worktree. */
 public record AgentTask(UUID key, RepoRef repo, Path source, AgentKind kind, String session, String context) {
 
     public static AgentTask plan(RepoRef repo, Path source, AgentKind kind, String context) {

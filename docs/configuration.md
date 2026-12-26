@@ -280,9 +280,11 @@ Write mode (`:`, then `Tab`) requires the Herdr CLI on the PATH inside Herdr. Ch
 inherits the trust of its clone when it holds no agent file that differs from those you trusted there. It then has its own
 line in `trusted-agents`, so a later change to its agent files is asked about. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.
-The `agent-tasks` folder beside `trusted-agents` keeps the repository, source path, context, branch identifier,
-agent session, status and pane identity for recovery. These files contain no prompts or answers. Treat them as
-private. Removing a run keeps the worktree, its branch and the agent’s own history.
+
+Herdr pane metadata holds the mode, repository, source path, agent, session, pane and terminal IDs, and the
+task ID and context used to identify a Write checkout. Anyone with access to the Herdr session can read this
+metadata. gh-luna saves no run list, prompts or answers to disk. It ignores any old `agent-tasks` files.
+Folder trust and each agent’s own history are independent of tab recovery.
 
 ### Codex CLI
 

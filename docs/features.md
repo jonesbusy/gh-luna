@@ -1320,8 +1320,14 @@ confirmation shows the shell access before launch. What differs in a tab is unde
      and does not close it. `t` or `R` opens a new tab on the conversation gh-luna started.
    - `t`, `x` and `Delete` also work once the folder is no longer trusted, or was deleted. Opening a tab again and
      sending a message need both.
-   - Quitting gh-luna leaves the tabs open, and the quit popup says how many. gh-luna does not find them again after a
-     restart.
+   - Quitting leaves Herdr tabs, branches and worktrees in place. Press `;` in the same Herdr session to
+     find live Read-only and Write tabs. Two instances can see the same tabs. Herdr supplies their status even
+     without conversation history. Earlier messages appear only if the agent still has them.
+   - The quit dialog counts open tabs, local agents that will stop and unread results that will be lost.
+     `Esc` cancels without stopping anything. On quit, `Ctrl+C` or a supported termination signal, gh-luna
+     restores the terminal and asks local agents and their children to stop, waiting up to three seconds for
+     commands. A crash, forced kill or closing a Windows console can bypass cleanup. Windows may terminate
+     processes immediately. Detached children can survive on any platform.
    - In Herdr App, `t` gives the command that continues the conversation in a terminal, after a confirmation. It is no
      longer read-only there.
 
@@ -1346,10 +1352,10 @@ item number when you start from an issue or pull request. It does not fetch the 
 4. **A worktree provides no sandbox.** The agent has its usual permissions, including edits, builds and shell
    commands. It can access other folders and shared Git history. Handle approvals in the new Herdr tab.
    `t` focuses it, `R` sends more instructions there and `x` interrupts without removing work.
-5. Open `;` after restarting gh-luna to find your tasks. `r` checks again. A live pane must match the saved
-   terminal, pane and ownership token. If Herdr forgets the token, gh-luna cannot take control of that pane.
-   Quitting gh-luna leaves the tab and checkout alone.
-6. On `;`, select a finished task, or mark several with `Space`, and confirm `Delete`. This removes its saved record and closes its verified
+5. Open `;` after restarting gh-luna. `r` checks again. A missing or incomplete identity, including after
+   a Herdr restart, prevents recovery. Tabs from older versions may need to be managed directly in Herdr.
+   A missing folder or changed trust blocks sending instructions. You can still stop or close a verified tab.
+6. On `;`, select a finished task, or mark several with `Space`, and confirm `Delete`. This closes its verified
    idle tab. A failed task can be forgotten even when its tab cannot be closed. The worktree, files and branch
    stay in place. Open `Y` from the original clone to remove the worktree separately. `Delete` removes it
    with its uncommitted changes, after a confirmation, and keeps the branch.
@@ -1357,7 +1363,7 @@ item number when you start from an issue or pull request. It does not fetch the 
 ### Agents screen
 
 `;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
-`Shift+Tab` or a click): every run from this session and recovered Write tasks across repositories. It waits
+`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
 too, except on a clone’s overview, issue or pull request, where it asks a question, and on the agents screen itself, where it asks about
@@ -1392,7 +1398,7 @@ the repository of the run under the cursor.
   with an empty list too. The runs go on whatever the screen.
 - **Limits.** Up to 4 runs go at once. The screen keeps 20 runs, the ended ones with their whole answer in memory, and
   its title says so (`keeps 20`): with 20 kept, a new question is refused until `Delete` removes one. An answer is never
-  dropped without you asking. Nothing is kept once gh-luna quits.
+  dropped without you asking. Only live Herdr tabs can be rediscovered after quit.
 - **Outside Herdr and Herdr App** the screen still opens: it lists the runs before and their answers, and says why none
   can start. With no agent installed, it says that too. `r` looks again.
 - **On every screen** the status bar counts the runs that go (`⋯ 2 agents · 1 needs you`). A run that ended says so on
@@ -1458,8 +1464,8 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust, for git or for coding agents, in your own configuration folder (see
   [trusted folders](configuration.md#trusted-folders)).
-- **Write tasks** create a local Git branch and linked worktree, save task details under `agent-tasks` in the
-  configuration folder and mark the pane with a random token. Removing a task closes its verified idle tab and deletes the saved record.
+- **Write tasks** create a local Git branch and linked worktree. Both Write and Read-only tabs carry
+  [recovery metadata](configuration.md) in Herdr. Removing a task closes its verified idle tab.
   Its files stay in the worktree until you remove it separately on `Y`. The branch stays.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you sent (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter

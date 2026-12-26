@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -116,7 +117,13 @@ class AgentWorkTest {
         }
 
         @Override
-        public Agents.Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
+        public Agents.Opened openTab(
+                AgentKind kind,
+                Path folder,
+                Optional<String> session,
+                String title,
+                boolean focus,
+                Optional<RepoRef> repo)
                 throws IOException {
             calls.add("open " + session.orElse("new") + (focus ? " focus" : ""));
             if (openFailure != null) {
@@ -239,7 +246,7 @@ class AgentWorkTest {
         }
 
         @Override
-        public void tabState(long runId, Tab.State state) {
+        public void tabState(long runId, Tab.State state, boolean working) {
             answers.add(state);
         }
 

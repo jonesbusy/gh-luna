@@ -6,10 +6,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
-│ Defaul╭ Quit ────────────────────────────────────────────────────────╮       │
-│ Topics│ ? Quit gh-luna?                                              │       │
-│ Commit│ 1 Herdr tab of an agent stays open, with the conversation    │       │
-╰───────│ in it.                                                       │───────╯
+│ Default   main                                                               │
+│ Topics╭ Quit ────────────────────────────────────────────────────────╮       │
+│ Commit│ ? Quit gh-luna?                                              │       │
+╰───────│ 1 Herdr tab stays open.                                      │───────╯
 ╭ Files │                                                              │───────╮
 │ ▶ src/│  enter  quit    esc  cancel                                  │       │
 │ README╰──────────────────────────────────────────────────────────────╯       │
