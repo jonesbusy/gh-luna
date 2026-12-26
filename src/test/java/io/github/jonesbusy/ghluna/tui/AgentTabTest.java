@@ -19,6 +19,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
 import io.github.jonesbusy.ghluna.agent.Conversation.Turn;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AgentQuestion.Status;
@@ -933,7 +934,8 @@ class AgentTabTest {
                 CloneFixtures.CLONE,
                 AgentKind.CLAUDE,
                 "7a1c2f30-0000-4000-8000-000000000002",
-                "PR #12");
+                "PR #12",
+                Path.of("/work/luna-7a1c2f30-0000-4000-8000-000000000001"));
         AppModel model = finished(task);
         long id = idOf(model, task);
         model.update(Command.DELETE);
@@ -1052,7 +1054,12 @@ class AgentTabTest {
     }
 
     private static AgentTask task() {
-        return AgentTask.plan(PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, "");
+        return AgentTask.plan(
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.CLAUDE,
+                "",
+                new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees")));
     }
 
     private static long idOf(AppModel model, AgentTask task) {
@@ -1258,7 +1265,14 @@ class AgentTabTest {
         AppModel model = overview();
         RepoRef elsewhere = new RepoRef("octocat", "elsewhere");
         Path source = CloneFixtures.ROOT.resolve("elsewhere");
-        foundAgain(model, AgentTask.plan(elsewhere, source, AgentKind.CLAUDE, ""));
+        foundAgain(
+                model,
+                AgentTask.plan(
+                        elsewhere,
+                        source,
+                        AgentKind.CLAUDE,
+                        "",
+                        new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees"))));
 
         model.update(Command.COPILOT);
 
@@ -1282,7 +1296,14 @@ class AgentTabTest {
         // The activity of the repository: over it, unlike the feed that is a home
         model.update(Command.WITHDRAW_REVIEW);
         assertEquals(Screen.FEED, model.state().screen());
-        foundAgain(model, AgentTask.plan(new RepoRef("octocat", "elsewhere"), CloneFixtures.CLONE, AgentKind.PI, ""));
+        foundAgain(
+                model,
+                AgentTask.plan(
+                        new RepoRef("octocat", "elsewhere"),
+                        CloneFixtures.CLONE,
+                        AgentKind.PI,
+                        "",
+                        new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees"))));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to feed")));
         model.update(Command.COPILOT);
         model.update(Command.CLOSE_OVERLAY);

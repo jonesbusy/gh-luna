@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchPull;
@@ -822,6 +823,7 @@ public sealed interface RepoPopup {
      * @param real each worktree's real folder, resolved once, when the list arrives: a draw never touches the disk
      * @param marked the folders marked with space, to remove together
      * @param progress how many of a removal are done, once git has started it
+     * @param folders where a new worktree goes
      */
     record Worktrees(
             ListState<GitWorktree> list,
@@ -830,7 +832,8 @@ public sealed interface RepoPopup {
             Path hereReal,
             Map<Path, Path> real,
             List<Path> marked,
-            Optional<Progress> progress)
+            Optional<Progress> progress,
+            WorktreeFolders folders)
             implements RepoPopup {
 
         public Worktrees {
@@ -842,7 +845,7 @@ public sealed interface RepoPopup {
         /** Of a removal: {@code done} of {@code total} worktrees have ended. */
         public record Progress(int done, int total) {}
 
-        static Worktrees loading(long requestId, Path here) {
+        static Worktrees loading(long requestId, Path here, WorktreeFolders folders) {
             return new Worktrees(
                     ListState.loading(requestId),
                     List.of(),
@@ -850,19 +853,20 @@ public sealed interface RepoPopup {
                     here.toAbsolutePath().normalize(),
                     Map.of(),
                     List.of(),
-                    Optional.empty());
+                    Optional.empty(),
+                    folders);
         }
 
         Worktrees with(ListState<GitWorktree> value) {
-            return new Worktrees(value, branches, here, hereReal, real, marked, progress);
+            return new Worktrees(value, branches, here, hereReal, real, marked, progress, folders);
         }
 
         Worktrees withMarked(List<Path> value) {
-            return new Worktrees(list, branches, here, hereReal, real, value, progress);
+            return new Worktrees(list, branches, here, hereReal, real, value, progress, folders);
         }
 
         Worktrees withProgress(Optional<Progress> value) {
-            return new Worktrees(list, branches, here, hereReal, real, marked, value);
+            return new Worktrees(list, branches, here, hereReal, real, marked, value, folders);
         }
 
         /**
@@ -874,7 +878,7 @@ public sealed interface RepoPopup {
                 resolved.put(worktree.path(), realOf(worktree.path()));
             }
             List<Path> kept = marked.stream().filter(resolved::containsKey).toList();
-            return new Worktrees(list.withItems(items), names, here, realOf(here), resolved, kept, progress);
+            return new Worktrees(list.withItems(items), names, here, realOf(here), resolved, kept, progress, folders);
         }
 
         public int cursor() {
@@ -929,15 +933,12 @@ public sealed interface RepoPopup {
             }
         }
 
-        /** Where a new worktree for {@code branch} goes: beside the main worktree, in its own folder. */
+        /** Where a new worktree for {@code branch} goes: in the folder of this clone's worktrees. */
         public Optional<Path> folderFor(String branch) {
-            return list.list().stream().filter(GitWorktree::main).findFirst().map(main -> {
-                Path folder = main.path().normalize();
-                String name = folder.getFileName() == null
-                        ? "clone"
-                        : folder.getFileName().toString();
-                return folder.resolveSibling(name + ".worktrees").resolve(branch.replace('/', '-'));
-            });
+            return list.list().stream()
+                    .filter(GitWorktree::main)
+                    .findFirst()
+                    .map(main -> folders.of(main.path()).resolve(branch.replace('/', '-')));
         }
 
         /** The first branch whose name starts with what was typed, for Tab. */

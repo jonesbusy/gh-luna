@@ -214,6 +214,20 @@ after reading it, and asks again when you start it or press `r`. The review deci
 search are still read again. The search limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
 
+## Worktrees
+
+The worktrees gh-luna creates, with `a` on [`Y`](features.md#local-clones) or for a
+[Write task](features.md#delegate-work-in-herdr), go in a folder of its own, never beside your clones:
+
+- Linux: `$XDG_DATA_HOME/gh-luna/worktrees`, or `~/.local/share/gh-luna/worktrees` when `XDG_DATA_HOME` is not set
+- macOS: `~/Library/Application Support/gh-luna/worktrees`
+- Windows: `%LOCALAPPDATA%\gh-luna\worktrees`
+
+Each clone has its own folder there, its name followed by a short hash of its path, so two clones with the same name
+never mix. This is not the cache folder: a worktree may hold work you have not committed. Remove one from gh-luna, or
+with `git worktree remove`, rather than by deleting its folder. Worktrees created beside a clone by an earlier version
+stay where they are, and gh-luna still lists and removes them.
+
 ## Feed filter
 
 The filter of the [feed](features.md#feed) is kept between runs, in one line of a file in your configuration folder:
@@ -283,7 +297,7 @@ inherits the trust of its clone when it holds no agent file that differs from th
 line in `trusted-agents`, so a later change to its agent files is asked about. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.
 
-Herdr pane metadata holds the mode, repository, source path, agent, session, pane and terminal IDs, and the
+Herdr pane metadata holds the mode, repository, source path, worktree path, agent, session, pane and terminal IDs, and the
 task ID and context used to identify a Write checkout. Anyone with access to the Herdr session can read this
 metadata. gh-luna saves no run list, prompts or answers to disk. It ignores any old `agent-tasks` files.
 Folder trust and each agent’s own history are independent of tab recovery.

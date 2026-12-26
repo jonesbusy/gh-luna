@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.cli;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.ContentClient;
@@ -144,7 +145,12 @@ public class GhLunaCommand implements Callable<Integer> {
         Path start = Path.of("").toAbsolutePath();
         Path scanRoot = root == null ? start : root.toAbsolutePath().normalize();
         AppModel model = new AppModel(new AppModel.Startup(
-                scanRoot, finder.enclosing(start), requested, pick, CloneFinder.cloneRoot(scanRoot)));
+                scanRoot,
+                finder.enclosing(start),
+                requested,
+                pick,
+                CloneFinder.cloneRoot(scanRoot),
+                WorktreeFolders.user()));
         model.restoreFeedFilter(FeedFilterFile.user().read());
         new GhLunaApp(
                         model,

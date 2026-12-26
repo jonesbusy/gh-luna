@@ -12,7 +12,7 @@
 ╰─│    ccccccc (detached)  ✗ gone /tmp/old                                   │─╯
 ╭ │                                                                          │─╮
 │ │ Branch  feat/new▏                                                        │ │
-│ │ /work/gh-luna.worktrees/feat-new                                         │ │
+│ │ /work/worktrees/gh-luna-a15ff337/feat-new                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │

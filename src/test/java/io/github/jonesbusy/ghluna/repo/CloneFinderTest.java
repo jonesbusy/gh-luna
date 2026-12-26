@@ -129,6 +129,21 @@ class CloneFinderTest {
     }
 
     @Test
+    void aNewCloneFromALinkedWorktreeGoesBesideItsMainClone() throws IOException {
+        Path repo = clone("code/repo", "git@github.com:me/repo.git");
+        Path code = root.resolve("code").toAbsolutePath().normalize();
+        Path worktree = folder("data/worktrees/repo-1/feat-x");
+        Files.writeString(
+                worktree.resolve(".git"), "gitdir: " + repo.toAbsolutePath().normalize() + "/.git/worktrees/feat-x\n");
+        assertEquals(code, CloneFinder.cloneRoot(worktree));
+
+        // A submodule has a .git file too: it is a repository of its own
+        Path submodule = folder("code/repo/sub");
+        Files.writeString(submodule.resolve(".git"), "gitdir: ../.git/modules/sub\n");
+        assertEquals(code.resolve("repo"), CloneFinder.cloneRoot(submodule));
+    }
+
+    @Test
     void parsesFetchLinesOfGitRemoteVerbose() {
         String output = """
                 origin\tgit@github.com:me/fork.git (fetch)

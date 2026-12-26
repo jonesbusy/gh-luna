@@ -425,7 +425,7 @@
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
   In Herdr, Tab switches a new question to Write and back (`Asking.switchable()`). `Delegation.of` picks the first mode: Write on
-  an issue in Herdr, else Read-only. `Asking.verb` names what each mode does (ask, explain, delegate, fix). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
+  an issue in Herdr, else Read-only. `Asking.verb` names what each mode does (ask, explain, delegate, fix). Sending in Write prepares a worktree from `HEAD` under `WorktreeFolders`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   `Herdr.start` opens the worktree as a workspace, creates the agent's tab there with its variables, then closes the
   first tab: `worktree open` takes no `--env`, so never start an agent in that one.

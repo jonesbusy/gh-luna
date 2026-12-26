@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
@@ -136,7 +137,13 @@ class CloneDeleteTest {
         Match upstream = new Match(new Remote("upstream", "git@github.com:them/gh-luna.git"), PARENT);
         LocalClone clone = new LocalClone(PullFixtures.GH_LUNA, CloneFixtures.CLONE, origin, List.of(origin, upstream));
         AppModel model = new AppModel(
-                new AppModel.Startup(root, Optional.of(clone), Optional.empty(), false, CloneFixtures.ROOT),
+                new AppModel.Startup(
+                        root,
+                        Optional.of(clone),
+                        Optional.empty(),
+                        false,
+                        CloneFixtures.ROOT,
+                        new WorktreeFolders(Path.of("/data/worktrees"))),
                 TestClock.FIXED);
         model.start();
         model.onGone(model.state().picker().requestId(), gone);
