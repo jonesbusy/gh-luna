@@ -1,7 +1,7 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Delegate · octocat/gh-luna ──────────────────────────────────────────────╮─╮
 │ │ Agent  Claude Code                                                       │ │
-│ │ Write · Base HEAD                                                        │ │
+│ │ Mode   Write · no sandbox · a new worktree                               │ │
 │ │ Fix the build                                                            │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ F2 mode · F3 base (Write) · F4 preview · esc back                        │─╯
+╰─│ ctrl+s send · tab mode · enter new line · esc back                       │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  F4  preview  enter  new line  ↑↓←→  move  esc  back to agents         ✓ 13:00
+  ctrl+s  send  tab  mode  enter  new line  ↑↓←→  move  esc  back       ✓ 13:00

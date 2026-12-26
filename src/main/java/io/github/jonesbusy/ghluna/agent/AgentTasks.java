@@ -37,7 +37,7 @@ public final class AgentTasks {
         git.addTask(task.source(), task.folder(), task.branch(), base);
         git.verifyTask(task.source(), task.folder(), task.branch());
         save(task, Optional.empty(), "prepared");
-        return trust.inspect(task.folder());
+        return trust.inherit(task.source(), trust.inspect(task.folder()));
     }
 
     // Another Luna may have recovered a prepared task while this process is asking for trust.

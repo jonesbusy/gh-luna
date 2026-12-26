@@ -156,27 +156,16 @@ class AgentModelTest {
     }
 
     @Test
-    void ctrlSProposesNamingTheAgentAndEnterStartsIt() {
+    void ctrlSSendsTheQuestionAtOnce() {
         AppModel model = overview();
         editing(model, List.of(AgentKind.CLAUDE));
         assertTrue(agents(model).writing());
 
-        model.update(Command.SAVE);
+        assertEquals(Effect.NONE, model.update(Command.SAVE));
         assertEquals(Optional.of("Type a question first"), ((AgentPopup.Asking) popup(model)).note());
 
         type(model, "How are: errors mapped?");
-        model.update(Command.SAVE);
-        assertTrue(((AgentPopup.Asking) popup(model)).proposed());
-        assertFalse(agents(model).writing(), "q and Esc are keys, not text, once proposed");
-        assertEquals(KeyMap.AGENT_PROPOSED_HINTS, AppView.hintsFor(model.state()));
-
-        model.update(Command.CLOSE_OVERLAY);
-        AgentPopup.Asking back = (AgentPopup.Asking) popup(model);
-        assertFalse(back.proposed());
-        assertEquals("How are: errors mapped?", back.edit().text(), "Esc goes back to the text, kept");
-
-        model.update(Command.SAVE);
-        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.OPEN));
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
         assertEquals(AgentKind.CLAUDE, ask.kind());
         assertEquals(CloneFixtures.CLONE, ask.folder());
         assertTrue(ask.prompt().contains("How are: errors mapped?"));
@@ -227,7 +216,7 @@ class AgentModelTest {
         assertEquals(
                 AgentKind.PI,
                 assertInstanceOf(AgentPopup.Asking.class, popup(model)).kind());
-        assertEquals(KeyMap.agentEditHints(false), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEditHints(false, false), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -245,7 +234,7 @@ class AgentModelTest {
     }
 
     @Test
-    void tabNoLongerChangesTheAgentOfTheQuestion() {
+    void tabChangesNothingWhereOnlyReadOnlyIsOffered() {
         AppModel model = overview();
         editing(model, AgentFixtures.ALL);
         type(model, "Why?");
@@ -262,7 +251,7 @@ class AgentModelTest {
         AppModel model = overview();
         editing(model, AgentFixtures.ALL);
         type(model, "Why?");
-        assertEquals(KeyMap.agentEditHints(true), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEditHints(true, false), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.END);

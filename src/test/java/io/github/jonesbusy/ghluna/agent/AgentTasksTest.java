@@ -81,20 +81,44 @@ class AgentTasksTest {
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
             var first = pool.submit(() -> tasks.prepare(a, "HEAD~1"));
             var second = pool.submit(() -> tasks.prepare(b, "HEAD"));
-            assertFalse(first.get().trusted());
-            assertFalse(second.get().trusted());
+            assertTrue(first.get().trusted());
+            assertTrue(second.get().trusted());
         }
         assertEquals("first", Files.readString(a.folder().resolve("file")));
         assertEquals("second", Files.readString(b.folder().resolve("file")));
         assertEquals("main", git(source, "branch", "--show-current"));
         assertEquals("staged", git(source, "show", ":file"));
         assertEquals("dirty", Files.readString(source.resolve("file")));
-        assertThrows(IOException.class, () -> tasks.launch(a));
         Files.writeString(a.folder().resolve("extra"), "keep");
         tasks.clean(a);
         assertEquals("keep", Files.readString(a.folder().resolve("extra")));
         assertEquals(a.branch(), git(a.folder(), "branch", "--show-current"));
         assertTrue(Files.exists(b.folder()));
+    }
+
+    @Test
+    void aWorktreeInheritsTheTrustOfItsCloneOnlyForTheAgentFilesSeenThere() throws IOException {
+        Files.writeString(source.resolve(".mcp.json"), "{}");
+        git(source, "add", ".mcp.json");
+        git(source, "commit", "-m", "agents");
+        trust.trust(trust.inspect(source));
+        AgentTask same = plan();
+        assertTrue(tasks.prepare(same, "HEAD").trusted());
+        // Kept, so the next start of gh-luna does not ask either
+        assertTrue(new AgentTrust(git, root.resolve("trust"))
+                .inspect(same.folder())
+                .trusted());
+
+        // What the agent changes there afterwards is asked about
+        Files.writeString(same.folder().resolve(".mcp.json"), "{\"mcpServers\":{}}");
+        assertFalse(trust.inspect(same.folder()).trusted());
+
+        // The clone's own edit was trusted, the committed file the worktree gets was not
+        Files.writeString(source.resolve(".mcp.json"), "{\"edited\":true}");
+        trust.trust(trust.inspect(source));
+        AgentTask other = plan();
+        assertFalse(tasks.prepare(other, "HEAD").trusted());
+        assertThrows(IOException.class, () -> tasks.launch(other));
     }
 
     @Test

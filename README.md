@@ -124,10 +124,10 @@ confirm it.
   review first. On a repository with more pull requests or issues than gh-luna has read, `Enter` asks GitHub's search
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
-- **Delegate work** with `:` in Herdr from a clone’s overview, issue or pull request. Choose an agent and press `F2` for Write. This starts Claude Code,
+- **Delegate work** with `:` in Herdr from a clone’s overview, issue or pull request. Choose an agent and press `Tab` for Write. This starts Claude Code,
   OpenCode, pi or Codex in a new worktree and branch. The agent has its normal permissions and can run shell commands.
-  Removing the task keeps its worktree. On `Y`, use `Delete` for a clean worktree or `x` to discard changes and
-  remove it. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+  The worktree inherits the trust you gave the clone. Removing the task keeps its worktree. On `Y`, `Delete` removes
+  it with its uncommitted changes, after a confirmation. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
@@ -136,8 +136,8 @@ confirm it.
   outside the clone. The other agents have file reading tools only. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   Up to 4 questions run at once. Every clone is trusted for agents
-  once before the first question, and again when a file that can make an agent run something changes. Nothing starts
-  before a confirmation that names the agent, the folder and what is sent. It runs only inside
+  once before the first question, and again when a file that can make an agent run something changes. `Ctrl+S`
+  sends the question, under a line that names the agent, what it may do and its folder. It runs only inside
   [Herdr](https://herdr.dev) or Herdr App; see [coding agents](docs/features.md#coding-agents).
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.
 - **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support (`V` hands the mouse back to the
@@ -201,7 +201,7 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `:` | Ask from a clone’s overview, issue or PR. In Herdr, `F2` switches mode and `F3` edits the base. `F4` previews. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
+| `:` | Ask from a clone’s overview, issue or PR. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only and Write. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
 | `;` | The agents screen: every coding agent run of the session, with its answer |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |

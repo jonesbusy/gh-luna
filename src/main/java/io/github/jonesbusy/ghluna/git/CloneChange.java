@@ -25,18 +25,10 @@ public sealed interface CloneChange {
     /** Adds a worktree at {@code path} for {@code branch}, which is created from the checked-out commit when new. */
     record AddWorktree(Path path, String branch, boolean create) implements CloneChange {}
 
-    /**
-     * Removes the worktrees, their folders with the files in them, ignored ones too. Unless discard is confirmed a worktree with changes is left and
-     * the others still go.
-     */
-    record RemoveWorktrees(List<GitWorktree> worktrees, boolean discard) implements CloneChange {
-        public RemoveWorktrees(List<GitWorktree> worktrees) {
-            this(worktrees, false);
-        }
-
+    /** Removes the worktrees, their folders with everything in them: uncommitted changes, untracked and ignored files. */
+    record RemoveWorktrees(List<GitWorktree> worktrees) implements CloneChange {
         public RemoveWorktrees {
             worktrees = List.copyOf(worktrees);
-            if (discard && worktrees.size() != 1) throw new IllegalArgumentException("Discard one worktree at a time");
         }
     }
 

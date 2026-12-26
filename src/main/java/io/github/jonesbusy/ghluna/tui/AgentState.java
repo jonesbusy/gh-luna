@@ -108,7 +108,7 @@ public record AgentState(
 
     /** Whether the keys type the question. */
     public boolean writing() {
-        return popup.orElse(null) instanceof AgentPopup.Asking asking && asking.writing();
+        return popup.orElse(null) instanceof AgentPopup.Asking;
     }
 
     AgentState withPopup(Optional<AgentPopup> value) {

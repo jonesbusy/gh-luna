@@ -794,7 +794,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.PrepareTask prepare ->
                 background("gh-luna-prepare", () -> {
                     try {
-                        var seen = tasks.prepare(prepare.task(), prepare.base());
+                        var seen = tasks.prepare(prepare.task(), "HEAD");
                         post(() -> run(model.onPrepared(prepare.id(), seen)));
                     } catch (IOException | RuntimeException error) {
                         post(() -> run(model.taskFailed(prepare.id(), messageOf(error))));
