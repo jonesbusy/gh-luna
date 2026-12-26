@@ -12,8 +12,8 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * Installed coding agents with their read-only launch options. Background runs take the prompt on standard input.
- * Agents that support restricted interactive sessions can also run in Herdr tabs.
+ * Installed coding agents with their read-only launch options: hidden behind gh-luna with the prompt on standard input,
+ * or in their own interface in a Herdr tab.
  */
 public enum AgentKind {
     /**
@@ -91,7 +91,10 @@ public enum AgentKind {
             1,
             Map.of(),
             PiTranscript::new),
-    /** Codex chooses its own thread id and only exec can ignore the user's config. */
+    /**
+     * Codex chooses its own thread id, and only {@code exec} can ignore the user's settings: {@link CodexTab} has the
+     * arguments of its interface.
+     */
     CODEX(
             "codex",
             "Codex",
@@ -112,6 +115,9 @@ public enum AgentKind {
                     "multi_agent",
                     "--disable",
                     "multi_agent_v2",
+                    // Some models bring subagents whatever these two say.
+                    "-c",
+                    "agents.enabled=false",
                     "--disable",
                     "apps",
                     "--disable",
@@ -126,7 +132,7 @@ public enum AgentKind {
                     "project_root_markers=[]",
                     "--skip-git-repo-check"),
             List.of(),
-            0,
+            1,
             Map.of(),
             CodexTranscript::new);
 
@@ -147,8 +153,8 @@ public enum AgentKind {
     private final Supplier<Transcript> transcript;
 
     /**
-     * @param begin the option that starts a conversation under an id gh-luna chose
-     * @param interactive the restricting arguments of its own interface
+     * @param begin the option that starts a conversation under an id gh-luna chose, empty when the agent chooses it
+     * @param interactive the restricting arguments of its own interface, when they are always the same
      * @param escapes how many presses of Escape stop an answer in its interface: OpenCode asks for a second
      */
     AgentKind(
@@ -174,9 +180,17 @@ public enum AgentKind {
         this.transcript = transcript;
     }
 
-    /** Whether the agent can start a restricted conversation in its own terminal under a chosen id. */
-    public boolean supportsTabs() {
-        return !interactive.isEmpty();
+    /** Whether the agent gives a new conversation its id, which is only known once its interface is open. */
+    boolean namesItsSessions() {
+        return begin.isEmpty();
+    }
+
+    /**
+     * Whether it takes a task that writes. Not Codex yet: a task is saved with its session before the agent starts, and
+     * {@link CodexTab} only knows how to keep it read-only.
+     */
+    public boolean writes() {
+        return !namesItsSessions();
     }
 
     /** The name of its program on the {@code PATH}. */
@@ -217,11 +231,12 @@ public enum AgentKind {
      * The arguments of its own interface on the conversation {@code session}: a new one under that id, or the one that
      * goes on, with the restricting arguments each time, since a conversation does not keep them.
      *
-     * @throws IOException when {@code session} is not an id
+     * @throws IOException when {@code session} is not an id, or for Codex, whose arguments depend on the folder
      */
     List<String> interactive(String session, boolean resumed) throws IOException {
-        if (!supportsTabs()) {
-            throw new IOException(title + " only answers in gh-luna");
+        // Never its interface without its restrictions
+        if (interactive.isEmpty()) {
+            throw new IOException(title + " has no fixed arguments for its interface");
         }
         List<String> all = new ArrayList<>(interactive);
         all.addAll(resumed ? resuming(session) : List.of(begin, valid(session)));
@@ -229,7 +244,7 @@ public enum AgentKind {
     }
 
     List<String> writable(String session) throws IOException {
-        if (!supportsTabs()) throw new IOException("This agent needs a read-only question");
+        if (!writes()) throw new IOException("This agent needs a read-only question");
         return List.of(begin, valid(session));
     }
 

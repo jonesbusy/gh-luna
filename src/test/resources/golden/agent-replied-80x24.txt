@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
-│ │ ✓ Answered in 0:00                                                       │ │
+│ │ ✓ Answered in 0:00 · background                                          │ │
 │ │ Conversation of 2 questions                                              │ │
 │ │ Q  How is it built?                                                      │ │
 ╰─│ With Maven.                                                              │─╯

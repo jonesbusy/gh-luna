@@ -417,8 +417,8 @@
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
-  again with `follows` set. Codex always uses `AskAgent` with `exec` and `resume`.
-  In Herdr, for agents supporting tabs (`Asking.inTab()`), Enter returns
+  again with `follows` set.
+  In Herdr (`Asking.inTab()`), Enter returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.
   `onTabSubmitted` allows `R` to steer the same run from the list or popup while the transcript catches up. Its
@@ -432,6 +432,10 @@
   the conversation) and the effects of `x` (`Effect.StopTab`) and `Delete` (`Effect.CloseTab`, the row kept until
   `onTabClosed`) are matched by run id. Outside Herdr, `t` proposes `Effect.OpenAgent` (`Showing.Opening`), and
   `Agents.open` gives the command to run in Herdr App.
+  Codex names its own threads and its interface has no option to ignore the user's settings: `CodexTab` has its arguments
+  and reads the thread from the terminal title (`Herdr.shown`), which is also what says that it is past its first
+  screens. `Tab.thread` keeps it: a tab whose title shows another thread counts as `GONE`, and is never written to nor
+  closed.
   A child agent must start in a process group of its own (`Agents.ofItsOwn`): Herdr names a pane after an agent it finds
   in the foreground group, and would show gh-luna's pane as that agent.
   `AgentPopup.Showing` follows a run; Esc closes it while the run goes on, and `AgentState.reported` puts its line above

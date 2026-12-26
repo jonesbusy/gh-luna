@@ -12,10 +12,16 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /**
  * Reads the agent's own record of one conversation, again and again while its tab is open, and says only what changed.
@@ -80,9 +86,12 @@ public final class RecordReader {
     }
 
     private Optional<Conversation> fromFile() throws IOException {
-        if (file.isEmpty() || !Files.isRegularFile(file.get(), LinkOption.NOFOLLOW_LINKS)) {
-            file = find();
-            stamp = Optional.empty();
+        if (kind == AgentKind.CODEX || file.isEmpty() || !Files.isRegularFile(file.get(), LinkOption.NOFOLLOW_LINKS)) {
+            Optional<Path> found = find();
+            if (!found.equals(file)) {
+                file = found;
+                stamp = Optional.empty();
+            }
         }
         if (file.isEmpty()) {
             return Optional.empty();
@@ -94,7 +103,11 @@ public final class RecordReader {
             return last;
         }
         Tail tail = tail(file.get());
-        AgentRecord record = kind == AgentKind.CLAUDE ? new ClaudeRecord() : new PiRecord();
+        AgentRecord record = switch (kind) {
+            case CLAUDE -> new ClaudeRecord();
+            case CODEX -> new CodexRecord();
+            case PI, OPENCODE -> new PiRecord();
+        };
         Conversation read = record.lines(tail.text().lines().toList(), tail.cut());
         stamp = Optional.of(now);
         return Optional.of(read);
@@ -145,8 +158,42 @@ public final class RecordReader {
                 Optional<Path> found = inside(expected, each -> each.endsWith(suffix));
                 yield found.isPresent() ? found : search(sessions, each -> each.endsWith(suffix));
             }
-            case OPENCODE, CODEX -> Optional.empty();
+            case CODEX -> codexRollout();
+            case OPENCODE -> Optional.empty();
         };
+    }
+
+    /**
+     * In the folder of the day the thread started, by the clock of that machine: a thread's id begins with its time. A
+     * thread taken back to an earlier question goes on in a second file, with an id of its own after the thread's.
+     */
+    private Optional<Path> codexRollout() throws IOException {
+        if (!session.matches("[0-9a-f]{8}-[0-9a-f]{4}-7.*")) {
+            return Optional.empty();
+        }
+        long started = Long.parseLong(session.substring(0, 8) + session.substring(9, 13), 16);
+        LocalDate day =
+                Instant.ofEpochMilli(started).atZone(ZoneId.systemDefault()).toLocalDate();
+        Pattern name = Pattern.compile("rollout-.*-" + Pattern.quote(session) + "(_[0-9a-f-]+)?\\.jsonl");
+        Optional<Path> newest = Optional.empty();
+        for (LocalDate each : List.of(day.minusDays(1), day, day.plusDays(1))) {
+            Path folder = codexHome(environment)
+                    .resolve("sessions")
+                    .resolve(each.format(DateTimeFormatter.ofPattern("yyyy/MM/dd")));
+            for (Path file : all(folder, file -> name.matcher(file).matches())) {
+                if (newest.isEmpty()
+                        || Files.getLastModifiedTime(file).compareTo(Files.getLastModifiedTime(newest.get())) > 0) {
+                    newest = Optional.of(file);
+                }
+            }
+        }
+        return newest;
+    }
+
+    /** Codex's folder of settings, credentials and records. */
+    static Path codexHome(Function<String, String> environment) {
+        return configured(environment, "CODEX_HOME")
+                .orElseGet(() -> home(environment).resolve(".codex"));
     }
 
     private Path claudeHome() {
@@ -161,6 +208,10 @@ public final class RecordReader {
     }
 
     private Optional<Path> configured(String variable) {
+        return configured(environment, variable);
+    }
+
+    private static Optional<Path> configured(Function<String, String> environment, String variable) {
         return Optional.ofNullable(environment.apply(variable))
                 .filter(value -> !value.isBlank())
                 .map(Path::of)
@@ -168,6 +219,10 @@ public final class RecordReader {
     }
 
     private Path home() {
+        return home(environment);
+    }
+
+    private static Path home(Function<String, String> environment) {
         return Path.of(Objects.requireNonNullElse(environment.apply("HOME"), System.getProperty("user.home")));
     }
 
@@ -208,16 +263,21 @@ public final class RecordReader {
     }
 
     private static Optional<Path> inside(Path folder, Predicate<String> named) throws IOException {
-        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
-            return Optional.empty();
-        }
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
-            for (Path each : files) {
-                if (named.test(each.getFileName().toString()) && Files.isRegularFile(each, LinkOption.NOFOLLOW_LINKS)) {
-                    return Optional.of(each);
+        return all(folder, named).stream().findFirst();
+    }
+
+    private static List<Path> all(Path folder, Predicate<String> named) throws IOException {
+        List<Path> found = new ArrayList<>();
+        if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
+                for (Path each : files) {
+                    if (named.test(each.getFileName().toString())
+                            && Files.isRegularFile(each, LinkOption.NOFOLLOW_LINKS)) {
+                        found.add(each);
+                    }
                 }
             }
         }
-        return Optional.empty();
+        return found;
     }
 }

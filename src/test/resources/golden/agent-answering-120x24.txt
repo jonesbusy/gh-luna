@@ -1,6 +1,6 @@
  ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
 ╭ Local cl╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────────────────────────────╮ GitHub ─╮
-│ Path    │ ⋯ Working · 0:42 · searching GhLunaCommand                                                       │         │
+│ Path    │ ⋯ Working · 0:42 · searching GhLunaCommand · background                                          │         │
 │ Branch  │ Q  How is gh-luna built and tested?                                                              │         │
 │ Changes │ gh-luna is built with Maven and runs on Quarkus.                                                 │         │
 ╰─────────│                                                                                                  │         │

@@ -149,17 +149,13 @@ final class Herdr implements Terminal {
         if (owner.isPresent())
             throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
                     + ": " + started.message());
-        try {
-            close(tab);
-        } catch (IOException leftOpen) {
-            // The reason it did not start matters more than the tab left behind
-        }
+        closeQuietly(tab);
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
     }
 
     @Override
     public Map<Tab, Tab.Look> owned() throws IOException {
-        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "list"));
+        Answer found = run(ANSWER, anywhere(), List.of("agent", "list"));
         if (!found.ok()) throw refused(found);
         JsonNode agents = found.result().path("agents");
         if (!agents.isArray()) throw new IOException("Herdr did not list its agents. Check its version with !");
@@ -183,7 +179,7 @@ final class Herdr implements Terminal {
 
     @Override
     public void requireAbsent(String owner, Path folder) throws IOException {
-        Answer list = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("pane", "list"));
+        Answer list = run(ANSWER, anywhere(), List.of("pane", "list"));
         if (!list.ok()) throw refused(list);
         JsonNode panes = list.result().path("panes");
         if (!panes.isArray()) throw new IOException("Cannot verify Herdr panes");
@@ -209,7 +205,7 @@ final class Herdr implements Terminal {
 
     private void verifyPane(Tab tab, Path folder) throws IOException {
         if (tab.owner().isEmpty()) return;
-        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("pane", "get", tab.pane()));
+        Answer found = run(ANSWER, anywhere(), List.of("pane", "get", tab.pane()));
         if (!found.ok()) throw refused(found);
         JsonNode pane = found.result().path("pane");
         verifyOwner(tab, pane);
@@ -220,7 +216,7 @@ final class Herdr implements Terminal {
 
     /** The agent named {@code name}, when it runs. */
     private Optional<Started> running(String name) throws IOException {
-        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "get", name));
+        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", name));
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
                 return Optional.empty();
@@ -243,7 +239,7 @@ final class Herdr implements Terminal {
     /** How the agent of {@code tab} stands. A pane that is not the one opened, though its id is, counts as gone. */
     @Override
     public Tab.Look look(Tab tab) throws IOException {
-        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "get", tab.name()));
+        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
                 return GONE;
@@ -253,7 +249,8 @@ final class Herdr implements Terminal {
         JsonNode agent = found.result().path("agent");
         if (!agent.path("pane_id").asText("").equals(tab.pane())
                 || !agent.path("terminal_id").asText("").equals(tab.terminal())
-                || agent.path("agent").asText("").isEmpty()) {
+                || agent.path("agent").asText("").isEmpty()
+                || showsAnother(tab, agent)) {
             return GONE;
         }
         return look(tab, agent);
@@ -272,6 +269,80 @@ final class Herdr implements Terminal {
                 agent.path("state_change_seq").asLong(0));
     }
 
+    private static boolean showsAnother(Tab tab, JsonNode agent) {
+        return tab.thread()
+                .filter(thread -> CodexTab.showsAnother(title(agent), thread))
+                .isPresent();
+    }
+
+    /**
+     * Whether the user moved {@code tab} to a conversation of theirs, asked right before acting on it: gh-luna must not
+     * write to that one, stop it nor close it.
+     */
+    private boolean moved(Tab tab) throws IOException {
+        if (tab.thread().isEmpty()) {
+            return false;
+        }
+        Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
+        return found.ok() && showsAnother(tab, found.result().path("agent"));
+    }
+
+    private static String title(JsonNode agent) {
+        return agent.path("terminal_title").asText("");
+    }
+
+    /**
+     * Waits until Codex, just started in {@code tab}, shows its thread: {@code session}, or the new one it chose. Herdr
+     * calls it ready on its first screens too, where a message would be typed into a menu. The one that asks to open the
+     * folder without its settings is confirmed, once; any other is for the user, and the tab closes.
+     */
+    @Override
+    public Tab shown(Tab tab, Optional<String> session) throws IOException {
+        long deadline = System.nanoTime() + READY.toNanos();
+        boolean confirmed = false;
+        try {
+            while (System.nanoTime() < deadline) {
+                Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
+                if (!found.ok()) {
+                    break;
+                }
+                String title = title(found.result().path("agent"));
+                Optional<String> thread =
+                        session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
+                if (thread.isPresent()) {
+                    return tab.showing(thread.get());
+                }
+                if (!confirmed && CodexTab.asksToOpenRestricted(screen(tab))) {
+                    confirmed = true;
+                    keys(tab, List.of("enter"));
+                }
+                Thread.sleep(SHELL_LOOK);
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException failed) {
+            closeQuietly(tab);
+            throw failed;
+        }
+        closeQuietly(tab);
+        throw new IOException("Codex opened no conversation in its Herdr tab. Run codex in a terminal, answer what it"
+                + " asks first, such as to sign in, then ask again");
+    }
+
+    private void closeQuietly(Tab tab) {
+        try {
+            close(tab);
+        } catch (IOException leftOpen) {
+            // The reason it did not start matters more than the tab left behind
+        }
+    }
+
+    /** What the pane of {@code tab} shows, as text; empty when Herdr does not say. */
+    private String screen(Tab tab) throws IOException {
+        Output read = output(ANSWER, anywhere(), List.of("pane", "read", tab.pane()));
+        return read.exitCode() == 0 ? read.text() : "";
+    }
+
     private static State state(JsonNode agent) {
         if (agent.path("launch_pending").asBoolean(false)) {
             return agent.path("agent_status").asText().equals("blocked") ? State.BLOCKED : State.STARTING;
@@ -286,8 +357,10 @@ final class Herdr implements Terminal {
     @Override
     public Sent prompt(Tab tab, String text) throws IOException {
         if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
-        Answer sent = run(
-                ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "prompt", tab.name(), text));
+        if (moved(tab)) {
+            return Sent.GONE;
+        }
+        Answer sent = run(ANSWER, anywhere(), List.of("agent", "prompt", tab.name(), text));
         if (sent.ok()) {
             return Sent.SENT;
         }
@@ -302,9 +375,15 @@ final class Herdr implements Terminal {
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
         if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
+        if (!moved(tab)) {
+            keys(tab, kind.stopKeys());
+        }
+    }
+
+    private void keys(Tab tab, List<String> keys) throws IOException {
         List<String> command = new ArrayList<>(List.of("agent", "send-keys", tab.name()));
-        command.addAll(kind.stopKeys());
-        Answer pressed = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), command);
+        command.addAll(keys);
+        Answer pressed = run(ANSWER, anywhere(), command);
         if (!pressed.ok() && !pressed.code().equals("agent_not_found")) {
             throw refused(pressed);
         }
@@ -314,8 +393,10 @@ final class Herdr implements Terminal {
     @Override
     public boolean focus(Tab tab) throws IOException {
         if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
-        Answer focused =
-                run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "focus", tab.name()));
+        if (moved(tab)) {
+            return false;
+        }
+        Answer focused = run(ANSWER, anywhere(), List.of("agent", "focus", tab.name()));
         if (focused.ok()) {
             return true;
         }
@@ -327,23 +408,23 @@ final class Herdr implements Terminal {
 
     /**
      * Closes the pane of {@code tab}, with its agent, when it is still the one opened: same pane id and same terminal. A
-     * pane gone already, or whose id another pane took since, is left alone. False when there was nothing to close.
+     * pane gone already, whose id another pane took since, or that shows another conversation now, is left alone. False
+     * when there was nothing to close.
      */
     @Override
     public boolean close(Tab tab) throws IOException {
-        Path anywhere = Path.of(System.getProperty("java.io.tmpdir"));
-        Answer found = run(ANSWER, anywhere, List.of("pane", "get", tab.pane()));
+        Answer found = run(ANSWER, anywhere(), List.of("pane", "get", tab.pane()));
         if (!found.ok()) {
             if (found.code().equals("pane_not_found")) {
                 return false;
             }
             throw refused(found);
         }
-        if (!found.result().path("pane").path("terminal_id").asText("").equals(tab.terminal())) {
+        if (!found.result().path("pane").path("terminal_id").asText("").equals(tab.terminal()) || moved(tab)) {
             return false;
         }
         verifyOwner(tab, found.result().path("pane"));
-        Answer closed = run(ANSWER, anywhere, List.of("pane", "close", tab.pane()));
+        Answer closed = run(ANSWER, anywhere(), List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;
         }
@@ -364,7 +445,13 @@ final class Herdr implements Terminal {
         return new IOException("Herdr refused: " + answer.message());
     }
 
-    private Answer run(Duration timeout, Path folder, List<String> arguments) throws IOException {
+    private static Path anywhere() {
+        return Path.of(System.getProperty("java.io.tmpdir"));
+    }
+
+    private record Output(int exitCode, String text, String errors) {}
+
+    private Output output(Duration timeout, Path folder, List<String> arguments) throws IOException {
         List<String> command = new ArrayList<>(List.of(program.toString()));
         command.addAll(arguments);
         StringBuilder output = new StringBuilder();
@@ -381,19 +468,24 @@ final class Herdr implements Terminal {
         if (ending.end() != LiveCommand.End.FINISHED) {
             throw new IOException("Herdr did not answer in time");
         }
-        if (ending.exitCode() == 0) {
-            return new Answer(json(output.toString()).path("result"), "", "");
+        return new Output(ending.exitCode(), output.toString(), ending.errors());
+    }
+
+    private Answer run(Duration timeout, Path folder, List<String> arguments) throws IOException {
+        Output output = output(timeout, folder, arguments);
+        if (output.exitCode() == 0) {
+            return new Answer(json(output.text()).path("result"), "", "");
         }
-        JsonNode error = json(ending.errors()).path("error");
+        JsonNode error = json(output.errors()).path("error");
         // Some refusals come on the standard output
         if (error.isMissingNode()) {
-            error = json(output.toString()).path("error");
+            error = json(output.text()).path("error");
         }
         String message = Transcript.oneLine(error.path("message").asText(""));
         return new Answer(
                 error,
                 error.path("code").asText("unknown"),
-                message.isEmpty() ? "its command failed with exit code " + ending.exitCode() : message);
+                message.isEmpty() ? "its command failed with exit code " + output.exitCode() : message);
     }
 
     private static JsonNode json(String text) {

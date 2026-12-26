@@ -17084,9 +17084,6 @@ public final class AppModel {
             case REPLY, REFRESH ->
                 showing.opening() == AgentPopup.Showing.Opening.WAITING ? Effect.NONE : followUp(run);
             case DRAFT -> {
-                if (!run.kind().supportsTabs()) {
-                    yield noteInRun(run.kind().title() + " runs in gh-luna. Use R after the answer to follow up");
-                }
                 if (run.tabbed()) {
                     yield goToTab(run, showing);
                 }
@@ -17149,7 +17146,7 @@ public final class AppModel {
         }
         List<AgentKind> installed = lookup.installed();
         if (requestId == delegationId) {
-            installed = installed.stream().filter(AgentKind::supportsTabs).toList();
+            installed = installed.stream().filter(AgentKind::writes).toList();
             if (!lookup.tabs() || installed.isEmpty()) {
                 setAgentPopup(new AgentPopup.Refused("Delegation needs Herdr and Claude Code, OpenCode or pi"));
                 return Effect.NONE;

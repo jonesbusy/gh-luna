@@ -101,15 +101,17 @@ class AgentsTest {
     }
 
     @Test
-    void codexUsesTheSandboxOnlyThroughExec() {
+    void codexsHiddenRunsStayInItsSandboxAndItsInterfaceNeverOpensWithoutItsRestrictions() {
         assertEquals(
                 "exec --json --ignore-user-config --ignore-rules --sandbox read-only --web-search disabled"
-                        + " --disable multi_agent --disable multi_agent_v2 --disable apps --disable hooks --disable plugins"
-                        + " -c mcp_servers={} -c approval_policy=\"never\" -c project_root_markers=[] --skip-git-repo-check",
+                        + " --disable multi_agent --disable multi_agent_v2 -c agents.enabled=false --disable apps --disable hooks"
+                        + " --disable plugins -c mcp_servers={} -c approval_policy=\"never\" -c project_root_markers=[] --skip-git-repo-check",
                 String.join(" ", AgentKind.CODEX.arguments()));
-        assertFalse(AgentKind.CODEX.supportsTabs());
         assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", true));
-        assertThrows(IOException.class, () -> agents().open(AgentKind.CODEX, clone, "c1", "tab"));
+        assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", false));
+        assertEquals(List.of("esc"), AgentKind.CODEX.stopKeys());
+        assertFalse(AgentKind.CODEX.writes());
+        assertThrows(IOException.class, () -> AgentKind.CODEX.writable("c1"));
     }
 
     @Test
@@ -552,6 +554,182 @@ class AgentsTest {
         Path calls = herdr("exit 1", "exit 1", "echo '{}'");
         agents().stopTab(AgentKind.OPENCODE, TAB, clone);
         assertEquals(List.of("agent send-keys luna-1 esc esc"), Files.readAllLines(calls));
+    }
+
+    private static final String THREAD = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
+    private static final String OTHER = "01a2af33-476e-7c02-8a40-3e9d1b6f2c55";
+
+    /** The title Codex gives its tab: its activity, the thread cut short, then its name or, without one, its id. */
+    private static String title(String thread, String name) {
+        return "⠋ " + thread.substring(0, 29) + "... | " + name;
+    }
+
+    private static String codexAgent(String title) {
+        return "echo '{\"result\":{\"agent\":{\"agent\":\"codex\",\"agent_status\":\"idle\",\"pane_id\":\"w1:p7\","
+                + "\"terminal_id\":\"term_7\",\"terminal_title\":\"" + title + "\"}}}'";
+    }
+
+    /** Herdr's answers to {@code agent get}, one each time and the last one again: none runs at first. */
+    private String inTurn(String... answers) {
+        StringBuilder script = new StringBuilder("n=$(cat " + root.resolve("turn")
+                + " 2>/dev/null || echo 0); echo $((n+1)) > " + root.resolve("turn") + "; case $n in ");
+        for (int i = 0; i < answers.length; i++) {
+            script.append(i == answers.length - 1 ? "*" : String.valueOf(i))
+                    .append(") ")
+                    .append(answers[i])
+                    .append(" ;; ");
+        }
+        return script + "esac";
+    }
+
+    /** A codex that lists these MCP servers, and writes down how it was asked. */
+    private void codexListing(String answer) throws IOException {
+        script(bin, "codex", "echo \"$*\" > " + root.resolve("listed") + "\n" + answer + "\n");
+    }
+
+    private static final String PANE = "echo '{\"result\":{\"pane\":{\"terminal_id\":\"term_7\"}}}'";
+
+    @Test
+    void codexOpensReadOnlyInItsTabAndItsThreadIsReadFromItsTitle() throws IOException {
+        Path calls = herdr(
+                inTurn(refusal("agent_not_found"), codexAgent("Codex"), codexAgent(title(THREAD, THREAD))),
+                "echo '{}'",
+                "echo 'Starting'");
+        codexListing("echo '[{\"name\":\"it\\\\\"s\"},{\"name\":\"docs\"}]'");
+        environment.put("CODEX_HOME", root.resolve("codex home").toString());
+
+        Agents.Opened opened = agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "gh-luna Codex", false);
+
+        assertEquals(THREAD, opened.session());
+        assertTrue(opened.ready());
+        assertEquals(Optional.of(THREAD), opened.tab().thread());
+        String closed =
+                "--disable multi_agent --disable multi_agent_v2 --disable apps --disable hooks --disable plugins"
+                        + " -c project_root_markers=[] -c projects={\"" + clone + "\"={trust_level=\"untrusted\"}}";
+        assertEquals(
+                "mcp list --json " + closed,
+                Files.readString(root.resolve("listed")).strip());
+        List<String> seen = Files.readAllLines(calls);
+        assertTrue(seen.get(1).contains(" --no-focus"), seen.get(1));
+        assertTrue(seen.get(1).contains("--env CODEX_HOME=" + root.resolve("codex home") + " "), seen.get(1));
+        assertTrue(seen.get(1).contains("--env GH_TOKEN= "), seen.get(1));
+        assertEquals(
+                "agent start " + opened.tab().name() + " --kind codex --pane w1:p7 --timeout 30000 -- --no-daemon "
+                        + closed + " -c default_permissions=\"gh-luna\""
+                        + " -c permissions={\"gh-luna\"={filesystem={\":root\"=\"read\",\""
+                        + root.resolve("codex home/auth.json") + "\"=\"deny\"}}}"
+                        + " -c approval_policy=\"never\" -c web_search=\"disabled\" -c agents.enabled=false"
+                        + " -c notify=[] -c check_for_update_on_startup=false"
+                        + " -c mcp_servers={\"docs\"={enabled=false},\"it\\\"s\"={enabled=false},"
+                        + "\"codex_tui\"={command=\"false\",enabled=false}}"
+                        + " -c tui.terminal_title=[\"spinner\",\"thread-id\",\"thread\"]",
+                seen.get(2));
+        assertFalse(seen.stream().anyMatch(call -> call.contains("send-keys")), seen.toString());
+    }
+
+    @Test
+    void twoCodexTabsInOneFolderKeepTheirOwnPaneNameAndThread() throws IOException {
+        herdr(inTurn(refusal("agent_not_found"), codexAgent(title(THREAD, THREAD))), "echo '{}'", PANE);
+        codexListing("echo '[]'");
+        Agents.Opened first = agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "t", false);
+        Files.delete(root.resolve("turn"));
+        herdr(inTurn(refusal("agent_not_found"), codexAgent(title(OTHER, OTHER))), "echo '{}'", PANE);
+        codexListing("echo '[]'");
+        Agents.Opened second = agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "t", false);
+
+        assertEquals(THREAD, first.session());
+        assertEquals(OTHER, second.session());
+        assertFalse(first.tab().name().equals(second.tab().name()));
+    }
+
+    @Test
+    void codexGoesOnWithAThreadUnderTheSameRestrictions() throws IOException {
+        // The name of the thread may hold the id of another
+        Path calls =
+                herdr(inTurn(refusal("agent_not_found"), codexAgent(title(THREAD, "see " + OTHER))), "echo '{}'", PANE);
+        codexListing("echo '[]'");
+        Agents.Opened opened = agents().openTab(AgentKind.CODEX, clone, Optional.of(THREAD), "t", false);
+        assertEquals(THREAD, opened.session());
+        String start = Files.readAllLines(calls).get(2);
+        assertTrue(start.contains(" -- resume --no-daemon --disable multi_agent "), start);
+        assertTrue(start.contains("\":root\"=\"read\""), start);
+        assertTrue(start.endsWith(" " + THREAD), start);
+        assertThrows(
+                IOException.class, () -> agents().openTab(AgentKind.CODEX, clone, Optional.of("--yolo"), "t", false));
+    }
+
+    @Test
+    void codexsQuestionAboutTheFolderIsAnsweredOnceAndOnlyWhenItSavesNothing() throws IOException {
+        String restricted = "printf 'Folder access\\n› 1. Open restricted\\n  2. Back\\n'";
+        Path calls = herdr(
+                inTurn(
+                        refusal("agent_not_found"),
+                        codexAgent("Codex"),
+                        codexAgent("Codex"),
+                        codexAgent(title(THREAD, THREAD))),
+                "echo '{}'",
+                "if [ \"$1 $2\" = 'pane read' ]; then " + restricted + "; else echo '{}'; fi");
+        codexListing("echo '[]'");
+        Agents.Opened opened = agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "t", false);
+        assertEquals(
+                List.of("agent send-keys " + opened.tab().name() + " enter"),
+                Files.readAllLines(calls).stream()
+                        .filter(call -> call.contains("send-keys"))
+                        .toList());
+
+        assertTrue(CodexTab.asksToOpenRestricted("Folder access\n› 1. Open restricted\n  2. Back"));
+        for (String other : List.of(
+                "Folder access\n› 1. Trust and continue\n  2. Open restricted",
+                "Folder access\n  1. Open restricted\n› 2. Back",
+                "› 1. Sign in with ChatGPT",
+                "› 1. Open restricted",
+                "")) {
+            assertFalse(CodexTab.asksToOpenRestricted(other), other);
+        }
+    }
+
+    @Test
+    void aCodexThatShowsNoThreadLeavesNoTabBehind() throws IOException {
+        // It left on its own, as when its settings cannot be read
+        Path calls = herdr(refusal("agent_not_found"), "echo '{}'", PANE);
+        codexListing("echo '[]'");
+        IOException refused = assertThrows(
+                IOException.class, () -> agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "t", false));
+        assertTrue(refused.getMessage().contains("Run codex in a terminal"), refused.getMessage());
+        assertEquals("pane close w1:p7", Files.readAllLines(calls).getLast());
+    }
+
+    @Test
+    void withoutTheListOfItsMcpServersNoCodexTabOpens() throws IOException {
+        for (String answer : List.of("exit 1", "echo 'not json'", "echo '{}'", "echo '[{\"id\":1}]'")) {
+            Path calls = herdr(refusal("agent_not_found"), "echo '{}'", PANE);
+            codexListing(answer);
+            IOException refused = assertThrows(
+                    IOException.class, () -> agents().openTab(AgentKind.CODEX, clone, Optional.empty(), "t", false));
+            assertTrue(refused.getMessage().contains("MCP servers"), refused.getMessage());
+            assertFalse(Files.exists(calls), answer);
+        }
+    }
+
+    @Test
+    void aCodexTabMovedToAnotherThreadIsNoLongerGhLunas() throws IOException {
+        Tab tab = TAB.showing(THREAD);
+        for (String same : List.of(title(THREAD, "My " + OTHER), "Codex", "")) {
+            herdr(codexAgent(same), "exit 1", PANE);
+            assertEquals(Tab.State.READY, agents().tabState(tab, clone).state(), same);
+            assertEquals(Tab.Sent.SENT, agents().send(tab, clone, "hi"), same);
+        }
+
+        Path calls = herdr(codexAgent(title(OTHER, "My " + THREAD)), "exit 1", PANE);
+        assertEquals(Tab.State.GONE, agents().tabState(tab, clone).state());
+        assertEquals(Tab.Sent.GONE, agents().send(tab, clone, "hi"));
+        assertFalse(agents().focusTab(tab, clone));
+        assertFalse(agents().closeTab(tab, clone));
+        agents().stopTab(AgentKind.CODEX, tab, clone);
+        assertTrue(
+                Files.readAllLines(calls).stream()
+                        .allMatch(call -> call.startsWith("agent get") || call.startsWith("pane get")),
+                Files.readString(calls));
     }
 
     @Test

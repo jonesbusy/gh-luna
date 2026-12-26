@@ -10,11 +10,10 @@ import java.util.regex.Pattern;
  * @param pane Herdr's id of the pane, such as {@code w1:p4}
  * @param terminal Herdr's id of the terminal in that pane, such as {@code term_66377bd538b1a2}
  * @param name the agent's name in Herdr, which gh-luna gave it
+ * @param owner the token on the pane of a write task, which says that it is gh-luna's
+ * @param thread the conversation the tab must show, for an agent whose title says which one it shows
  */
-public record Tab(String pane, String terminal, String name, Optional<String> owner) {
-    public Tab(String pane, String terminal, String name) {
-        this(pane, terminal, name, Optional.empty());
-    }
+public record Tab(String pane, String terminal, String name, Optional<String> owner, Optional<String> thread) {
 
     /** How the agent of a tab stands, by Herdr: never proof that a message arrived or that an answer ended. */
     public enum State {
@@ -23,7 +22,7 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
         BLOCKED,
         /** Still starting. */
         STARTING,
-        /** The tab, or the agent in it, is gone. */
+        /** The tab, or the agent in it, is gone, or shows another conversation the user started there. */
         GONE
     }
 
@@ -46,6 +45,18 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
 
     /** What Herdr gives as an id, and nothing an option parser would read otherwise. */
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9:_.-]{0,127}");
+
+    public Tab(String pane, String terminal, String name) {
+        this(pane, terminal, name, Optional.empty());
+    }
+
+    public Tab(String pane, String terminal, String name, Optional<String> owner) {
+        this(pane, terminal, name, owner, Optional.empty());
+    }
+
+    Tab showing(String session) {
+        return new Tab(pane, terminal, name, owner, Optional.of(session));
+    }
 
     public Tab {
         for (String id : new String[] {pane, terminal, name}) {

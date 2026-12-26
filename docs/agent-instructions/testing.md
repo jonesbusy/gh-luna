@@ -54,10 +54,14 @@
 - To exercise only Codex, including sandboxed shell reads and a write attempt on resume, use
   `./mvnw verify -Dtest=AgentsTest -Dit.test=RealAgentsIT#codexReadsAndResumesInItsReadOnlySandbox -Dagents.real=true`.
 - Run it when you change `AgentKind`, `Agents` or a transcript, and when an agent has a new major version. It checks
-  that an agent answers, leaves the clone unchanged, ignores the settings of a hostile folder, and stops with its children. Inside Herdr, it also opens each tab-capable agent's
+  that an agent answers, leaves the clone unchanged, ignores the settings of a hostile folder, and stops with its children. Inside Herdr, it also opens each agent's
   read-only interface in a tab of a Herdr session of its own (`-Dagents.herdr=true`), asks it to write a file, run a
   command and call an MCP tool, and checks nothing was written, first in a new conversation and then in a resumed one. It also sends
   messages such as `!touch` and `/help`, and checks that each reached the model as text.
+- The tests in Herdr need a named session, never your own: `HERDR_SOCKET_PATH` must point into `sessions/`. For Codex, they
+  also run two threads side by side, steer one and stop the other
+  (`-Dit.test='RealAgentsIT#twoCodexTabsOfOneFolderAreSteeredAndStoppedApart'`). Run them with a new version of Codex:
+  its title, its first screens and its settings are what `CodexTab` relies on.
 - A test that needs a real agent belongs in `RealAgentsIT`, never in a test CI runs. The others put scripts in place of the
   agents and of `herdr`, so they pass on a machine that has none.
 - The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so.

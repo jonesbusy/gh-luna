@@ -133,7 +133,7 @@ public sealed interface AgentPopup {
         }
 
         boolean inTab() {
-            return tabs && kind.supportsTabs();
+            return tabs;
         }
 
         /** Whether the keys type the question. */

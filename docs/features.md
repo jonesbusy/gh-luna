@@ -1243,11 +1243,10 @@ command using the agent's own login and billing. Claude Code, OpenCode and pi ge
 with no shell, edit, web or MCP tool.
 
 **Codex** uses shell commands in its read-only sandbox. It may read files outside the clone. Sign in with
-`codex login`. gh-luna runs `codex exec --json` in the background in both Herdr and Herdr App. It disables
-approval prompts, web search, apps, hooks, plugins and subagents, skips user configuration and rules, and
-uses the CLI's default model. The confirmation shows the shell access before launch. Press `R` after the
-answer to resume the same thread with the same restrictions. Codex has no interactive tab, live steering
-or `t` shortcut in gh-luna. Quitting stops a running Codex question.
+`codex login`. In Herdr it runs in a tab as the other agents do, and in Herdr App in the background with
+`codex exec --json`. Both disable approval prompts, web search, apps, hooks, plugins, subagents and MCP servers. The
+confirmation shows the shell access before launch. What differs in a tab is under
+[Codex CLI](configuration.md#codex-cli).
 
 1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
    what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
@@ -1264,22 +1263,24 @@ or `t` shortcut in gh-luna. Quitting stops a running Codex question.
 3. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Tab` picks
    another, and the choice is kept for the session. `Ctrl+S` proposes the run: a confirmation names the agent, the folder
    and what is sent. `Enter` starts it, `Esc` goes back to the text.
-4. **Herdr tabs for Claude Code, OpenCode and pi.** `Enter` starts the agent's own interface in a new tab of Herdr, in
+4. **Herdr tabs.** In Herdr, `Enter` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
-   record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, OpenCode through
-   `opencode session export`), at most its last 8 MB. What you type in the tab, and its answers, show in gh-luna too.
+   record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, Codex under
+   `~/.codex/sessions`, OpenCode through `opencode session export`), at most its last 8 MB. What you type in the tab, and its answers, show in gh-luna too.
    OpenCode's record costs a run of its command each time, so gh-luna reads it when Herdr says the agent started or ended
    an answer, every 2 seconds at most while it answers, and every 30 seconds otherwise.
-   It stays read-only there: the same file reading tools only, no shell, edit, web or MCP tool, none of the
-   repository's own agent settings (OpenCode runs with a server of its own and gh-luna's read-only agent, and gh-luna
+   It stays read-only there: the same file reading tools only, no shell, edit, web or MCP tool (Codex has its read-only
+   sandbox instead), none of the repository's own agent settings (OpenCode runs with a server of its own and gh-luna's read-only agent, and gh-luna
    sends nothing more to a conversation another OpenCode agent answered). What gh-luna sends is
    always text for the agent, never a command of its interface: a message that starts with anything but a letter or a
    digit, such as `!` or `/`, and a single word, such as `exit`, go with `Question: ` before them, which gh-luna does not
    show. What you type yourself in the tab as a command, such as `!` in Claude Code or pi, is yours and runs. When the agent asks you something first,
    such as Claude Code asking whether to trust the folder, the run shows `? needs you` and gh-luna waits: `t` goes
-   there, and gh-luna never answers for you. GitHub's tokens are blanked in the tab. In Herdr App, the question runs
-   hidden behind gh-luna, without a terminal.
+   there, and gh-luna never answers for you. The one exception is Codex asking to open the folder without its settings:
+   gh-luna confirms it, and Codex saves nothing. A Codex tab that shows no conversation within 30 seconds, for example
+   because Codex asks to sign in, is closed, and the run says what to do. GitHub's tokens are blanked in the tab. In Herdr App, the question runs
+   hidden behind gh-luna, without a terminal: the confirmation says so, and so does `background` beside its state.
 5. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
    pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
    stops the answer, after which what came stays readable; a conversation in a Herdr tab goes on there, and its tab stays. `y` copies the answer. `Esc` hides the popup and the agent goes
@@ -1296,6 +1297,8 @@ or `t` shortcut in gh-luna. Quitting stops a running Codex question.
    - In Herdr App, wait until the answer finishes or stop it before replying.
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
      tab, `t` or `R` opens it again on the same conversation, with the agent's resume option, read-only as before.
+   - A Codex tab in which you started or opened another conversation is yours from then on: gh-luna sends nothing to it
+     and does not close it. `t` or `R` opens a new tab on the conversation gh-luna started.
    - `t`, `x` and `Delete` also work once the folder is no longer trusted, or was deleted. Opening a tab again and
      sending a message need both.
    - Quitting gh-luna leaves the tabs open, and the quit popup says how many. gh-luna does not find them again after a
@@ -1435,8 +1438,8 @@ The full list of writes:
   configuration folder and mark the pane with a random token. The agent runs with normal permissions. Separate
   confirmations close its tab and remove its clean worktree and task record. The branch stays.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you confirmed (`herdr tab create
-  --no-focus`, `agent start`), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the
-  Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
+  --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
+  key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
   `Delete` on the agents screen for one run or several marked runs (`pane close`).
 - **Tags on GitHub:** without a clone, create a tag on the head of the default branch or on a commit of the history,
   lightweight (`POST /repos/{repo}/git/refs`) or annotated (`POST /repos/{repo}/git/tags`, then the ref to it), once

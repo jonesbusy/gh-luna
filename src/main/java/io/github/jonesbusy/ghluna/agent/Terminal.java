@@ -29,6 +29,12 @@ interface Terminal {
             Optional<String> owner)
             throws IOException;
 
+    /**
+     * Wait for an agent that names its own conversations to show one: {@code session}, or a new one. The answer keeps it
+     * in {@link Tab#thread}. Close the tab when none shows.
+     */
+    Tab shown(Tab tab, Optional<String> session) throws IOException;
+
     /** Only agents with a Luna token are candidates for recovery. */
     Map<Tab, Tab.Look> owned() throws IOException;
 

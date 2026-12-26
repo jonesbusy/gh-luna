@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
+│ │ Agent  Codex   tab: Claude Code                                          │ │
+│ │ Reads  /work/gh-luna · read-only                                         │ │
+│ │ How is it built?                                                         │ │
+╰─│     ╭ Confirm ─────────────────────────────────────────────────────╮     │─╯
+╭ │     │ ? Ask Codex about octocat/gh-luna?                           │     │─╮
+│ │     │ It runs in a new Herdr tab, where you can follow it; its     │     │ │
+│ │     │ answer shows here.                                           │     │ │
+│ │     │ Its read-only sandbox allows shell commands in               │     │ │
+│ │     │ /work/gh-luna. It can read outside this folder. No           │     │ │
+╰─│     │ approvals or web search.                                     │     │─╯
+╭ │     │ Sent to Codex, on your account: your question, the           │     │─╮
+│ │     │ repository's name and the files it reads.                    │     │ │
+│ │     │ “How is it built?”                                           │     │ │
+│ │     │                                                              │     │ │
+│ │     │  enter  confirm    esc  back                                 │     │ │
+│ │     ╰──────────────────────────────────────────────────────────────╯     │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ctrl+s done, then enter to ask · enter new line · esc cancel             │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  enter  ask  esc  back  q  quit                                        ✓ 13:00
