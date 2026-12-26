@@ -46,7 +46,7 @@ class AgentModelTest {
 
         assertEquals(CloneFixtures.CLONE, find.folder());
         assertInstanceOf(AgentPopup.Looking.class, popup(model));
-        assertEquals(KeyMap.AGENT_CLOSE_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentLeaveHints("close"), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -331,7 +331,7 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
-        assertEquals(KeyMap.agentEndedHints(false, false, true), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEndedHints(false, false, false, true), AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }
@@ -396,7 +396,7 @@ class AgentModelTest {
 
         assertEquals("One.", run(model, first).answer(), "the ended run kept its answer, and takes nothing more");
         assertEquals("", run(model, second).answer());
-        assertEquals(second, agents(model).latest().orElseThrow().id());
+        assertEquals(second, agents(model).runs().getLast().id());
     }
 
     @Test

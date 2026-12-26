@@ -38,7 +38,7 @@ class JobBriefTest {
     }
 
     private static String question(AppModel model) {
-        return model.state().agents().latest().orElseThrow().question();
+        return model.state().agents().runs().getLast().question();
     }
 
     @Test

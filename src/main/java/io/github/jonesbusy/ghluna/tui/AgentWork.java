@@ -502,8 +502,8 @@ final class AgentWork {
             try {
                 if (closing.isPresent()) {
                     Tab.Look look = tools.tabState(closing.get(), folder);
-                    if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
-                        throw new IOException("The agent is active or needs you");
+                    if (look.busy()) {
+                        throw new IOException(AgentTasks.BUSY);
                     }
                     if (look.state() != Tab.State.GONE) {
                         tools.closeTab(closing.get(), folder);

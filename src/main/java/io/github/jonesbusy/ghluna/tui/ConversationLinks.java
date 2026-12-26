@@ -1,6 +1,8 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +28,38 @@ record ConversationLinks(Optional<Chosen> chosen, Optional<TextLinks> list, Opti
     record Chosen(String target, int index, int occurrence) {}
 
     record Asked(long requestId, ItemRef target) {}
+
+    /**
+     * What J lists for a session: the issue or the pull request it was asked about, the pull requests of its branch that
+     * {@code open} lists, then what its answers link to.
+     *
+     * @param open the repository open, or null
+     * @param width the columns of the screen, whose layout of the answer is the one kept
+     */
+    static TextLinks listed(AgentQuestion run, AppState.OpenRepo open, int width) {
+        List<CommentText.Link> links = new ArrayList<>();
+        run.item().ifPresent(item -> links.add(itemLink(item)));
+        if (run.task().isPresent() && open != null && open.repo().equals(run.repo())) {
+            Optional<String> branch = run.task().map(AgentTask::branch);
+            open.work().pulls().allRows().stream()
+                    .filter(pull -> pull.branch().equals(branch))
+                    .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
+        }
+        boolean own = !links.isEmpty();
+        links.addAll(CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(width))));
+        return TextLinks.of(
+                "agent:" + run.id(),
+                run.kind().title() + (own ? "'s session" : "'s answer"),
+                links,
+                run.repo(),
+                Optional.empty(),
+                List.of());
+    }
+
+    private static CommentText.Link itemLink(ItemRef item) {
+        return new CommentText.Link(
+                "https://github.com/" + item.repo().fullName() + "/issues/" + item.number(), List.of());
+    }
 
     /** The rank of the chosen link in {@code links}, or -1 when none is chosen or it is gone. */
     int index(List<CommentText.Link> links) {

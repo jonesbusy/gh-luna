@@ -1379,6 +1379,10 @@ public final class AppModel {
         if (!place().equals(before)) {
             dropBulkNote(before);
         }
+        // The list shows how each run ended, whichever way it came on screen
+        if (state.screen() == Screen.AGENTS && before.screen() != Screen.AGENTS) {
+            agents = agents.allSeen();
+        }
         effect = withCommitsShown(withFeedShown(before.screen(), home, effect));
         if (!recapture) {
             return effect;
@@ -17116,6 +17120,11 @@ public final class AppModel {
 
     static final String STAYS_READ_ONLY = "Stays read-only. For changes, press : on the overview for Write";
 
+    /** Said while {@code t} moves the focus to a conversation's tab, or opens the tab again first. */
+    static final String GOING_TO_TAB = "Going to its Herdr tab";
+
+    static final String REOPENING_TAB = "Opening its Herdr tab again on this conversation";
+
     /** Said where a run is asked for while {@code Delete} closes its tab. */
     static final String TAB_CLOSING = "Its Herdr tab is closing";
 
@@ -17247,6 +17256,17 @@ public final class AppModel {
         return run.isPresent() ? showRun(run.get()) : closeAgentPopup();
     }
 
+    /** What {@code t} said it was doing is over: another note stays. */
+    private void clearTabNote(long runId) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing
+                && showing.runId() == runId
+                && showing.note()
+                        .filter(note -> note.equals(GOING_TO_TAB) || note.equals(REOPENING_TAB))
+                        .isPresent()) {
+            setAgentPopup(showing.withoutNote());
+        }
+    }
+
     private Effect noteInRun(String text) {
         if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing) {
             setAgentPopup(showing.withNote(text));
@@ -17281,11 +17301,11 @@ public final class AppModel {
                 command == Command.CLOSE_OVERLAY ? leaveQuestion(looking.follows()) : Effect.NONE;
             case AgentPopup.Refused refused ->
                 switch (command) {
-                    case CLOSE_OVERLAY, OPEN, AGENT -> closeAgentPopup();
+                    case CLOSE_OVERLAY, OPEN, AGENT -> leaveQuestion(refused.follows());
                     // A refusal for too many runs names the agents screen: ; goes there
                     case SHOW_AGENTS -> {
                         closeAgentPopup();
-                        yield agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
+                        yield agentsReachable() ? showAgents(refused.follows()) : Effect.NONE;
                     }
                     case OPEN_BROWSER ->
                         linkIn(refused.message())
@@ -17672,40 +17692,9 @@ public final class AppModel {
                     setAgentPopup(showing.withLinks(ConversationLinks.NONE));
                     return Effect.NONE;
                 });
-            case LINKED -> Optional.of(openTextLinks(sessionLinks(run), run.repo()));
+            case LINKED -> Optional.of(openTextLinks(ConversationLinks.listed(run, state.open(), width), run.repo()));
             default -> Optional.empty();
         };
-    }
-
-    /**
-     * What J lists for a session: the issue or the pull request it was asked about, the pull requests of its branch the
-     * open repository lists, then what its answers link to.
-     */
-    private TextLinks sessionLinks(AgentQuestion run) {
-        List<CommentText.Link> links = new ArrayList<>();
-        run.item().ifPresent(item -> links.add(itemLink(item)));
-        if (run.task().isPresent()
-                && state.open() != null
-                && state.open().repo().equals(run.repo())) {
-            Optional<String> branch = run.task().map(AgentTask::branch);
-            state.open().work().pulls().allRows().stream()
-                    .filter(pull -> pull.branch().equals(branch))
-                    .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
-        }
-        boolean own = !links.isEmpty();
-        links.addAll(CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(width))));
-        return TextLinks.of(
-                "agent:" + run.id(),
-                run.kind().title() + (own ? "'s session" : "'s answer"),
-                links,
-                run.repo(),
-                Optional.empty(),
-                List.of());
-    }
-
-    private static CommentText.Link itemLink(ItemRef item) {
-        return new CommentText.Link(
-                "https://github.com/" + item.repo().fullName() + "/issues/" + item.number(), List.of());
     }
 
     /** Whether {@code target} is what the conversation is over: closing it shows it, and leaves Esc nothing to undo. */
@@ -17868,9 +17857,6 @@ public final class AppModel {
     private Effect backToConversation(ConversationBack back) {
         showScreen(back.screen(), back.home(), back.open().orElse(null));
         setAgentList(agents.list().withBack(back.list()));
-        if (back.screen() == Screen.AGENTS) {
-            agents = agents.allSeen();
-        }
         agents.run(back.showing().runId()).filter(run -> !run.closing()).ifPresent(run -> {
             showRun(run);
             setAgentPopup(back.showing());
@@ -17920,8 +17906,7 @@ public final class AppModel {
         if (run.session().isEmpty()) {
             return noteInRun(NOT_CONTINUABLE);
         }
-        setAgentPopup(showing.withNote(
-                run.tabOpen() ? "Going to its Herdr tab" : "Opening its Herdr tab again on this conversation"));
+        setAgentPopup(showing.withNote(run.tabOpen() ? GOING_TO_TAB : REOPENING_TAB));
         if (!run.tabOpen()) {
             agents = agents.with(run.reopening(now()));
         }
@@ -17936,15 +17921,17 @@ public final class AppModel {
         if (lookup.refusal().isPresent()
                 || lookup.inspection().isEmpty()
                 || lookup.installed().isEmpty()) {
-            setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found")));
+            setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found"), looking.follows()));
             return Effect.NONE;
         }
         List<AgentKind> installed = lookup.installed();
         if (looking.follows().isPresent()) {
             Optional<AgentQuestion> run = agents.run(looking.follows().get());
             if (run.isEmpty() || !installed.contains(run.get().kind())) {
-                setAgentPopup(new AgentPopup.Refused(run.map(gone -> gone.kind().title() + " is not installed any more")
-                        .orElse(NOT_CONTINUABLE)));
+                setAgentPopup(new AgentPopup.Refused(
+                        run.map(gone -> gone.kind().title() + " is not installed any more")
+                                .orElse(NOT_CONTINUABLE),
+                        run.map(AgentQuestion::id)));
                 return Effect.NONE;
             }
             installed = List.of(run.get().kind());
@@ -18012,7 +17999,7 @@ public final class AppModel {
                 && showing.opening() == AgentPopup.Showing.Opening.WAITING) {
             setAgentPopup(
                     failure.isPresent()
-                            ? new AgentPopup.Refused(said)
+                            ? new AgentPopup.Refused(said, Optional.of(runId))
                             : showing.withOpening(AgentPopup.Showing.Opening.NO)
                                     .withNote("Open in Herdr: what is said there does not show here · t goes to it"));
         } else if (failure.isPresent()) {
@@ -18124,9 +18111,8 @@ public final class AppModel {
                         run,
                         // A recovery started before deletion may still contain this tab.
                         agents.list().checking(0),
-                        run.tabOpen()
-                                ? "Removed task. Check Herdr tab. Worktree kept in Y"
-                                : "Removed task. Worktree kept in Y");
+                        "Removed task." + (run.tabOpen() ? " Check Herdr tab." : "")
+                                + (run.hasWorktree() ? " Worktree kept in Y" : " Its worktree was gone already"));
             }
             countCleanup(id, error.isEmpty());
         });
@@ -18214,22 +18200,18 @@ public final class AppModel {
 
     /** Its tab did not open, or a message could not go: the reason shows, and nothing more is sent. */
     public Effect onTabFailed(long runId, String message) {
+        clearTabNote(runId);
         tabbed(runId).ifPresent(run -> updateRun(run.tabFailed(TerminalText.clean(message), now())));
         return Effect.NONE;
     }
 
     /** Herdr says the agent waits for the user, or not, or that its tab is gone. */
-    public Effect onTabState(long runId, Tab.State state) {
-        return onTabState(runId, state, false);
-    }
-
     public Effect onTabState(long runId, Tab.State state, boolean working) {
+        if (state == Tab.State.GONE) {
+            clearTabNote(runId);
+        }
         tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, working, now())));
         return Effect.NONE;
-    }
-
-    public Effect onTabSubmitted(long runId, String message) {
-        return onTabSubmitted(runId, message, true);
     }
 
     /** A message went, and Herdr {@code accepted} it or did not say. One already in the record changes nothing. */
@@ -18253,6 +18235,7 @@ public final class AppModel {
     /** {@code t}: the focus is in the tab, or why it is not. */
     public Effect onTabFocused(long runId, Optional<String> failure) {
         if (failure.isEmpty()) {
+            clearTabNote(runId);
             return Effect.NONE;
         }
         agentFailure(runId, TerminalText.clean(failure.get()).strip());
@@ -18322,8 +18305,20 @@ public final class AppModel {
      * announce it. A stop waiting for Enter on a run that ended meanwhile goes, and the screen says it ended first.
      */
     private void updateRun(AgentQuestion run) {
-        boolean shown = state.screen() == Screen.AGENTS
-                || agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == run.id();
+        Optional<AgentPopup.Showing> answer = agents.popup()
+                .filter(AgentPopup.Showing.class::isInstance)
+                .map(AgentPopup.Showing.class::cast)
+                .filter(showing -> showing.runId() == run.id());
+        // Why a key was refused holds while the run stands as it did: x stops it first, or the agent needs you
+        if (answer.filter(showing -> showing.note().isPresent()
+                                && showing.links().asked().isEmpty())
+                        .isPresent()
+                && agents.run(run.id())
+                        .filter(before -> before.running() != run.running() || before.needsYou() != run.needsYou())
+                        .isPresent()) {
+            setAgentPopup(answer.get().withoutNote());
+        }
+        boolean shown = state.screen() == Screen.AGENTS || answer.isPresent();
         agents = agents.with(shown && !run.running() ? run.withSeen() : run);
         AgentList list = agents.list();
         if (!run.running()
@@ -18387,16 +18382,8 @@ public final class AppModel {
         if (cursor.isPresent()) {
             list = list.withCursor(cursor);
         }
-        agents = agents.allSeen().withList(list);
-        state = new AppState(
-                Screen.AGENTS,
-                home,
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        setAgentList(list);
+        showScreen(Screen.AGENTS, home, state.open());
         return checkAgents(id);
     }
 
@@ -18532,15 +18519,7 @@ public final class AppModel {
     private Effect leaveAgents() {
         AgentList.Back back = agents.list().back();
         Screen screen = back.target(Optional.ofNullable(state.open()).map(OpenRepo::repo));
-        state = new AppState(
-                screen,
-                back.landing(),
-                state.open(),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        showScreen(screen, back.landing(), state.open());
         return screen == Screen.DASHBOARD && !state.dashboard().loaded() ? loadDashboard(false) : Effect.NONE;
     }
 
@@ -18565,7 +18544,7 @@ public final class AppModel {
         if (run.isEmpty()) {
             return Effect.NONE;
         }
-        TextLinks links = sessionLinks(run.get());
+        TextLinks links = ConversationLinks.listed(run.get(), state.open(), width);
         if (links.rows().isEmpty()) {
             setAgentList(agents.list()
                     .withNote(
@@ -18608,17 +18587,14 @@ public final class AppModel {
         }
         setAgentList(agents.list().withCursor(Optional.of(run.id())).withNote(Optional.empty()));
         if (state.open() != null && state.open().repo().equals(run.repo())) {
+            // Closing the item would drop the result of its change, as Esc there says
+            if (state.open().work().detail().flatMap(DetailScreen::running).isPresent()) {
+                setAgentList(agents.list().withNote(Optional.of(Note.refused(WAIT))));
+                return Effect.NONE;
+            }
             setOpen(state.open()
                     .withWork(state.open().work().withPull(Optional.empty()).withIssue(Optional.empty())));
-            state = new AppState(
-                    Screen.REPOSITORY,
-                    Screen.AGENTS,
-                    state.open(),
-                    state.picker(),
-                    state.dashboard(),
-                    state.inbox(),
-                    state.feed(),
-                    KeyHelp.CLOSED);
+            showScreen(Screen.REPOSITORY, Screen.AGENTS, state.open());
             return Effect.NONE;
         }
         if (changeRunsInOpenRepo()) {
@@ -18626,15 +18602,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<Path> clone = localClone(run.repo()).or(() -> Optional.of(cloneOf(run)));
-        state = new AppState(
-                Screen.REPOSITORY,
-                Screen.AGENTS,
-                OpenRepo.of(run.repo(), clone, cloneRoot),
-                state.picker(),
-                state.dashboard(),
-                state.inbox(),
-                state.feed(),
-                KeyHelp.CLOSED);
+        showScreen(Screen.REPOSITORY, Screen.AGENTS, OpenRepo.of(run.repo(), clone, cloneRoot));
         return reloadRepo();
     }
 

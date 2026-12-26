@@ -33,7 +33,13 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
      * @param changes Herdr's counter, another number each time the agent starts or ends an answer, typed in the tab or
      *     not: the same number means its record has nothing new. 0 when Herdr gives none
      */
-    public record Look(State state, boolean working, long changes) {}
+    public record Look(State state, boolean working, long changes) {
+
+        /** Whether its agent works, starts or waits for the user, so its tab must not close. */
+        public boolean busy() {
+            return working || state == State.BLOCKED || state == State.STARTING;
+        }
+    }
 
     /** What became of a message sent to a tab. */
     public enum Sent {

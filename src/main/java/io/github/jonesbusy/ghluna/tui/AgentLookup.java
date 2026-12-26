@@ -19,11 +19,6 @@ public record AgentLookup(
         installed = List.copyOf(installed);
     }
 
-    /** The same, with conversations in tabs of Herdr or not. */
-    AgentLookup inTabs(boolean value) {
-        return new AgentLookup(installed, inspection, refusal, value);
-    }
-
     static AgentLookup refused(String why) {
         return new AgentLookup(List.of(), Optional.empty(), Optional.of(why), false);
     }

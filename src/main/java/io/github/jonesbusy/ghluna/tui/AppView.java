@@ -7032,11 +7032,11 @@ public final class AppView {
                 .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
     }
 
-    /** The keys of a conversation {@code about} an item or with a link, right after Esc, since a narrow bar drops the middle ones. */
+    /** The keys of a conversation with a link, or for which J lists an item, right after Esc, since a narrow bar drops the middle ones. */
     private static List<KeyMap.Hint> withConversationLinks(
-            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean about) {
+            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean listed) {
         List<KeyMap.Hint> added = links.isEmpty() ? new ArrayList<>() : linkHints(chosen);
-        if (about || linksToItem(links)) {
+        if (listed) {
             added.add(KeyMap.TEXT_LINKS_HINT);
         }
         List<KeyMap.Hint> shown = new ArrayList<>(hints);
@@ -7058,7 +7058,7 @@ public final class AppView {
             return KeyMap.DOCTOR_HINTS;
         }
         if (state.agents().popup().isPresent()) {
-            return agentHints(state.agents(), state.agents().popup().get(), width);
+            return agentHints(state, state.agents().popup().get(), width);
         }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
@@ -7492,7 +7492,7 @@ public final class AppView {
                     list.escapable(),
                     backName(list.back(), state),
                     !list.marked().isEmpty(),
-                    selected.flatMap(AgentQuestion::item).isPresent());
+                    selected.filter(run -> listsItems(run, state, width)).isPresent());
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
@@ -13199,18 +13199,20 @@ public final class AppView {
     }
 
     /** What each step of the agent popup lets the keys do. */
-    private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup, int width) {
+    private static List<KeyMap.Hint> agentHints(AppState state, AgentPopup popup, int width) {
         return switch (popup) {
-            case AgentPopup.Looking _ -> KeyMap.AGENT_CLOSE_HINTS;
+            case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
             case AgentPopup.Refused refused ->
                 refused.message().contains("https://")
                         ? List.of(
-                                new KeyMap.Hint("esc", "close"),
+                                new KeyMap.Hint("esc", leaving(refused)),
                                 new KeyMap.Hint("o", "link"),
                                 new KeyMap.Hint("q", "quit"))
-                        : KeyMap.AGENT_CLOSE_HINTS;
+                        : KeyMap.agentLeaveHints(leaving(refused));
             case AgentPopup.Trusting trusting ->
-                trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
+                trusting.saving()
+                        ? KeyMap.agentLeaveHints(leaving(trusting.follows(), trusting.requestId()))
+                        : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
@@ -13224,17 +13226,35 @@ public final class AppView {
                 if (showing.links().list().isPresent()) {
                     yield textLinksHints(showing.links().list().get());
                 }
-                Optional<AgentQuestion> run = agents.run(showing.runId());
+                Optional<AgentQuestion> run = state.agents().run(showing.runId());
                 List<KeyMap.Hint> hints = runHints(run, showing);
                 List<CommentText.Link> links = run.map(
                                 shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
                         .orElse(List.of());
-                boolean about = run.flatMap(AgentQuestion::item).isPresent();
-                yield links.isEmpty() && !about
+                boolean listed =
+                        run.filter(shown -> listsItems(shown, state, width)).isPresent();
+                yield links.isEmpty() && !listed
                         ? hints
-                        : withConversationLinks(hints, links, showing.links().link(links), about);
+                        : withConversationLinks(hints, links, showing.links().link(links), listed);
             }
         };
+    }
+
+    /** What Esc does while a question is prepared: a reply goes back to its conversation, a Write task never launches. */
+    private static String leaving(Optional<Long> follows, long requestId) {
+        if (follows.isEmpty()) {
+            return "close";
+        }
+        return follows.get() == requestId ? "cancel" : "back";
+    }
+
+    private static String leaving(AgentPopup.Refused refused) {
+        return refused.follows().isPresent() ? "back" : "close";
+    }
+
+    /** Whether J has an issue or a pull request to go to from {@code run}. */
+    private static boolean listsItems(AgentQuestion run, AppState state, int width) {
+        return !ConversationLinks.listed(run, state.open(), width).rows().isEmpty();
     }
 
     private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {
@@ -13245,6 +13265,7 @@ public final class AppView {
         return KeyMap.agentEndedHints(
                 run.filter(AgentQuestion::continuable).isPresent(),
                 tabbed,
+                run.filter(AgentQuestion::reachable).isPresent(),
                 showing.opening() == AgentPopup.Showing.Opening.NO
                         && run.filter(AgentQuestion::removable).isPresent());
     }
@@ -13336,7 +13357,7 @@ public final class AppView {
         wrap(reason, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         rows.add(lineElement(Line.empty()));
         List<Span> chips = new ArrayList<>(
-                List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel())));
+                List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" " + leaving(refused), theme.keyLabel())));
         if (refused.message().contains("https://")) {
             chips.add(Span.styled("   ", theme.keyLabel()));
             chips.add(Span.styled(" o ", theme.keyChip()));
@@ -13836,7 +13857,9 @@ public final class AppView {
             if (run.tabbed()) {
                 keys = run.running()
                         ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
+                        : (run.continuable() ? " R reply" : " y copy")
+                                + (run.continuable() || run.reachable() ? " · t go to tab" : "")
+                                + " · n new question · esc close";
             } else {
                 keys = run.running()
                         ? " x stop · y copy · esc hide, it keeps running"

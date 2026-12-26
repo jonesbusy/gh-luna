@@ -10,6 +10,9 @@ import java.util.Optional;
 
 /** Prepares writable checkouts and rediscovers live conversations from the terminal. */
 public final class AgentTasks {
+    /** Why a tab or a worktree stays while its agent is at work or asks the user something. */
+    public static final String BUSY = "The agent is active or needs you";
+
     private final Git git;
     private final AgentTrust trust;
     private final Agents agents;
@@ -128,9 +131,8 @@ public final class AgentTasks {
     }
 
     private void requireIdle(Tab tab, Path folder) throws IOException {
-        Tab.Look look = agents.tabState(tab, folder);
-        if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
-            throw new IOException("The agent is active or needs you");
+        if (agents.tabState(tab, folder).busy()) {
+            throw new IOException(BUSY);
         }
     }
 
