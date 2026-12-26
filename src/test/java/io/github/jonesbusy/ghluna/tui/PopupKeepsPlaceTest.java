@@ -70,7 +70,7 @@ class PopupKeepsPlaceTest {
         model.update(Command.BRANCHES);
         model.onHistory(older.requestId(), new PullClient.CommitPage(commits(3, 2), false));
 
-        Effect.LoadHistory again = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.CLOSE_OVERLAY));
+        Effect.LoadHistory again = Effects.find(model.update(Command.CLOSE_OVERLAY), Effect.LoadHistory.class);
         assertEquals(2, again.page());
         model.onHistory(again.requestId(), new PullClient.CommitPage(commits(3, 2), false));
 
@@ -85,7 +85,7 @@ class PopupKeepsPlaceTest {
         model.update(Command.HISTORY);
         model.update(Command.TAGS);
 
-        Effect.LoadHistory again = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.CLOSE_OVERLAY));
+        Effect.LoadHistory again = Effects.find(model.update(Command.CLOSE_OVERLAY), Effect.LoadHistory.class);
 
         assertEquals(1, again.page());
     }

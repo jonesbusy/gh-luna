@@ -116,7 +116,11 @@
   requests tab). `l` (`Command.HISTORY`, which is `EDIT_LABELS` off the overview) opens `RepoPopup.History` on any
   overview, cloned or not: the default branch's commits in a `PullPopup.Commits`, newest first; a move onto the last
   commit read asks the next page (`Effect.LoadHistory`, `History.reading`), and Enter holds one commit's diff. `CommitGraph`
-  works out the lanes, a pure fold over the commits: a new page extends it and never changes a row drawn. `g`
+  works out the lanes, a pure fold over the commits: a new page extends it and never changes a row drawn. The first page
+  asks the tags too (`Effect.LoadHistoryTags`, `History.tags`, a page at a time up to `HistoryTags.MAX_PAGES`). `/` opens
+  a `CommitSearch` on either side (`RepoPopup.CommitLog`, which `History` and `CloneGraph` share): `CommitLog.shown` is
+  the list on screen, while the diff stays in `commits`. Enter runs `Effect.SearchCommits` and `Effect.LoadTaggedCommits`,
+  both answered by `onCommitsFound` under their own ids. `g`
   (`Command.COPILOT`) shows or hides it. In a clone, Tab switches to `RepoPopup.CloneGraph`, which reads `Git.log` (every
   branch and tag, or the one `b` picks) and keeps the history in `back`. `i` (`Command.ASSIGN`) opens
   `RepoPopup.GitDetails`: the figures (`Effect.LoadStats`, answered in steps through `onStats`) and, on Tab in a clone,

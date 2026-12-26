@@ -497,6 +497,29 @@ public final class AppModel {
         record LoadHistory(long requestId, RepoRef repo, String branch, int page) implements Effect {}
 
         /**
+         * The page of GitHub's tags after the cursor {@code after}, for the history, reported through {@link
+         * #onHistoryTags}. Read-only.
+         */
+        record LoadHistoryTags(long requestId, RepoRef repo, Optional<String> after) implements Effect {}
+
+        /**
+         * Page {@code page} (from 1) of the commits whose message holds {@code text}: git's when {@code checkout} is
+         * given, of {@code only} or of every ref, otherwise GitHub's search. Reported through {@link #onCommitsFound}
+         * or {@link #onCommitSearchFailure}. Read-only.
+         */
+        record SearchCommits(
+                long requestId, RepoRef repo, Optional<Path> checkout, Optional<GitLog.Ref> only, String text, int page)
+                implements Effect {}
+
+        /**
+         * The commits of the {@code tags} a search found, from the clone in {@code checkout} by name, otherwise from
+         * GitHub by {@code shas}. Reported as {@link SearchCommits} is. Read-only.
+         */
+        record LoadTaggedCommits(
+                long requestId, RepoRef repo, Optional<Path> checkout, List<GitLog.Ref> tags, List<String> shas)
+                implements Effect {}
+
+        /**
          * The branches of the repository on GitHub, counted against {@code defaultBranch}, reported through
          * {@link #onGitHubBranches}. Read-only.
          */
@@ -4746,7 +4769,7 @@ public final class AppModel {
     /** The commit {@code sha} in the history or the comparison shown, with {@code count} comments. */
     private void recount(String sha, int count) {
         updateRepoPopup(popup -> switch (popup) {
-            case RepoPopup.History history -> history.with(history.commits().counted(sha, count));
+            case RepoPopup.History history -> history.counted(sha, count);
             case RepoPopup.Compare compare -> compare.with(compare.commits().counted(sha, count));
             default -> popup;
         });
@@ -6155,6 +6178,9 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                 && clone.picking().isPresent()) {
             return setRepoPopup(clone.pickerFiltered(clone.picking().get().filter() + text));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.CommitLog log && log.typing()) {
+            return setRepoPopup(log.searching(search -> search.withKeyword(search.keyword() + text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
             return setRepoPopup(find.withFilter(find.filter() + text));
@@ -10027,6 +10053,46 @@ public final class AppModel {
      * so what it still waits for is asked again.
      */
     private Effect backTo(Optional<RepoPopup> popup) {
+        Optional<RepoPopup> left = state.open().work().popup();
+        // Under the clone's commits, the history still gets its tags and what its search finds
+        if (left.orElse(null) instanceof RepoPopup.CloneGraph
+                || !(popup.orElse(null) instanceof RepoPopup.CommitLog log)
+                || log.read().isEmpty()) {
+            return showAgain(popup);
+        }
+        List<Effect> effects = new ArrayList<>();
+        if (log instanceof RepoPopup.History history) {
+            // A tag may have been made or pushed in the popup of the tags
+            RepoPopup.HistoryTags tags =
+                    left.orElse(null) instanceof RepoPopup.Tags ? history.tags().outdated() : history.tags();
+            if (tags.pages() == 0 || tags.reading().isPresent()) {
+                long id = nextId();
+                effects.add(new Effect.LoadHistoryTags(id, state.open().repo(), tags.next()));
+                log = history.withTags(tags.reading(id));
+            }
+        }
+        RepoPopup.CommitLog shown = log;
+        if (log.search()
+                .map(CommitSearch::older)
+                .filter(CommitSearch.Older::waiting)
+                .isPresent()) {
+            CommitSearch.Older older = log.search().get().older();
+            if (older.reading().isPresent()) {
+                Asked asked = askMessages(shown);
+                shown = asked.log();
+                effects.add(asked.effect());
+            }
+            if (older.readingTags().isPresent()) {
+                Asked asked = askTagged(shown);
+                shown = asked.log();
+                effects.add(asked.effect());
+            }
+        }
+        effects.addFirst(showAgain(Optional.of(shown)));
+        return Effect.all(effects);
+    }
+
+    private Effect showAgain(Optional<RepoPopup> popup) {
         long id = nextId();
         switch (popup.orElse(null)) {
             case RepoPopup.History history
@@ -10048,10 +10114,16 @@ public final class AppModel {
             }
             // The checks that answered while the list was hidden were dropped
             case RepoPopup.History history
-            when !history.commits().unrolled().isEmpty() -> {
+            when !history.commits().unrolled().isEmpty()
+                    || !history.shown().unrolled().isEmpty() -> {
                 setRepoPopup(popup);
-                return checkRollups(
-                        history.commits(), history.commits().commits().orElse(List.of()));
+                return Effect.all(
+                        checkRollups(history.commits(), history.read()),
+                        checkRollups(
+                                history.shown(),
+                                history.search()
+                                        .map(search -> search.older().commits())
+                                        .orElse(List.of())));
             }
             case RepoPopup.Compare compare
             when !compare.commits().unrolled().isEmpty() -> {
@@ -10117,8 +10189,15 @@ public final class AppModel {
 
     private Effect openHistory(String branch) {
         long id = nextId();
-        setRepoPopup(RepoPopup.History.loading(id, nextId(), branch, graphShown));
+        setRepoPopup(RepoPopup.History.loading(id, nextId(), branch, graphShown, searchable(branch)));
         return new Effect.LoadHistory(id, state.open().repo(), branch, 1);
+    }
+
+    /** Whether GitHub's commit search covers {@code branch}: the default branch alone, and never a fork's. */
+    private boolean searchable(String branch) {
+        return state.open().info().orElse(null) instanceof RepoInfo.Details details
+                && !details.fork()
+                && details.defaultBranch().equals(branch);
     }
 
     /**
@@ -10145,6 +10224,10 @@ public final class AppModel {
                             () -> setRepoPopup(history.with(commits.withDiff(Optional.empty()))));
             };
         }
+        Optional<Effect> searched = searchCommand(history, command);
+        if (searched.isPresent()) {
+            return searched.get();
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB ->
@@ -10152,25 +10235,27 @@ public final class AppModel {
             case BRANCHES -> openGitHubBranches(Optional.of(history));
             case CHANGE_SCOPE ->
                 pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
-            case TAGS -> openTags(commits.chosen(), Optional.of(history));
+            case TAGS -> openTags(history.shown().chosen(), Optional.of(history));
             case COPILOT -> {
                 graphShown = !history.graphShown();
                 yield setRepoPopup(history.withGraphShown(graphShown));
             }
-            case MOVE_UP -> moveHistory(history, -1);
-            case MOVE_DOWN -> moveHistory(history, 1);
-            case PAGE_UP -> moveHistory(history, -DEFAULT_PAGE_ROWS);
-            case PAGE_DOWN -> moveHistory(history, DEFAULT_PAGE_ROWS);
-            case HOME -> moveHistory(history, -FAR);
-            case END -> moveHistory(history, FAR);
-            case COPY_SHA -> copySha(commits.chosen());
+            case MOVE_UP -> moveCommits(history, -1);
+            case MOVE_DOWN -> moveCommits(history, 1);
+            case PAGE_UP -> moveCommits(history, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveCommits(history, DEFAULT_PAGE_ROWS);
+            case HOME -> moveCommits(history, -FAR);
+            case END -> moveCommits(history, FAR);
+            case COPY_SHA -> copySha(history.shown().chosen());
             case OPEN ->
-                commits.chosen()
+                history.shown()
+                        .chosen()
                         .map(commit -> commitDiff(
                                 commit, diff -> setRepoPopup(history.with(commits.withDiff(Optional.of(diff))))))
                         .orElse(Effect.NONE);
             case OPEN_BROWSER ->
-                browse(commits.chosen()
+                browse(history.shown()
+                        .chosen()
                         .map(commit -> repoUrl + "/commit/" + commit.sha())
                         .orElse(repoUrl + "/commits/" + history.branch()));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
@@ -10178,14 +10263,177 @@ public final class AppModel {
         };
     }
 
-    private Effect moveHistory(RepoPopup.History history, int delta) {
-        RepoPopup.History moved = history.with(history.commits().moved(delta));
+    /**
+     * The keys of the search over a list of commits, empty for the ones the list answers itself: / types the keyword,
+     * Enter ends typing and searches past the commits read, Esc clears it.
+     */
+    private Optional<Effect> searchCommand(RepoPopup.CommitLog log, Command command) {
+        return switch (command) {
+            case START_FILTER -> Optional.of(setRepoPopup(log.typing(true)));
+            case BACKSPACE ->
+                Optional.of(
+                        log.typing()
+                                ? setRepoPopup(
+                                        log.searching(search -> search.withKeyword(withoutLast(search.keyword()))))
+                                : Effect.NONE);
+            case OPEN -> log.typing() ? Optional.of(searchOlder(log.typing(false))) : Optional.empty();
+            case CLOSE_OVERLAY ->
+                log.search().isPresent() ? Optional.of(setRepoPopup(log.unsearched())) : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
+    /** A list of commits and the read it now waits for. */
+    private record Asked(RepoPopup.CommitLog log, Effect effect) {}
+
+    /** Enter on a keyword: the older messages, unless every commit is read, and the matching tags on other commits. */
+    private Effect searchOlder(RepoPopup.CommitLog log) {
+        if (log.search().isEmpty()) {
+            return setRepoPopup(log);
+        }
+        CommitSearch search = log.search().get();
+        RepoPopup.CommitLog asking = search.older().asked()
+                ? log
+                : log.withSearch(Optional.of(search.withOlder(CommitSearch.Older.asking(search.text()))));
+        Asked messages = log.more() && log.searchable() && !search.older().messages()
+                ? askMessages(asking)
+                : new Asked(asking, Effect.NONE);
+        Asked tagged = askTagged(messages.log());
+        setRepoPopup(tagged.log());
+        return Effect.all(messages.effect(), tagged.effect());
+    }
+
+    /** The next page of the messages the search finds past the commits read. */
+    private Asked askMessages(RepoPopup.CommitLog log) {
+        CommitSearch search = log.search().orElseThrow();
+        long id = nextId();
+        return new Asked(
+                log.withSearch(Optional.of(search.withOlder(search.older().reading(id)))),
+                new Effect.SearchCommits(
+                        id,
+                        state.open().repo(),
+                        checkoutOf(log),
+                        log instanceof RepoPopup.CloneGraph clone ? clone.only() : Optional.empty(),
+                        search.text(),
+                        search.older().pages() + 1));
+    }
+
+    /** The commits of the tags the search finds that are on no commit read, if any. */
+    private Asked askTagged(RepoPopup.CommitLog log) {
+        List<GitLog.Ref> unread = log.unreadTags();
+        if (unread.isEmpty()) {
+            return new Asked(log, Effect.NONE);
+        }
+        List<GitLog.Ref> asked = unread.subList(0, Math.min(unread.size(), CommitSearch.TAG_LIMIT));
+        CommitSearch search = log.search().orElseThrow();
+        long id = nextId();
+        Set<String> names = asked.stream().map(GitLog.Ref::name).collect(Collectors.toSet());
+        List<String> shas = log instanceof RepoPopup.History history
+                ? history.tags().tags().stream()
+                        .filter(tag -> names.contains(tag.name()))
+                        .map(Tag::commit)
+                        .distinct()
+                        .toList()
+                : List.of();
+        return new Asked(
+                log.withSearch(
+                        Optional.of(search.withOlder(search.older().readingTags(id, asked.size() < unread.size())))),
+                new Effect.LoadTaggedCommits(id, state.open().repo(), checkoutOf(log), asked, shas));
+    }
+
+    private Optional<Path> checkoutOf(RepoPopup.CommitLog log) {
+        return log instanceof RepoPopup.CloneGraph ? state.open().path() : Optional.empty();
+    }
+
+    /** Moves in the commits shown; on the last one, the next page of the search or of the list is asked. */
+    private Effect moveCommits(RepoPopup.CommitLog log, int delta) {
+        RepoPopup.CommitLog moved = log.moved(delta);
+        if (moved.wantsMoreFound()) {
+            Asked asked = askMessages(moved);
+            setRepoPopup(asked.log());
+            return asked.effect();
+        }
         if (!moved.wantsMore()) {
             return setRepoPopup(moved);
         }
         long id = nextId();
-        setRepoPopup(moved.reading(id));
-        return new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+        return switch (moved) {
+            case RepoPopup.History history -> {
+                setRepoPopup(history.reading(id));
+                yield new Effect.LoadHistory(id, state.open().repo(), history.branch(), history.pages() + 1);
+            }
+            case RepoPopup.CloneGraph clone -> {
+                setRepoPopup(clone.reading(id));
+                yield new Effect.LoadCloneGraph(
+                        id, state.open().path().orElseThrow(), clone.only(), clone.pages() * GitLog.PAGE);
+            }
+        };
+    }
+
+    /** What a search found past the commits read, for the list that asked: on screen, or under the clone's commits. */
+    public Effect onCommitsFound(long requestId, GitLog found) {
+        updateSearch(
+                requestId,
+                log -> log.withNames(found.names())
+                        .searching(search -> search.found(requestId, found.commits(), found.more())));
+        return state.open() != null && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
+                ? checkRollups(history.shown(), found.commits())
+                : Effect.NONE;
+    }
+
+    public void onCommitSearchFailure(long requestId, String message) {
+        updateSearch(requestId, log -> log.searching(search -> search.failed(requestId, message)));
+    }
+
+    private void updateSearch(long requestId, UnaryOperator<RepoPopup.CommitLog> change) {
+        updateRepoPopup(popup -> switch (popup) {
+            case RepoPopup.CommitLog log when searches(log, requestId) -> change.apply(log);
+            case RepoPopup.CloneGraph clone
+            when clone.back().filter(history -> searches(history, requestId)).isPresent() ->
+                clone.withBack((RepoPopup.History) change.apply(clone.back().get()));
+            default -> popup;
+        });
+    }
+
+    private static boolean searches(RepoPopup.CommitLog log, long requestId) {
+        return log.search().filter(search -> search.waitsFor(requestId)).isPresent();
+    }
+
+    /** A page of GitHub's tags, for the history that asked: the next one is asked, and the commits a search now finds. */
+    public Effect onHistoryTags(long requestId, PullClient.TagPage page) {
+        List<Effect> effects = new ArrayList<>();
+        updateTags(requestId, history -> {
+            RepoPopup.HistoryTags tags = history.tags().withPage(page);
+            if (tags.wantsMore()) {
+                long id = nextId();
+                effects.add(new Effect.LoadHistoryTags(id, state.open().repo(), tags.next()));
+                tags = tags.reading(id);
+            }
+            RepoPopup.History named = history.withTags(tags);
+            if (named.search().filter(search -> search.older().asked()).isEmpty()) {
+                return named;
+            }
+            Asked tagged = askTagged(named);
+            effects.add(tagged.effect());
+            return (RepoPopup.History) tagged.log();
+        });
+        return Effect.all(effects);
+    }
+
+    public void onHistoryTagsFailure(long requestId) {
+        updateTags(requestId, history -> history.withTags(history.tags().failed()));
+    }
+
+    private void updateTags(long requestId, UnaryOperator<RepoPopup.History> change) {
+        Predicate<RepoPopup.History> asked = history ->
+                history.tags().reading().filter(id -> id == requestId).isPresent();
+        updateRepoPopup(popup -> switch (popup) {
+            case RepoPopup.History history when asked.test(history) -> change.apply(history);
+            case RepoPopup.CloneGraph clone
+            when clone.back().filter(asked).isPresent() ->
+                clone.withBack(change.apply(clone.back().get()));
+            default -> popup;
+        });
     }
 
     /** The key i on the overview: the figures of the clone, or of the branch shown when there is none. */
@@ -10362,6 +10610,10 @@ public final class AppModel {
         if (clone.picking().isPresent()) {
             return pickRefCommand(clone, clone.picking().get(), command);
         }
+        Optional<Effect> searched = searchCommand(clone, command);
+        if (searched.isPresent()) {
+            return searched.get();
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case NEXT_TAB, PREVIOUS_TAB -> {
@@ -10379,15 +10631,15 @@ public final class AppModel {
                 graphShown = !clone.graphShown();
                 yield setRepoPopup(clone.withGraphShown(graphShown));
             }
-            case MOVE_UP -> moveCloneGraph(clone, -1);
-            case MOVE_DOWN -> moveCloneGraph(clone, 1);
-            case PAGE_UP -> moveCloneGraph(clone, -DEFAULT_PAGE_ROWS);
-            case PAGE_DOWN -> moveCloneGraph(clone, DEFAULT_PAGE_ROWS);
-            case HOME -> moveCloneGraph(clone, -FAR);
-            case END -> moveCloneGraph(clone, FAR);
-            case COPY_SHA -> copySha(commits.chosen());
+            case MOVE_UP -> moveCommits(clone, -1);
+            case MOVE_DOWN -> moveCommits(clone, 1);
+            case PAGE_UP -> moveCommits(clone, -DEFAULT_PAGE_ROWS);
+            case PAGE_DOWN -> moveCommits(clone, DEFAULT_PAGE_ROWS);
+            case HOME -> moveCommits(clone, -FAR);
+            case END -> moveCommits(clone, FAR);
+            case COPY_SHA -> copySha(clone.shown().chosen());
             case OPEN -> {
-                Optional<Commit> commit = commits.chosen();
+                Optional<Commit> commit = clone.shown().chosen();
                 if (commit.isEmpty()) {
                     yield Effect.NONE;
                 }
@@ -10397,7 +10649,8 @@ public final class AppModel {
                         id, state.open().path().orElseThrow(), commit.get().sha());
             }
             case OPEN_BROWSER ->
-                commits.chosen()
+                clone.shown()
+                        .chosen()
                         .map(commit -> browse(repoUrl + "/commit/" + commit.sha()))
                         .orElse(Effect.NONE);
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
@@ -10434,17 +10687,6 @@ public final class AppModel {
             }
             default -> Effect.NONE;
         };
-    }
-
-    private Effect moveCloneGraph(RepoPopup.CloneGraph clone, int delta) {
-        RepoPopup.CloneGraph moved = clone.with(clone.commits().moved(delta));
-        if (!moved.wantsMore()) {
-            return setRepoPopup(moved);
-        }
-        long id = nextId();
-        setRepoPopup(moved.reading(id));
-        return new Effect.LoadCloneGraph(
-                id, state.open().path().orElseThrow(), clone.only(), clone.pages() * GitLog.PAGE);
     }
 
     /** A page of the clone's commits, for the graph that asked for it: its first page or the next one. */
@@ -11174,9 +11416,38 @@ public final class AppModel {
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
     public Effect onHistory(long requestId, PullClient.CommitPage page) {
-        return updateHistory(requestId, history -> history.withPage(page))
-                .map(history -> checkRollups(history.commits(), page.commits()))
-                .orElse(Effect.NONE);
+        Optional<RepoPopup.History> shown = updateHistory(requestId, history -> history.withPage(page));
+        return Effect.all(
+                shown.map(history -> checkRollups(history.commits(), page.commits()))
+                        .orElse(Effect.NONE),
+                readTags());
+    }
+
+    /** The first page of the tags, asked once the history has commits to name them on. */
+    private Effect readTags() {
+        List<Effect> effects = new ArrayList<>();
+        UnaryOperator<RepoPopup.History> asking = history -> {
+            if (history.read().isEmpty()
+                    || history.tags().pages() > 0
+                    || history.tags().reading().isPresent()
+                    || history.pages() != 1) {
+                return history;
+            }
+            long id = nextId();
+            effects.add(new Effect.LoadHistoryTags(id, state.open().repo(), Optional.empty()));
+            return history.withTags(history.tags().reading(id));
+        };
+        updateRepoPopup(popup -> switch (popup) {
+            case RepoPopup.History history -> asking.apply(history);
+            case RepoPopup.CloneGraph clone
+            when clone.back().isPresent() -> {
+                RepoPopup.History back = clone.back().get();
+                RepoPopup.History asked = asking.apply(back);
+                yield asked == back ? clone : clone.withBack(asked);
+            }
+            default -> popup;
+        });
+        return Effect.all(effects);
     }
 
     public void onHistoryFailure(long requestId, String message) {

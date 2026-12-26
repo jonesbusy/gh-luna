@@ -190,6 +190,34 @@ class GitTest {
     }
 
     @Test
+    void searchFindsTheMessagesOfTheWholeHistoryIgnoringCaseAndLiterally() throws Exception {
+        Path source = source();
+        for (String message : List.of("Fix a.b\n\nCloses the LEAK", "fix aXb", "other")) {
+            run(source, "commit", "--quiet", "--allow-empty", "-m", message);
+        }
+
+        GitLog fixes = git.search(source, Optional.empty(), "fix A.B", 0);
+
+        assertEquals(List.of("Fix a.b"), headlines(fixes), "a dot is a dot");
+        assertEquals("Closes the LEAK", fixes.commits().getFirst().body());
+        assertEquals(List.of("Fix a.b"), headlines(git.search(source, Optional.empty(), "leak", 0)));
+        assertEquals(List.of("fix aXb", "Fix a.b"), headlines(git.search(source, Optional.empty(), "fix", 0)));
+        assertEquals(List.of("Fix a.b"), headlines(git.search(source, Optional.empty(), "fix", 1)));
+        assertEquals(List.of(), headlines(git.search(source, Optional.empty(), "--all", 0)));
+    }
+
+    @Test
+    void pointedToGivesTheCommitOfEachTagAloneWithItsNames() throws Exception {
+        Path source = merged();
+        GitLog.Ref tag = new GitLog.Ref(GitLog.Kind.TAG, "v1", false);
+
+        GitLog log = git.pointedTo(source, List.of(tag));
+
+        assertEquals(List.of("merge x"), headlines(log));
+        assertTrue(log.names().get(head(source)).contains(tag));
+    }
+
+    @Test
     void logOfADetachedHeadNamesIt() throws Exception {
         Path source = source();
         run(source, "switch", "--quiet", "--detach");

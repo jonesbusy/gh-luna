@@ -1654,9 +1654,49 @@ public class Git {
      * are left out. Read-only, without the network.
      */
     public GitLog log(Path repository, Optional<GitLog.Ref> ref, int skip) throws IOException {
+        return log(repository, List.of("--topo-order", "--skip=" + Math.max(0, skip)), logged(repository, ref));
+    }
+
+    /**
+     * The commits {@link #log} lists whose message holds {@code text}, ignoring case: {@link GitLog#PAGE} of them after
+     * the first {@code skip} found. Read-only, without the network.
+     */
+    public GitLog search(Path repository, Optional<GitLog.Ref> ref, String text, int skip) throws IOException {
+        return log(
+                repository,
+                List.of(
+                        "--topo-order",
+                        "--skip=" + Math.max(0, skip),
+                        "--fixed-strings",
+                        "--regexp-ignore-case",
+                        "--grep=" + text),
+                logged(repository, ref));
+    }
+
+    /** The commits {@code refs} point to, without their history. Read-only, without the network. */
+    public GitLog pointedTo(Path repository, List<GitLog.Ref> refs) throws IOException {
+        return log(
+                repository,
+                List.of("--no-walk"),
+                refs.stream().map(GitLog.Ref::fullName).toList());
+    }
+
+    /** What a log walks from: {@code ref}, or every branch, every tag and the checked-out commit. */
+    private List<String> logged(Path repository, Optional<GitLog.Ref> ref) {
+        if (ref.isPresent()) {
+            return List.of(ref.get().fullName());
+        }
+        List<String> all = new ArrayList<>(List.of("--branches", "--remotes", "--tags"));
+        // Git refuses HEAD in a repository without a commit
+        if (commit(repository, "HEAD").isPresent()) {
+            all.add("HEAD");
+        }
+        return all;
+    }
+
+    private GitLog log(Path repository, List<String> options, List<String> from) throws IOException {
         List<String> arguments = new ArrayList<>(List.of(
                 "log",
-                "--topo-order",
                 "-z",
                 "--no-patch",
                 "--no-color",
@@ -1669,17 +1709,9 @@ public class Git {
                 "--decorate-refs=refs/remotes/",
                 "--decorate-refs=refs/tags/",
                 "--format=" + GitLog.FORMAT,
-                "--skip=" + Math.max(0, skip),
                 "--max-count=" + (GitLog.PAGE + 1)));
-        if (ref.isPresent()) {
-            arguments.add(ref.get().fullName());
-        } else {
-            arguments.addAll(List.of("--branches", "--remotes", "--tags"));
-            // Git refuses HEAD in a repository without a commit
-            if (commit(repository, "HEAD").isPresent()) {
-                arguments.add("HEAD");
-            }
-        }
+        arguments.addAll(options);
+        arguments.addAll(from);
         arguments.add("--");
         return GitLog.parse(records(repository, arguments), GitLog.PAGE, shallow(repository), logRefs(repository));
     }

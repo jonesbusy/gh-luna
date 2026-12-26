@@ -1197,8 +1197,8 @@ class PullClientTest {
         assertEquals(
                 List.of(
                         new Commit("fedcba9876543210", "Fix it", "Bob B", Instant.EPOCH),
-                        new Commit(
-                                "0123456789abcdef", "Add the thing", "alice", Instant.parse("2026-12-01T10:00:00Z"))),
+                        new Commit("0123456789abcdef", "Add the thing", "alice", Instant.parse("2026-12-01T10:00:00Z"))
+                                .withBody("With a body")),
                 commits,
                 "GitHub lists them oldest first: the newest comes first");
         assertEquals("0123456", commits.get(1).shortSha());
@@ -1272,9 +1272,58 @@ class PullClientTest {
         assertEquals("sha=feat%2Fa+b&per_page=100&page=2", lastQuery);
         assertEquals(
                 List.of(new Commit("0123456789abcdef", "Newest", "alice", Instant.parse("2026-12-01T10:00:00Z"))
-                        .withParents(List.of("aaa", "bbb"))),
+                        .withParents(List.of("aaa", "bbb"))
+                        .withBody("body")),
                 page.commits());
         assertTrue(page.more());
+    }
+
+    @Test
+    void searchCommitsAsksForTheWordsInARowInTheRepository() throws IOException {
+        String path = "/search/commits";
+        reply("GET", path, 200, """
+                {"total_count":1,"items":[{"sha":"a1","commit":{"message":"Fix\\n\\nwhy",
+                  "author":{"name":"A","date":"2026-01-01T00:00:00Z"}}}]}""");
+        links.put("GET " + path, "<https://api.github.com/x?page=2>; rel=\"next\"");
+
+        PullClient.CommitPage page = client(Optional.of(TOKEN)).searchCommits(REPO, "fix \"author:x", 1);
+
+        assertEquals(
+                "q=%22fix++author%3Ax%22+repo%3Aoctocat%2Fgh-luna&sort=committer-date&order=desc&per_page=100&page=1",
+                lastQuery);
+        assertEquals("why", page.commits().getFirst().body());
+        assertTrue(page.more());
+        assertFalse(client(Optional.of(TOKEN))
+                .searchCommits(REPO, "fix", PullClient.SEARCH_PAGES)
+                .more());
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).searchCommits(REPO, "\"", 1));
+    }
+
+    @Test
+    void commitsByShaLeavesOutTheOnesGitHubDoesNotKnow() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"c0":{"oid":"a1","message":"One\\n\\nmore","authoredDate":"2026-01-01T00:00:00Z",
+                  "author":{"name":"A","user":{"login":"alice"}},"parents":{"nodes":[{"oid":"p1"}]},
+                  "comments":{"totalCount":2}},"c1":null}}}""");
+
+        assertEquals(
+                List.of(new Commit("a1", "One", "alice", Instant.parse("2026-01-01T00:00:00Z"))
+                        .withComments(2)
+                        .withParents(List.of("p1"))
+                        .withBody("more")),
+                client(Optional.of(TOKEN)).commitsBySha(REPO, List.of("a1", "b2")));
+    }
+
+    @Test
+    void aPageOfTagsNamesTheNextOne() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true,"endCursor":"c9"},"nodes":[
+                  {"name":"v1","target":{"__typename":"Commit","oid":"c1"}}]}}}}""");
+
+        PullClient.TagPage page = client(Optional.of(TOKEN)).tags(REPO, Optional.of("c8"));
+
+        assertEquals(Optional.of("c9"), page.next());
+        assertTrue(lastBody.contains("\"after\":\"c8\""), lastBody);
     }
 
     @Test
@@ -1361,7 +1410,7 @@ class PullClientTest {
     @Test
     void tagsNameTheCommitEachPointsToThroughItsAnnotation() throws IOException {
         reply("POST", "/graphql", 200, """
-                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true},"nodes":[
+                {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[
                   {"name":"v2.0.0","target":{"__typename":"Tag","oid":"tag1",
                     "tagger":{"date":"2026-12-01T10:00:00Z"},"target":{"oid":"c2"}}},
                   {"name":"v1.0.0","target":{"__typename":"Commit","oid":"c1",

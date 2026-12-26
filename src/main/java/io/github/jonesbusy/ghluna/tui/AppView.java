@@ -7059,9 +7059,11 @@ public final class AppView {
                                     width,
                                     KeyMap.COMMIT_DIFF_HINTS,
                                     history.commits().diff())
-                            : state.open().path().isPresent()
-                                    ? KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)
-                                    : KeyMap.HISTORY_HINTS;
+                            : searchHints(
+                                    history,
+                                    state.open().path().isPresent()
+                                            ? KeyMap.withCloneTab(KeyMap.HISTORY_HINTS)
+                                            : KeyMap.HISTORY_HINTS);
                 case RepoPopup.GitDetails details ->
                     details.typing()
                             ? KeyMap.GIT_CONFIG_TYPING_HINTS
@@ -7077,8 +7079,10 @@ public final class AppView {
                                     clone.commits().diff())
                             : clone.picking().isPresent()
                                     ? KeyMap.REF_PICK_HINTS
-                                    : KeyMap.cloneGraphHints(
-                                            RepoPlan.defaultBranch(state.open()).isPresent());
+                                    : searchHints(
+                                            clone,
+                                            KeyMap.cloneGraphHints(RepoPlan.defaultBranch(state.open())
+                                                    .isPresent()));
                 case RepoPopup.Compare compare ->
                     compare.commits().diff().isPresent()
                             ? diffHints(
@@ -11511,7 +11515,7 @@ public final class AppView {
      * the last commit reads.
      */
     private Element historyDialog(RepoPopup.History history, boolean cloned, int width, int height) {
-        PullPopup.Commits popup = history.commits();
+        PullPopup.Commits popup = history.shown();
         if (popup.diff().isPresent()) {
             PullPopup.Diff diff = popup.diff().get();
             String title = diff.commit()
@@ -11536,21 +11540,101 @@ public final class AppView {
                 : history.more()
                         ? Optional.of(line("  More on GitHub: move down to read them", theme.label()))
                         : Optional.empty();
+        String tags = !history.filtered()
+                ? ""
+                : history.tags().reading().isPresent()
+                        ? " · reading tags"
+                        : history.tags().pages() == 0
+                                ? " · tags not read"
+                                : history.tags().cut()
+                                        ? " · newest " + history.tags().tags().size() + " tags"
+                                        : "";
+        int room = readerTextWidth(width);
         return commitList(
                 popup,
                 " " + refName(history.branch()),
-                history.more() ? " so far" : "",
-                last,
-                CommitExtras.graph(Optional.of(history.graph()).filter(_ -> history.graphShown())),
+                countNote(history) + tags,
+                history.filtered() ? searchNote(history, "GitHub") : last,
+                new CommitExtras(
+                        "GitHub",
+                        Optional.of(history.graph()).filter(_ -> history.graphShown() && !history.filtered()),
+                        history.names(),
+                        Set.of(),
+                        history.search()),
                 cloned ? " History on GitHub " : " History ",
-                " enter diff"
-                        + (cloned ? " · tab clone" : "")
-                        + " · b branch"
-                        + (readerTextWidth(width) < 72 ? "" : " · c compare")
-                        + (readerTextWidth(width) < 56 ? "" : " · g graph")
-                        + " · esc close",
+                searchKeys(
+                        history,
+                        " enter diff"
+                                + (room < 56 ? "" : " · / search")
+                                + (cloned ? " · tab clone" : "")
+                                + " · b branch"
+                                + (room < 84 ? "" : " · c compare")
+                                + (room < 72 ? "" : " · g graph")),
                 width,
                 height);
+    }
+
+    /** The keys of a list of commits that / searches: only the ones of the keyword while it is typed. */
+    private static List<KeyMap.Hint> searchHints(RepoPopup.CommitLog log, List<KeyMap.Hint> hints) {
+        return log.typing()
+                ? KeyMap.COMMIT_SEARCH_TYPING_HINTS
+                : log.search().isPresent() ? KeyMap.withEscClear(hints) : hints;
+    }
+
+    private static String searchKeys(RepoPopup.CommitLog log, String keys) {
+        return log.typing()
+                ? " enter search · ↑↓ move · esc clear"
+                : keys + (log.search().isPresent() ? " · esc clear" : " · esc close");
+    }
+
+    /** What follows the count of commits: how many are read, which a search narrows. */
+    private static String countNote(RepoPopup.CommitLog log) {
+        String more = log.more() ? " so far" : "";
+        if (!log.filtered()) {
+            return more;
+        }
+        boolean cut = log.search().get().older().tagsCut();
+        return " found · " + log.read().size() + " read" + more
+                + (cut ? " · newest " + CommitSearch.TAG_LIMIT + " matching tags" : "");
+    }
+
+    /**
+     * The row under the commits found: the search under way, why it failed, how to read on, or that only the commits
+     * read were searched. Empty without a keyword, and once everything was searched.
+     */
+    private Optional<Line> searchNote(RepoPopup.CommitLog log, String source) {
+        if (!log.filtered()) {
+            return Optional.empty();
+        }
+        CommitSearch.Older older = log.search().get().older();
+        if (older.waiting()) {
+            return Optional.of(pending("Searching " + source + " for older commits"));
+        }
+        if (older.failure().isPresent()) {
+            return Optional.of(
+                    failure("Older commits not searched: " + older.failure().get()));
+        }
+        if (log.reading().isPresent()) {
+            return Optional.of(pending("Asking " + source + " for more commits"));
+        }
+        if (older.messages()) {
+            return older.more()
+                    ? Optional.of(line("  More found: move down to read them", theme.label()))
+                    : source.equals("GitHub") && older.pages() == PullClient.SEARCH_PAGES
+                            ? Optional.of(line(
+                                    "  GitHub's search stops at " + PullClient.SEARCH_PAGES * PullClient.PAGE_LIMIT
+                                            + " commits: narrow the keyword",
+                                    Style.EMPTY.fg(theme.warning())))
+                            : Optional.empty();
+        }
+        return log.more()
+                ? Optional.of(line(
+                        "  Only commits read so far: "
+                                + (log.typing() && log.searchable()
+                                        ? "enter searches the rest"
+                                        : "move down to read more"),
+                        Style.EMPTY.fg(theme.warning())))
+                : Optional.empty();
     }
 
     /** A ref as a title shows it: the short hash of a commit, any other name whole. */
@@ -11564,20 +11648,22 @@ public final class AppView {
      * @param source who is asked for the commits
      * @param names the branches and tags on each commit, by its hash
      * @param cut the commits after which a shallow clone has no history
+     * @param search the search the commits shown answer
      */
     private record CommitExtras(
-            String source, Optional<CommitGraph> graph, Map<String, List<GitLog.Ref>> names, Set<String> cut) {
+            String source,
+            Optional<CommitGraph> graph,
+            Map<String, List<GitLog.Ref>> names,
+            Set<String> cut,
+            Optional<CommitSearch> search) {
 
-        static final CommitExtras NONE = graph(Optional.empty());
-
-        static CommitExtras graph(Optional<CommitGraph> graph) {
-            return new CommitExtras("GitHub", graph, Map.of(), Set.of());
-        }
+        static final CommitExtras NONE =
+                new CommitExtras("GitHub", Optional.empty(), Map.of(), Set.of(), Optional.empty());
     }
 
     /** The commits of the clone, with the names on them: every branch and tag together, or one of them. */
     private Element cloneGraphDialog(RepoPopup.CloneGraph clone, boolean onGitHub, int width, int height) {
-        PullPopup.Commits popup = clone.commits();
+        PullPopup.Commits popup = clone.shown();
         String subject = clone.only()
                 .map(ref -> ref.kind() == GitLog.Kind.TAG ? "tag " + ref.name() : ref.name())
                 .orElse("every branch and tag");
@@ -11610,13 +11696,22 @@ public final class AppView {
         return commitList(
                 popup,
                 " " + subject + (clone.cut().isEmpty() ? "" : " · shallow clone"),
-                clone.more() ? " so far" : "",
-                last,
+                countNote(clone),
+                searchNote(clone, "git").or(() -> last.filter(_ -> !clone.filtered() || !clone.more())),
                 new CommitExtras(
-                        "git", Optional.of(clone.graph()).filter(_ -> clone.graphShown()), clone.names(), clone.cut()),
+                        "git",
+                        Optional.of(clone.graph()).filter(_ -> clone.graphShown() && !clone.filtered()),
+                        clone.names(),
+                        clone.cut(),
+                        clone.search()),
                 " History of this clone ",
-                " enter diff" + (onGitHub ? " · tab GitHub" : "") + " · b branch"
-                        + (readerTextWidth(width) < 56 ? "" : " · g graph") + " · esc close",
+                searchKeys(
+                        clone,
+                        " enter diff"
+                                + (readerTextWidth(width) < 56 ? "" : " · / search")
+                                + (onGitHub ? " · tab GitHub" : "")
+                                + " · b branch"
+                                + (readerTextWidth(width) < 72 ? "" : " · g graph")),
                 width,
                 height);
     }
@@ -12253,8 +12348,12 @@ public final class AppView {
             if (last.isEmpty()) {
                 popup.failure().ifPresent(message -> before.add(failure(message)));
             }
+            extras.search()
+                    .ifPresent(search ->
+                            elements.add(lineElement(filterLine(search.keyword(), search.typing(), List.of()))));
             if (commits.isEmpty()) {
-                before.add(line("No commits.", theme.label()));
+                before.add(
+                        line(extras.search().isPresent() ? "No commit read matches." : "No commits.", theme.label()));
             }
             int authorWidth = Math.min(16, Math.max(6, inner / 5));
             boolean signatures =
@@ -12332,7 +12431,14 @@ public final class AppView {
                 .filter(commits -> popup.cursor() >= 0 && popup.cursor() < commits.size())
                 .flatMap(commits -> commits.get(popup.cursor()).signature())
                 .map(this::signatureLine);
-        int room = Math.max(1, height - 2 - 2 - 2 - (signed.isPresent() ? 1 : 0));
+        int room = Math.max(
+                1,
+                height
+                        - 2
+                        - 2
+                        - 2
+                        - (signed.isPresent() ? 1 : 0)
+                        - (extras.search().isPresent() && popup.commits().isPresent() ? 1 : 0));
         elements.add(lines(windowed(before, count, row, after, popup.cursor(), room)));
         signed.ifPresent(line -> elements.add(lineElement(line)));
         elements.add(lineElement(line(keys, theme.label())));

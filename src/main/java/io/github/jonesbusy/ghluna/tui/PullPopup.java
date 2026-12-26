@@ -1746,6 +1746,11 @@ public sealed interface PullPopup {
             return new Commits(requestId, commits, Optional.of(message), cursor, diff, threads, rollups);
         }
 
+        /** The same list showing only {@code found}, with a cursor of its own. */
+        Commits showing(List<Commit> found, int row) {
+            return new Commits(requestId, Optional.of(found), failure, row, diff, threads, rollups);
+        }
+
         Commits moved(int delta) {
             return new Commits(requestId, commits, failure, cursor + delta, diff, threads, rollups);
         }

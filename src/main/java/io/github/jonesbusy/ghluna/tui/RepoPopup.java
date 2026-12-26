@@ -1065,6 +1065,174 @@ public sealed interface RepoPopup {
         }
     }
 
+    /** A list of commits over the overview, read a page at a time, which / searches: GitHub's or the clone's. */
+    sealed interface CommitLog extends RepoPopup {
+
+        PullPopup.Commits commits();
+
+        boolean more();
+
+        Optional<Long> reading();
+
+        Optional<CommitSearch> search();
+
+        /** The branches and tags on each commit, by its hash. */
+        Map<String, List<GitLog.Ref>> names();
+
+        /** The tags known, the newest first, those on commits not read yet included. */
+        List<GitLog.Ref> tagRefs();
+
+        /** Whether the messages of the commits not read yet can be searched. */
+        boolean searchable();
+
+        CommitLog with(PullPopup.Commits value);
+
+        CommitLog withSearch(Optional<CommitSearch> value);
+
+        /** The same list knowing what points to commits a search found. */
+        CommitLog withNames(Map<String, List<GitLog.Ref>> found);
+
+        default List<io.github.jonesbusy.ghluna.github.Commit> read() {
+            return commits().commits().orElse(List.of());
+        }
+
+        /** The list as it shows: the commits found, with their own cursor, during a search. */
+        default PullPopup.Commits shown() {
+            return search().map(search -> commits().showing(search.matches(), search.cursor()))
+                    .orElse(commits());
+        }
+
+        default boolean typing() {
+            return search().filter(CommitSearch::typing).isPresent();
+        }
+
+        default boolean filtered() {
+            return search().filter(CommitSearch::filters).isPresent();
+        }
+
+        default CommitLog searching(UnaryOperator<CommitSearch> change) {
+            return withSearch(search().map(change).map(search -> search.matching(read(), names())));
+        }
+
+        /** The keys / and Enter: the keyword typed on, or left as it is; a blank one ends the search. */
+        default CommitLog typing(boolean value) {
+            if (search().isEmpty()) {
+                return value && commits().commits().isPresent()
+                        ? withSearch(
+                                Optional.of(CommitSearch.over(read(), commits().cursor())))
+                        : this;
+            }
+            return !value && !filtered() ? unsearched() : withSearch(search().map(search -> search.typing(value)));
+        }
+
+        /** The whole list again, the cursor on the commit found when the list has it. */
+        default CommitLog unsearched() {
+            int cursor = CommitSearch.indexOf(read(), search().flatMap(CommitSearch::chosen))
+                    .orElse(commits().cursor());
+            return with(commits().moved(cursor - commits().cursor())).withSearch(Optional.empty());
+        }
+
+        default CommitLog moved(int delta) {
+            CommitLog settled = typing(false);
+            return settled.search().isPresent()
+                    ? settled.withSearch(settled.search().map(search -> search.moved(delta)))
+                    : settled.with(settled.commits().moved(delta));
+        }
+
+        /**
+         * Whether the next page should be asked now: the cursor is on the last commit shown and there is more. Once the
+         * messages are searched, their own pages reach the older commits.
+         */
+        default boolean wantsMore() {
+            return more()
+                    && reading().isEmpty()
+                    && !read().isEmpty()
+                    && search().map(search -> search.atEnd() && !search.older().messages())
+                            .orElse(commits().cursor() == read().size() - 1);
+        }
+
+        /** Whether the search has a next page to ask now. */
+        default boolean wantsMoreFound() {
+            return search().filter(search -> search.atEnd()
+                            && search.older().more()
+                            && search.older().reading().isEmpty())
+                    .isPresent();
+        }
+
+        /** The tags the search finds on commits not read yet. */
+        default List<GitLog.Ref> unreadTags() {
+            return search().filter(CommitSearch::filters)
+                    .map(search -> search.unread(tagRefs(), read(), names()))
+                    .orElse(List.of());
+        }
+
+        default CommitLog counted(String sha, int count) {
+            return with(commits().counted(sha, count))
+                    .withSearch(search().map(search ->
+                            search.counted(commit -> commit.sha().equals(sha) ? commit.withComments(count) : commit)));
+        }
+    }
+
+    /**
+     * The tags of the repository, read from GitHub a page at a time beside the commits, the newest first.
+     *
+     * @param reading the read of a page, while it runs
+     * @param names the tags on each commit, by its hash
+     * @param next the cursor of the page after the ones read
+     */
+    record HistoryTags(
+            Optional<Long> reading,
+            List<Tag> tags,
+            Map<String, List<GitLog.Ref>> names,
+            int pages,
+            Optional<String> next) {
+
+        /** The pages read of the {@link PullClient#PAGE_LIMIT} newest tags each: a repository may have thousands. */
+        static final int MAX_PAGES = 10;
+
+        static final HistoryTags NONE = new HistoryTags(Optional.empty(), List.of(), Map.of(), 0, Optional.empty());
+
+        public HistoryTags {
+            tags = List.copyOf(tags);
+            names = Map.copyOf(names);
+        }
+
+        HistoryTags reading(long requestId) {
+            return new HistoryTags(Optional.of(requestId), tags, names, pages, next);
+        }
+
+        /** Read again from the first page, the tags shown until it answers. */
+        HistoryTags outdated() {
+            return new HistoryTags(Optional.empty(), tags, names, 0, Optional.empty());
+        }
+
+        HistoryTags withPage(PullClient.TagPage page) {
+            List<Tag> all = new ArrayList<>(pages == 0 ? List.of() : tags);
+            all.addAll(page.tags());
+            Map<String, List<GitLog.Ref>> named = new HashMap<>();
+            all.forEach(tag ->
+                    named.computeIfAbsent(tag.commit(), _ -> new ArrayList<>()).add(ref(tag)));
+            return new HistoryTags(Optional.empty(), all, named, pages + 1, page.next());
+        }
+
+        HistoryTags failed() {
+            return new HistoryTags(Optional.empty(), tags, names, pages, next);
+        }
+
+        boolean wantsMore() {
+            return next.isPresent() && pages < MAX_PAGES;
+        }
+
+        /** Whether GitHub has older tags that are not read. */
+        boolean cut() {
+            return next.isPresent() && reading.isEmpty();
+        }
+
+        static GitLog.Ref ref(Tag tag) {
+            return new GitLog.Ref(GitLog.Kind.TAG, tag.name(), false);
+        }
+    }
+
     /**
      * The commits of a branch, newest first, read a page at a time: the next page is asked once the cursor reaches the
      * last commit read. Enter opens the diff of one, as the commits of a pull request do.
@@ -1075,6 +1243,8 @@ public sealed interface RepoPopup {
      * @param reading the read of the next page, while it runs
      * @param graph the lanes of the commits read
      * @param graphShown whether the graph is drawn beside them
+     * @param searchable whether GitHub's commit search covers the branch: the default one of a repository not forked
+     * @param tags the tags of the repository, which fill in after the commits
      */
     record History(
             String branch,
@@ -1083,10 +1253,13 @@ public sealed interface RepoPopup {
             boolean more,
             Optional<Long> reading,
             CommitGraph graph,
-            boolean graphShown)
-            implements RepoPopup {
+            boolean graphShown,
+            boolean searchable,
+            HistoryTags tags,
+            Optional<CommitSearch> search)
+            implements CommitLog {
 
-        static History loading(long requestId, long rollupsId, String branch, boolean graphShown) {
+        static History loading(long requestId, long rollupsId, String branch, boolean graphShown, boolean searchable) {
             return new History(
                     branch,
                     PullPopup.Commits.loading(requestId, rollupsId),
@@ -1094,7 +1267,10 @@ public sealed interface RepoPopup {
                     false,
                     Optional.empty(),
                     CommitGraph.EMPTY,
-                    graphShown);
+                    graphShown,
+                    searchable,
+                    HistoryTags.NONE,
+                    Optional.empty());
         }
 
         /**
@@ -1107,25 +1283,41 @@ public sealed interface RepoPopup {
                     new ArrayList<>(commits.commits().orElse(List.of()));
             all.addAll(next);
             return new History(
-                    branch,
-                    commits.withCommits(all),
-                    pages + 1,
-                    page.more(),
-                    Optional.empty(),
-                    graph.with(next),
-                    graphShown);
+                            branch,
+                            commits.withCommits(all),
+                            pages + 1,
+                            page.more(),
+                            Optional.empty(),
+                            graph.with(next),
+                            graphShown,
+                            searchable,
+                            tags,
+                            search)
+                    .found();
         }
 
         History withFailure(String message) {
-            return new History(branch, commits.withFailure(message), pages, more, Optional.empty(), graph, graphShown);
+            return new History(
+                    branch,
+                    commits.withFailure(message),
+                    pages,
+                    more,
+                    Optional.empty(),
+                    graph,
+                    graphShown,
+                    searchable,
+                    tags,
+                    search);
         }
 
         History reading(long requestId) {
-            return new History(branch, commits, pages, more, Optional.of(requestId), graph, graphShown);
+            return new History(
+                    branch, commits, pages, more, Optional.of(requestId), graph, graphShown, searchable, tags, search);
         }
 
-        History with(PullPopup.Commits value) {
-            return new History(branch, value, pages, more, reading, graph, graphShown);
+        @Override
+        public History with(PullPopup.Commits value) {
+            return new History(branch, value, pages, more, reading, graph, graphShown, searchable, tags, search);
         }
 
         boolean waitsFor(long requestId) {
@@ -1133,17 +1325,42 @@ public sealed interface RepoPopup {
         }
 
         History withGraphShown(boolean value) {
-            return new History(branch, commits, pages, more, reading, graph, value);
+            return new History(branch, commits, pages, more, reading, graph, value, searchable, tags, search);
         }
 
         boolean waitsForFirstPage() {
             return commits.commits().isEmpty() && commits.failure().isEmpty();
         }
 
-        /** Whether the next page should be asked now: the cursor is on the last commit read and GitHub has more. */
-        boolean wantsMore() {
-            int read = commits.commits().map(List::size).orElse(0);
-            return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
+        /** The search over the commits and tags as they are now. */
+        private History found() {
+            return withSearch(search.map(value -> value.matching(read(), names())));
+        }
+
+        History withTags(HistoryTags value) {
+            return new History(branch, commits, pages, more, reading, graph, graphShown, searchable, value, search)
+                    .found();
+        }
+
+        @Override
+        public History withSearch(Optional<CommitSearch> value) {
+            return new History(branch, commits, pages, more, reading, graph, graphShown, searchable, tags, value);
+        }
+
+        @Override
+        public Map<String, List<GitLog.Ref>> names() {
+            return tags.names();
+        }
+
+        /** The tags know every commit they are on: a search brings no other name. */
+        @Override
+        public History withNames(Map<String, List<GitLog.Ref>> found) {
+            return this;
+        }
+
+        @Override
+        public List<GitLog.Ref> tagRefs() {
+            return tags.tags().stream().map(HistoryTags::ref).toList();
         }
     }
 
@@ -1155,6 +1372,7 @@ public sealed interface RepoPopup {
      * @param cut the commits after which a shallow clone has no history
      * @param refs the branches and tags to choose from
      * @param picking the choice of one, while it is open over the commits
+     * @param search the search over the commits, while there is one
      * @param back the history Tab came from, to go back to as it was
      */
     record CloneGraph(
@@ -1169,8 +1387,9 @@ public sealed interface RepoPopup {
             Set<String> cut,
             List<GitLog.Ref> refs,
             Optional<RefPicker> picking,
+            Optional<CommitSearch> search,
             Optional<History> back)
-            implements RepoPopup {
+            implements CommitLog {
 
         static CloneGraph loading(
                 long requestId, Optional<GitLog.Ref> only, boolean graphShown, Optional<History> back) {
@@ -1187,6 +1406,7 @@ public sealed interface RepoPopup {
                     Set.of(),
                     List.of(),
                     Optional.empty(),
+                    Optional.empty(),
                     back);
         }
 
@@ -1198,7 +1418,7 @@ public sealed interface RepoPopup {
             all.addAll(next);
             Map<String, List<GitLog.Ref>> named = new HashMap<>(names);
             named.putAll(page.names());
-            return new CloneGraph(
+            CloneGraph read = new CloneGraph(
                     commits.withCommits(all),
                     only,
                     pages + 1,
@@ -1210,7 +1430,9 @@ public sealed interface RepoPopup {
                     page.cut(),
                     page.refs(),
                     picking,
+                    search,
                     back);
+            return read.withSearch(search.map(value -> value.matching(read.read(), read.names())));
         }
 
         CloneGraph withFailure(String message) {
@@ -1226,6 +1448,7 @@ public sealed interface RepoPopup {
                     cut,
                     refs,
                     picking,
+                    search,
                     back);
         }
 
@@ -1242,16 +1465,19 @@ public sealed interface RepoPopup {
                     cut,
                     refs,
                     picking,
+                    search,
                     back);
         }
 
-        CloneGraph with(PullPopup.Commits value) {
+        @Override
+        public CloneGraph with(PullPopup.Commits value) {
             return new CloneGraph(
-                    value, only, pages, more, reading, graph, graphShown, names, cut, refs, picking, back);
+                    value, only, pages, more, reading, graph, graphShown, names, cut, refs, picking, search, back);
         }
 
         CloneGraph withGraphShown(boolean value) {
-            return new CloneGraph(commits, only, pages, more, reading, graph, value, names, cut, refs, picking, back);
+            return new CloneGraph(
+                    commits, only, pages, more, reading, graph, value, names, cut, refs, picking, search, back);
         }
 
         CloneGraph withBack(History value) {
@@ -1267,21 +1493,54 @@ public sealed interface RepoPopup {
                     cut,
                     refs,
                     picking,
+                    search,
                     Optional.of(value));
         }
 
         CloneGraph picking(Optional<RefPicker> value) {
             return new CloneGraph(
-                    commits, only, pages, more, reading, graph, graphShown, names, cut, refs, value, back);
+                    commits, only, pages, more, reading, graph, graphShown, names, cut, refs, value, search, back);
         }
 
         boolean waitsFor(long requestId) {
             return reading.equals(Optional.of(requestId)) || (pages == 0 && commits.requestId() == requestId);
         }
 
-        boolean wantsMore() {
-            int read = commits.commits().map(List::size).orElse(0);
-            return more && reading.isEmpty() && read > 0 && commits.cursor() == read - 1;
+        @Override
+        public CloneGraph withSearch(Optional<CommitSearch> value) {
+            return new CloneGraph(
+                    commits, only, pages, more, reading, graph, graphShown, names, cut, refs, picking, value, back);
+        }
+
+        @Override
+        public CloneGraph withNames(Map<String, List<GitLog.Ref>> found) {
+            Map<String, List<GitLog.Ref>> named = new HashMap<>(names);
+            named.putAll(found);
+            return new CloneGraph(
+                    commits,
+                    only,
+                    pages,
+                    more,
+                    reading,
+                    graph,
+                    graphShown,
+                    Map.copyOf(named),
+                    cut,
+                    refs,
+                    picking,
+                    search,
+                    back);
+        }
+
+        @Override
+        public List<GitLog.Ref> tagRefs() {
+            return refs.stream().filter(ref -> ref.kind() == GitLog.Kind.TAG).toList();
+        }
+
+        /** Git searches the whole history of the clone. */
+        @Override
+        public boolean searchable() {
+            return true;
         }
 
         /** The rows of the picker: every branch and tag together, the checked-out branch, then the others. */

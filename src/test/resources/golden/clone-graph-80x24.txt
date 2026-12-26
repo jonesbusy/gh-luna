@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ enter diff · tab GitHub · b branch · g graph · esc close                 │─╯
+╰─│ enter diff · / search · tab GitHub · b branch · g graph · esc close      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  tab  GitHub  b  branch  esc  close  q  quit    ✓ 13:00
+  ↑↓  move  enter  diff  tab  GitHub  /  search  esc  close  q  quit    ✓ 13:00

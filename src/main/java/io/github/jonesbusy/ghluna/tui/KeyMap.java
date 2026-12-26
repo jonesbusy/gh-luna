@@ -619,6 +619,7 @@ public final class KeyMap {
     public static final List<Hint> HISTORY_HINTS = List.of(
             new Hint("↑↓", "move"),
             new Hint("enter", "diff"),
+            new Hint("/", "search"),
             new Hint("b", "branch"),
             new Hint("c", "compare"),
             new Hint("g", "graph"),
@@ -627,6 +628,17 @@ public final class KeyMap {
             new Hint("y", "copy sha"),
             new Hint("esc", "close"),
             new Hint("q", "quit"));
+
+    /** The keyword of a search over commits: Enter searches past the commits read. */
+    public static final List<Hint> COMMIT_SEARCH_TYPING_HINTS =
+            List.of(new Hint("enter", "search"), new Hint("↑↓", "move"), new Hint("esc", "clear"));
+
+    /** {@code hints} of a list whose keyword Esc clears before it closes. */
+    public static List<Hint> withEscClear(List<Hint> hints) {
+        return hints.stream()
+                .map(hint -> hint.key().equals("esc") ? new Hint("esc", "clear") : hint)
+                .toList();
+    }
 
     /** The history of a clone: Tab shows the commits git has, of every branch. */
     public static List<Hint> withCloneTab(List<Hint> hints) {
@@ -642,6 +654,7 @@ public final class KeyMap {
             hints.add(new Hint("tab", "GitHub"));
         }
         hints.addAll(List.of(
+                new Hint("/", "search"),
                 new Hint("b", "branch"),
                 new Hint("g", "graph"),
                 new Hint("y", "copy sha"),
