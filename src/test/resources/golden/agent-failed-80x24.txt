@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ y copy · n new question · esc close                                      │─╯
+╰─│ del remove · y copy · n new question · esc close                         │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  esc  close  y  copy  n  new question  ↑↓  scroll  q  quit             ✓ 13:00
+  del  remove  esc  close  y  copy  ↑↓  scroll  q  quit                 ✓ 13:00

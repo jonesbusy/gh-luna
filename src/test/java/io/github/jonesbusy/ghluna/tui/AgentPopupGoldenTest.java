@@ -185,6 +185,15 @@ class AgentPopupGoldenTest {
         long id = model.state().agents().latest().orElseThrow().id();
         model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(" picocli and the screen."), new AgentEvent.Done()));
         assertFrame("agent-answered-80x24.txt", model, 80, 24);
+        model.update(Command.DELETE);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        assertFrame("agent-remove-answer-80x24.txt", model, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertFrame("agent-answered-80x24.txt", model, 80, 24);
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        assertEquals(Optional.empty(), model.state().agents().popup());
+        assertEquals(List.of(), model.state().agents().runs());
     }
 
     @Test
@@ -197,6 +206,11 @@ class AgentPopupGoldenTest {
                         AgentEvent.Reason.NOT_SIGNED_IN,
                         "Claude Code is not signed in, or its account was refused: run claude auth login")));
         assertFrame("agent-failed-80x24.txt", model, 80, 24);
+        model.update(Command.DELETE);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.OPEN);
+        assertEquals(Optional.empty(), model.state().agents().popup());
+        assertEquals(List.of(), model.state().agents().runs());
     }
 
     @Test
@@ -204,6 +218,11 @@ class AgentPopupGoldenTest {
         AppModel model = running(Duration.ofSeconds(30));
         model.update(Command.CLOSE);
         assertFrame("agent-stopped-80x24.txt", model, 80, 24);
+        model.update(Command.DELETE);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.OPEN);
+        assertEquals(Optional.empty(), model.state().agents().popup());
+        assertEquals(List.of(), model.state().agents().runs());
     }
 
     @Test

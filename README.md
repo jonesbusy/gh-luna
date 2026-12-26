@@ -137,6 +137,7 @@ confirm it.
   Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
   outside the clone. The other agents have file reading tools only. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
+  In an answer popup, `Delete` targets only the finished conversation on screen.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. `Ctrl+S`
   sends the question, under a line that names the agent, what it may do and its folder. It runs only inside

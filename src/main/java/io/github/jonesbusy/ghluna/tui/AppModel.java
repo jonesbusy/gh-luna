@@ -17317,6 +17317,15 @@ public final class AppModel {
             return closeAgentPopup();
         }
         AgentQuestion run = shown.get();
+        if (showing.removal().isPresent()) {
+            if (command == Command.CLOSE_OVERLAY || command == Command.OPEN) {
+                setAgentPopup(showing.withRemoval(Optional.empty()));
+                if (command == Command.OPEN) {
+                    return removeAgents(List.of(showing.removal().get()));
+                }
+            }
+            return Effect.NONE;
+        }
         if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
             return switch (command) {
                 case OPEN -> {
@@ -17343,6 +17352,17 @@ public final class AppModel {
         }
         return switch (command) {
             case CLOSE_OVERLAY, AGENT -> closeAgentPopup();
+            case DELETE -> {
+                if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+                    yield Effect.NONE;
+                }
+                Optional<Note> refusal = removalRefusal(run);
+                if (refusal.isPresent()) {
+                    yield noteInRun(refusal.get().text());
+                }
+                setAgentPopup(showing.withRemoval(Optional.of(run)));
+                yield Effect.NONE;
+            }
             case CLOSE -> {
                 yield run.running() ? stopRun(run) : Effect.NONE;
             }
@@ -17591,7 +17611,7 @@ public final class AppModel {
         agents.run(id).filter(AgentQuestion::closing).ifPresent(run -> {
             if (error.isPresent()) {
                 agents = agents.with(run.closingTab(false));
-                setAgentList(agents.list().withNote(Optional.of(Note.refused(error.get()))));
+                agentFailure(id, error.get());
             } else {
                 removeRun(
                         run,
@@ -17659,13 +17679,16 @@ public final class AppModel {
         if (failure.isEmpty()) {
             return Effect.NONE;
         }
-        String said = TerminalText.clean(failure.get()).strip();
+        agentFailure(runId, TerminalText.clean(failure.get()).strip());
+        return Effect.NONE;
+    }
+
+    private void agentFailure(long runId, String said) {
         if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == runId) {
             setAgentPopup(showing.withNote(said));
         } else {
             setAgentList(agents.list().withNote(Optional.of(Note.refused(said))));
         }
-        return Effect.NONE;
     }
 
     /** Failed tasks may be forgotten even when their pane could not be verified. */
@@ -17683,9 +17706,12 @@ public final class AppModel {
         }
         if (failure.isPresent()) {
             agents = agents.with(run.closingTab(false));
+            String reason = TerminalText.clean(failure.get()).strip();
             setAgentList(agents.list()
-                    .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: "
-                            + TerminalText.clean(failure.get()).strip()))));
+                    .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: " + reason))));
+            if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == runId) {
+                setAgentPopup(showing.withNote("Tab stayed open: " + reason));
+            }
         } else {
             removeRun(
                     run,
@@ -18041,6 +18067,19 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    private Optional<Note> removalRefusal(AgentQuestion run) {
+        if (cleanup.isPresent()) {
+            return Optional.of(cleanup.get().summary());
+        }
+        if (run.running()) {
+            return Optional.of(Note.refused("It still runs: x stops it first"));
+        }
+        if (!run.removable()) {
+            return Optional.of(Note.refused(run.closing() ? TAB_CLOSING : "Its Herdr tab is opening"));
+        }
+        return Optional.empty();
+    }
+
     /**
      * {@code x} on a run that goes, {@code Delete} on one that ended: a confirmation that names the run, by its id. A key
      * that would do nothing says why instead.
@@ -18075,13 +18114,12 @@ public final class AppModel {
             setAgentList(list.withNote(Optional.of(Note.refused("It ended already: Delete removes it from the list"))));
             return Effect.NONE;
         }
-        if (change == AgentList.Change.REMOVE && run.running()) {
-            setAgentList(list.withNote(Optional.of(Note.refused("It still runs: x stops it first"))));
-            return Effect.NONE;
-        }
-        if (change == AgentList.Change.REMOVE && run.closing()) {
-            setAgentList(list.withNote(Optional.of(Note.refused(TAB_CLOSING))));
-            return Effect.NONE;
+        if (change == AgentList.Change.REMOVE) {
+            Optional<Note> refusal = removalRefusal(run);
+            if (refusal.isPresent()) {
+                setAgentList(list.withNote(refusal));
+                return Effect.NONE;
+            }
         }
         setAgentList(list.withNote(Optional.empty())
                 .withProposed(Optional.of(new AgentList.Proposal(
@@ -18097,6 +18135,7 @@ public final class AppModel {
         AgentList list = agents.list().withProposed(Optional.empty());
         setAgentList(list);
         if (proposal.change() == AgentList.Change.REMOVE) {
+            setAgentList(list.withMarked(Set.of()));
             return removeAgents(proposal.removals());
         }
         Optional<AgentQuestion> named = agents.run(proposal.runId());
@@ -18126,7 +18165,6 @@ public final class AppModel {
     private Effect removeAgents(List<AgentQuestion> targets) {
         List<Effect> closes = new ArrayList<>();
         Set<Long> waiting = new HashSet<>();
-        setAgentList(agents.list().withMarked(Set.of()));
         int removed = 0;
         for (AgentQuestion run : targets) {
             if (!run.removable() || agents.run(run.id()).filter(run::equals).isEmpty()) {
@@ -18154,8 +18192,12 @@ public final class AppModel {
         int skipped = targets.size() - removed - closes.size();
         if (targets.size() > 1 || skipped > 0) {
             reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0));
+            if (skipped > 0) {
+                noteInRun("The conversation changed, so it was kept");
+            }
         } else if (targets.stream().anyMatch(AgentQuestion::tabOpen)) {
             setAgentList(agents.list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
+            noteInRun("Closing its Herdr tab");
         }
         return Effect.all(closes);
     }
@@ -18174,6 +18216,14 @@ public final class AppModel {
             cursor = left.isEmpty()
                     ? Optional.empty()
                     : Optional.of(left.get(Math.min(at, left.size() - 1)).id());
+        }
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == run.id()) {
+            closeAgentPopup();
+        }
+        if (list.marked().contains(run.id())) {
+            Set<Long> marks = new HashSet<>(list.marked());
+            marks.remove(run.id());
+            list = list.withMarked(marks);
         }
         agents = agents.without(run.id());
         setAgentList(list.withCursor(cursor).withNote(Optional.of(Note.info(said))));

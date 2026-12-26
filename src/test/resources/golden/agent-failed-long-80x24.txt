@@ -19,6 +19,6 @@
 │ │ Line 39 of the answer.                                                   │ │
 │ │                                                                          │ │
 │ │ Line 40 of the answer.                                                   │ │
-╰─│ y copy · n new question · esc close  lines 65–79 of 79                   │─╯
+╰─│ del remove · y copy · n new question · esc close  lines 65–79 of 79      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  esc  close  y  copy  n  new question  ↑↓  scroll  q  quit             ✓ 13:00
+  del  remove  esc  close  y  copy  ↑↓  scroll  q  quit                 ✓ 13:00

@@ -17,6 +17,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The agents screen through the model: several runs, their confirmations, the cursor, and the way back. */
@@ -89,6 +90,26 @@ class AgentsScreenTest {
         assertEquals(one, selected(model));
         assertTrue(run(model, one).seen(), "the list shows how it ended");
         assertTrue(agents(model).reported().isEmpty());
+    }
+
+    @Test
+    void deletingAnAnswerLeavesOtherMarkedRunsOnTheAgentsScreen() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        model.onAgentEvents(one, List.of(new AgentEvent.Done()));
+        model.onAgentEvents(two, List.of(new AgentEvent.Done()));
+        shown(model);
+        model.update(Command.MARK_ALL);
+        long keep = selected(model) == one ? two : one;
+        model.update(Command.OPEN);
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(Set.of(keep), agents(model).list().marked());
+        assertEquals(keep, selected(model));
+        assertEquals(1, agents(model).runs().size());
     }
 
     @Test

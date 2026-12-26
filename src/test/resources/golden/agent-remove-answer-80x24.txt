@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✓ Answered in 1:12 · background                                          │ │
+│ │ Q  How is gh-luna built and tested?                                      │ │
+│ │ gh-luna is built with Maven and runs on Quarkus.                         │ │
+╰─│                                                                          │─╯
+╭ │ How it builds                                                            │─╮
+│ │                                                                          │ │
+│ │ • ./╭ Confirm ─────────────────────────────────────────────────────╮     │ │
+│ │ • ./│ ? Remove the run of Claude Code about octocat/gh-luna, with  │     │ │
+│ │     │ its answer?                                                  │     │ │
+╰─│ The │ gh-luna cannot bring it back: y copies the answer first.     │n.   │─╯
+╭ │     │ “How is gh-luna built and tested?”                           │     │─╮
+│ │     │                                                              │     │ │
+│ │     │  enter  confirm    esc  cancel                               │     │ │
+│ │     ╰──────────────────────────────────────────────────────────────╯     │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ del remove · R reply · t open in Herdr · n new question · esc close      │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                                  ✓ 12:58

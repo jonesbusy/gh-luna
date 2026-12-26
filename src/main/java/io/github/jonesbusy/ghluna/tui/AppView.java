@@ -8261,55 +8261,9 @@ public final class AppView {
             if (run.isEmpty()) {
                 return Optional.empty();
             }
-            AgentQuestion named = run.get();
-            String agent = named.kind().title();
-            danger = true;
             List<AgentQuestion> removals = proposal.get().removals();
-            if (removals.size() > 1) {
-                long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
-                question.add(questionLine("Remove " + removals.size() + " marked runs and their answers?"));
-                if (tabs > 0) {
-                    question.add(line(
-                            "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs")
-                                    + " with the agents in them.",
-                            theme.label()));
-                }
-                if (removals.stream().anyMatch(each -> each.task().isPresent())) {
-                    question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
-                }
-                question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
-            } else if (proposal.get().change() == AgentList.Change.STOP) {
-                question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
-                question.add(line("What came so far stays on the agents screen.", theme.label()));
-                esc = KeyMap.KEEP_RUNNING;
-            } else if (named.task().isPresent()) {
-                var task = named.task().get();
-                question.add(questionLine(
-                        named.tabOpen()
-                                ? named.status() == AgentQuestion.Status.FAILED
-                                        ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
-                                        : "Remove task and close its Herdr tab? Keep worktree in Y."
-                                : "Remove task and keep its worktree in Y?"));
-                question.add(line(task.folder().toString(), Style.EMPTY));
-                question.add(line("Keep branch " + task.branch(), theme.label()));
-            } else if (named.tabOpen()) {
-                question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
-                        + " and close its Herdr tab?"));
-                question.add(line(
-                        "The tab closes with " + agent + " in it. " + agent
-                                + " keeps its own history of the conversation; gh-luna cannot bring it back here.",
-                        theme.label()));
-            } else {
-                question.add(questionLine(
-                        "Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
-                question.add(line("gh-luna cannot bring it back: y copies the answer first.", theme.label()));
-            }
-            if (removals.size() <= 1) {
-                question.add(line(
-                        "\u201c" + agentText(named.firstLine())
-                                + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
-                        theme.label()));
-            }
+            return Optional.of(
+                    agentConfirmation(removals.isEmpty() ? run.get() : removals.getFirst(), removals, width));
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();
             if (proposal.isEmpty()) {
@@ -8636,6 +8590,63 @@ public final class AppView {
         } else {
             return Optional.empty();
         }
+        return Optional.of(confirmation(question, middle, esc, danger, width));
+    }
+
+    private Element agentConfirmation(AgentQuestion named, List<AgentQuestion> removals, int width) {
+        List<Line> question = new ArrayList<>();
+        String esc = "cancel";
+        String agent = named.kind().title();
+
+        if (removals.size() > 1) {
+            long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
+            question.add(questionLine("Remove " + removals.size() + " marked runs and their answers?"));
+            if (tabs > 0) {
+                question.add(line(
+                        "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs")
+                                + " with the agents in them.",
+                        theme.label()));
+            }
+            if (removals.stream().anyMatch(each -> each.task().isPresent())) {
+                question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
+            }
+            question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
+        } else if (removals.isEmpty()) {
+            question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
+            question.add(line("What came so far stays on the agents screen.", theme.label()));
+            esc = KeyMap.KEEP_RUNNING;
+        } else if (named.task().isPresent()) {
+            var task = named.task().get();
+            question.add(questionLine(
+                    named.tabOpen()
+                            ? named.status() == AgentQuestion.Status.FAILED
+                                    ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
+                                    : "Remove task and close its Herdr tab? Keep worktree in Y."
+                            : "Remove task and keep its worktree in Y?"));
+            question.add(line(task.folder().toString(), Style.EMPTY));
+            question.add(line("Keep files and branch " + task.branch(), theme.label()));
+        } else if (named.tabOpen()) {
+            question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
+                    + " and close its Herdr tab?"));
+            question.add(line(
+                    "The tab closes with " + agent + " in it. " + agent
+                            + " keeps its own history of the conversation; gh-luna cannot bring it back here.",
+                    theme.label()));
+        } else {
+            question.add(
+                    questionLine("Remove the run of " + agent + " about " + named.subject() + ", with its answer?"));
+            question.add(line("gh-luna cannot bring it back: y copies the answer first.", theme.label()));
+        }
+        if (removals.size() <= 1) {
+            question.add(line(
+                    "\u201c" + agentText(named.firstLine())
+                            + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
+                    theme.label()));
+        }
+        return confirmation(question, List.of(), esc, true, width);
+    }
+
+    private Element confirmation(List<Line> question, List<Span> middle, String esc, boolean danger, int width) {
         int dialogWidth = confirmWidth(width);
         List<Element> rows = new ArrayList<>();
         for (Line line : question) {
@@ -8643,11 +8654,11 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(padded(confirmChips(middle, esc))));
-        return Optional.of(dialog(" Confirm ", rows.toArray(Element[]::new))
+        return dialog(" Confirm ", rows.toArray(Element[]::new))
                 .rounded()
                 .borderColor(danger ? theme.error() : theme.accent())
                 .width(dialogWidth)
-                .length(rows.size() + 2));
+                .length(rows.size() + 2);
     }
 
     /** The question q asks before gh-luna exits. */
@@ -12968,6 +12979,9 @@ public final class AppView {
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking -> KeyMap.agentEditHints(asking.several(), asking.switchable());
             case AgentPopup.Showing showing -> {
+                if (showing.removal().isPresent()) {
+                    yield KeyMap.CONFIRM_HINTS;
+                }
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
                     yield KeyMap.AGENT_OPEN_HINTS;
                 }
@@ -12977,7 +12991,10 @@ public final class AppView {
                     yield tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
                 }
                 yield KeyMap.agentEndedHints(
-                        run.filter(AgentQuestion::continuable).isPresent(), tabbed);
+                        run.filter(AgentQuestion::continuable).isPresent(),
+                        tabbed,
+                        showing.opening() == AgentPopup.Showing.Opening.NO
+                                && run.filter(AgentQuestion::removable).isPresent());
             }
         };
     }
@@ -13020,9 +13037,16 @@ public final class AppView {
             case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
-                        .map(run -> showing.opening() == AgentPopup.Showing.Opening.PROPOSED
-                                ? stack(agentRunDialog(run, showing, width, height, now), agentOpenDialog(run, width))
-                                : agentRunDialog(run, showing, width, height, now))
+                        .map(run -> {
+                            Element answer = agentRunDialog(run, showing, width, height, now);
+                            if (showing.removal().isPresent()) {
+                                AgentQuestion named = showing.removal().get();
+                                return stack(answer, agentConfirmation(named, List.of(named), width));
+                            }
+                            return showing.opening() == AgentPopup.Showing.Opening.PROPOSED
+                                    ? stack(answer, agentOpenDialog(run, width))
+                                    : answer;
+                        })
                         .orElseGet(() -> agentRefusedDialog(new AgentPopup.Refused("This run is gone"), width));
         };
     }
@@ -13426,6 +13450,9 @@ public final class AppView {
                         ? " x stop · y copy · esc hide, it keeps running"
                         : (run.continuable() ? " R reply · t open in Herdr" : " y copy")
                                 + " · n new question · esc close";
+            }
+            if (run.removable()) {
+                keys = " del remove ·" + keys;
             }
             footer = line(keys + position, theme.label());
         }
