@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -202,8 +203,45 @@ public record AgentQuestion(
                     .findFirst();
         }
 
+        /** A copy to change by name, so no two components can be swapped. */
+        private final class Copy {
+            Optional<Tab> tab = InTab.this.tab;
+            boolean opening = InTab.this.opening;
+            List<Pending> pending = InTab.this.pending;
+            List<Pending> kept = InTab.this.kept;
+            Conversation record = InTab.this.record;
+            boolean blocked = InTab.this.blocked;
+            boolean stopped = InTab.this.stopped;
+            Optional<String> failure = InTab.this.failure;
+            boolean closing = InTab.this.closing;
+
+            InTab made() {
+                return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, closing);
+            }
+        }
+
+        private InTab copy(Consumer<Copy> change) {
+            Copy copy = new Copy();
+            change.accept(copy);
+            return copy.made();
+        }
+
+        /** Herdr has it open: {@code ready} is whether its agent takes a message, rather than waits for the user. */
+        InTab opened(Tab value, boolean ready) {
+            return copy(next -> {
+                next.tab = Optional.of(value);
+                next.opening = false;
+                next.blocked = !ready;
+                next.failure = Optional.empty();
+            });
+        }
+
         InTab withTab(Optional<Tab> value, boolean isOpening) {
-            return new InTab(value, isOpening, pending, kept, record, false, stopped, failure, closing);
+            return copy(next -> {
+                next.tab = value;
+                next.opening = isOpening;
+                next.blocked = false;
+            });
         }
 
         InTab withRecord(Conversation value) {
@@ -213,42 +251,43 @@ public record AgentQuestion(
                     .toList();
             boolean arrived = left.size() < pending.size() || still.size() < kept.size();
             boolean newTurn = value.turns().size() > record.turns().size();
-            return new InTab(
-                    tab,
-                    opening,
-                    left,
-                    still,
-                    value,
-                    blocked,
-                    stopped && !newTurn && !arrived,
-                    newTurn || arrived ? Optional.empty() : failure,
-                    closing);
+            return copy(next -> {
+                next.pending = left;
+                next.kept = still;
+                next.record = value;
+                next.stopped = stopped && !newTurn && !arrived;
+                next.failure = newTurn || arrived ? Optional.empty() : failure;
+            });
         }
 
         InTab withBlocked(boolean value) {
-            return new InTab(tab, opening, pending, kept, record, value, stopped, failure, closing);
+            return copy(next -> next.blocked = value);
         }
 
         /** What was given up is dropped: the editor offered it with this message. */
         InTab sending(String message) {
-            List<Pending> next = new ArrayList<>(pending);
-            next.add(new Pending(message, record.turns().size(), Delivery.WAITING));
-            return new InTab(tab, tab.isEmpty(), next, List.of(), record, false, false, Optional.empty(), closing);
+            List<Pending> messages = new ArrayList<>(pending);
+            messages.add(new Pending(message, record.turns().size(), Delivery.WAITING));
+            return copy(next -> {
+                next.opening = tab.isEmpty();
+                next.pending = messages;
+                next.kept = List.of();
+                next.blocked = false;
+                next.stopped = false;
+                next.failure = Optional.empty();
+            });
         }
 
         /** {@code message} went, though {@code x} may have given it up while it did. */
         InTab submitted(String message, Delivery delivery) {
             boolean given = pending.stream().noneMatch(each -> goes(each, message));
-            return new InTab(
-                    tab,
-                    opening,
-                    given ? pending : marked(pending, message, delivery),
-                    given ? marked(kept, message, delivery) : kept,
-                    record,
-                    blocked,
-                    stopped,
-                    failure,
-                    closing);
+            return copy(next -> {
+                if (given) {
+                    next.kept = marked(kept, message, delivery);
+                } else {
+                    next.pending = marked(pending, message, delivery);
+                }
+            });
         }
 
         private static boolean goes(Pending each, String message) {
@@ -275,7 +314,12 @@ public record AgentQuestion(
         }
 
         InTab asStopped() {
-            return new InTab(tab, opening, List.of(), givenUp(), record, false, true, failure, closing);
+            return copy(next -> {
+                next.pending = List.of();
+                next.kept = givenUp();
+                next.blocked = false;
+                next.stopped = true;
+            });
         }
 
         InTab rejected(String why) {
@@ -284,15 +328,27 @@ public record AgentQuestion(
                             ? new Pending(each.text(), each.known(), each.delivery(), Optional.of(why))
                             : each)
                     .toList();
-            return new InTab(tab, false, List.of(), drafts, record, blocked, stopped, Optional.empty(), closing);
+            return copy(next -> {
+                next.opening = false;
+                next.pending = List.of();
+                next.kept = drafts;
+                next.failure = Optional.empty();
+            });
         }
 
         InTab failed(String why) {
-            return new InTab(tab, false, List.of(), givenUp(), record, false, false, Optional.of(why), closing);
+            return copy(next -> {
+                next.opening = false;
+                next.pending = List.of();
+                next.kept = givenUp();
+                next.blocked = false;
+                next.stopped = false;
+                next.failure = Optional.of(why);
+            });
         }
 
         InTab asClosing(boolean value) {
-            return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, value);
+            return copy(next -> next.closing = value);
         }
     }
 
@@ -412,23 +468,23 @@ public record AgentQuestion(
                         .about(task.context());
         Tab tab = saved.tab();
         Tab.Look look = saved.look();
-        Status status = Status.DONE;
-        if (look.working()) {
-            status = Status.WORKING;
-        } else if (look.state() == Tab.State.BLOCKED) {
-            status = Status.NEEDS_YOU;
-        } else if (look.state() == Tab.State.STARTING) {
-            status = Status.STARTING;
-        }
-        return run.changed(
-                tab.thread().or(() -> Optional.of(task.session())),
-                status,
-                "",
-                "",
-                status == Status.DONE ? Optional.of(now) : Optional.empty(),
-                "",
-                true,
-                Optional.of(InTab.found(tab, status == Status.NEEDS_YOU)));
+        Status status = look.working()
+                ? Status.WORKING
+                : switch (look.state()) {
+                    case BLOCKED -> Status.NEEDS_YOU;
+                    case STARTING -> Status.STARTING;
+                    default -> Status.DONE;
+                };
+        return run.copy(next -> {
+            next.session = tab.thread().or(() -> Optional.of(task.session()));
+            next.status = status;
+            next.answer = "";
+            next.doing = "";
+            next.ended = status == Status.DONE ? Optional.of(now) : Optional.empty();
+            next.message = "";
+            next.seen = true;
+            next.inTab = Optional.of(InTab.found(tab, status == Status.NEEDS_YOU));
+        });
     }
 
     public Optional<AgentTask> task() {
@@ -468,9 +524,7 @@ public record AgentQuestion(
     }
 
     private AgentQuestion withRunKind(RunKind value) {
-        return new AgentQuestion(
-                id, turn, value, repo, folder, kind, earlier, session, question, started, status, answer, doing, ended,
-                message, seen, inTab);
+        return copy(next -> next.runKind = value);
     }
 
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
@@ -561,27 +615,21 @@ public record AgentQuestion(
     }
 
     /** The next question of the same conversation, under a {@code turn} of its own. */
-    AgentQuestion followedUp(long turn, String next, Instant now) {
+    AgentQuestion followedUp(long nextTurn, String asked, Instant now) {
         List<Exchange> before = new ArrayList<>(earlier);
         before.add(new Exchange(question, answer));
-        return new AgentQuestion(
-                id,
-                turn,
-                runKind,
-                repo,
-                folder,
-                kind,
-                before,
-                session,
-                next,
-                now,
-                Status.STARTING,
-                "",
-                "",
-                Optional.empty(),
-                "",
-                false,
-                inTab);
+        return copy(next -> {
+            next.turn = nextTurn;
+            next.earlier = before;
+            next.question = asked;
+            next.started = now;
+            next.status = Status.STARTING;
+            next.answer = "";
+            next.doing = "";
+            next.ended = Optional.empty();
+            next.message = "";
+            next.seen = false;
+        });
     }
 
     AgentQuestion reopening(Instant now) {
@@ -599,18 +647,7 @@ public record AgentQuestion(
 
     /** Herdr opened the tab, with the agent's id of the conversation, or found it open still. */
     AgentQuestion tabOpened(Tab tab, String id, boolean ready, Instant now) {
-        InTab current = inTab.orElseThrow();
-        InTab next = new InTab(
-                Optional.of(tab),
-                false,
-                current.pending(),
-                current.kept(),
-                current.record(),
-                !ready,
-                current.stopped(),
-                Optional.empty(),
-                current.closing());
-        return withSession(Optional.of(id)).fromTab(next, now);
+        return withSession(Optional.of(id)).fromTab(inTab.orElseThrow().opened(tab, ready), now);
     }
 
     /** How Herdr says the agent stands: it waits for the user, or not; or its tab is gone. */
@@ -630,15 +667,14 @@ public record AgentQuestion(
                 && current.open()) {
             Status live = working ? Status.WORKING : Status.DONE;
             if (status == live && !current.blocked()) return this;
-            return changed(
-                    session,
-                    live,
-                    answer,
-                    "",
-                    working ? Optional.empty() : Optional.of(now),
-                    "",
-                    seen && !running(),
-                    Optional.of(next));
+            return copy(run -> {
+                run.status = live;
+                run.doing = "";
+                run.ended = working ? Optional.empty() : Optional.of(now);
+                run.message = "";
+                run.seen = seen && !running();
+                run.inTab = Optional.of(next);
+            });
         }
         return fromTab(next, now);
     }
@@ -683,7 +719,7 @@ public record AgentQuestion(
     }
 
     AgentQuestion closingTab(boolean value) {
-        return changed(session, status, answer, doing, ended, message, seen, inTab.map(tab -> tab.asClosing(value)));
+        return copy(next -> next.inTab = inTab.map(tab -> tab.asClosing(value)));
     }
 
     /** Said where a tab closed before its answer came. */
@@ -783,24 +819,18 @@ public record AgentQuestion(
             end = ended;
         }
         boolean seenNow = !(wasRunning && !isRunning) && (!newQuestion || found) && seen;
-        return new AgentQuestion(
-                id,
-                turn,
-                runKind,
-                repo,
-                folder,
-                kind,
-                before,
-                session,
-                asked,
-                begun,
-                value,
-                said,
-                doingNow,
-                end,
-                why,
-                seenNow,
-                Optional.of(next));
+        Copy run = new Copy();
+        run.earlier = before;
+        run.question = asked;
+        run.started = begun;
+        run.status = value;
+        run.answer = said;
+        run.doing = doingNow;
+        run.ended = end;
+        run.message = why;
+        run.seen = seenNow;
+        run.inTab = Optional.of(next);
+        return run.made();
     }
 
     private static Exchange exchange(Conversation.Turn turn) {
@@ -832,7 +862,7 @@ public record AgentQuestion(
     }
 
     private AgentQuestion withSession(Optional<String> value) {
-        return changed(value, status, answer, doing, ended, message, seen, inTab);
+        return copy(next -> next.session = value);
     }
 
     /** Whether the agent may still answer: it counts against {@link AgentState#MAX_RUNNING}. */
@@ -871,11 +901,21 @@ public record AgentQuestion(
         }
         return switch (event) {
             case AgentEvent.SessionStarted begun ->
-                changed(Optional.of(begun.id()), Status.WORKING, answer, doing, ended, message, seen);
+                copy(next -> {
+                    next.session = Optional.of(begun.id());
+                    next.status = Status.WORKING;
+                });
             case AgentEvent.TextAdded added ->
-                changed(session, Status.WORKING, answer + TerminalText.clean(added.text()), "", ended, message, seen);
+                copy(next -> {
+                    next.status = Status.WORKING;
+                    next.answer = answer + TerminalText.clean(added.text());
+                    next.doing = "";
+                });
             case AgentEvent.ToolUsed tool ->
-                changed(session, Status.WORKING, answer, doing(tool), ended, message, seen);
+                copy(next -> {
+                    next.status = Status.WORKING;
+                    next.doing = doing(tool);
+                });
             case AgentEvent.Done _ -> ending(Status.DONE, "", now);
             case AgentEvent.Failed failed ->
                 ending(
@@ -896,36 +936,49 @@ public record AgentQuestion(
     }
 
     AgentQuestion withSeen() {
-        return changed(session, status, answer, doing, ended, message, true);
+        return copy(next -> next.seen = true);
     }
 
-    private AgentQuestion changed(
-            Optional<String> session,
-            Status status,
-            String answer,
-            String doing,
-            Optional<Instant> ended,
-            String message,
-            boolean seen) {
-        return changed(session, status, answer, doing, ended, message, seen, inTab);
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        long id = AgentQuestion.this.id;
+        long turn = AgentQuestion.this.turn;
+        RunKind runKind = AgentQuestion.this.runKind;
+        RepoRef repo = AgentQuestion.this.repo;
+        Path folder = AgentQuestion.this.folder;
+        AgentKind kind = AgentQuestion.this.kind;
+        List<Exchange> earlier = AgentQuestion.this.earlier;
+        Optional<String> session = AgentQuestion.this.session;
+        String question = AgentQuestion.this.question;
+        Instant started = AgentQuestion.this.started;
+        Status status = AgentQuestion.this.status;
+        String answer = AgentQuestion.this.answer;
+        String doing = AgentQuestion.this.doing;
+        Optional<Instant> ended = AgentQuestion.this.ended;
+        String message = AgentQuestion.this.message;
+        boolean seen = AgentQuestion.this.seen;
+        Optional<InTab> inTab = AgentQuestion.this.inTab;
+
+        AgentQuestion made() {
+            return new AgentQuestion(
+                    id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
+                    ended, message, seen, inTab);
+        }
     }
 
-    private AgentQuestion changed(
-            Optional<String> session,
-            Status status,
-            String answer,
-            String doing,
-            Optional<Instant> ended,
-            String message,
-            boolean seen,
-            Optional<InTab> tab) {
-        return new AgentQuestion(
-                id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
-                ended, message, seen, tab);
+    private AgentQuestion copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
     }
 
     private AgentQuestion ending(Status value, String why, Instant now) {
-        return changed(session, value, answer, "", Optional.of(now), why, seen);
+        return copy(next -> {
+            next.status = value;
+            next.doing = "";
+            next.ended = Optional.of(now);
+            next.message = why;
+        });
     }
 
     /** The tool as a few words: {@code reading pom.xml}, {@code searching TODO}. */

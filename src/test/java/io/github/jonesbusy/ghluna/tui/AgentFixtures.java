@@ -105,7 +105,7 @@ final class AgentFixtures {
     /** {@code :} pressed, and the answer of the lookup given. */
     static void lookedUp(AppModel model, AgentLookup lookup) {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.AGENT);
-        model.onAgentsFound(find.requestId(), lookup);
+        model.agents().onAgentsFound(find.requestId(), lookup);
     }
 
     /** The editor open on a folder already trusted, with {@code installed} found and the first one chosen. */

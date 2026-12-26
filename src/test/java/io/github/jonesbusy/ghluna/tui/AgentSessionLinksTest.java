@@ -57,7 +57,7 @@ class AgentSessionLinksTest {
 
     private static AppModel with(AgentTasks.Recovered... saved) {
         AppModel model = overview();
-        model.recovered(model.state().agents().list().checkId(), List.of(saved));
+        model.agents().recovered(model.state().agents().list().checkId(), List.of(saved));
         return model;
     }
 
@@ -120,9 +120,9 @@ class AgentSessionLinksTest {
 
         List<Long> ids =
                 model.state().agents().runs().stream().map(AgentQuestion::id).toList();
-        model.onTabState(ids.getFirst(), Tab.State.GONE, false);
+        model.agents().onTabState(ids.getFirst(), Tab.State.GONE, false);
         assertTrue(row(model, 80).contains("⋯ agent "), "one still works");
-        model.onTabState(ids.getLast(), Tab.State.GONE, false);
+        model.agents().onTabState(ids.getLast(), Tab.State.GONE, false);
         assertFalse(row(model, 80).contains("agent"), row(model, 80));
     }
 
@@ -248,7 +248,7 @@ class AgentSessionLinksTest {
     void aPullRequestFindsTheSessionOfTheIssueItCloses() {
         Linked closes = PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN);
         AppModel model = PullFixtures.linkedPull(List.of(closes));
-        model.recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
+        model.agents().recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
 
         model.update(Command.LINKED);
         assertEquals(1, list(model).sessions().size());
@@ -258,19 +258,20 @@ class AgentSessionLinksTest {
     @Test
     void aPullRequestFindsTheTaskThatNamesIt() {
         AppModel model = PullFixtures.linkedPull(List.of());
-        model.recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
+        model.agents().recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
         long id = run(model).id();
-        model.onAgentRecorded(
-                id,
-                new Conversation(
-                        List.of(new Conversation.Turn(
-                                "Work on it",
-                                "Opened https://github.com/octocat/gh-luna/pull/42",
-                                Conversation.Ending.DONE,
-                                Optional.empty(),
-                                "")),
-                        false,
-                        Optional.empty()));
+        model.agents()
+                .onAgentRecorded(
+                        id,
+                        new Conversation(
+                                List.of(new Conversation.Turn(
+                                        "Work on it",
+                                        "Opened https://github.com/octocat/gh-luna/pull/42",
+                                        Conversation.Ending.DONE,
+                                        Optional.empty(),
+                                        "")),
+                                false,
+                                Optional.empty()));
 
         model.update(Command.LINKED);
         assertEquals(Optional.of(id), shown(model));
@@ -304,13 +305,14 @@ class AgentSessionLinksTest {
     void jIsOfferedForWhatTheAnswerNamesAndForThePullRequestOfTheBranch() {
         AppModel model = with(working(reading("")));
         long id = run(model).id();
-        model.onAgentRecorded(
-                id,
-                new Conversation(
-                        List.of(new Conversation.Turn(
-                                "Look", "It is #12", Conversation.Ending.DONE, Optional.empty(), "")),
-                        false,
-                        Optional.empty()));
+        model.agents()
+                .onAgentRecorded(
+                        id,
+                        new Conversation(
+                                List.of(new Conversation.Turn(
+                                        "Look", "It is #12", Conversation.Ending.DONE, Optional.empty(), "")),
+                                false,
+                                Optional.empty()));
         model.update(Command.SHOW_AGENTS);
         assertTrue(hinted(model, "J", "linked"));
 
@@ -358,7 +360,7 @@ class AgentSessionLinksTest {
         AgentFixtures.editing(model, List.of(AgentKind.CLAUDE));
         AgentFixtures.asked(model, "Where is it?");
         assertEquals(7, run(model).item().orElseThrow().number());
-        model.onAgentEvents(run(model).id(), List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(run(model).id(), List.of(new AgentEvent.Done()));
         assertEquals(7, run(model).item().orElseThrow().number());
     }
 
@@ -383,7 +385,7 @@ class AgentSessionLinksTest {
     void aNewQuestionAfterAWriteTaskIsAboutTheClone() {
         AppModel model = with(saved(TASK, true, Tab.State.READY, false));
         assertFalse(run(model).folder().equals(CloneFixtures.CLONE), "the task has a worktree of its own");
-        model.onWorktreeGone(run(model).id());
+        model.agents().onWorktreeGone(run(model).id());
         model.update(Command.SHOW_AGENTS);
 
         for (Command key : List.of(Command.FORK, Command.AGENT)) {
@@ -405,15 +407,16 @@ class AgentSessionLinksTest {
     @Test
     void aPullRequestFindsTheTaskThatNamesItBetweenBackticks() {
         AppModel model = PullFixtures.linkedPull(List.of());
-        model.recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
+        model.agents().recovered(model.state().agents().list().checkId(), List.of(working(TASK)));
         long id = run(model).id();
-        model.onAgentRecorded(
-                id,
-                new Conversation(
-                        List.of(new Conversation.Turn(
-                                "Work on it", "Opened `#42`", Conversation.Ending.DONE, Optional.empty(), "")),
-                        false,
-                        Optional.empty()));
+        model.agents()
+                .onAgentRecorded(
+                        id,
+                        new Conversation(
+                                List.of(new Conversation.Turn(
+                                        "Work on it", "Opened `#42`", Conversation.Ending.DONE, Optional.empty(), "")),
+                                false,
+                                Optional.empty()));
 
         model.update(Command.LINKED);
         assertEquals(Optional.of(id), shown(model));

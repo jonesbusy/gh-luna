@@ -479,7 +479,7 @@
   identity. `AgentState.sessions` finds the runs of an item and `AgentState.working` the one that marks its row: both
   run at each frame, so they never read answers. `AgentState.naming` does, for `J` only. `PullPopup.Links` holds run ids,
   never runs, so their state stays live.
-- `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows, and
+- `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AgentModel.agentsReachable` allows, and
   `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` opens it
   too except on a clone’s overview, issue, pull request or failed job's log (a question) and on the agents screen (a question about the run under the
   cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
@@ -489,13 +489,14 @@
   makes the agents screen its own way back. `g` opens a run's repository with `Screen.AGENTS` as its home, so Esc on it
   returns to the list. `agentsReachable` refuses under any popup that may hold a draft (a detail popup, a repository
   popup that is not `readOnly()`, the bulk labels), and `goToRun` asks once (`droppedComments`) before it drops a
-  review's comments not sent. The model keeps the runs outside `AppState`, so code in `AppModel` reads `agents`, never
-  `state.agents()`, and asks `filtering()` rather than `state.filtering()`. A run is an `AgentQuestion` with a
+  review's comments not sent. `AgentModel` keeps the runs, the popup and the list outside `AppState`, with their transitions and
+  their answers (`model.agents()`), and reaches the rest of the screen through `AgentModel.Host` alone: keep that small. Code in
+  `AppModel` reads `agents.state()`, never `state.agents()`, and asks `filtering()` rather than `state.filtering()`. A run is an `AgentQuestion` with a
   `RunKind`; a session (#470) is a new kind in the same list, and `Status.NEEDS_YOU` is its waiting state.
   `AgentState.MAX_RUNNING` (4) and `MAX_KEPT` (20) refuse a new question with the reason, checked again on `Enter`;
   nothing is queued and no answer is dropped. `Effect.CheckAgents` (`AgentWork.check`) tells the screen why none can
   start. The status bar counts the runs that go (`AppView.agentCount`, not on the agents screen, whose title counts
-  them); the row above it (`agentLine`) announces only an end not seen yet.
+  them); the row above it (`AgentView.agentLine`) announces only an end not seen yet.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 

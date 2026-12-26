@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
@@ -292,20 +293,49 @@ public sealed interface AgentPopup {
                     ConversationLinks.NONE);
         }
 
+        /** A copy to change by name, so no two components can be swapped. */
+        private final class Copy {
+            long runId = Showing.this.runId;
+            int scroll = Showing.this.scroll;
+            boolean following = Showing.this.following;
+            Opening opening = Showing.this.opening;
+            Optional<String> note = Showing.this.note;
+            Optional<AgentQuestion> removal = Showing.this.removal;
+            WorktreeChoice worktree = Showing.this.worktree;
+            ConversationLinks links = Showing.this.links;
+
+            Showing made() {
+                return new Showing(runId, scroll, following, opening, note, removal, worktree, links);
+            }
+        }
+
+        private Showing copy(Consumer<Copy> change) {
+            Copy copy = new Copy();
+            change.accept(copy);
+            return copy.made();
+        }
+
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal, worktree, links);
+            return copy(next -> {
+                next.scroll = Math.max(0, value);
+                next.following = follow;
+                next.note = Optional.empty();
+            });
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, opening, Optional.of(value), removal, worktree, links);
+            return copy(next -> next.note = Optional.of(value));
         }
 
         Showing withoutNote() {
-            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, worktree, links);
+            return copy(next -> next.note = Optional.empty());
         }
 
         Showing withOpening(Opening value) {
-            return new Showing(runId, scroll, following, value, Optional.empty(), removal, worktree, links);
+            return copy(next -> {
+                next.opening = value;
+                next.note = Optional.empty();
+            });
         }
 
         Showing withRemoval(Optional<AgentQuestion> value) {
@@ -313,24 +343,28 @@ public sealed interface AgentPopup {
         }
 
         Showing withRemoval(Optional<AgentQuestion> value, WorktreeChoice choice) {
-            return new Showing(runId, scroll, following, opening, note, value, choice, links);
+            return copy(next -> {
+                next.removal = value;
+                next.worktree = choice;
+            });
         }
 
         Showing withLinks(ConversationLinks value) {
-            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, worktree, value);
+            return copy(next -> {
+                next.links = value;
+                next.note = Optional.empty();
+            });
         }
 
         /** As it is left for an item it links to: nothing asked nor listed, the scroll and the chosen link kept. */
         Showing left() {
-            return new Showing(
-                    runId,
-                    scroll,
-                    following,
-                    Opening.NO,
-                    Optional.empty(),
-                    Optional.empty(),
-                    WorktreeChoice.KEEP,
-                    links.withList(Optional.empty()).withAsked(Optional.empty()));
+            return copy(next -> {
+                next.opening = Opening.NO;
+                next.note = Optional.empty();
+                next.removal = Optional.empty();
+                next.worktree = WorktreeChoice.KEEP;
+                next.links = links.withList(Optional.empty()).withAsked(Optional.empty());
+            });
         }
     }
 }

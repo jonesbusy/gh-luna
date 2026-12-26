@@ -37,7 +37,7 @@ class AgentLinksTest {
 
     private static long answer(AppModel model, String answer) {
         long id = askedClaude(model, "Why #99?").runId();
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(answer), new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded(answer), new AgentEvent.Done()));
         return id;
     }
 
@@ -48,7 +48,7 @@ class AgentLinksTest {
 
     private static List<CommentText.Link> links(AppModel model) {
         AgentQuestion run = model.state().agents().run(showing(model).runId()).orElseThrow();
-        return CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(80)));
+        return CommentText.links(AgentAnswerText.rows(run, AgentView.agentTextWidth(80)));
     }
 
     private static Optional<String> chosen(AppModel model) {
@@ -138,19 +138,19 @@ class AgentLinksTest {
         AppModel model = overview();
         long id = askedClaude(model, "What is open?").runId();
         String many = IntStream.rangeClosed(1, 40).mapToObj(n -> "- #" + n).collect(Collectors.joining("\n"));
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(many + "\n\nAnd #5")));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded(many + "\n\nAnd #5")));
         model.update(Command.PREVIOUS_LINK);
         assertFalse(showing(model).following());
         int scroll = showing(model).scroll();
         // The reference was still being written when it was chosen
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("6, #7 again.\n\n" + many)));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("6, #7 again.\n\n" + many)));
         assertEquals(Optional.of(ISSUES + 56), chosen(model));
         assertEquals(scroll, showing(model).scroll());
 
         model.update(Command.NEXT_LINK);
         assertEquals(Optional.of(ISSUES + 7), chosen(model));
         int index = showing(model).links().index(links(model));
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("\n\n#7"), new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("\n\n#7"), new AgentEvent.Done()));
         assertEquals(index, showing(model).links().index(links(model)));
         assertFalse(showing(model).following());
     }

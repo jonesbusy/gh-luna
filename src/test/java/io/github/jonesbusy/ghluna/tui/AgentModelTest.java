@@ -58,8 +58,8 @@ class AgentModelTest {
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
 
-        assertEquals(new AgentPopup.Refused(AppModel.CLONE_FIRST), popup(model));
-        assertTrue(AppModel.CLONE_FIRST.contains("press c"));
+        assertEquals(new AgentPopup.Refused(AgentModel.CLONE_FIRST), popup(model));
+        assertTrue(AgentModel.CLONE_FIRST.contains("press c"));
     }
 
     @Test
@@ -109,7 +109,7 @@ class AgentModelTest {
         assertTrue(((AgentPopup.Trusting) popup(model)).saving());
         assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter twice trusts once");
 
-        model.onAgentFolderTrusted(trust.requestId(), Optional.empty());
+        model.agents().onAgentFolderTrusted(trust.requestId(), Optional.empty());
         assertInstanceOf(AgentPopup.Choosing.class, popup(model));
         model.update(Command.OPEN);
         AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
@@ -123,7 +123,7 @@ class AgentModelTest {
         lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
 
-        model.onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
+        model.agents().onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
 
         AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
         assertTrue(
@@ -150,7 +150,8 @@ class AgentModelTest {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.AGENT);
         model.update(Command.CLOSE_OVERLAY);
 
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
 
         assertTrue(agents(model).popup().isEmpty());
     }
@@ -196,11 +197,12 @@ class AgentModelTest {
         assertEquals(AgentKind.OPENCODE, ((AgentPopup.Asking) popup(model)).kind());
         Effect.AskAgent first = AgentFixtures.asked(model, "One?");
         assertEquals(AgentKind.OPENCODE, first.kind());
-        model.onAgentEvents(first.runId(), List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(first.runId(), List.of(new AgentEvent.Done()));
 
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK));
         assertEquals(CloneFixtures.CLONE, find.folder());
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
 
         AgentPopup.Choosing again = assertInstanceOf(AgentPopup.Choosing.class, popup(model));
         assertEquals(AgentKind.OPENCODE, again.choices().get(again.cursor()));
@@ -276,12 +278,15 @@ class AgentModelTest {
         AppModel model = overview();
         long id = askedClaude(model, "What does pom.xml build?").runId();
 
-        model.onAgentEvents(
-                id, List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.ToolUsed("Read", "pom.xml")));
+        model.agents()
+                .onAgentEvents(
+                        id, List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.ToolUsed("Read", "pom.xml")));
         assertEquals(AgentQuestion.Status.WORKING, run(model, id).status());
         assertEquals("reading pom.xml", run(model, id).doing());
 
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("A **native** "), new AgentEvent.TextAdded("app.")));
+        model.agents()
+                .onAgentEvents(
+                        id, List.of(new AgentEvent.TextAdded("A **native** "), new AgentEvent.TextAdded("app.")));
         assertEquals("A **native** app.", run(model, id).answer());
         assertEquals("", run(model, id).doing(), "writing, no longer reading");
         assertEquals(KeyMap.AGENT_RUNNING_HINTS, AppView.hintsFor(model.state()));
@@ -292,12 +297,13 @@ class AgentModelTest {
         AppModel model = overview();
         long id = askedClaude(model, "Colours?").runId();
 
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.ToolUsed("Read\u001b]0;owned\u0007", "pom\u009b.xml"),
-                        new AgentEvent.TextAdded("red \u001b[31mtext‮")));
-        model.onAgentEvents(id, List.of(new AgentEvent.Failed(AgentEvent.Reason.OTHER, "bad\u001b[2J news")));
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.ToolUsed("Read\u001b]0;owned\u0007", "pom\u009b.xml"),
+                                new AgentEvent.TextAdded("red \u001b[31mtext‮")));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.Failed(AgentEvent.Reason.OTHER, "bad\u001b[2J news")));
 
         AgentQuestion run = run(model, id);
         assertFalse(run.answer().chars().anyMatch(c -> TerminalText.unsafe((char) c)), run.answer());
@@ -318,7 +324,7 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty(), "a run that goes is counted in the status bar, not announced");
 
         model.update(Command.SHOW_DASHBOARD);
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("Maven."), new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("Maven."), new AgentEvent.Done()));
 
         AgentQuestion ended = run(model, id);
         assertEquals(AgentQuestion.Status.DONE, ended.status());
@@ -341,7 +347,7 @@ class AgentModelTest {
         AppModel model = overview();
         long id = askedClaude(model, "Q").runId();
 
-        model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.Done()));
         model.update(Command.CLOSE_OVERLAY);
 
         assertTrue(run(model, id).seen());
@@ -352,17 +358,18 @@ class AgentModelTest {
     void xStopsTheRunKeepsWhatCameAndALateEventChangesNothing() {
         AppModel model = overview();
         long id = askedClaude(model, "Long one").runId();
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("First part.")));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("First part.")));
 
         assertEquals(new Effect.StopAgent(id), model.update(Command.CLOSE));
         assertEquals(AgentQuestion.Status.STOPPED, run(model, id).status());
 
-        model.onAgentEvents(
-                id,
-                List.of(
-                        new AgentEvent.TextAdded(" More."),
-                        new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
-        model.onAgentNotStarted(id, "too late");
+        model.agents()
+                .onAgentEvents(
+                        id,
+                        List.of(
+                                new AgentEvent.TextAdded(" More."),
+                                new AgentEvent.Failed(AgentEvent.Reason.STOPPED, "Claude Code was stopped")));
+        model.agents().onAgentNotStarted(id, "too late");
 
         AgentQuestion stopped = run(model, id);
         assertEquals(AgentQuestion.Status.STOPPED, stopped.status());
@@ -385,14 +392,16 @@ class AgentModelTest {
     void aNewQuestionKeepsTheAnswersBefore() {
         AppModel model = overview();
         long first = askedClaude(model, "First").runId();
-        model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("One."), new AgentEvent.Done()));
+        model.agents().onAgentEvents(first, List.of(new AgentEvent.TextAdded("One."), new AgentEvent.Done()));
         model.update(Command.FORK);
         AgentPopup.Looking looking = (AgentPopup.Looking) popup(model);
-        model.onAgentsFound(
-                looking.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), false));
+        model.agents()
+                .onAgentsFound(
+                        looking.requestId(),
+                        AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), false));
         long second = AgentFixtures.asked(model, "Second").runId();
 
-        model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("stale")));
+        model.agents().onAgentEvents(first, List.of(new AgentEvent.TextAdded("stale")));
 
         assertEquals("One.", run(model, first).answer(), "the ended run kept its answer, and takes nothing more");
         assertEquals("", run(model, second).answer());
@@ -409,7 +418,7 @@ class AgentModelTest {
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
 
-        assertEquals(new AgentPopup.Refused(AppModel.TOO_MANY), popup(model));
+        assertEquals(new AgentPopup.Refused(AgentModel.TOO_MANY), popup(model));
         assertEquals(AgentState.MAX_RUNNING, agents(model).runs().size(), "nothing queued");
     }
 
@@ -418,7 +427,7 @@ class AgentModelTest {
         AppModel model = overview();
         long id = askedClaude(model, "Q").runId();
 
-        model.onAgentNotStarted(id, "Agent files changed since you trusted this folder: .mcp.json");
+        model.agents().onAgentNotStarted(id, "Agent files changed since you trusted this folder: .mcp.json");
 
         AgentQuestion failed = run(model, id);
         assertEquals(AgentQuestion.Status.FAILED, failed.status());
@@ -432,7 +441,7 @@ class AgentModelTest {
         assertEquals(Effect.NONE, model.update(Command.COPY_SHA));
         assertEquals(Optional.of("Nothing to copy yet"), ((AgentPopup.Showing) popup(model)).note());
 
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded("\n# Answer\n\nText.\n")));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("\n# Answer\n\nText.\n")));
         Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
         assertEquals("# Answer\n\nText.", copy.text());
 
@@ -448,7 +457,7 @@ class AgentModelTest {
         for (int line = 1; line <= 60; line++) {
             text.append("Line ").append(line).append("\n\n");
         }
-        model.onAgentEvents(id, List.of(new AgentEvent.TextAdded(text.toString())));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded(text.toString())));
         assertTrue(((AgentPopup.Showing) popup(model)).following());
 
         model.update(Command.MOVE_UP, 10, 80, 24);
@@ -478,7 +487,7 @@ class AgentModelTest {
         AppModel model = overview(clock);
         long id = askedClaude(model, "Q").runId();
         clock.advance(Duration.ofSeconds(72));
-        model.onAgentEvents(id, List.of(new AgentEvent.Done()));
+        model.agents().onAgentEvents(id, List.of(new AgentEvent.Done()));
 
         assertEquals(Duration.ofSeconds(72), run(model, id).elapsed(TestClock.NOW.plusSeconds(500)));
         assertEquals("1:12", AgentQuestion.clock(run(model, id).elapsed(clock.instant())));

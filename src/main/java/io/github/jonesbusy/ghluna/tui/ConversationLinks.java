@@ -46,7 +46,7 @@ record ConversationLinks(Optional<Chosen> chosen, Optional<TextLinks> list, Opti
                     .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
         }
         boolean own = !links.isEmpty();
-        links.addAll(CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(width))));
+        links.addAll(CommentText.links(AgentAnswerText.rows(run, AgentView.agentTextWidth(width))));
         return TextLinks.of(
                 "agent:" + run.id(),
                 run.kind().title() + (own ? "'s session" : "'s answer"),

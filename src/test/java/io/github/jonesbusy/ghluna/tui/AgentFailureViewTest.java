@@ -29,7 +29,7 @@ class AgentFailureViewTest {
     /** The answer's rows from {@code first} to {@code last}, one-based, are on screen, and the row after is not. */
     private static void showsRows(String frame, AgentQuestion run, int first, int last) {
         List<CommentText.Row> rows =
-                AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), CommentText.Links.NONE, true);
+                AgentAnswerText.rows(run.answer(), AgentView.agentTextWidth(80), CommentText.Links.NONE, true);
         for (int index = first - 1; index < last; index++) {
             String text = rows.get(index).text();
             if (!text.isBlank()) {
@@ -74,9 +74,9 @@ class AgentFailureViewTest {
     void theModelScrollsByTheRowsTheViewShows() {
         AppModel model = AgentPopupGoldenTest.failedAfterLongAnswer(REASON);
         AgentQuestion run = run(model);
-        int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), CommentText.Links.NONE, true)
+        int total = AgentAnswerText.rows(run.answer(), AgentView.agentTextWidth(80), CommentText.Links.NONE, true)
                 .size();
-        int visible = AppView.agentVisibleRows(run, 80, 24);
+        int visible = AgentView.agentVisibleRows(run, 80, 24);
 
         model.update(Command.MOVE_UP, 10, 80, 24);
 
@@ -94,7 +94,7 @@ class AgentFailureViewTest {
         AppModel model = AgentPopupGoldenTest.failedAfterLongAnswer("overloaded ".repeat(300));
         AgentQuestion run = run(model);
 
-        assertTrue(AppView.agentVisibleRows(run, 80, 24) >= 10, "rows of answer at 80x24");
+        assertTrue(AgentView.agentVisibleRows(run, 80, 24) >= 10, "rows of answer at 80x24");
         String frame = ScreensGoldenTest.frame(model, 80, 24);
         Matcher at = position(frame);
         showsRows(frame, run, Integer.parseInt(at.group(1)), Integer.parseInt(at.group(2)));

@@ -294,87 +294,87 @@ public final class GhLunaApp extends ToolkitApp {
 
         @Override
         public void found(long requestId, AgentLookup lookup) {
-            post(() -> run(model.onAgentsFound(requestId, lookup)));
+            post(() -> run(model.agents().onAgentsFound(requestId, lookup)));
         }
 
         @Override
         public void trusted(long requestId, Optional<String> unsaved) {
-            post(() -> run(model.onAgentFolderTrusted(requestId, unsaved)));
+            post(() -> run(model.agents().onAgentFolderTrusted(requestId, unsaved)));
         }
 
         @Override
         public void tabOpened(long runId, Agents.Opened opened) {
-            post(() -> run(model.onTabOpened(runId, opened)));
+            post(() -> run(model.agents().onTabOpened(runId, opened)));
         }
 
         @Override
         public void tabFailed(long runId, String message) {
-            post(() -> run(model.onTabFailed(runId, message)));
+            post(() -> run(model.agents().onTabFailed(runId, message)));
         }
 
         @Override
         public void tabState(long runId, Tab.State state, boolean working) {
-            post(() -> run(model.onTabState(runId, state, working)));
+            post(() -> run(model.agents().onTabState(runId, state, working)));
         }
 
         @Override
         public void submitted(long runId, String message, boolean accepted) {
-            post(() -> run(model.onTabSubmitted(runId, message, accepted)));
+            post(() -> run(model.agents().onTabSubmitted(runId, message, accepted)));
         }
 
         @Override
         public void settled(long runId, String message) {
-            post(() -> run(model.onTabSettled(runId, message)));
+            post(() -> run(model.agents().onTabSettled(runId, message)));
         }
 
         @Override
         public void recorded(long runId, Conversation conversation) {
-            post(() -> run(model.onAgentRecorded(runId, conversation)));
+            post(() -> run(model.agents().onAgentRecorded(runId, conversation)));
         }
 
         @Override
         public void tabClosed(long runId, Optional<String> failure) {
-            post(() -> run(model.onTabClosed(runId, failure)));
+            post(() -> run(model.agents().onTabClosed(runId, failure)));
         }
 
         @Override
         public void taskRemoved(long runId, AgentTasks.Removal removal) {
-            post(() -> run(model.onTaskRemoved(runId, removal)));
+            post(() -> run(model.agents().onTaskRemoved(runId, removal)));
         }
 
         @Override
         public void taskKept(long runId, String reason) {
-            post(() -> run(model.onTaskKept(runId, reason)));
+            post(() -> run(model.agents().onTaskKept(runId, reason)));
         }
 
         @Override
         public void worktreeGone(long runId) {
-            post(() -> run(model.onWorktreeGone(runId)));
+            post(() -> run(model.agents().onWorktreeGone(runId)));
         }
 
         @Override
         public void tabFocused(long runId, Optional<String> failure) {
-            post(() -> run(model.onTabFocused(runId, failure)));
+            post(() -> run(model.agents().onTabFocused(runId, failure)));
         }
 
         @Override
         public void events(long runId, List<AgentEvent> events) {
-            post(() -> run(model.onAgentEvents(runId, events)));
+            post(() -> run(model.agents().onAgentEvents(runId, events)));
         }
 
         @Override
         public void notStarted(long runId, String message) {
-            post(() -> run(model.onAgentNotStarted(runId, message)));
+            post(() -> run(model.agents().onAgentNotStarted(runId, message)));
         }
 
         @Override
         public void opened(long runId, Optional<String> failure) {
-            post(() -> run(model.onAgentOpened(runId, failure)));
+            post(() -> run(model.agents().onAgentOpened(runId, failure)));
         }
 
         @Override
         public void checked(long requestId, Optional<String> refusal) {
-            post(() -> run(model.onAgentsChecked(requestId, refusal)));
+            post(() -> run(model.agents().onAgentsChecked(requestId, refusal)));
         }
 
         @Override
@@ -809,8 +809,8 @@ public final class GhLunaApp extends ToolkitApp {
                         "gh-luna-agent-pull",
                         () -> read(
                                 () -> pulls.files(load.repo(), load.number()),
-                                files -> model.onAgentPullFiles(load.requestId(), Optional.of(files)),
-                                _ -> model.onAgentPullFiles(load.requestId(), Optional.empty())));
+                                files -> model.agents().onAgentPullFiles(load.requestId(), Optional.of(files)),
+                                _ -> model.agents().onAgentPullFiles(load.requestId(), Optional.empty())));
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
             case AppModel.Effect.AskAgent ask ->
                 agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.session(), ask.prompt());
@@ -836,23 +836,23 @@ public final class GhLunaApp extends ToolkitApp {
                 background("gh-luna-prepare", () -> {
                     try {
                         var seen = tasks.prepare(prepare.task(), "HEAD");
-                        post(() -> run(model.onPrepared(prepare.id(), seen)));
+                        post(() -> run(model.agents().onPrepared(prepare.id(), seen)));
                     } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.taskFailed(prepare.id(), messageOf(error))));
+                        post(() -> run(model.agents().taskFailed(prepare.id(), messageOf(error))));
                     }
                 });
             case AppModel.Effect.LaunchTask launch ->
                 background("gh-luna-launch", () -> {
                     try {
                         var opened = tasks.launch(launch.task());
-                        post(() -> run(model.onLaunched(launch.id(), opened)));
+                        post(() -> run(model.agents().onLaunched(launch.id(), opened)));
                     } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.taskFailed(launch.id(), messageOf(error))));
+                        post(() -> run(model.agents().taskFailed(launch.id(), messageOf(error))));
                     }
                 });
             case AppModel.Effect.CleanTask clean -> {
                 agents.forget(clean.id());
-                run(model.onCleaned(clean.id(), Optional.empty()));
+                run(model.agents().onCleaned(clean.id(), Optional.empty()));
             }
             case AppModel.Effect.RemoveTask remove ->
                 agents.removeTask(remove.id(), remove.task(), remove.tab(), remove.discard());
@@ -862,9 +862,10 @@ public final class GhLunaApp extends ToolkitApp {
                     agents.checkWorktrees(check.worktrees());
                     try {
                         var saved = tasks.recover();
-                        post(() -> run(model.recovered(check.requestId(), saved)));
+                        post(() -> run(model.agents().recovered(check.requestId(), saved)));
                     } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
+                        post(() ->
+                                run(model.agents().onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
                     }
                 });
             case AppModel.Effect.Diagnose diagnose ->

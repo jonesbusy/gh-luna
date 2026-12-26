@@ -81,8 +81,9 @@ class PullBriefTest {
     }
 
     private static void found(AppModel model, Effect.FindAgents find, boolean tabs) {
-        model.onAgentsFound(
-                find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
     }
 
     /** {@code :} on the pull request, up to the editor; the id its files are awaited under. */
@@ -96,7 +97,7 @@ class PullBriefTest {
 
     private static AppModel ready(PullRequest pull, List<FileDiff> files, boolean tabs) {
         AppModel model = opened(pull);
-        model.onAgentPullFiles(asking(model, tabs), Optional.of(files));
+        model.agents().onAgentPullFiles(asking(model, tabs), Optional.of(files));
         return model;
     }
 
@@ -177,7 +178,7 @@ class PullBriefTest {
         long clone = model.state().open().requestId();
         model.onGitStatus(clone, new GitStatus("other-work", Optional.empty(), 0, 0, 0, 0));
         model.onPullHead(open(model), described(""));
-        model.onAgentPullFiles(asking(model, true), Optional.of(FILES));
+        model.agents().onAgentPullFiles(asking(model, true), Optional.of(FILES));
 
         assertTrue(sent(model).contains("The clone is on: other-work."));
     }
@@ -188,7 +189,7 @@ class PullBriefTest {
         long pull = open(model);
         long files = asking(model, true);
         assertEquals(Effect.NONE, model.update(Command.SAVE));
-        model.onAgentPullFiles(files, Optional.of(FILES));
+        model.agents().onAgentPullFiles(files, Optional.of(FILES));
         assertEquals(Effect.NONE, model.update(Command.SAVE), "the pull request is on its way");
         assertTrue(frame(model, 80, 24).contains("Still reading the pull request"));
 
@@ -201,12 +202,12 @@ class PullBriefTest {
         AppModel model = opened(described(""));
         long before = asking(model, true);
         model.update(Command.CLOSE_OVERLAY);
-        model.onAgentPullFiles(before, Optional.of(FILES));
+        model.agents().onAgentPullFiles(before, Optional.of(FILES));
         long now = asking(model, true);
-        model.onAgentPullFiles(before, Optional.of(FILES));
+        model.agents().onAgentPullFiles(before, Optional.of(FILES));
         assertEquals(Effect.NONE, model.update(Command.SAVE));
 
-        model.onAgentPullFiles(now, Optional.of(FILES));
+        model.agents().onAgentPullFiles(now, Optional.of(FILES));
         assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().agents().pull().isEmpty(), "not kept with the popup closed");
@@ -215,7 +216,7 @@ class PullBriefTest {
     @Test
     void aDiffThatCouldNotBeReadIsSaid() {
         AppModel model = opened(described("Why"));
-        model.onAgentPullFiles(asking(model, true), Optional.empty());
+        model.agents().onAgentPullFiles(asking(model, true), Optional.empty());
 
         assertTrue(frame(model, 80, 24).contains("could not be read"));
         assertTrue(sent(model).contains("Its diff could not be read."));
@@ -226,7 +227,7 @@ class PullBriefTest {
         AppModel model = overview();
         long pull = open(model);
         model.onPullFailure(pull, 42, PullScreen.Part.HEAD, "Not found");
-        model.onAgentPullFiles(asking(model, true), Optional.empty());
+        model.agents().onAgentPullFiles(asking(model, true), Optional.empty());
 
         assertEquals(Effect.NONE, model.update(Command.SAVE));
         assertTrue(frame(model, 80, 24).contains("type a question"));
