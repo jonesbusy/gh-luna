@@ -8,9 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitLog.Kind;
 import io.github.jonesbusy.ghluna.git.GitLog.Ref;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -93,7 +93,7 @@ class CommitSearchTest {
     private static AppModel history(boolean more, Tag... tags) {
         AppModel model = notCloned(false);
         Effect.LoadHistoryTags load = open(model, more);
-        model.onHistoryTags(load.requestId(), new PullClient.TagPage(List.of(tags), Optional.empty()));
+        model.onHistoryTags(load.requestId(), new BranchClient.TagPage(List.of(tags), Optional.empty()));
         return model;
     }
 
@@ -108,7 +108,7 @@ class CommitSearchTest {
                 Effect.LoadHistoryTags.class,
                 model.onHistoryTags(
                         first.requestId(),
-                        new PullClient.TagPage(
+                        new BranchClient.TagPage(
                                 List.of(tag("v1.1.0", COMMITS.get(2)), tag("latest", COMMITS.get(2))),
                                 Optional.of("next"))));
         assertEquals(Optional.of("next"), second.after());
@@ -117,7 +117,7 @@ class CommitSearchTest {
                 Effect.NONE,
                 model.onHistoryTags(
                         second.requestId(),
-                        new PullClient.TagPage(List.of(tag("v1.0.0", COMMITS.get(3))), Optional.empty())));
+                        new BranchClient.TagPage(List.of(tag("v1.0.0", COMMITS.get(3))), Optional.empty())));
 
         assertEquals(2, log(model).names().get(COMMITS.get(2).sha()).size(), "both tags of one commit");
         assertTrue(plain(model).contains("tag:v1.0.0"), plain(model));
@@ -132,7 +132,7 @@ class CommitSearchTest {
             pages++;
             next = model.onHistoryTags(
                     load.requestId(),
-                    new PullClient.TagPage(List.of(tag("v" + pages, OLD_FIX)), Optional.of("c" + pages)));
+                    new BranchClient.TagPage(List.of(tag("v" + pages, OLD_FIX)), Optional.of("c" + pages)));
         }
         assertEquals(RepoPopup.HistoryTags.MAX_PAGES, pages);
         model.update(Command.START_FILTER);
@@ -159,7 +159,7 @@ class CommitSearchTest {
         Effect.LoadHistoryTags tags = open(model, false);
         model.update(Command.NEXT_TAB);
         model.onHistoryTags(
-                tags.requestId(), new PullClient.TagPage(List.of(tag("v1.1.0", COMMITS.get(2))), Optional.empty()));
+                tags.requestId(), new BranchClient.TagPage(List.of(tag("v1.1.0", COMMITS.get(2))), Optional.empty()));
 
         assertTrue(Effects.flatten(model.update(Command.NEXT_TAB)).stream()
                 .noneMatch(Effect.LoadHistoryTags.class::isInstance));
@@ -175,7 +175,7 @@ class CommitSearchTest {
 
         assertTrue(plain(model).contains("tag:v1.1.0"), "shown until GitHub answers");
         model.onHistoryTags(
-                again.requestId(), new PullClient.TagPage(List.of(tag("v2", COMMITS.get(0))), Optional.empty()));
+                again.requestId(), new BranchClient.TagPage(List.of(tag("v2", COMMITS.get(0))), Optional.empty()));
         assertEquals(Set.of(COMMITS.get(0).sha()), log(model).names().keySet());
     }
 
@@ -328,7 +328,7 @@ class CommitSearchTest {
                 Effect.LoadTaggedCommits.class,
                 model.onHistoryTags(
                         tags.requestId(),
-                        new PullClient.TagPage(
+                        new BranchClient.TagPage(
                                 List.of(tag("crash-1", COMMITS.get(3)), tag("crash-0", OLD_RELEASE)),
                                 Optional.empty())));
         assertEquals(List.of(OLD_RELEASE.sha()), tagged.shas(), "the other one is on a commit read");

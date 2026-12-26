@@ -9,11 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.tamboui.buffer.Buffer;
 import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Duration;
@@ -199,11 +199,12 @@ class CommitListChecksTest {
         Effect.LoadCheckRollups read = checks(page);
         model.onHistoryTags(
                 Effects.find(page, Effect.LoadHistoryTags.class).requestId(),
-                new PullClient.TagPage(List.of(), Optional.empty()));
+                new BranchClient.TagPage(List.of(), Optional.empty()));
         Effect.LoadGitHubBranches branches =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.BRANCHES));
         model.onGitHubBranches(
-                branches.requestId(), new PullClient.BranchPage(List.of(new Branch("main", Optional.empty())), false));
+                branches.requestId(),
+                new BranchClient.BranchPage(List.of(new Branch("main", Optional.empty())), false));
         model.onCheckRollups(
                 read.requestId(), Map.of(commit(0).sha(), PASSED, commit(1).sha(), PASSED));
 
@@ -219,7 +220,8 @@ class CommitListChecksTest {
         Effect.LoadGitHubBranches branches =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.BRANCHES));
         model.onGitHubBranches(
-                branches.requestId(), new PullClient.BranchPage(List.of(new Branch("main", Optional.empty())), false));
+                branches.requestId(),
+                new BranchClient.BranchPage(List.of(new Branch("main", Optional.empty())), false));
         return model.update(Command.CLOSE_OVERLAY);
     }
 
@@ -246,7 +248,7 @@ class CommitListChecksTest {
         Effect pick = model.update(Command.CHANGE_SCOPE);
         model.onGitHubBranches(
                 Effects.find(pick, Effect.LoadGitHubBranches.class).requestId(),
-                new PullClient.BranchPage(
+                new BranchClient.BranchPage(
                         List.of(new Branch("main", Optional.empty()), new Branch("feat", Optional.empty())), false));
         Effect.LoadCompare load = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
 

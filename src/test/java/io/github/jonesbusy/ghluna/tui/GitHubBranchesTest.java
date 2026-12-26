@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CommitClient;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test;
  */
 class GitHubBranchesTest {
 
-    private static final PullClient.BranchPage PAGE = new PullClient.BranchPage(
+    private static final BranchClient.BranchPage PAGE = new BranchClient.BranchPage(
             List.of(
                     new Branch("feat/picker", Optional.of(new Branch.Gap(3, 1))),
                     new Branch("main", Optional.of(new Branch.Gap(0, 0))),

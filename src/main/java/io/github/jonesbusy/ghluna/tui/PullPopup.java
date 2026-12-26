@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -2135,7 +2136,7 @@ public sealed interface PullPopup {
      * The base popup: the branches of the pull request's repository, the most recently committed first, filtered as
      * typed, to move the pull request onto another base. Enter only proposes it, and the popup waits behind the
      * confirmation. A name typed that no branch read has is offered as it is: a repository with many branches has more
-     * than {@link PullClient#BRANCH_PAGES} pages, and GitHub says whether it has that one.
+     * than {@link BranchClient#BRANCH_PAGES} pages, and GitHub says whether it has that one.
      *
      * @param requestId the read of the branches, which only this popup's answer carries
      * @param current the base branch GitHub had when the popup opened
@@ -2148,7 +2149,7 @@ public sealed interface PullPopup {
             String current,
             String defaultBranch,
             Optional<List<Branch>> branches,
-            PullClient.BranchPage.Cut cut,
+            BranchClient.BranchPage.Cut cut,
             String filter,
             int cursor,
             Optional<String> failure)
@@ -2164,7 +2165,7 @@ public sealed interface PullPopup {
                     current,
                     defaultBranch,
                     Optional.empty(),
-                    PullClient.BranchPage.Cut.NOTHING,
+                    BranchClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty());
@@ -2212,7 +2213,7 @@ public sealed interface PullPopup {
             }
             List<Branch> shown = shown();
             boolean offered = shown.isEmpty()
-                    || (cut != PullClient.BranchPage.Cut.NOTHING
+                    || (cut != BranchClient.BranchPage.Cut.NOTHING
                             && !shown.getFirst().name().equals(name));
             return offered ? Optional.of(name) : Optional.empty();
         }
@@ -2242,7 +2243,7 @@ public sealed interface PullPopup {
          * The branches read. The cursor starts on the first one that is not the current base, unless the user moved or
          * typed meanwhile.
          */
-        Base withPage(PullClient.BranchPage page) {
+        Base withPage(BranchClient.BranchPage page) {
             List<Branch> read = page.branches();
             int start = cursor;
             if (filter.isEmpty()

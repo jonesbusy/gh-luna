@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AlertClosure;
 import io.github.jonesbusy.ghluna.github.AsyncMerge;
 import io.github.jonesbusy.ghluna.github.Blame;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
@@ -10607,7 +10608,7 @@ public final class AppModel {
     }
 
     /** A page of GitHub's tags, for the history that asked: the next one is asked, and the commits a search now finds. */
-    public Effect onHistoryTags(long requestId, PullClient.TagPage page) {
+    public Effect onHistoryTags(long requestId, BranchClient.TagPage page) {
         List<Effect> effects = new ArrayList<>();
         updateTags(requestId, history -> {
             RepoPopup.HistoryTags tags = history.tags().withPage(page);
@@ -10984,7 +10985,7 @@ public final class AppModel {
     }
 
     /** The branches on GitHub, for the picker that asked for them. */
-    public void onGitHubBranches(long requestId, PullClient.BranchPage page) {
+    public void onGitHubBranches(long requestId, BranchClient.BranchPage page) {
         updateRepoPopup(requestId, RepoPopup.GitHubBranches.class, branches -> branches.withPage(page));
         updateBase(requestId, base -> base.withPage(page));
     }
