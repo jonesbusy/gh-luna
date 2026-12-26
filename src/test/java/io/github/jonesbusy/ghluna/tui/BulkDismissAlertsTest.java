@@ -44,7 +44,7 @@ class BulkDismissAlertsTest {
         model.onIssues(id, new Items.Ready(List.of()));
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -106,10 +106,11 @@ class BulkDismissAlertsTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(
-                load.requestId(),
-                new SecurityClient.Listed(
-                        List.of(SecurityTest.advisory("GHSA-aaaa-bbbb-cccc", AlertSeverity.HIGH, "draft", "", 3))));
+        model.security()
+                .onSecurityAlerts(
+                        load.requestId(),
+                        new SecurityClient.Listed(List.of(
+                                SecurityTest.advisory("GHSA-aaaa-bbbb-cccc", AlertSeverity.HIGH, "draft", "", 3))));
         model.update(Command.MARK);
         assertEquals(Set.of(), popup(model).marked());
         assertEquals(
@@ -147,29 +148,32 @@ class BulkDismissAlertsTest {
         assertEquals(Optional.of("build tooling only"), dismiss.comment());
         assertEquals(3, dismiss.alerts().size());
 
-        model.onAlertDismissStep(
-                dismiss.requestId(),
-                dismiss.alerts().get(0),
-                new SecurityClient.Result(Optional.empty(), Optional.empty()));
+        model.security()
+                .onAlertDismissStep(
+                        dismiss.requestId(),
+                        dismiss.alerts().get(0),
+                        new SecurityClient.Result(Optional.empty(), Optional.empty()));
         assertEquals(1, popup(model).dismissal().orElseThrow().done());
         ScreensGoldenTest.assertGolden("security-bulk-running-80x24.txt", model, 80, 24);
-        model.onAlertDismissStep(
-                dismiss.requestId(),
-                dismiss.alerts().get(1),
-                new SecurityClient.Result(Optional.empty(), Optional.empty()));
-        model.onAlertDismissStep(
-                dismiss.requestId(),
-                dismiss.alerts().get(2),
-                new SecurityClient.Result(Optional.empty(), Optional.empty()));
+        model.security()
+                .onAlertDismissStep(
+                        dismiss.requestId(),
+                        dismiss.alerts().get(1),
+                        new SecurityClient.Result(Optional.empty(), Optional.empty()));
+        model.security()
+                .onAlertDismissStep(
+                        dismiss.requestId(),
+                        dismiss.alerts().get(2),
+                        new SecurityClient.Result(Optional.empty(), Optional.empty()));
 
-        Effect.LoadSecurityAlerts again =
-                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.onAlertsDismissed(dismiss.requestId()));
+        Effect.LoadSecurityAlerts again = assertInstanceOf(
+                Effect.LoadSecurityAlerts.class, model.security().onAlertsDismissed(dismiss.requestId()));
         assertTrue(popup(model).dismissal().isEmpty());
         assertEquals(Set.of(), popup(model).marked());
         assertEquals(
                 Optional.of("Dismissed 3 Dependabot alerts: Risk is tolerable to this project"),
                 popup(model).note().map(AppState.OpenRepo.Note::text));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4)));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4)));
     }
 
     @Test
@@ -181,13 +185,16 @@ class BulkDismissAlertsTest {
         model.update(Command.OPEN);
         Effect.DismissAlerts dismiss = assertInstanceOf(Effect.DismissAlerts.class, model.update(Command.OPEN));
         SecurityClient.Result ok = new SecurityClient.Result(Optional.empty(), Optional.empty());
-        model.onAlertDismissStep(dismiss.requestId(), dismiss.alerts().get(0), ok);
-        model.onAlertDismissStep(
-                dismiss.requestId(),
-                dismiss.alerts().get(1),
-                new SecurityClient.Result(Optional.empty(), Optional.of("Validation Failed")));
-        model.onAlertDismissStep(dismiss.requestId(), dismiss.alerts().get(2), ok);
-        assertInstanceOf(Effect.LoadSecurityAlerts.class, model.onAlertsDismissed(dismiss.requestId()));
+        model.security()
+                .onAlertDismissStep(dismiss.requestId(), dismiss.alerts().get(0), ok);
+        model.security()
+                .onAlertDismissStep(
+                        dismiss.requestId(),
+                        dismiss.alerts().get(1),
+                        new SecurityClient.Result(Optional.empty(), Optional.of("Validation Failed")));
+        model.security()
+                .onAlertDismissStep(dismiss.requestId(), dismiss.alerts().get(2), ok);
+        assertInstanceOf(Effect.LoadSecurityAlerts.class, model.security().onAlertsDismissed(dismiss.requestId()));
         RepoPopup.Security.Dismissal done = popup(model).dismissal().orElseThrow();
         assertTrue(done.finishedWithFailures());
         assertEquals(List.of("#3: Validation Failed"), done.failures());
@@ -206,12 +213,13 @@ class BulkDismissAlertsTest {
         model.update(Command.OPEN);
         model.update(Command.OPEN);
         Effect.DismissAlerts dismiss = assertInstanceOf(Effect.DismissAlerts.class, model.update(Command.OPEN));
-        model.onAlertDismissStep(
-                dismiss.requestId() + 100,
-                dismiss.alerts().getFirst(),
-                new SecurityClient.Result(Optional.empty(), Optional.empty()));
+        model.security()
+                .onAlertDismissStep(
+                        dismiss.requestId() + 100,
+                        dismiss.alerts().getFirst(),
+                        new SecurityClient.Result(Optional.empty(), Optional.empty()));
         assertEquals(0, popup(model).dismissal().orElseThrow().done());
-        assertEquals(Effect.NONE, model.onAlertsDismissed(dismiss.requestId() + 100));
+        assertEquals(Effect.NONE, model.security().onAlertsDismissed(dismiss.requestId() + 100));
         assertFalse(popup(model).dismissal().isEmpty());
     }
 

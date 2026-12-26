@@ -219,17 +219,18 @@
   `proposed` for `confirmDialog`, and Enter there runs `Effect.Watch`. The popup stays after `onWatched`, with the new
   state marked and the note, since the repository's note line shows only on the overview.
 - `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `RepoPopup.Security`
-  (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`), drawn by `SecurityView` with its hints: one section per `SecurityKind`, as tabs on its first
+  (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`), drawn by `SecurityView` with its hints. `SecurityModel`
+  (`model.security()`) has its keys and its answers, and reaches the rest of the screen through `ModelHost`: one section per `SecurityKind`, as tabs on its first
   line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading the first page again with the list
   kept (`Security.rereading`, which marks `Paging.reading` so no later page joins the list it replaces). The next page
-  is read on movement (`AppModel.moveSecurity`, `Security.grown`), as the large-lists skill describes. `/` types the keyword of
+  is read on movement (`SecurityModel.moveSecurity`, `Security.grown`), as the large-lists skill describes. `/` types the keyword of
   the kind shown (`Security.Choices`, one `ListFilter` per kind, kept across `Tab`), matched by `SecurityFilter` over
   `FilterQuery` with each kind's qualifiers; `Security.rows()` is the filtered list, memoised, and `cursor` is a place
   in it. While it is typed (`Security.typing`, which `AppState.filtering` reads) `securityFilterCommand` takes the keys.
-  `has:fix` runs `Effect.LoadAlertFixes` once (`Security.Fixes`, `AppModel.lookUpFixes`). `S` opens the shared
+  `has:fix` runs `Effect.LoadAlertFixes` once (`Security.Fixes`, `SecurityModel.lookUpFixes`). `S` opens the shared
   `AppState.SortMenu` with `AlertSort.choices(kind)`; `applySort` gives the choice to the popup, kept per kind in
-  `Choices.sorts`, and `AppView.render` draws the popup under the menu. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order `y` (`Command.COPY_SHA`) copies an alert's identifier (`AppModel.copyIdentifier`,
-  alternating through `Choices.copied`). `AppModel.securityMemory` keeps, per repository and for the session, the kind
+  `Choices.sorts`, and `AppView.render` draws the popup under the menu. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order `y` (`Command.COPY_SHA`) copies an alert's identifier (`SecurityModel.copyIdentifier`,
+  alternating through `Choices.copied`). `SecurityModel.securityMemory` keeps, per repository and for the session, the kind
   `$` opens on and the kinds GitHub refused (`Choices.refused`, dimmed by `SecurityView.tabStyle`).
   (`Security.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
   its id. A code scanning alert's page reads the alert alone first (`Effect.LoadSecurityAlert`, its id in
@@ -249,14 +250,14 @@
   the empty list `No security advisories`); Enter shows the advisory from the list (`AlertPage.shown`, no read) and
   does nothing on its page. A new kind of alert adds a `SecurityKind`, a `SecurityAlert` record and a case in each
   `switch` on them (`SecurityClient.alerts` and `alert`,
-  `AppModel.alertDescription`, `openAlert` and `alertCommand`, `AppModel.securityUrl`, `SecurityView.securityDialog`,
+  `SecurityModel.alertDescription`, `openAlert` and `alertCommand`, `SecurityModel.securityUrl`, `SecurityView.securityDialog`,
   `alertAbout`, `alertDialog` and `alertEnter`). A secret scanning alert is read alone as a code scanning one is, for
-  every place its secret was found; its page lists them (`AppModel.secretDescription`) and Enter opens the first one
+  every place its secret was found; its page lists them (`SecurityModel.secretDescription`) and Enter opens the first one
   (`openSecretLocation`): a commit's file through `openFileAt`, as for code scanning, any other place on GitHub.
 - `x` (`Command.CLOSE`) in the security popup, on the list or the page, dismisses the alert `Security.dismissable()`
   names: a `NumberedAlert` only (an advisory gets a note, never a dismissal) and only an open one. The steps live in
   `Security.Dismissal` (`Step.REASON`, `COMMENT`, `CONFIRM`, `RUNNING`): the reasons are `DismissReason.of(kind)`,
-  the comment is typed in `FILTER` mode (`AppState.filtering`, `AppModel.type` through `typingDismissal`) and capped at
+  the comment is typed in `FILTER` mode (`AppState.filtering`, `SecurityModel.type` through `typingDismissal`) and capped at
   `DismissReason.MAX_COMMENT`, and `AppView.confirmDialog` asks `dismissalQuestion` (repository, kind, number, reason,
   comment). Enter in the confirmation alone returns `Effect.DismissAlert`; `Esc` goes back one step (confirmation to
   comment to reason to none), and while it runs only `q` answers. `onAlertDismissed` matches the dismissal's own
@@ -490,7 +491,7 @@
   returns to the list. `agentsReachable` refuses under any popup that may hold a draft (a detail popup, a repository
   popup that is not `readOnly()`, the bulk labels), and `goToRun` asks once (`droppedComments`) before it drops a
   review's comments not sent. `AgentModel` keeps the runs, the popup and the list outside `AppState`, with their transitions and
-  their answers (`model.agents()`), and reaches the rest of the screen through `AgentModel.Host` alone: keep that small. Code in
+  their answers (`model.agents()`), and reaches the rest of the screen through `ModelHost` alone, the interface it shares with `SecurityModel`: keep that small. Code in
   `AppModel` reads `agents.state()`, never `state.agents()`, and asks `filtering()` rather than `state.filtering()`. A run is an `AgentQuestion` with a
   `RunKind`; a session (#470) is a new kind in the same list, and `Status.NEEDS_YOU` is its waiting state.
   `AgentState.MAX_RUNNING` (4) and `MAX_KEPT` (20) refuse a new question with the reason, checked again on `Enter`;

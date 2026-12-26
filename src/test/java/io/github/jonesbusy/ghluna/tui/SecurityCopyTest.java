@@ -42,7 +42,7 @@ class SecurityCopyTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts));
         return model;
     }
 
@@ -71,10 +71,11 @@ class SecurityCopyTest {
         AppModel advisory = listed(List.of());
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, advisory.update(Command.PREVIOUS_TAB));
-        advisory.onSecurityAlerts(
-                load.requestId(),
-                new SecurityClient.Listed(
-                        List.of(SecurityTest.advisory("GHSA-aaaa-bbbb-cccc", AlertSeverity.HIGH, "draft", "", 3))));
+        advisory.security()
+                .onSecurityAlerts(
+                        load.requestId(),
+                        new SecurityClient.Listed(List.of(
+                                SecurityTest.advisory("GHSA-aaaa-bbbb-cccc", AlertSeverity.HIGH, "draft", "", 3))));
         assertEquals(
                 new Effect.Copy("GHSA-aaaa-bbbb-cccc", "GHSA-aaaa-bbbb-cccc of GHSA-aaaa-bbbb-cccc"),
                 advisory.update(Command.COPY_SHA));
@@ -86,10 +87,11 @@ class SecurityCopyTest {
         AppModel scanning = listed(List.of());
         Effect.LoadSecurityAlerts code =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, scanning.update(Command.NEXT_TAB));
-        scanning.onSecurityAlerts(
-                code.requestId(),
-                new SecurityClient.Listed(
-                        List.of(SecurityTest.scanning(9, "critical", "error", "js/zipslip", "src/a.js", 3, 1))));
+        scanning.security()
+                .onSecurityAlerts(
+                        code.requestId(),
+                        new SecurityClient.Listed(List.of(
+                                SecurityTest.scanning(9, "critical", "error", "js/zipslip", "src/a.js", 3, 1))));
         assertEquals(new Effect.Copy("js/zipslip", "js/zipslip of #9"), scanning.update(Command.COPY_SHA));
     }
 
@@ -110,11 +112,12 @@ class SecurityCopyTest {
         AppModel model = listed(ALERTS);
         Effect.LoadSecurityAlerts code =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlertsFailure(code.requestId(), "Advanced Security must be enabled for this repository");
+        model.security()
+                .onSecurityAlertsFailure(code.requestId(), "Advanced Security must be enabled for this repository");
         assertEquals(Set.of(SecurityKind.CODE_SCANNING), popup(model).choices().refused());
         Effect.LoadSecurityAlerts back =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(back.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(back.requestId(), new SecurityClient.Listed(ALERTS));
         assertEquals(Set.of(SecurityKind.CODE_SCANNING), popup(model).choices().refused());
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.SECURITY);
@@ -122,7 +125,7 @@ class SecurityCopyTest {
         // A later read that works makes it plain again
         Effect.LoadSecurityAlerts retry =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(retry.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(retry.requestId(), new SecurityClient.Listed(List.of()));
         assertFalse(popup(model).choices().refused().contains(SecurityKind.CODE_SCANNING));
     }
 

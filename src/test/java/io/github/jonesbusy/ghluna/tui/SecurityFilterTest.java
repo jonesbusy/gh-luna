@@ -75,7 +75,7 @@ class SecurityFilterTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -297,7 +297,7 @@ class SecurityFilterTest {
         Effect.LoadSecurityAlerts scanning =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
         assertEquals("", popup(model).filter().keyword());
-        model.onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(List.of()));
         model.update(Command.PREVIOUS_TAB);
         assertEquals("lodash", popup(model).filter().keyword());
         assertFalse(popup(model).filter().typing());
@@ -358,7 +358,7 @@ class SecurityFilterTest {
         assertEquals(List.of(), ids(model));
         // Asked already: typing on asks nothing more
         assertEquals(Effect.NONE, type(model, " "));
-        model.onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
+        model.security().onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
         assertEquals(List.of("5", "3"), ids(model));
         assertEquals(Effect.NONE, model.update(Command.BACKSPACE));
     }
@@ -368,7 +368,7 @@ class SecurityFilterTest {
         AppModel model = listed();
         model.update(Command.START_FILTER);
         Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
-        model.onAlertFixesFailure(lookup.requestId(), "Resource not accessible by integration");
+        model.security().onAlertFixesFailure(lookup.requestId(), "Resource not accessible by integration");
         assertEquals(Effect.NONE, type(model, " "));
         model.update(Command.MOVE_DOWN);
         assertEquals(KeyMap.SECURITY_NO_MATCH_HINTS, AppView.hintsFor(model.state()));
@@ -377,7 +377,7 @@ class SecurityFilterTest {
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertInstanceOf(
                 Effect.LoadAlertFixes.class,
-                model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)));
+                model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)));
     }
 
     @Test
@@ -423,19 +423,19 @@ class SecurityFilterTest {
         AppModel model = listed();
         model.update(Command.START_FILTER);
         Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
-        model.onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
+        model.security().onAlertFixes(lookup.requestId(), Map.of(5, true, 6, false, 3, true, 4, false));
         model.update(Command.MOVE_DOWN);
 
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(List.of("5", "3"), ids(model));
         Effect.LoadAlertFixes fresh = Effects.find(
-                model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)),
+                model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS)),
                 Effect.LoadAlertFixes.class);
         assertEquals(List.of("5", "3"), ids(model), "nothing blinks while GitHub is asked again");
         assertEquals(List.of(5, 6, 3, 4), fresh.numbers());
 
-        model.onAlertFixes(fresh.requestId(), Map.of(5, false, 6, true, 3, true, 4, false));
+        model.security().onAlertFixes(fresh.requestId(), Map.of(5, false, 6, true, 3, true, 4, false));
         assertEquals(List.of("6", "3"), ids(model));
     }
 
@@ -461,10 +461,10 @@ class SecurityFilterTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(linking)));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of(linking)));
         model.update(Command.START_FILTER);
         Effect.LoadAlertFixes lookup = assertInstanceOf(Effect.LoadAlertFixes.class, type(model, "has:fix"));
-        model.onAlertFixes(lookup.requestId(), Map.of(5, true));
+        model.security().onAlertFixes(lookup.requestId(), Map.of(5, true));
         model.update(Command.MOVE_DOWN);
         model.update(Command.REFRESH);
         model.update(Command.OPEN);
@@ -481,7 +481,8 @@ class SecurityFilterTest {
         assertEquals(
                 List.of(5, 6, 3, 4),
                 Effects.find(
-                                model.onSecurityAlerts(alerts.requestId(), new SecurityClient.Listed(ALERTS)),
+                                model.security()
+                                        .onSecurityAlerts(alerts.requestId(), new SecurityClient.Listed(ALERTS)),
                                 Effect.LoadAlertFixes.class)
                         .numbers());
     }

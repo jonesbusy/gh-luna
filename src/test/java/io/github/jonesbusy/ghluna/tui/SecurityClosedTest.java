@@ -89,12 +89,13 @@ class SecurityClosedTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(
-                load.requestId(), new SecurityClient.Listed(List.of(ALERTS.getFirst(), ALERTS.getLast())));
+        model.security()
+                .onSecurityAlerts(
+                        load.requestId(), new SecurityClient.Listed(List.of(ALERTS.getFirst(), ALERTS.getLast())));
         Effect.LoadSecurityAlerts closed =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.CHANGE_SCOPE));
         assertTrue(closed.closed());
-        model.onSecurityAlerts(closed.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(closed.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -170,7 +171,7 @@ class SecurityClosedTest {
         assertEquals("8", popup(model).selected().orElseThrow().id());
         model.update(Command.OPEN);
         String text =
-                AppModel.alertDescription(popup(model).page().orElseThrow().alert(), AppView.readerTextWidth(80));
+                SecurityModel.alertDescription(popup(model).page().orElseThrow().alert(), AppView.readerTextWidth(80));
         assertTrue(text.startsWith("## Dismissal comment\n\nOnly used by the build, never shipped."));
         ScreensGoldenTest.assertGolden("security-dismissed-alert-80x24.txt", model, 80, 24);
         // A dismissed alert is not dismissed again: x proposes reopening it

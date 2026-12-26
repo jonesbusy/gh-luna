@@ -16,10 +16,10 @@ One action always crosses the same layers. Follow an existing key end to end bef
 | Layer | Where | What it does |
 | --- | --- | --- |
 | Key | `tui/KeyMap.java` (mouse: `MouseMap.java`) | The only place a key becomes an `Action` |
-| State | `tui/AppModel.java`, `tui/AgentModel.java` for the coding agents, records such as `OpenRepo`, `RepoWork`, `Pane`, `PullScreen`, `IssueScreen`, `Dashboard`, `PickerState` | Pure transition, returns an `AppModel.Effect` |
+| State | `tui/AppModel.java`, `tui/AgentModel.java` for the coding agents, `tui/SecurityModel.java` for the security popup, records such as `OpenRepo`, `RepoWork`, `Pane`, `PullScreen`, `IssueScreen`, `Dashboard`, `PickerState` | Pure transition, returns an `AppModel.Effect` |
 | Effect | `AppModel.Effect` records, run in `tui/GhLunaApp.java` | Calls a client off the UI thread, then `post(...)`s the answer |
 | GitHub / git | `github/*Client.java`, `git/Git.java`, `process/Processes` | Blocking calls, errors mapped in one place |
-| Answer | `AppModel.on*` and `AgentModel.on*` handlers | Applied only if its request id is still the current one |
+| Answer | `AppModel.on*`, `AgentModel.on*` and `SecurityModel.on*` handlers | Applied only if its request id is still the current one |
 | View | `tui/AppView.java`, `tui/AgentView.java` for the coding agents, `tui/SecurityView.java` for the security popup, and the `*Text` layouts | Pure: state and size in, element out |
 
 Search with `grep -n "case <COMMAND>" src/main/java/io/github/jonesbusy/ghluna/tui/AppModel.java` to land on a

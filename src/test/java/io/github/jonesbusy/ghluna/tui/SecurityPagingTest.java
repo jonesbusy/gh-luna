@@ -53,7 +53,8 @@ class SecurityPagingTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts(1000, 100), Optional.of(NEXT)));
+        model.security()
+                .onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts(1000, 100), Optional.of(NEXT)));
         return model;
     }
 
@@ -86,7 +87,7 @@ class SecurityPagingTest {
         assertEquals(Effect.NONE, model.update(Command.MOVE_UP));
         assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
 
-        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
+        model.security().onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
         assertEquals(200, popup(model).alerts().orElseThrow().size());
         assertFalse(popup(model).more());
         assertEquals(last, popup(model).selected().orElseThrow().id());
@@ -98,7 +99,7 @@ class SecurityPagingTest {
     void anAlertOnTwoPagesIsListedOnce() {
         AppModel model = firstPage();
         Effect.LoadMoreSecurityAlerts more = toTheEnd(model);
-        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(1050, 100)));
+        model.security().onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(1050, 100)));
         assertEquals(150, popup(model).alerts().orElseThrow().size());
     }
 
@@ -109,13 +110,14 @@ class SecurityPagingTest {
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(100, popup(model).alerts().orElseThrow().size());
-        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
+        model.security().onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
         assertEquals(100, popup(model).alerts().orElseThrow().size());
         // Nothing grows while the list is read again: its answer replaces it
         assertEquals(Effect.NONE, model.update(Command.MOVE_UP));
         assertEquals(Effect.NONE, model.update(Command.END));
 
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(alerts(1001, 100), Optional.of(NEXT)));
+        model.security()
+                .onSecurityAlerts(again.requestId(), new SecurityClient.Listed(alerts(1001, 100), Optional.of(NEXT)));
         assertEquals(100, popup(model).alerts().orElseThrow().size());
         assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
     }
@@ -126,7 +128,7 @@ class SecurityPagingTest {
         Effect.LoadMoreSecurityAlerts more = toTheEnd(model);
         model.update(Command.NEXT_TAB);
         assertEquals(SecurityKind.CODE_SCANNING, popup(model).kind());
-        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
+        model.security().onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(alerts(900, 100)));
         assertTrue(popup(model).alerts().isEmpty());
     }
 
@@ -134,7 +136,7 @@ class SecurityPagingTest {
     void aPageThatCannotBeReadSaysWhyAndIsNotAskedAgainUntilRefresh() throws IOException {
         AppModel model = firstPage();
         Effect.LoadMoreSecurityAlerts more = toTheEnd(model);
-        model.onMoreSecurityAlertsFailure(more.requestId(), "API rate limit exceeded");
+        model.security().onMoreSecurityAlertsFailure(more.requestId(), "API rate limit exceeded");
         assertEquals(
                 Optional.of("API rate limit exceeded"), popup(model).paging().failure());
         assertEquals(100, popup(model).alerts().orElseThrow().size());
@@ -144,7 +146,8 @@ class SecurityPagingTest {
 
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(alerts(1000, 100), Optional.of(NEXT)));
+        model.security()
+                .onSecurityAlerts(again.requestId(), new SecurityClient.Listed(alerts(1000, 100), Optional.of(NEXT)));
         assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
     }
 
@@ -177,7 +180,8 @@ class SecurityPagingTest {
         assertEquals(SecurityKind.SECRET_SCANNING, load.kind());
         List<SecurityAlert> first = new ArrayList<>(secrets(1000, 60, false));
         first.addAll(secrets(2000, 60, true));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(first, List.of(defaults, generic)));
+        model.security()
+                .onSecurityAlerts(load.requestId(), new SecurityClient.Listed(first, List.of(defaults, generic)));
         assertEquals(120, popup(model).rows().size());
         assertTrue(popup(model).more());
         // Sorted as one list: a generic secret, whose validity is unknown, is worse than an inactive one
@@ -188,13 +192,14 @@ class SecurityPagingTest {
         assertEquals(List.of(defaults, generic), more.next());
         List<SecurityAlert> second = new ArrayList<>(secrets(1100, 30, false));
         second.addAll(secrets(2100, 30, true));
-        model.onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(second, List.of(lastGeneric)));
+        model.security()
+                .onMoreSecurityAlerts(more.requestId(), new SecurityClient.Listed(second, List.of(lastGeneric)));
         assertEquals(180, popup(model).rows().size());
         assertTrue(popup(model).more());
 
         Effect.LoadMoreSecurityAlerts last = toTheEnd(model);
         assertEquals(List.of(lastGeneric), last.next());
-        model.onMoreSecurityAlerts(last.requestId(), new SecurityClient.Listed(secrets(2200, 10, true)));
+        model.security().onMoreSecurityAlerts(last.requestId(), new SecurityClient.Listed(secrets(2200, 10, true)));
         assertEquals(190, popup(model).rows().size());
         assertFalse(popup(model).more());
         assertEquals(Effect.NONE, model.update(Command.END));

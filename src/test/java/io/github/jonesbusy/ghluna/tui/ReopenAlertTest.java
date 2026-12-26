@@ -49,7 +49,7 @@ class ReopenAlertTest {
         model.update(Command.SECURITY);
         Effect.LoadSecurityAlerts closed =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.CHANGE_SCOPE));
-        model.onSecurityAlerts(closed.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(closed.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -78,8 +78,8 @@ class ReopenAlertTest {
         assertEquals(Effect.NONE, model.update(Command.OPEN));
 
         DependabotAlert open = SecurityTest.alert(8, AlertSeverity.CRITICAL, "lodash", "npm", "package-lock.json", 8);
-        Effect.LoadSecurityAlerts again =
-                assertInstanceOf(Effect.LoadSecurityAlerts.class, model.onAlertReopened(reopen.requestId(), open));
+        Effect.LoadSecurityAlerts again = assertInstanceOf(
+                Effect.LoadSecurityAlerts.class, model.security().onAlertReopened(reopen.requestId(), open));
         assertTrue(again.closed());
         assertEquals(Optional.of("Reopened #8"), popup(model).note().map(AppState.OpenRepo.Note::text));
         assertTrue(popup(model).dismissal().isEmpty());
@@ -112,15 +112,16 @@ class ReopenAlertTest {
         AppModel model = listed();
         model.update(Command.CLOSE);
         Effect.ReopenAlert first = assertInstanceOf(Effect.ReopenAlert.class, model.update(Command.OPEN));
-        model.onAlertReopenFailure(first.requestId(), "GitHub refused to reopen the Dependabot alerts");
+        model.security().onAlertReopenFailure(first.requestId(), "GitHub refused to reopen the Dependabot alerts");
         assertEquals(
                 Optional.of("Not reopened: GitHub refused to reopen the Dependabot alerts"),
                 popup(model).note().map(AppState.OpenRepo.Note::text));
         model.update(Command.CLOSE);
         Effect.ReopenAlert second = assertInstanceOf(Effect.ReopenAlert.class, model.update(Command.OPEN));
-        assertEquals(Effect.NONE, model.onAlertReopened(first.requestId(), DISMISSED));
+        assertEquals(Effect.NONE, model.security().onAlertReopened(first.requestId(), DISMISSED));
         assertTrue(popup(model).dismissal().orElseThrow().running());
-        assertInstanceOf(Effect.LoadSecurityAlerts.class, model.onAlertReopened(second.requestId(), DISMISSED));
+        assertInstanceOf(
+                Effect.LoadSecurityAlerts.class, model.security().onAlertReopened(second.requestId(), DISMISSED));
     }
 
     @Test

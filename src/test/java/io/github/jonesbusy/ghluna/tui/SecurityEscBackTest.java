@@ -37,17 +37,20 @@ class SecurityEscBackTest {
         assertEquals(section, model.state().open().work().section());
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(
-                load.requestId(),
-                new SecurityClient.Listed(List.of(
-                        SecurityTest.alert(5, AlertSeverity.CRITICAL, "lodash", "npm", "web/package-lock.json", 40))));
+        model.security()
+                .onSecurityAlerts(
+                        load.requestId(),
+                        new SecurityClient.Listed(List.of(SecurityTest.alert(
+                                5, AlertSeverity.CRITICAL, "lodash", "npm", "web/package-lock.json", 40))));
         Effect.LoadFixingPull fix = assertInstanceOf(Effect.LoadFixingPull.class, model.update(Command.OPEN));
-        model.onFixingPull(
-                fix.requestId(),
-                new FixingPull(
-                        Optional.of(new FixingPull.Pull(77, "Bump lodash", "open", "https://github.com/x/pull/77")),
-                        false,
-                        Optional.empty()));
+        model.security()
+                .onFixingPull(
+                        fix.requestId(),
+                        new FixingPull(
+                                Optional.of(
+                                        new FixingPull.Pull(77, "Bump lodash", "open", "https://github.com/x/pull/77")),
+                                false,
+                                Optional.empty()));
         model.update(Command.OPEN);
         assertEquals(77, model.state().open().work().pull().orElseThrow().number());
         assertEquals(Section.PULLS, model.state().open().work().section());

@@ -67,7 +67,7 @@ class SecurityEpssTest {
         model.onIssues(id, new Items.Ready(List.of()));
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
