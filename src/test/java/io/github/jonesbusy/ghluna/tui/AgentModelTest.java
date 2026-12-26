@@ -331,7 +331,7 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
-        assertEquals(KeyMap.agentEndedHints(false, false, true), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEndedHints(false, false, false, true), AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }

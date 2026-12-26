@@ -917,13 +917,17 @@ public final class KeyMap {
      * A run that ended.
      *
      * @param continuable whether its conversation can go on
-     * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
+     * @param tabbed whether it is in a tab of Herdr
+     * @param reachable whether that tab is open, so {@code t} goes there even when the conversation cannot go on
      * @param removable whether Delete can remove the conversation
      */
-    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed, boolean removable) {
+    public static List<Hint> agentEndedHints(
+            boolean continuable, boolean tabbed, boolean reachable, boolean removable) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (continuable) {
             hints.add(new Hint("R", "reply"));
+        }
+        if (continuable || reachable) {
             hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
         }
         hints.add(new Hint("y", "copy"));

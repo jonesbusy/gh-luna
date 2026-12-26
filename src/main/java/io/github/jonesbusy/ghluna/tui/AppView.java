@@ -13265,6 +13265,7 @@ public final class AppView {
         return KeyMap.agentEndedHints(
                 run.filter(AgentQuestion::continuable).isPresent(),
                 tabbed,
+                run.filter(AgentQuestion::reachable).isPresent(),
                 showing.opening() == AgentPopup.Showing.Opening.NO
                         && run.filter(AgentQuestion::removable).isPresent());
     }
@@ -13856,7 +13857,9 @@ public final class AppView {
             if (run.tabbed()) {
                 keys = run.running()
                         ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply · t go to tab" : " y copy") + " · n new question · esc close";
+                        : (run.continuable() ? " R reply" : " y copy")
+                                + (run.continuable() || run.reachable() ? " · t go to tab" : "")
+                                + " · n new question · esc close";
             } else {
                 keys = run.running()
                         ? " x stop · y copy · esc hide, it keeps running"

@@ -509,6 +509,21 @@ class AgentTabTest {
     }
 
     @Test
+    void tIsOfferedWhereAReplyIsRefusedButTheTabIsOpen() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With **Maven**.", Ending.DONE);
+        model.onAgentRecorded(id, new Conversation(List.of(first), false, Optional.of("Another agent answered")));
+        assertFalse(run(model).continuable());
+
+        List<KeyMap.Hint> hints = AppView.hintsFor(model.state());
+        assertTrue(hints.contains(new KeyMap.Hint("t", "go to tab")), hints.toString());
+        assertFalse(hints.stream().anyMatch(hint -> hint.key().equals("R")), hints.toString());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("y copy · t go to tab"));
+        assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+    }
+
+    @Test
     void aTabClosedBeforeItsAnswerSaysHowToGoOn() {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");

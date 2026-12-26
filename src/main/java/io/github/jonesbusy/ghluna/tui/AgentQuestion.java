@@ -555,6 +555,11 @@ public record AgentQuestion(
         return inTab.filter(InTab::open).isPresent();
     }
 
+    /** Whether {@code t} has a tab to go to once it ended: also where nothing more may be sent to it. */
+    boolean reachable() {
+        return tabOpen() && !closing();
+    }
+
     /** The next question of the same conversation, under a {@code turn} of its own. */
     AgentQuestion followedUp(long turn, String next, Instant now) {
         List<Exchange> before = new ArrayList<>(earlier);
