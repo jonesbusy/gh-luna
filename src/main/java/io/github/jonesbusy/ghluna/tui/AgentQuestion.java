@@ -281,9 +281,11 @@ public record AgentQuestion(
 
     /**
      * A question is read-only. A write task keeps its checkout through all turns.
+     *
+     * @param worktreeGone whether that checkout was seen to be gone, such as removed from Herdr
      */
-    public record RunKind(Optional<AgentTask> task) {
-        public static final RunKind QUESTION = new RunKind(Optional.empty());
+    public record RunKind(Optional<AgentTask> task, boolean worktreeGone) {
+        public static final RunKind QUESTION = new RunKind(Optional.empty(), false);
     }
 
     /** Where a run stands. Each one reads without colour by its {@link #symbol()} and its {@link #word()}. */
@@ -374,7 +376,7 @@ public record AgentQuestion(
     static AgentQuestion task(long id, AgentTask task, String question, String prompt, Instant now) {
         return begun(
                 id,
-                new RunKind(Optional.of(task)),
+                new RunKind(Optional.of(task), false),
                 task.repo(),
                 task.folder(),
                 task.kind(),
@@ -412,6 +414,37 @@ public record AgentQuestion(
 
     public Optional<AgentTask> task() {
         return runKind.task();
+    }
+
+    /** Whether it is a Write task whose worktree was not seen to be gone. */
+    boolean hasWorktree() {
+        return task().isPresent() && !runKind.worktreeGone();
+    }
+
+    /** Said of a Write task whose worktree somebody removed outside its row; empty otherwise. */
+    Optional<String> worktreeNote() {
+        return runKind.worktreeGone() ? Optional.of("its worktree was removed, its branch stays") : Optional.empty();
+    }
+
+    AgentQuestion withWorktreeGone() {
+        return new AgentQuestion(
+                id,
+                turn,
+                new RunKind(task(), true),
+                repo,
+                folder,
+                kind,
+                earlier,
+                session,
+                question,
+                started,
+                status,
+                answer,
+                doing,
+                ended,
+                message,
+                seen,
+                inTab);
     }
 
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */
@@ -547,9 +580,7 @@ public record AgentQuestion(
         if (state == Tab.State.GONE) {
             InTab gone = current.withTab(Optional.empty(), false);
             boolean cutShort = !current.pending().isEmpty() || current.record().answering() && !current.stopped();
-            return fromTab(
-                    cutShort ? gone.failed(task().isPresent() ? "Task tab lost. Worktree retained" : TAB_CLOSED) : gone,
-                    now);
+            return fromTab(cutShort ? gone.failed(tabLost()) : gone, now);
         }
         InTab next = current.withBlocked(state == Tab.State.BLOCKED);
         if (current.record().turns().isEmpty()
@@ -571,6 +602,13 @@ public record AgentQuestion(
                     Optional.of(next));
         }
         return fromTab(next, now);
+    }
+
+    private String tabLost() {
+        if (task().isEmpty()) {
+            return TAB_CLOSED;
+        }
+        return hasWorktree() ? "Task tab lost. Worktree retained" : "Task tab lost";
     }
 
     /** The agent's own record, read again: what shows comes from it. */

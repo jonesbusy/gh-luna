@@ -17,7 +17,10 @@ interface Terminal {
     /** A running agent may still be waiting for the user before it accepts a prompt. */
     record Started(Tab tab, boolean ready) {}
 
-    /** Reuse a live tab for the same agent and session, or start one with the supplied arguments. */
+    /**
+     * Reuse a live tab for the same agent and session, or start one with the supplied arguments. The tab of a write task
+     * opens in a workspace of its own, on its worktree.
+     */
     Started start(
             AgentKind kind,
             Path folder,
@@ -50,4 +53,22 @@ interface Terminal {
 
     /** Leave a replacement tab alone and return false if the original is gone. */
     boolean close(Tab tab) throws IOException;
+
+    /** What became of a worktree asked to go. */
+    enum Removal {
+        REMOVED,
+        /** No workspace is open on it: nothing was done. */
+        NOT_OPEN,
+        /** Refused without {@code force}: it holds work that no commit has. Nothing was done. */
+        DIRTY
+    }
+
+    /**
+     * Remove the worktree {@code checkout} with the workspace open on it, and every tab there. Its branch stays. Throw
+     * when an agent is active in the workspace, or gh-luna runs there.
+     */
+    Removal removeWorktree(Path checkout, boolean force) throws IOException;
+
+    /** Close the workspace still open on a worktree that is gone, never the one gh-luna runs in. */
+    void closeWorkspace(Path checkout) throws IOException;
 }

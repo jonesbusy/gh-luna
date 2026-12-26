@@ -19,6 +19,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
@@ -334,6 +335,21 @@ public final class GhLunaApp extends ToolkitApp {
         @Override
         public void tabClosed(long runId, Optional<String> failure) {
             post(() -> run(model.onTabClosed(runId, failure)));
+        }
+
+        @Override
+        public void taskRemoved(long runId, AgentTasks.Removal removal) {
+            post(() -> run(model.onTaskRemoved(runId, removal)));
+        }
+
+        @Override
+        public void taskKept(long runId, String reason) {
+            post(() -> run(model.onTaskKept(runId, reason)));
+        }
+
+        @Override
+        public void worktreeGone(long runId) {
+            post(() -> run(model.onWorktreeGone(runId)));
         }
 
         @Override
@@ -831,9 +847,12 @@ public final class GhLunaApp extends ToolkitApp {
                 agents.forget(clean.id());
                 run(model.onCleaned(clean.id(), Optional.empty()));
             }
+            case AppModel.Effect.RemoveTask remove ->
+                agents.removeTask(remove.id(), remove.task(), remove.tab(), remove.discard());
             case AppModel.Effect.CheckAgents check ->
                 background("gh-luna-agents-check", () -> {
                     agents.check(check.requestId());
+                    agents.checkWorktrees(check.worktrees());
                     try {
                         var saved = tasks.recover();
                         post(() -> run(model.recovered(check.requestId(), saved)));
@@ -2254,10 +2273,21 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void changeClone(AppModel.Effect.ChangeClone change) {
         read(
-                () -> git.change(
-                        change.checkout(),
-                        change.change(),
-                        (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total))),
+                () -> {
+                    try {
+                        return git.change(
+                                change.checkout(),
+                                change.change(),
+                                (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)));
+                    } finally {
+                        // Some may have gone even when git refused others
+                        if (change.change() instanceof CloneChange.RemoveWorktrees remove) {
+                            tasks.closeRemoved(remove.worktrees().stream()
+                                    .map(GitWorktree::path)
+                                    .toList());
+                        }
+                    }
+                },
                 message -> run(model.onCloneChanged(change.requestId(), true, message)),
                 message -> run(model.onCloneChanged(change.requestId(), false, "Not done: " + message)));
     }

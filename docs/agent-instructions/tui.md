@@ -427,7 +427,12 @@
   In Herdr, Tab switches a new question to Write and back (`Asking.switchable()`). `Delegation.of` picks the first mode: Write on
   an issue in Herdr, else Read-only. `Asking.verb` names what each mode does (ask, explain, delegate, fix). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
-  Removing the task keeps its worktree for `Y`.
+  `Herdr.start` opens the worktree as a workspace, creates the agent's tab there with its variables, then closes the
+  first tab: `worktree open` takes no `--env`, so never start an agent in that one.
+  Removing the task keeps its worktree for `Y`, unless `x` (`Command.CLOSE`) switched the `WorktreeChoice` of the
+  confirmation: `Effect.RemoveTask` then runs `AgentTasks.remove`, whose `Removal.Uncommitted` comes back to
+  `onTaskRemoved` and asks again (`Mode.DISCARD`), for one task only. A worktree removed elsewhere is said by
+  `onWorktreeGone`, from the tab's watch or `Effect.CheckAgents`. A Herdr workspace is matched by its `checkout_path`, never by its id.
   A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on
   view, matched by `Delegation.context()`), after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
   message there. One opened on the log of a failed job carries a `JobBrief` the same way, from the `LogView` on screen

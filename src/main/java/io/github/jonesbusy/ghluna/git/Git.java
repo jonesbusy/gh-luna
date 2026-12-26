@@ -342,6 +342,49 @@ public class Git {
             throw new IOException("Cannot verify " + branch + " in " + folder);
     }
 
+    /** Fails unless {@code folder} is a linked worktree of {@code source} that can go without losing a commit. */
+    public void verifyRemovable(Path source, Path folder) throws IOException {
+        GitWorktree tree = worktrees(source).stream()
+                .filter(each -> !each.main() && each.path().equals(folder))
+                .findFirst()
+                .orElseThrow(() -> new IOException(folder + " is not a worktree of " + source));
+        if (tree.locked().isPresent()) {
+            throw new IOException(folder + " is locked: unlock it with git worktree unlock first");
+        }
+        if (tree.branch().isEmpty()) {
+            throw new IOException(folder + " is on no branch, so its commits could be lost: switch it to one first");
+        }
+    }
+
+    /** The files of {@code folder} that are changed or untracked, whatever the user's settings hide. */
+    public List<String> uncommitted(Path folder) throws IOException {
+        List<String> files = new ArrayList<>();
+        for (String entry : records(
+                folder,
+                List.of(
+                        "status",
+                        "--porcelain",
+                        "--untracked-files=normal",
+                        "--ignore-submodules=none",
+                        "--no-renames",
+                        "-z"))) {
+            if (entry.length() > 3) {
+                files.add(entry.substring(3));
+            }
+        }
+        return List.copyOf(files);
+    }
+
+    /** Removes the worktree of a task. Without {@code discard}, git refuses one with uncommitted work. */
+    public void removeTask(Path source, Path folder, boolean discard) throws IOException {
+        List<String> remove = new ArrayList<>(List.of("worktree", "remove"));
+        if (discard) {
+            remove.add("--force");
+        }
+        remove.addAll(List.of("--", folder.toString()));
+        run(source, remove);
+    }
+
     /** Runs a change the user confirmed, and says what it did. */
     public String change(Path repository, CloneChange change) throws IOException {
         return change(repository, change, (done, total) -> {});

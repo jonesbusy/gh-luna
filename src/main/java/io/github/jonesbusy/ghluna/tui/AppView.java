@@ -4290,6 +4290,7 @@ public final class AppView {
         if (!run.running()) {
             stands += run.undelivered().map(text -> " · " + text).orElse("");
         }
+        stands += run.worktreeNote().map(text -> " · " + text).orElse("");
         List<Line> lines;
         if (run.task().isEmpty()) {
             lines = List.of(
@@ -7408,9 +7409,10 @@ public final class AppView {
                 return KeyMap.FILTER_HINTS;
             }
             if (list.proposed().isPresent()) {
-                return list.proposed().get().change() == AgentList.Change.STOP
+                AgentList.Proposal proposal = list.proposed().get();
+                return proposal.change() == AgentList.Change.STOP
                         ? KeyMap.CANCEL_RUN_HINTS
-                        : KeyMap.CONFIRM_HINTS;
+                        : removalHints(proposal.removals(), proposal.worktree());
             }
             Optional<AgentQuestion> selected = agents.selected();
             return KeyMap.agentsHints(
@@ -8304,8 +8306,11 @@ public final class AppView {
                 return Optional.empty();
             }
             List<AgentQuestion> removals = proposal.get().removals();
-            return Optional.of(
-                    agentConfirmation(removals.isEmpty() ? run.get() : removals.getFirst(), removals, width));
+            return Optional.of(agentConfirmation(
+                    removals.isEmpty() ? run.get() : removals.getFirst(),
+                    removals,
+                    proposal.get().worktree(),
+                    width));
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();
             if (proposal.isEmpty()) {
@@ -8635,7 +8640,24 @@ public final class AppView {
         return Optional.of(confirmation(question, middle, esc, danger, width));
     }
 
-    private Element agentConfirmation(AgentQuestion named, List<AgentQuestion> removals, int width) {
+    /** How many of the files a worktree loses the second confirmation names. */
+    private static final int LOST_NAMES = 3;
+
+    /** The files a worktree takes with it, the first few by name. */
+    private static String lostFiles(List<String> files) {
+        if (files.isEmpty()) {
+            return "Git keeps it unless forced: it may hold changes, or submodules.";
+        }
+        String names = files.stream()
+                .limit(LOST_NAMES)
+                .map(name -> cut(agentText(name), TRUST_NAME_COLUMNS))
+                .collect(Collectors.joining(", "));
+        return plural(String.valueOf(files.size()), "file") + " changed or untracked: " + names
+                + (files.size() > LOST_NAMES ? " and " + (files.size() - LOST_NAMES) + " more" : "");
+    }
+
+    private Element agentConfirmation(
+            AgentQuestion named, List<AgentQuestion> removals, WorktreeChoice choice, int width) {
         List<Line> question = new ArrayList<>();
         String esc = "cancel";
         String agent = named.kind().title();
@@ -8649,8 +8671,16 @@ public final class AppView {
                                 + " with the agents in them.",
                         theme.label()));
             }
-            if (removals.stream().anyMatch(each -> each.task().isPresent())) {
+            long worktrees =
+                    removals.stream().filter(AgentQuestion::hasWorktree).count();
+            if (worktrees > 0 && choice.mode() == WorktreeChoice.Mode.KEEP) {
                 question.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
+            } else if (worktrees > 0) {
+                question.add(line(
+                        "Removes " + plural(String.valueOf(worktrees), "worktree") + " too, with ignored files and"
+                                + " every tab of their Herdr workspaces. Those with uncommitted work stay, and so do"
+                                + " all branches.",
+                        Style.EMPTY.fg(theme.warning())));
             }
             question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
         } else if (removals.isEmpty()) {
@@ -8659,14 +8689,33 @@ public final class AppView {
             esc = KeyMap.KEEP_RUNNING;
         } else if (named.task().isPresent()) {
             var task = named.task().get();
-            question.add(questionLine(
-                    named.tabOpen()
-                            ? named.status() == AgentQuestion.Status.FAILED
-                                    ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
-                                    : "Remove task and close its Herdr tab? Keep worktree in Y."
-                            : "Remove task and keep its worktree in Y?"));
+            boolean keeping = choice.mode() == WorktreeChoice.Mode.KEEP || !named.hasWorktree();
+            if (!named.hasWorktree()) {
+                question.add(questionLine("Remove task? Its worktree is gone already."));
+            } else if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
+                question.add(questionLine("Delete the worktree with its uncommitted work, for good?"));
+            } else if (choice.mode() == WorktreeChoice.Mode.REMOVE) {
+                question.add(questionLine("Remove task and its worktree?"));
+            } else {
+                question.add(questionLine(
+                        named.tabOpen()
+                                ? named.status() == AgentQuestion.Status.FAILED
+                                        ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
+                                        : "Remove task and close its Herdr tab? Keep worktree in Y."
+                                : "Remove task and keep its worktree in Y?"));
+            }
             question.add(line(task.folder().toString(), Style.EMPTY));
-            question.add(line("Keep files and branch " + task.branch(), theme.label()));
+            if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
+                question.add(line(lostFiles(choice.lost()), Style.EMPTY.fg(theme.warning())));
+            }
+            if (!keeping) {
+                question.add(line(
+                        "Its ignored files go too, and every tab of its Herdr workspace closes.",
+                        Style.EMPTY.fg(theme.warning())));
+            }
+            question.add(line(
+                    (keeping && named.hasWorktree() ? "Keep files and branch " : "Keep branch ") + task.branch(),
+                    theme.label()));
         } else if (named.tabOpen()) {
             question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
                     + " and close its Herdr tab?"));
@@ -8685,7 +8734,12 @@ public final class AppView {
                             + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
                     theme.label()));
         }
-        return confirmation(question, List.of(), esc, true, width);
+        List<Span> middle = WorktreeChoice.offered(removals, choice)
+                ? List.of(
+                        Span.styled(" x ", theme.keyChip()),
+                        Span.styled(" " + KeyMap.worktreeSwitch(choice) + "   ", theme.keyLabel()))
+                : List.of();
+        return confirmation(question, middle, esc, true, width);
     }
 
     private Element confirmation(List<Line> question, List<Span> middle, String esc, boolean danger, int width) {
@@ -13012,6 +13066,10 @@ public final class AppView {
         return Math.min(76, width - 4);
     }
 
+    private static List<KeyMap.Hint> removalHints(List<AgentQuestion> removals, WorktreeChoice choice) {
+        return KeyMap.removalHints(WorktreeChoice.offered(removals, choice), choice);
+    }
+
     /** What each step of the agent popup lets the keys do. */
     private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup, int width) {
         return switch (popup) {
@@ -13030,7 +13088,7 @@ public final class AppView {
                 KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
             case AgentPopup.Showing showing -> {
                 if (showing.removal().isPresent()) {
-                    yield KeyMap.CONFIRM_HINTS;
+                    yield removalHints(List.of(showing.removal().get()), showing.worktree());
                 }
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
                     yield KeyMap.AGENT_OPEN_HINTS;
@@ -13108,7 +13166,8 @@ public final class AppView {
                             Element answer = agentRunDialog(run, showing, width, height, now);
                             if (showing.removal().isPresent()) {
                                 AgentQuestion named = showing.removal().get();
-                                return stack(answer, agentConfirmation(named, List.of(named), width));
+                                return stack(
+                                        answer, agentConfirmation(named, List.of(named), showing.worktree(), width));
                             }
                             if (showing.links().list().isPresent()) {
                                 return stack(
@@ -13566,6 +13625,9 @@ public final class AppView {
         }
         if (tab.open()) {
             return " · in a Herdr tab";
+        }
+        if (run.worktreeNote().isPresent()) {
+            return " · " + run.worktreeNote().get();
         }
         return tab.opening() ? " · opening a Herdr tab" : " · its Herdr tab is closed";
     }

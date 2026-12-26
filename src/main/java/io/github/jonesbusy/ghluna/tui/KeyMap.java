@@ -2109,6 +2109,23 @@ public final class KeyMap {
                 new Hint("q", "quit"));
     }
 
+    /** The confirm bar of a removal with a Write task: x switches whether its worktree goes too. */
+    public static List<Hint> removalHints(boolean offered, WorktreeChoice choice) {
+        if (!offered) {
+            return CONFIRM_HINTS;
+        }
+        return List.of(
+                new Hint("enter", "confirm"),
+                new Hint("x", worktreeSwitch(choice)),
+                new Hint("esc", "cancel"),
+                new Hint("q", "quit"));
+    }
+
+    /** What x does in that confirmation. */
+    static String worktreeSwitch(WorktreeChoice choice) {
+        return choice.mode() == WorktreeChoice.Mode.KEEP ? "remove worktree" : "keep worktree";
+    }
+
     /** Leads the status bar while V leaves the mouse to the terminal's own text selection, until the next key. */
     public static final Hint SELECTING_HINT = new Hint("esc", "end text selection");
 

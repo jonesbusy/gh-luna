@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentRun;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
@@ -12,6 +13,7 @@ import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -106,6 +108,14 @@ final class AgentWork {
 
         boolean closeTab(Tab tab, Path folder) throws IOException;
 
+        /** Removes the worktree of a write task: {@link AgentTasks#remove}. */
+        AgentTasks.Removal removeTask(AgentTask task, Optional<Tab> tab, boolean discard) throws IOException;
+
+        /** Whether the worktree of a write task is not there any more. */
+        default boolean gone(Path worktree) {
+            return Files.notExists(worktree);
+        }
+
         /** The agent's own record of a conversation, which says only what changed since it was read last. */
         Record record(AgentKind kind, Path folder, String session, boolean write) throws IOException;
     }
@@ -159,6 +169,15 @@ final class AgentWork {
 
         /** {@code Delete} closed a conversation's tab, or why it did not. */
         void tabClosed(long runId, Optional<String> failure);
+
+        /** What became of the worktree of a write task that {@code Delete} asked to remove. */
+        void taskRemoved(long runId, AgentTasks.Removal removal);
+
+        /** The worktree of a write task stays, and why. */
+        void taskKept(long runId, String reason);
+
+        /** The worktree of a write task was removed, by the user in Herdr for example. */
+        void worktreeGone(long runId);
 
         /** The focus went to a conversation's tab, or why it did not. */
         void tabFocused(long runId, Optional<String> failure);
@@ -297,6 +316,12 @@ final class AgentWork {
                 boolean closed = agents.closeTab(tab, folder);
                 if (tab.owner().isPresent() && !closed) throw new IOException("Could not verify task pane");
                 return closed;
+            }
+
+            @Override
+            public AgentTasks.Removal removeTask(AgentTask task, Optional<Tab> tab, boolean discard)
+                    throws IOException {
+                return tasks.remove(task, tab, discard);
             }
 
             @Override
@@ -492,6 +517,35 @@ final class AgentWork {
                 }
             }
             answers.tabClosed(runId, failure);
+        });
+    }
+
+    /**
+     * {@code Delete} on a write task, its worktree included. Its tab stays watched until the worktree went: a refusal
+     * changes nothing.
+     */
+    void removeTask(long runId, AgentTask task, Optional<Tab> tab, boolean discard) {
+        background("gh-luna-agent-worktree", () -> {
+            AgentTasks.Removal removal;
+            try {
+                removal = tools.removeTask(task, tab, discard);
+            } catch (IOException | RuntimeException failed) {
+                answers.taskKept(runId, messageOf(failed, "The worktree could not be removed"));
+                return;
+            }
+            if (removal instanceof AgentTasks.Removal.Removed) {
+                forget(runId);
+            }
+            answers.taskRemoved(runId, removal);
+        });
+    }
+
+    /** Says which of {@code worktrees}, by run id, are gone. Blocking. */
+    void checkWorktrees(Map<Long, Path> worktrees) {
+        worktrees.forEach((runId, folder) -> {
+            if (tools.gone(folder)) {
+                answers.worktreeGone(runId);
+            }
         });
     }
 
@@ -825,6 +879,9 @@ final class AgentWork {
                 }
                 read(true);
                 if (tab.owner().isPresent()) {
+                    if (tab.writable() && tools.gone(folder)) {
+                        answers.worktreeGone(runId);
+                    }
                     exports.remove(runId);
                     outbox.clear();
                     focus = false;

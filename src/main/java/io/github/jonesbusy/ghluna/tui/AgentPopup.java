@@ -239,6 +239,7 @@ public sealed interface AgentPopup {
      * @param opening whether the conversation opens in the agent's own interface
      * @param note feedback for the current answer
      * @param removal the run as it was when Delete opened the confirmation
+     * @param worktree what that confirmation does with the worktree of a Write task
      * @param links the links of the conversation, and the one chosen
      */
     record Showing(
@@ -248,6 +249,7 @@ public sealed interface AgentPopup {
             Opening opening,
             Optional<String> note,
             Optional<AgentQuestion> removal,
+            WorktreeChoice worktree,
             ConversationLinks links)
             implements AgentPopup {
 
@@ -259,27 +261,39 @@ public sealed interface AgentPopup {
         }
 
         static Showing of(long runId) {
-            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty(), ConversationLinks.NONE);
+            return new Showing(
+                    runId,
+                    0,
+                    true,
+                    Opening.NO,
+                    Optional.empty(),
+                    Optional.empty(),
+                    WorktreeChoice.KEEP,
+                    ConversationLinks.NONE);
         }
 
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal, links);
+            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal, worktree, links);
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, opening, Optional.of(value), removal, links);
+            return new Showing(runId, scroll, following, opening, Optional.of(value), removal, worktree, links);
         }
 
         Showing withOpening(Opening value) {
-            return new Showing(runId, scroll, following, value, Optional.empty(), removal, links);
+            return new Showing(runId, scroll, following, value, Optional.empty(), removal, worktree, links);
         }
 
         Showing withRemoval(Optional<AgentQuestion> value) {
-            return new Showing(runId, scroll, following, opening, note, value, links);
+            return withRemoval(value, WorktreeChoice.KEEP);
+        }
+
+        Showing withRemoval(Optional<AgentQuestion> value, WorktreeChoice choice) {
+            return new Showing(runId, scroll, following, opening, note, value, choice, links);
         }
 
         Showing withLinks(ConversationLinks value) {
-            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, value);
+            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, worktree, value);
         }
 
         /** As it is left for an item it links to: nothing asked nor listed, the scroll and the chosen link kept. */
@@ -291,6 +305,7 @@ public sealed interface AgentPopup {
                     Opening.NO,
                     Optional.empty(),
                     Optional.empty(),
+                    WorktreeChoice.KEEP,
                     links.withList(Optional.empty()).withAsked(Optional.empty()));
         }
     }
