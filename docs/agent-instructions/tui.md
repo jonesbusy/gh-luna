@@ -434,7 +434,9 @@
   `AgentRecord` per agent) every `FAST` or `SLOW`. OpenCode's is a process each time (`AgentKind.exportsRecord`): it is
   read when `Tab.Look.changes`, Herdr's counter, moved, no closer than `EXPORT_GAP` and at least every `BACKSTOP`; `onAgentRecorded` rebuilds the question, the answer and the state from
   it (`AgentQuestion.fromTab`), so the messages typed in the tab show too. Herdr's state only sets `blocked`
-  (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it. A follow-up, `t` (focus, or the tab opened again on
+  (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it.
+  Once the agent is idle for `SETTLED` after a message, `onTabSettled`
+  fails a run whose message is still `pending`: its delivery is unknown, until its turn shows. A follow-up, `t` (focus, or the tab opened again on
   the conversation) and the effects of `x` (`Effect.StopTab`) and `Delete` (`Effect.CloseTab`, the row kept until
   `onTabClosed`) are matched by run id. Outside Herdr, `t` proposes `Effect.OpenAgent` (`Showing.Opening`), and
   `Agents.open` gives the command to run in Herdr App.

@@ -15,6 +15,19 @@
 {"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"text","text":"Typed in the tab: and the tests?"}]},"uuid":"u6"}
 {"type":"assistant","isSidechain":false,"message":{"id":"a3","role":"assistant","content":[{"type":"text","text":"The tests use JUnit"}],"stop_reason":null},"uuid":"a3"}
 {"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]},"uuid":"u7"}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":"Review it"},"uuid":"q1"}
+{"type":"assistant","isSidechain":false,"message":{"id":"b1","role":"assistant","content":[{"type":"text","text":"Reading."},{"type":"tool_use","id":"q1","name":"Read","input":{"file_path":"README.md"}}],"stop_reason":"tool_use"},"uuid":"b1"}
+{"type":"queue-operation","operation":"enqueue","content":"Include the tests"}
+{"type":"queue-operation","operation":"remove","content":"Include the tests"}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"q1","content":"…"}]},"uuid":"rq1"}
+{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"Include the tests","commandMode":"prompt","humanTurn":true,"origin":{"kind":"human"}}}
+{"type":"assistant","isSidechain":false,"message":{"id":"b2","role":"assistant","content":[{"type":"tool_use","id":"q2","name":"Read","input":{"file_path":"README.md"}}],"stop_reason":"tool_use"},"uuid":"b2"}
+{"type":"user","isSidechain":false,"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"q2","content":"…"}]},"uuid":"rq2"}
+{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":[{"type":"text","text":"And the docs"}],"commandMode":"prompt"}}
+{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"<pasted_content id=\"c1c7\">\nQuestion: !hello\n</pasted_content id=\"c1c7\">","commandMode":"prompt"}}
+{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"<task-notification>done</task-notification>","commandMode":"task-notification"}}
+{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"From another agent","commandMode":"prompt","isMeta":true,"origin":{"kind":"peer"}}}
+{"type":"assistant","isSidechain":false,"message":{"id":"b3","role":"assistant","content":[{"type":"text","text":"All reviewed."}],"stop_reason":"end_turn"},"uuid":"b3"}
 {"type":"user","isSidechain":false,"message":{"role":"user","content":"Write a file"},"uuid":"u8"}
 {"type":"assistant","isSidechain":false,"message":{"id":"a4","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Grep","input":{"pattern":"TODO"}}],"stop_reason":"tool_use"},"uuid":"a4"}
 {"type":"assistant","isSidechain":false,"message":{"id":"a5","role":"assis

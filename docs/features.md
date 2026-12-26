@@ -1297,8 +1297,11 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep
      browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
    - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even
-     before the agent records the message. If delivery is uncertain, check the tab before trying again. gh-luna
-     never retries an ambiguous send or answers a permission prompt for you.
+     before the agent records the message. A message it takes while it works shows as a question of its own, and what
+     the agent says next is its answer.
+   - If the agent is idle for 10 seconds and its record still does not show the message, the run ends as failed and says
+     that the delivery is unknown. Its answer shows if the record has it later. Check the tab before trying again:
+     gh-luna never retries an ambiguous send or answers a permission prompt for you.
    - In Herdr App, wait until the answer finishes or stop it before replying.
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
      tab, `t` or `R` opens it again on the same conversation, with the agent's resume option, read-only as before.

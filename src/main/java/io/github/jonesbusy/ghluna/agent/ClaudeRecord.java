@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /**
  * Claude Code's record: {@code <session>.jsonl} in its projects folder, one entry per line. A question is a user entry
  * with text; a user entry that carries a tool's result, a command typed in the tab or a note of Claude Code's own is
- * not one.
+ * not one. A message taken while it works is an attachment instead, and no user entry follows for it.
  */
 final class ClaudeRecord extends AgentRecord {
 
@@ -32,6 +32,7 @@ final class ClaudeRecord extends AgentRecord {
         switch (entry.path("type").asText()) {
             case "user" -> user(entry, message.path("content"));
             case "assistant" -> assistant(entry, message);
+            case "attachment" -> queued(entry.path("attachment"));
             default -> {}
         }
     }
@@ -46,6 +47,19 @@ final class ClaudeRecord extends AgentRecord {
                 return;
             }
         }
+        asked(content);
+    }
+
+    /** Its other modes, such as {@code task-notification}, and what another agent sent ({@code isMeta}) are no question. */
+    private void queued(JsonNode attachment) {
+        if (attachment.path("type").asText().equals("queued_command")
+                && attachment.path("commandMode").asText().equals("prompt")
+                && !attachment.path("isMeta").asBoolean(false)) {
+            asked(attachment.path("prompt"));
+        }
+    }
+
+    private void asked(JsonNode content) {
         String text = unwrapPaste(plain(content).strip());
         if (text.startsWith(INTERRUPTED)) {
             ended(Ending.STOPPED, "");

@@ -58,7 +58,7 @@ class RecordReaderTest {
 
         Conversation read = reader(AgentKind.CLAUDE, "c1").changed().orElseThrow();
 
-        assertEquals(3, read.turns().size(), read.toString());
+        assertEquals(7, read.turns().size(), read.toString());
         // gh-luna's first message whole: the model takes what it says before the question off
         assertTrue(read.turns().get(0).question().endsWith("Question:\nWhat does it build?"));
         assertEquals(
@@ -69,10 +69,20 @@ class RecordReaderTest {
         assertEquals(
                 turn("Typed in the tab: and the tests?", "The tests use JUnit", Ending.STOPPED),
                 read.turns().get(1));
+        // Sent while it worked, as text, as parts and as a paste; a task's end and another agent's message are not
+        // asked
+        Optional<AgentEvent.ToolUsed> reading = Optional.of(new AgentEvent.ToolUsed("Read", "README.md"));
+        assertEquals(
+                List.of(
+                        new Turn("Review it", "Reading.", Ending.ANSWERING, reading, ""),
+                        new Turn("Include the tests", "", Ending.ANSWERING, reading, ""),
+                        turn("And the docs", "", Ending.ANSWERING),
+                        turn("Question: !hello", "All reviewed.", Ending.DONE)),
+                read.turns().subList(2, 6));
         assertEquals(
                 new Turn(
                         "Write a file", "", Ending.ANSWERING, Optional.of(new AgentEvent.ToolUsed("Grep", "TODO")), ""),
-                read.turns().get(2));
+                read.turns().get(6));
         // The last line, written in part, is skipped
         assertFalse(read.cut());
     }
@@ -311,6 +321,41 @@ class RecordReaderTest {
                 """), false);
         assertEquals("Question: !hello", read.turns().getFirst().question());
         assertTrue(read.turns().getLast().question().contains("example</pasted_content"));
+    }
+
+    @Test
+    void piAndOpenCodeRecordAMessageSentWhileTheyWorkAsAQuestion() {
+        List<Turn> expected = List.of(
+                new Turn(
+                        "Review it",
+                        "",
+                        Ending.ANSWERING,
+                        Optional.of(new AgentEvent.ToolUsed("read", "README.md")),
+                        ""),
+                turn("Include the tests", "All reviewed.", Ending.DONE));
+
+        assertEquals(
+                expected,
+                new PiRecord().lines(List.of("""
+                {"type":"message","message":{"role":"user","content":"Review it"}}
+                """, """
+                {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","name":"read","arguments":{"path":"README.md"}}],"stopReason":"toolUse"}}
+                """, """
+                {"type":"message","message":{"role":"toolResult","content":[{"type":"text","text":"…"}]}}
+                """, """
+                {"type":"message","message":{"role":"user","content":"Include the tests"}}
+                """, """
+                {"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"All reviewed."}],"stopReason":"stop"}}
+                """), false).turns());
+        assertEquals(expected, new OpenCodeRecord().document("""
+                {"messages":[
+                  {"type":"user","text":"Review it"},
+                  {"type":"assistant","content":[{"type":"tool","name":"read","state":{"input":{"filePath":"README.md"}}}],"finish":"tool-calls"},
+                  {"type":"user","text":"Include the tests"},
+                  {"type":"assistant","content":[{"type":"text","text":"All reviewed."}],"finish":"stop"},
+                  {"type":"idle","outcome":"succeeded"}
+                ]}
+                """).turns());
     }
 
     @Test

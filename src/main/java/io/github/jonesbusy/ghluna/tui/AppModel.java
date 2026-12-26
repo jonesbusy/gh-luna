@@ -17338,13 +17338,22 @@ public final class AppModel {
 
     /** Ignore a submission that has already been stopped or superseded. */
     public Effect onTabSubmitted(long runId, String message) {
-        tabbed(runId)
+        awaiting(runId, message).ifPresent(run -> updateRun(run.submitted(now())));
+        return Effect.NONE;
+    }
+
+    /** The agent is idle since {@code message} went: unless its record showed it, nobody knows whether it arrived. */
+    public Effect onTabSettled(long runId, String message) {
+        awaiting(runId, message).ifPresent(run -> updateRun(run.unrecorded(now())));
+        return Effect.NONE;
+    }
+
+    private Optional<AgentQuestion> awaiting(long runId, String message) {
+        return tabbed(runId)
                 .filter(run -> run.inTab()
                         .flatMap(AgentQuestion.InTab::pending)
                         .filter(pending -> pending.text().equals(message))
-                        .isPresent())
-                .ifPresent(run -> updateRun(run.submitted(now())));
-        return Effect.NONE;
+                        .isPresent());
     }
 
     /** The agent's own record changed: the conversation shows as it holds it, the messages typed in the tab included. */
