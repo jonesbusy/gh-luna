@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -75,11 +76,13 @@ final class Herdr implements Terminal {
             List<String> arguments,
             String title,
             Map<String, String> environment,
-            boolean focus)
+            boolean focus,
+            Optional<String> owner)
             throws IOException {
         String name = name(kind, session);
         Optional<Started> running = running(name);
         if (running.isPresent()) {
+            if (owner.isPresent()) throw new IOException("An agent already uses this name");
             if (focus) {
                 focus(running.get().tab());
             }
@@ -100,11 +103,26 @@ final class Herdr implements Terminal {
         Tab tab;
         try {
             tab = new Tab(
-                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name);
+                    root.path("pane_id").asText(""), root.path("terminal_id").asText(""), name, owner);
         } catch (IllegalArgumentException unnamed) {
             throw new IOException("Herdr opened a tab but did not name its pane: update Herdr");
         }
 
+        if (owner.isPresent()) {
+            Answer marked = run(
+                    ANSWER,
+                    folder,
+                    List.of(
+                            "pane",
+                            "report-metadata",
+                            tab.pane(),
+                            "--source",
+                            "custom:gh-luna",
+                            "--token",
+                            "luna=" + owner.get()));
+            if (!marked.ok()) throw refused(marked);
+            verifyPane(tab, folder);
+        }
         List<String> start = new ArrayList<>(List.of("agent", "start", name, "--kind", kind.program()));
         start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(READY.toMillis()), "--"));
         start.addAll(arguments);
@@ -118,6 +136,7 @@ final class Herdr implements Terminal {
                 Thread.currentThread().interrupt();
                 break;
             }
+            verifyPane(tab, folder);
             started = run(READY.plus(ANSWER), folder, start);
         }
         if (started.ok()) {
@@ -127,12 +146,76 @@ final class Herdr implements Terminal {
         if (started.code().equals("agent_not_ready")) {
             return new Started(tab, false);
         }
+        if (owner.isPresent())
+            throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
+                    + ": " + started.message());
         try {
             close(tab);
         } catch (IOException leftOpen) {
             // The reason it did not start matters more than the tab left behind
         }
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+    }
+
+    @Override
+    public Map<Tab, Tab.Look> owned() throws IOException {
+        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "list"));
+        if (!found.ok()) throw refused(found);
+        JsonNode agents = found.result().path("agents");
+        if (!agents.isArray()) throw new IOException("Herdr did not list its agents. Check its version with !");
+        Map<Tab, Tab.Look> owned = new HashMap<>();
+        for (JsonNode agent : agents) {
+            String token = agent.path("tokens").path("luna").asText("");
+            if (token.isEmpty() || agent.path("agent").asText("").isEmpty()) continue;
+            try {
+                Tab tab = new Tab(
+                        agent.path("pane_id").asText(""),
+                        agent.path("terminal_id").asText(""),
+                        agent.path("name").asText(""),
+                        Optional.of(token));
+                owned.put(tab, look(tab, agent));
+            } catch (IllegalArgumentException | IOException unknown) {
+                // A partial identity or unknown state is never enough to take control.
+            }
+        }
+        return Map.copyOf(owned);
+    }
+
+    @Override
+    public void requireAbsent(String owner, Path folder) throws IOException {
+        Answer list = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("pane", "list"));
+        if (!list.ok()) throw refused(list);
+        JsonNode panes = list.result().path("panes");
+        if (!panes.isArray()) throw new IOException("Cannot verify Herdr panes");
+        for (JsonNode pane : panes) {
+            if (owner.equals(pane.path("tokens").path("luna").asText())
+                    || inside(pane.path("cwd"), folder)
+                    || inside(pane.path("foreground_cwd"), folder))
+                throw new IOException("A Herdr pane still uses " + folder);
+        }
+    }
+
+    private static boolean inside(JsonNode cwd, Path folder) {
+        return cwd.isTextual() && Path.of(cwd.asText()).normalize().startsWith(folder);
+    }
+
+    private static void verifyOwner(Tab tab, JsonNode pane) throws IOException {
+        if (tab.owner().isPresent()
+                && (!tab.owner().get().equals(pane.path("tokens").path("luna").asText(""))
+                        || !tab.pane().equals(pane.path("pane_id").asText(""))
+                        || !tab.terminal().equals(pane.path("terminal_id").asText(""))))
+            throw new IOException("Cannot verify ownership of Herdr pane " + tab.pane());
+    }
+
+    private void verifyPane(Tab tab, Path folder) throws IOException {
+        if (tab.owner().isEmpty()) return;
+        Answer found = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("pane", "get", tab.pane()));
+        if (!found.ok()) throw refused(found);
+        JsonNode pane = found.result().path("pane");
+        verifyOwner(tab, pane);
+        if (!folder.toString().equals(pane.path("cwd").asText(""))
+                || !folder.toString().equals(pane.path("foreground_cwd").asText(folder.toString())))
+            throw new IOException("Herdr pane " + tab.pane() + " did not open in " + folder);
     }
 
     /** The agent named {@code name}, when it runs. */
@@ -173,6 +256,16 @@ final class Herdr implements Terminal {
                 || agent.path("agent").asText("").isEmpty()) {
             return GONE;
         }
+        return look(tab, agent);
+    }
+
+    private static Tab.Look look(Tab tab, JsonNode agent) throws IOException {
+        if (tab.owner().isPresent()) {
+            verifyOwner(tab, agent);
+            if (!List.of("working", "idle", "blocked")
+                            .contains(agent.path("agent_status").asText(""))
+                    && !agent.path("launch_pending").asBoolean()) throw new IOException("Unknown Herdr agent state");
+        }
         return new Tab.Look(
                 state(agent),
                 agent.path("agent_status").asText().equals("working"),
@@ -192,6 +285,7 @@ final class Herdr implements Terminal {
      */
     @Override
     public Sent prompt(Tab tab, String text) throws IOException {
+        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
         Answer sent = run(
                 ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "prompt", tab.name(), text));
         if (sent.ok()) {
@@ -207,6 +301,7 @@ final class Herdr implements Terminal {
     /** Presses the stop keys in the agent of {@code tab}. */
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
+        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
         List<String> command = new ArrayList<>(List.of("agent", "send-keys", tab.name()));
         command.addAll(kind.stopKeys());
         Answer pressed = run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), command);
@@ -218,6 +313,7 @@ final class Herdr implements Terminal {
     /** Moves the focus to {@code tab}; false when it is gone. */
     @Override
     public boolean focus(Tab tab) throws IOException {
+        if (tab.owner().isPresent() && look(tab).state() == State.GONE) throw new IOException("Task pane is gone");
         Answer focused =
                 run(ANSWER, Path.of(System.getProperty("java.io.tmpdir")), List.of("agent", "focus", tab.name()));
         if (focused.ok()) {
@@ -246,6 +342,7 @@ final class Herdr implements Terminal {
         if (!found.result().path("pane").path("terminal_id").asText("").equals(tab.terminal())) {
             return false;
         }
+        verifyOwner(tab, found.result().path("pane"));
         Answer closed = run(ANSWER, anywhere, List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;

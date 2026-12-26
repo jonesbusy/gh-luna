@@ -177,6 +177,9 @@ class DoctorClientTest {
     void findsEachToolOnThePathWithTheFirstLineOfItsVersion(@TempDir Path bin) throws IOException {
         Path git = Files.createFile(
                 bin.resolve("git"), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr-xr-x")));
+        Path herdr = Files.createFile(
+                bin.resolve("herdr"),
+                PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr-xr-x")));
         environment.put("PATH", bin.toString());
         environment.put("GH_LUNA_THEME", "dracula");
 
@@ -187,7 +190,9 @@ class DoctorClientTest {
         assertEquals(Optional.of("git version 9.9.9"), foundGit.version());
         Diagnosis.Tool gh = diagnosis.tools().get(1);
         assertFalse(gh.found());
-        assertEquals(List.of(git), asked);
+        assertEquals(
+                Optional.of("herdr version 9.9.9"), diagnosis.tools().get(2).version());
+        assertEquals(List.of(git, herdr), asked);
         assertTrue(diagnosis
                 .environment()
                 .variables()

@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentRun;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
@@ -198,7 +199,7 @@ final class AgentWork {
     }
 
     /** The real agents: {@link Agents} is the only way one starts, and it checks the trust again just before. */
-    static Tools of(Agents agents, AgentTrust trust) {
+    static Tools of(Agents agents, AgentTrust trust, AgentTasks tasks) {
         return new Tools() {
             @Override
             public Optional<TerminalBackend> backend() {
@@ -267,7 +268,12 @@ final class AgentWork {
 
             @Override
             public boolean closeTab(Tab tab, Path folder) throws IOException {
-                return agents.closeTab(tab, folder);
+                boolean closed = agents.closeTab(tab, folder);
+                if (tab.owner().isPresent()) {
+                    if (!closed) throw new IOException("Could not verify task pane");
+                    tasks.closed(tab);
+                }
+                return closed;
             }
 
             @Override
@@ -434,6 +440,8 @@ final class AgentWork {
                     if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
                         throw new IOException("The agent is active or needs you");
                     }
+                    if (look.state() == Tab.State.GONE && closing.get().owner().isPresent())
+                        throw new IOException("Task pane no longer verified");
                     if (look.state() != Tab.State.GONE) {
                         tools.closeTab(closing.get(), folder);
                     }
@@ -663,7 +671,10 @@ final class AgentWork {
                 alive = false;
                 watches.remove(runId, this);
                 // A message given while it ended still goes, in a new watch
-                if (!ended && (!outbox.isEmpty() || focus) && session.isPresent()) {
+                if (!ended
+                        && (tab == null || tab.owner().isEmpty())
+                        && (!outbox.isEmpty() || focus)
+                        && session.isPresent()) {
                     talk(
                             runId,
                             kind,
@@ -713,6 +724,10 @@ final class AgentWork {
                 }
             } catch (IOException | RuntimeException unknown) {
                 working = false;
+                if (tab.owner().isPresent()) {
+                    outbox.clear();
+                    answers.tabFailed(runId, messageOf(unknown, "Unknown task state"));
+                }
                 // A stale READY must never authorize input to a pane we could not identify.
                 if (focus) {
                     focus = false;
@@ -735,6 +750,13 @@ final class AgentWork {
                     awaitExport();
                 }
                 read(true);
+                if (tab.owner().isPresent()) {
+                    exports.remove(runId);
+                    outbox.clear();
+                    focus = false;
+                    answers.tabState(runId, Tab.State.GONE);
+                    return false;
+                }
                 tab = null;
                 state = null;
                 if (!outbox.isEmpty() || focus) {

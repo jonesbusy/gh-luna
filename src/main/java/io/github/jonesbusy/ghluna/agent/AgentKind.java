@@ -228,6 +228,11 @@ public enum AgentKind {
         return List.copyOf(all);
     }
 
+    List<String> writable(String session) throws IOException {
+        if (!supportsTabs()) throw new IOException("This agent needs a read-only question");
+        return List.of(begin, valid(session));
+    }
+
     /** A new id of a conversation, in the form the agent takes. */
     String newSession() {
         if (this == OPENCODE) {

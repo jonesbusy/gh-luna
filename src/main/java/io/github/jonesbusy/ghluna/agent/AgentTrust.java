@@ -58,6 +58,10 @@ public class AgentTrust {
         }
     }
 
+    Path tasks() {
+        return file.resolveSibling("agent-tasks");
+    }
+
     /** A trusted folder as it was then. */
     private record Entry(String repository, Map<String, String> files) {}
 

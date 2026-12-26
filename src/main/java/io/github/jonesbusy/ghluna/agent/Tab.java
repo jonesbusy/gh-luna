@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.agent;
 
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -10,7 +11,10 @@ import java.util.regex.Pattern;
  * @param terminal Herdr's id of the terminal in that pane, such as {@code term_66377bd538b1a2}
  * @param name the agent's name in Herdr, which gh-luna gave it
  */
-public record Tab(String pane, String terminal, String name) {
+public record Tab(String pane, String terminal, String name, Optional<String> owner) {
+    public Tab(String pane, String terminal, String name) {
+        this(pane, terminal, name, Optional.empty());
+    }
 
     /** How the agent of a tab stands, by Herdr: never proof that a message arrived or that an answer ended. */
     public enum State {

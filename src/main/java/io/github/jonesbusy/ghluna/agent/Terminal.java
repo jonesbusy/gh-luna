@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 
 /** Interactive agent tabs. Agents checks trust and prepares the command and environment before launch. */
@@ -24,8 +25,15 @@ interface Terminal {
             List<String> arguments,
             String title,
             Map<String, String> environment,
-            boolean focus)
+            boolean focus,
+            Optional<String> owner)
             throws IOException;
+
+    /** Only agents with a Luna token are candidates for recovery. */
+    Map<Tab, Tab.Look> owned() throws IOException;
+
+    /** Refuse cleanup while a pane still refers to the task. */
+    void requireAbsent(String owner, Path folder) throws IOException;
 
     /** Submit once. Only the agent's record can confirm delivery. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;
