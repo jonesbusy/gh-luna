@@ -470,6 +470,45 @@ class AgentTabTest {
     }
 
     @Test
+    void whereTIsGoingIsNoLongerSaidOnceItIsThere() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.update(Command.DRAFT);
+        model.onTabFocused(id, Optional.empty());
+        assertEquals(Optional.empty(), note(model));
+
+        model.onTabState(id, Tab.State.GONE, false);
+        model.update(Command.DRAFT);
+        model.onTabFailed(id, "Herdr refused: no server");
+        assertEquals(Optional.empty(), note(model), "it opens no more");
+        assertEquals("Herdr refused: no server", run(model).message());
+    }
+
+    @Test
+    void whyAKeyWasRefusedGoesOnceTheRunStandsOtherwise() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabOpened(ask.runId(), new Agents.Opened(TAB, "c-1", true));
+        model.update(Command.DELETE);
+        assertEquals(Optional.of("It still runs: x stops it first"), note(model));
+
+        model.onAgentRecorded(ask.runId(), record(turn(sent("How is it built?"), "With **Maven**.", Ending.ANSWERING)));
+        assertTrue(note(model).isPresent(), "it still runs");
+        model.onAgentRecorded(ask.runId(), record(turn(sent("How is it built?"), "With **Maven**.", Ending.DONE)));
+        assertEquals(Optional.empty(), note(model));
+    }
+
+    @Test
+    void whyTheFocusDidNotMoveStays() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.update(Command.DRAFT);
+        model.onTabFocused(id, Optional.of("Herdr did not move the focus"));
+        model.onTabFocused(id, Optional.empty());
+        assertEquals(Optional.of("Herdr did not move the focus"), note(model));
+    }
+
+    @Test
     void aTabClosedBeforeItsAnswerSaysHowToGoOn() {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");

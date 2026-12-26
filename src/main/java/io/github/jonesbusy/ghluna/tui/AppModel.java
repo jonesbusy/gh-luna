@@ -17116,6 +17116,11 @@ public final class AppModel {
 
     static final String STAYS_READ_ONLY = "Stays read-only. For changes, press : on the overview for Write";
 
+    /** Said while {@code t} moves the focus to a conversation's tab, or opens the tab again first. */
+    static final String GOING_TO_TAB = "Going to its Herdr tab";
+
+    static final String REOPENING_TAB = "Opening its Herdr tab again on this conversation";
+
     /** Said where a run is asked for while {@code Delete} closes its tab. */
     static final String TAB_CLOSING = "Its Herdr tab is closing";
 
@@ -17245,6 +17250,17 @@ public final class AppModel {
         }
         Optional<AgentQuestion> run = follows.flatMap(agents::run);
         return run.isPresent() ? showRun(run.get()) : closeAgentPopup();
+    }
+
+    /** What {@code t} said it was doing is over: another note stays. */
+    private void clearTabNote(long runId) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing
+                && showing.runId() == runId
+                && showing.note()
+                        .filter(note -> note.equals(GOING_TO_TAB) || note.equals(REOPENING_TAB))
+                        .isPresent()) {
+            setAgentPopup(showing.withoutNote());
+        }
     }
 
     private Effect noteInRun(String text) {
@@ -17920,8 +17936,7 @@ public final class AppModel {
         if (run.session().isEmpty()) {
             return noteInRun(NOT_CONTINUABLE);
         }
-        setAgentPopup(showing.withNote(
-                run.tabOpen() ? "Going to its Herdr tab" : "Opening its Herdr tab again on this conversation"));
+        setAgentPopup(showing.withNote(run.tabOpen() ? GOING_TO_TAB : REOPENING_TAB));
         if (!run.tabOpen()) {
             agents = agents.with(run.reopening(now()));
         }
@@ -18216,6 +18231,7 @@ public final class AppModel {
 
     /** Its tab did not open, or a message could not go: the reason shows, and nothing more is sent. */
     public Effect onTabFailed(long runId, String message) {
+        clearTabNote(runId);
         tabbed(runId).ifPresent(run -> updateRun(run.tabFailed(TerminalText.clean(message), now())));
         return Effect.NONE;
     }
@@ -18226,6 +18242,9 @@ public final class AppModel {
     }
 
     public Effect onTabState(long runId, Tab.State state, boolean working) {
+        if (state == Tab.State.GONE) {
+            clearTabNote(runId);
+        }
         tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, working, now())));
         return Effect.NONE;
     }
@@ -18255,6 +18274,7 @@ public final class AppModel {
     /** {@code t}: the focus is in the tab, or why it is not. */
     public Effect onTabFocused(long runId, Optional<String> failure) {
         if (failure.isEmpty()) {
+            clearTabNote(runId);
             return Effect.NONE;
         }
         agentFailure(runId, TerminalText.clean(failure.get()).strip());
@@ -18324,8 +18344,20 @@ public final class AppModel {
      * announce it. A stop waiting for Enter on a run that ended meanwhile goes, and the screen says it ended first.
      */
     private void updateRun(AgentQuestion run) {
-        boolean shown = state.screen() == Screen.AGENTS
-                || agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == run.id();
+        Optional<AgentPopup.Showing> answer = agents.popup()
+                .filter(AgentPopup.Showing.class::isInstance)
+                .map(AgentPopup.Showing.class::cast)
+                .filter(showing -> showing.runId() == run.id());
+        // Why a key was refused holds while the run stands as it did: x stops it first, or the agent needs you
+        if (answer.filter(showing -> showing.note().isPresent()
+                                && showing.links().asked().isEmpty())
+                        .isPresent()
+                && agents.run(run.id())
+                        .filter(before -> before.running() != run.running() || before.needsYou() != run.needsYou())
+                        .isPresent()) {
+            setAgentPopup(answer.get().withoutNote());
+        }
+        boolean shown = state.screen() == Screen.AGENTS || answer.isPresent();
         agents = agents.with(shown && !run.running() ? run.withSeen() : run);
         AgentList list = agents.list();
         if (!run.running()

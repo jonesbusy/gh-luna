@@ -300,6 +300,10 @@ public sealed interface AgentPopup {
             return new Showing(runId, scroll, following, opening, Optional.of(value), removal, worktree, links);
         }
 
+        Showing withoutNote() {
+            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, worktree, links);
+        }
+
         Showing withOpening(Opening value) {
             return new Showing(runId, scroll, following, value, Optional.empty(), removal, worktree, links);
         }
