@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls   Issues   Actions 3   Releases
+╭ ╭ Fix a failed job with Claude Code · octocat/gh-luna ─╮─╮
+│ │ Job    test · failed at Run ./mvnw verify            │ │
+│ │ Mode   ○ Read-only: explain  ● Write: fix            │ │
+│ │        No sandbox · a new worktree and branch        │ │
+│ │ Log    34 lines to its provider, may hold secrets    │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+│ │                                                      │ │
+│ │ ctrl+s fix · tab to Read-only · esc cancel           │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ctrl+s  fix  tab  mode  ↑↓←→  move  esc  cancel          ✓

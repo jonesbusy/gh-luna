@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s send · enter new line · esc back                                  │─╯
+╰─│ ctrl+s ask · enter new line · esc back                                   │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  send  enter  new line  ↑↓←→  move  esc  back to agents        ✓ 13:00
+  ctrl+s  ask  enter  new line  ↑↓←→  move  esc  back to agents         ✓ 13:00

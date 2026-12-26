@@ -4105,8 +4105,11 @@ public final class AppView {
     }
 
     /** The keys of a log: a job that runs shows its steps, and End follows them. */
-    private static List<KeyMap.Hint> logHints(LogView log) {
-        return log.live().isPresent() ? KeyMap.FOLLOW_HINTS : KeyMap.LOG_HINTS;
+    private static List<KeyMap.Hint> logHints(LogView log, boolean failed) {
+        if (log.live().isPresent()) {
+            return KeyMap.FOLLOW_HINTS;
+        }
+        return failed ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
     }
 
     /**
@@ -7235,7 +7238,7 @@ public final class AppView {
                                                     : KeyMap.SECURITY_EMPTY_HINTS);
                 case RepoPopup.Run run -> {
                     List<KeyMap.Hint> hints = run.log().isPresent()
-                            ? logHints(run.log().get())
+                            ? logHints(run.log().get(), JobBrief.shown(state).isPresent())
                             : run.stepsShown()
                                     ? KeyMap.RUN_STEP_HINTS
                                     : run.artifacts().cursor().isPresent()
@@ -7367,7 +7370,7 @@ public final class AppView {
                             .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
-                        yield logHints(checks.log().get());
+                        yield logHints(checks.log().get(), JobBrief.shown(state).isPresent());
                     }
                     Optional<PullScreen> pull = state.open().work().pull();
                     if (pull.flatMap(PullScreen::proposed).isPresent()) {
@@ -12948,9 +12951,12 @@ public final class AppView {
         return bodyTextWidth(width);
     }
 
-    /** Rows of the question being typed: the popup less its borders, the agent, the folder and the footer. */
-    static int agentEditorRows(int height) {
-        return Math.max(1, height - 7);
+    /**
+     * Rows of the question being typed: the popup less its borders, the subject, the mode, the footer, and the rows that
+     * say what a mode does and which log goes.
+     */
+    static int agentEditorRows(AgentPopup.Asking asking, int height) {
+        return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() ? 1 : 0));
     }
 
     /** Rows of the answer: the popup less its borders, the state, the question and the footer. */
@@ -13021,7 +13027,7 @@ public final class AppView {
                 trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
-                KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.onIssue());
+                KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
             case AgentPopup.Showing showing -> {
                 if (showing.removal().isPresent()) {
                     yield KeyMap.CONFIRM_HINTS;
@@ -13086,7 +13092,10 @@ public final class AppView {
                         trusting,
                         width,
                         height,
-                        trusting.context().filter(IssueBrief::about).isPresent()
+                        trusting.tabs()
+                                        && trusting.context()
+                                                .filter(IssueBrief::about)
+                                                .isPresent()
                                 || trusting.follows()
                                         .flatMap(agents::run)
                                         .flatMap(AgentQuestion::task)
@@ -13123,8 +13132,8 @@ public final class AppView {
                 theme.label());
         wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         String title = looking.context()
-                .filter(IssueBrief::about)
-                .map(IssueBrief::delegate)
+                .filter(context -> IssueBrief.about(context) || JobBrief.about(context))
+                .map(context -> "Ask an agent · " + context)
                 .orElse(preparing ? "Delegate" : "Ask an agent");
         return popup(" " + title + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
@@ -13322,10 +13331,10 @@ public final class AppView {
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
                 (editor.onIssue()
-                                ? IssueBrief.delegate(editor.delegation()
-                                                .orElseThrow()
-                                                .context()) + " of "
-                                : editor.switchable() ? "Delegate work on " : "Ask about ")
+                                ? editor.delegation().orElseThrow().context() + " of "
+                                : editor.onJob()
+                                        ? "A failed job of "
+                                        : editor.switchable() ? "Delegate work on " : "Ask about ")
                         + editor.repo().fullName(),
                 theme.label()))));
         rows.add(lineElement(Line.empty()));
@@ -13353,49 +13362,127 @@ public final class AppView {
         String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
         Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
         Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
+        Optional<JobBrief> job = JobBrief.of(state, asking);
         String agent = asking.kind().title();
+        int room = agentTextWidth(width);
         if (asking.onIssue()) {
             boolean pending = issue.filter(IssueBrief::pending).isPresent();
-            elements.add(lineElement(agentIssueLine(brief, pending, agentTextWidth(width))));
+            elements.add(lineElement(agentIssueLine(brief, pending, room)));
+        } else if (asking.onJob()) {
+            elements.add(lineElement(agentJobLine(job, room)));
         } else {
             String about = context.isEmpty() ? "" : " · " + context;
             elements.add(lineElement(Line.from(
                     Span.styled(" Agent  ", theme.label()),
                     Span.styled(agent, Style.EMPTY.bold()),
-                    Span.styled(cut(about, agentTextWidth(width) - agent.length() - 8), theme.label()))));
+                    Span.styled(cut(about, room - agent.length() - 8), theme.label()))));
         }
-        boolean optional = brief.isPresent() && asking.edit().text().isBlank();
-        elements.add(lineElement(agentModeLine(asking, agentTextWidth(width))));
-        elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
+        boolean optional =
+                (brief.isPresent() || job.isPresent()) && asking.edit().text().isBlank();
+        if (asking.switchable()) {
+            elements.add(lineElement(agentModesLine(asking)));
+            elements.add(lineElement(line(
+                    cut("        " + agentLimits(asking), room),
+                    asking.write() ? Style.EMPTY.fg(theme.warning()) : theme.label())));
+        } else {
+            elements.add(lineElement(agentModeLine(asking, room)));
+        }
+        if (asking.onJob()) {
+            elements.add(lineElement(agentLogLine(job, agent, room)));
+        }
+        elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(asking, height))));
         Line footer;
         if (asking.discarding()) {
             footer = warningLine("Esc again drops your question; ctrl+s sends it");
         } else if (asking.note().isPresent()) {
             footer = warningLine(TerminalText.clean(asking.note().get()));
         } else {
-            String esc = asking.several() ? "esc back" : "esc cancel";
-            footer = line(
-                    (asking.onIssue() ? " ctrl+s delegate · " : " ctrl+s send · ")
-                            + (optional ? "instructions optional · " : "")
-                            + (asking.switchable() ? "tab mode · " : "")
-                            + (optional ? "" : "enter new line · ")
-                            + esc,
-                    theme.label());
+            footer = line(agentAskKeys(asking, optional, room), theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()
                 ? " Reply to " + asking.kind().title() + " · " + asking.repo().fullName() + " "
                 : " Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ";
         if (asking.onIssue()) {
-            title = " " + IssueBrief.delegate(context) + " to " + agent + " · "
+            title = " " + IssueBrief.titled(context, asking.write()) + (asking.write() ? " to " : " with ") + agent
+                    + " · " + asking.repo().fullName() + " ";
+        } else if (asking.onJob()) {
+            title = (asking.write() ? " Fix" : " Explain") + " a failed job with " + agent + " · "
                     + asking.repo().fullName() + " ";
         } else if (asking.write()) {
             title = " Delegate · " + asking.repo().fullName() + " ";
         }
-        return popup(title, elements).width(readerWidth(width)).length(height - 2);
+        return popup(title, elements)
+                .borderColor(asking.write() ? theme.warning() : theme.accent())
+                .width(readerWidth(width))
+                .length(height - 2);
     }
 
-    /** The issue handed over, by its title, with what goes with it. */
+    /** The keys of the question: on a narrow screen, those that say the least go first. */
+    private static String agentAskKeys(AgentPopup.Asking asking, boolean optional, int room) {
+        List<String> keys = new ArrayList<>();
+        keys.add("ctrl+s " + asking.verb(asking.write()));
+        if (asking.switchable()) {
+            keys.add("tab to " + (asking.write() ? "Read-only" : "Write"));
+        }
+        keys.add(optional ? "prompt optional" : "enter new line");
+        keys.add(asking.several() ? "esc back" : "esc cancel");
+        String all = " " + String.join(" · ", keys);
+        if (CharWidth.of(all) <= room) {
+            return all;
+        }
+        keys.remove(keys.size() - 2);
+        return " " + String.join(" · ", keys);
+    }
+
+    /** Both modes with what each does, the one on marked: Tab goes to the other. */
+    private Line agentModesLine(AgentPopup.Asking asking) {
+        boolean write = asking.write();
+        return Line.from(
+                Span.styled(" Mode   ", theme.label()),
+                Span.styled(
+                        (write ? "○" : "●") + " Read-only: " + asking.verb(false),
+                        write ? theme.label() : Style.EMPTY.fg(theme.success()).bold()),
+                Span.raw("  "),
+                Span.styled(
+                        (write ? "●" : "○") + " Write: " + asking.verb(true),
+                        write ? Style.EMPTY.fg(theme.warning()).bold() : theme.label()));
+    }
+
+    /** What the mode on lets the agent do, and where. */
+    private static String agentLimits(AgentPopup.Asking asking) {
+        boolean codex = asking.kind() == AgentKind.CODEX;
+        if (asking.write()) {
+            return (codex ? "Codex's workspace sandbox" : "No sandbox") + " · a new worktree and branch";
+        }
+        return "Changes nothing · " + (codex ? "shell in a read-only sandbox · " : "reads ") + asking.folder();
+    }
+
+    /** The failed job: its name and the step that failed. */
+    private Line agentJobLine(Optional<JobBrief> job, int room) {
+        String name = job.map(JobBrief::title).orElse("");
+        String step = job.map(JobBrief::step)
+                .filter(text -> !text.isEmpty())
+                .map(text -> " · failed at " + text)
+                .orElse(job.isEmpty() ? "its log is closed" : "");
+        String shown = cut(name, room - 8);
+        return Line.from(
+                Span.styled(" Job    ", theme.label()),
+                Span.styled(shown, Style.EMPTY.bold()),
+                Span.styled(cut(step, room - 8 - CharWidth.of(shown)), theme.label()));
+    }
+
+    /** That the log leaves the machine, and with what risk: GitHub masks only the secrets it knows. */
+    private Line agentLogLine(Optional<JobBrief> job, String agent, int room) {
+        String lines = plural(String.valueOf(job.map(JobBrief::lines).orElse(0)), "line");
+        String full = lines + " sent to " + agent + "'s provider · may hold secrets";
+        String text = CharWidth.of(full) <= room - 8 ? full : lines + " to its provider, may hold secrets";
+        return Line.from(
+                Span.styled(" Log    ", theme.label()),
+                Span.styled(cut(text, room - 8), Style.EMPTY.fg(theme.warning())));
+    }
+
+    /** The issue, by its title, with what goes with it. */
     private Line agentIssueLine(Optional<IssueBrief> brief, boolean pending, int room) {
         String name = brief.map(IssueBrief::title).orElse("");
         String state = pending ? "⋯ reading it" : brief.map(IssueBrief::said).orElse("could not be read");

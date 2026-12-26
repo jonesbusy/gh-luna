@@ -1,9 +1,9 @@
  ◆ oc...    Overview   Pulls   Issues   Actions   Releases
 ╭ ╭ Delegate · octocat/gh-luna ──────────────────────────╮─╮
 │ │ Agent  Claude Code                                   │ │
-│ │ Mode   Write · no sandbox · a new worktree           │ │
-│ │ Fix the build                                        │ │
-╰─│                                                      │─╯
+│ │ Mode   ○ Read-only: ask  ● Write: delegate           │ │
+│ │        No sandbox · a new worktree and branch        │ │
+╰─│ Fix the build                                        │─╯
 ╭ │                                                      │─╮
 │ │                                                      │ │
 │ │                                                      │ │
@@ -11,6 +11,6 @@
 ╰─│                                                      │─╯
 ╭ │                                                      │─╮
 │ │                                                      │ │
-╰─│ ctrl+s send · tab mode · enter new line · esc back   │─╯
+╰─│ ctrl+s delegate · tab to Read-only · esc back        │─╯
  m╰──────────────────────────────────────────────────────╯
-  ctrl+s  send  tab  mode  ↑↓←→  move  esc  back           ✓
+  ctrl+s  delegate  tab  mode  ↑↓←→  move  esc  back       ✓

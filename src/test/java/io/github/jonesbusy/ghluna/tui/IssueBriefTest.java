@@ -51,7 +51,7 @@ class IssueBriefTest {
     }
 
     /** {@code :} on the issue, up to the editor. */
-    private static AppModel asking(AppModel model, boolean tabs) {
+    static AppModel asking(AppModel model, boolean tabs) {
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
         model.onAgentsFound(
                 find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
@@ -59,7 +59,7 @@ class IssueBriefTest {
     }
 
     /** The worktree is made and the agent runs in its tab: the first message goes. */
-    private static Effect.TabAgent launched(AppModel model, Effect.PrepareTask prepare) {
+    static Effect.TabAgent launched(AppModel model, Effect.PrepareTask prepare) {
         var launch = assertInstanceOf(
                 Effect.LaunchTask.class,
                 model.onPrepared(
@@ -137,33 +137,39 @@ class IssueBriefTest {
     }
 
     @Test
-    void readOnlyIsNotOfferedOnAnIssue() {
+    void tabExplainsTheIssueInstead() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), true);
-        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")));
 
         model.update(Command.NEXT_TAB);
 
-        assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE), "tab changes nothing");
+        String frame = ScreensGoldenTest.frame(model, 80, 24);
+        assertTrue(frame.contains("Explain issue #7 with Claude Code"), frame);
+        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE), "no worktree");
+        assertEquals("octocat/gh-luna Issue #7\n" + IssueBrief.READ, run(model).question());
+        assertTrue(ask.message().orElseThrow().contains(IssueBrief.MARK));
     }
 
     @Test
-    void herdrAppCannotDelegateAnIssue() {
+    void herdrAppExplainsAnIssueOnly() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), false);
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")));
+        model.update(Command.NEXT_TAB);
 
-        var refused = assertInstanceOf(
-                AgentPopup.Refused.class, model.state().agents().popup().orElseThrow());
-        assertEquals(AppModel.ISSUE_NEEDS_HERDR, refused.message());
+        var ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
+
+        assertTrue(ask.prompt().contains(IssueBrief.READ + "\n\n" + IssueBrief.MARK), ask.prompt());
     }
 
     @Test
     void theAgentsAreChosenForTheIssue() {
         AppModel model = opened(IssueFixtures.open(), COMMENTS);
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Delegate issue #7"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Ask an agent · Issue #7"));
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.PI), AgentFixtures.trusted(), true));
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Delegate issue #7 of octocat/gh-luna"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Issue #7 of octocat/gh-luna"));
     }
 
     @Test

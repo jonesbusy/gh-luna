@@ -16987,11 +16987,6 @@ public final class AppModel {
     /** Said where a question about an issue would go without it. */
     static final String ISSUE_PENDING = "Still reading the issue and its comments: press ctrl+s again in a moment";
 
-    /** Said where {@code :} is pressed on an issue in Herdr App, which only answers questions. */
-    static final String ISSUE_NEEDS_HERDR =
-            "Delegating an issue needs Herdr: Herdr App only answers read-only questions."
-                    + " To ask one, press : on the overview";
-
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
@@ -17013,8 +17008,8 @@ public final class AppModel {
             + " Delete there (;) to ask another";
 
     /**
-     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue or pull request; on the
-     * agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
+     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue or pull request, or
+     * the log of a failed job; on the agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
      * every answer is, as {@code ;} does. The agents are looked for and the folder checked off the screen's thread
      * before anything is typed.
      */
@@ -17030,18 +17025,25 @@ public final class AppModel {
             }
             return newQuestion(run.get().repo(), run.get().folder(), Optional.empty());
         }
+        Optional<JobBrief> job = JobBrief.shown(state);
+        if (job.isPresent()) {
+            return ask(state.open(), job.get().label());
+        }
         if (onOverview() || (detailOpen() && agentsReachable())) {
             if (state.overlaid() || state.open().proposed().isPresent()) {
                 return Effect.NONE;
             }
-            OpenRepo open = state.open();
-            if (open.path().isEmpty()) {
-                setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
-                return Effect.NONE;
-            }
-            return newQuestion(open.repo(), open.path().get(), Optional.of(taskContext(open)));
+            return ask(state.open(), taskContext(state.open()));
         }
         return agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
+    }
+
+    private Effect ask(OpenRepo open, String context) {
+        if (open.path().isEmpty()) {
+            setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
+            return Effect.NONE;
+        }
+        return newQuestion(open.repo(), open.path().get(), Optional.of(context));
     }
 
     /** What a write task started here is about: the pull request or the issue open, or nothing for the repository. */
@@ -17204,7 +17206,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         int room = AppView.agentTextWidth(width);
-        TextEdit edit = edited(asking.edit(), command, room, Math.max(1, AppView.agentEditorRows(height) - 1));
+        TextEdit edit = edited(asking.edit(), command, room, Math.max(1, AppView.agentEditorRows(asking, height) - 1));
         if (edit != null) {
             setAgentPopup(asking.with(edit));
             return Effect.NONE;
@@ -17216,7 +17218,9 @@ public final class AppModel {
                     setAgentPopup(asking.withNote(ISSUE_PENDING));
                     yield Effect.NONE;
                 }
-                Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
+                Optional<String> brief = issue.flatMap(IssueBrief::of)
+                        .map(IssueBrief::text)
+                        .or(() -> JobBrief.of(state, asking).map(JobBrief::text));
                 if (asking.edit().text().isBlank() && brief.isEmpty()) {
                     setAgentPopup(asking.withNote(
                             asking.onIssue()
@@ -17251,10 +17255,10 @@ public final class AppModel {
 
     /**
      * Ctrl+S on the question: the run starts with its own id, and the popup follows it. The limit is checked again: runs
-     * may have started from another popup while this one waited. The issue of {@code brief} goes after the question, which
-     * may be empty then.
+     * may have started from another popup while this one waited. The issue or the failed job of {@code brief} goes after the
+     * question, which may be empty then.
      */
-    private Effect startAgent(AgentPopup.Asking asking, Optional<IssueBrief> brief) {
+    private Effect startAgent(AgentPopup.Asking asking, Optional<String> brief) {
         Optional<String> full = refused(asking);
         if (full.isPresent()) {
             setAgentPopup(asking.withNote(full.get()));
@@ -17280,9 +17284,9 @@ public final class AppModel {
             return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
         }
         if (question.isEmpty()) {
-            question = IssueBrief.WRITE;
+            question = asking.unwritten();
         }
-        String issue = brief.map(value -> "\n\n" + value.text()).orElse("");
+        String added = brief.map(value -> "\n\n" + value).orElse("");
         if (asking.delegation().isPresent()) {
             AgentPopup.Delegation plan = asking.delegation().get();
             if (!plan.context().isEmpty()) {
@@ -17290,7 +17294,7 @@ public final class AppModel {
             }
             if (asking.write()) {
                 AgentTask task = AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context());
-                AgentQuestion run = AgentQuestion.task(id, task, question, question + issue, now());
+                AgentQuestion run = AgentQuestion.task(id, task, question, question + added, now());
                 agents = agents.started(run).withChosen(asking.kind());
                 preparing = id;
                 setAgentPopup(
@@ -17299,7 +17303,7 @@ public final class AppModel {
             }
         }
         if (asking.inTab()) {
-            String sent = prompt(asking.repo(), question + issue);
+            String sent = prompt(asking.repo(), question + added);
             AgentQuestion run =
                     AgentQuestion.inTab(id, asking.repo(), asking.folder(), asking.kind(), question, sent, now());
             agents = agents.started(run).withChosen(asking.kind());
@@ -17310,7 +17314,7 @@ public final class AppModel {
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
         return new Effect.AskAgent(
-                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question + issue));
+                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question + added));
     }
 
     /** Why the question typed cannot start now. A follow-up needs no new place in the list, but its conversation. */
@@ -17741,10 +17745,6 @@ public final class AppModel {
                 .flatMap(agents::run)
                 .map(AgentQuestion::tabbed)
                 .orElse(lookup.tabs());
-        if (!tabs && looking.context().filter(IssueBrief::about).isPresent()) {
-            setAgentPopup(new AgentPopup.Refused(ISSUE_NEEDS_HERDR));
-            return Effect.NONE;
-        }
         AgentTrust.Inspection seen = lookup.inspection().get();
         AgentPopup.Trusting trusting = new AgentPopup.Trusting(
                 requestId, looking.repo(), seen, installed, looking.follows(), false, tabs, looking.context());
@@ -17777,7 +17777,7 @@ public final class AppModel {
         AgentPopup.Asking question = AgentPopup.Asking.of(
                 trusted.repo(), trusted.seen().folder(), installed, kind, trusted.follows(), note, trusted.tabs());
         AgentPopup.Asking editor = trusted.context()
-                .map(context -> question.delegate(AgentPopup.Delegation.of(context)))
+                .map(context -> question.delegate(AgentPopup.Delegation.of(context, trusted.tabs())))
                 .orElse(question);
         if (editor.several()) {
             return AgentPopup.Choosing.of(editor);

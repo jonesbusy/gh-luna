@@ -125,10 +125,12 @@ confirm it.
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
 - **Delegate work** with `:` in Herdr from a clone’s overview, issue or pull request. Choose an agent and press `Tab` for Write. This starts Claude Code,
-  OpenCode, pi or Codex in a new worktree and branch. From an issue it is always Write: the agent gets the
-  description and comments, and your prompt is optional. The agent has its normal permissions and can run shell commands.
+  OpenCode, pi or Codex in a new worktree and branch. From an issue, the agent gets the
+  description and comments, and your prompt is optional. In Write, the agent has its normal permissions and can run shell commands.
   The worktree inherits the trust you gave the clone. Removing the task keeps its worktree. On `Y`, `Delete` removes
   it with its uncommitted changes, after a confirmation. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+- **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
+  worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
@@ -207,7 +209,7 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `:` | Ask from a clone’s overview, issue or PR. On an issue it always delegates (Herdr only): its content goes with the prompt, which is optional. `Ctrl+S` sends. Elsewhere in Herdr, `Tab` switches between Read-only and Write. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
+| `:` | Ask from a clone’s overview, issue or PR, or in the log of a failed job. The issue or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain) and Write (delegate, fix). On the agents screen: ask about the run's repository; elsewhere: the agents screen |
 | `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |

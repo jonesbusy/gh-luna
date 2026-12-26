@@ -1,8 +1,8 @@
  ◆  Overview   Pulls   Issues 1   Actions   Releases
 ╭ ╭ Delegate issue #7 to Claude Code · octocat/gh-luna ──╮─╮
 │ │ Issue  Crash on start · 2 comments                   │ │
-│ │ Mode   Write · no sandbox · a new worktree           │ │
-│ │                                                      │ │
+│ │ Mode   ○ Read-only: explain  ● Write: delegate       │ │
+│ │        No sandbox · a new worktree and branch        │ │
 │ │                                                      │ │
 │ │                                                      │ │
 ╰─│                                                      │─╯
@@ -11,6 +11,6 @@
 │ │                                                      │ │
 │ │                                                      │ │
 │ │                                                      │ │
-│ │ ctrl+s delegate · instructions optional · esc cancel │ │
+│ │ ctrl+s delegate · tab to Read-only · esc cancel      │ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
-  ctrl+s  delegate  ↑↓←→  move  esc  cancel                ⋯
+  ctrl+s  delegate  tab  mode  ↑↓←→  move  esc  cancel     ⋯

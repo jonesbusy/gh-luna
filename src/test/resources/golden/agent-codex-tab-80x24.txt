@@ -1,9 +1,9 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
 │ │ Agent  Codex                                                             │ │
-│ │ Mode   Read-only · shell in a read-only sandbox · /work/gh-luna          │ │
-│ │ How is it built?                                                         │ │
-╰─│                                                                          │─╯
+│ │ Mode   ● Read-only: ask  ○ Write: delegate                               │ │
+│ │        Changes nothing · shell in a read-only sandbox · /work/gh-luna    │ │
+╰─│ How is it built?                                                         │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s send · tab mode · enter new line · esc back                       │─╯
+╰─│ ctrl+s ask · tab to Write · enter new line · esc back                    │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  send  tab  mode  enter  new line  ↑↓←→  move  esc  back       ✓ 13:00
+  ctrl+s  ask  tab  mode  enter  new line  ↑↓←→  move  esc  back        ✓ 13:00

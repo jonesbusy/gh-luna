@@ -647,7 +647,7 @@ class ActionsTest {
         assertTrue(popup(model).isEmpty());
     }
 
-    private static AppModel pullWithChecks() {
+    static AppModel pullWithChecks() {
         return PullFixtures.openPull(PullFixtures.withChecks(
                 PullFixtures.detail(PullFixtures.clean()),
                 List.of(
