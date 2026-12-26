@@ -1306,6 +1306,13 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own.
+   An issue, a pull request or a commit the answers name (`#12`, `GH-12`, `owner/name#12`, or a GitHub address) is a
+   link, also while the agent answers. `#12` is in the repository of the question, whichever is on screen, and your own
+   questions show as typed, without links. `]` and `[` choose a link through the whole conversation, which stops
+   following the answer; `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the browser, `O`
+   copies it, and `Esc` lets it go. `J` lists the issues and pull requests, and a click works as in the other texts.
+   `Esc` on the item opened comes back to the conversation, at the same scroll and with the link still chosen (`back to
+   the answer`); `Tab` there leaves for the tabs of its repository instead.
 7. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
    again. Type your instructions, then press `Ctrl+S` to send them to the same read-only agent.
    - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep

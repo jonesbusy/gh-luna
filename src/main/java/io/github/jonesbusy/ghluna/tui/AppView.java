@@ -5166,6 +5166,16 @@ public final class AppView {
                 stacked);
     }
 
+    /** Esc on an item opened from an agent's conversation goes back there, once no other item is left behind it. */
+    private static List<KeyMap.Hint> withAnswerBack(List<KeyMap.Hint> hints, RepoWork work) {
+        boolean last = work.detail()
+                .filter(detail -> detail.back().isEmpty() && detail.left().isEmpty())
+                .isPresent();
+        return last && work.conversation().isPresent()
+                ? KeyMap.withLinked(hints, false, Optional.of("the answer"))
+                : hints;
+    }
+
     /** What Esc goes back to from an item J, the stack popup or [ ] opened: the stack when its popup waits there. */
     private static String backName(DetailScreen back) {
         if (back instanceof PullScreen pull
@@ -6915,6 +6925,7 @@ public final class AppView {
         if (text.isEmpty() || text.get().links().isEmpty()) {
             return hints;
         }
+        List<CommentText.Link> links = text.get().links();
         Optional<CommentText.Link> chosen =
                 text.get().chosen(state.open().work().link());
         List<KeyMap.Hint> shown = new ArrayList<>();
@@ -6926,21 +6937,48 @@ public final class AppView {
                 shown.add(hint);
             }
         }
-        List<KeyMap.Hint> added = new ArrayList<>(List.of(KeyMap.LINK_HINT));
-        if (chosen.isPresent()) {
-            if (CommentText.numbered(chosen.get().target()).isPresent()) {
-                added.add(new KeyMap.Hint("enter", "open"));
-            }
-            added.add(new KeyMap.Hint("o", "browser"));
-        }
         int scroll = shown.stream().map(KeyMap.Hint::key).toList().indexOf("↑↓");
-        shown.addAll(scroll < 0 ? Math.min(1, shown.size()) : scroll + 1, added);
+        shown.addAll(scroll < 0 ? Math.min(1, shown.size()) : scroll + 1, linkHints(chosen));
         // J lists the issues and pull requests of the text: before the last two hints, it drops first on a narrow bar
-        if (text.get().links().stream()
-                .anyMatch(link -> CommentText.numbered(link.target()).isPresent())) {
+        if (linksToItem(links)) {
             shown.add(Math.max(0, shown.size() - 2), KeyMap.TEXT_LINKS_HINT);
         }
         return List.copyOf(shown);
+    }
+
+    /** The keys that act on the links of a text: ], then Enter and o once one is chosen. */
+    private static List<KeyMap.Hint> linkHints(Optional<CommentText.Link> chosen) {
+        List<KeyMap.Hint> hints = new ArrayList<>(List.of(KeyMap.LINK_HINT));
+        if (chosen.isPresent()) {
+            if (CommentText.numbered(chosen.get().target()).isPresent()) {
+                hints.add(new KeyMap.Hint("enter", "open"));
+            }
+            hints.add(new KeyMap.Hint("o", "browser"));
+        }
+        return hints;
+    }
+
+    private static boolean linksToItem(List<CommentText.Link> links) {
+        return links.stream()
+                .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
+    }
+
+    /** The keys of a conversation with a link, right after Esc, since a narrow bar drops the middle ones. */
+    private static List<KeyMap.Hint> withConversationLinks(
+            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen) {
+        List<KeyMap.Hint> added = linkHints(chosen);
+        if (linksToItem(links)) {
+            added.add(KeyMap.TEXT_LINKS_HINT);
+        }
+        List<KeyMap.Hint> shown = new ArrayList<>(hints);
+        shown.addAll(shown.stream().map(KeyMap.Hint::key).toList().indexOf("esc") + 1, added);
+        return List.copyOf(shown);
+    }
+
+    private static List<KeyMap.Hint> textLinksHints(TextLinks list) {
+        return list.rows().isEmpty()
+                ? List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"))
+                : KeyMap.LINKS_HINTS;
     }
 
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
@@ -6951,7 +6989,7 @@ public final class AppView {
             return KeyMap.DOCTOR_HINTS;
         }
         if (state.agents().popup().isPresent()) {
-            return agentHints(state.agents(), state.agents().popup().get());
+            return agentHints(state.agents(), state.agents().popup().get(), width);
         }
         if (state.repoAction().isPresent()) {
             RepoAction action = state.repoAction().get();
@@ -6977,9 +7015,7 @@ public final class AppView {
         }
         Optional<TextLinks> textLinks = TextLinks.shown(state, width);
         if (textLinks.isPresent()) {
-            return textLinks.get().rows().isEmpty()
-                    ? List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"))
-                    : KeyMap.LINKS_HINTS;
+            return textLinksHints(textLinks.get());
         }
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();
@@ -7437,12 +7473,12 @@ public final class AppView {
                                 .isEmpty();
                 List<KeyMap.Hint> hints = KeyMap.withCheckOut(
                         KeyMap.withBase(pullHints(pull, state.picker().login()), base), checkOut);
-                return backHome(state.home(), hints);
+                return backHome(state.home(), withAnswerBack(hints, open.work()));
             }
             if (open.work().issue().isPresent()) {
                 List<KeyMap.Hint> hints =
                         issueHints(open.work().issue().get(), state.picker().login());
-                return backHome(state.home(), hints);
+                return backHome(state.home(), withAnswerBack(hints, open.work()));
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -13029,7 +13065,7 @@ public final class AppView {
     }
 
     /** What each step of the agent popup lets the keys do. */
-    private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup) {
+    private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup, int width) {
         return switch (popup) {
             case AgentPopup.Looking _ -> KeyMap.AGENT_CLOSE_HINTS;
             case AgentPopup.Refused refused ->
@@ -13051,18 +13087,31 @@ public final class AppView {
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
                     yield KeyMap.AGENT_OPEN_HINTS;
                 }
-                Optional<AgentQuestion> run = agents.run(showing.runId());
-                boolean tabbed = run.filter(AgentQuestion::tabbed).isPresent();
-                if (run.filter(AgentQuestion::running).isPresent()) {
-                    yield tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
+                if (showing.links().list().isPresent()) {
+                    yield textLinksHints(showing.links().list().get());
                 }
-                yield KeyMap.agentEndedHints(
-                        run.filter(AgentQuestion::continuable).isPresent(),
-                        tabbed,
-                        showing.opening() == AgentPopup.Showing.Opening.NO
-                                && run.filter(AgentQuestion::removable).isPresent());
+                Optional<AgentQuestion> run = agents.run(showing.runId());
+                List<KeyMap.Hint> hints = runHints(run, showing);
+                List<CommentText.Link> links = run.map(
+                                shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
+                        .orElse(List.of());
+                yield links.isEmpty()
+                        ? hints
+                        : withConversationLinks(hints, links, showing.links().link(links));
             }
         };
+    }
+
+    private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {
+        boolean tabbed = run.filter(AgentQuestion::tabbed).isPresent();
+        if (run.filter(AgentQuestion::running).isPresent()) {
+            return tabbed ? KeyMap.agentTabHints(run.orElseThrow().steerable()) : KeyMap.AGENT_RUNNING_HINTS;
+        }
+        return KeyMap.agentEndedHints(
+                run.filter(AgentQuestion::continuable).isPresent(),
+                tabbed,
+                showing.opening() == AgentPopup.Showing.Opening.NO
+                        && run.filter(AgentQuestion::removable).isPresent());
     }
 
     private Style agentStyle(AgentQuestion.Status status) {
@@ -13110,6 +13159,11 @@ public final class AppView {
                                 AgentQuestion named = showing.removal().get();
                                 return stack(
                                         answer, agentConfirmation(named, List.of(named), showing.worktree(), width));
+                            }
+                            if (showing.links().list().isPresent()) {
+                                return stack(
+                                        answer,
+                                        textLinksDialog(showing.links().list().get(), run.repo(), width, height));
                             }
                             return showing.opening() == AgentPopup.Showing.Opening.PROPOSED
                                     ? stack(answer, agentOpenDialog(run, width))
@@ -13524,9 +13578,10 @@ public final class AppView {
             reason.forEach(row -> elements.add(lineElement(line(" " + row, agentStyle(run.status())))));
             elements.add(lineElement(Line.empty()));
         }
+        Optional<CommentText.Link> chosen = showing.links().link(CommentText.links(rows));
         List<Line> text = new ArrayList<>();
         for (int index = start; index < end; index++) {
-            text.add(indented(rowSpans(rows.get(index))));
+            text.add(indented(markedSpans(rows.get(index), chosen, index)));
         }
         elements.add(lines(text, visible));
         Line footer;

@@ -461,6 +461,10 @@
   closed.
   A child agent must start in a process group of its own (`Agents.ofItsOwn`): Herdr names a pane after an agent it finds
   in the foreground group, and would show gh-luna's pane as that agent.
+  Its links are not a `LinkedText`, since the popup is not tied to the open repository: `Showing.links`
+  (`ConversationLinks`) holds the chosen one, known by its target since the rows change while the agent answers, J's
+  `TextLinks` and the item being resolved. `openFromConversation` keeps the screen, the open repository and the popup in
+  `RepoWork.conversation` (`ConversationBack`), which goes with the open item, and `closeDetail` restores them.
   `AgentPopup.Showing` follows a run; Esc closes it while the run goes on, and `AgentState.reported` puts its line above
   the status bar of every screen until its end was seen. `GhLunaApp` runs the effects through `AgentWork`, off the
   screen's thread: it groups a run's events (`AgentWork.GROUPED`), ticks the screen while a run says nothing, and stops a

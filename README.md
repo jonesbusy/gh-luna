@@ -132,7 +132,8 @@ confirm it.
   confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
-  Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
+  Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
+  (`]` chooses it, `J` lists them all), and `Esc` comes back to the answer. In [Herdr](https://herdr.dev) each
   question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab.
   A message that did not go comes back in the editor on `R`, and none is sent twice by itself.
   Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
@@ -213,7 +214,7 @@ Then:
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
-| `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file or the README; `Enter` opens a `#12` in gh-luna |
+| `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |
 | `J` | Pull request or issue: its linked and mentioned items. In a text with links: the issues and pull requests it links to |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |

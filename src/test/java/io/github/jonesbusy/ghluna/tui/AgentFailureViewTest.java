@@ -28,7 +28,8 @@ class AgentFailureViewTest {
 
     /** The answer's rows from {@code first} to {@code last}, one-based, are on screen, and the row after is not. */
     private static void showsRows(String frame, AgentQuestion run, int first, int last) {
-        List<CommentText.Row> rows = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), true);
+        List<CommentText.Row> rows =
+                AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), CommentText.Links.NONE, true);
         for (int index = first - 1; index < last; index++) {
             String text = rows.get(index).text();
             if (!text.isBlank()) {
@@ -73,7 +74,7 @@ class AgentFailureViewTest {
     void theModelScrollsByTheRowsTheViewShows() {
         AppModel model = AgentPopupGoldenTest.failedAfterLongAnswer(REASON);
         AgentQuestion run = run(model);
-        int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), true)
+        int total = AgentAnswerText.rows(run.answer(), AppView.agentTextWidth(80), CommentText.Links.NONE, true)
                 .size();
         int visible = AppView.agentVisibleRows(run, 80, 24);
 

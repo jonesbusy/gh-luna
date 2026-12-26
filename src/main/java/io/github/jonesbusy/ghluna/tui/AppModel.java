@@ -1537,6 +1537,7 @@ public final class AppModel {
             return switch (action) {
                 case Action.Type typed -> typeQuestion(new String(Character.toChars(typed.codePoint())));
                 case Action.Paste paste -> typeQuestion(paste.text());
+                case Action.OpenLink link -> openConversationLink(link.url());
                 default -> Effect.NONE;
             };
         }
@@ -1644,6 +1645,10 @@ public final class AppModel {
 
     /** GitHub said what the reference is: it opens, unless the user has left the place it was clicked on. */
     public Effect onReference(long requestId, WorkItem.Kind kind) {
+        Optional<ItemRef> asked = answeredInConversation(requestId);
+        if (asked.isPresent()) {
+            return openFromConversation(asked.get(), kind);
+        }
         Optional<ReferenceRead> read = answeredReference(requestId);
         if (read.isEmpty() || movedOnFromReference()) {
             return Effect.NONE;
@@ -1708,6 +1713,11 @@ public final class AppModel {
     }
 
     public void onReferenceFailure(long requestId, String message) {
+        Optional<ItemRef> asked = answeredInConversation(requestId);
+        if (asked.isPresent()) {
+            noteInRun("Cannot open " + conversationName(asked.get()) + ": " + message);
+            return;
+        }
         answeredReference(requestId)
                 .ifPresent(read -> referenceNote(Note.refused("Cannot open "
                         + (read.target().repo().equals(read.repo())
@@ -1753,8 +1763,11 @@ public final class AppModel {
 
     /** GitHub said what the references of the conversation are: kept unless the user has left the item since. */
     public void onMentions(long requestId, List<Linked> mentioned) {
+        if (updatedConversationList(requestId, list -> list.answered(requestId, mentioned))) {
+            return;
+        }
         if (textLinksAsked(requestId)) {
-            setTextLinks(state.open().work().textLinks().map(list -> list.answered(requestId, mentioned)));
+            setRepoTextLinks(state.open().work().textLinks().map(list -> list.answered(requestId, mentioned)));
             return;
         }
         if (state.open() != null && state.open().work().detail().isPresent()) {
@@ -1764,8 +1777,11 @@ public final class AppModel {
 
     /** The references could not be read: a text's list keeps its rows without titles, with {@code message}. */
     public void onMentionsFailure(long requestId, String message) {
+        if (updatedConversationList(requestId, list -> list.failed(requestId, message))) {
+            return;
+        }
         if (textLinksAsked(requestId)) {
-            setTextLinks(state.open().work().textLinks().map(list -> list.failed(requestId, message)));
+            setRepoTextLinks(state.open().work().textLinks().map(list -> list.failed(requestId, message)));
             return;
         }
         onMentionsFailure(requestId);
@@ -1835,13 +1851,9 @@ public final class AppModel {
                 if (links.isEmpty()) {
                     yield Optional.of(Effect.NONE);
                 }
-                boolean back = command == Command.PREVIOUS_LINK;
-                int at = chosen.isPresent() ? current.index() : -1;
-                int next = Math.floorMod(at < 0 && back ? -1 : at + (back ? -1 : 1), links.size());
-                int row = links.get(next).row();
-                int top = row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll;
+                int next = nextLink(command, chosen.isPresent() ? current.index() : -1, links.size());
                 setLink(new ChosenLink(text.get().place(), next));
-                yield Optional.of(scrollTo.apply(Math.max(0, top)));
+                yield Optional.of(scrollTo.apply(inSight(links.get(next).row(), scroll, visible)));
             }
             case OPEN ->
                 chosen.map(link -> referenceOnScreen(link.target())
@@ -1850,25 +1862,37 @@ public final class AppModel {
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
             case LINKED ->
-                Optional.of(openTextLinks(TextLinks.of(
-                        text.get().place(),
-                        TextLinks.name(state),
-                        text.get().links(),
-                        state.open().repo(),
-                        Optional.empty(),
-                        List.of())));
+                Optional.of(openTextLinks(
+                        TextLinks.of(
+                                text.get().place(),
+                                TextLinks.name(state),
+                                text.get().links(),
+                                state.open().repo(),
+                                Optional.empty(),
+                                List.of()),
+                        state.open().repo()));
             default -> Optional.empty();
         };
     }
 
+    /** The link ] or [ goes to from the one at {@code at}, or -1 for none: past the last one, the first. */
+    private static int nextLink(Command command, int at, int count) {
+        boolean back = command == Command.PREVIOUS_LINK;
+        return Math.floorMod(at < 0 && back ? -1 : at + (back ? -1 : 1), count);
+    }
+
+    /** The scroll that shows {@code row} among {@code visible} rows, {@code scroll} itself when it already does. */
+    private static int inSight(int row, int scroll, int visible) {
+        return Math.max(0, row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll);
+    }
+
     /**
-     * The key J on a text with links: its one issue or pull request of this repository opens at once, as on a pull
+     * The key J on a text with links: its one issue or pull request of {@code repo}, its own repository, opens at once, as on a pull
      * request's screen; otherwise the list opens, with a note when the text links to none, and GitHub is asked what the
      * first ones are.
      */
-    private Effect openTextLinks(TextLinks list) {
-        if (list.rows().size() == 1
-                && list.rows().getFirst().reference().repo().equals(state.open().repo())) {
+    private Effect openTextLinks(TextLinks list, RepoRef repo) {
+        if (list.rows().size() == 1 && list.rows().getFirst().reference().repo().equals(repo)) {
             return openTextLink(list.rows().getFirst());
         }
         return askTextLinks(list);
@@ -1911,6 +1935,12 @@ public final class AppModel {
      * the list. An item GitHub has not said the kind of is asked first, as a link is.
      */
     private Effect openTextLink(TextLinks.Row row) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing) {
+            setTextLinks(Optional.empty());
+            return row.item()
+                    .map(item -> openFromConversation(row.reference(), item.kind()))
+                    .orElseGet(() -> askInConversation(row.reference()));
+        }
         Optional<DetailScreen> shown = state.open().work().detail();
         boolean waits = shown.map(detail ->
                         detail.proposed().isPresent() || detail.running().isPresent())
@@ -1931,7 +1961,16 @@ public final class AppModel {
                 : openOverPage(target.repo(), kind, target.number());
     }
 
+    /** The list over the text the keys go to: the agent's conversation covers the repository's texts. */
     private Effect setTextLinks(Optional<TextLinks> value) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            setAgentPopup(showing.withLinks(showing.links().withList(value)));
+            return Effect.NONE;
+        }
+        return setRepoTextLinks(value);
+    }
+
+    private Effect setRepoTextLinks(Optional<TextLinks> value) {
         setOpen(state.open().withWork(state.open().work().withTextLinks(value)));
         return Effect.NONE;
     }
@@ -2589,13 +2628,15 @@ public final class AppModel {
         RepoRef repo = state.open().repo();
         List<Linked> known = new ArrayList<>(detail.get().mentions().items().orElse(List.of()));
         detail.get().reachable().ifPresent(known::addAll);
-        return openTextLinks(TextLinks.of(
-                TextLinks.readerPlace(repo, detail.get().number(), reader),
-                TextLinks.name(state),
-                links,
-                repo,
-                Optional.of(new ItemRef(repo, detail.get().number())),
-                known));
+        return openTextLinks(
+                TextLinks.of(
+                        TextLinks.readerPlace(repo, detail.get().number(), reader),
+                        TextLinks.name(state),
+                        links,
+                        repo,
+                        Optional.of(new ItemRef(repo, detail.get().number())),
+                        known),
+                repo);
     }
 
     private Effect toggleStale() {
@@ -14759,6 +14800,9 @@ public final class AppModel {
             }
             return shown;
         }
+        if (detail.left().isEmpty() && state.open().work().conversation().isPresent()) {
+            return backToConversation(state.open().work().conversation().get());
+        }
         if (detail.left().isPresent()) {
             // The repository J or a reference left, as it was: read again, lists and item, as a screen kept behind may
             // have missed answers, and so does the page a reference was opened from
@@ -17344,7 +17388,7 @@ public final class AppModel {
     }
 
     /**
-     * A run: it scrolls, x stops it, y copies the answer, R asks more in the same conversation, t opens it in the agent's
+     * A run: it scrolls, ] and [ choose a link and J lists them, x stops it, y copies the answer, R asks more in the same conversation, t opens it in the agent's
      * own interface once Enter confirmed, n asks another question about the same repository, ; shows it on the agents
      * screen, and Esc leaves it running.
      */
@@ -17382,6 +17426,9 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        if (showing.links().list().isPresent()) {
+            return textLinksCommand(showing.links().list().get(), command, pageRows);
+        }
         int visible = AppView.agentVisibleRows(run, width, height);
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
@@ -17391,6 +17438,10 @@ public final class AppModel {
             int next = Math.min(Math.max(start + step.getAsInt(), 0), last);
             setAgentPopup(showing.scrolled(next, next >= last));
             return Effect.NONE;
+        }
+        Optional<Effect> linked = conversationLinkCommand(showing, run, command, visible);
+        if (linked.isPresent()) {
+            return linked.get();
         }
         return switch (command) {
             case CLOSE_OVERLAY, AGENT -> closeAgentPopup();
@@ -17438,6 +17489,226 @@ public final class AppModel {
             }
             default -> Effect.NONE;
         };
+    }
+
+    /**
+     * The keys of the links of a conversation, as {@link #linkCommand} has them for the texts of a repository. Choosing
+     * one stops the view from following the answer.
+     */
+    private Optional<Effect> conversationLinkCommand(
+            AgentPopup.Showing showing, AgentQuestion run, Command command, int visible) {
+        List<CommentText.Row> rows = AgentAnswerText.rows(run, AppView.agentTextWidth(width));
+        List<CommentText.Link> links = CommentText.links(rows);
+        Optional<CommentText.Link> chosen = showing.links().link(links);
+        return switch (command) {
+            case NEXT_LINK, PREVIOUS_LINK -> {
+                if (!links.isEmpty()) {
+                    int next = nextLink(command, showing.links().index(links), links.size());
+                    int last = Math.max(0, rows.size() - visible);
+                    int start = showing.following() ? last : Math.min(showing.scroll(), last);
+                    setAgentPopup(showing.withLinks(showing.links().choosing(links, next))
+                            .scrolled(inSight(links.get(next).row(), start, visible), false));
+                }
+                yield Optional.of(Effect.NONE);
+            }
+            case OPEN ->
+                chosen.map(link -> conversationReference(run, link.target())
+                        .map(this::askInConversation)
+                        .orElse(Effect.NONE));
+            case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
+            case CLOSE_OVERLAY ->
+                chosen.map(link -> {
+                    setAgentPopup(showing.withLinks(ConversationLinks.NONE));
+                    return Effect.NONE;
+                });
+            case LINKED ->
+                Optional.of(openTextLinks(
+                        TextLinks.of(
+                                "agent:" + run.id(),
+                                run.kind().title() + "'s answer",
+                                links,
+                                run.repo(),
+                                Optional.empty(),
+                                List.of()),
+                        run.repo()));
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<ItemRef> conversationReference(AgentQuestion run, String url) {
+        return CommentText.numbered(url)
+                .flatMap(numbered -> RepoRef.parse(numbered.repo())
+                        .map(repo -> new ItemRef(
+                                repo.fullName().equalsIgnoreCase(run.repo().fullName()) ? run.repo() : repo,
+                                numbered.number())));
+    }
+
+    /**
+     * A click on a link of the conversation. One the conversation does not have is under the popup, at its edge: it does
+     * nothing.
+     */
+    private Effect openConversationLink(String url) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing)
+                || !linksTakeKeys(showing)
+                || showing.links().list().isPresent()) {
+            return Effect.NONE;
+        }
+        Optional<AgentQuestion> run = agents.run(showing.runId());
+        if (run.isEmpty()
+                || CommentText.links(AgentAnswerText.rows(run.get(), AppView.agentTextWidth(width))).stream()
+                        .noneMatch(link -> link.target().equals(url))) {
+            return Effect.NONE;
+        }
+        return conversationReference(run.get(), url)
+                .map(this::askInConversation)
+                .orElseGet(() -> browse(url));
+    }
+
+    /** Whether nothing asked over the conversation waits: a removal, or the way to the agent's own interface. */
+    private static boolean linksTakeKeys(AgentPopup.Showing showing) {
+        return showing.removal().isEmpty() && showing.opening() == AgentPopup.Showing.Opening.NO;
+    }
+
+    /** Asks GitHub whether {@code target} is an issue or a pull request: {@link #onReference} then opens it. */
+    private Effect askInConversation(ItemRef target) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
+            return Effect.NONE;
+        }
+        if (changeRunsInOpenRepo()) {
+            return noteInRun(WAIT);
+        }
+        long id = nextId();
+        setAgentPopup(showing.withLinks(showing.links().withAsked(Optional.of(new ConversationLinks.Asked(id, target))))
+                .withNote("Opening " + conversationName(target)));
+        return new Effect.ResolveReference(id, target.repo(), target.number());
+    }
+
+    /** The item the conversation on screen asked about as {@code requestId}, which it waits for no more. */
+    private Optional<ItemRef> answeredInConversation(long requestId) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing)) {
+            return Optional.empty();
+        }
+        Optional<ItemRef> target = showing.links()
+                .asked()
+                .filter(asked -> asked.requestId() == requestId)
+                .map(ConversationLinks.Asked::target);
+        if (target.isPresent()) {
+            setAgentPopup(showing.withLinks(showing.links().withAsked(Optional.empty())));
+        }
+        return target;
+    }
+
+    private boolean updatedConversationList(long requestId, UnaryOperator<TextLinks> change) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing)) {
+            return false;
+        }
+        Optional<TextLinks> list = showing.links().list().filter(shown -> shown.requestId() == requestId);
+        list.ifPresent(shown -> setTextLinks(Optional.of(change.apply(shown))));
+        return list.isPresent();
+    }
+
+    /** {@code #12} for an item of the run's repository, {@code owner/name#12} for another. */
+    private String conversationName(ItemRef target) {
+        boolean own = agents.popup().orElse(null) instanceof AgentPopup.Showing showing
+                && agents.run(showing.runId())
+                        .filter(run -> run.repo().equals(target.repo()))
+                        .isPresent();
+        return (own ? "" : target.repo().fullName()) + "#" + target.number();
+    }
+
+    /**
+     * Opens an item the conversation links to, whatever the screen under the popup. That screen, the repository open and
+     * the popup are kept with the item, and Esc brings them back.
+     */
+    private Effect openFromConversation(ItemRef target, WorkItem.Kind kind) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
+            return Effect.NONE;
+        }
+        // Another repository would drop the answer of the change that runs
+        if (changeRunsInOpenRepo()) {
+            return noteInRun(WAIT);
+        }
+        Optional<OpenRepo> left = Optional.ofNullable(state.open());
+        Optional<OpenRepo> same = left.filter(
+                open -> open.repo().fullName().equalsIgnoreCase(target.repo().fullName()));
+        OpenRepo open = same.map(AppModel::cleared)
+                .orElseGet(() -> OpenRepo.of(target.repo(), clone(target, showing), cloneRoot));
+        boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
+        RepoWork work = open.work().withSection(pull ? Section.PULLS : Section.ISSUES);
+        work = pull
+                ? work.withPull(Optional.of(PullScreen.opening(target.number(), false)))
+                : work.withIssue(Optional.of(IssueScreen.opening(target.number(), false)));
+        work = work.withConversation(new ConversationBack(
+                state.screen(), state.home(), left, agents.list().back(), showing.left()));
+        showScreen(
+                Screen.REPOSITORY,
+                state.screen() == Screen.REPOSITORY ? state.home() : state.screen(),
+                open.withWork(work));
+        closeAgentPopup();
+        if (same.isEmpty()) {
+            // It also asks GitHub for the item, since the work now holds it
+            return reloadRepo();
+        }
+        return pull ? loadPull(PullScreen.Part.all()) : loadIssue(IssueScreen.Part.all());
+    }
+
+    /** The repository with nothing over its lists: what was there waits with the conversation. */
+    private static OpenRepo cleared(OpenRepo open) {
+        RepoWork work = open.work();
+        return open.withProposed(Optional.empty())
+                .withNote(Optional.empty())
+                .withWork(work.withPopup(Optional.empty())
+                        .withPull(Optional.empty())
+                        .withIssue(Optional.empty())
+                        .withReadme(work.readme().withFocus(false))
+                        .withBulk(
+                                work.bulk().proposed().isPresent() ? work.bulk().escaped() : work.bulk()));
+    }
+
+    /** The clone of the item's repository: for the run's own, the folder it was asked in when the scan missed it. */
+    private Optional<Path> clone(ItemRef target, AgentPopup.Showing showing) {
+        return localClone(target.repo())
+                .or(() -> agents.run(showing.runId())
+                        .filter(run -> run.repo().equals(target.repo()))
+                        .map(AppModel::cloneOf));
+    }
+
+    /** Esc on the item: the screen the conversation was over comes back, and the conversation as it was left. */
+    private Effect backToConversation(ConversationBack back) {
+        showScreen(back.screen(), back.home(), back.open().orElse(null));
+        setAgentList(agents.list().withBack(back.list()));
+        if (back.screen() == Screen.AGENTS) {
+            agents = agents.allSeen();
+        }
+        agents.run(back.showing().runId()).filter(run -> !run.closing()).ifPresent(run -> {
+            showRun(run);
+            setAgentPopup(back.showing());
+        });
+        // Its answers were dropped meanwhile. Under the agents screen it is read too, since Esc there shows it
+        boolean shown = back.open().isPresent()
+                && (back.screen() == Screen.REPOSITORY
+                        || back.screen() == Screen.AGENTS
+                                && back.list().target(back.open().map(OpenRepo::repo)) == Screen.REPOSITORY);
+        if (!shown) {
+            return Effect.NONE;
+        }
+        Effect reload = reloadRepo();
+        return Effect.all(reload, backTo(state.open().work().popup()));
+    }
+
+    /** Another screen, under what may be over all of them: an answer of GitHub never closes the doctor or the quit question. */
+    private void showScreen(Screen screen, Screen home, OpenRepo open) {
+        state = new AppState(
+                        screen,
+                        home,
+                        open,
+                        state.picker(),
+                        state.dashboard(),
+                        state.inbox(),
+                        state.feed(),
+                        KeyHelp.CLOSED)
+                .withQuitAsked(state.quitAsked())
+                .withDoctor(state.doctor());
     }
 
     /**
@@ -18148,9 +18419,7 @@ public final class AppModel {
             setAgentList(agents.list().withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
-        // The worktree of a write task is not the clone, and may be gone
-        Path known = run.task().map(AgentTask::source).orElse(run.folder());
-        Optional<Path> clone = localClone(run.repo()).or(() -> Optional.of(known));
+        Optional<Path> clone = localClone(run.repo()).or(() -> Optional.of(cloneOf(run)));
         state = new AppState(
                 Screen.REPOSITORY,
                 Screen.AGENTS,
@@ -18161,6 +18430,11 @@ public final class AppModel {
                 state.feed(),
                 KeyHelp.CLOSED);
         return reloadRepo();
+    }
+
+    /** The clone a run is about: the worktree of a write task is not the clone, and may be gone. */
+    private static Path cloneOf(AgentQuestion run) {
+        return run.task().map(AgentTask::source).orElse(run.folder());
     }
 
     /**
