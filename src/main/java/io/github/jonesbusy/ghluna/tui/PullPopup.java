@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
@@ -394,7 +395,7 @@ public sealed interface PullPopup {
          * items that lose the label first: {@code counting} is that read, {@code uses} its answer.
          */
         public record RepoLabel(
-                String name, boolean create, Optional<Long> counting, Optional<PullClient.LabelUses> uses) {
+                String name, boolean create, Optional<Long> counting, Optional<LabelClient.LabelUses> uses) {
 
             static RepoLabel creation(String name) {
                 return new RepoLabel(name, true, Optional.empty(), Optional.empty());
@@ -404,7 +405,7 @@ public sealed interface PullPopup {
                 return new RepoLabel(name, false, Optional.of(counting), Optional.empty());
             }
 
-            RepoLabel counted(PullClient.LabelUses value) {
+            RepoLabel counted(LabelClient.LabelUses value) {
                 return new RepoLabel(name, create, Optional.empty(), Optional.of(value));
             }
 
@@ -541,7 +542,7 @@ public sealed interface PullPopup {
                 return Optional.empty();
             }
             boolean fits = picking == Picking.LABELS
-                    ? name.length() <= PullClient.LABEL_NAME_LIMIT
+                    ? name.length() <= LabelClient.LABEL_NAME_LIMIT
                     : REVIEWER.matcher(name).matches();
             if (!fits) {
                 return Optional.empty();

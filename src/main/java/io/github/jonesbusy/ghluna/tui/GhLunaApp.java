@@ -51,6 +51,7 @@ import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
+import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.MergeSettings;
@@ -149,6 +150,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Git git;
     private final WorkClient work;
     private final PullClient pulls;
+    private final LabelClient labels;
     private final IssueClient issues;
     private final BranchClient branches;
     private final CommitClient commits;
@@ -194,6 +196,7 @@ public final class GhLunaApp extends ToolkitApp {
             Git git,
             WorkClient work,
             PullClient pulls,
+            LabelClient labels,
             IssueClient issues,
             BranchClient branches,
             CommitClient commits,
@@ -218,6 +221,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.git = git;
         this.work = work;
         this.pulls = pulls;
+        this.labels = labels;
         this.issues = issues;
         this.branches = branches;
         this.commits = commits;
@@ -1820,28 +1824,28 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadLabels(AppModel.Effect.LoadLabels load) {
         read(
-                () -> pulls.labels(load.repo()),
+                () -> labels.labels(load.repo()),
                 labels -> model.onLabels(load.requestId(), labels.names(), labels.colors()),
                 message -> model.onLabelsFailure(load.requestId(), message));
     }
 
     private void countLabelUses(AppModel.Effect.CountLabelUses count) {
         read(
-                () -> pulls.labelUses(count.repo(), count.name()),
+                () -> labels.labelUses(count.repo(), count.name()),
                 uses -> model.onLabelUses(count.requestId(), uses),
                 _ -> model.onLabelUsesFailure(count.requestId()));
     }
 
     private void createLabel(AppModel.Effect.CreateLabel create) {
         read(
-                () -> pulls.createLabel(create.repo(), create.name()),
+                () -> labels.createLabel(create.repo(), create.name()),
                 created -> model.onLabelCreated(create.requestId(), created.names(), created.colors()),
                 message -> model.onLabelRefused(create.requestId(), message));
     }
 
     private void deleteLabel(AppModel.Effect.DeleteLabel delete) {
         change(
-                () -> pulls.deleteLabel(delete.repo(), delete.name()),
+                () -> labels.deleteLabel(delete.repo(), delete.name()),
                 () -> run(model.onLabelDeleted(delete.requestId())),
                 message -> model.onLabelRefused(delete.requestId(), message));
     }

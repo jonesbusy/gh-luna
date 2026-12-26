@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.IssueClient;
+import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.NotificationsClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.ReleasesClient;
@@ -72,6 +73,9 @@ public class GhLunaCommand implements Callable<Integer> {
 
     @Inject
     PullClient pulls;
+
+    @Inject
+    LabelClient labels;
 
     @Inject
     IssueClient issues;
@@ -172,6 +176,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         git,
                         work,
                         pulls,
+                        labels,
                         issues,
                         branches,
                         commits,

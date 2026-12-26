@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -125,7 +125,7 @@ class RepoLabelTest {
         assertFalse(proposed.create());
         assertEquals("Counting the issues and pull requests that carry it…", AppView.labelUsesLine(proposed));
 
-        model.onLabelUses(count.requestId(), new PullClient.LabelUses(3, 9));
+        model.onLabelUses(count.requestId(), new LabelClient.LabelUses(3, 9));
         assertEquals(
                 "12 issues and pull requests lose it: 3 open, 9 closed.",
                 AppView.labelUsesLine(labels(model).proposed().orElseThrow()));
