@@ -10,7 +10,8 @@ import java.util.Optional;
 
 /**
  * The agent popup, over any screen, one step at a time: the agents are looked for and the folder checked, the folder
- * is trusted, the question typed and proposed, then the run shows. Esc closes it, and a run goes on behind it.
+ * is trusted, the agent chosen when several are installed, the question typed and proposed, then the run shows. Esc
+ * closes it, or goes back from the question to the agents, and a run goes on behind it.
  */
 public sealed interface AgentPopup {
 
@@ -59,10 +60,45 @@ public sealed interface AgentPopup {
     }
 
     /**
+     * Which agent answers, asked before the question when several are installed. Esc on the question comes back here.
+     *
+     * @param editor the question to go on with, on the agent chosen; what was typed in it is kept
+     * @param discarding whether Esc was pressed once with a question typed: once more drops it
+     */
+    record Choosing(Asking editor, int cursor, boolean discarding) implements AgentPopup {
+
+        public Choosing {
+            cursor = Math.min(Math.max(cursor, 0), editor.installed().size() - 1);
+        }
+
+        /** The cursor on the agent {@code editor} is on. */
+        static Choosing of(Asking editor) {
+            return new Choosing(editor, editor.installed().indexOf(editor.kind()), false);
+        }
+
+        List<AgentKind> choices() {
+            return editor.installed();
+        }
+
+        Choosing moved(int delta) {
+            return new Choosing(editor, cursor + delta, false);
+        }
+
+        Choosing askingToDiscard() {
+            return new Choosing(editor, cursor, true);
+        }
+
+        /** The question, on the agent under the cursor. */
+        Asking chosen() {
+            return editor.withKind(choices().get(cursor));
+        }
+    }
+
+    /**
      * The question being typed, then proposed: Ctrl+S names what is sent and to which agent, Enter starts it, Esc goes
      * back to the text.
      *
-     * @param installed the agents found, at least one; Tab picks another. A follow-up has its own agent alone
+     * @param installed the agents found, at least one. A follow-up has its own agent alone
      * @param note why Ctrl+S did not propose, or that the trust could not be kept
      * @param discarding whether Esc was pressed once on a question typed: once more drops it
      * @param tabs whether the conversation runs in a tab of Herdr, in the agent's own interface, rather than hidden
@@ -169,11 +205,13 @@ public sealed interface AgentPopup {
             return new Asking(repo, folder, installed, kind, follows, edit, false, true, note, tabs, delegation);
         }
 
-        /** The next agent installed, round. */
-        Asking nextAgent(int step) {
-            int at = installed.indexOf(kind);
-            AgentKind next = installed.get(Math.floorMod(at + step, installed.size()));
-            return new Asking(repo, folder, installed, next, follows, edit, false, false, note, tabs, delegation);
+        /** Whether the agent was chosen among several, in {@link Choosing}. */
+        boolean several() {
+            return installed.size() > 1;
+        }
+
+        Asking withKind(AgentKind value) {
+            return new Asking(repo, folder, installed, value, follows, edit, false, false, note, tabs, delegation);
         }
     }
 

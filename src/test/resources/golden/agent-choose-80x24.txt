@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork  ╭ Choose the agent ────────────────────────────────────────────╮       │
+│ Defaul│ Ask about octocat/gh-luna                                    │       │
+│ Topics│                                                              │       │
+│ Commit│  Claude Code                                                 │       │
+╰───────│› OpenCode                                                    │───────╯
+╭ Files │  pi                                                          │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  ↑↓  agent    enter  choose    esc  cancel                   │       │
+│ pom.xm╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  agent  enter  choose  esc  cancel  q  quit                        ✓ 13:00

@@ -127,6 +127,24 @@ class AgentPopupGoldenTest {
     }
 
     @Test
+    void choosingTheAgent() throws IOException {
+        AppModel model = overview();
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.update(Command.MOVE_DOWN);
+        assertFrame("agent-choose-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void droppingTheQuestionFromTheAgents() throws IOException {
+        AppModel model = overview();
+        AgentFixtures.editing(model, AgentFixtures.ALL);
+        AgentFixtures.type(model, "How is gh-luna built and tested?");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertFrame("agent-choose-discard-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void typingTheQuestion() throws IOException {
         AppModel model = overview();
         AgentFixtures.editing(model, AgentFixtures.ALL);
@@ -250,6 +268,7 @@ class AgentPopupGoldenTest {
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.update(Command.OPEN);
         AgentFixtures.type(model, "Fix the build");
         assertFrame("agent-delegate-60x16.txt", model, 60, 16);
         assertFrame("agent-delegate-80x24.txt", model, 80, 24);

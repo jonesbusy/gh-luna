@@ -128,6 +128,7 @@ confirm it.
   OpenCode or pi in a new worktree and branch. The agent has its normal permissions and can run shell commands.
   Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
+  With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
   question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab. In
   Herdr App it runs in the background. Codex reads files using shell commands in its read-only sandbox, and can read

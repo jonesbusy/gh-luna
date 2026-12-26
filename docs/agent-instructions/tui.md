@@ -411,8 +411,10 @@
   every key after the doctor's; `act` sends it typed and pasted text and drops clicks. On the overview of a clone it
   starts `Effect.FindAgents` (`AgentPopup.Looking`, answered by `onAgentsFound` with an `AgentLookup`): a refusal shows
   as `AgentPopup.Refused`, a folder not trusted for agents as `AgentPopup.Trusting`, whose Enter returns
-  `Effect.TrustAgentFolder` with the `AgentTrust.Inspection` shown (never a fresh one), then `AgentPopup.Asking`: the
-  editor, Tab picks the agent (`AgentState.chosen`, kept for the session), Ctrl+S sets `proposed`, Enter returns
+  `Effect.TrustAgentFolder` with the `AgentTrust.Inspection` shown (never a fresh one), then, with
+  several agents installed, `AgentPopup.Choosing`: the list of them, whose Enter keeps the agent for the session
+  (`AgentState.chosen`) and which holds the `Asking` it goes on to, so Esc on the question comes back to it with the text
+  kept. Then `AgentPopup.Asking`: the editor, Ctrl+S sets `proposed`, Enter returns
   `Effect.AskAgent` with a new run id. A run is an `AgentQuestion`, matched by that id alone: `onAgentEvents` folds the
   events in, and a run that ended (stopped by `x` at once in the model) or was replaced takes nothing more.
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so

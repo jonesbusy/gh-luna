@@ -410,7 +410,8 @@ class AgentTabTest {
                 model,
                 AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.CODEX), AgentFixtures.trusted())
                         .inTabs(inTabs));
-        model.update(Command.NEXT_TAB);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
         type(model, "How is it built?");
         model.update(Command.SAVE);
         ScreensGoldenTest.assertGolden(golden, model, 80, 24);
@@ -542,6 +543,7 @@ class AgentTabTest {
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.update(Command.OPEN);
         type(model, "Fix the build");
         return model;
     }
@@ -660,6 +662,7 @@ class AgentTabTest {
         model.onAgentsFound(
                 find.requestId(),
                 AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.update(Command.OPEN);
         type(model, "Fix the build");
         model.update(Command.SAVE);
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));

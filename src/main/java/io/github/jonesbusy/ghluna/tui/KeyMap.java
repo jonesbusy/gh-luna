@@ -771,16 +771,17 @@ public final class KeyMap {
     public static final List<Hint> AGENT_TRUST_HINTS =
             List.of(new Hint("enter", "trust"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** The agent popup's question being typed: Tab picks another agent when several are installed. */
+    /** The agent popup's list of the agents installed: Enter goes on to the question. */
+    public static final List<Hint> AGENT_CHOOSE_HINTS = List.of(
+            new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
+
+    /** The agent popup's question being typed: Esc goes back to the agents when several are installed. */
     public static List<Hint> agentEditHints(boolean several) {
-        List<Hint> hints = new ArrayList<>(List.of(new Hint("ctrl+s", "done")));
-        if (several) {
-            hints.add(new Hint("tab", "agent"));
-        }
-        hints.add(new Hint("enter", "new line"));
-        hints.add(new Hint("↑↓←→", "move"));
-        hints.add(new Hint("esc", "cancel"));
-        return List.copyOf(hints);
+        return List.of(
+                new Hint("ctrl+s", "done"),
+                new Hint("enter", "new line"),
+                new Hint("↑↓←→", "move"),
+                new Hint("esc", several ? "back to agents" : "cancel"));
     }
 
     /** The conversation about to open in the agent's own interface. */
