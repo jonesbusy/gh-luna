@@ -286,7 +286,7 @@ public final class AppView {
             AppState under = state.withQuitAsked(false).withDoctor(Optional.empty());
             Element shown = stack(
                     overlays(under, screen, width, height, now),
-                    agentDialog(state.agents(), state.agents().popup().get(), width, height, now));
+                    agentDialog(state, state.agents().popup().get(), width, height, now));
             if (state.doctor().isPresent()) {
                 shown = stack(shown, doctorDialog(state.doctor().get(), width, height, now));
             }
@@ -13002,7 +13002,8 @@ public final class AppView {
                 " " + fit(run.summary(now) + more, Math.max(1, width - 2)), agentStyle(run.status())));
     }
 
-    private Element agentDialog(AgentState agents, AgentPopup popup, int width, int height, Instant now) {
+    private Element agentDialog(AppState state, AgentPopup popup, int width, int height, Instant now) {
+        AgentState agents = state.agents();
         return switch (popup) {
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
@@ -13016,7 +13017,7 @@ public final class AppView {
                                 .flatMap(AgentQuestion::task)
                                 .isPresent());
             case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
-            case AgentPopup.Asking asking -> agentAskDialog(asking, width, height);
+            case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
                         .map(run -> showing.opening() == AgentPopup.Showing.Opening.PROPOSED
@@ -13231,7 +13232,7 @@ public final class AppView {
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
-                (editor.delegation().isPresent() ? "Delegate work on " : "Ask about ")
+                (editor.switchable() ? "Delegate work on " : "Ask about ")
                         + editor.repo().fullName(),
                 theme.label()))));
         rows.add(lineElement(Line.empty()));
@@ -13253,14 +13254,24 @@ public final class AppView {
     }
 
     /** The question being typed: which agent, the folder it reads, and the text. */
-    private Element agentAskDialog(AgentPopup.Asking asking, int width, int height) {
+    private Element agentAskDialog(AppState state, AgentPopup.Asking asking, int width, int height) {
         EditorRows editor = editorRows(asking.edit(), agentTextWidth(width), true);
         List<Element> elements = new ArrayList<>();
         String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
+        Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
+        Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
+        String about = context.isEmpty() ? "" : " · " + context;
+        if (issue.filter(IssueBrief::pending).isPresent()) {
+            about += " · ⋯ reading it";
+        } else if (brief.isPresent()) {
+            about = " · " + brief.get().summary();
+        }
+        String agent = asking.kind().title();
         elements.add(lineElement(Line.from(
                 Span.styled(" Agent  ", theme.label()),
-                Span.styled(asking.kind().title(), Style.EMPTY.bold()),
-                Span.styled(context.isEmpty() ? "" : " · " + context, theme.label()))));
+                Span.styled(agent, Style.EMPTY.bold()),
+                Span.styled(cut(about, agentTextWidth(width) - agent.length() - 8), theme.label()))));
+        boolean optional = brief.isPresent() && asking.edit().text().isBlank();
         elements.add(lineElement(agentModeLine(asking, agentTextWidth(width))));
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
         Line footer;
@@ -13271,7 +13282,8 @@ public final class AppView {
         } else {
             String esc = asking.several() ? "esc back" : "esc cancel";
             footer = line(
-                    " ctrl+s send · " + (asking.switchable() ? "tab mode · " : "") + "enter new line · " + esc,
+                    (optional ? " prompt optional ·" : "") + " ctrl+s send · "
+                            + (asking.switchable() ? "tab mode · " : "") + (optional ? "" : "enter new line · ") + esc,
                     theme.label());
         }
         elements.add(lineElement(footer));

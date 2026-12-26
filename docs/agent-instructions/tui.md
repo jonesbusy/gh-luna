@@ -428,6 +428,9 @@
   (`Asking.switchable()`). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   Removing the task keeps its worktree for `Y`.
+  A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on
+  view, matched by `Delegation.context()`), after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
+  message there, so the run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
   In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.

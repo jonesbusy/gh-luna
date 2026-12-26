@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls   Issues 1   Actions   Releases
+╭ ╭ Delegate · octocat/gh-luna ──────────────────────────╮─╮
+│ │ Agent  Claude Code · Issue #7 and 2 comments         │ │
+│ │ Mode   Write · no sandbox · a new worktree           │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │ prompt optional · ctrl+s send · tab mode · esc cancel│ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ctrl+s  send  tab  mode  ↑↓←→  move  esc  cancel         ⋯
