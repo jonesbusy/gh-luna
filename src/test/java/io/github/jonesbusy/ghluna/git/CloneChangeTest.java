@@ -17,6 +17,8 @@ import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The stash, remote and worktree changes, on real repositories in a temporary folder. */
@@ -319,6 +321,35 @@ class CloneChangeTest {
         List<GitWorktree> left = git.worktrees(clone);
         assertEquals(2, left.size());
         assertEquals(folders.get(4).toRealPath(), left.get(1).path().toRealPath());
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the stand-in for git is a shell script")
+    void aRemovalThatFailsBesideAnotherIsTriedAgainAlone() throws Exception {
+        Path clone = aClone();
+        for (String name : List.of("a", "b")) {
+            git.change(clone, new CloneChange.AddWorktree(dir.resolve(name), name, true));
+        }
+        Path script = Files.writeString(dir.resolve("racing-git"), """
+                #!/bin/sh
+                case "$*" in
+                *"worktree remove"*/b)
+                    if mkdir "%s" 2>/dev/null; then
+                        echo "fatal: failed to read .git/worktrees/a/commondir: No such file or directory" >&2
+                        exit 128
+                    fi ;;
+                esac
+                exec git "$@"
+                """.formatted(dir.resolve("raced")));
+        assertTrue(script.toFile().setExecutable(true));
+        Git racing = new Git(script.toString(), environment);
+
+        String done = racing.change(
+                clone, new CloneChange.RemoveWorktrees(git.worktrees(clone).subList(1, 3)));
+
+        assertEquals("Removed 2 worktrees.", done);
+        assertTrue(Files.isDirectory(dir.resolve("raced")));
+        assertEquals(1, git.worktrees(clone).size());
     }
 
     @Test
