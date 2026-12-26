@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 1 · keeps 20 ─────────────────────────────────────────────────────────╮
+│ › ✓ done      Claude Code octocat/gh-luna    Fix it                      now │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Remove task and close its Herdr tab? Keep worktree in Y.   │       │
+│       │ /work/luna-7a1c2f30-0000-4000-8000-000000000001              │       │
+│       │ Keep files and branch                                        │       │
+│       │ luna/7a1c2f30-0000-4000-8000-000000000001                    │       │
+│       │ “Fix it”                                                     │       │
+│       │                                                              │       │
+│       │  enter  confirm    x  remove worktree    esc  cancel         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ Write PR #12 · luna/7a1c2f30-0000-4000-8000-000000000001                     │
+│ /work/luna-7a1c2f30-0000-4000-8000-000000000001                              │
+│ ✓ Answered in 0:00                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  x  remove worktree  esc  cancel  q  quit

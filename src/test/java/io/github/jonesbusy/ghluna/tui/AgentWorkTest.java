@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
@@ -22,6 +24,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -177,6 +180,24 @@ class AgentWorkTest {
             return true;
         }
 
+        volatile AgentTasks.Removal removal = new AgentTasks.Removal.Removed();
+        volatile IOException removeFailure;
+        volatile boolean gone;
+
+        @Override
+        public AgentTasks.Removal removeTask(AgentTask task, Optional<Tab> tab, boolean discard) throws IOException {
+            calls.add("remove" + (discard ? " discard" : ""));
+            if (removeFailure != null) {
+                throw removeFailure;
+            }
+            return removal;
+        }
+
+        @Override
+        public boolean gone(Path worktree) {
+            return gone;
+        }
+
         @Override
         public AgentWork.Record record(AgentKind kind, Path folder, String session, boolean write) {
             AtomicReference<Conversation> last = new AtomicReference<>();
@@ -196,6 +217,10 @@ class AgentWorkTest {
     }
 
     record Failed(String message) {}
+
+    record Kept(String reason) {}
+
+    record WorktreeGone(long runId) {}
 
     record Closed(Optional<String> failure) {}
 
@@ -281,6 +306,21 @@ class AgentWorkTest {
         @Override
         public void tabClosed(long runId, Optional<String> failure) {
             answers.add(new Closed(failure));
+        }
+
+        @Override
+        public void taskRemoved(long runId, AgentTasks.Removal removal) {
+            answers.add(removal);
+        }
+
+        @Override
+        public void taskKept(long runId, String reason) {
+            answers.add(new Kept(reason));
+        }
+
+        @Override
+        public void worktreeGone(long runId) {
+            answers.add(new WorktreeGone(runId));
         }
 
         @Override
@@ -809,6 +849,46 @@ class AgentWorkTest {
         assertEquals("w1:p5", answers.until(Agents.Opened.class).tab().pane());
         eventually(() -> tools.sent.equals(List.of("more")));
         assertEquals(List.of("open new", "open s-1"), tools.calls);
+    }
+
+    @Test
+    void aWorktreeRefusedLeavesItsTabWatchedAndOneRemovedDoesNot() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        AgentTask task = AgentTask.plan(new RepoRef("octo", "repo"), CLONE, AgentKind.CLAUDE, "");
+        work.talk(1, AgentKind.CLAUDE, CLONE, Optional.empty(), Optional.empty(), Optional.empty(), "t", false);
+        answers.until(Agents.Opened.class);
+        tools.removal = new AgentTasks.Removal.Uncommitted(List.of("a"));
+        work.removeTask(1, task, Optional.empty(), false);
+        assertEquals(tools.removal, answers.until(AgentTasks.Removal.class));
+        tools.removeFailure = new IOException("locked");
+        work.removeTask(1, task, Optional.empty(), false);
+        assertEquals("locked", answers.until(Kept.class).reason());
+        assertTrue(work.watching(1));
+        tools.removeFailure = null;
+        tools.removal = new AgentTasks.Removal.Removed();
+        work.removeTask(1, task, Optional.empty(), true);
+        answers.until(AgentTasks.Removal.Removed.class);
+        assertFalse(work.watching(1));
+        assertTrue(tools.calls.contains("remove discard"));
+    }
+
+    @Test
+    void aWorktreeRemovedFromHerdrIsSaidBeforeItsTabIsGone() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        Tab owned = new Tab("w1:p4", "term_1", "luna-1", Optional.of("W1.x"));
+        work.talk(7, AgentKind.CLAUDE, CLONE, Optional.of("s"), Optional.of(owned), Optional.empty(), "t", false);
+        assertEquals(Tab.State.READY, answers.until(Tab.State.class));
+        tools.gone = true;
+        tools.state = Tab.State.GONE;
+        assertEquals(new WorktreeGone(7), answers.until(WorktreeGone.class));
+        assertEquals(Tab.State.GONE, answers.until(Tab.State.class));
+
+        work.checkWorktrees(Map.of(9L, CLONE));
+        assertEquals(new WorktreeGone(9), answers.until(WorktreeGone.class));
     }
 
     @Test

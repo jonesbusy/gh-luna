@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 1 · keeps 20 ─────────────────────────────────────────────────────────╮
+│ › ✓ done      Claude Code octocat/gh-luna    Fix it                      now │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Delete the worktree with its uncommitted work, for good?   │       │
+│       │ /work/luna-7a1c2f30-0000-4000-8000-000000000001              │       │
+│       │ 4 files changed or untracked: pom.xml, a, b and 1 more       │       │
+│       │ Its ignored files go too, and every tab of its Herdr         │       │
+│       │ workspace closes.                                            │       │
+│       │ Keep branch luna/7a1c2f30-0000-4000-8000-000000000001        │       │
+│       │ “Fix it”                                                     │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ Write PR #12 · luna/7a1c2f30-0000-4000-8000-000000000001                     │
+│ /work/luna-7a1c2f30-0000-4000-8000-000000000001                              │
+│ ✓ Answered in 0:00                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit

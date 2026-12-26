@@ -2,8 +2,11 @@ package io.github.jonesbusy.ghluna.agent;
 
 import io.github.jonesbusy.ghluna.git.Git;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 
 /** Prepares writable checkouts and rediscovers live conversations from the terminal. */
 public final class AgentTasks {
@@ -44,6 +47,91 @@ public final class AgentTasks {
             git.verifyTask(task.source(), folder, task.branch());
         }
         return agents.send(tab, folder, text);
+    }
+
+    /** What became of a task's worktree the user asked to remove. The branch stays in every case. */
+    public sealed interface Removal {
+
+        record Removed() implements Removal {}
+
+        /**
+         * Kept, as it holds work that no commit has: it goes only once the user confirmed that too.
+         *
+         * @param files what is changed or untracked; empty when git refuses without naming any, as with submodules
+         */
+        record Uncommitted(List<String> files) implements Removal {
+            public Uncommitted {
+                files = List.copyOf(files);
+            }
+        }
+    }
+
+    /**
+     * Removes the worktree of {@code task}, with its workspace in Herdr or its tab. An agent at work, a lock, or a commit
+     * that no branch holds keeps it. Blocking, one at a time: git fails while another removal deletes its entry.
+     *
+     * @param tab its tab while it is open, as far as gh-luna knows
+     * @param discard whether the user confirmed that its uncommitted work is lost
+     * @throws IOException when it stays, with a message for the user
+     */
+    public synchronized Removal remove(AgentTask task, Optional<Tab> tab, boolean discard) throws IOException {
+        Path folder = task.folder();
+        if (tab.isPresent()) {
+            requireIdle(tab.get(), folder);
+        }
+        if (Files.notExists(folder, LinkOption.NOFOLLOW_LINKS)) {
+            agents.closeWorkspace(folder);
+            closeTab(tab, folder);
+            return new Removal.Removed();
+        }
+        git.verifyRemovable(task.source(), folder);
+        if (!discard) {
+            List<String> files = git.uncommitted(folder);
+            if (!files.isEmpty()) {
+                return new Removal.Uncommitted(files);
+            }
+        }
+        switch (agents.removeWorktree(folder, discard)) {
+            case DIRTY -> {
+                return new Removal.Uncommitted(List.of());
+            }
+            case REMOVED -> closeTab(tab, folder);
+            case NOT_OPEN -> {
+                // A tab of an older gh-luna is not in a workspace of its own, and Windows deletes no folder in use
+                closeTab(tab, folder);
+                git.removeTask(task.source(), folder, discard);
+            }
+        }
+        return new Removal.Removed();
+    }
+
+    /**
+     * Closes the workspaces Herdr still has open on those of {@code worktrees} that are gone. One that does not close
+     * is left: the worktree went, which is what was asked.
+     */
+    public void closeRemoved(List<Path> worktrees) {
+        for (Path worktree : worktrees) {
+            if (Files.notExists(worktree, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    agents.closeWorkspace(worktree);
+                } catch (IOException leftOpen) {
+                    // Herdr shows it, on a folder marked as deleted
+                }
+            }
+        }
+    }
+
+    private void requireIdle(Tab tab, Path folder) throws IOException {
+        Tab.Look look = agents.tabState(tab, folder);
+        if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
+            throw new IOException("The agent is active or needs you");
+        }
+    }
+
+    private void closeTab(Optional<Tab> tab, Path folder) throws IOException {
+        if (tab.isPresent() && agents.tabState(tab.get(), folder).state() != Tab.State.GONE) {
+            agents.closeTab(tab.get(), folder);
+        }
     }
 
     public List<Recovered> recover() throws IOException {

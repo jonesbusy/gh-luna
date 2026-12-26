@@ -210,6 +210,7 @@ public sealed interface AgentPopup {
      * @param opening whether the conversation opens in the agent's own interface
      * @param note feedback for the current answer
      * @param removal the run as it was when Delete opened the confirmation
+     * @param worktree what that confirmation does with the worktree of a Write task
      */
     record Showing(
             long runId,
@@ -217,7 +218,8 @@ public sealed interface AgentPopup {
             boolean following,
             Opening opening,
             Optional<String> note,
-            Optional<AgentQuestion> removal)
+            Optional<AgentQuestion> removal,
+            WorktreeChoice worktree)
             implements AgentPopup {
 
         /** The way to the agent's own interface: asked first, then waited for. */
@@ -228,23 +230,27 @@ public sealed interface AgentPopup {
         }
 
         static Showing of(long runId) {
-            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty());
+            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty(), WorktreeChoice.KEEP);
         }
 
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal);
+            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal, worktree);
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, opening, Optional.of(value), removal);
+            return new Showing(runId, scroll, following, opening, Optional.of(value), removal, worktree);
         }
 
         Showing withOpening(Opening value) {
-            return new Showing(runId, scroll, following, value, Optional.empty(), removal);
+            return new Showing(runId, scroll, following, value, Optional.empty(), removal, worktree);
         }
 
         Showing withRemoval(Optional<AgentQuestion> value) {
-            return new Showing(runId, scroll, following, opening, note, value);
+            return withRemoval(value, WorktreeChoice.KEEP);
+        }
+
+        Showing withRemoval(Optional<AgentQuestion> value, WorktreeChoice choice) {
+            return new Showing(runId, scroll, following, opening, note, value, choice);
         }
     }
 }

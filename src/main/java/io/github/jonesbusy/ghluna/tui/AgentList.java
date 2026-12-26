@@ -65,10 +65,21 @@ public record AgentList(
         REMOVE
     }
 
-    /** A stop names a run. A removal keeps snapshots of the runs the user is about to confirm. */
-    public record Proposal(Change change, long runId, List<AgentQuestion> removals) {
+    /**
+     * A stop names a run. A removal keeps snapshots of the runs the user is about to confirm, and what becomes of the
+     * worktrees of the Write tasks among them.
+     */
+    public record Proposal(Change change, long runId, List<AgentQuestion> removals, WorktreeChoice worktree) {
         Proposal(Change change, long runId) {
             this(change, runId, List.of());
+        }
+
+        Proposal(Change change, long runId, List<AgentQuestion> removals) {
+            this(change, runId, removals, WorktreeChoice.KEEP);
+        }
+
+        Proposal toggled() {
+            return new Proposal(change, runId, removals, worktree.toggled());
         }
 
         public Proposal {

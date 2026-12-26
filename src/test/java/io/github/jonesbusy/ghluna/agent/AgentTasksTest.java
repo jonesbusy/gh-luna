@@ -153,11 +153,14 @@ class AgentTasksTest {
         assertTrue(restarted.recover().isEmpty());
         assertFalse(agents.closeTab(opened.tab(), task.folder()));
         String calls = Files.readString(root.resolve("calls"));
-        assertTrue(calls.contains("--cwd " + task.folder() + " --label repo " + task.branch() + " --no-focus"));
+        assertTrue(calls.contains("worktree open --cwd " + source + " --path " + task.folder()
+                + " --label repo Write Issue #5 --no-focus"));
+        assertTrue(calls.contains(
+                "tab create --workspace w7 --cwd " + task.folder() + " --label Claude Code --no-focus --env"));
         assertTrue(calls.contains("pane report-metadata p7 --source custom:gh-luna --token luna="));
         assertTrue(calls.contains("-- --session-id " + task.session()));
         assertFalse(calls.contains("--tools"));
-        assertFalse(calls.contains("pane close"));
+        assertFalse(calls.contains("pane close p7"));
         program("herdr", fake);
         assertTrue(agents.closeTab(opened.tab(), task.folder()));
         assertTrue(Files.exists(task.folder()));
@@ -199,6 +202,7 @@ class AgentTasksTest {
         return """
             echo "$*" >> '%s'
             metadata='%s'
+            space='{"workspace_id":"w7","worktree":{"checkout_path":"%s","is_linked_worktree":true}}'
             case "$1 $2" in
               'pane report-metadata') shift 5; echo -n '' > "$metadata"
                 while [ "$#" -gt 0 ]; do
@@ -207,6 +211,11 @@ class AgentTasksTest {
 
               'agent get') if [ ! -f '%s' ]; then echo '{"error":{"code":"agent_not_found"}}' >&2; exit 1; fi ;;
               'agent start') touch '%s' ;;
+              'worktree open')
+                echo '{"result":{"already_open":false,"root_pane":{"pane_id":"p1","terminal_id":"term1"},"workspace":'"$space"'}}'
+                exit 0 ;;
+              'pane get') if [ "$3" = p1 ]; then
+                echo '{"result":{"pane":{"pane_id":"p1","terminal_id":"term1"}}}'; exit 0; fi ;;
               'pane list') echo '{"result":{"agents":[]}}'; exit 0 ;;
             esac
             pane='{"name":"%s","cwd":"%s","agent":"claude","agent_status":"done","terminal_id":"term7","pane_id":"p7","tokens":{'$(cat "$metadata" 2>/dev/null)'"end":"x"}}'
@@ -215,10 +224,202 @@ class AgentTasksTest {
             """.formatted(
                         root.resolve("calls"),
                         root.resolve("tokens"),
+                        task.folder(),
                         root.resolve("started"),
                         root.resolve("started"),
                         Herdr.name(task.kind(), task.session()),
                         task.folder());
+    }
+
+    /**
+     * A Herdr that keeps one workspace, as 0.9.5 answers: its state is in files, and it removes a worktree with git.
+     *
+     * @param list the workspaces it lists besides, with a trailing comma
+     */
+    private String workspaces(AgentTask task, String list, String status) {
+        return """
+            echo "$*" >> '%1$s/calls'
+            space='{"active_tab_id":"w3:t1","agent_status":"%5$s","focused":false,"label":"b","number":2,"pane_count":1,"tab_count":1,"workspace_id":"w3","worktree":{"checkout_path":"%2$s","is_linked_worktree":true,"repo_key":"%3$s/.git","repo_name":"source","repo_root":"%3$s"}}'
+            case "$1 $2" in
+              'workspace list')
+                if [ -f '%1$s/closed' ]; then space='{"workspace_id":"w9"}'; fi
+                echo '{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[%4$s'"$space"']}}' ;;
+              'workspace close') touch '%1$s/closed'; echo '{"id":"cli:workspace:close","result":{"type":"ok"}}' ;;
+              'worktree remove')
+                if git -C '%3$s' worktree remove $5 '%2$s' 2>/dev/null; then
+                  touch '%1$s/closed'
+                  echo '{"id":"cli:worktree:remove","result":{"forced":false,"path":"%2$s","type":"worktree_removed","workspace_id":"w3"}}'
+                else
+                  echo '{"error":{"code":"dirty_worktree_requires_force","message":"fatal: contains modified or untracked files, use --force to delete it"},"id":"cli:worktree:remove"}' >&2
+                  exit 1
+                fi ;;
+              *) echo '{"error":{"code":"agent_not_found","message":"no"}}' >&2; exit 1 ;;
+            esac
+            """.formatted(root, task.folder(), source, list, status);
+    }
+
+    private String calls() throws IOException {
+        Path calls = root.resolve("calls");
+        return Files.exists(calls) ? Files.readString(calls) : "";
+    }
+
+    @Test
+    void theAgentsShellHasNoTokenAndTheFirstTabOfItsWorkspaceCloses() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        program("herdr", fakeHerdr(task));
+        tasks.launch(task);
+        List<String> calls = calls().lines().toList();
+        String tab = calls.stream()
+                .filter(call -> call.startsWith("tab create"))
+                .findFirst()
+                .orElseThrow();
+        for (String token : List.of("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")) {
+            assertTrue((tab + " ").contains("--env " + token + "= "), tab);
+        }
+        int opened = index(calls, "worktree open");
+        int created = index(calls, "tab create");
+        int closed = index(calls, "pane close p1");
+        int started = index(calls, "agent start");
+        assertTrue(opened < created && created < closed && closed < started, calls.toString());
+        assertTrue(calls.get(started).contains("--pane p7"));
+        assertTrue(calls.stream().noneMatch(call -> call.contains(" --focus")));
+    }
+
+    private static int index(List<String> calls, String start) {
+        for (int at = 0; at < calls.size(); at++) {
+            if (calls.get(at).startsWith(start)) {
+                return at;
+            }
+        }
+        throw new AssertionError(start + " not in " + calls);
+    }
+
+    @Test
+    void aFailedStartKeepsItsPaneAndNoEmptyTab() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        String fake = fakeHerdr(task);
+        program(
+                "herdr",
+                fake.replace(
+                        "'agent start')",
+                        "'agent start') echo '{\"error\":{\"code\":\"agent_start_failed\",\"message\":\"no\"}}' >&2; exit 1"));
+        IOException failed = assertThrows(IOException.class, () -> tasks.launch(task));
+        assertTrue(failed.getMessage().contains("Inspect Herdr pane p7"), failed.getMessage());
+        assertTrue(calls().contains("pane close p1"));
+        assertFalse(calls().contains("pane close p7"));
+
+        // The tab could not open: the workspace goes with its only tab
+        Files.delete(root.resolve("calls"));
+        program(
+                "herdr",
+                fake.replace(
+                        "'agent start')",
+                        "'tab create') echo '{\"error\":{\"code\":\"x\",\"message\":\"no\"}}' >&2; exit 1 ;;\n'agent start')"));
+        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertTrue(calls().contains("pane close p1"));
+        assertTrue(Files.isDirectory(task.folder()));
+    }
+
+    @Test
+    void aWorkspaceOpenAlreadyKeepsItsTabsAndAnotherFolderIsRefused() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        String fake = fakeHerdr(task);
+        program("herdr", fake.replace("\"already_open\":false", "\"already_open\":true"));
+        tasks.launch(task);
+        assertFalse(calls().contains("pane close"));
+
+        Files.delete(root.resolve("calls"));
+        Files.delete(root.resolve("started"));
+        program("herdr", fake.replace("\"checkout_path\":\"" + task.folder(), "\"checkout_path\":\"" + source));
+        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertFalse(calls().contains("tab create"));
+        assertTrue(calls().contains("pane close p1"));
+    }
+
+    @Test
+    void theWorktreeGoesWithItsWorkspaceAndTheBranchStays() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        program("herdr", workspaces(task, "", "idle"));
+        assertEquals(new AgentTasks.Removal.Removed(), tasks.remove(task, Optional.empty(), false));
+        assertFalse(Files.exists(task.folder()));
+        assertTrue(calls().contains("worktree remove --workspace w3"));
+        assertFalse(calls().contains("--force"));
+        assertFalse(git(source, "branch", "--list", task.branch()).isEmpty());
+        // Again, as when it was removed from Herdr meanwhile
+        assertEquals(new AgentTasks.Removal.Removed(), tasks.remove(task, Optional.empty(), false));
+    }
+
+    @Test
+    void uncommittedWorkIsNamedAndOnlyGoesOnceConfirmed() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        git(source, "config", "status.showUntrackedFiles", "no");
+        Files.writeString(task.folder().resolve("file"), "changed");
+        Files.writeString(task.folder().resolve("new file"), "new");
+        program("herdr", workspaces(task, "", "idle"));
+        assertEquals(
+                new AgentTasks.Removal.Uncommitted(List.of("file", "new file")),
+                tasks.remove(task, Optional.empty(), false));
+        assertFalse(calls().contains("worktree remove"), "asked about before Herdr is");
+        assertTrue(Files.exists(task.folder().resolve("new file")));
+        assertEquals(new AgentTasks.Removal.Removed(), tasks.remove(task, Optional.empty(), true));
+        assertTrue(calls().contains("worktree remove --workspace w3 --force"));
+        assertFalse(Files.exists(task.folder()));
+    }
+
+    @Test
+    void aTaskWithoutAWorkspaceIsRemovedByGit() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        Files.createFile(root.resolve("closed"));
+        program("herdr", workspaces(task, "", "idle"));
+        assertEquals(new AgentTasks.Removal.Removed(), tasks.remove(task, Optional.empty(), false));
+        assertFalse(calls().contains("worktree remove"));
+        assertFalse(Files.exists(task.folder()));
+    }
+
+    @Test
+    void anythingUnclearKeepsTheWorktree() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        program("herdr", workspaces(task, "", "working"));
+        assertThrows(IOException.class, () -> tasks.remove(task, Optional.empty(), true));
+        // Two workspaces on it: which one is the task's is not known
+        program("herdr", workspaces(task, "'\"$space\"',", "idle"));
+        assertThrows(IOException.class, () -> tasks.remove(task, Optional.empty(), true));
+        // The one gh-luna runs in
+        program("herdr", workspaces(task, "", "idle"));
+        var env = Map.of("HERDR_ENV", "1", "HERDR_WORKSPACE_ID", "w3", "PATH", root + ":" + System.getenv("PATH"));
+        var inside = new Agents(trust::require, env::get, false, Duration.ofSeconds(10), Map.of());
+        assertThrows(IOException.class, () -> new AgentTasks(git, trust, inside).remove(task, Optional.empty(), true));
+        git(source, "worktree", "lock", task.folder().toString());
+        assertThrows(IOException.class, () -> tasks.remove(task, Optional.empty(), true));
+        git(source, "worktree", "unlock", task.folder().toString());
+        git(task.folder(), "switch", "--detach");
+        assertThrows(IOException.class, () -> tasks.remove(task, Optional.empty(), true));
+        assertFalse(calls().contains("worktree remove"));
+        assertTrue(Files.isDirectory(task.folder()));
+    }
+
+    @Test
+    void onlyTheWorkspaceOfAWorktreeThatIsGoneCloses() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        program("herdr", workspaces(task, "", "idle"));
+        tasks.closeRemoved(List.of(task.folder()));
+        assertEquals("", calls());
+        git(source, "worktree", "remove", "--force", task.folder().toString());
+        tasks.closeRemoved(List.of(task.folder(), root.resolve("other")));
+        assertTrue(calls().contains("workspace close w3"));
+        assertEquals(
+                1,
+                calls().lines()
+                        .filter(call -> call.startsWith("workspace close"))
+                        .count());
     }
 
     @Test

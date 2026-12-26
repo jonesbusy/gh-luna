@@ -6,8 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Failed;
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Reason;
+import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -453,5 +458,98 @@ class RealAgentsIT {
         } finally {
             herdr("workspace", "close", workspace);
         }
+    }
+
+    /** pi only: it asks nothing before its first message, and none is sent, so no model is called. */
+    @Test
+    @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
+    void aWriteTaskHasTheWorkspaceOfItsWorktreeAndGoesWithIt() throws Exception {
+        installed(AgentKind.PI);
+        Path source = Files.createDirectory(root.resolve("source"));
+        git(source, "init", "-q", "-b", "main");
+        git(source, "commit", "-q", "--allow-empty", "-m", "initial");
+        String created = herdr("workspace", "create", "--cwd", root.toString(), "--label", "it", "--focus");
+        String workspace = created.replaceAll("(?s).*\"workspace_id\":\"([^\"]+)\".*", "$1");
+        Agents agents = inHerdr(workspace);
+        Git git = new Git();
+        AgentTrust trust = new AgentTrust(git, root.resolve("trust"));
+        trust.trust(trust.inspect(source));
+        AgentTasks tasks = new AgentTasks(git, trust, agents);
+        AgentTask task = AgentTask.plan(new RepoRef("octo", "source"), source, AgentKind.PI, "PR #12");
+        try {
+            tasks.prepare(task, "HEAD");
+            Tab tab = tasks.launch(task).tab();
+            JsonNode space = workspaceOn(task.folder());
+            assertEquals("source Write PR #12", space.path("label").asText());
+            assertEquals(1, space.path("tab_count").asInt(), "no empty first tab");
+            assertFalse(space.path("focused").asBoolean());
+            assertTrue(workspaces().stream()
+                    .anyMatch(each -> each.path("focused").asBoolean()
+                            && each.path("workspace_id").asText().equals(workspace)));
+
+            AgentTasks.Recovered found = new AgentTasks(git, trust, agents)
+                    .recover().stream()
+                            .filter(each -> each.task().equals(task))
+                            .findFirst()
+                            .orElseThrow();
+            assertEquals(tab, found.tab());
+            assertTrue(agents.focusTab(tab, task.folder()));
+            assertTrue(workspaceOn(task.folder()).path("focused").asBoolean());
+            agents.stopTab(AgentKind.PI, tab, task.folder());
+
+            Files.writeString(task.folder().resolve("work.txt"), "x");
+            AgentTasks.Removal.Uncommitted kept =
+                    assertInstanceOf(AgentTasks.Removal.Uncommitted.class, tasks.remove(task, Optional.of(tab), false));
+            assertTrue(kept.files().contains("work.txt"), kept::toString);
+            assertEquals(Tab.State.READY, agents.tabState(tab, task.folder()).state());
+            assertEquals(new AgentTasks.Removal.Removed(), tasks.remove(task, Optional.of(tab), true));
+            assertFalse(Files.exists(task.folder()));
+            assertTrue(workspaceOn(task.folder()).isMissingNode());
+            git(source, "rev-parse", "--verify", task.branch());
+        } finally {
+            herdr(
+                    "worktree",
+                    "remove",
+                    "--force",
+                    "--workspace",
+                    workspaceOn(task.folder()).path("workspace_id").asText("none"));
+            herdr("workspace", "close", workspaceOf(source));
+            herdr("workspace", "close", workspace);
+        }
+    }
+
+    private static void git(Path folder, String... arguments) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(List.of("git", "-c", "user.name=it", "-c", "user.email=it@example.org"));
+        command.addAll(List.of("-c", "commit.gpgsign=false"));
+        command.addAll(List.of(arguments));
+        Process process = new ProcessBuilder(command)
+                .directory(folder.toFile())
+                .redirectErrorStream(true)
+                .start();
+        String output = new String(process.getInputStream().readAllBytes());
+        assertEquals(0, process.waitFor(), output);
+    }
+
+    private static List<JsonNode> workspaces() throws IOException, InterruptedException {
+        List<JsonNode> found = new ArrayList<>();
+        new ObjectMapper()
+                .readTree(herdr("workspace", "list"))
+                .path("result")
+                .path("workspaces")
+                .forEach(found::add);
+        return found;
+    }
+
+    private static JsonNode workspaceOn(Path folder) throws IOException, InterruptedException {
+        return workspaces().stream()
+                .filter(each ->
+                        each.path("worktree").path("checkout_path").asText().equals(folder.toString()))
+                .findFirst()
+                .orElse(MissingNode.getInstance());
+    }
+
+    /** The workspace Herdr opened for the clone, which gh-luna leaves to the user. */
+    private static String workspaceOf(Path source) throws IOException, InterruptedException {
+        return workspaceOn(source).path("workspace_id").asText("none");
     }
 }
