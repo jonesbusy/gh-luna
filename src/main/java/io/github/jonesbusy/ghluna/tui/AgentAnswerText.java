@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -21,20 +22,47 @@ final class AgentAnswerText {
 
     private static Laid last = new Laid("", 0, List.of());
 
+    /**
+     * The conversation drawn last: the popup is drawn many times a second, and its scroll counts the same rows. Known by
+     * its parts, which a run keeps as they are until something is said.
+     */
+    private record Conversed(AgentQuestion run, int width, List<CommentText.Row> rows) {
+
+        boolean of(AgentQuestion other, int columns) {
+            return width == columns
+                    && run.earlier() == other.earlier()
+                    && run.question().equals(other.question())
+                    && run.answer().equals(other.answer())
+                    && run.running() == other.running();
+        }
+    }
+
+    private static Optional<Conversed> conversed = Optional.empty();
+
     private AgentAnswerText() {}
 
     /**
      * The rows of a run at {@code width}: its answer alone, or the whole conversation once a follow-up was asked, each
      * question above its answer. The view and the model's scroll both count these.
      */
-    static List<CommentText.Row> rows(AgentQuestion run, int width) {
-        List<CommentText.Row> answer = run.answer().isBlank()
+    static synchronized List<CommentText.Row> rows(AgentQuestion run, int width) {
+        if (run.earlier().isEmpty()) {
+            return answer(run, width);
+        }
+        if (conversed.filter(kept -> kept.of(run, width)).isEmpty()) {
+            conversed = Optional.of(new Conversed(run, width, conversation(run, width)));
+        }
+        return conversed.get().rows();
+    }
+
+    private static List<CommentText.Row> answer(AgentQuestion run, int width) {
+        return run.answer().isBlank()
                 ? List.of(new CommentText.Row(
                         run.running() ? "Waiting for the answer…" : "No answer came", CommentText.Kind.QUOTE))
                 : rows(run.answer(), width, !run.running());
-        if (run.earlier().isEmpty()) {
-            return answer;
-        }
+    }
+
+    private static List<CommentText.Row> conversation(AgentQuestion run, int width) {
         List<CommentText.Row> rows = new ArrayList<>();
         for (AgentQuestion.Exchange exchange : run.earlier()) {
             rows.addAll(question(exchange.question(), width));
@@ -45,8 +73,8 @@ final class AgentAnswerText {
             rows.add(new CommentText.Row("", CommentText.Kind.TEXT));
         }
         rows.addAll(question(run.question(), width));
-        rows.addAll(answer);
-        return rows;
+        rows.addAll(answer(run, width));
+        return List.copyOf(rows);
     }
 
     /** What the user asked, whole and as typed: it is no Markdown. */
