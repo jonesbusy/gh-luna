@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TabMessage;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -16,6 +17,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -58,6 +61,8 @@ public record AgentQuestion(
         String message,
         boolean seen,
         Optional<InTab> inTab) {
+
+    private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})");
 
     /** A previous question and the answer so far, including a turn still in progress when the user steered. */
     public record Exchange(String question, String answer) {}
@@ -283,9 +288,10 @@ public record AgentQuestion(
      * A question is read-only. A write task keeps its checkout through all turns.
      *
      * @param worktreeGone whether that checkout was seen to be gone, such as removed from Herdr
+     * @param context what it was asked about, such as {@code Issue #12}, or nothing for the repository as a whole
      */
-    public record RunKind(Optional<AgentTask> task, boolean worktreeGone) {
-        public static final RunKind QUESTION = new RunKind(Optional.empty(), false);
+    public record RunKind(Optional<AgentTask> task, boolean worktreeGone, String context) {
+        public static final RunKind QUESTION = new RunKind(Optional.empty(), false, "");
     }
 
     /** Where a run stands. Each one reads without colour by its {@link #symbol()} and its {@link #word()}. */
@@ -376,7 +382,7 @@ public record AgentQuestion(
     static AgentQuestion task(long id, AgentTask task, String question, String prompt, Instant now) {
         return begun(
                 id,
-                new RunKind(Optional.of(task), false),
+                new RunKind(Optional.of(task), false, task.context()),
                 task.repo(),
                 task.folder(),
                 task.kind(),
@@ -390,7 +396,8 @@ public record AgentQuestion(
         AgentTask task = saved.task();
         AgentQuestion run = saved.write()
                 ? task(id, task, task.label(), task.label(), now)
-                : inTab(id, task.repo(), task.source(), task.kind(), "Read-only", "", now);
+                : inTab(id, task.repo(), task.source(), task.kind(), ("Read-only " + task.context()).strip(), "", now)
+                        .about(task.context());
         Tab tab = saved.tab();
         Tab.Look look = saved.look();
         Status status = Status.DONE;
@@ -426,25 +433,32 @@ public record AgentQuestion(
         return runKind.worktreeGone() ? Optional.of("its worktree was removed, its branch stays") : Optional.empty();
     }
 
+    /** The issue or the pull request it was asked about; empty for the repository or a failed job. */
+    Optional<ItemRef> item() {
+        Matcher matcher = ITEM.matcher(runKind.context());
+        return matcher.matches()
+                ? Optional.of(new ItemRef(repo, Integer.parseInt(matcher.group(1))))
+                : Optional.empty();
+    }
+
+    /** What the agent said so far, one text per question. */
+    Stream<String> answers() {
+        return Stream.concat(earlier.stream().map(Exchange::answer), Stream.of(answer));
+    }
+
     AgentQuestion withWorktreeGone() {
+        return withRunKind(new RunKind(task(), true, runKind.context()));
+    }
+
+    /** The question asked about {@code context}, as {@link RunKind#context} has it. */
+    AgentQuestion about(String context) {
+        return withRunKind(new RunKind(task(), runKind.worktreeGone(), context));
+    }
+
+    private AgentQuestion withRunKind(RunKind value) {
         return new AgentQuestion(
-                id,
-                turn,
-                new RunKind(task(), true),
-                repo,
-                folder,
-                kind,
-                earlier,
-                session,
-                question,
-                started,
-                status,
-                answer,
-                doing,
-                ended,
-                message,
-                seen,
-                inTab);
+                id, turn, value, repo, folder, kind, earlier, session, question, started, status, answer, doing, ended,
+                message, seen, inTab);
     }
 
     /** Whether the conversation can go on: the question ended, and the agent said how to continue it. */

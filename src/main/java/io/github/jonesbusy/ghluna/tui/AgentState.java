@@ -1,10 +1,18 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The coding agents gh-luna asked during the session, kept whatever the screen: the runs, the popup over the screen,
@@ -100,6 +108,71 @@ public record AgentState(
     /** The runs on the agents screen, filtered and sorted. */
     public List<AgentQuestion> rows() {
         return list.rows(runs);
+    }
+
+    /**
+     * The runs that work on an issue or a pull request, or did, newest first: those asked about it, then the task whose
+     * branch it is, then those about an item it closes or is closed by.
+     *
+     * @param branch the head branch of a pull request
+     * @param linked what GitHub links to the item
+     */
+    List<AgentQuestion> sessions(ItemRef item, Optional<String> branch, List<Linked> linked) {
+        Map<Long, AgentQuestion> found = new LinkedHashMap<>();
+        on(item).forEach(run -> found.put(run.id(), run));
+        branch.ifPresent(name -> matching(run ->
+                        run.task().filter(task -> task.branch().equals(name)).isPresent() && sameRepo(run, item))
+                .forEach(run -> found.putIfAbsent(run.id(), run)));
+        linked.stream()
+                .filter(each ->
+                        each.relation() == Linked.Relation.CLOSES || each.relation() == Linked.Relation.CLOSED_BY)
+                .flatMap(each -> on(new ItemRef(each.repo(), each.number())).stream())
+                .forEach(run -> found.putIfAbsent(run.id(), run));
+        return List.copyOf(found.values());
+    }
+
+    /** {@link #sessions(ItemRef, Optional, List)} of the pull request or the issue on screen. */
+    List<AgentQuestion> sessions(RepoRef repo, DetailScreen detail) {
+        return sessions(
+                new ItemRef(repo, detail.number()),
+                detail instanceof PullScreen pull ? pull.head().map(PullRequest::head) : Optional.empty(),
+                detail.linked().orElse(List.of()));
+    }
+
+    /** The Write tasks whose answers name {@code item}, such as the pull request one opened. It reads whole answers. */
+    List<AgentQuestion> naming(ItemRef item) {
+        String number = String.valueOf(item.number());
+        return matching(run -> run.task().isPresent()
+                        && run.answers()
+                                .filter(text -> text.contains(number))
+                                .flatMap(text ->
+                                        CommentText.mentions(text, run.repo().fullName()).stream())
+                                .anyMatch(named -> named.number() == item.number()
+                                        && named.repo()
+                                                .equalsIgnoreCase(item.repo().fullName())))
+                .toList();
+    }
+
+    /** The run that works on {@code item} now, one that needs the user first. */
+    Optional<AgentQuestion> working(ItemRef item, Optional<String> branch) {
+        return sessions(item, branch, List.of()).stream()
+                .filter(AgentQuestion::running)
+                .max(Comparator.comparing(AgentQuestion::needsYou));
+    }
+
+    private List<AgentQuestion> on(ItemRef item) {
+        return matching(run -> run.item()
+                        .filter(about -> about.number() == item.number() && sameRepo(run, item))
+                        .isPresent())
+                .toList();
+    }
+
+    private Stream<AgentQuestion> matching(Predicate<AgentQuestion> wanted) {
+        return runs.reversed().stream().filter(run -> !run.closing()).filter(wanted);
+    }
+
+    private static boolean sameRepo(AgentQuestion run, ItemRef item) {
+        return run.repo().fullName().equalsIgnoreCase(item.repo().fullName());
     }
 
     /** The run under the agents screen's cursor. */

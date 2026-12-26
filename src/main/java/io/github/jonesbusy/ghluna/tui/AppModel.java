@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
@@ -901,7 +902,7 @@ public final class AppModel {
          * {@code focus} moves the focus there. Answered by {@link #onTabOpened}, {@link #onAgentRecorded} and the others.
          */
         record TabAgent(
-                RepoRef repo,
+                AgentSubject subject,
                 long runId,
                 AgentKind kind,
                 Path folder,
@@ -2469,7 +2470,7 @@ public final class AppModel {
                 state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
-            case LINKED -> popupAllowed() ? openLinked() : Effect.NONE;
+            case LINKED -> popupAllowed() ? openLinked() : openListedSession();
             case RELATIONS -> {
                 if (popupAllowed() && (issueOpen() || pullOpen())) {
                     yield openRelations();
@@ -4965,8 +4966,8 @@ public final class AppModel {
     }
 
     /**
-     * The key J: the one linked or mentioned item in this repository opens at once; several, or one elsewhere, open the
-     * list to choose from. Nothing changes on GitHub.
+     * The key J: the one agent session on the item, or the one linked or mentioned item in this repository, opens at
+     * once; several, or one elsewhere, open the list to choose from. Nothing changes on GitHub.
      */
     private Effect openLinked() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
@@ -4978,29 +4979,101 @@ public final class AppModel {
             return Effect.NONE;
         }
         boolean pull = detail instanceof PullScreen;
+        RepoRef repo = state.open().repo();
+        List<Long> sessions = sessionIds(agents.sessions(repo, detail), new ItemRef(repo, detail.number()));
         Optional<List<Linked>> linked = detail.reachable();
-        if (linked.isEmpty()) {
-            String part = pull ? "the linked issues" : "the linked issues and pull requests";
-            String reason = (pull
-                            ? state.open().work().pull().orElseThrow().failure(PullScreen.Part.LINKED)
-                            : state.open().work().issue().orElseThrow().failure(IssueScreen.Part.LINKED))
-                    .map(message -> "Cannot read " + part + ": " + message)
-                    .orElse("Still asking GitHub for " + part);
-            updateDetail(current -> current.withNote(Optional.of(Note.refused(reason))));
+        if (linked.isEmpty() && sessions.isEmpty()) {
+            updateDetail(current -> current.withNote(Optional.of(Note.refused(unreadLinks(detail)))));
             return Effect.NONE;
         }
-        List<Linked> items = linked.get();
-        if (items.isEmpty()) {
+        List<Linked> items = linked.orElse(List.of());
+        if (linked.isPresent() && items.isEmpty() && sessions.size() == 1) {
+            return showSession(sessions.getFirst());
+        }
+        if (items.isEmpty() && sessions.isEmpty()) {
             updateDetail(current -> current.withNote(Optional.of(Note.info(
                     pull
                             ? "This pull request closes no issue, and no issue or pull request mentions it"
                             : "No issue or pull request is linked to or mentioned by this issue"))));
             return Effect.NONE;
         }
-        if (items.size() == 1 && items.getFirst().repo().equals(state.open().repo())) {
+        if (sessions.isEmpty() && items.size() == 1 && items.getFirst().repo().equals(repo)) {
             return follow(items.getFirst());
         }
-        return setPopup(new PullPopup.Links(items, 0));
+        return setPopup(new PullPopup.Links(
+                sessions, items, 0, linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
+    }
+
+    /** Why the linked items of {@code detail} are not in. */
+    private static String unreadLinks(DetailScreen detail) {
+        String part = detail instanceof PullScreen ? "the linked issues" : "the linked issues and pull requests";
+        Optional<String> failure = detail instanceof PullScreen pull
+                ? pull.failure(PullScreen.Part.LINKED)
+                : ((IssueScreen) detail).failure(IssueScreen.Part.LINKED);
+        return failure.map(message -> "Cannot read " + part + ": " + message).orElse("Still asking GitHub for " + part);
+    }
+
+    /** The list J opened on the sessions alone gets the linked items, or why they could not be read. */
+    private void fillLinks() {
+        Optional<DetailScreen> detail =
+                Optional.ofNullable(state.open()).flatMap(open -> open.work().detail());
+        if (detail.isPresent()
+                && detail.get().popup().orElse(null) instanceof PullPopup.Links links
+                && links.unread().isPresent()) {
+            Optional<List<Linked>> linked = detail.get().reachable();
+            setPopup(links.withItems(
+                    linked.orElse(List.of()),
+                    linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail.get()))));
+        }
+    }
+
+    /** {@code found}, then the Write tasks whose answers name {@code item}, each once. */
+    private List<Long> sessionIds(List<AgentQuestion> found, ItemRef item) {
+        return Stream.concat(found.stream(), agents.naming(item).stream())
+                .map(AgentQuestion::id)
+                .distinct()
+                .toList();
+    }
+
+    /** The answer of a session over the item it works on: Esc closes it, and J there goes back to the item too. */
+    private Effect showSession(long id) {
+        Optional<AgentQuestion> run = agents.run(id).filter(found -> !found.closing());
+        if (run.isEmpty()) {
+            updateDetail(current -> current.withNote(Optional.of(Note.refused("This agent session was removed"))));
+            return Effect.NONE;
+        }
+        return showRun(run.get());
+    }
+
+    /**
+     * J on the pull requests or issues tab: the session on the item under the cursor. With several, the item opens with
+     * the list to choose from.
+     */
+    private Effect openListedSession() {
+        if (state.helpVisible()
+                || !(repoIssueList() || repoPullList())
+                || state.open().work().bulk().proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        Optional<WorkItem> selected = listSelected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        ItemRef item = new ItemRef(selected.get().repo(), selected.get().number());
+        List<Long> sessions = sessionIds(agents.sessions(item, selected.get().branch(), List.of()), item);
+        if (sessions.isEmpty()) {
+            return refuseRepoBulk("No agent session is on #" + item.number());
+        }
+        if (sessions.size() == 1) {
+            return showSession(sessions.getFirst());
+        }
+        Effect read = repoPullList() ? openPull() : openIssue();
+        setPopup(new PullPopup.Links(
+                sessions,
+                List.of(),
+                0,
+                Optional.of(unreadLinks(state.open().work().detail().orElseThrow()))));
+        return read;
     }
 
     /**
@@ -5134,7 +5207,13 @@ public final class AppModel {
             case MOVE_DOWN -> setPopup(links.moved(1));
             case HOME, PAGE_UP -> setPopup(links.moved(-FAR));
             case END, PAGE_DOWN -> setPopup(links.moved(FAR));
-            case OPEN -> links.chosen().map(this::follow).orElse(Effect.NONE);
+            case OPEN -> {
+                if (links.session().isPresent()) {
+                    setPopup(Optional.empty());
+                    yield showSession(links.session().get());
+                }
+                yield links.chosen().map(this::follow).orElse(Effect.NONE);
+            }
             case OPEN_BROWSER ->
                 links.chosen()
                         .map(Linked::url)
@@ -8039,6 +8118,8 @@ public final class AppModel {
             setCommits(state.open().work().commits().stale());
         }
         effects.addAll(searchesAgain(true, true, true));
+        // The lists mark what an agent works on, also in a tab opened before this start
+        effects.add(checkAgents());
         return new Effect.Batch(effects);
     }
 
@@ -15372,6 +15453,7 @@ public final class AppModel {
 
     public void onPullLinked(long requestId, int number, List<Linked> linked) {
         updatePullPart(number, pull -> pull.withLinked(requestId, linked));
+        fillLinks();
     }
 
     public void onPullChecks(long requestId, int number, PullDetail.Checks checks) {
@@ -15399,6 +15481,7 @@ public final class AppModel {
             headReads.remove(requestId);
         }
         updatePullPart(number, pull -> pull.withFailure(requestId, part, message));
+        fillLinks();
         return askMentions();
     }
 
@@ -15797,6 +15880,7 @@ public final class AppModel {
 
     public void onIssueLinked(long requestId, int number, List<Linked> linked) {
         updateIssuePart(number, issue -> issue.withLinked(requestId, linked));
+        fillLinks();
     }
 
     public Effect onIssueFailure(long requestId, int number, IssueScreen.Part part, String message) {
@@ -15804,6 +15888,7 @@ public final class AppModel {
             headReads.remove(requestId);
         }
         updateIssuePart(number, issue -> issue.withFailure(requestId, part, message));
+        fillLinks();
         return askMentions();
     }
 
@@ -17359,6 +17444,7 @@ public final class AppModel {
             question = asking.unwritten();
         }
         String added = brief.map(value -> "\n\n" + value).orElse("");
+        String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
         if (asking.delegation().isPresent()) {
             AgentPopup.Delegation plan = asking.delegation().get();
             if (!plan.context().isEmpty()) {
@@ -17380,13 +17466,15 @@ public final class AppModel {
         }
         if (asking.inTab()) {
             String sent = prompt(asking.repo(), question + added);
-            AgentQuestion run =
-                    AgentQuestion.inTab(id, asking.repo(), asking.folder(), asking.kind(), question, sent, now());
+            AgentQuestion run = AgentQuestion.inTab(
+                            id, asking.repo(), asking.folder(), asking.kind(), question, sent, now())
+                    .about(context);
             agents = agents.started(run).withChosen(asking.kind());
             setAgentPopup(AgentPopup.Showing.of(id));
             return talk(run, Optional.of(sent), false);
         }
-        AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now());
+        AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now())
+                .about(context);
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
         return new Effect.AskAgent(
@@ -17427,7 +17515,7 @@ public final class AppModel {
     /** The effect that takes a conversation to its tab: a message, the focus, or only its tab opened again. */
     private static Effect talk(AgentQuestion run, Optional<String> message, boolean focus) {
         return new Effect.TabAgent(
-                run.repo(),
+                new AgentSubject(run.repo(), run.runKind().context()),
                 run.id(),
                 run.kind(),
                 run.folder(),
@@ -17584,18 +17672,52 @@ public final class AppModel {
                     setAgentPopup(showing.withLinks(ConversationLinks.NONE));
                     return Effect.NONE;
                 });
-            case LINKED ->
-                Optional.of(openTextLinks(
-                        TextLinks.of(
-                                "agent:" + run.id(),
-                                run.kind().title() + "'s answer",
-                                links,
-                                run.repo(),
-                                Optional.empty(),
-                                List.of()),
-                        run.repo()));
+            case LINKED -> Optional.of(openTextLinks(sessionLinks(run), run.repo()));
             default -> Optional.empty();
         };
+    }
+
+    /**
+     * What J lists for a session: the issue or the pull request it was asked about, the pull requests of its branch the
+     * open repository lists, then what its answers link to.
+     */
+    private TextLinks sessionLinks(AgentQuestion run) {
+        List<CommentText.Link> links = new ArrayList<>();
+        run.item().ifPresent(item -> links.add(itemLink(item)));
+        if (run.task().isPresent()
+                && state.open() != null
+                && state.open().repo().equals(run.repo())) {
+            Optional<String> branch = run.task().map(AgentTask::branch);
+            state.open().work().pulls().allRows().stream()
+                    .filter(pull -> pull.branch().equals(branch))
+                    .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
+        }
+        boolean own = !links.isEmpty();
+        links.addAll(CommentText.links(AgentAnswerText.rows(run, AppView.agentTextWidth(width))));
+        return TextLinks.of(
+                "agent:" + run.id(),
+                run.kind().title() + (own ? "'s session" : "'s answer"),
+                links,
+                run.repo(),
+                Optional.empty(),
+                List.of());
+    }
+
+    private static CommentText.Link itemLink(ItemRef item) {
+        return new CommentText.Link(
+                "https://github.com/" + item.repo().fullName() + "/issues/" + item.number(), List.of());
+    }
+
+    /** Whether {@code target} is what the conversation is over: closing it shows it, and leaves Esc nothing to undo. */
+    private boolean underConversation(ItemRef target) {
+        return state.screen() == Screen.REPOSITORY
+                && state.open() != null
+                && state.open().repo().fullName().equalsIgnoreCase(target.repo().fullName())
+                && state.open()
+                        .work()
+                        .detail()
+                        .filter(detail -> detail.number() == target.number())
+                        .isPresent();
     }
 
     private static Optional<ItemRef> conversationReference(AgentQuestion run, String url) {
@@ -17636,6 +17758,9 @@ public final class AppModel {
     private Effect askInConversation(ItemRef target) {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
             return Effect.NONE;
+        }
+        if (underConversation(target)) {
+            return closeAgentPopup();
         }
         if (changeRunsInOpenRepo()) {
             return noteInRun(WAIT);
@@ -17686,6 +17811,9 @@ public final class AppModel {
     private Effect openFromConversation(ItemRef target, WorkItem.Kind kind) {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
             return Effect.NONE;
+        }
+        if (underConversation(target)) {
+            return closeAgentPopup();
         }
         // Another repository would drop the answer of the change that runs
         if (changeRunsInOpenRepo()) {
@@ -18343,6 +18471,7 @@ public final class AppModel {
             case OPEN -> openAnswer();
             // g goes to what the run works on: its repository, and Esc comes back here
             case COPILOT -> goToRun();
+            case LINKED -> openRunLinks();
             case CLOSE -> proposeAgents(AgentList.Change.STOP);
             case MARK, MARK_ALL -> markAgents(command == Command.MARK_ALL);
             case DELETE -> proposeAgents(AgentList.Change.REMOVE);
@@ -18427,6 +18556,23 @@ public final class AppModel {
         }
         setAgentList(agents.list().withCursor(Optional.of(run.get().id())).withNote(Optional.empty()));
         return showRun(run.get());
+    }
+
+    /** J: what the run under the cursor is about, or a list over its answer when there are several. */
+    private Effect openRunLinks() {
+        Optional<AgentQuestion> run = agents.selected();
+        if (run.isEmpty()) {
+            return Effect.NONE;
+        }
+        TextLinks links = sessionLinks(run.get());
+        if (links.rows().isEmpty()) {
+            setAgentList(agents.list()
+                    .withNote(
+                            Optional.of(Note.info("This session is about no issue or pull request, and names none"))));
+            return Effect.NONE;
+        }
+        openAnswer();
+        return agents.popup().isPresent() ? openTextLinks(links, run.get().repo()) : Effect.NONE;
     }
 
     private Effect copyAnswer() {

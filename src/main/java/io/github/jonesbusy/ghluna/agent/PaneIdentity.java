@@ -11,8 +11,9 @@ import java.util.UUID;
 
 /** The launch details Herdr keeps for the lifetime of a pane. Never include a prompt or answer. */
 record PaneIdentity(AgentTask task, boolean write) {
-    static PaneIdentity question(RepoRef repo, Path folder, AgentKind kind, String session) {
-        return new PaneIdentity(new AgentTask(UUID.randomUUID(), repo, folder, kind, session, ""), false);
+    static PaneIdentity question(AgentSubject subject, Path folder, AgentKind kind, String session) {
+        return new PaneIdentity(
+                new AgentTask(UUID.randomUUID(), subject.repo(), folder, kind, session, subject.context()), false);
     }
 
     Path folder() {

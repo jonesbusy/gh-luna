@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentRun;
+import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
@@ -11,7 +12,6 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
-import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -95,7 +95,7 @@ final class AgentWork {
                 Optional<String> session,
                 String title,
                 boolean focus,
-                Optional<RepoRef> repo)
+                Optional<AgentSubject> subject)
                 throws IOException;
 
         Tab.Sent send(Tab tab, Path folder, String text) throws IOException;
@@ -286,9 +286,9 @@ final class AgentWork {
                     Optional<String> session,
                     String title,
                     boolean focus,
-                    Optional<RepoRef> repo)
+                    Optional<AgentSubject> subject)
                     throws IOException {
-                return agents.openTab(kind, folder, session, title, focus, repo);
+                return agents.openTab(kind, folder, session, title, focus, subject);
             }
 
             @Override
@@ -453,11 +453,11 @@ final class AgentWork {
             Optional<String> message,
             String title,
             boolean focus,
-            Optional<RepoRef> repo) {
+            Optional<AgentSubject> subject) {
         // A watch that is ending takes nothing more: a new one opens the tab again
         watches.compute(runId, (id, running) -> {
             boolean start = running == null || !running.alive;
-            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab, repo) : running;
+            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab, subject) : running;
             message.ifPresent(watch.outbox::add);
             if (focus) {
                 watch.focus = true;
@@ -698,7 +698,7 @@ final class AgentWork {
         private final long runId;
         private final AgentKind kind;
         private final Path folder;
-        private final Optional<RepoRef> repo;
+        private final Optional<AgentSubject> subject;
         private final String title;
         private volatile Optional<String> session;
         private volatile Tab tab;
@@ -748,8 +748,8 @@ final class AgentWork {
                 String title,
                 Optional<String> session,
                 Optional<Tab> tab,
-                Optional<RepoRef> repo) {
-            this.repo = repo;
+                Optional<AgentSubject> subject) {
+            this.subject = subject;
             this.runId = runId;
             this.kind = kind;
             this.folder = folder;
@@ -808,7 +808,7 @@ final class AgentWork {
                             Optional.ofNullable(outbox.poll()),
                             title,
                             focus,
-                            repo);
+                            subject);
                 }
             }
         }
@@ -818,7 +818,7 @@ final class AgentWork {
             try {
                 boolean focused = focus;
                 focus = false;
-                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused, repo);
+                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused, subject);
                 session = Optional.of(opened.session());
                 tab = opened.tab();
                 record = null;

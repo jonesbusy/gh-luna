@@ -274,7 +274,7 @@ public final class AppView {
             case INBOX -> inbox(state.inbox(), bodyRows, inner, now);
             case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
-            case REPOSITORY -> repository(state.open(), state.picker().login(), bodyRows, width, now);
+            case REPOSITORY -> repository(state, bodyRows, width, now);
             case AGENTS -> agentsScreen(state.agents(), bodyRows, inner, now);
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
@@ -352,7 +352,13 @@ public final class AppView {
             return stack(
                     screen,
                     detailPopup(
-                            state.detailPopup().get(), detail, state.open(), state.completionOffer(), width, height));
+                            state.detailPopup().get(),
+                            detail,
+                            state.open(),
+                            state.agents(),
+                            state.completionOffer(),
+                            width,
+                            height));
         }
         if (state.bulkLabels().isPresent()) {
             return stack(screen, bulkLabelDialog(state.bulkLabels().get(), width, height));
@@ -1119,7 +1125,10 @@ public final class AppView {
     // Repository
 
     /** {@code login} is the signed-in user, when known: the pull request screen offers assign or unassign by it. */
-    private Column repository(AppState.OpenRepo open, Optional<String> login, int bodyRows, int width, Instant now) {
+    private Column repository(AppState state, int bodyRows, int width, Instant now) {
+        AppState.OpenRepo open = state.open();
+        Optional<String> login = state.picker().login();
+        AgentState agents = state.agents();
         RepoWork work = open.work();
         int inner = width - TILE_COLUMNS;
         if (work.pull().isPresent()) {
@@ -1130,9 +1139,10 @@ public final class AppView {
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, login, width, bodyRows);
-            case PULLS -> itemList(work.pulls(), work.bulk(), bodyRows, inner, Section.PULLS, now, work.closedPulls());
+            case PULLS ->
+                itemList(work.pulls(), work.bulk(), agents, bodyRows, inner, Section.PULLS, now, work.closedPulls());
             case ISSUES ->
-                itemList(work.issues(), work.bulk(), bodyRows, inner, Section.ISSUES, now, work.closedIssues());
+                itemList(work.issues(), work.bulk(), agents, bodyRows, inner, Section.ISSUES, now, work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
         };
@@ -1670,7 +1680,14 @@ public final class AppView {
      * and merged items too, not only open ones.
      */
     private Column itemList(
-            Pane pane, Dashboard.Bulk bulk, int bodyRows, int inner, Section section, Instant now, boolean closed) {
+            Pane pane,
+            Dashboard.Bulk bulk,
+            AgentState agents,
+            int bodyRows,
+            int inner,
+            Section section,
+            Instant now,
+            boolean closed) {
         String noun = section == Section.PULLS ? "pull requests" : "issues";
         List<Line> lines = new ArrayList<>();
         Optional<WorkItem> selected = Optional.empty();
@@ -1724,6 +1741,7 @@ public final class AppView {
                                         visible.get(index),
                                         index == cursor,
                                         bulk.isMarked(visible.get(index)),
+                                        agentWorking(agents, visible.get(index)),
                                         facts,
                                         inner,
                                         now),
@@ -5101,7 +5119,7 @@ public final class AppView {
         };
     }
 
-    private static List<KeyMap.Hint> pullHints(PullScreen pull, Optional<String> login) {
+    private static List<KeyMap.Hint> pullHints(PullScreen pull, Optional<String> login, boolean session) {
         if (pull.proposed().isPresent()) {
             return KeyMap.CONFIRM_HINTS;
         }
@@ -5122,6 +5140,7 @@ public final class AppView {
                         PullPlan.refusal(detail, PullOperation.REVERT).isEmpty());
         return linkedHints(
                 pull,
+                session,
                 KeyMap.withReviewers(
                         KeyMap.pullHints(
                                 offers,
@@ -5146,13 +5165,14 @@ public final class AppView {
     }
 
     /**
-     * J where the screen has linked items, and Esc naming the one J came from. z locks or unlocks the conversation, and W
+     * J where the screen has linked items or an agent {@code session}, and Esc naming the one J came from. z locks or unlocks the conversation, and W
      * subscribes or unsubscribes, once GitHub said which applies.
      */
-    private static List<KeyMap.Hint> linkedHints(DetailScreen detail, List<KeyMap.Hint> hints) {
+    private static List<KeyMap.Hint> linkedHints(DetailScreen detail, boolean session, List<KeyMap.Hint> hints) {
         boolean idle = detail.running().isEmpty();
-        boolean linked =
-                idle && detail.reachable().filter(items -> !items.isEmpty()).isPresent();
+        boolean linked = idle
+                && (session
+                        || detail.reachable().filter(items -> !items.isEmpty()).isPresent());
         Optional<PullOperation> lock = lockOffer(detail);
         Optional<PullOperation> subscription =
                 idle ? detail.subscription().map(PullPlan::subscriptionToggle) : Optional.empty();
@@ -5167,6 +5187,10 @@ public final class AppView {
                                 .map(AppView::backName)
                                 .or(() -> detail.left().flatMap(AppView::leftName))),
                 stacked);
+    }
+
+    private static boolean onSession(AppState state, DetailScreen detail) {
+        return !state.agents().sessions(state.open().repo(), detail).isEmpty();
     }
 
     /** Esc on an item opened from an agent's conversation goes back there, once no other item is left behind it. */
@@ -5851,7 +5875,7 @@ public final class AppView {
         return KeyMap.confirmHints(proposal.operation(), namesIssues(proposal.items()));
     }
 
-    private static List<KeyMap.Hint> issueHints(IssueScreen issue, Optional<String> login) {
+    private static List<KeyMap.Hint> issueHints(IssueScreen issue, Optional<String> login, boolean session) {
         if (issue.proposed().isPresent()) {
             return KeyMap.confirmHints(issue.proposed().get(), true);
         }
@@ -5876,6 +5900,7 @@ public final class AppView {
                                         .isEmpty()));
         return linkedHints(
                 issue,
+                session,
                 KeyMap.issueHints(
                         offers,
                         issue.fromDashboard(),
@@ -6261,6 +6286,10 @@ public final class AppView {
      */
     private record Columns(int title, int checks, int labels, int author, int review) {
 
+        Columns withoutTitle(int cells) {
+            return new Columns(title - cells, checks, labels, author, review);
+        }
+
         static Columns of(int free, int inner, boolean withAuthor, PullFacts facts) {
             int labels = Math.min(20, Math.max(10, inner / 6));
             int author = withAuthor ? Math.min(16, Math.max(10, inner / 7)) : 0;
@@ -6361,7 +6390,14 @@ public final class AppView {
 
     /** A pull request shows its author and branch, an issue its labels; the status and the age are the same for both. */
     private Line listRow(
-            Section section, WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
+            Section section,
+            WorkItem item,
+            boolean selected,
+            boolean marked,
+            Optional<AgentQuestion> agent,
+            PullFacts facts,
+            int inner,
+            Instant now) {
         boolean pulls = section == Section.PULLS;
         int branchWidth = pulls ? Math.min(24, Math.max(10, inner / 5)) : 0;
         Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls, facts);
@@ -6369,7 +6405,13 @@ public final class AppView {
                 Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
                 kindIcon(item),
                 Span.styled(number(item), theme.label())));
-        spans.addAll(titleSpans(item, columns));
+        // Never dropped, as the place in a stack is: on a short row it keeps its symbol, and the title gives up the
+        // cells
+        String working = agent.map(run -> run.status().symbol()
+                        + (columns.title() - numberOverflow(item) < MIN_AGENT_TITLE ? " " : " agent "))
+                .orElse("");
+        agent.ifPresent(run -> spans.add(Span.styled(working, agentStyle(run.status()))));
+        spans.addAll(titleSpans(item, columns.withoutTitle(CharWidth.of(working))));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
         // A pull request's branch is a name to act on
@@ -6397,6 +6439,14 @@ public final class AppView {
         }
         return List.of(Span.styled(tag, theme.label()), Span.raw(fit(item.title(), room - tagWidth) + " "));
     }
+
+    /** The run that works on {@code item} now: one, however many do. */
+    private static Optional<AgentQuestion> agentWorking(AgentState agents, WorkItem item) {
+        return agents.working(new ItemRef(item.repo(), item.number()), item.branch());
+    }
+
+    /** The title cells from which a row spells out that an agent works on it. */
+    private static final int MIN_AGENT_TITLE = 24;
 
     /** The fewest title cells left beside a sub-issue tag: on a narrower row the title wins. */
     private static final int MIN_TAGGED_TITLE = 8;
@@ -6966,11 +7016,11 @@ public final class AppView {
                 .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
     }
 
-    /** The keys of a conversation with a link, right after Esc, since a narrow bar drops the middle ones. */
+    /** The keys of a conversation {@code about} an item or with a link, right after Esc, since a narrow bar drops the middle ones. */
     private static List<KeyMap.Hint> withConversationLinks(
-            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen) {
-        List<KeyMap.Hint> added = linkHints(chosen);
-        if (linksToItem(links)) {
+            List<KeyMap.Hint> hints, List<CommentText.Link> links, Optional<CommentText.Link> chosen, boolean about) {
+        List<KeyMap.Hint> added = links.isEmpty() ? new ArrayList<>() : linkHints(chosen);
+        if (about || linksToItem(links)) {
             added.add(KeyMap.TEXT_LINKS_HINT);
         }
         List<KeyMap.Hint> shown = new ArrayList<>(hints);
@@ -7421,7 +7471,8 @@ public final class AppView {
                     selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
                     list.escapable(),
                     backName(list.back(), state),
-                    !list.marked().isEmpty());
+                    !list.marked().isEmpty(),
+                    selected.flatMap(AgentQuestion::item).isPresent());
         }
         if (state.screen() == Screen.INBOX) {
             Inbox inbox = state.inbox();
@@ -7475,12 +7526,15 @@ public final class AppView {
                         && PullPlan.refusal(pull.detail(), PullOperation.CHANGE_BASE)
                                 .isEmpty();
                 List<KeyMap.Hint> hints = KeyMap.withCheckOut(
-                        KeyMap.withBase(pullHints(pull, state.picker().login()), base), checkOut);
+                        KeyMap.withBase(pullHints(pull, state.picker().login(), onSession(state, pull)), base),
+                        checkOut);
                 return backHome(state.home(), withAnswerBack(hints, open.work()));
             }
             if (open.work().issue().isPresent()) {
-                List<KeyMap.Hint> hints =
-                        issueHints(open.work().issue().get(), state.picker().login());
+                List<KeyMap.Hint> hints = issueHints(
+                        open.work().issue().get(),
+                        state.picker().login(),
+                        onSession(state, open.work().issue().get()));
                 return backHome(state.home(), withAnswerBack(hints, open.work()));
             }
             if (open.proposed().isPresent()) {
@@ -7551,6 +7605,16 @@ public final class AppView {
                     && width >= WIDE
                     && open.work().readme().readme().isPresent()) {
                 hints = KeyMap.withReadme(hints);
+            }
+            if ((open.work().section() == Section.ISSUES || open.work().section() == Section.PULLS)
+                    && open.work()
+                            .pane()
+                            .flatMap(Pane::selected)
+                            .filter(item -> !state.agents()
+                                    .sessions(new ItemRef(item.repo(), item.number()), item.branch(), List.of())
+                                    .isEmpty())
+                            .isPresent()) {
+                hints = KeyMap.withSession(hints);
             }
             if (open.work().section() == Section.ACTIONS
                     && open.work()
@@ -8233,6 +8297,7 @@ public final class AppView {
             PullPopup popup,
             DetailScreen detail,
             AppState.OpenRepo open,
+            AgentState agents,
             Optional<Completion.Offer> offer,
             int width,
             int height) {
@@ -8251,7 +8316,7 @@ public final class AppView {
                 commits.diff().isPresent()
                         ? diffDialog(commits.diff().get(), (PullScreen) detail, width, height)
                         : commitsDialog(commits, (PullScreen) detail, width, height);
-            case PullPopup.Links links -> linksDialog(links, detail, width, height);
+            case PullPopup.Links links -> linksDialog(links, detail, agents, width, height);
             // Only a pull request is in a stack
             case PullPopup.Stack stack -> stackDialog(stack, (PullScreen) detail, open, width, height);
             case PullPopup.StackMerge merge -> stackMergeDialog(merge, (PullScreen) detail, width);
@@ -11221,10 +11286,10 @@ public final class AppView {
     }
 
     /**
-     * The linked pull requests or issues to choose from: state, number and title. One in another repository names it,
-     * and opens on GitHub only.
+     * The agent sessions on the item, each with its state and its agent, then the linked pull requests or issues to choose
+     * from: state, number and title. One in another repository names it.
      */
-    private Element linksDialog(PullPopup.Links links, DetailScreen detail, int width, int height) {
+    private Element linksDialog(PullPopup.Links links, DetailScreen detail, AgentState agents, int width, int height) {
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
         RepoRef from = detail instanceof PullScreen pull
@@ -11238,6 +11303,7 @@ public final class AppView {
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         // A pull request that only closes issues says so in the title: the word would say the same on every row
         boolean closesOnly = detail instanceof PullScreen
+                && links.sessions().isEmpty()
                 && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
         int relationWidth = links.items().stream()
                         .mapToInt(item -> relationWord(item.relation()).length())
@@ -11245,9 +11311,26 @@ public final class AppView {
                         .orElse(0)
                 + 1;
         List<Line> rows = new ArrayList<>();
+        for (long id : links.sessions()) {
+            boolean selected = rows.size() == links.cursor();
+            Optional<AgentQuestion> run = agents.run(id);
+            List<Span> spans = new ArrayList<>(List.of(
+                    marker(selected),
+                    run.map(value -> Span.styled(value.status().symbol() + " ", agentStyle(value.status())))
+                            .orElseGet(() -> Span.styled("· ", theme.label())),
+                    Span.styled(pad("session", Math.max(RELATION_WIDTH, relationWidth)), theme.label())));
+            if (run.isPresent()) {
+                spans.add(Span.styled(run.get().kind().title(), referenceStyle()));
+                spans.add(Span.raw(" " + run.get().status().word() + " · "
+                        + agentText(run.get().firstLine())));
+            } else {
+                spans.add(Span.styled("removed", theme.label()));
+            }
+            rows.add(selectable(spans, selected, inner));
+        }
         for (int index = 0; index < links.items().size(); index++) {
             Linked item = links.items().get(index);
-            boolean selected = index == links.cursor();
+            boolean selected = links.sessions().size() + index == links.cursor();
             String reference = pad(references.get(index), referenceWidth + 1);
             List<Span> spans =
                     new ArrayList<>(List.of(marker(selected), Span.styled(linkedIcon(item), linkedStyle(item))));
@@ -11259,9 +11342,11 @@ public final class AppView {
             spans.add(Span.raw(" " + item.title()));
             rows.add(selectable(spans, selected, inner));
         }
-        int room = Math.max(1, height - 2 - 2 - 2);
+        int noteRows = links.unread().isPresent() ? 1 : 0;
+        int room = Math.max(1, height - 2 - 2 - 2 - noteRows);
         List<Element> elements = new ArrayList<>();
         elements.add(lines(window(rows, links.cursor(), room)));
+        links.unread().ifPresent(why -> elements.add(lineElement(line(" " + why, theme.label()))));
         elements.add(lineElement(Line.empty()));
         elements.add(lineElement(padded(Line.from(
                 Span.styled(" enter ", theme.keyChip()),
@@ -11271,7 +11356,7 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" close", theme.keyLabel())))));
         String title = closesOnly ? " Issues #" + detail.number() + " closes " : " Linked to #" + detail.number() + " ";
-        return popup(title, elements).width(dialogWidth).length(Math.min(rows.size(), room) + 2 + 2);
+        return popup(title, elements).width(dialogWidth).length(Math.min(rows.size(), room) + noteRows + 2 + 2);
     }
 
     private static final int RELATION_WIDTH = 11;
@@ -13101,9 +13186,10 @@ public final class AppView {
                 List<CommentText.Link> links = run.map(
                                 shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
                         .orElse(List.of());
-                yield links.isEmpty()
+                boolean about = run.flatMap(AgentQuestion::item).isPresent();
+                yield links.isEmpty() && !about
                         ? hints
-                        : withConversationLinks(hints, links, showing.links().link(links));
+                        : withConversationLinks(hints, links, showing.links().link(links), about);
             }
         };
     }

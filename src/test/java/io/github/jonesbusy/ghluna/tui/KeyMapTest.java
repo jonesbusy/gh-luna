@@ -27,12 +27,13 @@ class KeyMapTest {
         KeyMap.Hint steer = new KeyMap.Hint("R", "steer");
         assertTrue(KeyMap.agentTabHints(true).contains(steer));
         assertFalse(KeyMap.agentTabHints(false).contains(steer));
-        assertTrue(KeyMap.agentsHints(true, true, true, false, "home", false).contains(steer));
+        assertTrue(KeyMap.agentsHints(true, true, true, false, "home", false, false)
+                .contains(steer));
     }
 
     @Test
     void markedAgentsOfferCleanupEvenWhenTheCursorIsOnARunningAgent() {
-        List<KeyMap.Hint> hints = KeyMap.agentsHints(true, true, true, true, "home", true);
+        List<KeyMap.Hint> hints = KeyMap.agentsHints(true, true, true, true, "home", true, false);
         assertEquals(new KeyMap.Hint("del", "remove marked"), hints.getFirst());
         assertTrue(hints.contains(new KeyMap.Hint("ctrl+a", "mark ended")));
     }

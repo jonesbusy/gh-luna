@@ -852,9 +852,16 @@ public final class KeyMap {
      * @param reply whether the selected run accepts a message
      * @param escapable whether Esc has a note or a keyword to clear before it leaves
      * @param back where Esc goes then
+     * @param linked whether the selected run is about an issue or a pull request, which J opens
      */
     public static List<Hint> agentsHints(
-            boolean selected, boolean running, boolean reply, boolean escapable, String back, boolean marked) {
+            boolean selected,
+            boolean running,
+            boolean reply,
+            boolean escapable,
+            String back,
+            boolean marked,
+            boolean linked) {
         List<Hint> hints = new ArrayList<>();
         if (selected) {
             hints.add(new Hint("enter", "answer"));
@@ -873,6 +880,9 @@ public final class KeyMap {
                 hints.add(new Hint("space", "mark"));
             }
             hints.add(new Hint("ctrl+a", "mark ended"));
+            if (linked) {
+                hints.add(new Hint("J", "linked"));
+            }
             hints.add(new Hint("g", "repository"));
             hints.add(new Hint(":", "ask again"));
         }
@@ -1061,6 +1071,13 @@ public final class KeyMap {
             int esc = next.stream().map(Hint::key).toList().indexOf("esc");
             next.add(esc + 1, new Hint("J", "linked"));
         }
+        return List.copyOf(next);
+    }
+
+    /** The item under the cursor of a list has an agent session: J opens it, next to Esc as on the item itself. */
+    public static List<Hint> withSession(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(next.stream().map(Hint::key).toList().indexOf("esc") + 1, new Hint("J", "session"));
         return List.copyOf(next);
     }
 
