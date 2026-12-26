@@ -616,9 +616,9 @@ class SecurityTest {
                 "## Message\n\nRevoke and change this password, as it is compromised.\nIt is read by <code>connect</code> &amp; `login`.\n\n"
                         + "<h2>Why is this an issue?</h2>"));
         CodeScanningAlert shortOne = (CodeScanningAlert) SCANNING.get(1);
-        assertTrue(AppView.messageFits(shortOne, AppView.readerTextWidth(80)));
+        assertTrue(SecurityView.messageFits(shortOne, AppView.readerTextWidth(80)));
         assertEquals(shortOne.description(), AppModel.alertDescription(shortOne, AppView.readerTextWidth(80)));
-        assertTrue(!AppView.messageFits(shortOne, AppView.readerTextWidth(60)));
+        assertTrue(!SecurityView.messageFits(shortOne, AppView.readerTextWidth(60)));
     }
 
     private static final String SECRET_COMMIT = "f14d7debf9775f957cf4f1e8176da0786431f72b";

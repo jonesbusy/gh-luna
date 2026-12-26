@@ -83,13 +83,13 @@ class SecurityEpssTest {
     @Test
     void theRatingReadsAsAPercentageAndAPercentile() {
         DependabotAlert.Epss epss = new DependabotAlert.Epss(0.0042, 0.7312);
-        assertEquals("0.4%", AppView.epssShort(epss));
-        assertEquals("EPSS 0.42% · 73rd percentile", AppView.epssLong(epss));
-        assertEquals("<0.1%", AppView.epssShort(new DependabotAlert.Epss(0.0001, 0.02)));
-        assertEquals("EPSS <0.01% · 2nd percentile", AppView.epssLong(new DependabotAlert.Epss(0.00001, 0.02)));
-        assertEquals("EPSS 27.15% · 99th percentile", AppView.epssLong(new DependabotAlert.Epss(0.2715, 0.9921)));
-        assertEquals("EPSS 1.00% · 11th percentile", AppView.epssLong(new DependabotAlert.Epss(0.01, 0.111)));
-        assertEquals("EPSS 1.00%", AppView.epssLong(new DependabotAlert.Epss(0.01, -1)));
+        assertEquals("0.4%", SecurityView.epssShort(epss));
+        assertEquals("EPSS 0.42% · 73rd percentile", SecurityView.epssLong(epss));
+        assertEquals("<0.1%", SecurityView.epssShort(new DependabotAlert.Epss(0.0001, 0.02)));
+        assertEquals("EPSS <0.01% · 2nd percentile", SecurityView.epssLong(new DependabotAlert.Epss(0.00001, 0.02)));
+        assertEquals("EPSS 27.15% · 99th percentile", SecurityView.epssLong(new DependabotAlert.Epss(0.2715, 0.9921)));
+        assertEquals("EPSS 1.00% · 11th percentile", SecurityView.epssLong(new DependabotAlert.Epss(0.01, 0.111)));
+        assertEquals("EPSS 1.00%", SecurityView.epssLong(new DependabotAlert.Epss(0.01, -1)));
     }
 
     @Test

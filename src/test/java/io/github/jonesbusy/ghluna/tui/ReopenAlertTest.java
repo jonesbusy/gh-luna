@@ -70,7 +70,7 @@ class ReopenAlertTest {
         assertEquals(
                 "Reopen the Dependabot alert #8 in octocat/gh-luna, dismissed as “Risk is tolerable to this"
                         + " project” by octocat?",
-                AppView.reopenQuestion(PullFixtures.GH_LUNA, reopening.alert()));
+                SecurityView.reopenQuestion(PullFixtures.GH_LUNA, reopening.alert()));
 
         Effect.ReopenAlert reopen = assertInstanceOf(Effect.ReopenAlert.class, model.update(Command.OPEN));
         assertEquals(DISMISSED, reopen.alert());

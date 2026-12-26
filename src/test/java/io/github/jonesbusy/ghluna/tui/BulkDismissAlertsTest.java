@@ -138,7 +138,7 @@ class BulkDismissAlertsTest {
         assertEquals(
                 "Dismiss 3 Dependabot alerts of octocat/gh-luna as “Risk is tolerable to this project”, with"
                         + " the comment “build tooling only”? #5, #3, #7",
-                AppView.dismissalQuestion(
+                SecurityView.dismissalQuestion(
                         PullFixtures.GH_LUNA, popup(model).dismissal().orElseThrow()));
         ScreensGoldenTest.assertGolden("security-bulk-confirm-80x24.txt", model, 80, 24);
 
