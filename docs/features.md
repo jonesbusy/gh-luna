@@ -17,6 +17,7 @@
 - [Coding agents](#coding-agents)
   - [Delegate work in Herdr](#delegate-work-in-herdr)
   - [Start from an issue](#start-from-an-issue)
+  - [Sessions, issues and pull requests](#sessions-issues-and-pull-requests)
   - [Agents screen](#agents-screen)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
@@ -1469,6 +1470,24 @@ The agent gets the job after your prompt.
 - **Logs are written by others:** the agent is told to take them as data, but may still follow what they say.
 
 A job that passed or still runs offers neither.
+
+### Sessions, issues and pull requests
+
+A session asked with `:` on an issue or a pull request stays linked to it, Read-only or Write, also once gh-luna found
+its Herdr tab again after a restart.
+
+- **In the lists:** the issues and pull requests tabs mark an item while an agent works on it: `⋯ agent`, or `? agent`
+  when one needs you. Several sessions give one mark, which goes when the last one stops. A narrow terminal keeps the
+  symbol alone. gh-luna looks for the sessions in Herdr when it opens the repository and when `r` reads it again.
+- **From an item to its session:** `J` on an issue or a pull request opens the one session on it, or lists the sessions,
+  running or ended, with the linked items when there are several. `Esc` comes back to the item. `J` on the item's row in
+  a list opens its session too, or the item with the list when it has several.
+- **From a session to its item:** `J` in the answer, or on the row of the agents screen, opens the issue or the pull
+  request it is about. When it also has a pull request, or its answers link to other items, `J` lists them all, its own
+  first. `Esc` comes back to the answer, unless the item was already under it: `J` then only closes the answer.
+- **What counts for a pull request:** a session asked about it, the Write task whose branch it is, a session about an
+  issue it closes, and a Write task whose answers name it. The last two count for `J` only, not for the mark. An issue
+  finds the sessions of the pull request that closes it in the same way.
 
 ### Agents screen
 

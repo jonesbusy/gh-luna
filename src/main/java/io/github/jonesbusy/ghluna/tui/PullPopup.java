@@ -1659,22 +1659,36 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The pull requests or issues linked to the one on screen, when there are several to choose from: Enter opens the one
-     * under the cursor.
+     * The agent sessions on the item on screen, then the pull requests or issues linked to it, when there are several to
+     * choose from: Enter opens the one under the cursor.
+     *
+     * @param sessions the ids of the runs, whose state is read as the list is drawn
+     * @param unread why the linked items are not in, while they are not: they join the list once GitHub answers
      */
-    record Links(List<Linked> items, int cursor) implements PullPopup {
+    record Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) implements PullPopup {
 
         public Links {
+            sessions = List.copyOf(sessions);
             items = List.copyOf(items);
-            cursor = Clamp.index(cursor, items.size());
+            cursor = Clamp.index(cursor, sessions.size() + items.size());
         }
 
         Links moved(int delta) {
-            return new Links(items, cursor + delta);
+            return new Links(sessions, items, cursor + delta, unread);
+        }
+
+        /** The sessions keep the first rows, so the cursor stays on its row. */
+        Links withItems(List<Linked> value, Optional<String> why) {
+            return new Links(sessions, value, cursor, why);
+        }
+
+        Optional<Long> session() {
+            return cursor < sessions.size() ? Optional.of(sessions.get(cursor)) : Optional.empty();
         }
 
         Optional<Linked> chosen() {
-            return items.isEmpty() ? Optional.empty() : Optional.of(items.get(cursor));
+            int index = cursor - sessions.size();
+            return index < 0 || index >= items.size() ? Optional.empty() : Optional.of(items.get(index));
         }
     }
 

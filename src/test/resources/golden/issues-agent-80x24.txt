@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Issues 1 ────────────────────────────────────────────────────────────────────╮
+│ › ● #7     ⋯ agent Crash on start                  bug         open      11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start  bug                                                      │
+│ open · issue · octocat/gh-luna · by bob · 11d ago                            │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  J  session  ?  help  q  quit      ⋯ 1 agent  ✓ 13:00

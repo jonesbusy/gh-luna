@@ -283,8 +283,8 @@ inherits the trust of its clone when it holds no agent file that differs from th
 line in `trusted-agents`, so a later change to its agent files is asked about. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
 the selected item number and files to its provider and can execute commands with your account's access.
 
-Herdr pane metadata holds the mode, repository, source path, agent, session, pane and terminal IDs, and the
-task ID and context used to identify a Write checkout. Anyone with access to the Herdr session can read this
+Herdr pane metadata holds the mode, repository, source path, agent, session, pane and terminal IDs, the
+task ID that names a Write checkout, and what the conversation is about, such as `Issue #12`. Anyone with access to the Herdr session can read this
 metadata. gh-luna saves no run list, prompts or answers to disk. It ignores any old `agent-tasks` files.
 Folder trust and each agent’s own history are independent of tab recovery.
 

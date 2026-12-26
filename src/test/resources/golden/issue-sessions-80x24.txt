@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub for #7                                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation ────────────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub for the comments                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+    ╭ Linked to #7 ────────────────────────────────────────────────────────╮
+    │› ⋯ session    Claude Code working · Write Issue #7                   │
+    │  ● closed by  #42  Add the thing                                     │
+    │                                                                      │
+    │  enter  open    o  browser    esc  close                             │
+    ╰──────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+  ↑↓  choose  enter  open  o  browser  esc  close  q  quit ⋯ 1 agent  ⋯ loading

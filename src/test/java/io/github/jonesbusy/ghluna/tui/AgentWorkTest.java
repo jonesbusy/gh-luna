@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
@@ -131,7 +132,7 @@ class AgentWorkTest {
                 Optional<String> session,
                 String title,
                 boolean focus,
-                Optional<RepoRef> repo)
+                Optional<AgentSubject> subject)
                 throws IOException {
             calls.add("open " + session.orElse("new") + (focus ? " focus" : ""));
             if (openFailure != null) {

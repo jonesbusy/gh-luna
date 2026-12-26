@@ -175,12 +175,18 @@ class AgentTasksTest {
                 .replace("\"done\"", "\"working\"");
         program("herdr", fake);
         var opened = agents.openTab(
-                task.kind(), source, Optional.of(task.session()), "Review", false, Optional.of(task.repo()));
+                task.kind(),
+                source,
+                Optional.of(task.session()),
+                "Review",
+                false,
+                Optional.of(new AgentSubject(task.repo(), "Issue #5")));
         var found = tasks.recover().getFirst();
         assertEquals(found, new AgentTasks(git, trust, agents).recover().getFirst());
         assertFalse(found.write());
         assertEquals(source, found.task().source());
         assertEquals(task.repo(), found.task().repo());
+        assertEquals("Issue #5", found.task().context());
         assertTrue(found.look().working());
         Tab tab = found.tab();
         assertEquals(opened.tab(), tab);

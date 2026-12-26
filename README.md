@@ -132,6 +132,9 @@ confirm it.
   confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
+- **Follow the agents:** the issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it
+  needs you). `J` goes from an issue or a pull request to its agent session, and from the session back to it. See
+  [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
@@ -217,7 +220,7 @@ Then:
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
 | `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |
-| `J` | Pull request or issue: its linked and mentioned items. In a text with links: the issues and pull requests it links to |
+| `J` | Pull request or issue: its agent sessions, linked and mentioned items. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues and pull requests it links to |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 

@@ -2,7 +2,6 @@ package io.github.jonesbusy.ghluna.agent;
 
 import io.github.jonesbusy.ghluna.process.Executables;
 import io.github.jonesbusy.ghluna.process.LiveCommand;
-import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.File;
@@ -238,7 +237,12 @@ public class Agents {
     }
 
     public Opened openTab(
-            AgentKind kind, Path folder, Optional<String> session, String title, boolean focus, Optional<RepoRef> repo)
+            AgentKind kind,
+            Path folder,
+            Optional<String> session,
+            String title,
+            boolean focus,
+            Optional<AgentSubject> subject)
             throws IOException {
         Path real = folder.toRealPath();
         String path = pathOutside(real);
@@ -246,7 +250,7 @@ public class Agents {
         Terminal terminal = terminal(path);
         Path program = program(kind, path);
         if (kind.namesItsSessions()) {
-            return openCodex(terminal, program, real, path, session, title, focus, repo);
+            return openCodex(terminal, program, real, path, session, title, focus, subject);
         }
         String id = session.orElseGet(kind::newSession);
         List<String> arguments = kind.interactive(id, session.isPresent());
@@ -258,7 +262,7 @@ public class Agents {
                 title,
                 tabEnvironment(kind, path),
                 focus,
-                repo.map(r -> PaneIdentity.question(r, real, kind, id)));
+                subject.map(about -> PaneIdentity.question(about, real, kind, id)));
         return new Opened(started.tab(), id, started.ready());
     }
 
@@ -271,7 +275,7 @@ public class Agents {
             Optional<String> session,
             String title,
             boolean focus,
-            Optional<RepoRef> repo)
+            Optional<AgentSubject> subject)
             throws IOException {
         if (session.isPresent()) {
             AgentKind.CODEX.resuming(session.get());
@@ -279,7 +283,7 @@ public class Agents {
         List<String> arguments = CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session);
         Map<String, String> variables = tabEnvironment(AgentKind.CODEX, path);
         String id = AgentKind.CODEX.newSession();
-        var identity = repo.map(r -> PaneIdentity.question(r, folder, AgentKind.CODEX, id));
+        var identity = subject.map(about -> PaneIdentity.question(about, folder, AgentKind.CODEX, id));
         Terminal.Started started =
                 terminal.start(AgentKind.CODEX, folder, id, arguments, title, variables, focus, identity);
         Tab tab = terminal.shown(started.tab(), session, identity);

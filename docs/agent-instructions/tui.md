@@ -472,6 +472,10 @@
   run asked to stop before it finished starting. `AgentAnswerText` lays out the answer's whole paragraphs once and the
   last one again, so a long answer is not laid out whole per word. Never start an agent elsewhere: `Agents` is the only
   way, through `AgentWork.of`.
+- A run knows what it is about by `RunKind.context` (`AgentQuestion.item`), which `AgentSubject` keeps in the pane's
+  identity. `AgentState.sessions` finds the runs of an item and `AgentState.working` the one that marks its row: both
+  run at each frame, so they never read answers. `AgentState.naming` does, for `J` only. `PullPopup.Links` holds run ids,
+  never runs, so their state stays live.
 - `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows, and
   `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` opens it
   too except on a clone’s overview, issue, pull request or failed job's log (a question) and on the agents screen (a question about the run under the

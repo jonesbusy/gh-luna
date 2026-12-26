@@ -820,7 +820,7 @@ public final class GhLunaApp extends ToolkitApp {
                         talk.message(),
                         talk.title(),
                         talk.focus(),
-                        Optional.of(talk.repo()));
+                        Optional.of(talk.subject()));
             case AppModel.Effect.StopTab stop -> agents.stopTab(stop.runId());
             case AppModel.Effect.CloseTab close ->
                 agents.closeTab(
