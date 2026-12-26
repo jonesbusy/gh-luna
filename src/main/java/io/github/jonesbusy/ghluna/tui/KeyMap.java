@@ -801,8 +801,10 @@ public final class KeyMap {
     public static final List<Hint> SOURCE_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "show"), new Hint("esc", "close"));
 
-    /** The agent popup while it looks for the agents, or says why none can be asked. */
-    public static final List<Hint> AGENT_CLOSE_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+    /** The agent popup while it looks for the agents, or says why none can be asked; {@code esc} is what Esc does. */
+    public static List<Hint> agentLeaveHints(String esc) {
+        return List.of(new Hint("esc", esc), new Hint("q", "quit"));
+    }
 
     /** The agent popup's question whether to trust the folder. */
     public static final List<Hint> AGENT_TRUST_HINTS =

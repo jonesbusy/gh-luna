@@ -1319,7 +1319,8 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    `Esc` on the item opened comes back to the conversation, at the same scroll and with the link still chosen (`back to
    the answer`); `Tab` there leaves for the tabs of its repository instead.
 7. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
-   again. Type your instructions, then press `Ctrl+S` to send them to the same read-only agent.
+   again. Type your instructions, then press `Ctrl+S` to send them to the same read-only agent. When the reply is
+   refused, such as for a folder that is gone, `Esc` goes back to the conversation.
    - In a Herdr tab you can steer while the agent works. For example, send “Include the tests in your review” and keep
      browsing. Steering from the agents screen returns you to the list. The task keeps its tab and counts only once.
    - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even

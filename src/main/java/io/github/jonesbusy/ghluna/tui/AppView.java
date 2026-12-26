@@ -13201,16 +13201,18 @@ public final class AppView {
     /** What each step of the agent popup lets the keys do. */
     private static List<KeyMap.Hint> agentHints(AgentState agents, AgentPopup popup, int width) {
         return switch (popup) {
-            case AgentPopup.Looking _ -> KeyMap.AGENT_CLOSE_HINTS;
+            case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
             case AgentPopup.Refused refused ->
                 refused.message().contains("https://")
                         ? List.of(
-                                new KeyMap.Hint("esc", "close"),
+                                new KeyMap.Hint("esc", leaving(refused)),
                                 new KeyMap.Hint("o", "link"),
                                 new KeyMap.Hint("q", "quit"))
-                        : KeyMap.AGENT_CLOSE_HINTS;
+                        : KeyMap.agentLeaveHints(leaving(refused));
             case AgentPopup.Trusting trusting ->
-                trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
+                trusting.saving()
+                        ? KeyMap.agentLeaveHints(leaving(trusting.follows(), trusting.requestId()))
+                        : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
@@ -13235,6 +13237,18 @@ public final class AppView {
                         : withConversationLinks(hints, links, showing.links().link(links), about);
             }
         };
+    }
+
+    /** What Esc does while a question is prepared: a reply goes back to its conversation, a Write task never launches. */
+    private static String leaving(Optional<Long> follows, long requestId) {
+        if (follows.isEmpty()) {
+            return "close";
+        }
+        return follows.get() == requestId ? "cancel" : "back";
+    }
+
+    private static String leaving(AgentPopup.Refused refused) {
+        return refused.follows().isPresent() ? "back" : "close";
     }
 
     private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {
@@ -13336,7 +13350,7 @@ public final class AppView {
         wrap(reason, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         rows.add(lineElement(Line.empty()));
         List<Span> chips = new ArrayList<>(
-                List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel())));
+                List.of(Span.styled(" esc ", theme.keyChip()), Span.styled(" " + leaving(refused), theme.keyLabel())));
         if (refused.message().contains("https://")) {
             chips.add(Span.styled("   ", theme.keyLabel()));
             chips.add(Span.styled(" o ", theme.keyChip()));

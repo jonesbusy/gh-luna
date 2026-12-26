@@ -46,7 +46,7 @@ class AgentModelTest {
 
         assertEquals(CloneFixtures.CLONE, find.folder());
         assertInstanceOf(AgentPopup.Looking.class, popup(model));
-        assertEquals(KeyMap.AGENT_CLOSE_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentLeaveHints("close"), AppView.hintsFor(model.state()));
     }
 
     @Test

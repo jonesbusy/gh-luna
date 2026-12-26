@@ -25,8 +25,17 @@ public sealed interface AgentPopup {
     record Looking(long requestId, RepoRef repo, Path folder, Optional<Long> follows, Optional<String> context)
             implements AgentPopup {}
 
-    /** Nothing can be asked here, and why: no backend, no agent, no clone, or a folder git may not run in. */
-    record Refused(String message) implements AgentPopup {}
+    /**
+     * Nothing can be asked here, and why: no backend, no agent, no clone, or a folder git may not run in.
+     *
+     * @param follows the run whose conversation Esc goes back to; empty for a new question, which closes
+     */
+    record Refused(String message, Optional<Long> follows) implements AgentPopup {
+
+        Refused(String message) {
+            this(message, Optional.empty());
+        }
+    }
 
     /**
      * Whether coding agents may run in the clone: asked before the first question, and again when a file that can make

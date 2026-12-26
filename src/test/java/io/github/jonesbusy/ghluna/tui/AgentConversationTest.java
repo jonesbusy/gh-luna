@@ -151,7 +151,48 @@ class AgentConversationTest {
         AppModel model = answered();
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
         model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted(), false));
-        assertEquals(new AgentPopup.Refused("Claude Code is not installed any more"), popup(model));
+        assertEquals(
+                new AgentPopup.Refused(
+                        "Claude Code is not installed any more",
+                        Optional.of(agents(model).runs().getLast().id())),
+                popup(model));
+    }
+
+    @Test
+    void escOnARefusedReplyGoesBackToTheConversation() {
+        for (Command back : List.of(Command.CLOSE_OVERLAY, Command.OPEN)) {
+            AppModel model = answered();
+            long id = agents(model).runs().getLast().id();
+            Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
+            assertEquals("back", escHint(model), "a reply goes back while the folder is checked too");
+            model.onAgentsFound(find.requestId(), AgentLookup.refused("This folder is gone"));
+            assertInstanceOf(AgentPopup.Refused.class, popup(model));
+            assertEquals("back", escHint(model));
+
+            model.update(back);
+            assertEquals(AgentPopup.Showing.of(id), popup(model));
+        }
+    }
+
+    @Test
+    void escOnAConversationThatDidNotOpenInHerdrGoesBackToIt() {
+        AppModel model = answered();
+        long id = agents(model).runs().getLast().id();
+        model.update(Command.DRAFT);
+        model.update(Command.OPEN);
+        model.onAgentOpened(id, Optional.of("Run claude in a terminal"));
+        assertInstanceOf(AgentPopup.Refused.class, popup(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(AgentPopup.Showing.of(id), popup(model));
+    }
+
+    private static String escHint(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .filter(hint -> hint.key().equals("esc"))
+                .findFirst()
+                .orElseThrow()
+                .label();
     }
 
     @Test
@@ -183,7 +224,7 @@ class AgentConversationTest {
         model.update(Command.DRAFT);
         model.update(Command.OPEN);
         model.onAgentOpened(id, Optional.of("Herdr refused: no"));
-        assertEquals(new AgentPopup.Refused("Herdr refused: no"), popup(model));
+        assertEquals(new AgentPopup.Refused("Herdr refused: no", Optional.of(id)), popup(model));
 
         model = answered();
         model.update(Command.DRAFT);

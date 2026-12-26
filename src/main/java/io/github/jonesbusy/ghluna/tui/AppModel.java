@@ -17281,11 +17281,11 @@ public final class AppModel {
                 command == Command.CLOSE_OVERLAY ? leaveQuestion(looking.follows()) : Effect.NONE;
             case AgentPopup.Refused refused ->
                 switch (command) {
-                    case CLOSE_OVERLAY, OPEN, AGENT -> closeAgentPopup();
+                    case CLOSE_OVERLAY, OPEN, AGENT -> leaveQuestion(refused.follows());
                     // A refusal for too many runs names the agents screen: ; goes there
                     case SHOW_AGENTS -> {
                         closeAgentPopup();
-                        yield agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
+                        yield agentsReachable() ? showAgents(refused.follows()) : Effect.NONE;
                     }
                     case OPEN_BROWSER ->
                         linkIn(refused.message())
@@ -17936,15 +17936,17 @@ public final class AppModel {
         if (lookup.refusal().isPresent()
                 || lookup.inspection().isEmpty()
                 || lookup.installed().isEmpty()) {
-            setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found")));
+            setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found"), looking.follows()));
             return Effect.NONE;
         }
         List<AgentKind> installed = lookup.installed();
         if (looking.follows().isPresent()) {
             Optional<AgentQuestion> run = agents.run(looking.follows().get());
             if (run.isEmpty() || !installed.contains(run.get().kind())) {
-                setAgentPopup(new AgentPopup.Refused(run.map(gone -> gone.kind().title() + " is not installed any more")
-                        .orElse(NOT_CONTINUABLE)));
+                setAgentPopup(new AgentPopup.Refused(
+                        run.map(gone -> gone.kind().title() + " is not installed any more")
+                                .orElse(NOT_CONTINUABLE),
+                        run.map(AgentQuestion::id)));
                 return Effect.NONE;
             }
             installed = List.of(run.get().kind());
@@ -18012,7 +18014,7 @@ public final class AppModel {
                 && showing.opening() == AgentPopup.Showing.Opening.WAITING) {
             setAgentPopup(
                     failure.isPresent()
-                            ? new AgentPopup.Refused(said)
+                            ? new AgentPopup.Refused(said, Optional.of(runId))
                             : showing.withOpening(AgentPopup.Showing.Opening.NO)
                                     .withNote("Open in Herdr: what is said there does not show here · t goes to it"));
         } else if (failure.isPresent()) {
