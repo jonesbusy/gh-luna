@@ -328,18 +328,23 @@ public class Git {
                 HOOKS_TIMEOUT);
     }
 
-    public void verifyTask(Path source, Path folder, String branch) throws IOException {
+    public void verifyTask(Path source, Path folder, Optional<String> expected) throws IOException {
+        Optional<String> current = worktrees(source).stream()
+                .filter(tree -> !tree.main()
+                        && tree.path().equals(folder)
+                        && tree.prunable().isEmpty())
+                .findFirst()
+                .flatMap(GitWorktree::branch);
         if (!folder.toRealPath().equals(folder)
                 || !source.toRealPath().equals(source)
-                || worktrees(source).stream()
-                        .noneMatch(tree -> !tree.main()
-                                && tree.path().equals(folder)
-                                && tree.branch().equals(Optional.of(branch))
-                                && tree.prunable().isEmpty())
-                || !run(folder, List.of("symbolic-ref", "HEAD")).equals(List.of("refs/heads/" + branch))
+                || current.isEmpty()
+                || expected.isPresent() && !expected.equals(current)
+                || !run(folder, List.of("symbolic-ref", "HEAD")).equals(List.of("refs/heads/" + current.get()))
                 || !run(folder, List.of("rev-parse", "--path-format=absolute", "--git-common-dir"))
                         .equals(run(source, List.of("rev-parse", "--path-format=absolute", "--git-common-dir"))))
-            throw new IOException("Cannot verify " + branch + " in " + folder);
+            throw new IOException("Expected " + expected.orElse("a local branch") + ", found "
+                    + current.orElse("no registered branch") + ". Check the task in Herdr. Cannot verify worktree in "
+                    + folder);
     }
 
     /** Fails unless {@code folder} is a linked worktree of {@code source} that can go without losing a commit. */

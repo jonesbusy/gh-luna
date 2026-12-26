@@ -269,6 +269,26 @@ class AgentTabTest {
     }
 
     @Test
+    void aRejectedFollowUpAndRetryKeepTheLiveAnswerAndDraft() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.onAgentRecorded(id, record(turn(sent("How is it built?"), "With", Ending.ANSWERING)));
+        replying(model);
+        type(model, "Create a PR");
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+            model.onTabFailed(id, "Cannot verify worktree");
+            assertEquals(Status.WORKING, run(model).status());
+            assertEquals("With", run(model).answer());
+            assertTrue(AppView.agentReason(run(model), 80).contains("Cannot verify worktree"));
+            assertEquals("Create a PR", replying(model).edit().text());
+        }
+        model.onAgentRecorded(id, record(turn(sent("How is it built?"), "With Maven", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("Create a PR", run(model).draft());
+    }
+
+    @Test
     void aMessageThatDidNotGoIsOfferedAgainAndNeverSentByItself() throws IOException {
         AppModel model = answered();
         long id = run(model).id();

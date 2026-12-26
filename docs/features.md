@@ -1388,6 +1388,9 @@ includes [the pull request and its diff](#ask-about-a-pull-request). Write inclu
 4. **A worktree provides no sandbox.** The agent has its usual permissions, including edits, builds and shell
    commands. It can access other folders and shared Git history. Handle approvals in its Herdr tab.
    `t` focuses it, `R` sends more instructions there and `x` interrupts without removing work.
+   For new tasks, you can keep steering after the agent switches branches in the same worktree.
+   Tabs opened by older versions still require the original branch. If a follow-up is refused while
+   the agent answers, `R` restores the draft and `t` takes you to the tab.
    The task has a [Herdr workspace of its own](#the-workspace-of-a-write-task).
 5. Open `;` after restarting gh-luna. `r` checks again. A missing or incomplete identity, including after
    a Herdr restart, prevents recovery. Tabs from older versions may need to be managed directly in Herdr.

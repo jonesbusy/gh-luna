@@ -57,7 +57,7 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
     }
 
     public boolean writable() {
-        return owner.filter(value -> value.startsWith("W1.") || value.startsWith("W2."))
+        return owner.filter(value -> value.startsWith("W1.") || value.startsWith("W2.") || value.startsWith("W3."))
                 .isPresent();
     }
 

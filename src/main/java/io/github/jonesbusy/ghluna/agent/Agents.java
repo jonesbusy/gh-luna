@@ -339,17 +339,11 @@ public class Agents {
         kind.environment().keySet().forEach(variables::remove);
         variables.remove("OPENCODE_PERMISSION");
         Terminal terminal = terminal(path);
+        var identity = Optional.of(PaneIdentity.writable(task));
         Terminal.Started started = terminal.start(
-                kind,
-                real,
-                task.session(),
-                kind.writable(task.session()),
-                kind.title(),
-                variables,
-                false,
-                Optional.of(new PaneIdentity(task, true)));
+                kind, real, task.session(), kind.writable(task.session()), kind.title(), variables, false, identity);
         if (kind.namesItsSessions()) {
-            Tab tab = terminal.shown(started.tab(), Optional.empty(), Optional.of(new PaneIdentity(task, true)));
+            Tab tab = terminal.shown(started.tab(), Optional.empty(), identity);
             return new Opened(tab, tab.thread().orElseThrow(), true);
         }
         return new Opened(started.tab(), task.session(), started.ready());
