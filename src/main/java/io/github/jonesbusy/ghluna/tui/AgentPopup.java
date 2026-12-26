@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
@@ -51,6 +52,12 @@ public sealed interface AgentPopup {
         }
     }
 
+    record Delegation(boolean write, boolean editingBase, TextEdit other, String context, Optional<AgentTask> task) {
+        static Delegation fresh(String context) {
+            return new Delegation(true, false, TextEdit.of("HEAD").end(), context, Optional.empty());
+        }
+    }
+
     /**
      * The question being typed, then proposed: Ctrl+S names what is sent and to which agent, Enter starts it, Esc goes
      * back to the text.
@@ -70,7 +77,8 @@ public sealed interface AgentPopup {
             boolean proposed,
             boolean discarding,
             Optional<String> note,
-            boolean tabs)
+            boolean tabs,
+            Optional<Delegation> delegation)
             implements AgentPopup {
 
         public Asking {
@@ -88,7 +96,40 @@ public sealed interface AgentPopup {
                 Optional<Long> follows,
                 Optional<String> note,
                 boolean tabs) {
-            return new Asking(repo, folder, installed, kind, follows, TextEdit.of(""), false, false, note, tabs);
+            return new Asking(
+                    repo,
+                    folder,
+                    installed,
+                    kind,
+                    follows,
+                    TextEdit.of(""),
+                    false,
+                    false,
+                    note,
+                    tabs,
+                    Optional.empty());
+        }
+
+        Asking delegate(Delegation plan) {
+            return new Asking(
+                    repo, folder, installed, kind, follows, edit, false, false, note, tabs, Optional.of(plan));
+        }
+
+        Asking switchField() {
+            Delegation d = delegation.orElseThrow();
+            return with(d.other())
+                    .delegate(new Delegation(d.write(), !d.editingBase(), edit, d.context(), Optional.empty()));
+        }
+
+        Asking toggleMode() {
+            Delegation d = delegation.orElseThrow();
+            Asking prompt = d.editingBase() ? switchField() : this;
+            return prompt.delegate(new Delegation(
+                    !d.write(), false, prompt.delegation().get().other(), d.context(), Optional.empty()));
+        }
+
+        boolean write() {
+            return delegation.filter(Delegation::write).isPresent();
         }
 
         boolean inTab() {
@@ -101,26 +142,38 @@ public sealed interface AgentPopup {
         }
 
         Asking with(TextEdit value) {
-            return new Asking(repo, folder, installed, kind, follows, value, false, false, Optional.empty(), tabs);
+            return new Asking(
+                    repo, folder, installed, kind, follows, value, false, false, Optional.empty(), tabs, delegation);
         }
 
         Asking withNote(String value) {
-            return new Asking(repo, folder, installed, kind, follows, edit, false, false, Optional.of(value), tabs);
+            return new Asking(
+                    repo, folder, installed, kind, follows, edit, false, false, Optional.of(value), tabs, delegation);
         }
 
         Asking asProposed(boolean value) {
-            return new Asking(repo, folder, installed, kind, follows, edit, value, false, Optional.empty(), tabs);
+            Optional<Delegation> plan = delegation;
+            if (value && write() && follows.isEmpty()) {
+                Delegation d = plan.orElseThrow();
+                plan = Optional.of(new Delegation(
+                        true,
+                        false,
+                        d.other(),
+                        d.context(),
+                        Optional.of(AgentTask.plan(repo, folder, kind, d.context()))));
+            }
+            return new Asking(repo, folder, installed, kind, follows, edit, value, false, Optional.empty(), tabs, plan);
         }
 
         Asking askingToDiscard() {
-            return new Asking(repo, folder, installed, kind, follows, edit, false, true, note, tabs);
+            return new Asking(repo, folder, installed, kind, follows, edit, false, true, note, tabs, delegation);
         }
 
         /** The next agent installed, round. */
         Asking nextAgent(int step) {
             int at = installed.indexOf(kind);
             AgentKind next = installed.get(Math.floorMod(at + step, installed.size()));
-            return new Asking(repo, folder, installed, next, follows, edit, false, false, note, tabs);
+            return new Asking(repo, folder, installed, next, follows, edit, false, false, note, tabs, delegation);
         }
     }
 

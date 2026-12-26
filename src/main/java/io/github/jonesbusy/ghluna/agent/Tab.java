@@ -10,9 +10,10 @@ import java.util.regex.Pattern;
  * @param pane Herdr's id of the pane, such as {@code w1:p4}
  * @param terminal Herdr's id of the terminal in that pane, such as {@code term_66377bd538b1a2}
  * @param name the agent's name in Herdr, which gh-luna gave it
+ * @param owner the token on the pane of a write task, which says that it is gh-luna's
  * @param thread the conversation the tab must show, for an agent whose title says which one it shows
  */
-public record Tab(String pane, String terminal, String name, Optional<String> thread) {
+public record Tab(String pane, String terminal, String name, Optional<String> owner, Optional<String> thread) {
 
     /** How the agent of a tab stands, by Herdr: never proof that a message arrived or that an answer ended. */
     public enum State {
@@ -49,8 +50,12 @@ public record Tab(String pane, String terminal, String name, Optional<String> th
         this(pane, terminal, name, Optional.empty());
     }
 
+    public Tab(String pane, String terminal, String name, Optional<String> owner) {
+        this(pane, terminal, name, owner, Optional.empty());
+    }
+
     Tab showing(String session) {
-        return new Tab(pane, terminal, name, Optional.of(session));
+        return new Tab(pane, terminal, name, owner, Optional.of(session));
     }
 
     public Tab {

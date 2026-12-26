@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTrust.Inspection;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
@@ -533,5 +534,136 @@ class AgentTabTest {
         assertEquals(first, state.runs().getFirst().id());
         assertTrue(state.runs().getFirst().removable());
         assertFalse(state.list().note().orElseThrow().ok());
+    }
+
+    private static AppModel delegating() {
+        AppModel model = overview();
+        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        type(model, "Fix the build");
+        return model;
+    }
+
+    @Test
+    void codexIsNeverOfferedATaskThatWrites() {
+        for (boolean alone : List.of(false, true)) {
+            AppModel model = overview();
+            var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
+            List<AgentKind> found = alone ? List.of(AgentKind.CODEX) : List.of(AgentKind.CODEX, AgentKind.PI);
+            model.onAgentsFound(
+                    find.requestId(),
+                    AgentLookup.found(found, AgentFixtures.trusted()).inTabs(true));
+            AgentPopup popup = model.state().agents().popup().orElseThrow();
+            if (alone) {
+                assertInstanceOf(AgentPopup.Refused.class, popup);
+            } else {
+                assertEquals(
+                        List.of(AgentKind.PI),
+                        assertInstanceOf(AgentPopup.Asking.class, popup).installed());
+            }
+        }
+    }
+
+    @Test
+    void readOnlyDelegationUsesTheExistingRestrictions() {
+        AppModel model = delegating();
+        model.update(Command.PREVIEW);
+        model.update(Command.SAVE);
+        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        assertTrue(ask.message().get().contains("change nothing"));
+        assertTrue(run(model).task().isEmpty());
+    }
+
+    @Test
+    void writeTrustSteerCloseThenClean() {
+        AppModel model = delegating();
+        model.update(Command.TASK_BASE);
+        type(model, "~1");
+        model.update(Command.SAVE);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        assertEquals("HEAD~1", prepare.base());
+        var task = prepare.task();
+
+        var original = AgentFixtures.trusted();
+        var seen = new Inspection(task.folder(), original.repository(), original.files(), false, List.of(), false);
+        model.onPrepared(prepare.id(), seen);
+        assertEquals(
+                seen,
+                assertInstanceOf(Effect.TrustAgentFolder.class, model.update(Command.OPEN))
+                        .seen());
+        var launch =
+                assertInstanceOf(Effect.LaunchTask.class, model.onAgentFolderTrusted(prepare.id(), Optional.empty()));
+        assertEquals(task, launch.task());
+        var talk = assertInstanceOf(
+                Effect.TabAgent.class, model.onLaunched(launch.id(), new Agents.Opened(TAB, task.session(), true)));
+        assertEquals(task.folder(), talk.folder());
+        assertEquals(Optional.of("Fix the build"), talk.message());
+        model.onTabSubmitted(launch.id(), "Fix the build");
+        var follow = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
+        assertEquals(task.folder(), follow.folder());
+        model.onAgentsFound(
+                follow.requestId(),
+                AgentLookup.found(
+                                AgentFixtures.ALL,
+                                new Inspection(
+                                        task.folder(), original.repository(), original.files(), true, List.of(), true))
+                        .inTabs(true));
+        type(model, "Run tests");
+        model.update(Command.SAVE);
+        var steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.OPEN));
+        assertEquals(task.folder(), steer.folder());
+        assertEquals(Optional.of(TAB), steer.tab());
+        assertInstanceOf(Effect.StopTab.class, model.update(Command.CLOSE));
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        model.onTabClosed(launch.id(), Optional.empty());
+        assertFalse(run(model).tabOpen());
+        model.update(Command.DELETE);
+        assertEquals(
+                task,
+                assertInstanceOf(Effect.CleanTask.class, model.update(Command.OPEN))
+                        .task());
+        model.onCleaned(launch.id(), Optional.empty());
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
+    void taskDisplaysTheCheckoutBeforeCreatingItAndCancellationNeverLaunches() {
+        AppModel model = delegating();
+        model.update(Command.SAVE);
+        var proposal = assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().get());
+        var task = proposal.delegation().get().task().get();
+        String rendered = ScreensGoldenTest.frame(model, 80, 24).replace('\\', '/');
+        assertTrue(rendered.contains(task.branch()), rendered);
+        assertTrue(rendered.contains("No sandbox"), rendered);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        var original = AgentFixtures.trusted();
+        model.onPrepared(
+                prepare.id(),
+                new Inspection(task.folder(), original.repository(), original.files(), false, List.of(), false));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Write uses"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Effect.NONE, model.onAgentFolderTrusted(prepare.id(), Optional.empty()));
+        assertFalse(run(model).running());
+    }
+
+    @Test
+    void delegationIncludesThePullNumber() {
+        AppModel model = overview();
+        model.update(Command.NEXT_TAB);
+        model.update(Command.OPEN);
+        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.DELEGATE));
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        type(model, "Fix the build");
+        model.update(Command.SAVE);
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.OPEN));
+        assertEquals("PR #42", prepare.task().context());
+        assertTrue(run(model).question().contains("PR #42"));
     }
 }

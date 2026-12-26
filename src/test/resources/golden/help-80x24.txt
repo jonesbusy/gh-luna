@@ -10,15 +10,15 @@
 ╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
 │   ● #8  │: ;         Ask a coding agent; ; every run, its answer   │      1d │
-│   ● #9  │Open and change                                           │      1d │
-│   … 1 mo│enter       Open, read, toggle a folder, or confirm       │         │
-╰─────────│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╯
-╭ Reviewed│L           Overview: the repository's topics             │─────────╮
-│   ● #100│$           Security alerts; x dismisses, O copies link   │s     3h │
-╰─────────│y           Copy a commit's hash or an alert's id         │─────────╯
-╭ Selected│i           Overview: git details; assign yourself        │─────────╮
-│ #42  Cha│I           Overview: commits over time, top committers   │         │
-│ open · p│u U b w P   Pull; default branch; branch, reset, push     │go       │
-│ https://│z E Y       Stashes, remotes, worktrees of a clone        │         │
-╰─────────│c           Comment; scope, clone, or show closed         │─────────╯
+│   ● #9  │ctrl+d      Delegate in Herdr from a clone, PR or issue   │      1d │
+│   … 1 mo│Open and change                                           │         │
+╰─────────│enter       Open, read, toggle a folder, or confirm       │─────────╯
+╭ Reviewed│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╮
+│   ● #100│L           Overview: the repository's topics             │s     3h │
+╰─────────│$           Security alerts; x dismisses, O copies link   │─────────╯
+╭ Selected│y           Copy a commit's hash or an alert's id         │─────────╮
+│ #42  Cha│i           Overview: git details; assign yourself        │         │
+│ open · p│I           Overview: commits over time, top committers   │go       │
+│ https://│u U b w P   Pull; default branch; branch, reset, push     │         │
+╰─────────│z E Y       Stashes, remotes, worktrees of a clone        │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

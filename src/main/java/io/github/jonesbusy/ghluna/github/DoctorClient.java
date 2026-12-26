@@ -146,7 +146,9 @@ public class DoctorClient {
 
     private List<Diagnosis.Tool> tools() {
         return List.of(
-                tool("git", "clones, branches, commits and pushes"), tool("gh", "the token, when GH_TOKEN is not set"));
+                tool("git", "clones, branches, commits and pushes"),
+                tool("gh", "the token, when GH_TOKEN is not set"),
+                tool("herdr", "interactive agent tabs"));
     }
 
     /** Side by side: an agent takes up to a second to say its version. */

@@ -1311,9 +1311,32 @@ when `Enter` starts the question. An agent that is not signed in says so with th
 command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
 cleaned before they are drawn or copied, never run, and never posted anywhere.
 
+### Delegate work in Herdr
+
+Press `Ctrl+D` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
+item number when you start from an issue or pull request. It does not fetch the item's contents or check out a PR head.
+
+1. Choose Claude Code, OpenCode or pi with `Tab`. Write is the default. `Ctrl+P` switches to a read-only question
+   in the original clone. The usual `:` questions stay read-only.
+2. Type your instructions. In Write, `Ctrl+B` switches between the prompt and the base Git revision. Replace
+   `HEAD` with a local ref or commit if needed. `Ctrl+S` shows the new branch and folder. Confirm with `Enter`.
+3. Git creates a linked worktree beside the clone on a fresh `luna/<id>` branch. Your current branch, index and
+   local edits stay in place. Check the new folder's agent settings before trusting it with `Enter`. Esc cancels
+   launch and leaves the checkout for inspection. A failure never redirects the agent to your original clone.
+4. **A worktree provides no sandbox.** The agent has its usual permissions, including edits, builds and shell
+   commands. It can access other folders and shared Git history. Handle approvals in the new Herdr tab.
+   `t` focuses it, `R` sends more instructions there and `x` interrupts without removing work.
+5. Open `;` after restarting gh-luna to find your tasks. `r` checks again. A live pane must match the saved
+   terminal, pane and ownership token. If Herdr forgets the token, gh-luna cannot take control of that pane.
+   Quitting gh-luna leaves the tab and checkout alone.
+6. Select a finished task individually and confirm `Delete` to close its tab. Confirm `Delete` separately to
+   remove the worktree. You can also request cleanup after cancelling trust or a failed launch. Commit or move
+   changes and ignored files first. If the task is active or ownership cannot be verified, inspect the folder
+   and Herdr manually. The branch stays, even after a merge. Cleanup never pushes or merges.
+
 ### Agents screen
 
-`;` opens the agents screen from any screen: every run gh-luna started in the session, in all repositories. It waits
+`;` opens the agents screen from any screen: every run from this session and recovered Write tasks across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
 too, except on the overview of a clone, where it asks a question, and on the agents screen itself, where it asks about
@@ -1329,7 +1352,7 @@ the repository of the run under the cursor.
   repository, and `Esc` there comes back to the list with the cursor in place. `y` copies the answer. When the screen
   was opened from a pull request whose review keeps comments not sent yet, `g` would drop them: it asks once, and a
   second `g` goes. Any other key keeps them, and `Esc` goes back to the pull request to send them.
-- **Clean up finished runs.** Use `Space` to toggle a mark, or `Ctrl+A` to mark all finished runs matching the
+- **Clean up finished runs.** Use `Space` to toggle a mark, or `Ctrl+A` to mark all finished questions matching the
   filter, including rows off screen. Press `Ctrl+A` again to clear them. `Delete` asks once before removing the marked
   answers and closing their Herdr tabs. `Esc` cancels the confirmation. Another `Esc` clears the marks, as does
   changing the filter. Runs that changed while the confirmation was open stay in the list. A tab that Herdr reports
@@ -1411,6 +1434,9 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust, for git or for coding agents, in your own configuration folder (see
   [trusted folders](configuration.md#trusted-folders)).
+- **Write tasks** create a local Git branch and linked worktree, save task details under `agent-tasks` in the
+  configuration folder and mark the pane with a random token. The agent runs with normal permissions. Separate
+  confirmations close its tab and remove its clean worktree and task record. The branch stays.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you confirmed (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
   key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm

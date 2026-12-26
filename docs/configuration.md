@@ -95,7 +95,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`, `is:generic` (a generic secret: a private key, an authentication header, a connection string, a password), `is:open`, `is:resolved`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
-| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question` |
+| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -270,8 +270,17 @@ Not covered: a script elsewhere in the repository that one of those files calls,
 folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
 files or 64 MB of them.
 
-On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished runs
+On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished questions
 matching the filter. Changing the filter clears the marks. `Delete` asks before removing them.
+
+### Herdr write tasks
+
+`Ctrl+D` requires the Herdr CLI on the PATH inside Herdr. Check its version with `!`. Each new checkout has
+its own trust decision. Write uses the CLI's normal settings and permissions. The agent can send your prompt,
+the selected item number and files to its provider and can execute commands with your account's access.
+The `agent-tasks` folder beside `trusted-agents` keeps the repository, source path, context, branch identifier,
+agent session, status and pane identity for recovery. These files contain no prompts or answers. Treat them as
+private. Cleanup keeps the branch and the agent’s own history. Write tasks are excluded from bulk removal.
 
 ### Codex CLI
 

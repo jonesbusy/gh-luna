@@ -25,7 +25,8 @@ interface Terminal {
             List<String> arguments,
             String title,
             Map<String, String> environment,
-            boolean focus)
+            boolean focus,
+            Optional<String> owner)
             throws IOException;
 
     /**
@@ -33,6 +34,12 @@ interface Terminal {
      * in {@link Tab#thread}. Close the tab when none shows.
      */
     Tab shown(Tab tab, Optional<String> session) throws IOException;
+
+    /** Only agents with a Luna token are candidates for recovery. */
+    Map<Tab, Tab.Look> owned() throws IOException;
+
+    /** Refuse cleanup while a pane still refers to the task. */
+    void requireAbsent(String owner, Path folder) throws IOException;
 
     /** Submit once. Only the agent's record can confirm delivery. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;

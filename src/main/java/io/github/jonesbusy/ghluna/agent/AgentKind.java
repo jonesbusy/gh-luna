@@ -185,6 +185,14 @@ public enum AgentKind {
         return begin.isEmpty();
     }
 
+    /**
+     * Whether it takes a task that writes. Not Codex yet: a task is saved with its session before the agent starts, and
+     * {@link CodexTab} only knows how to keep it read-only.
+     */
+    public boolean writes() {
+        return !namesItsSessions();
+    }
+
     /** The name of its program on the {@code PATH}. */
     public String program() {
         return program;
@@ -233,6 +241,11 @@ public enum AgentKind {
         List<String> all = new ArrayList<>(interactive);
         all.addAll(resumed ? resuming(session) : List.of(begin, valid(session)));
         return List.copyOf(all);
+    }
+
+    List<String> writable(String session) throws IOException {
+        if (!writes()) throw new IOException("This agent needs a read-only question");
+        return List.of(begin, valid(session));
     }
 
     /** A new id of a conversation, in the form the agent takes. */

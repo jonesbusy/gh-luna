@@ -14,6 +14,7 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
@@ -155,6 +156,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Editor editor = Editor.system();
     private final FeedFilterFile feedFilter = FeedFilterFile.user();
     private final AgentWork agents;
+    private final AgentTasks tasks;
 
     private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
 
@@ -195,7 +197,8 @@ public final class GhLunaApp extends ToolkitApp {
             Agents agents,
             AgentTrust trust,
             AppView view) {
-        this.agents = new AgentWork(AgentWork.of(agents, trust), new AgentAnswers());
+        tasks = new AgentTasks(git, trust, agents);
+        this.agents = new AgentWork(AgentWork.of(agents, trust, tasks), new AgentAnswers());
         this.model = model;
         this.finder = finder;
         this.lister = lister;
@@ -788,7 +791,44 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CloseTab close ->
                 agents.closeTab(
                         close.runId(), close.kind(), close.folder(), close.session(), close.tab(), close.title());
-            case AppModel.Effect.CheckAgents check -> agents.check(check.requestId());
+            case AppModel.Effect.PrepareTask prepare ->
+                background("gh-luna-prepare", () -> {
+                    try {
+                        var seen = tasks.prepare(prepare.task(), prepare.base());
+                        post(() -> run(model.onPrepared(prepare.id(), seen)));
+                    } catch (IOException | RuntimeException error) {
+                        post(() -> run(model.taskFailed(prepare.id(), messageOf(error))));
+                    }
+                });
+            case AppModel.Effect.LaunchTask launch ->
+                background("gh-luna-launch", () -> {
+                    try {
+                        var opened = tasks.launch(launch.task());
+                        post(() -> run(model.onLaunched(launch.id(), opened)));
+                    } catch (IOException | RuntimeException error) {
+                        post(() -> run(model.taskFailed(launch.id(), messageOf(error))));
+                    }
+                });
+            case AppModel.Effect.CleanTask clean ->
+                background("gh-luna-clean", () -> {
+                    try {
+                        tasks.clean(clean.task());
+                        post(() -> run(model.onCleaned(clean.id(), Optional.empty())));
+                    } catch (IOException | RuntimeException error) {
+                        post(() -> run(model.onCleaned(clean.id(), Optional.of(messageOf(error)))));
+                    }
+                });
+            case AppModel.Effect.CheckAgents check -> {
+                agents.check(check.requestId());
+                background("gh-luna-recover", () -> {
+                    try {
+                        var saved = tasks.recover();
+                        post(() -> run(model.recovered(check.requestId(), saved)));
+                    } catch (IOException | RuntimeException error) {
+                        post(() -> run(model.onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
+                    }
+                });
+            }
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();

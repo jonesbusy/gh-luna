@@ -110,6 +110,8 @@ class AgentsTest {
         assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", true));
         assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", false));
         assertEquals(List.of("esc"), AgentKind.CODEX.stopKeys());
+        assertFalse(AgentKind.CODEX.writes());
+        assertThrows(IOException.class, () -> AgentKind.CODEX.writable("c1"));
     }
 
     @Test

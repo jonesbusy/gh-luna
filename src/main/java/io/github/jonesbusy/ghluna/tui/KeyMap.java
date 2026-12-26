@@ -2111,7 +2111,8 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(": ;", "Ask a coding agent; ; every run, its answer"))),
+                            new Hint(": ;", "Ask a coding agent; ; every run, its answer"),
+                            new Hint("ctrl+d", "Delegate in Herdr from a clone, PR or issue"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2236,6 +2237,7 @@ public final class KeyMap {
             return textKey(event, false);
         }
         if (mode == Mode.EDIT) {
+            if (event.hasCtrl() && event.isCharIgnoreCase('b')) return Command.TASK_BASE;
             if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
                 return Command.SAVE;
             }
@@ -2275,6 +2277,7 @@ public final class KeyMap {
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
         }
+        if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('d')) return Command.DELEGATE;
         // Ctrl+A marks every row that can be marked: the branch picker and the worktrees popup; the others ignore it
         if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('a')) {
             return Command.MARK_ALL;

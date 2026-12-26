@@ -4285,6 +4285,13 @@ public final class AppView {
                         Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
                         Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
                 Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
+        if (run.task().isPresent()) {
+            var task = run.task().get();
+            lines = List.of(
+                    line("Write " + task.context() + " · " + task.branch(), theme.label()),
+                    line(task.folder().toString(), Style.EMPTY),
+                    line(stands, agentStyle(run.status())));
+        }
         return tile("Run", "", false, cut(Text.from(lines.toArray(Line[]::new))))
                 .length(DETAIL_ROWS);
     }
@@ -8252,6 +8259,14 @@ public final class AppView {
                 question.add(questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
                 question.add(line("What came so far stays on the agents screen.", theme.label()));
                 esc = KeyMap.KEEP_RUNNING;
+            } else if (named.task().isPresent()) {
+                var task = named.task().get();
+                question.add(questionLine(
+                        named.tabOpen()
+                                ? "Close the Herdr tab and keep the worktree?"
+                                : "Remove this clean worktree?"));
+                question.add(line(task.folder().toString(), Style.EMPTY));
+                question.add(line("Keep branch " + task.branch(), theme.label()));
             } else if (named.tabOpen()) {
                 question.add(questionLine("Remove the conversation with " + agent + " about " + named.subject()
                         + " and close its Herdr tab?"));
@@ -12814,7 +12829,9 @@ public final class AppView {
                 trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Asking asking ->
                 asking.proposed()
-                        ? KeyMap.AGENT_PROPOSED_HINTS
+                        ? asking.write()
+                                ? List.of(new KeyMap.Hint("enter", "confirm"), new KeyMap.Hint("esc", "back"))
+                                : KeyMap.AGENT_PROPOSED_HINTS
                         : KeyMap.agentEditHints(asking.installed().size() > 1);
             case AgentPopup.Showing showing -> {
                 if (showing.opening() == AgentPopup.Showing.Opening.PROPOSED) {
@@ -12855,7 +12872,15 @@ public final class AppView {
         return switch (popup) {
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
-            case AgentPopup.Trusting trusting -> agentTrustDialog(trusting, width, height);
+            case AgentPopup.Trusting trusting ->
+                agentTrustDialog(
+                        trusting,
+                        width,
+                        height,
+                        trusting.follows()
+                                .flatMap(agents::run)
+                                .flatMap(AgentQuestion::task)
+                                .isPresent());
             case AgentPopup.Asking asking ->
                 asking.proposed()
                         ? stack(agentAskDialog(asking, width, height), agentProposalDialog(asking, width))
@@ -12872,9 +12897,14 @@ public final class AppView {
     private Element agentLookingDialog(AgentPopup.Looking looking, int width) {
         int dialogWidth = trustWidth(width);
         List<Element> rows = new ArrayList<>();
-        Line text = line("⋯ Looking for coding agents and checking " + looking.folder(), theme.label());
+        boolean preparing = looking.follows().equals(Optional.of(looking.requestId()));
+        Line text = line(
+                (preparing ? "⋯ Preparing worktree " : "⋯ Looking for coding agents and checking ") + looking.folder(),
+                theme.label());
         wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        return popup(" Ask an agent ", rows).width(dialogWidth).length(rows.size() + 2);
+        return popup(preparing ? " Delegate " : " Ask an agent ", rows)
+                .width(dialogWidth)
+                .length(rows.size() + 2);
     }
 
     /** Why nothing can be asked here, and what to do about it. */
@@ -12947,7 +12977,7 @@ public final class AppView {
      * apart from those that only instruct it, and, asked again, what changed since. Every list is bounded, so the
      * folder, the warning and the keys stay on screen whatever the folder holds.
      */
-    private Element agentTrustDialog(AgentPopup.Trusting trusting, int width, int height) {
+    private Element agentTrustDialog(AgentPopup.Trusting trusting, int width, int height, boolean write) {
         int dialogWidth = trustWidth(width);
         int room = dialogWidth - 5;
         int inner = Math.max(1, height - 4);
@@ -12968,8 +12998,10 @@ public final class AppView {
         Line heading = line("Files that can make an agent run something:", Style.EMPTY.bold());
         List<Line> caution = wrap(
                 line(
-                        "gh-luna asks read-only and leaves these settings out, but an agent started here by you reads"
-                                + " them. Trust only a folder you know.",
+                        write
+                                ? "Write uses the agent’s normal permissions. These settings can run commands. No sandbox."
+                                : "gh-luna asks read-only and leaves these settings out, but an agent started here by you reads"
+                                        + " them. Trust only a folder you know.",
                         theme.label()),
                 room);
         Line keys = trusting.saving()
@@ -13076,10 +13108,24 @@ public final class AppView {
             agent.add(Span.styled("   tab: " + String.join(", ", others), theme.label()));
         }
         elements.add(lineElement(Line.from(agent)));
-        elements.add(lineElement(Line.from(
-                Span.styled(" Reads  ", theme.label()),
-                Span.raw(asking.folder().toString()),
-                Span.styled(" · read-only", theme.label()))));
+        if (asking.delegation().isPresent()) {
+            var plan = asking.delegation().get();
+            String mode = asking.write() ? "Write" : "Read-only";
+            String field = asking.follows().isPresent()
+                    ? asking.folder().toString()
+                    : plan.editingBase()
+                            ? "Editing base revision"
+                            : asking.write()
+                                    ? "Base " + plan.other().text()
+                                    : asking.folder().toString();
+            elements.add(lineElement(line(
+                    " " + mode + " · " + (plan.context().isEmpty() ? "" : plan.context() + " · ") + field,
+                    theme.label())));
+        } else
+            elements.add(lineElement(Line.from(
+                    Span.styled(" Reads  ", theme.label()),
+                    Span.raw(asking.folder().toString()),
+                    Span.styled(" · read-only", theme.label()))));
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
         Line footer;
         if (asking.discarding()) {
@@ -13087,12 +13133,15 @@ public final class AppView {
         } else if (asking.note().isPresent()) {
             footer = warningLine(TerminalText.clean(asking.note().get()));
         } else {
-            footer = line(" ctrl+s done, then enter to ask · enter new line · esc cancel", theme.label());
+            footer = asking.delegation().isPresent() && asking.follows().isEmpty()
+                    ? line(" ctrl+p mode · ctrl+b base · ctrl+s done · esc cancel", theme.label())
+                    : line(" ctrl+s done, then enter to ask · enter new line · esc cancel", theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()
                 ? " Reply to " + asking.kind().title() + " · " + asking.repo().fullName() + " "
                 : " Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ";
+        if (asking.write()) title = " Delegate · " + asking.repo().fullName() + " ";
         return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
@@ -13101,6 +13150,30 @@ public final class AppView {
         String agent = asking.kind().title();
         List<Line> question = new ArrayList<>();
         boolean reply = asking.follows().isPresent();
+        if (asking.write()) {
+            var plan = asking.delegation().get();
+            var task = plan.task().orElseThrow();
+            question.add(questionLine(
+                    (reply ? "Continue with " : "Delegate to ") + agent + " · Write " + task.context() + "?"));
+            if (!reply) question.add(line("Base " + plan.other().text().strip(), Style.EMPTY));
+            question.add(line(task.branch(), theme.label()));
+            question.add(line(task.folder().toString(), Style.EMPTY));
+            question.add(
+                    line("Normal permissions including shell and edits. No sandbox. Approve in Herdr.", theme.label()));
+            question.add(line(
+                    "“"
+                            + fit(
+                                    asking.edit()
+                                            .text()
+                                            .strip()
+                                            .lines()
+                                            .findFirst()
+                                            .orElse(""),
+                                    Math.max(1, confirmWidth(width) - 9))
+                            + "”",
+                    theme.label()));
+            return agentConfirm(question, width);
+        }
         question.add(questionLine(
                 reply
                         ? "Continue the conversation with " + agent + "?"
@@ -13203,7 +13276,15 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(Line.from(
                 Span.raw(" "),
-                Span.styled(fit(agentState(run, now) + tabState(run), Math.max(1, room)), agentStyle(run.status())))));
+                Span.styled(
+                        fit(
+                                (run.task().isPresent()
+                                                ? "Write " + run.task().get().context() + " · "
+                                                : "")
+                                        + agentState(run, now)
+                                        + tabState(run),
+                                Math.max(1, room)),
+                        agentStyle(run.status())))));
         // A conversation has its questions among the rows below: this one then only counts them
         elements.add(lineElement(
                 run.earlier().isEmpty()

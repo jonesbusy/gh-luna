@@ -245,7 +245,8 @@ public class Agents {
         }
         String id = session.orElseGet(kind::newSession);
         List<String> arguments = kind.interactive(id, session.isPresent());
-        Terminal.Started started = terminal.start(kind, real, id, arguments, title, tabEnvironment(kind, path), focus);
+        Terminal.Started started =
+                terminal.start(kind, real, id, arguments, title, tabEnvironment(kind, path), focus, Optional.empty());
         return new Opened(started.tab(), id, started.ready());
     }
 
@@ -269,7 +270,14 @@ public class Agents {
                 "CODEX_HOME",
                 Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
         Terminal.Started started = terminal.start(
-                AgentKind.CODEX, folder, AgentKind.CODEX.newSession(), arguments, title, variables, focus);
+                AgentKind.CODEX,
+                folder,
+                AgentKind.CODEX.newSession(),
+                arguments,
+                title,
+                variables,
+                focus,
+                Optional.empty());
         Tab tab = terminal.shown(started.tab(), session);
         return new Opened(tab, tab.thread().orElseThrow(), true);
     }
@@ -303,6 +311,37 @@ public class Agents {
             throw new IOException(UNLISTED, unlisted);
         }
         throw new IOException(UNLISTED);
+    }
+
+    Opened delegate(AgentTask task) throws IOException {
+        Path real = task.folder().toRealPath();
+        if (!real.equals(task.folder())) throw new IOException("Task folder changed");
+        trust.require(real);
+        String path = pathOutside(real);
+        AgentKind kind = task.kind();
+        Executables.onPath(kind.program(), path, windows).orElseThrow(() -> new IOException(missing(kind, false)));
+        Map<String, String> variables = tabEnvironment(kind, path);
+        kind.environment().keySet().forEach(variables::remove);
+        variables.remove("OPENCODE_PERMISSION");
+        Terminal.Started started = terminal(path)
+                .start(
+                        kind,
+                        real,
+                        task.session(),
+                        kind.writable(task.session()),
+                        task.repo().name() + " " + task.branch(),
+                        variables,
+                        false,
+                        Optional.of(task.id()));
+        return new Opened(started.tab(), task.session(), started.ready());
+    }
+
+    Map<Tab, Tab.Look> owned(Path folder) throws IOException {
+        return terminalBeside(folder).owned();
+    }
+
+    void requireAbsent(AgentTask task) throws IOException {
+        terminalBeside(task.folder()).requireAbsent(task.id(), task.folder());
     }
 
     /**
