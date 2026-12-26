@@ -38,7 +38,7 @@ interface Terminal {
     /** Only agents with a Luna token are candidates for recovery. */
     List<AgentTasks.Recovered> owned() throws IOException;
 
-    /** Submit once. Only the agent's record can confirm delivery. */
+    /** Submit once. Only the agent's record can confirm delivery. Throw only when nothing was submitted. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;
 
     Tab.Look look(Tab tab) throws IOException;

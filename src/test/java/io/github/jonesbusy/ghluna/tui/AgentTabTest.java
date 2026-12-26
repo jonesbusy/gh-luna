@@ -211,6 +211,141 @@ class AgentTabTest {
         assertEquals(Status.DONE, run(model).status());
     }
 
+    private static AgentPopup.Asking replying(AppModel model) {
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
+        return editor(model);
+    }
+
+    private static AgentPopup.Asking editor(AppModel model) {
+        return assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
+    }
+
+    @Test
+    void theSameMessageSentTwiceNeedsTwoTurns() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With", Ending.ANSWERING);
+        model.onAgentRecorded(id, record(first));
+        steer(model, "Go on");
+        steer(model, "Go on");
+        assertEquals(3, run(model).earlier().size() + 1);
+        Turn once = turn("Go on", "Once", Ending.DONE);
+        model.onAgentRecorded(id, record(first, once));
+        assertEquals(Status.WORKING, run(model).status());
+        // Read again, the one turn does not stand for the second message
+        model.onAgentRecorded(id, record(first, once));
+        assertEquals(Status.WORKING, run(model).status());
+        model.onAgentRecorded(id, record(first, once, turn("Go on", "Twice", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("Twice", run(model).answer());
+    }
+
+    @Test
+    void anEarlierMessageTheAgentMissedIsNotHiddenByALaterOne() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With", Ending.ANSWERING);
+        model.onAgentRecorded(id, record(first));
+        steer(model, "Include tests");
+        steer(model, "And the docs");
+        model.onAgentRecorded(id, record(first, turn("And the docs", "Docs.", Ending.DONE)));
+        assertEquals("Include tests", run(model).question());
+        assertTrue(run(model).running());
+
+        model.onTabSettled(id, "And the docs");
+        assertEquals(Status.FAILED, run(model).status());
+        assertTrue(
+                run(model).message().contains("an earlier message"), run(model).message());
+        assertEquals("Docs.", run(model).answer());
+        assertEquals("Include tests", run(model).draft());
+    }
+
+    @Test
+    void aMessageThatDidNotGoIsOfferedAgainAndNeverSentByItself() throws IOException {
+        AppModel model = answered();
+        long id = run(model).id();
+        assertEquals("", replying(model).edit().text());
+        type(model, "Leave the CLI flags unchanged");
+        model.update(Command.SAVE);
+        assertEquals(Effect.NONE, model.onTabFailed(id, "Agents may not run in this folder: trust it first"));
+        assertEquals(Status.FAILED, run(model).status());
+        ScreensGoldenTest.assertGolden("agent-not-sent-80x24.txt", model, 80, 24);
+
+        assertEquals("Leave the CLI flags unchanged", replying(model).edit().text());
+        assertEquals(Optional.of(AppModel.NOT_SENT), editor(model).note());
+        // Esc drops nothing: it is offered the next time too
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("Leave the CLI flags unchanged", replying(model).edit().text());
+        type(model, ".");
+        Effect.TabAgent again = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+        assertEquals(Optional.of("Leave the CLI flags unchanged."), again.message());
+        assertEquals("", run(model).draft());
+    }
+
+    @Test
+    void aMessageHerdrDidNotAnswerForIsUncertainUntilTheRecordHasIt() {
+        AppModel model = answered();
+        long id = run(model).id();
+        Turn first = turn(sent("How is it built?"), "With **Maven**.", Ending.DONE);
+        replying(model);
+        type(model, "Include tests");
+        model.update(Command.SAVE);
+        model.onTabSubmitted(id, "Include tests", false);
+        assertEquals(Status.WORKING, run(model).status());
+        assertTrue(
+                run(model).doing().startsWith("delivery uncertain"), run(model).doing());
+
+        model.onTabSettled(id, "Include tests");
+        assertEquals(Status.FAILED, run(model).status());
+        assertEquals("Include tests", replying(model).edit().text());
+        assertEquals(Optional.of(AppModel.MAY_HAVE_ARRIVED), editor(model).note());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.onAgentRecorded(id, record(first, turn("Include tests", "JUnit", Ending.DONE)));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("", replying(model).edit().text());
+    }
+
+    @Test
+    void aTabClosedOrStoppedWithAMessageOnItsWayKeepsTheMessage() {
+        AppModel closed = answered();
+        steer(closed, "Include tests");
+        closed.onTabState(run(closed).id(), Tab.State.GONE);
+        assertEquals(Status.FAILED, run(closed).status());
+        assertTrue(run(closed).draftMayHaveArrived());
+        assertEquals("Include tests", run(closed).draft());
+
+        AppModel stopped = answered();
+        replying(stopped);
+        type(stopped, "Include tests");
+        stopped.update(Command.SAVE);
+        assertInstanceOf(Effect.StopTab.class, stopped.update(Command.CLOSE));
+        assertEquals("Include tests", run(stopped).draft());
+        assertFalse(run(stopped).draftMayHaveArrived());
+        // It was on its way when x was pressed
+        stopped.onTabSubmitted(run(stopped).id(), "Include tests");
+        assertEquals(Status.DONE, run(stopped).status());
+        assertTrue(run(stopped).draftMayHaveArrived());
+    }
+
+    @Test
+    void aReplyToAReadOnlyRunNeverBecomesAWriteTask() {
+        AppModel model = answered();
+        replying(model);
+        type(model, "Fix it");
+        assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
+        assertFalse(editor(model).write());
+        assertEquals("Fix it", editor(model).edit().text());
+        assertEquals(Optional.of(AppModel.STAYS_READ_ONLY), editor(model).note());
+        Effect.TabAgent reply = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+        assertEquals(run(model).id(), reply.runId());
+        assertTrue(run(model).task().isEmpty());
+    }
+
     @Test
     void aMessageTheRecordNeverShowsEndsTheRunAsUnknownUntilItShows() {
         AppModel model = answered();
@@ -706,6 +841,13 @@ class AgentTabTest {
         var steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(task.folder(), steer.folder());
         assertEquals(Optional.of(TAB), steer.tab());
+        model.onTabSubmitted(launch.id(), "Run tests", false);
+        model.onTabSettled(launch.id(), "Run tests");
+        assertTrue(run(model).message().contains("2 messages"), run(model).message());
+        assertEquals("Fix the build\n\nRun tests", run(model).draft());
+        assertEquals(task, run(model).task().orElseThrow());
+        assertTrue(replying(model).write());
+        model.update(Command.SAVE);
         assertInstanceOf(Effect.StopTab.class, model.update(Command.CLOSE));
         model.update(Command.DELETE);
         assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
