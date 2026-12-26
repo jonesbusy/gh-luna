@@ -10,6 +10,9 @@
 - Quarkus turns on `AOTSingleCallsiteInline`, which compiles a method called from one place into its caller. Every popup
   of `AppView.screen` ended up in one method of over 1 MB, more than an arm64 branch can jump (`Immediate has to be
   21bit signed number`), and only the macOS build failed. `application.properties` turns it off: keep it off.
+- Quarkus initializes application classes at build time. Never keep a `Random` or `SecureRandom` in a static field: the
+  native build rejects it in the image heap (`Detected an instance of Random/SplittableRandom class`), and the JVM
+  tests do not notice. Create it where it is used.
 - On Windows, `native-image.cmd` passes arguments through a `cmd.exe` loop. Keep the `--exclude-config` regexes free of
   `|`, `()`, `*` and `?`, and use one `--exclude-config` per directory.
 - `quarkus.ssl.native=true` stays on: no extension asks for SSL support any more, and without it the executable

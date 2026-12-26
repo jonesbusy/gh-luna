@@ -139,8 +139,6 @@ public enum AgentKind {
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
 
-    private static final SecureRandom RANDOM = new SecureRandom();
-
     private final String program;
     private final String title;
     private final String signIn;
@@ -252,7 +250,8 @@ public enum AgentKind {
     String newSession() {
         if (this == OPENCODE) {
             byte[] bytes = new byte[13];
-            RANDOM.nextBytes(bytes);
+            // Not a static field: the native build rejects a SecureRandom in the image heap
+            new SecureRandom().nextBytes(bytes);
             return "ses_" + HexFormat.of().formatHex(bytes);
         }
         return UUID.randomUUID().toString();
