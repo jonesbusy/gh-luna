@@ -16943,6 +16943,11 @@ public final class AppModel {
     /** Said where a question about an issue would go without it. */
     static final String ISSUE_PENDING = "Still reading the issue and its comments: press ctrl+s again in a moment";
 
+    /** Said where {@code :} is pressed on an issue in Herdr App, which only answers questions. */
+    static final String ISSUE_NEEDS_HERDR =
+            "Delegating an issue needs Herdr: Herdr App only answers read-only questions."
+                    + " To ask one, press : on the overview";
+
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
@@ -17169,7 +17174,10 @@ public final class AppModel {
                 }
                 Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
                 if (asking.edit().text().isBlank() && brief.isEmpty()) {
-                    setAgentPopup(asking.withNote("Type a question first"));
+                    setAgentPopup(asking.withNote(
+                            asking.onIssue()
+                                    ? "The issue could not be read: type what to do"
+                                    : "Type a question first"));
                     yield Effect.NONE;
                 }
                 yield startAgent(asking, brief);
@@ -17228,7 +17236,7 @@ public final class AppModel {
             return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
         }
         if (question.isEmpty()) {
-            question = asking.write() ? IssueBrief.WRITE : IssueBrief.READ;
+            question = IssueBrief.WRITE;
         }
         String issue = brief.map(value -> "\n\n" + value.text()).orElse("");
         if (asking.delegation().isPresent()) {
@@ -17462,6 +17470,10 @@ public final class AppModel {
                 .flatMap(agents::run)
                 .map(AgentQuestion::tabbed)
                 .orElse(lookup.tabs());
+        if (!tabs && looking.context().filter(IssueBrief::about).isPresent()) {
+            setAgentPopup(new AgentPopup.Refused(ISSUE_NEEDS_HERDR));
+            return Effect.NONE;
+        }
         AgentTrust.Inspection seen = lookup.inspection().get();
         AgentPopup.Trusting trusting = new AgentPopup.Trusting(
                 requestId, looking.repo(), seen, installed, looking.follows(), false, tabs, looking.context());
@@ -17494,7 +17506,7 @@ public final class AppModel {
         AgentPopup.Asking question = AgentPopup.Asking.of(
                 trusted.repo(), trusted.seen().folder(), installed, kind, trusted.follows(), note, trusted.tabs());
         AgentPopup.Asking editor = trusted.context()
-                .map(context -> question.delegate(new AgentPopup.Delegation(false, context)))
+                .map(context -> question.delegate(AgentPopup.Delegation.of(context)))
                 .orElse(question);
         if (editor.several()) {
             return AgentPopup.Choosing.of(editor);

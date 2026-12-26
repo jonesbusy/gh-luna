@@ -12984,7 +12984,8 @@ public final class AppView {
             case AgentPopup.Trusting trusting ->
                 trusting.saving() ? KeyMap.AGENT_CLOSE_HINTS : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
-            case AgentPopup.Asking asking -> KeyMap.agentEditHints(asking.several(), asking.switchable());
+            case AgentPopup.Asking asking ->
+                KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.onIssue());
             case AgentPopup.Showing showing -> {
                 if (showing.removal().isPresent()) {
                     yield KeyMap.CONFIRM_HINTS;
@@ -13036,10 +13037,11 @@ public final class AppView {
                         trusting,
                         width,
                         height,
-                        trusting.follows()
-                                .flatMap(agents::run)
-                                .flatMap(AgentQuestion::task)
-                                .isPresent());
+                        trusting.context().filter(IssueBrief::about).isPresent()
+                                || trusting.follows()
+                                        .flatMap(agents::run)
+                                        .flatMap(AgentQuestion::task)
+                                        .isPresent());
             case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
             case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
             case AgentPopup.Showing showing ->
@@ -13066,9 +13068,11 @@ public final class AppView {
                 (preparing ? "⋯ Preparing worktree " : "⋯ Looking for coding agents and checking ") + looking.folder(),
                 theme.label());
         wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
-        return popup(preparing ? " Delegate " : " Ask an agent ", rows)
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        String title = looking.context()
+                .filter(IssueBrief::about)
+                .map(IssueBrief::delegate)
+                .orElse(preparing ? "Delegate" : "Ask an agent");
+        return popup(" " + title + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** Why nothing can be asked here, and what to do about it. */
@@ -13263,7 +13267,11 @@ public final class AppView {
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
-                (editor.switchable() ? "Delegate work on " : "Ask about ")
+                (editor.onIssue()
+                                ? IssueBrief.delegate(editor.delegation()
+                                                .orElseThrow()
+                                                .context()) + " of "
+                                : editor.switchable() ? "Delegate work on " : "Ask about ")
                         + editor.repo().fullName(),
                 theme.label()))));
         rows.add(lineElement(Line.empty()));
@@ -13291,17 +13299,17 @@ public final class AppView {
         String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
         Optional<IssueScreen> issue = IssueBrief.screen(state, asking);
         Optional<IssueBrief> brief = issue.flatMap(IssueBrief::of);
-        String about = context.isEmpty() ? "" : " · " + context;
-        if (issue.filter(IssueBrief::pending).isPresent()) {
-            about += " · ⋯ reading it";
-        } else if (brief.isPresent()) {
-            about = " · " + brief.get().summary();
-        }
         String agent = asking.kind().title();
-        elements.add(lineElement(Line.from(
-                Span.styled(" Agent  ", theme.label()),
-                Span.styled(agent, Style.EMPTY.bold()),
-                Span.styled(cut(about, agentTextWidth(width) - agent.length() - 8), theme.label()))));
+        if (asking.onIssue()) {
+            boolean pending = issue.filter(IssueBrief::pending).isPresent();
+            elements.add(lineElement(agentIssueLine(brief, pending, agentTextWidth(width))));
+        } else {
+            String about = context.isEmpty() ? "" : " · " + context;
+            elements.add(lineElement(Line.from(
+                    Span.styled(" Agent  ", theme.label()),
+                    Span.styled(agent, Style.EMPTY.bold()),
+                    Span.styled(cut(about, agentTextWidth(width) - agent.length() - 8), theme.label()))));
+        }
         boolean optional = brief.isPresent() && asking.edit().text().isBlank();
         elements.add(lineElement(agentModeLine(asking, agentTextWidth(width))));
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
@@ -13313,16 +13321,35 @@ public final class AppView {
         } else {
             String esc = asking.several() ? "esc back" : "esc cancel";
             footer = line(
-                    (optional ? " prompt optional ·" : "") + " ctrl+s send · "
-                            + (asking.switchable() ? "tab mode · " : "") + (optional ? "" : "enter new line · ") + esc,
+                    (asking.onIssue() ? " ctrl+s delegate · " : " ctrl+s send · ")
+                            + (optional ? "instructions optional · " : "")
+                            + (asking.switchable() ? "tab mode · " : "")
+                            + (optional ? "" : "enter new line · ")
+                            + esc,
                     theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()
                 ? " Reply to " + asking.kind().title() + " · " + asking.repo().fullName() + " "
                 : " Ask " + asking.kind().title() + " about " + asking.repo().fullName() + " ";
-        if (asking.write()) title = " Delegate · " + asking.repo().fullName() + " ";
+        if (asking.onIssue()) {
+            title = " " + IssueBrief.delegate(context) + " to " + agent + " · "
+                    + asking.repo().fullName() + " ";
+        } else if (asking.write()) {
+            title = " Delegate · " + asking.repo().fullName() + " ";
+        }
         return popup(title, elements).width(readerWidth(width)).length(height - 2);
+    }
+
+    /** The issue handed over, by its title, with what goes with it. */
+    private Line agentIssueLine(Optional<IssueBrief> brief, boolean pending, int room) {
+        String name = brief.map(IssueBrief::title).orElse("");
+        String state = pending ? "⋯ reading it" : brief.map(IssueBrief::said).orElse("could not be read");
+        String after = name.isEmpty() ? state : " · " + state;
+        return Line.from(
+                Span.styled(" Issue  ", theme.label()),
+                Span.styled(cut(name, room - 8 - CharWidth.of(after)), Style.EMPTY.bold()),
+                Span.styled(after, theme.label()));
     }
 
     /** What the agent may do, and where: the last thing said before Ctrl+S sends the question. */

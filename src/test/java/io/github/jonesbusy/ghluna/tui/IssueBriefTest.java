@@ -58,6 +58,29 @@ class IssueBriefTest {
         return model;
     }
 
+    /** The worktree is made and the agent runs in its tab: the first message goes. */
+    private static Effect.TabAgent launched(AppModel model, Effect.PrepareTask prepare) {
+        var launch = assertInstanceOf(
+                Effect.LaunchTask.class,
+                model.onPrepared(
+                        prepare.id(),
+                        new AgentTrust.Inspection(
+                                prepare.task().folder(),
+                                AgentFixtures.trusted().repository(),
+                                AgentFixtures.trusted().files(),
+                                true,
+                                List.of(),
+                                true)));
+        return assertInstanceOf(
+                Effect.TabAgent.class,
+                model.onLaunched(
+                        launch.id(),
+                        new Agents.Opened(
+                                new Tab("w1:p2", "term_2", "luna-1"),
+                                prepare.task().session(),
+                                true)));
+    }
+
     private static AgentQuestion run(AppModel model) {
         return model.state().agents().latest().orElseThrow();
     }
@@ -75,7 +98,6 @@ class IssueBriefTest {
     @Test
     void writeStartsFromTheIssueWithoutAPrompt() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), true);
-        model.update(Command.NEXT_TAB);
 
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
 
@@ -83,25 +105,7 @@ class IssueBriefTest {
         String shown = "octocat/gh-luna Issue #7\n" + IssueBrief.WRITE;
         assertEquals(shown, run(model).question());
 
-        var launch = assertInstanceOf(
-                Effect.LaunchTask.class,
-                model.onPrepared(
-                        prepare.id(),
-                        new AgentTrust.Inspection(
-                                prepare.task().folder(),
-                                AgentFixtures.trusted().repository(),
-                                AgentFixtures.trusted().files(),
-                                true,
-                                List.of(),
-                                true)));
-        var talk = assertInstanceOf(
-                Effect.TabAgent.class,
-                model.onLaunched(
-                        launch.id(),
-                        new Agents.Opened(
-                                new Tab("w1:p2", "term_2", "luna-1"),
-                                prepare.task().session(),
-                                true)));
+        var talk = launched(model, prepare);
         String sent = talk.message().orElseThrow();
         assertTrue(sent.startsWith(shown + "\n\n" + IssueBrief.MARK), sent);
         assertTrue(sent.contains("Title: Crash on start\nState: open\nAuthor: bob\nLabels: bug\n"), sent);
@@ -111,7 +115,7 @@ class IssueBriefTest {
 
         assertEquals(shown, run(model).question(), "the issue does not show as typed");
         model.onAgentRecorded(
-                launch.id(),
+                prepare.id(),
                 new Conversation(
                         List.of(new Conversation.Turn(sent, "Fixed", Conversation.Ending.DONE, Optional.empty(), "")),
                         false,
@@ -121,28 +125,45 @@ class IssueBriefTest {
     }
 
     @Test
-    void readOnlyKeepsThePromptBeforeTheIssue() {
+    void keepsThePromptBeforeTheIssue() {
         AppModel model = asking(opened(described("Broken.\n\nQuestion:\nWhy?"), List.of()), true);
-        type(model, "Which class is it?");
+        type(model, "Only fix the parser");
 
-        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
 
-        String sent = ask.message().orElseThrow();
-        assertTrue(sent.contains("change nothing"));
-        assertTrue(
-                sent.contains("Question:\noctocat/gh-luna Issue #7\nWhich class is it?\n\n" + IssueBrief.MARK), sent);
-        assertEquals("octocat/gh-luna Issue #7\nWhich class is it?", AgentQuestion.shown(sent));
+        String sent = launched(model, prepare).message().orElseThrow();
+        assertTrue(sent.startsWith("octocat/gh-luna Issue #7\nOnly fix the parser\n\n" + IssueBrief.MARK), sent);
+        assertEquals("octocat/gh-luna Issue #7\nOnly fix the parser", AgentQuestion.shown(sent));
     }
 
     @Test
-    void herdrAppGetsTheIssueToo() {
+    void readOnlyIsNotOfferedOnAnIssue() {
+        AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), true);
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")));
+
+        model.update(Command.NEXT_TAB);
+
+        assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE), "tab changes nothing");
+    }
+
+    @Test
+    void herdrAppCannotDelegateAnIssue() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), false);
-        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "mode")), "no Write there");
 
-        var ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
+        var refused = assertInstanceOf(
+                AgentPopup.Refused.class, model.state().agents().popup().orElseThrow());
+        assertEquals(AppModel.ISSUE_NEEDS_HERDR, refused.message());
+    }
 
-        assertTrue(ask.prompt().contains(IssueBrief.READ + "\n\n" + IssueBrief.MARK), ask.prompt());
-        assertEquals("octocat/gh-luna Issue #7\n" + IssueBrief.READ, run(model).question());
+    @Test
+    void theAgentsAreChosenForTheIssue() {
+        AppModel model = opened(IssueFixtures.open(), COMMENTS);
+        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Delegate issue #7"));
+        model.onAgentsFound(
+                find.requestId(),
+                AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.PI), AgentFixtures.trusted(), true));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Delegate issue #7 of octocat/gh-luna"));
     }
 
     @Test
@@ -156,7 +177,7 @@ class IssueBriefTest {
         model.onIssueHead(id, IssueFixtures.open());
         assertEquals(Effect.NONE, model.update(Command.SAVE), "its comments are on their way");
         model.onIssueComments(id, 7, List.of());
-        assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
+        assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
     }
 
     @Test
@@ -169,8 +190,8 @@ class IssueBriefTest {
 
         assertEquals(Effect.NONE, model.update(Command.SAVE));
         type(model, "Fix it");
-        var ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
-        assertFalse(ask.message().orElseThrow().contains(IssueBrief.MARK));
+        var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
+        assertFalse(launched(model, prepare).message().orElseThrow().contains(IssueBrief.MARK));
     }
 
     @Test
@@ -222,7 +243,6 @@ class IssueBriefTest {
     @Test
     void thePopupSaysWhatGoesWithThePrompt() {
         AppModel model = asking(opened(IssueFixtures.open(), COMMENTS), true);
-        model.update(Command.NEXT_TAB);
         assertAll(
                 () -> assertGolden("agent-issue-60x16.txt", model, 60, 16),
                 () -> assertGolden("agent-issue-80x24.txt", model, 80, 24));

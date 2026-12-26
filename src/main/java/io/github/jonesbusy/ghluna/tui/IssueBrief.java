@@ -21,8 +21,6 @@ final class IssueBrief {
     /** What an empty prompt asks for. */
     static final String WRITE = "Work on this issue: make the change it asks for, with tests, and say what you did.";
 
-    static final String READ = "Explain this issue, and where in the code the change belongs.";
-
     /** Herdr takes a message as an argument, and Windows takes 32,767 characters for a whole command. */
     static final int MAX = 16_000;
 
@@ -45,8 +43,20 @@ final class IssueBrief {
                 all.stream().filter(comment -> !comment.moderation().hidden()).toList());
     }
 
+    private static final String LABEL = "Issue #";
+
     static String label(int number) {
-        return "Issue #" + number;
+        return LABEL + number;
+    }
+
+    /** Whether {@code context} is an issue's {@link #label}. */
+    static boolean about(String context) {
+        return context.startsWith(LABEL);
+    }
+
+    /** The issue in a title: {@code Delegate issue #7}. */
+    static String delegate(String context) {
+        return "Delegate issue #" + context.substring(LABEL.length());
     }
 
     /** The issue {@code asking} was opened on; empty for a reply, or a question about anything else. */
@@ -73,15 +83,18 @@ final class IssueBrief {
         return screen.head().map(issue -> new IssueBrief(issue, screen.comments()));
     }
 
-    /** What goes with the prompt: {@code Issue #7 and 3 comments}. */
-    String summary() {
-        String said = comments.map(all -> switch (all.size()) {
-                    case 0 -> ", no comments";
-                    case 1 -> " and 1 comment";
-                    default -> " and " + all.size() + " comments";
+    String title() {
+        return oneLine(issue.title());
+    }
+
+    /** What goes with the description: {@code 3 comments}. */
+    String said() {
+        return comments.map(all -> switch (all.size()) {
+                    case 0 -> "no comments";
+                    case 1 -> "1 comment";
+                    default -> all.size() + " comments";
                 })
-                .orElse(", comments not read");
-        return label(issue.number()) + said;
+                .orElse("comments not read");
     }
 
     String text() {

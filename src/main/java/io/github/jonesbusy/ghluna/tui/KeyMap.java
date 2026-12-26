@@ -790,9 +790,9 @@ public final class KeyMap {
             new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
     /** The agent popup's question being typed: Esc goes back to the agents when several are installed. */
-    public static List<Hint> agentEditHints(boolean several, boolean switchable) {
+    public static List<Hint> agentEditHints(boolean several, boolean switchable, boolean issue) {
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("ctrl+s", "send"));
+        hints.add(new Hint("ctrl+s", issue ? "delegate" : "send"));
         if (switchable) {
             hints.add(new Hint("tab", "mode"));
         }

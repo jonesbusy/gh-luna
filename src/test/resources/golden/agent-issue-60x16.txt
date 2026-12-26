@@ -1,6 +1,6 @@
  ◆  Overview   Pulls   Issues 1   Actions   Releases
-╭ ╭ Delegate · octocat/gh-luna ──────────────────────────╮─╮
-│ │ Agent  Claude Code · Issue #7 and 2 comments         │ │
+╭ ╭ Delegate issue #7 to Claude Code · octocat/gh-luna ──╮─╮
+│ │ Issue  Crash on start · 2 comments                   │ │
 │ │ Mode   Write · no sandbox · a new worktree           │ │
 │ │                                                      │ │
 │ │                                                      │ │
@@ -11,6 +11,6 @@
 │ │                                                      │ │
 │ │                                                      │ │
 │ │                                                      │ │
-│ │ prompt optional · ctrl+s send · tab mode · esc cancel│ │
+│ │ ctrl+s delegate · instructions optional · esc cancel │ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
-  ctrl+s  send  tab  mode  ↑↓←→  move  esc  cancel         ⋯
+  ctrl+s  delegate  ↑↓←→  move  esc  cancel                ⋯
