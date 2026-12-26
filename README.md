@@ -133,6 +133,7 @@ confirm it.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. In [Herdr](https://herdr.dev) each
   question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab.
+  A message that did not go comes back in the editor on `R`, and none is sent twice by itself.
   Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
   Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
   outside the clone. The other agents have file reading tools only. On `;`, mark finished runs with `Space` or all matching

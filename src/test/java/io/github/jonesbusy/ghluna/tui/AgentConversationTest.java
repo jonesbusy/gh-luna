@@ -105,7 +105,8 @@ class AgentConversationTest {
         AppModel model = overview();
         long id = askedClaude(model, "How is it built?").runId();
         assertEquals(Effect.NONE, model.update(Command.REPLY));
-        assertEquals(Optional.of("Wait for the answer, or stop it with x"), note(model));
+        // Behind gh-luna, it has no terminal that takes a message
+        assertEquals(Optional.of(AppModel.NOT_STEERABLE), note(model));
 
         model.onAgentNotStarted(id, "Claude Code could not be started");
         for (Command key : List.of(Command.REPLY, Command.DRAFT)) {

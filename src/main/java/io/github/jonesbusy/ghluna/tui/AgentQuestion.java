@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * One run of a coding agent that gh-luna started, and what came back: a question or write task, and the
@@ -60,13 +62,78 @@ public record AgentQuestion(
     /** A previous question and the answer so far, including a turn still in progress when the user steered. */
     public record Exchange(String question, String answer) {}
 
-    /** Herdr accepting input and the agent recording a turn are distinct events. */
-    public record Pending(String text, int known, boolean submitted) {
-        boolean recordedIn(Conversation value) {
-            String expected = question(text);
-            return value.turns().stream()
-                    .skip(value.cut() ? 0 : known)
-                    .anyMatch(turn -> shown(turn.question()).equals(expected));
+    /** How far a message went. Herdr accepting it and the agent recording it are distinct events. */
+    public enum Delivery {
+        /** Not handed to Herdr yet. */
+        WAITING,
+        /** Herdr accepted it. */
+        SENT,
+        /** Handed to Herdr, which did not say whether it took it. */
+        UNCERTAIN,
+        /** In the agent's record. */
+        RECORDED
+    }
+
+    /**
+     * A message of gh-luna to a tab.
+     *
+     * @param known how many turns of the record cannot be this message: those there before it, and once recorded its own
+     */
+    public record Pending(String text, int known, Delivery delivery) {
+
+        Pending as(Delivery value) {
+            return new Pending(text, known, value);
+        }
+
+        boolean unrecorded() {
+            return delivery != Delivery.RECORDED;
+        }
+
+        /** Whether it may be with the agent already. */
+        boolean handed() {
+            return delivery == Delivery.SENT || delivery == Delivery.UNCERTAIN;
+        }
+
+        /**
+         * {@code messages} once the agent's record is {@code value}. A turn stands for one message only, so the same
+         * text sent twice needs two. One recorded stays while an older one is not: the agent may still take that one.
+         */
+        static List<Pending> recordedIn(List<Pending> messages, Conversation value) {
+            List<Pending> result = new ArrayList<>();
+            for (Pending message : messages) {
+                if (!message.unrecorded()) {
+                    result.add(message);
+                    continue;
+                }
+                String expected = question(message.text());
+                int from = value.cut() ? 0 : message.known();
+                for (Pending before : result) {
+                    if (!before.unrecorded() && question(before.text()).equals(expected)) {
+                        from = Math.max(from, before.known());
+                    }
+                }
+                Pending found = message;
+                for (int at = from; at < value.turns().size(); at++) {
+                    if (shown(value.turns().get(at).question()).equals(expected)) {
+                        found = new Pending(message.text(), at + 1, Delivery.RECORDED);
+                        break;
+                    }
+                }
+                result.add(found);
+            }
+            return result;
+        }
+
+        /** Without the first ones that are recorded; a later message of the same text keeps clear of their turns. */
+        static List<Pending> settled(List<Pending> messages) {
+            List<Pending> left = new ArrayList<>(messages);
+            while (!left.isEmpty() && !left.getFirst().unrecorded()) {
+                Pending done = left.removeFirst();
+                left.replaceAll(each -> each.unrecorded() && each.text().equals(done.text())
+                        ? new Pending(each.text(), Math.max(each.known(), done.known()), each.delivery())
+                        : each);
+            }
+            return left;
         }
     }
 
@@ -77,7 +144,8 @@ public record AgentQuestion(
      *
      * @param tab the tab as Herdr named it, while it is open; empty while it opens and once it is gone
      * @param opening whether gh-luna asked Herdr to open it and has no answer yet
-     * @param pending the message gh-luna sends or sent that the record does not show yet; never sent twice
+     * @param pending the messages gh-luna sends or sent that the record does not show yet, oldest first; none goes twice
+     * @param kept the messages given up: not sent, or never seen in the record. {@code R} offers them again
      * @param record the agent's record as read last
      * @param blocked whether Herdr says the agent waits for the user, such as a question of its own
      * @param stopped whether {@code x} stopped the turn on the record: it shows stopped until a new turn
@@ -87,36 +155,31 @@ public record AgentQuestion(
     public record InTab(
             Optional<Tab> tab,
             boolean opening,
-            Optional<Pending> pending,
+            List<Pending> pending,
+            List<Pending> kept,
             Conversation record,
             boolean blocked,
             boolean stopped,
             Optional<String> failure,
             boolean closing) {
 
-        static InTab opening(String message) {
+        public InTab {
+            pending = List.copyOf(pending);
+            kept = List.copyOf(kept);
+        }
+
+        private static InTab of(Optional<Tab> tab, boolean opening, List<Pending> pending, boolean blocked) {
             return new InTab(
-                    Optional.empty(),
-                    true,
-                    Optional.of(new Pending(message, 0, false)),
-                    Conversation.EMPTY,
-                    false,
-                    false,
-                    Optional.empty(),
-                    false);
+                    tab, opening, pending, List.of(), Conversation.EMPTY, blocked, false, Optional.empty(), false);
+        }
+
+        static InTab opening(String message) {
+            return of(Optional.empty(), true, List.of(new Pending(message, 0, Delivery.WAITING)), false);
         }
 
         /** A tab open since before this session: its record is not read yet. */
         static InTab found(Tab tab, boolean blocked) {
-            return new InTab(
-                    Optional.of(tab),
-                    false,
-                    Optional.empty(),
-                    Conversation.EMPTY,
-                    blocked,
-                    false,
-                    Optional.empty(),
-                    false);
+            return of(Optional.of(tab), false, List.of(), blocked);
         }
 
         /** Whether its tab is open, as far as gh-luna knows. */
@@ -124,46 +187,55 @@ public record AgentQuestion(
             return tab.isPresent();
         }
 
+        /** The first message that has not gone. */
+        Optional<Pending> waiting() {
+            return pending.stream()
+                    .filter(each -> each.delivery() == Delivery.WAITING)
+                    .findFirst();
+        }
+
         InTab withTab(Optional<Tab> value, boolean isOpening) {
-            return new InTab(value, isOpening, pending, record, false, stopped, failure, closing);
+            return new InTab(value, isOpening, pending, kept, record, false, stopped, failure, closing);
         }
 
         InTab withRecord(Conversation value) {
-            boolean arrived =
-                    pending.filter(message -> message.recordedIn(value)).isPresent();
+            List<Pending> left = Pending.settled(Pending.recordedIn(pending, value));
+            List<Pending> still = Pending.recordedIn(kept, value).stream()
+                    .filter(Pending::unrecorded)
+                    .toList();
+            boolean arrived = left.size() < pending.size() || still.size() < kept.size();
             boolean newTurn = value.turns().size() > record.turns().size();
             return new InTab(
                     tab,
                     opening,
-                    arrived ? Optional.empty() : pending,
+                    left,
+                    still,
                     value,
                     blocked,
                     stopped && !newTurn && !arrived,
-                    newTurn ? Optional.empty() : failure,
+                    newTurn || arrived ? Optional.empty() : failure,
                     closing);
         }
 
         InTab withBlocked(boolean value) {
-            return new InTab(tab, opening, pending, record, value, stopped, failure, closing);
+            return new InTab(tab, opening, pending, kept, record, value, stopped, failure, closing);
         }
 
+        /** What was given up is dropped: the editor offered it with this message. */
         InTab sending(String message) {
-            return new InTab(
-                    tab,
-                    tab.isEmpty(),
-                    Optional.of(new Pending(message, record.turns().size(), false)),
-                    record,
-                    false,
-                    false,
-                    Optional.empty(),
-                    closing);
+            List<Pending> next = new ArrayList<>(pending);
+            next.add(new Pending(message, record.turns().size(), Delivery.WAITING));
+            return new InTab(tab, tab.isEmpty(), next, List.of(), record, false, false, Optional.empty(), closing);
         }
 
-        InTab submitted() {
+        /** {@code message} went, though {@code x} may have given it up while it did. */
+        InTab submitted(String message, Delivery delivery) {
+            boolean given = pending.stream().noneMatch(each -> goes(each, message));
             return new InTab(
                     tab,
                     opening,
-                    pending.map(p -> new Pending(p.text(), p.known(), true)),
+                    given ? pending : marked(pending, message, delivery),
+                    given ? marked(kept, message, delivery) : kept,
                     record,
                     blocked,
                     stopped,
@@ -171,16 +243,39 @@ public record AgentQuestion(
                     closing);
         }
 
+        private static boolean goes(Pending each, String message) {
+            return each.delivery() == Delivery.WAITING && each.text().equals(message);
+        }
+
+        /** {@code messages} with the first one that waits as {@code message} marked. */
+        private static List<Pending> marked(List<Pending> messages, String message, Delivery delivery) {
+            List<Pending> next = new ArrayList<>(messages);
+            for (int at = 0; at < next.size(); at++) {
+                if (goes(next.get(at), message)) {
+                    next.set(at, next.get(at).as(delivery));
+                    break;
+                }
+            }
+            return next;
+        }
+
+        /** Every message not in the record, none of which goes any more by itself. */
+        private List<Pending> givenUp() {
+            return Stream.concat(kept.stream(), pending.stream())
+                    .filter(Pending::unrecorded)
+                    .toList();
+        }
+
         InTab asStopped() {
-            return new InTab(tab, opening, Optional.empty(), record, false, true, failure, closing);
+            return new InTab(tab, opening, List.of(), givenUp(), record, false, true, failure, closing);
         }
 
         InTab failed(String why) {
-            return new InTab(tab, false, Optional.empty(), record, false, false, Optional.of(why), closing);
+            return new InTab(tab, false, List.of(), givenUp(), record, false, false, Optional.of(why), closing);
         }
 
         InTab asClosing(boolean value) {
-            return new InTab(tab, opening, pending, record, blocked, stopped, failure, value);
+            return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, value);
         }
     }
 
@@ -342,8 +437,40 @@ public record AgentQuestion(
         return inTab.flatMap(tab -> tab.record().refusal());
     }
 
-    AgentQuestion submitted(Instant now) {
-        return fromTab(inTab.orElseThrow().submitted(), now);
+    AgentQuestion submitted(String text, boolean accepted, Instant now) {
+        return fromTab(inTab.orElseThrow().submitted(text, accepted ? Delivery.SENT : Delivery.UNCERTAIN), now);
+    }
+
+    /** Whether {@code text} is the last message, and it and those before it all went. */
+    boolean awaits(String text) {
+        return inTab.filter(tab -> !tab.pending().isEmpty()
+                        && tab.waiting().isEmpty()
+                        && tab.pending().getLast().text().equals(text))
+                .isPresent();
+    }
+
+    private List<Pending> kept() {
+        return inTab.map(InTab::kept).orElse(List.of());
+    }
+
+    /** What gh-luna did not deliver, or cannot say it did, for the user to edit and send again; empty without any. */
+    String draft() {
+        return kept().stream().map(each -> each.text().strip()).collect(Collectors.joining("\n\n"));
+    }
+
+    /** Whether part of {@link #draft()} may be with the agent already. */
+    boolean draftMayHaveArrived() {
+        return kept().stream().anyMatch(Pending::handed);
+    }
+
+    /** The message given up, on one line with how far it went; empty without any. */
+    Optional<String> undelivered() {
+        if (kept().isEmpty()) {
+            return Optional.empty();
+        }
+        String text = oneLine(question(kept().getFirst().text()));
+        String more = kept().size() > 1 ? " and " + (kept().size() - 1) + " more" : "";
+        return Optional.of((draftMayHaveArrived() ? "Delivery unknown" : "Not sent") + more + ": " + text);
     }
 
     /** Whether it runs in a tab of Herdr rather than hidden. */
@@ -405,6 +532,7 @@ public record AgentQuestion(
                 Optional.of(tab),
                 false,
                 current.pending(),
+                current.kept(),
                 current.record(),
                 !ready,
                 current.stopped(),
@@ -418,7 +546,7 @@ public record AgentQuestion(
         InTab current = inTab.orElseThrow();
         if (state == Tab.State.GONE) {
             InTab gone = current.withTab(Optional.empty(), false);
-            boolean cutShort = current.pending().isPresent() || current.record().answering() && !current.stopped();
+            boolean cutShort = !current.pending().isEmpty() || current.record().answering() && !current.stopped();
             return fromTab(
                     cutShort ? gone.failed(task().isPresent() ? "Task tab lost. Worktree retained" : TAB_CLOSED) : gone,
                     now);
@@ -463,9 +591,15 @@ public record AgentQuestion(
 
     /** The record never showed the message on its way, and the agent is idle: it is not sent again. */
     AgentQuestion unrecorded(Instant now) {
-        return tabFailed(
-                kind.title() + " did not record your last message: its delivery is unknown. Check its Herdr tab (t)",
-                now);
+        long missing = inTab.orElseThrow().pending().stream()
+                .filter(Pending::unrecorded)
+                .count();
+        String which = missing > 1
+                ? " did not record " + missing + " messages: their delivery is unknown"
+                : inTab.orElseThrow().pending().getLast().unrecorded()
+                        ? " did not record your last message: its delivery is unknown"
+                        : " did not record an earlier message: its delivery is unknown";
+        return tabFailed(kind.title() + which + ". Check its Herdr tab (t)", now);
     }
 
     AgentQuestion closingTab(boolean value) {
@@ -480,6 +614,9 @@ public record AgentQuestion(
 
     static final String QUESTION_MARK = "Question:";
 
+    /** In place of the answer to a message older than the last one, while neither is in the record. */
+    static final String NOT_RECORDED = "Not in the agent's record yet";
+
     /** What shows of a conversation in a tab: its record, then the message on its way, then how it stands. */
     private AgentQuestion fromTab(InTab next, Instant now) {
         List<Conversation.Turn> turns = next.record().turns();
@@ -487,9 +624,14 @@ public record AgentQuestion(
         String asked = question;
         String said = answer;
         Optional<Conversation.Turn> last = Optional.empty();
-        if (next.pending().isPresent()) {
+        List<Pending> unrecorded =
+                next.pending().stream().filter(Pending::unrecorded).toList();
+        if (!unrecorded.isEmpty()) {
             turns.forEach(each -> before.add(exchange(each)));
-            asked = question(next.pending().get().text());
+            unrecorded
+                    .subList(0, unrecorded.size() - 1)
+                    .forEach(each -> before.add(new Exchange(question(each.text()), NOT_RECORDED)));
+            asked = question(unrecorded.getLast().text());
             said = "";
         } else if (!turns.isEmpty()) {
             turns.subList(0, turns.size() - 1).forEach(each -> before.add(exchange(each)));
@@ -506,11 +648,13 @@ public record AgentQuestion(
             why = next.failure().get();
         } else if (next.blocked() && next.open()) {
             value = Status.NEEDS_YOU;
-            doingNow = asks;
-        } else if (next.pending().filter(Pending::submitted).isPresent()) {
+            doingNow = next.waiting().isPresent() ? "t goes there to answer it, then your message goes" : asks;
+        } else if (!unrecorded.isEmpty() && next.waiting().isEmpty()) {
             value = Status.WORKING;
-            doingNow = "sent to tab, awaiting agent record";
-        } else if (next.pending().isPresent() || next.opening()) {
+            doingNow = unrecorded.stream().anyMatch(each -> each.delivery() == Delivery.UNCERTAIN)
+                    ? "delivery uncertain, awaiting agent record"
+                    : "sent to tab, awaiting agent record";
+        } else if (!unrecorded.isEmpty() || next.opening()) {
             value = Status.STARTING;
         } else if (last.isEmpty()) {
             // Stopped before the agent took the first question: the record holds nothing of it

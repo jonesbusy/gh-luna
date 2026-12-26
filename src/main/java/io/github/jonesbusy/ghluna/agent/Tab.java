@@ -40,7 +40,9 @@ public record Tab(String pane, String terminal, String name, Optional<String> ow
         SENT,
         /** Refused before anything was typed: the agent waits for the user. */
         BLOCKED,
-        GONE
+        GONE,
+        /** Handed over, and nothing says whether it arrived: it may have, so it must not go again by itself. */
+        UNCERTAIN
     }
 
     /** What Herdr gives as an id, and nothing an option parser would read otherwise. */

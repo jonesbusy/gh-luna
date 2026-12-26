@@ -1,6 +1,6 @@
  ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
 ╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
-│ │ ? Needs you · 0:00 · it asks you in its Herdr tab: t goes there          │ │
+│ │ ? Needs you · 0:00 · t goes there to answer it, then your message goes   │ │
 │ │ Q  How is it built?                                                      │ │
 │ │ Waiting for the answer…                                                  │ │
 ╰─│                                                                          │─╯

@@ -4284,6 +4284,9 @@ public final class AppView {
                 run.status() == AgentQuestion.Status.FAILED && !run.message().isBlank()
                         ? agentState(run, now) + " · " + run.message()
                         : agentState(run, now);
+        if (!run.running()) {
+            stands += run.undelivered().map(text -> " · " + text).orElse("");
+        }
         List<Line> lines;
         if (run.task().isEmpty()) {
             lines = List.of(
@@ -12924,13 +12927,16 @@ public final class AppView {
 
     /**
      * Why a run failed, wrapped to the popup and cut to {@link #AGENT_REASON_ROWS}, with an ellipsis when cut. It stays
-     * above the answer at any scroll. Empty unless the run failed.
+     * above the answer at any scroll, before the message that did not go. Empty without either.
      */
     static List<String> agentReason(AgentQuestion run, int width) {
-        if (run.status() != AgentQuestion.Status.FAILED || run.message().isBlank()) {
-            return List.of();
-        }
         int room = Math.max(1, agentTextWidth(width) - 1);
+        List<String> undelivered = run.running()
+                ? List.of()
+                : run.undelivered().map(text -> List.of(fit(text, room))).orElse(List.of());
+        if (run.status() != AgentQuestion.Status.FAILED || run.message().isBlank()) {
+            return undelivered;
+        }
         String text = TerminalText.clean(run.message()).strip();
         List<Integer> starts = TextEdit.starts(text, room);
         List<String> rows = new ArrayList<>();
@@ -12946,6 +12952,7 @@ public final class AppView {
                             ? CharWidth.truncateWithEllipsis(last, room, CharWidth.TruncatePosition.END)
                             : last + "…");
         }
+        rows.addAll(undelivered);
         return List.copyOf(rows);
     }
 
@@ -13422,7 +13429,7 @@ public final class AppView {
                                         fit(TerminalText.clean(run.firstLine()), Math.max(1, room - 3)),
                                         Style.EMPTY.bold()))
                         : line(" Conversation of " + (run.earlier().size() + 1) + " questions", theme.label())));
-        // A failure says why on fixed rows above the answer, wherever the answer is scrolled
+        // A failure says why, and what did not go, on fixed rows above the answer, wherever the answer is scrolled
         List<String> reason = agentReason(run, width);
         if (!reason.isEmpty()) {
             reason.forEach(row -> elements.add(lineElement(line(" " + row, agentStyle(run.status())))));

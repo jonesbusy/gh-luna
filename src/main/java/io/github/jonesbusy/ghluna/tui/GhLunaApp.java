@@ -317,8 +317,8 @@ public final class GhLunaApp extends ToolkitApp {
         }
 
         @Override
-        public void submitted(long runId, String message) {
-            post(() -> run(model.onTabSubmitted(runId, message)));
+        public void submitted(long runId, String message, boolean accepted) {
+            post(() -> run(model.onTabSubmitted(runId, message, accepted)));
         }
 
         @Override
