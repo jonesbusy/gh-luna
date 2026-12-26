@@ -102,6 +102,11 @@ class AgentWorkTest {
         final AtomicInteger reading = new AtomicInteger();
         final AtomicInteger mostAtOnce = new AtomicInteger();
         volatile Duration readTakes = Duration.ZERO;
+        volatile IOException sendFailure;
+
+        /** What happens while Herdr takes a message. */
+        volatile Runnable sending = () -> {};
+
         final LinkedBlockingQueue<Tab.Sent> sendResults = new LinkedBlockingQueue<>();
         final List<String> calls = Collections.synchronizedList(new ArrayList<>());
         final List<String> sent = Collections.synchronizedList(new ArrayList<>());
@@ -136,8 +141,12 @@ class AgentWorkTest {
         }
 
         @Override
-        public Tab.Sent send(Tab tab, Path folder, String text) {
+        public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
             sent.add(text);
+            if (sendFailure != null) {
+                throw sendFailure;
+            }
+            sending.run();
             Tab.Sent result = sendResults.poll();
             return result == null ? Tab.Sent.SENT : result;
         }
@@ -197,6 +206,7 @@ class AgentWorkTest {
 
         final LinkedBlockingQueue<Object> answers = new LinkedBlockingQueue<>();
         final List<String> submitted = Collections.synchronizedList(new ArrayList<>());
+        final List<String> uncertain = Collections.synchronizedList(new ArrayList<>());
         final List<String> settled = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger ticks = new AtomicInteger();
 
@@ -251,8 +261,11 @@ class AgentWorkTest {
         }
 
         @Override
-        public void submitted(long runId, String message) {
+        public void submitted(long runId, String message, boolean accepted) {
             submitted.add(message);
+            if (!accepted) {
+                uncertain.add(message);
+            }
         }
 
         @Override
@@ -707,6 +720,62 @@ class AgentWorkTest {
         eventually(() -> tools.sent.size() == 2);
         Thread.sleep(100);
         assertEquals(List.of("what?", "what?"), tools.sent);
+    }
+
+    @Test
+    void aMessageThatMayHaveArrivedNeverGoesAgainAndSettles() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.sendResults.add(Tab.Sent.UNCERTAIN);
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(1, AgentKind.PI, CLONE, Optional.empty(), Optional.empty(), Optional.of("what?"), "t", false);
+        eventually(() -> !answers.settled.isEmpty());
+        assertEquals(List.of("what?"), answers.uncertain);
+        assertEquals(List.of("what?"), tools.sent);
+        work.forget(1);
+    }
+
+    @Test
+    void lostTrustStopsAMessageAndItDoesNotGoOnceTrustedAgain() throws InterruptedException {
+        for (Tab tab : List.of(FakeTools.TAB, TASK)) {
+            FakeTools tools = new FakeTools();
+            tools.sendFailure = new IOException("Agents may not run in this folder: trust it first");
+            Recorded answers = new Recorded();
+            AgentWork work = quick(tools, answers);
+            work.talk(1, AgentKind.PI, CLONE, Optional.of("s-1"), Optional.of(tab), Optional.of("more"), "t", false);
+            assertEquals(
+                    "Agents may not run in this folder: trust it first",
+                    answers.until(Failed.class).message());
+            tools.sendFailure = null;
+            Thread.sleep(100);
+            assertEquals(List.of("more"), tools.sent, "tried once");
+            assertEquals(List.of(), answers.submitted);
+            work.forget(1);
+        }
+    }
+
+    @Test
+    void aMessageTypedWhileAStoppedOneIsOnItsWayStillGoes() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        tools.sending = () -> {
+            tools.sending = () -> {};
+            work.stopTab(1);
+            work.talk(
+                    1,
+                    AgentKind.PI,
+                    CLONE,
+                    Optional.of("s-1"),
+                    Optional.of(FakeTools.TAB),
+                    Optional.of("second"),
+                    "t",
+                    false);
+        };
+        work.talk(1, AgentKind.PI, CLONE, Optional.empty(), Optional.empty(), Optional.of("first"), "t", false);
+        eventually(() -> answers.submitted.size() == 2);
+        assertEquals(List.of("first", "second"), tools.sent);
+        work.forget(1);
     }
 
     @Test

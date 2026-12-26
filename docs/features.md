@@ -1313,10 +1313,29 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    - “Sent to tab” means Herdr accepted the text. The agent decides when to act on it. You can steer again even
      before the agent records the message. A message it takes while it works shows as a question of its own, and what
      the agent says next is its answer.
-   - If the agent is idle for 10 seconds and its record still does not show the message, the run ends as failed and says
-     that the delivery is unknown. Its answer shows if the record has it later. Check the tab before trying again:
-     gh-luna never retries an ambiguous send or answers a permission prompt for you.
-   - In Herdr App, wait until the answer finishes or stop it before replying.
+   - While the agent asks you something, such as a permission, `R` sends nothing: `t` goes to its tab. A message already
+     on its way waits until you answered, and never answers for you.
+   - “Delivery uncertain” means Herdr did not say whether it took the text. gh-luna waits for the agent's record.
+   - If the agent is idle for 10 seconds and its record still does not show a message, the run ends as failed and says
+     that the delivery is unknown. Its answer shows if the record has it later. gh-luna never sends a message twice by
+     itself.
+   - A message that did not go, or whose delivery is unknown, is not lost: the answer names it (“Not sent”, “Delivery
+     unknown”) and `R` puts it back in the editor. Check the tab before you send one that may have arrived. This is so
+     too when the folder is no longer trusted, the tab closed, or you pressed `x`. It is kept until you send another
+     message, remove the run or quit.
+   - A reply keeps the mode of its conversation. To have the changes of a read-only review made, start a Write task with
+     `:` on the overview, the issue or the pull request.
+   - In Herdr App, an agent runs in the background without a terminal, so it cannot be steered: wait until the answer
+     finishes or stop it before replying.
+   - What each agent does with a message is its own choice, and none is interrupted at once:
+
+     | Agent | Limitation |
+     | --- | --- |
+     | Claude Code | It queues the message and takes it between two steps. |
+     | pi | It takes the message once the tools of its current step ended. |
+     | Codex | Nothing goes to a tab that shows another conversation. |
+     | OpenCode | gh-luna reads its record less often, so “awaiting agent record” shows for longer. Nothing goes to a read-only conversation another OpenCode agent answered. |
+
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
      tab, `t` or `R` opens it again on the same conversation, with the agent's resume option, read-only as before.
    - A Codex tab in which you started or opened another conversation is yours from then on: gh-luna sends nothing to it

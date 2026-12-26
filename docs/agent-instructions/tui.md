@@ -433,7 +433,8 @@
   message there, so the run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
   In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
-  terminal id, never a position), the latest message `pending` until its matching turn appears, and the agent's record.
+  terminal id, never a position), the messages `pending` until their matching turns appear (one turn each), those given
+  up in `kept`, which `R` offers again, and the agent's record.
   `onTabSubmitted` allows `R` to steer the same run from the list or popup while the transcript catches up. Its
   `AgentWork.TabWatch` opens the tab (`Agents.openTab`, `--no-focus`, the agent's `AgentKind.interactive` arguments),
   sends a message once (`Agents.send` keeps it from being a command of the agent's interface with `TabMessage`, and
@@ -443,7 +444,9 @@
   it (`AgentQuestion.fromTab`), so the messages typed in the tab show too. Herdr's state only sets `blocked`
   (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it.
   Once the agent is idle for `SETTLED` after a message, `onTabSettled`
-  fails a run whose message is still `pending`: its delivery is unknown, until its turn shows. A follow-up, `t` (focus, or the tab opened again on
+  fails a run with a message still `pending`: its delivery is unknown, until its turn shows. Anything that ends a wait goes
+  through `InTab.givenUp`, so no text is lost. `Terminal.prompt` throws only when nothing was typed, else it answers
+  `Sent.UNCERTAIN`. A follow-up, `t` (focus, or the tab opened again on
   the conversation) and the effects of `x` (`Effect.StopTab`) and `Delete` (`Effect.CloseTab`, the row kept until
   `onTabClosed`) are matched by run id. Outside Herdr, `t` proposes `Effect.OpenAgent` (`Showing.Opening`), and
   `Agents.open` gives the command to run in Herdr App.

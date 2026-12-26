@@ -145,8 +145,11 @@ final class AgentWork {
         /** How Herdr says the agent of a tab stands, when it changed. */
         void tabState(long runId, Tab.State state, boolean working);
 
-        /** The terminal accepted the message. The agent may still be working on its previous turn. */
-        void submitted(long runId, String message);
+        /**
+         * The message went, once. The agent may still be working on its previous turn. Unless {@code accepted}, the
+         * terminal did not say that it took it: it may have.
+         */
+        void submitted(long runId, String message, boolean accepted);
 
         /** The agent has been idle for a while since {@code message}, the last one, and its record says nothing new. */
         void settled(long runId, String message);
@@ -904,9 +907,10 @@ final class AgentWork {
             }
             try {
                 Tab.Sent sent = tools.send(tab, folder, message);
-                if (sent == Tab.Sent.SENT) {
-                    outbox.poll();
-                    answers.submitted(runId, message);
+                if (sent == Tab.Sent.SENT || sent == Tab.Sent.UNCERTAIN) {
+                    // This very message: x may have emptied the outbox meanwhile, and another one been typed since
+                    outbox.removeIf(waiting -> waiting == message);
+                    answers.submitted(runId, message, sent == Tab.Sent.SENT);
                     answering = true;
                     news = System.nanoTime();
                     active = news;

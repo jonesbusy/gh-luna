@@ -292,6 +292,20 @@ class AgentsTest {
         return calls;
     }
 
+    private static List<String> sentIn(Path calls) throws IOException {
+        return Files.readAllLines(calls).stream()
+                .filter(call -> call.startsWith("agent prompt"))
+                .toList();
+    }
+
+    @Test
+    void aMessageHerdrNeverAnsweredForIsUncertain() throws IOException {
+        Path calls = herdr("exit 1", "exit 1", "sleep 5");
+        Herdr herdr = new Herdr(bin.resolve("herdr"), Optional.empty(), Duration.ofMillis(500), Duration.ofSeconds(1));
+        assertEquals(Tab.Sent.UNCERTAIN, herdr.prompt(TAB, "hi there"));
+        assertEquals(List.of("agent prompt luna-1 hi there"), sentIn(calls));
+    }
+
     private static String refusal(String code) {
         return "echo '{\"error\":{\"code\":\"" + code + "\",\"message\":\"it said no\"}}' >&2; exit 1";
     }
@@ -434,6 +448,18 @@ class AgentsTest {
         assertEquals(Tab.Sent.BLOCKED, agents().send(TAB, clone, "hi"));
         herdr("exit 1", "exit 1", refusal("agent_not_found"));
         assertEquals(Tab.Sent.GONE, agents().send(TAB, clone, "hi"));
+
+        // Typed or not, nobody knows: never an error that reads as not sent
+        for (String unsure : List.of(refusal("timeout"), refusal("agent_prompt_stalled"), "exit 1", "kill -9 $$")) {
+            Path once = herdr("exit 1", "exit 1", unsure);
+            assertEquals(Tab.Sent.UNCERTAIN, agents().send(TAB, clone, "hi there"), unsure);
+            assertEquals(List.of("agent prompt luna-1 hi there"), sentIn(once), unsure);
+        }
+        herdr("exit 1", "exit 1", refusal("server_unavailable"));
+        assertEquals(
+                "Herdr refused: it said no",
+                assertThrows(IOException.class, () -> agents().send(TAB, clone, "hi"))
+                        .getMessage());
 
         Path refusedCalls = herdr("exit 1", "exit 1", "echo '{}'");
         Agents refusing = refusing();

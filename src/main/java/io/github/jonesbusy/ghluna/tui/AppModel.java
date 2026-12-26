@@ -16951,6 +16951,16 @@ public final class AppModel {
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
+    /** Said for a run behind gh-luna, which takes nothing while it works and has no terminal to go to. */
+    static final String NOT_STEERABLE = "Cannot steer an agent in the background: wait, or stop it with x";
+
+    /** Over a message offered again. It is never sent again unless the user does. */
+    static final String MAY_HAVE_ARRIVED = "This may have arrived: check the tab (t) before you send it";
+
+    static final String NOT_SENT = "This was not sent: ctrl+s sends it";
+
+    static final String STAYS_READ_ONLY = "Stays read-only. For changes, press : on the overview for Write";
+
     /** Said where a run is asked for while {@code Delete} closes its tab. */
     static final String TAB_CLOSING = "Its Herdr tab is closing";
 
@@ -17144,6 +17154,8 @@ public final class AppModel {
         if (command == Command.NEXT_TAB || command == Command.PREVIOUS_TAB) {
             if (asking.switchable()) {
                 setAgentPopup(asking.toggleMode());
+            } else if (asking.follows().isPresent() && !asking.write()) {
+                setAgentPopup(asking.withNote(STAYS_READ_ONLY));
             }
             return Effect.NONE;
         }
@@ -17279,7 +17291,7 @@ public final class AppModel {
             return Optional.of("Wait for the tab to accept your message, or press t to go there");
         }
         if (!run.continuable()) {
-            return Optional.of(notContinuable(run));
+            return Optional.of(run.running() ? NOT_STEERABLE : NOT_CONTINUABLE);
         }
         return agents.busy();
     }
@@ -17499,11 +17511,14 @@ public final class AppModel {
         if (editor.several()) {
             return AgentPopup.Choosing.of(editor);
         }
-        return trusted.follows()
-                .flatMap(agents::run)
-                .flatMap(AgentQuestion::task)
+        Optional<AgentQuestion> run = trusted.follows().flatMap(agents::run);
+        AgentPopup.Asking reply = run.flatMap(AgentQuestion::task)
                 .map(task -> editor.delegate(new AgentPopup.Delegation(true, task.context())))
                 .orElse(editor);
+        return run.filter(before -> !before.draft().isEmpty())
+                .map(before -> reply.with(TextEdit.of("").typed(before.draft()))
+                        .withNote(note.orElse(before.draftMayHaveArrived() ? MAY_HAVE_ARRIVED : NOT_SENT)))
+                .orElse(reply);
     }
 
     /**
@@ -17585,7 +17600,7 @@ public final class AppModel {
     public Effect onLaunched(long id, Agents.Opened opened) {
         onTabOpened(id, opened);
         AgentQuestion run = agents.run(id).orElseThrow();
-        return talk(run, run.inTab().orElseThrow().pending().map(AgentQuestion.Pending::text), false);
+        return talk(run, run.inTab().orElseThrow().waiting().map(AgentQuestion.Pending::text), false);
     }
 
     /** Take up newly discovered tabs once, even when two instances have them open. */
@@ -17660,24 +17675,20 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Ignore a submission that has already been stopped or superseded. */
     public Effect onTabSubmitted(long runId, String message) {
-        awaiting(runId, message).ifPresent(run -> updateRun(run.submitted(now())));
+        return onTabSubmitted(runId, message, true);
+    }
+
+    /** A message went, and Herdr {@code accepted} it or did not say. One already in the record changes nothing. */
+    public Effect onTabSubmitted(long runId, String message, boolean accepted) {
+        tabbed(runId).ifPresent(run -> updateRun(run.submitted(message, accepted, now())));
         return Effect.NONE;
     }
 
     /** The agent is idle since {@code message} went: unless its record showed it, nobody knows whether it arrived. */
     public Effect onTabSettled(long runId, String message) {
-        awaiting(runId, message).ifPresent(run -> updateRun(run.unrecorded(now())));
+        tabbed(runId).filter(run -> run.awaits(message)).ifPresent(run -> updateRun(run.unrecorded(now())));
         return Effect.NONE;
-    }
-
-    private Optional<AgentQuestion> awaiting(long runId, String message) {
-        return tabbed(runId)
-                .filter(run -> run.inTab()
-                        .flatMap(AgentQuestion.InTab::pending)
-                        .filter(pending -> pending.text().equals(message))
-                        .isPresent());
     }
 
     /** The agent's own record changed: the conversation shows as it holds it, the messages typed in the tab included. */

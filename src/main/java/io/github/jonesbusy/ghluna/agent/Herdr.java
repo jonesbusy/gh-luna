@@ -63,6 +63,19 @@ final class Herdr implements Terminal {
         this.ready = ready;
     }
 
+    /** The refusals of a message that do not say whether it was typed. */
+    private static final Set<String> UNCERTAIN =
+            Set.of("unknown", "timeout", "agent_prompt_stalled", "internal_error", "invalid_response");
+
+    /** The command started, and gave no answer: what it was asked may have been done. */
+    private static final class Unanswered extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        Unanswered() {
+            super("Herdr did not answer in time");
+        }
+    }
+
     /** What Herdr answered: its result, or the code and the message of its refusal. */
     private record Answer(JsonNode result, String code, String message) {
 
@@ -415,9 +428,17 @@ final class Herdr implements Terminal {
         if (moved(tab)) {
             return Sent.GONE;
         }
-        Answer sent = ask(List.of("agent", "prompt", tab.name(), text));
+        Answer sent;
+        try {
+            sent = ask(List.of("agent", "prompt", tab.name(), text));
+        } catch (Unanswered _) {
+            return Sent.UNCERTAIN;
+        }
         if (sent.ok()) {
             return Sent.SENT;
+        }
+        if (UNCERTAIN.contains(sent.code())) {
+            return Sent.UNCERTAIN;
         }
         return switch (sent.code()) {
             case "agent_blocked" -> Sent.BLOCKED;
@@ -529,7 +550,7 @@ final class Herdr implements Terminal {
             throw new IOException("Herdr's command could not be started", cannotStart);
         }
         if (ending.end() != LiveCommand.End.FINISHED) {
-            throw new IOException("Herdr did not answer in time");
+            throw new Unanswered();
         }
         return new Output(ending.exitCode(), output.toString(), ending.errors());
     }

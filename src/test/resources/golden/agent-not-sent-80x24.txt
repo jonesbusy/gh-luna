@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✗ Failed after 0:00 · in a Herdr tab                                     │ │
+│ │ Q  How is it built?                                                      │ │
+│ │ Agents may not run in this folder: trust it first                        │ │
+╰─│ Not sent: Leave the CLI flags unchanged                                  │─╯
+╭ │                                                                          │─╮
+│ │ With Maven.                                                              │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ del remove · R reply · t go to tab · n new question · esc close          │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  del  remove  esc  close  R  reply  t  go to tab  ↑↓  scroll  q  quit  ✓ 13:00
