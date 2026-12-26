@@ -317,7 +317,7 @@ variables from Herdr's server, so gh-luna blanks `GH_TOKEN`, `GITHUB_TOKEN`, `GH
 `GITHUB_ENTERPRISE_TOKEN` for it (a shell startup file that sets them again wins). The agent keeps its own history of
 the session on disk, as it does for any run (Claude Code under `~/.claude/projects`, pi under
 `~/.pi/agent/sessions`, Codex under `~/.codex/sessions`, OpenCode in its own data folder); gh-luna reads it there to show the conversation, and never
-deletes it, not even when `Delete` closes the tab: remove it there.
+deletes it. This history stays on disk when you confirm `Delete` in an answer popup or on the agents screen.
 
 ## Blocked remotes
 

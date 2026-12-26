@@ -192,9 +192,16 @@ public sealed interface AgentPopup {
      * @param scroll the first row shown when {@code following} is off
      * @param following whether the view stays on the last rows as the answer grows
      * @param opening whether the conversation opens in the agent's own interface
-     * @param note what the last copy said
+     * @param note feedback for the current answer
+     * @param removal the run as it was when Delete opened the confirmation
      */
-    record Showing(long runId, int scroll, boolean following, Opening opening, Optional<String> note)
+    record Showing(
+            long runId,
+            int scroll,
+            boolean following,
+            Opening opening,
+            Optional<String> note,
+            Optional<AgentQuestion> removal)
             implements AgentPopup {
 
         /** The way to the agent's own interface: asked first, then waited for. */
@@ -205,19 +212,23 @@ public sealed interface AgentPopup {
         }
 
         static Showing of(long runId) {
-            return new Showing(runId, 0, true, Opening.NO, Optional.empty());
+            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty());
         }
 
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty());
+            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal);
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, opening, Optional.of(value));
+            return new Showing(runId, scroll, following, opening, Optional.of(value), removal);
         }
 
         Showing withOpening(Opening value) {
-            return new Showing(runId, scroll, following, value, Optional.empty());
+            return new Showing(runId, scroll, following, value, Optional.empty(), removal);
+        }
+
+        Showing withRemoval(Optional<AgentQuestion> value) {
+            return new Showing(runId, scroll, following, opening, note, value);
         }
     }
 }

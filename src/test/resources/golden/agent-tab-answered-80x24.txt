@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ R reply · t go to tab · n new question · esc close                       │─╯
+╰─│ del remove · R reply · t go to tab · n new question · esc close          │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  esc  close  R  reply  t  go to tab  y  copy  ↑↓  scroll  q  quit      ✓ 13:00
+  del  remove  esc  close  R  reply  t  go to tab  ↑↓  scroll  q  quit  ✓ 13:00

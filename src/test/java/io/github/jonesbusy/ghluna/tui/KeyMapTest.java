@@ -15,6 +15,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class KeyMapTest {
+    @Test
+    void onlyRemovableAnswersOfferDelete() {
+        KeyMap.Hint remove = new KeyMap.Hint("del", "remove");
+        assertTrue(KeyMap.agentEndedHints(true, true, true).contains(remove));
+        assertFalse(KeyMap.agentEndedHints(true, true, false).contains(remove));
+    }
 
     @Test
     void steeringIsOfferedOnlyWhenTheTabCanTakeInput() {

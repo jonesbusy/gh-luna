@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ R reply · t open in Herdr · n new question · esc close                   │─╯
+╰─│ del remove · R reply · t open in Herdr · n new question · esc close      │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   enter  open  esc  back  q  quit                                       ✓ 13:00

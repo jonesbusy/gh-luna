@@ -543,6 +543,41 @@ class AgentTabTest {
     }
 
     @Test
+    void deletingAnAnswerRechecksItsTurnAndExplainsWhyItStayed() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.update(Command.DELETE);
+        model.onAgentRecorded(id, record(turn("Next", "Partial", Ending.ANSWERING)));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(answerNote(model).contains("changed"));
+        model.update(Command.DELETE);
+        assertTrue(answerNote(model).contains("x stops it first"));
+        assertTrue(run(model).running());
+    }
+
+    private static String answerNote(AppModel model) {
+        return assertInstanceOf(
+                        AgentPopup.Showing.class, model.state().agents().popup().orElseThrow())
+                .note()
+                .orElseThrow();
+    }
+
+    @Test
+    void aFailedCloseLeavesTheAnswerOpenForAnotherTry() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        model.onTabClosed(id, Optional.of("server unavailable"));
+        assertTrue(answerNote(model).contains("server unavailable"));
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
+        model.onTabClosed(id, Optional.empty());
+        assertTrue(model.state().agents().popup().isEmpty());
+        assertTrue(model.state().agents().runs().isEmpty());
+    }
+
+    @Test
     void deleteNeverClosesATabThatStartedWorkingAfterTheProposal() {
         AppModel model = onAgentsScreen(answered());
         long id = run(model).id();
@@ -672,7 +707,6 @@ class AgentTabTest {
         assertEquals(task.folder(), steer.folder());
         assertEquals(Optional.of(TAB), steer.tab());
         assertInstanceOf(Effect.StopTab.class, model.update(Command.CLOSE));
-        model.update(Command.SHOW_AGENTS);
         model.update(Command.DELETE);
         assertInstanceOf(Effect.CloseTab.class, model.update(Command.OPEN));
         assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(launch.id(), Optional.empty()));

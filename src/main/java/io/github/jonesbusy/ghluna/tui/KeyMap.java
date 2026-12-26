@@ -883,14 +883,18 @@ public final class KeyMap {
      *
      * @param continuable whether its conversation can go on
      * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
+     * @param removable whether Delete can remove the conversation
      */
-    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed) {
+    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed, boolean removable) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (continuable) {
             hints.add(new Hint("R", "reply"));
             hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
         }
         hints.add(new Hint("y", "copy"));
+        if (removable) {
+            hints.addFirst(new Hint("del", "remove"));
+        }
         hints.add(new Hint("n", "new question"));
         hints.add(new Hint("↑↓", "scroll"));
         hints.add(new Hint("q", "quit"));
