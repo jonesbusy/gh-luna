@@ -165,6 +165,11 @@ public sealed interface AgentPopup {
             return about(JobBrief::about);
         }
 
+        /** Whether this is a read-only question about a pull request, which carries it with its diff. Write does not. */
+        boolean sumsUp() {
+            return !write() && about(PullBrief::about);
+        }
+
         private boolean about(Predicate<String> kind) {
             return follows.isEmpty()
                     && delegation.map(Delegation::context).filter(kind).isPresent();
@@ -178,11 +183,17 @@ public sealed interface AgentPopup {
             if (write) {
                 return onJob() ? "fix" : "delegate";
             }
+            if (about(PullBrief::about)) {
+                return "sum up";
+            }
             return onIssue() || onJob() ? "explain" : "ask";
         }
 
-        /** What an empty prompt asks for, on an issue or a failed job. */
+        /** What an empty prompt asks for, on an issue, a failed job or a pull request. */
         String unwritten() {
+            if (sumsUp()) {
+                return PullBrief.READ;
+            }
             if (onJob()) {
                 return write() ? JobBrief.WRITE : JobBrief.READ;
             }

@@ -130,6 +130,9 @@ confirm it.
   In Herdr the task has a workspace of its own, under its repository.
   The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you press `x` in the
   confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+- **Sum up a pull request** with `:` on it or in its diff, or ask your own question about it. The agent gets its
+  description and its diff, reads the clone and changes nothing. See
+  [ask about a pull request](docs/features.md#ask-about-a-pull-request).
 - **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
@@ -210,7 +213,7 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `:` | Ask from a clone’s overview, issue or PR, or in the log of a failed job. The issue or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain) and Write (delegate, fix). On the agents screen: ask about the run's repository; elsewhere: the agents screen |
+| `:` | Ask from a clone’s overview, issue, PR or its diff, or in the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). On the agents screen: ask about the run's repository; elsewhere: the agents screen |
 | `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |

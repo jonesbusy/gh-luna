@@ -772,7 +772,7 @@ public record AgentQuestion(
 
     /**
      * The question of a message: gh-luna's first one holds it after what it says about the repository, and before the
-     * issue or the job it is about.
+     * issue, the job or the pull request it is about.
      */
     private static String question(String message) {
         String text = message.strip();
@@ -780,7 +780,7 @@ public record AgentQuestion(
         if (text.startsWith(PROMPT_START) && at >= 0) {
             text = text.substring(at + QUESTION_MARK.length() + 3).strip();
         }
-        for (String mark : List.of(IssueBrief.MARK, JobBrief.MARK)) {
+        for (String mark : List.of(IssueBrief.MARK, JobBrief.MARK, PullBrief.MARK)) {
             int added = text.indexOf("\n" + mark);
             if (added >= 0) {
                 text = text.substring(0, added).strip();

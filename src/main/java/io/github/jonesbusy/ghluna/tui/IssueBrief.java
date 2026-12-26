@@ -166,7 +166,7 @@ final class IssueBrief {
         return text.substring(0, end) + CUT;
     }
 
-    private static String visible(String text) {
+    static String visible(String text) {
         return TerminalText.clean(HTML_COMMENT.matcher(text).replaceAll("")).strip();
     }
 

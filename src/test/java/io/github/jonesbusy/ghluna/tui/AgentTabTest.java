@@ -1169,7 +1169,8 @@ class AgentTabTest {
         AppModel model = overview();
         model.update(Command.NEXT_TAB);
         model.update(Command.OPEN);
-        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+        var asked = assertInstanceOf(Effect.Batch.class, model.update(Command.AGENT));
+        var find = assertInstanceOf(Effect.FindAgents.class, asked.effects().getFirst());
         model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);

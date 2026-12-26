@@ -804,6 +804,13 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
             case AppModel.Effect.FindAgents find -> agents.find(find.requestId(), find.folder());
+            case AppModel.Effect.LoadAgentPull load ->
+                background(
+                        "gh-luna-agent-pull",
+                        () -> read(
+                                () -> pulls.files(load.repo(), load.number()),
+                                files -> model.onAgentPullFiles(load.requestId(), Optional.of(files)),
+                                _ -> model.onAgentPullFiles(load.requestId(), Optional.empty())));
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
             case AppModel.Effect.AskAgent ask ->
                 agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.session(), ask.prompt());

@@ -862,6 +862,9 @@ public final class AppModel {
          */
         record FindAgents(long requestId, Path folder) implements Effect {}
 
+        /** The changed files of a pull request, for a question about it: {@link #onAgentPullFiles}. Read-only. */
+        record LoadAgentPull(long requestId, RepoRef repo, int number) implements Effect {}
+
         /**
          * Lets coding agents run in the folder as the user was shown it, {@code seen}, never as it is read again:
          * {@link #onAgentFolderTrusted}. Writes only gh-luna's own list of trusted folders.
@@ -17004,6 +17007,9 @@ public final class AppModel {
     /** Said where a question about an issue would go without it. */
     static final String ISSUE_PENDING = "Still reading the issue and its comments: press ctrl+s again in a moment";
 
+    /** Said where a question about a pull request would go without it. */
+    static final String PULL_PENDING = "Still reading the pull request and its diff: press ctrl+s again in a moment";
+
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
@@ -17025,8 +17031,8 @@ public final class AppModel {
             + " Delete there (;) to ask another";
 
     /**
-     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue or pull request, or
-     * the log of a failed job; on the agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
+     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue, pull request or its
+     * diff, or the log of a failed job; on the agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
      * every answer is, as {@code ;} does. The agents are looked for and the folder checked off the screen's thread
      * before anything is typed.
      */
@@ -17046,13 +17052,47 @@ public final class AppModel {
         if (job.isPresent()) {
             return ask(state.open(), job.get().label());
         }
+        if (onPullDiff()) {
+            return askAboutPull(state.open());
+        }
         if (onOverview() || (detailOpen() && agentsReachable())) {
             if (state.overlaid() || state.open().proposed().isPresent()) {
                 return Effect.NONE;
             }
-            return ask(state.open(), taskContext(state.open()));
+            return pullOpen() ? askAboutPull(state.open()) : ask(state.open(), taskContext(state.open()));
         }
         return agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
+    }
+
+    /** Whether the whole diff of the open pull request is what the keys go to. */
+    private boolean onPullDiff() {
+        return pullOpen()
+                && state.detailPopup().orElse(null) instanceof PullPopup.Diff
+                && state.doctor().isEmpty()
+                && !state.quitAsked();
+    }
+
+    /** A question about the open pull request, with its changed files: those of its diff when it is open, else read now. */
+    private Effect askAboutPull(OpenRepo open) {
+        Effect find = ask(open, taskContext(open));
+        if (find == Effect.NONE) {
+            return find;
+        }
+        int number = open.work().pull().orElseThrow().number();
+        long id = nextId();
+        Optional<List<FileDiff>> shown = state.detailPopup()
+                .filter(PullPopup.Diff.class::isInstance)
+                .flatMap(popup -> ((PullPopup.Diff) popup).files());
+        agents = agents.withPull(new PullBrief.Files(id, open.repo(), number, shown, false));
+        return shown.isPresent() ? find : Effect.all(find, new Effect.LoadAgentPull(id, open.repo(), number));
+    }
+
+    /** The changed files a question about a pull request waits for; empty when they could not be read. */
+    public void onAgentPullFiles(long requestId, Optional<List<FileDiff>> files) {
+        agents.pull()
+                .filter(asked -> asked.requestId() == requestId)
+                .ifPresent(asked -> agents = agents.withPull(
+                        new PullBrief.Files(requestId, asked.repo(), asked.number(), files, files.isEmpty())));
     }
 
     private Effect ask(OpenRepo open, String context) {
@@ -17066,7 +17106,7 @@ public final class AppModel {
     /** What a write task started here is about: the pull request or the issue open, or nothing for the repository. */
     private String taskContext(OpenRepo open) {
         if (pullOpen()) {
-            return "PR #" + open.work().pull().orElseThrow().number();
+            return PullBrief.label(open.work().pull().orElseThrow().number());
         }
         return issueOpen() ? IssueBrief.label(open.work().issue().orElseThrow().number()) : "";
     }
@@ -17235,14 +17275,21 @@ public final class AppModel {
                     setAgentPopup(asking.withNote(ISSUE_PENDING));
                     yield Effect.NONE;
                 }
+                if (PullBrief.pending(state(), asking)) {
+                    setAgentPopup(asking.withNote(PULL_PENDING));
+                    yield Effect.NONE;
+                }
                 Optional<String> brief = issue.flatMap(IssueBrief::of)
                         .map(IssueBrief::text)
-                        .or(() -> JobBrief.of(state, asking).map(JobBrief::text));
+                        .or(() -> JobBrief.of(state, asking).map(JobBrief::text))
+                        .or(() -> PullBrief.of(state(), asking).map(PullBrief::text));
                 if (asking.edit().text().isBlank() && brief.isEmpty()) {
                     setAgentPopup(asking.withNote(
                             asking.onIssue()
                                     ? "The issue could not be read: type what to do"
-                                    : "Type a question first"));
+                                    : asking.sumsUp()
+                                            ? "The pull request could not be read: type a question"
+                                            : "Type a question first"));
                     yield Effect.NONE;
                 }
                 yield startAgent(asking, brief);
@@ -17272,7 +17319,7 @@ public final class AppModel {
 
     /**
      * Ctrl+S on the question: the run starts with its own id, and the popup follows it. The limit is checked again: runs
-     * may have started from another popup while this one waited. The issue or the failed job of {@code brief} goes after the
+     * may have started from another popup while this one waited. The issue, the failed job or the pull request of {@code brief} goes after the
      * question, which may be empty then.
      */
     private Effect startAgent(AgentPopup.Asking asking, Optional<String> brief) {
@@ -17307,7 +17354,10 @@ public final class AppModel {
         if (asking.delegation().isPresent()) {
             AgentPopup.Delegation plan = asking.delegation().get();
             if (!plan.context().isEmpty()) {
-                question = asking.repo().fullName() + " " + plan.context() + "\n" + question;
+                String subject = asking.sumsUp()
+                        ? PullBrief.named(asking.repo(), plan.context())
+                        : asking.repo().fullName() + " " + plan.context();
+                question = subject + "\n" + question;
             }
             if (asking.write()) {
                 AgentTask task = AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context());
