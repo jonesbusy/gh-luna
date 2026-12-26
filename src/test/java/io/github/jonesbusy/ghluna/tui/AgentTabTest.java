@@ -1321,6 +1321,20 @@ class AgentTabTest {
     }
 
     @Test
+    void gKeepsTheItemWhoseChangeRuns() {
+        AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
+        model.update(Command.CLOSE);
+        assertInstanceOf(Effect.RunIssue.class, model.update(Command.OPEN));
+        foundAgain(model, task());
+
+        assertEquals(Effect.NONE, model.update(Command.COPILOT));
+
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertTrue(model.state().open().work().issue().isPresent(), "its result still has a screen to show on");
+        assertTrue(model.state().agents().list().note().orElseThrow().text().contains("Wait"));
+    }
+
+    @Test
     void gOnAWriteTaskOpensTheCloneNotItsWorktree() {
         AppModel model = overview();
         RepoRef elsewhere = new RepoRef("octocat", "elsewhere");

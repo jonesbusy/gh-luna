@@ -18642,6 +18642,11 @@ public final class AppModel {
         }
         setAgentList(agents.list().withCursor(Optional.of(run.id())).withNote(Optional.empty()));
         if (state.open() != null && state.open().repo().equals(run.repo())) {
+            // Closing the item would drop the result of its change, as Esc there says
+            if (state.open().work().detail().flatMap(DetailScreen::running).isPresent()) {
+                setAgentList(agents.list().withNote(Optional.of(Note.refused(WAIT))));
+                return Effect.NONE;
+            }
             setOpen(state.open()
                     .withWork(state.open().work().withPull(Optional.empty()).withIssue(Optional.empty())));
             state = new AppState(
