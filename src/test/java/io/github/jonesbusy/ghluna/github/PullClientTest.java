@@ -19,7 +19,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,67 +30,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Runs the real pull request client against a local fake API: no network, no real token. */
-class PullClientTest {
+class PullClientTest extends FakeGitHub {
 
-    private static final Token TOKEN = new Token("fake-test-token", "test");
-    private static final RepoRef REPO = new RepoRef("octocat", "gh-luna");
     private static final String PULL = "/repos/octocat/gh-luna/pulls/42";
     private static final String CHECK_RUNS = "/repos/octocat/gh-luna/commits/abc123/check-runs";
     private static final String STATUSES = "/repos/octocat/gh-luna/commits/abc123/status";
-
-    private record Reply(int status, String body) {}
-
-    private HttpServer server;
-    private final Map<String, Reply> replies = new HashMap<>();
-    private final List<String> requests = Collections.synchronizedList(new ArrayList<>());
-    private final List<String> bodies = Collections.synchronizedList(new ArrayList<>());
-    private String lastBody;
-    private String lastQuery;
-    private final Map<String, String> links = new HashMap<>();
-    /** GraphQL answers chosen by the request body: the first whose parts are all in it, before {@link #replies}. */
-    private final List<Map.Entry<List<String>, String>> graphqlWhen = Collections.synchronizedList(new ArrayList<>());
-
-    @BeforeEach
-    void startServer() throws IOException {
-        server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-        server.createContext("/", exchange -> {
-            String key =
-                    exchange.getRequestMethod() + " " + exchange.getRequestURI().getRawPath();
-            requests.add(key);
-            lastBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-            lastQuery = exchange.getRequestURI().getRawQuery();
-            String body = lastBody;
-            bodies.add(body);
-            Reply reply = graphqlWhen.stream()
-                    .filter(when -> key.equals("POST /graphql")
-                            && when.getKey().stream().allMatch(body::contains))
-                    .findFirst()
-                    .map(when -> new Reply(200, when.getValue()))
-                    .orElseGet(() -> replies.getOrDefault(
-                            key + "?" + lastQuery,
-                            replies.getOrDefault(key, new Reply(404, "{\"message\":\"Not Found\"}"))));
-            byte[] bytes = reply.body().getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
-            if (links.containsKey(key)) {
-                exchange.getResponseHeaders().add("Link", links.get(key));
-            }
-            exchange.sendResponseHeaders(reply.status(), bytes.length);
-            try (OutputStream out = exchange.getResponseBody()) {
-                out.write(bytes);
-            }
-        });
-        server.start();
-    }
-
-    @AfterEach
-    void stopServer() {
-        server.stop(0);
-    }
 
     /** Every part the pull request screen reads, as the app reads them: the checks follow the head. */
     private static PullDetail load(PullClient client, RepoRef repo, int number) throws IOException {
@@ -101,12 +47,7 @@ class PullClientTest {
     }
 
     private PullClient client(Optional<Token> token) {
-        return new PullClient(
-                () -> token, "http://127.0.0.1:" + server.getAddress().getPort());
-    }
-
-    private void reply(String method, String path, int status, String body) {
-        replies.put(method + " " + path, new Reply(status, body));
+        return new PullClient(() -> token, endpoint());
     }
 
     private void replyWithAFullPull() {

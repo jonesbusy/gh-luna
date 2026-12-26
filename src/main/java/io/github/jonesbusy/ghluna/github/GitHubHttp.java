@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -265,6 +266,52 @@ final class GitHubHttp {
         throw failure(response, path);
     }
 
+    /** Blocking. One PATCH: only the fields named change, given as field, value, field, value. */
+    void patch(String path, String... fieldsAndValues) throws IOException {
+        ObjectNode body = JSON.createObjectNode();
+        for (int index = 0; index < fieldsAndValues.length; index += 2) {
+            String field = fieldsAndValues[index];
+            body.put(field, Objects.requireNonNull(fieldsAndValues[index + 1], field));
+        }
+        send("PATCH", path, Optional.of(body));
+    }
+
+    /** A POST whose answer is read; a refusal carries GitHub's first reason. */
+    JsonNode posted(String path, ObjectNode body) throws IOException {
+        Response response = exchange(token(), "POST", path, Optional.of(body), Map.of(), TIMEOUT);
+        if (!response.ok()) {
+            String detail = validationDetail(response);
+            IOException failure = failure(response, path);
+            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
+        }
+        return response.json();
+    }
+
+    /** A write whose answer says nothing but whether it worked; a refusal carries GitHub's first reason. */
+    void write(String method, String path, Optional<JsonNode> body) throws IOException {
+        Response response = exchange(token(), method, path, body, Map.of(), TIMEOUT);
+        if (!response.ok()) {
+            String detail = validationDetail(response);
+            IOException failure = failure(response, path);
+            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
+        }
+    }
+
+    /** The first reason GitHub gives under "Validation Failed", which says nothing by itself. */
+    private static String validationDetail(Response response) {
+        try {
+            for (JsonNode error : response.json().path("errors")) {
+                String message = error.path("message").asText("");
+                if (!message.isBlank()) {
+                    return message;
+                }
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return "";
+        }
+        return "";
+    }
+
     /**
      * Blocking. The answer to one GraphQL call. GitHub answers a refused call with 200 and an error list: its first
      * message is the reason, or {@code refused} when it has none.
@@ -273,6 +320,18 @@ final class GitHubHttp {
         JsonNode reply = graphqlReply(query, variables);
         refuseErrors(reply, refused);
         return reply;
+    }
+
+    /** Blocking. As {@link #graphql(String, ObjectNode, String)}, for a call that needs no refusal of its own. */
+    JsonNode graphql(String query, ObjectNode variables) throws IOException {
+        return graphql(query, variables, "GitHub refused the change");
+    }
+
+    /** Blocking. As {@link #graphql(String, ObjectNode)}, with text variables only. */
+    JsonNode graphql(String query, Map<String, String> variables) throws IOException {
+        ObjectNode values = JSON.createObjectNode();
+        variables.forEach(values::put);
+        return graphql(query, values);
     }
 
     /**
@@ -413,6 +472,16 @@ final class GitHubHttp {
     /** A name as one path segment: a space, a slash or a colon would otherwise change the path. */
     static String segment(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    /** A branch, a tag or a commit in a path or a query, encoded whole. */
+    static String ref(String name) {
+        return URLEncoder.encode(name, StandardCharsets.UTF_8);
+    }
+
+    /** A branch name in a path: each part encoded, the slashes kept, as GitHub reads them. */
+    static String branchPath(String branch) {
+        return segment(branch).replace("%2F", "/");
     }
 
     /** A path whose parts are each encoded, the slashes between them kept. Empty trailing parts are dropped. */

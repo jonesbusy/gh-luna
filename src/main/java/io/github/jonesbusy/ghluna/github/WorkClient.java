@@ -689,7 +689,7 @@ public class WorkClient {
                     labels,
                     Json.instant(issue, "updatedAt"),
                     issue.path("url").asText(""),
-                    PullClient.colors(labelNodes),
+                    Json.colors(labelNodes),
                     true,
                     new Family(
                             parentOf(
@@ -700,7 +700,7 @@ public class WorkClient {
                                     issue.path("parent").path("number").asInt(0)),
                             issue.path("subIssuesSummary").path("total").asInt(0),
                             issue.path("subIssuesSummary").path("completed").asInt(0)),
-                    PullClient.logins(issue.path("assignees").path("nodes")),
+                    Json.logins(issue.path("assignees").path("nodes")),
                     createdAt(issue, "createdAt")));
         }
         return items;
@@ -1032,7 +1032,7 @@ public class WorkClient {
                 repo,
                 node.path("number").asInt(),
                 node.path("title").asText(""),
-                PullClient.author(node),
+                Json.author(node),
                 state,
                 pullRequest && node.path("draft").asBoolean(false),
                 node.hasNonNull("head")
@@ -1041,10 +1041,10 @@ public class WorkClient {
                 labels,
                 Json.instant(node, "updated_at"),
                 node.path("html_url").asText(""),
-                PullClient.colors(node.path("labels")),
+                Json.colors(node.path("labels")),
                 false,
                 pullRequest ? Family.NONE : family(node),
-                PullClient.logins(node.path("assignees")),
+                Json.logins(node.path("assignees")),
                 createdAt(node, "created_at"));
         // A search result has no stack field: its place comes with the review decisions
         return pullRequest ? item.withStack(StackClient.place(node)) : item;

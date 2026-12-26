@@ -298,9 +298,9 @@
 - A job's log is a redirect to GitHub's storage. `GitHubHttp.download` sends the token to GitHub only, follows the
   link only over HTTPS (or back to the endpoint itself, for tests), never puts the signed link in a message, and keeps
   the last lines of a long log. Use it for any other download GitHub hands out through a redirect.
-- The checks of a pull request are paged (`PullClient.checks`, up to `CHECKS_PAGES` pages of check runs and of commit
+- The checks of a pull request are paged (`CheckReader.checks`, up to `CHECKS_PAGES` pages of check runs and of commit
   statuses). A check run from GitHub Actions carries its job id (the check run's own id), which `C` uses to read its log.
-  Beside them, a pull request's checks read the base branch's required checks (`PullClient.requiredChecks`: `GET
+  Beside them, a pull request's checks read the base branch's required checks (`CheckReader.requiredChecks`: `GET
   .../branches/{base}` for `protection.required_status_checks` and `GET .../rules/branches/{base}` for the
   `required_status_checks` rules, both readable without admin rights). Each one no check run or status names is a
   pending `Check.expected`, as GitHub's "Expected" row; an unread source adds nothing and is never a failure. A commit's
