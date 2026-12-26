@@ -424,8 +424,8 @@
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
-  In Herdr, Tab switches a new question from the overview or a pull request to Write and back
-  (`Asking.switchable()`). An issue is always Write (`Asking.onIssue()`), and refused in Herdr App. Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
+  In Herdr, Tab switches a new question to Write and back (`Asking.switchable()`). `Delegation.of` picks the first mode: Write on
+  an issue in Herdr, else Read-only. `Asking.verb` names what each mode does (ask, explain, delegate, fix). Sending in Write prepares a worktree from `HEAD`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   `Herdr.start` opens the worktree as a workspace, creates the agent's tab there with its variables, then closes the
   first tab: `worktree open` takes no `--env`, so never start an agent in that one.
@@ -435,7 +435,8 @@
   `onWorktreeGone`, from the tab's watch or `Effect.CheckAgents`. A Herdr workspace is matched by its `checkout_path`, never by its id.
   A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on
   view, matched by `Delegation.context()`), after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
-  message there, so the run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
+  message there. One opened on the log of a failed job carries a `JobBrief` the same way, from the `LogView` on screen
+  (`JobBrief.shown`, which also decides whether `:` is offered). Both are cut there, so the run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
   In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the messages `pending` until their matching turns appear (one turn each), those given
@@ -473,7 +474,7 @@
   way, through `AgentWork.of`.
 - `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows, and
   `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` opens it
-  too except on a clone’s overview, issue or pull request (a question) and on the agents screen (a question about the run under the
+  too except on a clone’s overview, issue, pull request or failed job's log (a question) and on the agents screen (a question about the run under the
   cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
   `AgentList.marked` keeps run ids. `AgentList.Proposal` names the run to stop or snapshots the finished runs to
   remove. Recheck each snapshot on Enter and the live tab state before closing. `AgentList.Back`

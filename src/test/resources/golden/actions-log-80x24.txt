@@ -21,4 +21,4 @@
 │ │ ━━ – Upload reports · skipped                                            │ │
 │ │ ↑↓ scroll · ←→ step · o browser · esc back  lines 22–39 of 39            │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ↑↓  scroll  ←→  step  pgup/dn  page  o  browser  esc  back  q  quit   ✓ 13:00
+  ↑↓  scroll  ←→  step  :  explain or fix  esc  back  q  quit           ✓ 13:00

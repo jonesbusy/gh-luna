@@ -18,7 +18,11 @@ final class IssueBrief {
     /** Where the issue starts in a message: what shows of the message ends before it. */
     static final String MARK = "--- GitHub issue, added by gh-luna ---";
 
-    /** What an empty prompt asks for. */
+    /** What an empty prompt asks for in Read-only. */
+    static final String READ =
+            "Explain this issue: sum up what was said, and say where in the code the change belongs. Change nothing.";
+
+    /** What an empty prompt asks for in Write. */
     static final String WRITE = "Work on this issue: make the change it asks for, with tests, and say what you did.";
 
     /** Herdr takes a message as an argument, and Windows takes 32,767 characters for a whole command. */
@@ -54,9 +58,9 @@ final class IssueBrief {
         return context.startsWith(LABEL);
     }
 
-    /** The issue in a title: {@code Delegate issue #7}. */
-    static String delegate(String context) {
-        return "Delegate issue #" + context.substring(LABEL.length());
+    /** The issue in a title: {@code Explain issue #7}, or {@code Delegate issue #7} in Write. */
+    static String titled(String context, boolean write) {
+        return (write ? "Delegate" : "Explain") + " issue #" + context.substring(LABEL.length());
     }
 
     /** The issue {@code asking} was opened on; empty for a reply, or a question about anything else. */
@@ -151,7 +155,7 @@ final class IssueBrief {
 
     private static final String CUT = "\n(cut for length)";
 
-    private static String cut(String text, int max) {
+    static String cut(String text, int max) {
         if (text.length() <= max) {
             return text;
         }
@@ -166,7 +170,7 @@ final class IssueBrief {
         return TerminalText.clean(HTML_COMMENT.matcher(text).replaceAll("")).strip();
     }
 
-    private static String oneLine(String text) {
+    static String oneLine(String text) {
         return TerminalText.clean(text).strip().replaceAll("\\s+", " ");
     }
 }

@@ -1098,9 +1098,9 @@ class AgentTabTest {
     @Test
     void eachModeHasItsColour() {
         AppModel model = delegating();
-        assertEquals(Optional.of(Theme.RGB.warning()), colourOf(model, "Write · "));
+        assertEquals(Optional.of(Theme.RGB.warning()), colourOf(model, "● Write"));
         model.update(Command.NEXT_TAB);
-        assertEquals(Optional.of(Theme.RGB.success()), colourOf(model, "Read-only · "));
+        assertEquals(Optional.of(Theme.RGB.success()), colourOf(model, "● Read-only"));
     }
 
     private static Optional<Color> colourOf(AppModel model, String text) {
@@ -1151,7 +1151,7 @@ class AgentTabTest {
     void cancellingTheTrustOfANewWorktreeNeverLaunches() {
         AppModel model = delegating();
         String rendered = ScreensGoldenTest.frame(model, 80, 24);
-        assertTrue(rendered.contains("Write · no sandbox · a new worktree"), rendered);
+        assertTrue(rendered.contains("No sandbox · a new worktree and branch"), rendered);
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         var task = prepare.task();
         var original = AgentFixtures.trusted();

@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * The agent popup, over any screen, one step at a time: the agents are looked for and the folder checked, the folder
@@ -18,7 +19,7 @@ public sealed interface AgentPopup {
      * The agents are looked for and the clone checked, off the screen's thread.
      *
      * @param follows the run a follow-up continues, here and in the steps after; empty for a new question
-     * @param context what Write would be about, such as {@code PR #12}, or nothing for the repository; empty where only
+     * @param context what Write would be about, such as {@code PR #12} or {@code failed job test}, or nothing for the repository; empty where only
      *     a question can be asked
      */
     record Looking(long requestId, RepoRef repo, Path folder, Optional<Long> follows, Optional<String> context)
@@ -60,9 +61,13 @@ public sealed interface AgentPopup {
     /** What a question is about, and in Herdr what it may become: Write works in a worktree of its own. */
     record Delegation(boolean write, String context) {
 
-        /** Work on an issue is always handed over: Read-only is not offered there. */
-        static Delegation of(String context) {
-            return new Delegation(IssueBrief.about(context), context);
+        /**
+         * The mode a popup opens in: Write on an issue, which is usually handed over, and Read-only anywhere else.
+         *
+         * @param tabs whether Write is there at all: it needs a tab of Herdr
+         */
+        static Delegation of(String context, boolean tabs) {
+            return new Delegation(tabs && IssueBrief.about(context), context);
         }
     }
 
@@ -102,8 +107,7 @@ public sealed interface AgentPopup {
     }
 
     /**
-     * The question being typed: Ctrl+S sends it, Tab switches between Read-only and Write where both are offered. On an issue
-     * it is always Write.
+     * The question being typed: Ctrl+S sends it, Tab switches between Read-only and Write in Herdr.
      *
      * @param installed the agents found, at least one. A follow-up has its own agent alone
      * @param note why Ctrl+S did not send, or that the trust could not be kept
@@ -146,18 +150,43 @@ public sealed interface AgentPopup {
             return new Asking(repo, folder, installed, kind, follows, edit, false, note, tabs, Optional.of(plan));
         }
 
-        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with, an issue is Write. */
+        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with. */
         boolean switchable() {
-            return tabs && delegation.isPresent() && follows.isEmpty() && !onIssue();
+            return tabs && delegation.isPresent() && follows.isEmpty();
         }
 
-        /** Whether this hands an issue over, rather than replies in a conversation that began on one. */
+        /** Whether this is about an issue, rather than replies in a conversation that began on one. */
         boolean onIssue() {
+            return about(IssueBrief::about);
+        }
+
+        /** Whether this is about a failed job, rather than replies in a conversation that began on one. */
+        boolean onJob() {
+            return about(JobBrief::about);
+        }
+
+        private boolean about(Predicate<String> kind) {
             return follows.isEmpty()
-                    && delegation
-                            .map(Delegation::context)
-                            .filter(IssueBrief::about)
-                            .isPresent();
+                    && delegation.map(Delegation::context).filter(kind).isPresent();
+        }
+
+        /** What the agent does in Write or in Read-only, in one word: what Ctrl+S starts. */
+        String verb(boolean write) {
+            if (follows.isPresent()) {
+                return "send";
+            }
+            if (write) {
+                return onJob() ? "fix" : "delegate";
+            }
+            return onIssue() || onJob() ? "explain" : "ask";
+        }
+
+        /** What an empty prompt asks for, on an issue or a failed job. */
+        String unwritten() {
+            if (onJob()) {
+                return write() ? JobBrief.WRITE : JobBrief.READ;
+            }
+            return write() ? IssueBrief.WRITE : IssueBrief.READ;
         }
 
         Asking toggleMode() {

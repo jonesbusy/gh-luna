@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ! Trusted for this session only, not saved: Read-only file system        │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  send  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
+  ctrl+s  ask  enter  new line  ↑↓←→  move  esc  cancel                 ✓ 13:00

@@ -322,6 +322,15 @@ public final class KeyMap {
             new Hint("esc", "back"),
             new Hint("q", "quit"));
 
+    /** The log of a job that failed: an agent can explain it or fix it. */
+    public static final List<Hint> FAILED_LOG_HINTS = withAgent();
+
+    private static List<Hint> withAgent() {
+        List<Hint> hints = new ArrayList<>(LOG_HINTS);
+        hints.add(2, new Hint(":", "explain or fix"));
+        return List.copyOf(hints);
+    }
+
     /** The steps of a job that still runs: End follows the step that runs again. */
     public static final List<Hint> FOLLOW_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -789,10 +798,10 @@ public final class KeyMap {
     public static final List<Hint> AGENT_CHOOSE_HINTS = List.of(
             new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** The agent popup's question being typed: Esc goes back to the agents when several are installed. */
-    public static List<Hint> agentEditHints(boolean several, boolean switchable, boolean issue) {
+    /** The agent popup's question being typed, {@code verb} saying what Ctrl+S starts: Esc goes back to the agents when several are installed. */
+    public static List<Hint> agentEditHints(boolean several, boolean switchable, String verb) {
         List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint("ctrl+s", issue ? "delegate" : "send"));
+        hints.add(new Hint("ctrl+s", verb));
         if (switchable) {
             hints.add(new Hint("tab", "mode"));
         }

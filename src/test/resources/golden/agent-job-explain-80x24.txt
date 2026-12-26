@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+╭ ╭ Explain a failed job with Claude Code · octocat/gh-luna ─────────────────╮─╮
+│ │ Job    test · failed at Run ./mvnw verify                                │ │
+│ │ Mode   ● Read-only: explain  ○ Write: fix                                │ │
+│ │        Changes nothing · reads /work/gh-luna                             │ │
+│ │ Log    34 lines sent to Claude Code's provider · may hold secrets        │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ctrl+s explain · tab to Write · prompt optional · esc cancel             │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ctrl+s  explain  tab  mode  enter  new line  ↑↓←→  move  esc  cancel  ✓ 13:00

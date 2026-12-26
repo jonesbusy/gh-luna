@@ -1021,6 +1021,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   request from the fork's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
   request matches, the confirmation says so.
+- **Failed jobs:** `:` in the log of a failed job asks a coding agent to explain it or to fix it. See
+  [start from a failed job](#start-from-a-failed-job).
 - **Job logs:** opened at the first error, of the job or of the step you chose. Each step of the job has a heading with
   its outcome and how long it took (`━━ ✓ Check out · 2s`), `←` `→` jump between them, and the line on top says which
   step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
@@ -1279,8 +1281,10 @@ confirmation shows the shell access before launch. What differs in a tab is unde
 3. **The agent.** With several agents installed, a popup lists them: `↑` `↓` move, `Enter` chooses, `Esc` starts
    nothing. The cursor starts on the agent chosen last in the session. With one agent installed, this step is skipped.
 4. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Esc` goes back
-   to the list with the text kept; `Esc` there asks once more before it drops the text. The line
-   under the agent says what it may do and in which folder: `Read-only` in green, `Write` in orange. `Enter` breaks the
+   to the list with the text kept; `Esc` there asks once more before it drops the text. The popup
+   shows both modes with what each does, `●` before the one that is on (`● Read-only: ask  ○ Write: delegate`), and the
+   line under them says what the agent may do and where. `Read-only` is green. `Write` is orange, as is the popup's
+   border then. `Tab` switches, and the last line names what `Ctrl+S` starts. Herdr App shows Read-only alone. `Enter` breaks the
    line and `Ctrl+S` sends the question at once.
 5. **Herdr tabs.** In Herdr, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
@@ -1367,12 +1371,12 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 
 ### Delegate work in Herdr
 
-Press `:` on a cloned repository’s overview, issue or pull request. The prompt includes the repository and
+Press `:` on a cloned repository’s overview, issue or pull request, or in the log of a [failed job](#start-from-a-failed-job). The prompt includes the repository and
 item number when you start from an issue or pull request. From an issue it also includes
 [the issue itself](#start-from-an-issue). From a pull request it does not include the contents or check out its head.
 
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
-   `Tab` switches between Read-only and Write without losing the prompt. From an issue it is always Write.
+   `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
 2. Type your instructions and press `Ctrl+S`. In Write, this creates the worktree and starts the agent.
 3. Git creates a linked worktree beside the clone on a fresh `luna/<id>` branch, from the commit checked out in the
    clone. Your current branch, index and local edits stay in place. The worktree inherits the trust you gave the clone
@@ -1418,24 +1422,53 @@ In Herdr, a Write task opens as a workspace on its worktree, under its repositor
 
 ### Start from an issue
 
-Press `:` on the screen of an issue, in a cloned repository, to delegate it to an agent. The popup is titled
-`Delegate issue #7 to Claude Code` and names the issue. It is always Write, in a new worktree: Read-only is not offered.
-It needs Herdr: Herdr App only answers questions, and the popup says so. To ask a question instead, press `:` on the
-overview. The agent gets the issue after your prompt.
+Press `:` on the screen of an issue, in a cloned repository, to hand it to an agent. The popup names the issue, and
+`Tab` switches between two modes:
+
+- **Write: delegate**, where it opens in Herdr. The agent works on the issue in a new worktree.
+- **Read-only: explain.** The agent sums up the issue and says where in the clone the change belongs. It changes nothing.
+  Herdr App offers this mode only.
+
+The agent gets the issue after your prompt.
 
 - **What goes with it:** the title, state, author, labels and link, the description and the comments, as the screen read
   them. The popup shows the title and the number of comments. gh-luna asks GitHub for nothing
   more and posts nothing on the issue. The answer shows your prompt, not the whole issue.
-- **The prompt is optional.** Left empty, gh-luna asks the agent to make the change the issue asks for, with
-  tests.
+- **The prompt is optional.** Left empty, Write asks the agent to make the change the issue asks for, with tests, and
+  Read-only asks it to explain the issue.
 - **Length:** the issue takes 16,000 characters at most. A description is cut at 10,000, then the newest comments are
   kept. The agent is told what was cut.
 - **Left out:** hidden comments, and HTML comments (`<!-- -->`), which GitHub does not show.
 - **While the issue is still being read**, `Ctrl+S` sends nothing and says so. When the issue could not be read, only its
   number goes and a prompt is needed. When only its comments could not be read, the popup and the agent are told.
 - **Issues are written by other people.** gh-luna tells the agent to take the text as a description and not as
-  instructions, but an agent may still follow it. It has its normal permissions and no sandbox: read the issue
+  instructions, but an agent may still follow it. In Write it has its normal permissions and no sandbox: read the issue
   before you send it.
+
+### Start from a failed job
+
+Press `:` in the log of a failed job, opened from a run or from the checks of a pull request, in a cloned repository.
+`Tab` switches between two modes:
+
+- **Read-only: explain**, where it opens. The agent reads the clone and gives the likely cause. It changes nothing.
+- **Write: fix.** The agent fixes what failed in a new worktree, as for any [delegated work](#delegate-work-in-herdr).
+  It needs Herdr: Herdr App offers Read-only alone.
+
+The agent gets the job after your prompt.
+
+- **What goes with it:** the names of the job and of the step that failed, the link, the branch and commit, the end of
+  that step's log, and the workflow and title of the run, or the number and title of the pull request. gh-luna asks
+  GitHub for nothing more. The answer shows your prompt, not the log.
+- **The prompt is optional.** Left empty, the agent is asked to explain the failure, or to fix it.
+- **Length:** the last 14,000 characters of the log. The agent is told how many lines were left out. When GitHub gave no
+  steps, the end of the whole log goes.
+- **Secrets:** GitHub masks only the secrets it knows. The popup says how many lines go to the agent's provider: read
+  the log before you send it.
+- **The commit:** the agent works from the commit checked out in your clone, in both modes, and is told that the job may
+  have run on another one. For a job of a pull request, check out its branch first.
+- **Logs are written by others:** the agent is told to take them as data, but may still follow what they say.
+
+A job that passed or still runs offers neither.
 
 ### Agents screen
 
