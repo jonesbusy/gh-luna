@@ -53,9 +53,8 @@ class ReopenAlertTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     @Test
@@ -63,7 +62,7 @@ class ReopenAlertTest {
         AppModel model = listed();
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "reopen")));
         assertEquals(Effect.NONE, model.update(Command.CLOSE));
-        RepoPopup.Security.Dismissal reopening = popup(model).dismissal().orElseThrow();
+        SecurityPopup.Dismissal reopening = popup(model).dismissal().orElseThrow();
         assertTrue(reopening.reopen());
         assertTrue(reopening.proposed());
         assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));

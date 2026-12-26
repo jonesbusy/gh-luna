@@ -46,9 +46,8 @@ class SecurityCopyTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     @Test

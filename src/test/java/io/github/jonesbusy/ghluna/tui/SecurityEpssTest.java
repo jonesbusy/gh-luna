@@ -74,7 +74,7 @@ class SecurityEpssTest {
     private static List<String> filtered(String keyword) {
         FilterQuery query = FilterQuery.parse(keyword);
         return ALERTS.stream()
-                .sorted(RepoPopup.Security.ORDER)
+                .sorted(SecurityPopup.ORDER)
                 .filter(alert -> SecurityFilter.keeps(alert, query, Map.of()))
                 .map(SecurityAlert::id)
                 .toList();
@@ -109,7 +109,7 @@ class SecurityEpssTest {
         assertEquals(
                 List.of("6", "5", "4", "3"),
                 AlertSort.EPSS
-                        .sorted(ALERTS.stream().sorted(RepoPopup.Security.ORDER).toList())
+                        .sorted(ALERTS.stream().sorted(SecurityPopup.ORDER).toList())
                         .stream()
                         .map(SecurityAlert::id)
                         .toList());

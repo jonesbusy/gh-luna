@@ -278,9 +278,8 @@ class TextReferenceNavigationTest {
         return model;
     }
 
-    private static RepoPopup.Security.AlertPage alertPage(AppModel model) {
-        return assertInstanceOf(
-                        RepoPopup.Security.class, model.state().repoPopup().orElseThrow())
+    private static SecurityPopup.AlertPage alertPage(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow())
                 .page()
                 .orElseThrow();
     }
@@ -309,10 +308,10 @@ class TextReferenceNavigationTest {
         model.update(Command.CLOSE_OVERLAY);
         alertPage(model);
         model.update(Command.CLOSE_OVERLAY);
-        assertTrue(assertInstanceOf(
-                        RepoPopup.Security.class, model.state().repoPopup().orElseThrow())
-                .page()
-                .isEmpty());
+        assertTrue(
+                assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow())
+                        .page()
+                        .isEmpty());
     }
 
     @Test

@@ -235,8 +235,8 @@
   `switch` on the kind). Dependabot's are `GET /repos/{repo}/dependabot/alerts?state=open`, 100 a page: GitHub pages
   them with a cursor (`after`), so a page can only be asked once the one before it named it. `SecurityClient.alerts`
   reads the first page alone (with `closed`, every state: the `state` parameter left out, which GitHub reads as all of them, so open and closed alerts page as one list; a dismissed or fixed alert carries its `AlertClosure`) and returns it with the `Link` header's `rel="next"` (`Listed.next`), so it shows at
-  once; `SecurityClient.more` reads the page it names when the popup's cursor nears the end (`Security.wantsMore`,
-  `Effect.LoadMoreSecurityAlerts`, matched by `Security.Paging.growing`), with no cap: GitHub sets none. Only a next
+  once; `SecurityClient.more` reads the page it names when the popup's cursor nears the end (`SecurityPopup.wantsMore`,
+  `Effect.LoadMoreSecurityAlerts`, matched by `SecurityPopup.Paging.growing`), with no cap: GitHub sets none. Only a next
   link on the endpoint itself is kept (`nextPage`), and `more` reads nothing but a path on it, so the token never
   leaves the API; a secret's next page is asked with `hide_secret=true` whatever the link kept. A refusal goes through `SecurityClient.refused`, which says what to fix (alerts turned off, a classic
   token without `security_events`, the fine-grained permission, the access) and keeps GitHub's message, never the

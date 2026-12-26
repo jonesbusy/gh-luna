@@ -87,12 +87,11 @@ class SecurityTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
-    private static List<Integer> numbers(RepoPopup.Security popup) {
+    private static List<Integer> numbers(SecurityPopup popup) {
         return popup.alerts().orElseThrow().stream()
                 .map(alert -> Integer.parseInt(alert.id()))
                 .toList();
@@ -436,7 +435,7 @@ class SecurityTest {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         model.security().onSecurityAlertFailure(read.requestId(), "HTTP 502");
-        RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
+        SecurityPopup.AlertPage page = popup(model).page().orElseThrow();
         assertEquals("9", page.alert().id());
         assertEquals(
                 Optional.of("Cannot read the whole alert: HTTP 502"),
@@ -901,7 +900,7 @@ class SecurityTest {
             advisory("GHSA-wxyz-2345-6789", AlertSeverity.LOW, "closed", "CVE-2025-0042", 200),
             advisory("GHSA-hjkm-npqr-stuv", AlertSeverity.HIGH, "draft", "", 10));
 
-    private static List<String> ids(RepoPopup.Security popup) {
+    private static List<String> ids(SecurityPopup popup) {
         return popup.alerts().orElseThrow().stream().map(SecurityAlert::id).toList();
     }
 
@@ -943,7 +942,7 @@ class SecurityTest {
     void enterShowsTheAdvisoryFromTheListAndAsksNothing() {
         AppModel model = advisories();
         assertEquals(Effect.NONE, model.update(Command.OPEN));
-        RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
+        SecurityPopup.AlertPage page = popup(model).page().orElseThrow();
         assertEquals(ADVISORIES.get(1), page.alert());
         assertTrue(!page.reading());
         assertEquals(
@@ -1015,8 +1014,7 @@ class SecurityTest {
     @Test
     void theAdvisoriesNameWhoReportedThem() {
         AppModel model = advisories();
-        RepoPopup.Security popup =
-                (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        SecurityPopup popup = (SecurityPopup) model.state().repoPopup().orElseThrow();
         assertEquals(
                 List.of("alice +1", "bob", "eve", "–"),
                 popup.rows().stream()

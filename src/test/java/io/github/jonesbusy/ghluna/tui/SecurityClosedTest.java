@@ -99,9 +99,8 @@ class SecurityClosedTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     private static List<String> ids(AppModel model) {
@@ -147,7 +146,7 @@ class SecurityClosedTest {
     private static List<String> filtered(String keyword) {
         FilterQuery query = FilterQuery.parse(keyword);
         return ALERTS.stream()
-                .sorted(RepoPopup.Security.ORDER)
+                .sorted(SecurityPopup.ORDER)
                 .filter(alert -> SecurityFilter.keeps(alert, query, Map.of()))
                 .map(SecurityAlert::id)
                 .toList();

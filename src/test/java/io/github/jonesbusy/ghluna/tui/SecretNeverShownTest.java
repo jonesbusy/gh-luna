@@ -275,21 +275,20 @@ class SecretNeverShownTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
         model.security().onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
-        RepoPopup.Security popup =
-                (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        SecurityPopup popup = (SecurityPopup) model.state().repoPopup().orElseThrow();
         assertTrue(popup.rows().size() == 3, "every alert is listed");
         for (String keyword : List.of(
                 SecretScanningFixtures.SECRET_PART, "rotated", "demo", "secret-name", "token: not", "snippet")) {
             model.update(Command.START_FILTER);
             keyword.codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
-            popup = (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+            popup = (SecurityPopup) model.state().repoPopup().orElseThrow();
             assertTrue(popup.rows().isEmpty(), "a keyword the rows do not show matches an alert");
             model.update(Command.CLOSE_OVERLAY);
         }
         // What the rows show still matches
         model.update(Command.START_FILTER);
         "personal".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
-        popup = (RepoPopup.Security) model.state().repoPopup().orElseThrow();
+        popup = (SecurityPopup) model.state().repoPopup().orElseThrow();
         assertTrue(popup.rows().size() == 2, "the kind of secret matches");
         assertNoFrameShowsIt("the filtered list", model);
     }
@@ -357,7 +356,7 @@ class SecretNeverShownTest {
         answers.subList(1, answers.size()).forEach(Runnable::run);
         model.security().onAlertsDismissed(dismiss.requestId());
         assertTrue(
-                ((RepoPopup.Security) model.state().repoPopup().orElseThrow())
+                ((SecurityPopup) model.state().repoPopup().orElseThrow())
                         .dismissal()
                         .orElseThrow()
                         .finishedWithFailures(),

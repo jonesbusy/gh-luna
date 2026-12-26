@@ -89,7 +89,7 @@ final class SecurityView {
      * The security popup: one tab per kind of alert, then the open alerts of the kind shown, worst first, and under
      * them the manifest and the advisory of the one under the cursor. Over them, the alert Enter opened.
      */
-    Element securityDialog(RepoPopup.Security popup, AppState.OpenRepo open, int width, int height, Instant now) {
+    Element securityDialog(SecurityPopup popup, AppState.OpenRepo open, int width, int height, Instant now) {
         if (popup.page().isPresent()) {
             return alertDialog(popup.page().get(), open.textLinks(), open.work().link(), width, height, now);
         }
@@ -297,7 +297,7 @@ final class SecurityView {
      * The dismissal of an alert ({@code x}), over the security popup: the reasons GitHub takes for its kind, then the
      * comment typed, then, once confirmed, GitHub making it. The confirmation itself is {@link #confirmDialog}.
      */
-    Element dismissalDialog(RepoPopup.Security.Dismissal dismissal, RepoRef repo, int width) {
+    Element dismissalDialog(SecurityPopup.Dismissal dismissal, RepoRef repo, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         NumberedAlert alert = dismissal.alert();
@@ -307,7 +307,7 @@ final class SecurityView {
                 : alert.kind().singular() + " " + alert.reference() + ": " + alert.summary();
         wrap(line(about, theme.label()), inner - 1).forEach(row -> rows.add(lineElement(padded(row))));
         rows.add(lineElement(Line.empty()));
-        if (dismissal.step() == RepoPopup.Security.Dismissal.Step.REASON) {
+        if (dismissal.step() == SecurityPopup.Dismissal.Step.REASON) {
             rows.add(lineElement(padded(Line.from(Span.styled("Why dismiss it?", Style.EMPTY.bold())))));
             List<DismissReason> reasons = dismissal.reasons();
             for (int index = 0; index < reasons.size(); index++) {
@@ -380,7 +380,7 @@ final class SecurityView {
     }
 
     /** The question the confirmation of a dismissal asks: the repository, the alert, its kind, the reason and comment. */
-    static String dismissalQuestion(RepoRef repo, RepoPopup.Security.Dismissal dismissal) {
+    static String dismissalQuestion(RepoRef repo, SecurityPopup.Dismissal dismissal) {
         NumberedAlert alert = dismissal.alert();
         if (dismissal.several()) {
             String kinds = alert.kind() == SecurityKind.DEPENDABOT
@@ -449,7 +449,7 @@ final class SecurityView {
      * A kind's tab: the one shown in the accent, one GitHub refused (turned off, no permission) dimmed once read, so Tab
      * shows at a glance which kinds work, the others plain.
      */
-    private Style tabStyle(RepoPopup.Security popup, SecurityKind kind) {
+    private Style tabStyle(SecurityPopup popup, SecurityKind kind) {
         if (kind == popup.kind()) {
             return Style.EMPTY.fg(theme.accent()).bold();
         }
@@ -476,8 +476,8 @@ final class SecurityView {
      * The row under the last alert read when GitHub has more: the next page is on its way, or reaching the end reads it,
      * or why it could not be read. Nothing once the last page is read.
      */
-    private Optional<Line> moreAlerts(RepoPopup.Security popup) {
-        RepoPopup.Security.Paging paging = popup.paging();
+    private Optional<Line> moreAlerts(SecurityPopup popup) {
+        SecurityPopup.Paging paging = popup.paging();
         String noun = popup.kind().title();
         if (paging.growing() != 0) {
             return Optional.of(view.pending("Reading more " + noun));
@@ -493,7 +493,7 @@ final class SecurityView {
     }
 
     /** While {@code has:fix} waits for GitHub to say which alerts have a fixing pull request, or why it could not. */
-    private Optional<Line> fixesLine(RepoPopup.Security popup) {
+    private Optional<Line> fixesLine(SecurityPopup popup) {
         if (!SecurityFilter.asksForFixes(popup.filter().keyword())) {
             return Optional.empty();
         }
@@ -618,7 +618,7 @@ final class SecurityView {
      * scroll.
      */
     private Element alertDialog(
-            RepoPopup.Security.AlertPage page,
+            SecurityPopup.AlertPage page,
             CommentText.Links links,
             ChosenLink link,
             int width,
@@ -673,8 +673,7 @@ final class SecurityView {
         return view.popup(" " + title + " ", elements).width(readerWidth(width)).length(height - 2);
     }
 
-    private List<Line> dependabotFacts(
-            DependabotAlert alert, RepoPopup.Security.AlertPage page, int inner, Instant now) {
+    private List<Line> dependabotFacts(DependabotAlert alert, SecurityPopup.AlertPage page, int inner, Instant now) {
         List<Line> facts = new ArrayList<>();
         Style key = theme.label();
         String ecosystem = alert.ecosystem().isBlank() ? "" : " (" + alert.ecosystem() + ")";
@@ -753,7 +752,7 @@ final class SecurityView {
     }
 
     /** Opened from the inbox, Esc on the list goes back there, and its hint says so. */
-    private static List<KeyMap.Hint> backToInbox(RepoPopup.Security security, List<KeyMap.Hint> hints) {
+    private static List<KeyMap.Hint> backToInbox(SecurityPopup security, List<KeyMap.Hint> hints) {
         if (!security.fromInbox() || security.page().isPresent()) {
             return hints;
         }
@@ -774,7 +773,7 @@ final class SecurityView {
     }
 
     /** What Enter does on an alert, when it does something: open the pull request that fixes it, or its file. */
-    static Optional<String> alertEnter(RepoPopup.Security.AlertPage page) {
+    static Optional<String> alertEnter(SecurityPopup.AlertPage page) {
         return switch (page.alert()) {
             case DependabotAlert _ -> page.fix().flatMap(FixingPull::pull).map(pull -> "pull request");
             case CodeScanningAlert scanning -> scanning.location().map(at -> "file");
@@ -1049,7 +1048,7 @@ final class SecurityView {
     }
 
     /** The pull request that fixes the alert, the search for it, or why there is none. */
-    private List<Span> fixSpans(RepoPopup.Security.AlertPage page) {
+    private List<Span> fixSpans(SecurityPopup.AlertPage page) {
         if (page.fixFailure().isPresent()) {
             return List.of(
                     Span.styled("✗ ", Style.EMPTY.fg(theme.error()).bold()),
@@ -1079,7 +1078,7 @@ final class SecurityView {
     }
 
     /** What the confirmation asks before {@code dismissal} runs: the question, then what GitHub does. */
-    List<Line> dismissalLines(RepoRef repo, RepoPopup.Security.Dismissal dismissal) {
+    List<Line> dismissalLines(RepoRef repo, SecurityPopup.Dismissal dismissal) {
         List<Line> question = new ArrayList<>();
         if (dismissal.reopen()) {
             question.add(view.questionLine(reopenQuestion(repo, dismissal.alert())));
@@ -1105,7 +1104,7 @@ final class SecurityView {
     }
 
     /** The keys of the popup, for the step of a dismissal, a filter being typed, a page or the list. */
-    static List<KeyMap.Hint> hints(RepoPopup.Security security) {
+    static List<KeyMap.Hint> hints(SecurityPopup security) {
         if (security.dismissal().isPresent()) {
             return switch (security.dismissal().get().step()) {
                 case REASON -> KeyMap.CHOICE_HINTS_BACK;

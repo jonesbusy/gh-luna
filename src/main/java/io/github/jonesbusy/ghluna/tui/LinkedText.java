@@ -40,7 +40,7 @@ record LinkedText(String place, List<CommentText.Row> rows) {
                 Optional.of(new LinkedText(
                         releasePlace(page.release()),
                         CommentText.layout(page.release().notes(), textWidth, open.textLinks())));
-            case RepoPopup.Security security
+            case SecurityPopup security
             when security.readOnly() && security.page().isPresent() ->
                 Optional.of(new LinkedText(
                         alertPlace(security.page().get().alert()),

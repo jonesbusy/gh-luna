@@ -79,9 +79,8 @@ class SecurityFilterTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     private static Effect type(AppModel model, String text) {
@@ -130,7 +129,7 @@ class SecurityFilterTest {
     }
 
     private static List<SecurityAlert> sorted() {
-        return ALERTS.stream().sorted(RepoPopup.Security.ORDER).toList();
+        return ALERTS.stream().sorted(SecurityPopup.ORDER).toList();
     }
 
     @Test
