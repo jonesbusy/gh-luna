@@ -101,7 +101,7 @@ class AgentsTest {
     }
 
     @Test
-    void codexsHiddenRunsStayInItsSandboxAndItsInterfaceNeverOpensWithoutItsRestrictions() {
+    void codexReadOnlyAndWriteArgumentsStaySeparate() throws IOException {
         assertEquals(
                 "exec --json --ignore-user-config --ignore-rules --sandbox read-only --web-search disabled"
                         + " --disable multi_agent --disable multi_agent_v2 -c agents.enabled=false --disable apps --disable hooks"
@@ -110,8 +110,8 @@ class AgentsTest {
         assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", true));
         assertThrows(IOException.class, () -> AgentKind.CODEX.interactive("c1", false));
         assertEquals(List.of("esc"), AgentKind.CODEX.stopKeys());
-        assertFalse(AgentKind.CODEX.writes());
-        assertThrows(IOException.class, () -> AgentKind.CODEX.writable("c1"));
+
+        assertTrue(AgentKind.CODEX.writable("c1").contains("workspace-write"));
     }
 
     @Test

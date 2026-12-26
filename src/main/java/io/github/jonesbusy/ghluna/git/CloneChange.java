@@ -26,13 +26,17 @@ public sealed interface CloneChange {
     record AddWorktree(Path path, String branch, boolean create) implements CloneChange {}
 
     /**
-     * Removes the worktrees, their folders with the files in them, ignored ones too. A worktree with changes is left and
+     * Removes the worktrees, their folders with the files in them, ignored ones too. Unless discard is confirmed a worktree with changes is left and
      * the others still go.
      */
-    record RemoveWorktrees(List<GitWorktree> worktrees) implements CloneChange {
+    record RemoveWorktrees(List<GitWorktree> worktrees, boolean discard) implements CloneChange {
+        public RemoveWorktrees(List<GitWorktree> worktrees) {
+            this(worktrees, false);
+        }
 
         public RemoveWorktrees {
             worktrees = List.copyOf(worktrees);
+            if (discard && worktrees.size() != 1) throw new IllegalArgumentException("Discard one worktree at a time");
         }
     }
 

@@ -55,7 +55,7 @@ public sealed interface AgentPopup {
 
     record Delegation(boolean write, boolean editingBase, TextEdit other, String context, Optional<AgentTask> task) {
         static Delegation fresh(String context) {
-            return new Delegation(true, false, TextEdit.of("HEAD").end(), context, Optional.empty());
+            return new Delegation(false, false, TextEdit.of("HEAD").end(), context, Optional.empty());
         }
     }
 
@@ -95,11 +95,11 @@ public sealed interface AgentPopup {
     }
 
     /**
-     * The question being typed, then proposed: Ctrl+S names what is sent and to which agent, Enter starts it, Esc goes
+     * The question being typed, then proposed: F4 names what is sent and to which agent, Enter starts it, Esc goes
      * back to the text.
      *
      * @param installed the agents found, at least one. A follow-up has its own agent alone
-     * @param note why Ctrl+S did not propose, or that the trust could not be kept
+     * @param note why F4 did not propose, or that the trust could not be kept
      * @param discarding whether Esc was pressed once on a question typed: once more drops it
      * @param tabs whether the conversation runs in a tab of Herdr, in the agent's own interface, rather than hidden
      */

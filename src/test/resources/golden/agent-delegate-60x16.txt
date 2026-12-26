@@ -11,6 +11,6 @@
 ╰─│                                                      │─╯
 ╭ │                                                      │─╮
 │ │                                                      │ │
-╰─│ ctrl+p mode · ctrl+b base · ctrl+s done · esc back   │─╯
+╰─│ F2 mode · F3 base (Write) · F4 preview · esc back    │─╯
  m╰──────────────────────────────────────────────────────╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  back     ✓
+  F4  preview  enter  new line  ↑↓←→  move  esc  back      ✓

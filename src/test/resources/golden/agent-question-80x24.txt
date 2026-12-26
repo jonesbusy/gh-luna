@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s done, then enter to ask · enter new line · esc back               │─╯
+╰─│ F4 preview, then enter to ask · enter new line · esc back                │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  back to agents        ✓ 13:00
+  F4  preview  enter  new line  ↑↓←→  move  esc  back to agents         ✓ 13:00

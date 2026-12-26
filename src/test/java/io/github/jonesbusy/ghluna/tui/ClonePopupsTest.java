@@ -445,6 +445,11 @@ class ClonePopupsTest {
         assertTrue(popup(model, RepoPopup.Worktrees.class).list().proposed().isEmpty());
 
         model.update(Command.MOVE_DOWN);
+        model.update(Command.CLOSE);
+        assertEquals(
+                Optional.of(new CloneChange.RemoveWorktrees(List.of(side), true)),
+                popup(model, RepoPopup.Worktrees.class).list().proposed());
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.DELETE);
         assertEquals(
                 Optional.of(new CloneChange.RemoveWorktrees(List.of(side))),

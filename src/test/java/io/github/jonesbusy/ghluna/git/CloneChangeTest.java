@@ -257,6 +257,19 @@ class CloneChangeTest {
     }
 
     @Test
+    void discardRemovesOnlyTheConfirmedDirtyCheckout() throws Exception {
+        Path clone = aClone();
+        Path folder = dir.resolve("dirty");
+        git.change(clone, new CloneChange.AddWorktree(folder, "task", true));
+        var discard =
+                new CloneChange.RemoveWorktrees(List.of(git.worktrees(clone).get(1)), true);
+        Files.writeString(folder.resolve("untracked"), "local");
+        git.change(clone, discard);
+        assertFalse(Files.exists(folder));
+        assertTrue(Files.isDirectory(clone));
+    }
+
+    @Test
     void severalWorktreesGoAtOnceAndTheOneWithChangesOrALockIsLeft() throws Exception {
         Path clone = aClone();
         List<Path> folders = new ArrayList<>();

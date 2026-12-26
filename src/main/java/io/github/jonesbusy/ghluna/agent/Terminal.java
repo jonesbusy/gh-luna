@@ -38,9 +38,6 @@ interface Terminal {
     /** Only agents with a Luna token are candidates for recovery. */
     Map<Tab, Tab.Look> owned() throws IOException;
 
-    /** Refuse cleanup while a pane still refers to the task. */
-    void requireAbsent(String owner, Path folder) throws IOException;
-
     /** Submit once. Only the agent's record can confirm delivery. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;
 

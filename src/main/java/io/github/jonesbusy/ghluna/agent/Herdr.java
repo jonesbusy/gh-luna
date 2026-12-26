@@ -177,24 +177,6 @@ final class Herdr implements Terminal {
         return Map.copyOf(owned);
     }
 
-    @Override
-    public void requireAbsent(String owner, Path folder) throws IOException {
-        Answer list = run(ANSWER, anywhere(), List.of("pane", "list"));
-        if (!list.ok()) throw refused(list);
-        JsonNode panes = list.result().path("panes");
-        if (!panes.isArray()) throw new IOException("Cannot verify Herdr panes");
-        for (JsonNode pane : panes) {
-            if (owner.equals(pane.path("tokens").path("luna").asText())
-                    || inside(pane.path("cwd"), folder)
-                    || inside(pane.path("foreground_cwd"), folder))
-                throw new IOException("A Herdr pane still uses " + folder);
-        }
-    }
-
-    private static boolean inside(JsonNode cwd, Path folder) {
-        return cwd.isTextual() && Path.of(cwd.asText()).normalize().startsWith(folder);
-    }
-
     private static void verifyOwner(Tab tab, JsonNode pane) throws IOException {
         if (tab.owner().isPresent()
                 && (!tab.owner().get().equals(pane.path("tokens").path("luna").asText(""))
@@ -259,7 +241,7 @@ final class Herdr implements Terminal {
     private static Tab.Look look(Tab tab, JsonNode agent) throws IOException {
         if (tab.owner().isPresent()) {
             verifyOwner(tab, agent);
-            if (!List.of("working", "idle", "blocked")
+            if (!List.of("working", "idle", "blocked", "done")
                             .contains(agent.path("agent_status").asText(""))
                     && !agent.path("launch_pending").asBoolean()) throw new IOException("Unknown Herdr agent state");
         }
@@ -306,7 +288,9 @@ final class Herdr implements Terminal {
                 if (!found.ok()) {
                     break;
                 }
-                String title = title(found.result().path("agent"));
+                JsonNode agent = found.result().path("agent");
+                verifyOwner(tab, agent);
+                String title = title(agent);
                 Optional<String> thread =
                         session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
                 if (thread.isPresent()) {

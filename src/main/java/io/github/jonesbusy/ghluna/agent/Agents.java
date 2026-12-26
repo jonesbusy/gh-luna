@@ -323,25 +323,29 @@ public class Agents {
         Map<String, String> variables = tabEnvironment(kind, path);
         kind.environment().keySet().forEach(variables::remove);
         variables.remove("OPENCODE_PERMISSION");
-        Terminal.Started started = terminal(path)
-                .start(
-                        kind,
-                        real,
-                        task.session(),
-                        kind.writable(task.session()),
-                        task.repo().name() + " " + task.branch(),
-                        variables,
-                        false,
-                        Optional.of(task.id()));
+        if (kind == AgentKind.CODEX)
+            variables.put(
+                    "CODEX_HOME",
+                    Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
+        Terminal terminal = terminal(path);
+        Terminal.Started started = terminal.start(
+                kind,
+                real,
+                task.session(),
+                kind.writable(task.session()),
+                task.repo().name() + " " + task.branch(),
+                variables,
+                false,
+                Optional.of(task.id()));
+        if (kind.namesItsSessions()) {
+            Tab tab = terminal.shown(started.tab(), Optional.empty());
+            return new Opened(tab, tab.thread().orElseThrow(), true);
+        }
         return new Opened(started.tab(), task.session(), started.ready());
     }
 
     Map<Tab, Tab.Look> owned(Path folder) throws IOException {
         return terminalBeside(folder).owned();
-    }
-
-    void requireAbsent(AgentTask task) throws IOException {
-        terminalBeside(task.folder()).requireAbsent(task.id(), task.folder());
     }
 
     /**
@@ -391,9 +395,13 @@ public class Agents {
 
     /** The reader of the agent's own record of the conversation {@code session} in {@code folder}. */
     public RecordReader record(AgentKind kind, Path folder, String session) throws IOException {
+        return record(kind, folder, session, false);
+    }
+
+    public RecordReader record(AgentKind kind, Path folder, String session, boolean write) throws IOException {
         Path real = folder.toRealPath();
         kind.resuming(session);
-        return new RecordReader(kind, real, session, environment, () -> exportRecord(kind, real, session));
+        return new RecordReader(kind, real, session, environment, () -> exportRecord(kind, real, session), write);
     }
 
     /**

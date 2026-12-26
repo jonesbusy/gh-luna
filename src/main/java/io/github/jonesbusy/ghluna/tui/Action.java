@@ -134,7 +134,6 @@ public sealed interface Action {
          * screen.
          */
         AGENT,
-        DELEGATE,
         TASK_BASE,
         NEXT_TAB,
         PREVIOUS_TAB,

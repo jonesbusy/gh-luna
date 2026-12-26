@@ -850,8 +850,14 @@ class KeyMapTest {
 
     @Test
     void delegationKeys() {
-        assertEquals(Command.DELEGATE, KeyMap.actionFor(KeyEvent.ofChar('d', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
-        assertEquals(Command.TASK_BASE, KeyMap.actionFor(KeyEvent.ofChar('b', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+        for (char key : new char[] {'s', 'b', 'p'}) {
+            assertEquals(
+                    Command.NONE, KeyMap.actionFor(KeyEvent.ofChar(key, KeyModifiers.CTRL), KeyMap.Mode.AGENT_EDIT));
+        }
+        assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.F2), KeyMap.Mode.AGENT_EDIT));
+        assertEquals(Command.SAVE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.F4), KeyMap.Mode.AGENT_EDIT));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('d', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
+        assertEquals(Command.TASK_BASE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.F3), KeyMap.Mode.AGENT_EDIT));
         assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
     }
 }

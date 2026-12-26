@@ -96,7 +96,7 @@ final class AgentWork {
         boolean closeTab(Tab tab, Path folder) throws IOException;
 
         /** The agent's own record of a conversation, which says only what changed since it was read last. */
-        Record record(AgentKind kind, Path folder, String session) throws IOException;
+        Record record(AgentKind kind, Path folder, String session, boolean write) throws IOException;
     }
 
     /** A record of a conversation, read again and again. */
@@ -277,8 +277,8 @@ final class AgentWork {
             }
 
             @Override
-            public Record record(AgentKind kind, Path folder, String session) throws IOException {
-                return agents.record(kind, folder, session)::changed;
+            public Record record(AgentKind kind, Path folder, String session, boolean write) throws IOException {
+                return agents.record(kind, folder, session, write)::changed;
             }
         };
     }
@@ -440,8 +440,6 @@ final class AgentWork {
                     if (look.working() || look.state() == Tab.State.BLOCKED || look.state() == Tab.State.STARTING) {
                         throw new IOException("The agent is active or needs you");
                     }
-                    if (look.state() == Tab.State.GONE && closing.get().owner().isPresent())
-                        throw new IOException("Task pane no longer verified");
                     if (look.state() != Tab.State.GONE) {
                         tools.closeTab(closing.get(), folder);
                     }
@@ -455,6 +453,12 @@ final class AgentWork {
             }
             answers.tabClosed(runId, failure);
         });
+    }
+
+    void forget(long runId) {
+        TabWatch watch = watches.remove(runId);
+        if (watch != null) watch.end();
+        exports.remove(runId);
     }
 
     /** Whether a conversation of {@code runId} has its tab watched. */
@@ -878,7 +882,8 @@ final class AgentWork {
                     if (session.isEmpty()) {
                         return;
                     }
-                    record = tools.record(kind, folder, session.get());
+                    record = tools.record(
+                            kind, folder, session.get(), tab.owner().isPresent());
                 }
                 Optional<Conversation> changed = record.changed();
                 if (changed.isPresent()) {

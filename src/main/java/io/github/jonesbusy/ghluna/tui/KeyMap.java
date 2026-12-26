@@ -27,7 +27,8 @@ public final class KeyMap {
          * The title or the description editor: the arrows, Home and End move in the text, Delete removes the next
          * character.
          */
-        EDIT
+        EDIT,
+        AGENT_EDIT
     }
 
     public static final List<Hint> PICKER_HINTS = List.of(
@@ -778,7 +779,7 @@ public final class KeyMap {
     /** The agent popup's question being typed: Esc goes back to the agents when several are installed. */
     public static List<Hint> agentEditHints(boolean several) {
         return List.of(
-                new Hint("ctrl+s", "done"),
+                new Hint("F4", "preview"),
                 new Hint("enter", "new line"),
                 new Hint("↑↓←→", "move"),
                 new Hint("esc", several ? "back to agents" : "cancel"));
@@ -2050,6 +2051,7 @@ public final class KeyMap {
             hints.add(new Hint("del", "remove " + marked));
         } else if (onWorktree) {
             hints.add(new Hint("del", "remove"));
+            hints.add(new Hint("x", "discard and remove"));
         }
         if (onWorktree) {
             hints.add(new Hint("ctrl+a", "mark all"));
@@ -2113,7 +2115,7 @@ public final class KeyMap {
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
                             new Hint(": ;", "Ask a coding agent; ; every run, its answer"),
-                            new Hint("ctrl+d", "Delegate in Herdr from a clone, PR or issue"))),
+                            new Hint("F2", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2207,7 +2209,7 @@ public final class KeyMap {
                 return Command.COMPLETE;
             }
             // In an editor, Tab moves between its fields: the new issue editor has a title and a description
-            if (mode == Mode.EDIT) {
+            if (mode == Mode.EDIT || mode == Mode.AGENT_EDIT) {
                 return event.hasShift() ? Command.PREVIOUS_TAB : Command.NEXT_TAB;
             }
             // In a popup that takes a typed confirmation, Tab includes or leaves out the forks with open pull requests
@@ -2237,12 +2239,14 @@ public final class KeyMap {
         if (mode == Mode.FILTER) {
             return textKey(event, false);
         }
-        if (mode == Mode.EDIT) {
-            if (event.hasCtrl() && event.isCharIgnoreCase('b')) return Command.TASK_BASE;
-            if (event.hasCtrl() && event.isCharIgnoreCase('s')) {
+        if (mode == Mode.EDIT || mode == Mode.AGENT_EDIT) {
+            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F2)) return Command.PREVIEW;
+            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F3)) return Command.TASK_BASE;
+            if (mode == Mode.AGENT_EDIT && event.isKey(KeyCode.F4)) return Command.SAVE;
+            if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('s')) {
                 return Command.SAVE;
             }
-            if (event.hasCtrl() && event.isCharIgnoreCase('p')) {
+            if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('p')) {
                 return Command.PREVIEW;
             }
             if (event.isKey(KeyCode.PAGE_UP)) {
@@ -2278,7 +2282,6 @@ public final class KeyMap {
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
         }
-        if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('d')) return Command.DELEGATE;
         // Ctrl+A marks every row that can be marked: the branch picker and the worktrees popup; the others ignore it
         if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('a')) {
             return Command.MARK_ALL;

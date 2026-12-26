@@ -8263,8 +8263,10 @@ public final class AppView {
                 var task = named.task().get();
                 question.add(questionLine(
                         named.tabOpen()
-                                ? "Close the Herdr tab and keep the worktree?"
-                                : "Remove this clean worktree?"));
+                                ? named.status() == AgentQuestion.Status.FAILED
+                                        ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
+                                        : "Remove task and close its Herdr tab? Keep worktree in Y."
+                                : "Remove task and keep its worktree in Y?"));
                 question.add(line(task.folder().toString(), Style.EMPTY));
                 question.add(line("Keep branch " + task.branch(), theme.label()));
             } else if (named.tabOpen()) {
@@ -13150,14 +13152,14 @@ public final class AppView {
         elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(height))));
         Line footer;
         if (asking.discarding()) {
-            footer = warningLine("Esc again drops your question; ctrl+s keeps it");
+            footer = warningLine("Esc again drops your question; F4 keeps it");
         } else if (asking.note().isPresent()) {
             footer = warningLine(TerminalText.clean(asking.note().get()));
         } else {
             String esc = asking.several() ? "esc back" : "esc cancel";
             footer = asking.delegation().isPresent() && asking.follows().isEmpty()
-                    ? line(" ctrl+p mode · ctrl+b base · ctrl+s done · " + esc, theme.label())
-                    : line(" ctrl+s done, then enter to ask · enter new line · " + esc, theme.label());
+                    ? line(" F2 mode · F3 base (Write) · F4 preview · " + esc, theme.label())
+                    : line(" F4 preview, then enter to ask · enter new line · " + esc, theme.label());
         }
         elements.add(lineElement(footer));
         String title = asking.follows().isPresent()

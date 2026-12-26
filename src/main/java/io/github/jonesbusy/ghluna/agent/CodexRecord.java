@@ -8,9 +8,15 @@ import java.util.List;
 /**
  * Codex's record: {@code rollout-<time>-<thread>.jsonl} in the folder of its day, one entry per line. The questions and
  * the answers are read from its events, not from the model's messages beside them, which hold what Codex adds in the
- * user's name. Each turn says what it may do: one that may write or ask for more stops gh-luna from sending more.
+ * user's name. For read-only questions each turn says what it may do: one that may write or ask for more stops gh-luna from sending more.
  */
 final class CodexRecord extends AgentRecord {
+
+    private final boolean write;
+
+    CodexRecord(boolean write) {
+        this.write = write;
+    }
 
     /** Whether a turn runs: a command that was stopped with its turn says that it ended afterwards. */
     private boolean running = true;
@@ -19,7 +25,9 @@ final class CodexRecord extends AgentRecord {
     void read(JsonNode entry) {
         JsonNode payload = entry.path("payload");
         switch (entry.path("type").asText()) {
-            case "turn_context" -> permissions(payload);
+            case "turn_context" -> {
+                if (!write) permissions(payload);
+            }
             case "event_msg" -> event(payload);
             // The command itself is in a script: what it read is known once it ended
             case "response_item" -> {
