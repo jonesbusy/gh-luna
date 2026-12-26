@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -202,8 +203,45 @@ public record AgentQuestion(
                     .findFirst();
         }
 
+        /** A copy to change by name, so no two components can be swapped. */
+        private final class Copy {
+            Optional<Tab> tab = InTab.this.tab;
+            boolean opening = InTab.this.opening;
+            List<Pending> pending = InTab.this.pending;
+            List<Pending> kept = InTab.this.kept;
+            Conversation record = InTab.this.record;
+            boolean blocked = InTab.this.blocked;
+            boolean stopped = InTab.this.stopped;
+            Optional<String> failure = InTab.this.failure;
+            boolean closing = InTab.this.closing;
+
+            InTab made() {
+                return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, closing);
+            }
+        }
+
+        private InTab copy(Consumer<Copy> change) {
+            Copy copy = new Copy();
+            change.accept(copy);
+            return copy.made();
+        }
+
+        /** Herdr has it open: {@code ready} is whether its agent takes a message, rather than waits for the user. */
+        InTab opened(Tab value, boolean ready) {
+            return copy(next -> {
+                next.tab = Optional.of(value);
+                next.opening = false;
+                next.blocked = !ready;
+                next.failure = Optional.empty();
+            });
+        }
+
         InTab withTab(Optional<Tab> value, boolean isOpening) {
-            return new InTab(value, isOpening, pending, kept, record, false, stopped, failure, closing);
+            return copy(next -> {
+                next.tab = value;
+                next.opening = isOpening;
+                next.blocked = false;
+            });
         }
 
         InTab withRecord(Conversation value) {
@@ -213,42 +251,43 @@ public record AgentQuestion(
                     .toList();
             boolean arrived = left.size() < pending.size() || still.size() < kept.size();
             boolean newTurn = value.turns().size() > record.turns().size();
-            return new InTab(
-                    tab,
-                    opening,
-                    left,
-                    still,
-                    value,
-                    blocked,
-                    stopped && !newTurn && !arrived,
-                    newTurn || arrived ? Optional.empty() : failure,
-                    closing);
+            return copy(next -> {
+                next.pending = left;
+                next.kept = still;
+                next.record = value;
+                next.stopped = stopped && !newTurn && !arrived;
+                next.failure = newTurn || arrived ? Optional.empty() : failure;
+            });
         }
 
         InTab withBlocked(boolean value) {
-            return new InTab(tab, opening, pending, kept, record, value, stopped, failure, closing);
+            return copy(next -> next.blocked = value);
         }
 
         /** What was given up is dropped: the editor offered it with this message. */
         InTab sending(String message) {
-            List<Pending> next = new ArrayList<>(pending);
-            next.add(new Pending(message, record.turns().size(), Delivery.WAITING));
-            return new InTab(tab, tab.isEmpty(), next, List.of(), record, false, false, Optional.empty(), closing);
+            List<Pending> messages = new ArrayList<>(pending);
+            messages.add(new Pending(message, record.turns().size(), Delivery.WAITING));
+            return copy(next -> {
+                next.opening = tab.isEmpty();
+                next.pending = messages;
+                next.kept = List.of();
+                next.blocked = false;
+                next.stopped = false;
+                next.failure = Optional.empty();
+            });
         }
 
         /** {@code message} went, though {@code x} may have given it up while it did. */
         InTab submitted(String message, Delivery delivery) {
             boolean given = pending.stream().noneMatch(each -> goes(each, message));
-            return new InTab(
-                    tab,
-                    opening,
-                    given ? pending : marked(pending, message, delivery),
-                    given ? marked(kept, message, delivery) : kept,
-                    record,
-                    blocked,
-                    stopped,
-                    failure,
-                    closing);
+            return copy(next -> {
+                if (given) {
+                    next.kept = marked(kept, message, delivery);
+                } else {
+                    next.pending = marked(pending, message, delivery);
+                }
+            });
         }
 
         private static boolean goes(Pending each, String message) {
@@ -275,7 +314,12 @@ public record AgentQuestion(
         }
 
         InTab asStopped() {
-            return new InTab(tab, opening, List.of(), givenUp(), record, false, true, failure, closing);
+            return copy(next -> {
+                next.pending = List.of();
+                next.kept = givenUp();
+                next.blocked = false;
+                next.stopped = true;
+            });
         }
 
         InTab rejected(String why) {
@@ -284,15 +328,27 @@ public record AgentQuestion(
                             ? new Pending(each.text(), each.known(), each.delivery(), Optional.of(why))
                             : each)
                     .toList();
-            return new InTab(tab, false, List.of(), drafts, record, blocked, stopped, Optional.empty(), closing);
+            return copy(next -> {
+                next.opening = false;
+                next.pending = List.of();
+                next.kept = drafts;
+                next.failure = Optional.empty();
+            });
         }
 
         InTab failed(String why) {
-            return new InTab(tab, false, List.of(), givenUp(), record, false, false, Optional.of(why), closing);
+            return copy(next -> {
+                next.opening = false;
+                next.pending = List.of();
+                next.kept = givenUp();
+                next.blocked = false;
+                next.stopped = false;
+                next.failure = Optional.of(why);
+            });
         }
 
         InTab asClosing(boolean value) {
-            return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, value);
+            return copy(next -> next.closing = value);
         }
     }
 
@@ -599,18 +655,7 @@ public record AgentQuestion(
 
     /** Herdr opened the tab, with the agent's id of the conversation, or found it open still. */
     AgentQuestion tabOpened(Tab tab, String id, boolean ready, Instant now) {
-        InTab current = inTab.orElseThrow();
-        InTab next = new InTab(
-                Optional.of(tab),
-                false,
-                current.pending(),
-                current.kept(),
-                current.record(),
-                !ready,
-                current.stopped(),
-                Optional.empty(),
-                current.closing());
-        return withSession(Optional.of(id)).fromTab(next, now);
+        return withSession(Optional.of(id)).fromTab(inTab.orElseThrow().opened(tab, ready), now);
     }
 
     /** How Herdr says the agent stands: it waits for the user, or not; or its tab is gone. */
