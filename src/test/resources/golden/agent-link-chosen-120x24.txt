@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
+╭ Local cl╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────────────────────────────╮ GitHub ─╮
+│ Path    │ ✓ Answered in 0:00 · background                                                                  │         │
+│ Branch  │ Q  Why is the start slow?                                                                        │         │
+│ Changes │ Reported in #12 and fixed by quarkusio/quarkus#34, in octocat/gh-luna@abc1234.                   │         │
+╰─────────│                                                                                                  │         │
+╭ Commits │                                                                                                  │         │
+│ asking G│                                                                                                  │         │
+│         │                                                                                                  │         │
+╰─────────│                                                                                                  │─────────╯
+╭ Files 3 │                                                                                                  │─────────╮
+│ ▶ src/  │                                                                                                  │         │
+│ README.m│                                                                                                  │         │
+│ pom.xml │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+│         │                                                                                                  │         │
+╰─────────│ del remove · y copy · n new question · esc close                                                 │─────────╯
+ main is u╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  del  remove  esc  close  ]  link  enter  open  o  browser  O  copy  J  links  y  copy  ↑↓  scroll  q  quit    ✓ 13:00

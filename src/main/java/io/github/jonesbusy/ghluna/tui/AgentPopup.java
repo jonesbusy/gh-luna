@@ -210,6 +210,7 @@ public sealed interface AgentPopup {
      * @param opening whether the conversation opens in the agent's own interface
      * @param note feedback for the current answer
      * @param removal the run as it was when Delete opened the confirmation
+     * @param links the links of the conversation, and the one chosen
      */
     record Showing(
             long runId,
@@ -217,7 +218,8 @@ public sealed interface AgentPopup {
             boolean following,
             Opening opening,
             Optional<String> note,
-            Optional<AgentQuestion> removal)
+            Optional<AgentQuestion> removal,
+            ConversationLinks links)
             implements AgentPopup {
 
         /** The way to the agent's own interface: asked first, then waited for. */
@@ -228,23 +230,39 @@ public sealed interface AgentPopup {
         }
 
         static Showing of(long runId) {
-            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty());
+            return new Showing(runId, 0, true, Opening.NO, Optional.empty(), Optional.empty(), ConversationLinks.NONE);
         }
 
         Showing scrolled(int value, boolean follow) {
-            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal);
+            return new Showing(runId, Math.max(0, value), follow, opening, Optional.empty(), removal, links);
         }
 
         Showing withNote(String value) {
-            return new Showing(runId, scroll, following, opening, Optional.of(value), removal);
+            return new Showing(runId, scroll, following, opening, Optional.of(value), removal, links);
         }
 
         Showing withOpening(Opening value) {
-            return new Showing(runId, scroll, following, value, Optional.empty(), removal);
+            return new Showing(runId, scroll, following, value, Optional.empty(), removal, links);
         }
 
         Showing withRemoval(Optional<AgentQuestion> value) {
-            return new Showing(runId, scroll, following, opening, note, value);
+            return new Showing(runId, scroll, following, opening, note, value, links);
+        }
+
+        Showing withLinks(ConversationLinks value) {
+            return new Showing(runId, scroll, following, opening, Optional.empty(), removal, value);
+        }
+
+        /** As it is left for an item it links to: nothing asked nor listed, the scroll and the chosen link kept. */
+        Showing left() {
+            return new Showing(
+                    runId,
+                    scroll,
+                    following,
+                    Opening.NO,
+                    Optional.empty(),
+                    Optional.empty(),
+                    links.withList(Optional.empty()).withAsked(Optional.empty()));
         }
     }
 }

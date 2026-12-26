@@ -2125,7 +2125,7 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(": ;", "Ask a coding agent; ; every run, its answer"),
+                            new Hint(": ;", "Ask a coding agent; ; answers, ] J their links"),
                             new Hint("tab", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",

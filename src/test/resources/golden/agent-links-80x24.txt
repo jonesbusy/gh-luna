@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✓ Answered in 0:00 · background                                          │ │
+│ │ Q  Why is the start slow?                                                │ │
+│ │ Reported in #12 and fixed by quarkusio/quarkus#34, in                    │ │
+╰─│ octocat/gh-luna@abc1234.                                                 │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │ ╭ Links in Claude Code's answer ───────────────────────────────────────╮ │ │
+│ │ │› · #12                                                               │ │ │
+│ │ │  · quarkusio/quarkus#34                                              │ │ │
+╰─│ │ ⋯ Asking GitHub for the titles                                       │ │─╯
+╭ │ │                                                                      │ │─╮
+│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ del remove · y copy · n new question · esc close                         │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

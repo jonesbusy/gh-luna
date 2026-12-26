@@ -32,10 +32,10 @@ class AgentAnswerTextTest {
     @Test
     void whileItArrivesItReadsAsOnceItEnded() {
         String answer = "# Build\n\nIt uses **Maven**.\n\n- one\n- two";
-        List<String> running = AgentAnswerText.rows(answer, 60, false).stream()
+        List<String> running = AgentAnswerText.rows(answer, 60, CommentText.Links.NONE, false).stream()
                 .map(CommentText.Row::text)
                 .toList();
-        List<String> ended = AgentAnswerText.rows(answer, 60, true).stream()
+        List<String> ended = AgentAnswerText.rows(answer, 60, CommentText.Links.NONE, true).stream()
                 .map(CommentText.Row::text)
                 .toList();
         assertEquals(ended, running);
@@ -44,8 +44,8 @@ class AgentAnswerTextTest {
     @Test
     void theWholeParagraphsAreNotLaidOutAgainForAWord() {
         String start = "First paragraph.\n\nSecond paragraph.\n\nThird";
-        List<CommentText.Row> before = AgentAnswerText.rows(start, 60, false);
-        List<CommentText.Row> after = AgentAnswerText.rows(start + " grows", 60, false);
+        List<CommentText.Row> before = AgentAnswerText.rows(start, 60, CommentText.Links.NONE, false);
+        List<CommentText.Row> after = AgentAnswerText.rows(start + " grows", 60, CommentText.Links.NONE, false);
         // The rows of the first two paragraphs are the very same objects: they were kept, not laid out again
         assertSame(before.getFirst(), after.getFirst());
         assertEquals("Third grows", after.getLast().text());
