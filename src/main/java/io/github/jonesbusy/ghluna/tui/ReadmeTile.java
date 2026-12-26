@@ -41,7 +41,8 @@ public record ReadmeTile(
                 base.root(),
                 value.map(ContentClient.Readme::path).orElse(""),
                 same ? links.badges() : Map.of(),
-                base.repo());
+                base.repo(),
+                base.inCode());
         // The focus goes back to the files when there is nothing left to scroll
         return new ReadmeTile(true, value, Optional.empty(), same ? scroll : 0, focused && value.isPresent(), next);
     }

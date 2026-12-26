@@ -346,4 +346,26 @@ class AgentLinksTest {
         model.update(Command.OPEN);
         assertTrue(model.state().agents().runs().isEmpty());
     }
+
+    @Test
+    void jOpensAReferenceTheAgentWroteBetweenBackticks() {
+        AppModel model = answered("Opened `#1234`.");
+        assertTrue(hints(model).contains("J links"), hints(model).toString());
+
+        Effect.ResolveReference asked = resolving(model.update(Command.LINKED));
+        assertEquals(1234, asked.number());
+        model.onReference(asked.requestId(), WorkItem.Kind.PULL_REQUEST);
+        assertEquals(1234, model.state().open().work().pull().orElseThrow().number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().agents().popup().isPresent());
+    }
+
+    @Test
+    void onlyAReferenceAloneInACodeSpanLinks() {
+        AppModel model = answered("Ran `git commit -m 'fix #5'`, see `quarkusio/quarkus#34`.\n\n```\n#6\n```");
+        assertEquals(
+                List.of("https://github.com/quarkusio/quarkus/issues/34"),
+                links(model).stream().map(CommentText.Link::target).toList());
+        assertEquals(List.of(), CommentText.mentions("See `#12`", "octocat/gh-luna"), "GitHub links none in code");
+    }
 }

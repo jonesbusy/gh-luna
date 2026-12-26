@@ -127,24 +127,36 @@ public final class CommentText {
      * @param badges what each GitHub Actions badge says ({@code passing}, {@code failing}), by its image's address
      * @param repo the repository the text belongs to, such as {@code owner/name}, which a short reference such as
      *     {@code #12} or {@code GH-12} names; empty when unknown, and then only a reference naming its repository links
+     * @param inCode whether a code span that holds a short reference and nothing else links too, as agents often write
+     *     them; GitHub links none in code
      */
-    public record Links(Optional<String> root, String path, Map<String, String> badges, Optional<String> repo) {
+    public record Links(
+            Optional<String> root, String path, Map<String, String> badges, Optional<String> repo, boolean inCode) {
 
-        public static final Links NONE = new Links(Optional.empty(), "", Map.of(), Optional.empty());
+        public static final Links NONE = new Links(Optional.empty(), "", Map.of(), Optional.empty(), false);
 
         /** Links of the file at {@code path} in {@code repo}, on {@code ref} (a branch, or {@code HEAD}). */
         public static Links of(String repo, String ref, String path) {
             return new Links(
-                    Optional.of(Browser.GITHUB + repo + "/blob/" + ref + "/"), path, Map.of(), Optional.of(repo));
+                    Optional.of(Browser.GITHUB + repo + "/blob/" + ref + "/"),
+                    path,
+                    Map.of(),
+                    Optional.of(repo),
+                    false);
         }
 
         /** Links of a comment or a description in {@code repo}, such as {@code owner/name}: {@code #12} leads there. */
         public static Links in(String repo) {
-            return new Links(Optional.empty(), "", Map.of(), Optional.of(repo));
+            return new Links(Optional.empty(), "", Map.of(), Optional.of(repo), false);
+        }
+
+        /** Links of what a coding agent wrote about {@code repo}: a reference alone in a code span counts too. */
+        static Links ofAgent(String repo) {
+            return new Links(Optional.empty(), "", Map.of(), Optional.of(repo), true);
         }
 
         public Links withBadges(Map<String, String> value) {
-            return new Links(root, path, Map.copyOf(value), repo);
+            return new Links(root, path, Map.copyOf(value), repo, inCode);
         }
 
         /** The address a link leads to: as written when absolute, otherwise from the root and the file's folder. */
@@ -1090,7 +1102,9 @@ public final class CommentText {
         matcher.useTransparentBounds(true).useAnchoringBounds(false);
         int at = from;
         while (matcher.find()) {
-            String target = code.get(matcher.start(), matcher.end()).isEmpty() ? reference(matcher, links) : "";
+            boolean linked = code.get(matcher.start(), matcher.end()).isEmpty()
+                    || links.inCode() && isCodeSpan(code, matcher.start(), matcher.end());
+            String target = linked ? reference(matcher, links) : "";
             if (target.isEmpty()) {
                 continue;
             }
@@ -1101,6 +1115,11 @@ public final class CommentText {
             at = matcher.end();
         }
         out.append(text, at, to);
+    }
+
+    /** Whether characters {@code from} to {@code to} are a whole code span, rather than a part of one. */
+    private static boolean isCodeSpan(BitSet code, int from, int to) {
+        return code.nextClearBit(from) == to && (from == 0 || !code.get(from - 1));
     }
 
     /** The GitHub page a matched reference names, or empty when it names none. */
@@ -1174,7 +1193,12 @@ public final class CommentText {
      * its links to their pages, outside code, as they read as links. A commit is not one.
      */
     static List<Numbered> mentions(String body, String repo) {
-        return links(layout(body, MENTIONS_WIDTH, Links.in(repo))).stream()
+        return mentions(body, Links.in(repo));
+    }
+
+    /** The same, as {@code links} reads them. */
+    static List<Numbered> mentions(String body, Links links) {
+        return links(layout(body, MENTIONS_WIDTH, links)).stream()
                 .map(link -> numbered(link.target()))
                 .flatMap(Optional::stream)
                 .distinct()
