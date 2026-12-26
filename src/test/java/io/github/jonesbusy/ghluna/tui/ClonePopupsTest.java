@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -408,7 +409,7 @@ class ClonePopupsTest {
     }
 
     @Test
-    void aWorktreeIsAddedBesideTheMainOneOpenedAndRemoved() {
+    void aWorktreeIsAddedInTheFolderOfItsCloneOpenedAndRemoved() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
         assertEquals(Effect.CloneList.WORKTREES, read.list());
@@ -424,8 +425,12 @@ class ClonePopupsTest {
         model.update(Command.COMPLETE);
         model.update(Command.OPEN);
         assertEquals(
-                Optional.of(
-                        new CloneChange.AddWorktree(Path.of("/work/gh-luna.worktrees/feat-zed"), "feat/zed", false)),
+                Optional.of(new CloneChange.AddWorktree(
+                        new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees"))
+                                .of(CloneFixtures.CLONE)
+                                .resolve("feat-zed"),
+                        "feat/zed",
+                        false)),
                 popup(model, RepoPopup.Worktrees.class).list().proposed());
         // Esc goes back to the name, Esc again stops typing
         model.update(Command.CLOSE_OVERLAY);

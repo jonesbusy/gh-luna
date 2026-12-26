@@ -145,16 +145,40 @@ public final class CloneFinder {
     /**
      * Where a new clone goes for gh-luna started in {@code root}: {@code root} itself, or, when it is inside a clone,
      * the folder that holds that clone, so a clone never lands inside the one gh-luna runs in. Only the nearest clone
-     * counts: a home folder kept in git must not send clones to its parent.
+     * counts: a home folder kept in git must not send clones to its parent. From a linked worktree it is the folder that
+     * holds its main clone, as gh-luna keeps worktrees in its own data folder.
      */
     public static Path cloneRoot(Path root) {
         Path dir = root.toAbsolutePath().normalize();
         for (Path walk = dir; walk != null; walk = walk.getParent()) {
             if (hasGitEntry(walk)) {
-                return walk.getParent() == null ? dir : walk.getParent();
+                Path clone = mainClone(walk).orElse(walk);
+                return clone.getParent() == null ? dir : clone.getParent();
             }
         }
         return dir;
+    }
+
+    /** The main clone of the linked worktree {@code dir}, whose .git file names {@code <clone>/.git/worktrees/<id>}. */
+    private static Optional<Path> mainClone(Path dir) {
+        Path entry = dir.resolve(".git");
+        if (!Files.isRegularFile(entry)) {
+            return Optional.empty();
+        }
+        try {
+            String text = Files.readString(entry).strip();
+            if (!text.startsWith("gitdir:")) {
+                return Optional.empty();
+            }
+            Path worktrees = dir.resolve(text.substring("gitdir:".length()).strip())
+                    .normalize()
+                    .getParent();
+            return worktrees != null && worktrees.endsWith(Path.of(".git", "worktrees"))
+                    ? Optional.ofNullable(worktrees.getParent().getParent())
+                    : Optional.empty();
+        } catch (IOException | InvalidPathException unreadable) {
+            return Optional.empty();
+        }
     }
 
     private static List<Path> children(Path dir) {

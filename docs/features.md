@@ -581,8 +581,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Worktrees:** `Y` lists the clone's worktrees, the main one first: the branch (or the detached commit), `locked`,
   `✗ gone` when the folder was deleted by hand, the path, and `●` on the one the overview shows. `Enter` opens one on
   the overview, as the same repository. `a` types a branch, which `Tab` completes, and adds a worktree for it in
-  `<clone>.worktrees/<branch>` (a `/` becomes `-`), beside the clone, so the scan lists the clone once; a name no
-  branch has creates the branch from the checked-out commit. `space` marks a worktree (or unmarks it) and `Ctrl+A` marks
+  [gh-luna's own `worktrees` folder](configuration.md#worktrees), under `<clone>-<hash>/<branch>` (a `/` becomes `-`),
+  so nothing is added beside the clone; a name no branch has creates the branch from the checked-out commit. `space` marks a worktree (or unmarks it) and `Ctrl+A` marks
   every one that can go, or unmarks them when all are marked; a refused one says why: the main worktree, the one on
   screen, a locked one. `Delete` removes the marked worktrees, or the one under the cursor when none is marked
   (`git worktree remove --force`), after one confirmation that names them and warns that uncommitted changes, untracked
@@ -1378,7 +1378,7 @@ item number when you start from an issue or pull request. From an issue it also 
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
 2. Type your instructions and press `Ctrl+S`. In Write, this creates the worktree and starts the agent.
-3. Git creates a linked worktree beside the clone on a fresh `luna/<id>` branch, from the commit checked out in the
+3. Git creates a linked worktree in [gh-luna's own `worktrees` folder](configuration.md#worktrees) on a fresh `luna/<id>` branch, from the commit checked out in the
    clone. Your current branch, index and local edits stay in place. The worktree inherits the trust you gave the clone
    when each of its agent files is one you trusted there. Otherwise, as when you edited one in the clone without
    committing it, gh-luna asks: `Enter` trusts the new folder, `Esc` cancels the launch and leaves the checkout for
@@ -1568,7 +1568,7 @@ The full list of writes:
   marked files or every change (git's hooks run), push the branch (to the remote you pick when there are several),
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
   it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
-  [blocked remotes](configuration.md#blocked-remotes)), add a worktree beside the clone (with a new branch when the
+  [blocked remotes](configuration.md#blocked-remotes)), add a worktree in [gh-luna's own folder](configuration.md#worktrees) (with a new branch when the
   name has none), remove worktrees with their uncommitted changes (`git worktree remove --force`), prune worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote
   (`git push <remote> :refs/tags/<tag>`), or both, reset a clone to its upstream, fast-forward the

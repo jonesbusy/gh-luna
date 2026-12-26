@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.node.MissingNode;
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Failed;
 import io.github.jonesbusy.ghluna.agent.AgentEvent.Reason;
 import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -475,7 +476,12 @@ class RealAgentsIT {
         AgentTrust trust = new AgentTrust(git, root.resolve("trust"));
         trust.trust(trust.inspect(source));
         AgentTasks tasks = new AgentTasks(git, trust, agents);
-        AgentTask task = AgentTask.plan(new RepoRef("octo", "source"), source, AgentKind.PI, "PR #12");
+        AgentTask task = AgentTask.plan(
+                new RepoRef("octo", "source"),
+                source,
+                AgentKind.PI,
+                "PR #12",
+                new WorktreeFolders(source.resolveSibling("worktrees")));
         try {
             tasks.prepare(task, "HEAD");
             Tab tab = tasks.launch(task).tab();
