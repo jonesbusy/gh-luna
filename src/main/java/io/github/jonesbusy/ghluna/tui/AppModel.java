@@ -18141,9 +18141,8 @@ public final class AppModel {
                         run,
                         // A recovery started before deletion may still contain this tab.
                         agents.list().checking(0),
-                        run.tabOpen()
-                                ? "Removed task. Check Herdr tab. Worktree kept in Y"
-                                : "Removed task. Worktree kept in Y");
+                        "Removed task." + (run.tabOpen() ? " Check Herdr tab." : "")
+                                + (run.hasWorktree() ? " Worktree kept in Y" : " Its worktree was gone already"));
             }
             countCleanup(id, error.isEmpty());
         });

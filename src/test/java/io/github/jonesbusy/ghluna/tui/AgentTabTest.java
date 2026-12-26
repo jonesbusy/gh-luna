@@ -1096,6 +1096,21 @@ class AgentTabTest {
     }
 
     @Test
+    void removingATaskWhoseWorktreeIsGoneDoesNotSayItIsKept() {
+        AgentTask task = task();
+        AppModel model = finished(task);
+        long id = idOf(model, task);
+        model.onWorktreeGone(id);
+        model.onTabState(id, Tab.State.GONE, false);
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        model.onCleaned(id, Optional.empty());
+
+        String said = model.state().agents().list().note().orElseThrow().text();
+        assertFalse(said.contains("Worktree kept"), said);
+    }
+
+    @Test
     void theWorktreesOfTasksWithoutATabAreLookedForAgain() {
         AgentTask task = task();
         AppModel model = finished(task);
