@@ -525,8 +525,10 @@ public class Git {
                 done -> progress.accept(done, worktrees.size()));
         int removed = 0;
         List<String> reasons = new ArrayList<>();
-        for (Optional<IOException> outcome : outcomes) {
-            if (outcome.isEmpty()) {
+        for (int i = 0; i < outcomes.size(); i++) {
+            Optional<IOException> outcome = outcomes.get(i);
+            // Git first reads the entry of every worktree, and fails when another removal is deleting one
+            if (outcome.isEmpty() || (worktrees.size() > 1 && removedAlone(repository, worktrees.get(i), listed))) {
                 removed++;
             } else {
                 reasons.add(outcome.get().getMessage());
@@ -542,6 +544,15 @@ public class Git {
         }
         throw new IOException(
                 "removed " + removed + " of " + worktrees.size() + " worktrees, left: " + String.join("; ", reasons));
+    }
+
+    private boolean removedAlone(Path repository, GitWorktree worktree, List<GitWorktree> listed) {
+        try {
+            removeWorktree(repository, worktree, listed);
+            return true;
+        } catch (IOException stillRefused) {
+            return false;
+        }
     }
 
     /** Forced, so that uncommitted changes go too: the worktree must still be the one the user confirmed. */
