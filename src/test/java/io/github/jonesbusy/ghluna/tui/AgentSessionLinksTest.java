@@ -89,7 +89,7 @@ class AgentSessionLinksTest {
     }
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     private static String row(AppModel model, int width) {
@@ -120,9 +120,9 @@ class AgentSessionLinksTest {
 
         List<Long> ids =
                 model.state().agents().runs().stream().map(AgentQuestion::id).toList();
-        model.onTabState(ids.getFirst(), Tab.State.GONE);
+        model.onTabState(ids.getFirst(), Tab.State.GONE, false);
         assertTrue(row(model, 80).contains("⋯ agent "), "one still works");
-        model.onTabState(ids.getLast(), Tab.State.GONE);
+        model.onTabState(ids.getLast(), Tab.State.GONE, false);
         assertFalse(row(model, 80).contains("agent"), row(model, 80));
     }
 
@@ -298,6 +298,45 @@ class AgentSessionLinksTest {
         assertTrue(shown(model).isPresent());
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(Screen.AGENTS, model.state().screen());
+    }
+
+    @Test
+    void jIsOfferedForWhatTheAnswerNamesAndForThePullRequestOfTheBranch() {
+        AppModel model = with(working(reading("")));
+        long id = run(model).id();
+        model.onAgentRecorded(
+                id,
+                new Conversation(
+                        List.of(new Conversation.Turn(
+                                "Look", "It is #12", Conversation.Ending.DONE, Optional.empty(), "")),
+                        false,
+                        Optional.empty()));
+        model.update(Command.SHOW_AGENTS);
+        assertTrue(hinted(model, "J", "linked"));
+
+        AgentTask task = reading("");
+        model = with(working(task));
+        model.onPulls(model.state().open().listsId(), new Items.Ready(List.of(onBranch(task.branch()))));
+        model.update(Command.SHOW_AGENTS);
+        assertTrue(hinted(model, "J", "linked"));
+        model.update(Command.OPEN);
+        assertTrue(hinted(model, "J", "links"), AppView.hintsFor(model.state()).toString());
+    }
+
+    private static WorkItem onBranch(String branch) {
+        WorkItem item = PullFixtures.item(42);
+        return new WorkItem(
+                item.kind(),
+                item.repo(),
+                item.number(),
+                item.title(),
+                item.author(),
+                item.state(),
+                item.draft(),
+                Optional.of(branch),
+                List.of(),
+                item.updatedAt(),
+                item.url());
     }
 
     @Test

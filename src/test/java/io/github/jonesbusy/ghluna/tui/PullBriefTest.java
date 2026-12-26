@@ -107,7 +107,7 @@ class PullBriefTest {
     }
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     @Test

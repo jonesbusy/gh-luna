@@ -801,8 +801,10 @@ public final class KeyMap {
     public static final List<Hint> SOURCE_HINTS =
             List.of(new Hint("↑↓", "choose"), new Hint("enter", "show"), new Hint("esc", "close"));
 
-    /** The agent popup while it looks for the agents, or says why none can be asked. */
-    public static final List<Hint> AGENT_CLOSE_HINTS = List.of(new Hint("esc", "close"), new Hint("q", "quit"));
+    /** The agent popup while it looks for the agents, or says why none can be asked; {@code esc} is what Esc does. */
+    public static List<Hint> agentLeaveHints(String esc) {
+        return List.of(new Hint("esc", esc), new Hint("q", "quit"));
+    }
 
     /** The agent popup's question whether to trust the folder. */
     public static final List<Hint> AGENT_TRUST_HINTS =
@@ -866,7 +868,7 @@ public final class KeyMap {
      * @param reply whether the selected run accepts a message
      * @param escapable whether Esc has a note or a keyword to clear before it leaves
      * @param back where Esc goes then
-     * @param linked whether the selected run is about an issue or a pull request, which J opens
+     * @param linked whether the selected run is about an issue or a pull request, or names one, which J opens
      */
     public static List<Hint> agentsHints(
             boolean selected,
@@ -915,13 +917,17 @@ public final class KeyMap {
      * A run that ended.
      *
      * @param continuable whether its conversation can go on
-     * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
+     * @param tabbed whether it is in a tab of Herdr
+     * @param reachable whether that tab is open, so {@code t} goes there even when the conversation cannot go on
      * @param removable whether Delete can remove the conversation
      */
-    public static List<Hint> agentEndedHints(boolean continuable, boolean tabbed, boolean removable) {
+    public static List<Hint> agentEndedHints(
+            boolean continuable, boolean tabbed, boolean reachable, boolean removable) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (continuable) {
             hints.add(new Hint("R", "reply"));
+        }
+        if (continuable || reachable) {
             hints.add(new Hint("t", tabbed ? "go to tab" : "open in Herdr"));
         }
         hints.add(new Hint("y", "copy"));

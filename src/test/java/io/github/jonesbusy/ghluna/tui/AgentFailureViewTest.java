@@ -17,7 +17,7 @@ class AgentFailureViewTest {
     private static final Pattern POSITION = Pattern.compile("lines (\\d+)–(\\d+) of (\\d+)");
 
     private static AgentQuestion run(AppModel model) {
-        return model.state().agents().latest().orElseThrow();
+        return model.state().agents().runs().getLast();
     }
 
     private static Matcher position(String frame) {
