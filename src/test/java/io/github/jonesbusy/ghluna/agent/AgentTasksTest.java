@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
@@ -69,7 +70,12 @@ class AgentTasksTest {
     }
 
     AgentTask plan() {
-        return AgentTask.plan(new RepoRef("octo", "repo"), source, AgentKind.CLAUDE, "Issue #5");
+        return AgentTask.plan(
+                new RepoRef("octo", "repo"),
+                source,
+                AgentKind.CLAUDE,
+                "Issue #5",
+                new WorktreeFolders(root.resolve("worktrees")));
     }
 
     @Test
@@ -118,6 +124,36 @@ class AgentTasksTest {
         AgentTask other = plan();
         assertFalse(tasks.prepare(other, "HEAD").trusted());
         assertThrows(IOException.class, () -> tasks.launch(other));
+    }
+
+    @Test
+    void theWorktreeIsInTheDataFolderAndNothingIsAddedBesideTheClone() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "HEAD");
+        assertEquals(
+                new WorktreeFolders(root.resolve("worktrees")).of(source),
+                task.folder().getParent());
+        try (var beside = Files.list(root)) {
+            assertTrue(beside.noneMatch(path -> path.getFileName().toString().startsWith("luna-")));
+        }
+    }
+
+    @Test
+    void aTaskIsFoundInItsWorktreeAlsoBesideTheCloneFromAnOlderGhLuna() throws IOException {
+        AgentTask placed = plan();
+        AgentTask older =
+                new AgentTask(placed.key(), placed.repo(), source, placed.kind(), placed.session(), placed.context());
+        assertEquals(root.resolve("luna-" + placed.id()), older.folder());
+        for (AgentTask task : List.of(placed, older)) {
+            Tab tab = new Tab("p7", "term7", Herdr.name(task.kind(), task.session()));
+            String token = new PaneIdentity(task, true).encode(tab);
+            assertTrue(token.startsWith(task == placed ? "W2." : "W1."), token);
+            assertTrue(new Tab(tab.pane(), tab.terminal(), tab.name(), Optional.of(token)).writable());
+            PaneIdentity found = PaneIdentity.decode(
+                            new Tab(tab.pane(), tab.terminal(), tab.name(), Optional.of(token)))
+                    .identity();
+            assertEquals(new PaneIdentity(task, true), found);
+        }
     }
 
     @Test
@@ -431,7 +467,8 @@ class AgentTasksTest {
     @Test
     void codexRecoversTheActualThread() throws IOException {
         program("codex", "exit 1");
-        AgentTask task = AgentTask.plan(plan().repo(), source, AgentKind.CODEX, "");
+        AgentTask task = AgentTask.plan(
+                plan().repo(), source, AgentKind.CODEX, "", new WorktreeFolders(root.resolve("worktrees")));
         trust.trust(tasks.prepare(task, "main"));
         String id = "01a2af33-476e-7c02-8a40-3e9d1b6f2c55";
         program(

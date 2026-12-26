@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -869,7 +870,14 @@ class AppModelTest {
     /** Inside the clone of the fork GH_LUNA, with gh-luna started in {@code root}. */
     private static AppModel insideForkClone(Path root, Optional<RepoRef> requested) {
         AppModel model = new AppModel(
-                new AppModel.Startup(root, Optional.of(forkClone()), requested, false, ROOT), TestClock.FIXED);
+                new AppModel.Startup(
+                        root,
+                        Optional.of(forkClone()),
+                        requested,
+                        false,
+                        ROOT,
+                        new WorktreeFolders(Path.of("/data/worktrees"))),
+                TestClock.FIXED);
         model.start();
         return model;
     }

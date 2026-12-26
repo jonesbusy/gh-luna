@@ -22,6 +22,7 @@ import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AlertClosure;
 import io.github.jonesbusy.ghluna.github.AsyncMerge;
@@ -159,16 +160,19 @@ public final class AppModel {
      *
      * @param root the folder scanned for clones
      * @param cloneRoot where a new clone goes: {@code root}, or the folder that holds the clone {@code root} is in
+     * @param worktrees where a new worktree goes
      */
     public record Startup(
             Path root,
             Optional<LocalClone> enclosing,
             Optional<RepoRef> requested,
             boolean forcePicker,
-            Path cloneRoot) {
+            Path cloneRoot,
+            WorktreeFolders worktrees) {
 
+        /** For a sample screen or a test: everything goes under {@code root}. */
         public Startup(Path root, Optional<LocalClone> enclosing, Optional<RepoRef> requested, boolean forcePicker) {
-            this(root, enclosing, requested, forcePicker, root);
+            this(root, enclosing, requested, forcePicker, root, new WorktreeFolders(root.resolve("worktrees")));
         }
     }
 
@@ -1269,6 +1273,9 @@ public final class AppModel {
     /** The root of every repository opened ({@link Startup#cloneRoot}): a clone made with c never lands in another. */
     private final Path cloneRoot;
 
+    /** Where a new worktree goes, from {@code Y} or for a Write task. */
+    private final WorktreeFolders worktreeFolders;
+
     /** The clone gh-luna was started in, which a scan from below its top never finds. */
     private final Optional<LocalClone> enclosing;
 
@@ -1282,6 +1289,7 @@ public final class AppModel {
     public AppModel(Startup startup, Clock clock) {
         this.clock = clock;
         this.cloneRoot = startup.cloneRoot();
+        this.worktreeFolders = startup.worktrees();
         this.enclosing = startup.enclosing();
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
         PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
@@ -8658,7 +8666,7 @@ public final class AppModel {
         }
         long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(RepoPopup.Worktrees.loading(id, open.path().orElseThrow()));
+        setRepoPopup(RepoPopup.Worktrees.loading(id, open.path().orElseThrow(), worktreeFolders));
         return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.WORKTREES);
     }
 
@@ -17396,7 +17404,8 @@ public final class AppModel {
                 question = asking.repo().fullName() + " " + plan.context() + "\n" + question;
             }
             if (asking.write()) {
-                AgentTask task = AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context());
+                AgentTask task =
+                        AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context(), worktreeFolders);
                 AgentQuestion run = AgentQuestion.task(id, task, question, question + added, now());
                 agents = agents.started(run).withChosen(asking.kind());
                 preparing = id;

@@ -17,6 +17,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.NoSuchFileException;
@@ -857,7 +858,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools();
         Recorded answers = new Recorded();
         AgentWork work = quick(tools, answers);
-        AgentTask task = AgentTask.plan(new RepoRef("octo", "repo"), CLONE, AgentKind.CLAUDE, "");
+        AgentTask task = AgentTask.plan(
+                new RepoRef("octo", "repo"),
+                CLONE,
+                AgentKind.CLAUDE,
+                "",
+                new WorktreeFolders(CLONE.resolveSibling("worktrees")));
         work.talk(1, AgentKind.CLAUDE, CLONE, Optional.empty(), Optional.empty(), Optional.empty(), "t", false);
         answers.until(Agents.Opened.class);
         tools.removal = new AgentTasks.Removal.Uncommitted(List.of("a"));

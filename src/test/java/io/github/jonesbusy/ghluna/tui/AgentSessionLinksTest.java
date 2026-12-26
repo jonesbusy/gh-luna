@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -25,8 +26,12 @@ import org.junit.jupiter.api.Test;
 /** From an issue or a pull request to the agent sessions on it, and back: the mark in the lists, and J both ways. */
 class AgentSessionLinksTest {
 
-    private static final AgentTask TASK =
-            AgentTask.plan(PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, "Issue #7");
+    private static final AgentTask TASK = AgentTask.plan(
+            PullFixtures.GH_LUNA,
+            CloneFixtures.CLONE,
+            AgentKind.CLAUDE,
+            "Issue #7",
+            new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees")));
     private static final Linked FIX =
             PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Add the thing", WorkItem.State.OPEN);
 
@@ -42,7 +47,12 @@ class AgentSessionLinksTest {
     }
 
     private static AgentTask reading(String context) {
-        return AgentTask.plan(PullFixtures.GH_LUNA, CloneFixtures.CLONE, AgentKind.CLAUDE, context);
+        return AgentTask.plan(
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.CLAUDE,
+                context,
+                new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees")));
     }
 
     private static AppModel with(AgentTasks.Recovered... saved) {
