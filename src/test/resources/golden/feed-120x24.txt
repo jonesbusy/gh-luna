@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                                                            v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories                                                   v1.2.3
 ╭ Feed 8 events ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ › hubot                 merged        #42 Show the activity feed                    octocat/gh-luna               5m │
 │   monalisa              pushed ×2     to main                                       octocat/dotfiles             10m │
@@ -21,4 +21,4 @@
 │ hubot merged · octocat/gh-luna · 5m ago                                                                              │
 │ https://github.com/octocat/gh-luna/events/1                                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  open  /  filter  c  source  o  browser  O  copy  r  refresh  tab  repos  ?  help  q  quit    ✓ 13:00
+  ↑↓  move  enter  open  /  filter  c  source  o  browser  O  copy  r  refresh  tab  agents  ?  help  q  quit   ✓ 13:00

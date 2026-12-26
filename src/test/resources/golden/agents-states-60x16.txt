@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
 ╭ Agents 6 · 3 running · 1 needs you · keeps 20 ───────────╮
 │   ? needs you octocat/gh... Review the open ...    27:00 │
 │   ⋯ starting  octocat/gh... Which tests cove...    25:00 │

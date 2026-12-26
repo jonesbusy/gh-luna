@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ Agents 0 · keeps 20 ─────────────────────────────────────────────────────────╮
 │ No agent asked yet. : on the overview of a clone asks one.                   │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to dashboard  /  filter  S  sort  ?  help  q  quit
+  esc  back to dashboard  /  filter  S  sort  tab  repos  ?  help  q  quit

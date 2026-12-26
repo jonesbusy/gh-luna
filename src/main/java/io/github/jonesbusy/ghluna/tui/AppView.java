@@ -526,7 +526,7 @@ public final class AppView {
     // Header
 
     /**
-     * The band at the top: the app, then the tab strip Tab moves along. At home that is the four start pages, the inbox
+     * The band at the top: the app, then the tab strip Tab moves along. At home that is the five start pages, the inbox
      * with its unread count; in a repository, its name and its tabs.
      */
     private Element header(AppState state, int width) {
@@ -555,7 +555,13 @@ public final class AppView {
             tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab("Feed", state.screen() == Screen.FEED, Action.Command.SHOW_FEED));
             tabs.add(Span.styled(" ", theme.band()));
+            tabs.add(tab("Agents", state.screen() == Screen.AGENTS, Action.Command.SHOW_AGENTS));
+            tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
+            // On a narrow terminal the brand gives up its name, so the last tab is not cut
+            if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
+                brand = " ◆ ";
+            }
         }
         String right = "v" + version + " ";
         int tabsWidth = Line.from(tabs).width();

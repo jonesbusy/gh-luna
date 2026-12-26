@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ Feed 8 events ───────────────────────────────────────────────────────────────╮
 │   hubot            merged        #42 Show the act... octocat/gh-luna      5m │
 │ › monalisa         pushed ×2     to main             octocat/dotfiles    10m │

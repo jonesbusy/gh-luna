@@ -859,6 +859,7 @@ public final class KeyMap {
         if (selected) {
             hints.add(new Hint("y", "copy"));
         }
+        hints.add(new Hint("tab", "repos"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -1012,7 +1013,7 @@ public final class KeyMap {
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("o", "browser"));
         hints.add(new Hint("r", "refresh"));
-        hints.add(new Hint("tab", "repos"));
+        hints.add(new Hint("tab", "agents"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -2100,7 +2101,7 @@ public final class KeyMap {
                             new Hint("← →", "Fold or unfold a group or folder"),
                             new Hint("tab", "Next tab; shift+tab goes back"),
                             new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
-                            new Hint("d N F p", "Dashboard, inbox, feed, repository list"),
+                            new Hint("d N F ; p", "Dashboard, inbox, feed, agents, repositories"),
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),

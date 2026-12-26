@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ Agents 0 · keeps 20 ─────────────────────────────────────╮
+│ No agent asked yet. : on the overview of a clone asks... │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  esc  back  /  filter  S  sort  ?  help  q  quit

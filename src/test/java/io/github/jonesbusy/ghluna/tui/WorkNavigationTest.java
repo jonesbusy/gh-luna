@@ -98,7 +98,7 @@ class WorkNavigationTest {
     }
 
     @Test
-    void tabCyclesThroughTheFourStartPagesAndMakesEachOneHome() {
+    void tabCyclesThroughTheFiveStartPagesAndMakesEachOneHome() {
         AppModel model = outsideAClone();
         dashboardRequest(model);
 
@@ -111,6 +111,10 @@ class WorkNavigationTest {
         assertEquals(Screen.FEED, model.state().home());
 
         model.update(Command.NEXT_TAB);
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertTrue(model.state().agents().rows().isEmpty(), "with no run either");
+
+        model.update(Command.NEXT_TAB);
         assertEquals(Screen.PICKER, model.state().screen());
         assertEquals(Screen.PICKER, model.state().home());
 
@@ -119,6 +123,8 @@ class WorkNavigationTest {
 
         model.update(Command.PREVIOUS_TAB);
         assertEquals(Screen.PICKER, model.state().screen());
+        model.update(Command.PREVIOUS_TAB);
+        assertEquals(Screen.AGENTS, model.state().screen());
         model.update(Command.PREVIOUS_TAB);
         assertEquals(Screen.FEED, model.state().screen());
         model.update(Command.PREVIOUS_TAB);

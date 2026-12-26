@@ -346,6 +346,71 @@ class AgentsScreenTest {
     }
 
     @Test
+    void escGoesBackToTheStartPageTabLeft() {
+        AppModel model = overview();
+        model.update(Command.SHOW_FEED);
+        assertInstanceOf(Effect.CheckAgents.class, model.update(Command.NEXT_TAB));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to feed")));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.FEED, model.state().screen());
+
+        model.update(Command.SHOW_PICKER);
+        assertInstanceOf(Effect.CheckAgents.class, model.update(Command.PREVIOUS_TAB));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to repos")));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.PICKER, model.state().screen());
+    }
+
+    @Test
+    void tabLeavesTheAgentsScreenOpenedOverARepositoryAndTheRunGoesOn() {
+        for (Command tab : List.of(Command.NEXT_TAB, Command.PREVIOUS_TAB)) {
+            AppModel model = overview();
+            long id = asked(model, "One?");
+            shown(model);
+            model.update(tab);
+            Screen reached = tab == Command.NEXT_TAB ? Screen.PICKER : Screen.FEED;
+            assertEquals(reached, model.state().screen());
+            assertEquals(reached, model.state().home());
+            assertTrue(run(model, id).running());
+
+            // Back on it from there, Esc goes to that page and no longer to the repository
+            model.update(tab == Command.NEXT_TAB ? Command.PREVIOUS_TAB : Command.NEXT_TAB);
+            assertEquals(Screen.AGENTS, model.state().screen());
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals(reached, model.state().screen());
+        }
+    }
+
+    @Test
+    void tabStaysWhileTheHelpAConfirmationOrAnAnswerIsOpen() {
+        AppModel model = overview();
+        asked(model, "One?");
+        shown(model);
+
+        model.update(Command.CLOSE);
+        assertTrue(agents(model).list().proposed().isPresent());
+        staysOnTab(model);
+        assertTrue(agents(model).list().proposed().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+
+        model.update(Command.TOGGLE_HELP);
+        staysOnTab(model);
+        assertTrue(model.state().helpVisible());
+        model.update(Command.TOGGLE_HELP);
+
+        model.update(Command.OPEN);
+        staysOnTab(model);
+        assertTrue(agents(model).popup().isPresent());
+    }
+
+    private static void staysOnTab(AppModel model) {
+        for (Command tab : List.of(Command.NEXT_TAB, Command.PREVIOUS_TAB)) {
+            assertEquals(Effect.NONE, model.update(tab));
+            assertEquals(Screen.AGENTS, model.state().screen());
+        }
+    }
+
+    @Test
     void colonOnTheOverviewAsksAnotherQuestionWhileOneRuns() {
         AppModel model = overview();
         asked(model, "One?");

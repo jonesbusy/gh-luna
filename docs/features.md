@@ -1342,7 +1342,8 @@ item number when you start from an issue or pull request. It does not fetch the 
 
 ### Agents screen
 
-`;` opens the agents screen from any screen: every run from this session and recovered Write tasks across repositories. It waits
+`;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
+`Shift+Tab` or a click): every run from this session and recovered Write tasks across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
 too, except on a clone’s overview, issue or pull request, where it asks a question, and on the agents screen itself, where it asks about
@@ -1372,7 +1373,9 @@ the repository of the run under the cursor.
   agent's own folder. A run that ends while its stop is asked
   closes the question: nothing is left to stop.
 - `/` filters and `S` sorts, as in the other lists (see [filtering and sorting](configuration.md#filtering-and-sorting)).
-- `Esc` clears a note, then the filter, then goes back to the screen `;` was pressed on.
+- `Esc` clears a note, then the filter, then goes back to the screen it was opened from: the repository, with its tab and
+  the popup that only reads, or the start page `Tab` left. `Tab` goes on to the repositories and `Shift+Tab` to the feed,
+  with an empty list too. The runs go on whatever the screen.
 - **Limits.** Up to 4 runs go at once. The screen keeps 20 runs, the ended ones with their whole answer in memory, and
   its title says so (`keeps 20`): with 20 kept, a new question is refused until `Delete` removes one. An answer is never
   dropped without you asking. Nothing is kept once gh-luna quits.

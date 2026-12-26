@@ -198,11 +198,12 @@ Then:
 | --- | --- |
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
+| `Tab` / `Shift+Tab` | Next / previous tab: Dashboard, Inbox, Feed, Agents, Repositories, or the tabs of a repository |
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | Ask from a clone’s overview, issue or PR. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only and Write. On the agents screen: ask about the run's repository; elsewhere: the agents screen |
-| `;` | The agents screen: every coding agent run of the session, with its answer |
+| `;` | The agents screen, also a tab of the header: every coding agent run of the session, with its answer |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |
