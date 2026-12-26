@@ -321,8 +321,8 @@ public final class CommentText {
     }
 
     /** The text laid out without keeping it: for a text that grows, whose every state would push others out. */
-    static List<Row> layoutUncached(String body, int width) {
-        return List.copyOf(laidOut(body == null ? "" : body, width, Links.NONE));
+    static List<Row> layoutUncached(String body, int width, Links links) {
+        return List.copyOf(laidOut(body == null ? "" : body, width, links));
     }
 
     private static List<Row> laidOut(String body, int width, Links links) {

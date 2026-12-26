@@ -18,6 +18,7 @@ import java.util.Optional;
  * @param readme the README the overview shows beside the files: the clone's, or the one GitHub names for the branch
  * @param commits the commits of the last year on the default branch, for the overview
  * @param textLinks the list J opened over a text with links, which holds only in its place, as {@code link} does
+ * @param conversation the agent's conversation the open item came from, while an item is open
  */
 public record RepoWork(
         Section section,
@@ -36,7 +37,13 @@ public record RepoWork(
         ReadmeTile readme,
         YearCommits commits,
         ChosenLink link,
-        Optional<TextLinks> textLinks) {
+        Optional<TextLinks> textLinks,
+        Optional<ConversationBack> conversation) {
+
+    public RepoWork {
+        // It goes with the item: once that is left, a later one must not lead back to the conversation
+        conversation = pull.isEmpty() && issue.isEmpty() ? Optional.empty() : conversation;
+    }
 
     public static RepoWork initial() {
         return new RepoWork(
@@ -56,7 +63,31 @@ public record RepoWork(
                 ReadmeTile.UNREAD,
                 YearCommits.UNREAD,
                 ChosenLink.NONE,
+                Optional.empty(),
                 Optional.empty());
+    }
+
+    /** The item open came from an agent's conversation, which Esc brings back. */
+    RepoWork withConversation(ConversationBack value) {
+        return new RepoWork(
+                section,
+                pulls,
+                issues,
+                pull,
+                issue,
+                files,
+                bulk,
+                closedPulls,
+                closedIssues,
+                popup,
+                actions,
+                releases,
+                remote,
+                readme,
+                commits,
+                link,
+                textLinks,
+                Optional.of(value));
     }
 
     /** The pull request or the issue on screen, if one is open. */
@@ -91,7 +122,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
@@ -112,7 +144,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withIssues(Items items, Instant readAt) {
@@ -133,7 +166,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** Both lists' panes, as they are or changed: what a read of more items replaces. */
@@ -155,7 +189,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
@@ -182,7 +217,8 @@ public record RepoWork(
                         readme,
                         commits,
                         link,
-                        textLinks);
+                        textLinks,
+                        conversation);
             case ISSUES ->
                 new RepoWork(
                         section,
@@ -201,7 +237,8 @@ public record RepoWork(
                         readme,
                         commits,
                         link,
-                        textLinks);
+                        textLinks,
+                        conversation);
         };
     }
 
@@ -223,7 +260,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** Opening an issue closes the pull request, and the other way round. */
@@ -245,7 +283,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withFiles(FileTree value) {
@@ -266,7 +305,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withRemote(RemoteFiles value) {
@@ -287,7 +327,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withReadme(ReadmeTile value) {
@@ -308,7 +349,8 @@ public record RepoWork(
                 value,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withCommits(YearCommits value) {
@@ -329,7 +371,8 @@ public record RepoWork(
                 readme,
                 value,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withBulk(Dashboard.Bulk value) {
@@ -350,7 +393,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withClosedPulls(boolean value) {
@@ -371,7 +415,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withClosedIssues(boolean value) {
@@ -392,7 +437,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withPopup(Optional<RepoPopup> value) {
@@ -413,7 +459,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     public RepoWork withActions(ActionsTab value) {
@@ -434,7 +481,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** The link ] or [ chose in a release's notes, an alert's text, a Markdown file or the README. */
@@ -456,7 +504,8 @@ public record RepoWork(
                 readme,
                 commits,
                 value,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** The list J opened over a text of the repository screen, of the issues and pull requests it links to. */
@@ -478,7 +527,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                value);
+                value,
+                conversation);
     }
 
     public RepoWork withReleases(ReleasesTab value) {
@@ -499,7 +549,8 @@ public record RepoWork(
                 readme,
                 commits,
                 link,
-                textLinks);
+                textLinks,
+                conversation);
     }
 
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
@@ -541,7 +592,8 @@ public record RepoWork(
                         readme,
                         commits,
                         link,
-                        textLinks);
+                        textLinks,
+                        conversation);
             case ISSUES ->
                 new RepoWork(
                         section,
@@ -560,7 +612,8 @@ public record RepoWork(
                         readme,
                         commits,
                         link,
-                        textLinks);
+                        textLinks,
+                        conversation);
             case ACTIONS -> withActions(actions.moved(delta));
             case RELEASES -> withReleases(releases.moved(delta));
         };

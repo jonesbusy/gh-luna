@@ -283,4 +283,21 @@ class AgentPopupGoldenTest {
         assertFrame("agent-delegate-60x16.txt", model, 60, 16);
         assertFrame("agent-delegate-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void links() throws IOException {
+        AppModel model = overview(new AgentFixtures.MovingClock(TestClock.NOW));
+        long id = askedClaude(model, "Why is the start slow?").runId();
+        model.onAgentEvents(
+                id,
+                List.of(
+                        new AgentEvent.TextAdded(
+                                "Reported in #12 and fixed by quarkusio/quarkus#34, in octocat/gh-luna@abc1234.\n"),
+                        new AgentEvent.Done()));
+        model.update(Command.NEXT_LINK);
+        assertFrame("agent-link-chosen-80x24.txt", model, 80, 24);
+        assertFrame("agent-link-chosen-120x24.txt", model, 120, 24);
+        model.update(Command.LINKED);
+        assertFrame("agent-links-80x24.txt", model, 80, 24);
+    }
 }

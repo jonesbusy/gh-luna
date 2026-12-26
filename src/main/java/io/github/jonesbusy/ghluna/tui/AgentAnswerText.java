@@ -15,12 +15,12 @@ final class AgentAnswerText {
 
     private static final Pattern FENCE = Pattern.compile("^\\s*(`{3,}|~{3,}).*$");
 
-    private record Laid(String text, int width, List<CommentText.Row> rows) {}
+    private record Laid(String text, int width, CommentText.Links links, List<CommentText.Row> rows) {}
 
     /** The paragraphs whole, and the last one: each changes far less often than the frames are drawn. */
-    private static Laid whole = new Laid("", 0, List.of());
+    private static Laid whole = new Laid("", 0, CommentText.Links.NONE, List.of());
 
-    private static Laid last = new Laid("", 0, List.of());
+    private static Laid last = new Laid("", 0, CommentText.Links.NONE, List.of());
 
     /**
      * The conversation drawn last: the popup is drawn many times a second, and its scroll counts the same rows. Known by
@@ -30,6 +30,7 @@ final class AgentAnswerText {
 
         boolean of(AgentQuestion other, int columns) {
             return width == columns
+                    && run.repo().equals(other.repo())
                     && run.earlier() == other.earlier()
                     && run.question().equals(other.question())
                     && run.answer().equals(other.answer())
@@ -59,7 +60,7 @@ final class AgentAnswerText {
         return run.answer().isBlank()
                 ? List.of(new CommentText.Row(
                         run.running() ? "Waiting for the answer…" : "No answer came", CommentText.Kind.QUOTE))
-                : rows(run.answer(), width, !run.running());
+                : rows(run.answer(), width, links(run), !run.running());
     }
 
     private static List<CommentText.Row> conversation(AgentQuestion run, int width) {
@@ -69,7 +70,7 @@ final class AgentAnswerText {
             rows.addAll(
                     exchange.answer().isBlank()
                             ? List.of(new CommentText.Row("No answer came", CommentText.Kind.QUOTE))
-                            : CommentText.layout(exchange.answer(), width));
+                            : CommentText.layout(exchange.answer(), width, links(run)));
             rows.add(new CommentText.Row("", CommentText.Kind.TEXT));
         }
         rows.addAll(question(run.question(), width));
@@ -77,7 +78,12 @@ final class AgentAnswerText {
         return List.copyOf(rows);
     }
 
-    /** What the user asked, whole and as typed: it is no Markdown. */
+    /** A short reference such as {@code #12} leads to the repository of the run, whichever is on screen. */
+    private static CommentText.Links links(AgentQuestion run) {
+        return CommentText.Links.in(run.repo().fullName());
+    }
+
+    /** What the user asked, whole and as typed: it is no Markdown, so nothing in it is a link. */
     private static List<CommentText.Row> question(String text, int width) {
         List<CommentText.Row> rows = new ArrayList<>();
         int room = Math.max(1, width - 3);
@@ -95,17 +101,17 @@ final class AgentAnswerText {
     }
 
     /** The rows of {@code answer} at {@code width}, the whole of it laid out once {@code ended}. */
-    static List<CommentText.Row> rows(String answer, int width, boolean ended) {
+    static List<CommentText.Row> rows(String answer, int width, CommentText.Links links, boolean ended) {
         if (ended) {
-            return CommentText.layout(answer, width);
+            return CommentText.layout(answer, width, links);
         }
         int split = split(answer);
         if (split <= 0) {
-            return laid(answer, width, false);
+            return laid(answer, width, links, false);
         }
-        List<CommentText.Row> rows = new ArrayList<>(laid(answer.substring(0, split), width, true));
+        List<CommentText.Row> rows = new ArrayList<>(laid(answer.substring(0, split), width, links, true));
         rows.add(new CommentText.Row("", CommentText.Kind.TEXT));
-        rows.addAll(laid(answer.substring(split), width, false));
+        rows.addAll(laid(answer.substring(split), width, links, false));
         return rows;
     }
 
@@ -144,12 +150,13 @@ final class AgentAnswerText {
         return split;
     }
 
-    private static synchronized List<CommentText.Row> laid(String text, int width, boolean paragraphs) {
+    private static synchronized List<CommentText.Row> laid(
+            String text, int width, CommentText.Links links, boolean paragraphs) {
         Laid kept = paragraphs ? whole : last;
-        if (kept.width() == width && kept.text().equals(text)) {
+        if (kept.width() == width && kept.links().equals(links) && kept.text().equals(text)) {
             return kept.rows();
         }
-        Laid fresh = new Laid(text, width, CommentText.layoutUncached(text.strip(), width));
+        Laid fresh = new Laid(text, width, links, CommentText.layoutUncached(text.strip(), width, links));
         if (paragraphs) {
             whole = fresh;
         } else {
