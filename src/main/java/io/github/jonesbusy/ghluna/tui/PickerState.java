@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * State of the repository picker. Holds the raw inputs (clones found, the scope, GitHub's answers, filter, folded
@@ -26,8 +27,7 @@ import java.util.Set;
  *
  * @param root folder that was scanned for clones
  * @param requestId id of the latest load; results of older loads are dropped
- * @param scanned the folder scan of the latest load has finished
- * @param locals clones found by the scan
+ * @param clones the clones on this disk, from the scan of the latest load
  * @param current the repository gh-luna was started in, if any
  * @param scope whose repositories the list shows
  * @param remote GitHub's answer for the scope, empty while the request runs
@@ -39,7 +39,6 @@ import java.util.Set;
  * @param cursor index into {@link #rows()}
  * @param gone local clones whose repository GitHub answered "not found" for, in the latest load
  * @param sort the order of the repositories inside each group
- * @param remembered clones made or found since the latest load started, which its scan may have missed
  * @param marked repositories marked with space for a change on several at once, at most {@link #MAX_MARKS}
  * @param search what GitHub's repository search found for the filter, shown beside the list while the filter is the
  *     keyword searched
@@ -47,8 +46,7 @@ import java.util.Set;
 public record PickerState(
         Path root,
         long requestId,
-        boolean scanned,
-        List<LocalClone> locals,
+        Clones clones,
         Optional<RepoRef> current,
         RepoScope scope,
         Optional<RepoListing> remote,
@@ -60,7 +58,6 @@ public record PickerState(
         int cursor,
         Set<RepoRef> gone,
         RepoSort sort,
-        List<LocalClone> remembered,
         List<RepoRef> marked,
         PickerSearch search) {
 
@@ -104,21 +101,80 @@ public record PickerState(
     }
 
     public PickerState {
-        locals = List.copyOf(locals);
         folded = Set.copyOf(folded);
         gone = Set.copyOf(gone);
         sort = sort == null ? RepoSort.NAME : sort;
-        remembered = remembered == null ? List.of() : List.copyOf(remembered);
         marked = marked == null ? List.of() : List.copyOf(marked);
         search = search == null ? PickerSearch.NONE : search;
+    }
+
+    /**
+     * The clones on this disk.
+     *
+     * @param scanned the folder scan of the latest load has finished
+     * @param locals clones found by the scan
+     * @param remembered clones made or found since the latest load started, which its scan may have missed
+     */
+    record Clones(boolean scanned, List<LocalClone> locals, List<LocalClone> remembered) {
+
+        static final Clones NONE = new Clones(false, List.of(), List.of());
+
+        Clones {
+            locals = List.copyOf(locals);
+            remembered = List.copyOf(remembered);
+        }
+
+        Clones rescanning() {
+            return new Clones(false, locals, List.of());
+        }
+
+        Clones scanned(List<LocalClone> found) {
+            List<LocalClone> merged = found;
+            for (LocalClone clone : remembered) {
+                merged = replacing(merged, clone);
+            }
+            return new Clones(true, merged, remembered);
+        }
+
+        Clones with(LocalClone clone) {
+            return new Clones(scanned, replacing(locals, clone), replacing(remembered, clone));
+        }
+
+        Clones without(Set<Path> folders) {
+            return new Clones(scanned, outside(locals, folders), outside(remembered, folders));
+        }
+
+        private static List<LocalClone> replacing(List<LocalClone> list, LocalClone clone) {
+            List<LocalClone> next = new ArrayList<>(list);
+            next.removeIf(local -> local.repo().equals(clone.repo()));
+            next.add(clone);
+            return next;
+        }
+
+        private static List<LocalClone> outside(List<LocalClone> list, Set<Path> folders) {
+            return list.stream()
+                    .filter(clone -> !folders.contains(clone.path()))
+                    .toList();
+        }
+    }
+
+    public boolean scanned() {
+        return clones.scanned();
+    }
+
+    public List<LocalClone> locals() {
+        return clones.locals();
+    }
+
+    public List<LocalClone> remembered() {
+        return clones.remembered();
     }
 
     static PickerState initial(Path root, Optional<RepoRef> current, RepoScope scope) {
         return new PickerState(
                 root,
                 0,
-                false,
-                List.of(),
+                Clones.NONE,
                 current,
                 scope,
                 Optional.empty(),
@@ -131,30 +187,50 @@ public record PickerState(
                 Set.of(),
                 RepoSort.NAME,
                 List.of(),
-                List.of(),
                 PickerSearch.NONE);
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        Path root = PickerState.this.root;
+        long requestId = PickerState.this.requestId;
+        Clones clones = PickerState.this.clones;
+        Optional<RepoRef> current = PickerState.this.current;
+        RepoScope scope = PickerState.this.scope;
+        Optional<RepoListing> remote = PickerState.this.remote;
+        Optional<RepoListing.Owners> owners = PickerState.this.owners;
+        Context context = PickerState.this.context;
+        String filter = PickerState.this.filter;
+        boolean filtering = PickerState.this.filtering;
+        Set<String> folded = PickerState.this.folded;
+        int cursor = PickerState.this.cursor;
+        Set<RepoRef> gone = PickerState.this.gone;
+        RepoSort sort = PickerState.this.sort;
+        List<RepoRef> marked = PickerState.this.marked;
+        PickerSearch search = PickerState.this.search;
+
+        PickerState made() {
+            return new PickerState(
+                    root, requestId, clones, current, scope, remote, owners, context, filter, filtering, folded, cursor,
+                    gone, sort, marked, search);
+        }
+    }
+
+    private PickerState copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     public PickerState withLoad(long newRequestId) {
-        return new PickerState(
-                root,
-                newRequestId,
-                false,
-                locals,
-                current,
-                scope,
-                Optional.empty(),
-                owners,
-                Context.closed(),
-                filter,
-                filtering,
-                folded,
-                0,
-                Set.of(),
-                sort,
-                List.of(),
-                marked,
-                search);
+        return copy(next -> {
+            next.requestId = newRequestId;
+            next.clones = clones.rescanning();
+            next.remote = Optional.empty();
+            next.context = Context.closed();
+            next.cursor = 0;
+            next.gone = Set.of();
+        });
     }
 
     /**
@@ -162,50 +238,16 @@ public record PickerState(
      * stay until the answers replace them, so the list neither empties nor jumps to its top meanwhile.
      */
     public PickerState withReload(long newRequestId) {
-        return new PickerState(
-                root,
-                newRequestId,
-                false,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                Context.closed(),
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                List.of(),
-                marked,
-                search);
+        return copy(next -> {
+            next.requestId = newRequestId;
+            next.clones = clones.rescanning();
+            next.context = Context.closed();
+        });
     }
 
     /** Without the clones in {@code folders}, deleted from the disk: their rows go before the scan says so. */
     public PickerState withoutClones(Set<Path> folders) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals.stream().filter(clone -> !folders.contains(clone.path())).toList(),
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered.stream()
-                        .filter(clone -> !folders.contains(clone.path()))
-                        .toList(),
-                marked,
-                search);
+        return copy(next -> next.clones = clones.without(folders));
     }
 
     /** The cursor on the repository it was on in {@code before}, when this list still has it. */
@@ -225,66 +267,17 @@ public record PickerState(
 
     /** GitHub's "not found" for local clones of this load: their rows say the repository is gone. */
     public PickerState withGone(Set<RepoRef> value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                value,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.gone = value);
     }
 
     /** The scan's answer, with the clones remembered since the load started that it did not find yet. */
     public PickerState withLocals(List<LocalClone> found) {
-        List<LocalClone> merged = new ArrayList<>(found);
-        for (LocalClone clone : remembered) {
-            merged.removeIf(local -> local.repo().equals(clone.repo()));
-            merged.add(clone);
-        }
-        return new PickerState(
-                root,
-                requestId,
-                true,
-                merged,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.clones = clones.scanned(found));
     }
 
     /** A clone made or found here: listed now, and kept when the running scan answers without it. */
     public PickerState withRemembered(LocalClone clone) {
-        List<LocalClone> list = new ArrayList<>(locals);
-        list.removeIf(local -> local.repo().equals(clone.repo()));
-        list.add(clone);
-        List<LocalClone> kept = new ArrayList<>(remembered);
-        kept.removeIf(local -> local.repo().equals(clone.repo()));
-        kept.add(clone);
-        return new PickerState(
-                root, requestId, scanned, list, current, scope, remote, owners, context, filter, filtering, folded,
-                cursor, gone, sort, kept, marked, search);
+        return copy(next -> next.clones = clones.with(clone));
     }
 
     public PickerState withRemote(RepoListing listing) {
@@ -292,181 +285,45 @@ public record PickerState(
         if (listing instanceof RepoListing.Partial && remote.orElse(null) instanceof RepoListing.Listed) {
             return this;
         }
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                Optional.of(listing),
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.remote = Optional.of(listing));
     }
 
     public PickerState withOwners(RepoListing.Owners found) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                Optional.of(found),
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.owners = Optional.of(found));
     }
 
     public PickerState withContext(Context value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                value,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.context = value);
     }
 
     public PickerState withScope(RepoScope value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                value,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                0,
-                gone,
-                sort,
-                remembered,
-                List.of(),
-                search);
+        return copy(next -> {
+            next.scope = value;
+            next.cursor = 0;
+            next.marked = List.of();
+        });
     }
 
     public PickerState withFilter(String value, boolean typing, int newCursor) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                value,
-                typing,
-                folded,
-                newCursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> {
+            next.filter = value;
+            next.filtering = typing;
+            next.cursor = newCursor;
+        });
     }
 
     public PickerState withFolded(Set<String> value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                value,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.folded = value);
     }
 
     public PickerState withCursor(int newCursor) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                newCursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                search);
+        return copy(next -> next.cursor = newCursor);
     }
 
     /** A new order keeps the cursor on the repository it was on. */
     public PickerState withSort(RepoSort value) {
         Optional<RepoRef> before = selected().map(Entry::repo);
-        PickerState next = new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                value,
-                remembered,
-                marked,
-                search);
+        PickerState next = copy(to -> to.sort = value);
         if (before.isEmpty()) {
             return next;
         }
@@ -494,25 +351,7 @@ public record PickerState(
     }
 
     public PickerState withMarked(List<RepoRef> value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                value,
-                search);
+        return copy(next -> next.marked = value);
     }
 
     public boolean isMarked(RepoRef repo) {
@@ -586,7 +425,7 @@ public record PickerState(
         // Each repository a clone's remotes name is in scope or not on its own, so a clone may show under one of them
         // only
         return RepoCatalog.build(
-                locals,
+                locals(),
                 current,
                 who,
                 remoteRepos,
@@ -600,25 +439,7 @@ public record PickerState(
 
     /** With what GitHub's repository search found, or is finding, for the filter. */
     public PickerState withSearch(PickerSearch value) {
-        return new PickerState(
-                root,
-                requestId,
-                scanned,
-                locals,
-                current,
-                scope,
-                remote,
-                owners,
-                context,
-                filter,
-                filtering,
-                folded,
-                cursor,
-                gone,
-                sort,
-                remembered,
-                marked,
-                value);
+        return copy(next -> next.search = value);
     }
 
     /**
@@ -741,7 +562,7 @@ public record PickerState(
      * value.
      */
     private boolean sameRows(PickerState other) {
-        return locals == other.locals
+        return locals() == other.locals()
                 && remote.orElse(null) == other.remote.orElse(null)
                 && search == other.search
                 && current.equals(other.current)
