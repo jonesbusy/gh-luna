@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jonesbusy.ghluna.agent.Tab.Sent;
 import io.github.jonesbusy.ghluna.agent.Tab.State;
+import io.github.jonesbusy.ghluna.process.Executables;
 import io.github.jonesbusy.ghluna.process.LiveCommand;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,13 +16,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The tabs of conversations in the Herdr gh-luna runs in, through Herdr's own command: open one beside gh-luna, send it
  * a message, ask how its agent stands, move the focus to it, close it. A tab is known by what Herdr answered when it was
  * opened ({@link Tab}), never by its place or its label.
  */
-final class Herdr {
+final class Herdr implements Terminal {
+    static Herdr connect(String path, boolean windows, Function<String, String> environment) throws IOException {
+        Path program = Executables.onPath("herdr", path, windows)
+                .orElseThrow(() -> new IOException("Herdr's command was not found: no herdr on the PATH"));
+        return new Herdr(program, Optional.ofNullable(environment.apply("HERDR_WORKSPACE_ID")));
+    }
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Duration ANSWER = Duration.ofSeconds(10);
@@ -40,7 +47,7 @@ final class Herdr {
     private final Optional<String> workspace;
 
     /** @param workspace the workspace of gh-luna's own pane, where the tabs open */
-    Herdr(Path program, Optional<String> workspace) {
+    private Herdr(Path program, Optional<String> workspace) {
         this.program = program;
         this.workspace = workspace.filter(id -> !id.isBlank());
     }
@@ -54,27 +61,23 @@ final class Herdr {
     }
 
     /**
-     * A tab with its agent running, and whether the agent takes a message now: it may ask something first, such as
-     * whether to trust the folder, which only the user answers.
-     */
-    record Started(Tab tab, boolean ready) {}
-
-    /**
-     * Opens a tab in {@code folder} and starts the agent in it, named {@code name}, with {@code arguments}. When an agent
-     * of that name runs already, that one is the conversation's tab and nothing new opens.
+     * Opens a tab in {@code folder} and starts the agent in it, for {@code session}, with {@code arguments}. When an agent
+     * of that session runs already, that one is the conversation's tab and nothing new opens.
      *
      * @param environment variables of the tab's shell, set over those of Herdr's server
      * @param focus whether the tab takes the focus; otherwise the user stays in gh-luna
      */
-    Started start(
+    @Override
+    public Started start(
             AgentKind kind,
             Path folder,
-            String name,
+            String session,
             List<String> arguments,
             String title,
             Map<String, String> environment,
             boolean focus)
             throws IOException {
+        String name = name(kind, session);
         Optional<Started> running = running(name);
         if (running.isPresent()) {
             if (focus) {
@@ -151,7 +154,8 @@ final class Herdr {
     }
 
     /** How the agent of {@code tab} stands. A pane that is not the one opened, though its id is, counts as gone. */
-    Tab.Look look(Tab tab) throws IOException {
+    @Override
+    public Tab.Look look(Tab tab) throws IOException {
         Answer found = run(ANSWER, anywhere(), List.of("agent", "get", tab.name()));
         if (!found.ok()) {
             if (found.code().equals("agent_not_found")) {
@@ -199,7 +203,8 @@ final class Herdr {
      * calls it ready on its first screens too, where a message would be typed into a menu. The one that asks to open the
      * folder without its settings is confirmed, once; any other is for the user, and the tab closes.
      */
-    Tab shown(Tab tab, Optional<String> session) throws IOException {
+    @Override
+    public Tab shown(Tab tab, Optional<String> session) throws IOException {
         long deadline = System.nanoTime() + READY.toNanos();
         boolean confirmed = false;
         try {
@@ -256,7 +261,8 @@ final class Herdr {
      * Types {@code text} into the agent of {@code tab} and submits it, once. Whether it arrived is for the agent's record
      * to say: Herdr may call a message stalled that the agent took.
      */
-    Sent prompt(Tab tab, String text) throws IOException {
+    @Override
+    public Sent prompt(Tab tab, String text) throws IOException {
         if (moved(tab)) {
             return Sent.GONE;
         }
@@ -271,11 +277,15 @@ final class Herdr {
         };
     }
 
-    /** Presses {@code keys} in the agent of {@code tab}. */
-    void keys(Tab tab, List<String> keys) throws IOException {
-        if (moved(tab)) {
-            return;
+    /** Presses the stop keys in the agent of {@code tab}. */
+    @Override
+    public void stop(Tab tab, AgentKind kind) throws IOException {
+        if (!moved(tab)) {
+            keys(tab, kind.stopKeys());
         }
+    }
+
+    private void keys(Tab tab, List<String> keys) throws IOException {
         List<String> command = new ArrayList<>(List.of("agent", "send-keys", tab.name()));
         command.addAll(keys);
         Answer pressed = run(ANSWER, anywhere(), command);
@@ -285,7 +295,8 @@ final class Herdr {
     }
 
     /** Moves the focus to {@code tab}; false when it is gone. */
-    boolean focus(Tab tab) throws IOException {
+    @Override
+    public boolean focus(Tab tab) throws IOException {
         if (moved(tab)) {
             return false;
         }
@@ -301,9 +312,11 @@ final class Herdr {
 
     /**
      * Closes the pane of {@code tab}, with its agent, when it is still the one opened: same pane id and same terminal. A
-     * pane gone already, whose id another pane took since, or that shows another conversation now, is left alone. False when there was nothing to close.
+     * pane gone already, whose id another pane took since, or that shows another conversation now, is left alone. False
+     * when there was nothing to close.
      */
-    boolean close(Tab tab) throws IOException {
+    @Override
+    public boolean close(Tab tab) throws IOException {
         Answer found = run(ANSWER, anywhere(), List.of("pane", "get", tab.pane()));
         if (!found.ok()) {
             if (found.code().equals("pane_not_found")) {
