@@ -19,12 +19,16 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
 import io.github.jonesbusy.ghluna.agent.Conversation.Turn;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AgentQuestion.Status;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -56,10 +60,7 @@ class AgentTabTest {
 
     /** {@code :} on the overview of a clone in Herdr, the folder trusted, the question asked: its effect. */
     private static Effect.TabAgent asked(AppModel model, String question) {
-        AgentFixtures.lookedUp(
-                model,
-                AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
-                        .inTabs(true));
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), true));
         type(model, question);
         return assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
     }
@@ -158,7 +159,7 @@ class AgentTabTest {
         model.onAgentRecorded(id, record(first));
         onAgentsScreen(model);
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, "Include tests");
         Effect.TabAgent steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(id, steer.runId());
@@ -187,7 +188,7 @@ class AgentTabTest {
         assertTrue(run(model).steerable());
         ScreensGoldenTest.assertGolden("agent-steer-80x24.txt", model, 80, 24);
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, "Mention tests");
         model.onTabState(id, Tab.State.BLOCKED);
         assertEquals(Effect.NONE, model.update(Command.SAVE));
@@ -209,7 +210,7 @@ class AgentTabTest {
     void aReplyGoesToTheSameTabAndShowsUntilTheRecordHasIt() {
         AppModel model = answered();
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, "And tested?");
         Effect.TabAgent reply = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
 
@@ -406,9 +407,7 @@ class AgentTabTest {
     /** A question to Codex on the overview, confirmed, in Herdr or in Herdr App. */
     private static Effect askedCodex(AppModel model, boolean inTabs, String golden) throws IOException {
         AgentFixtures.lookedUp(
-                model,
-                AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.CODEX), AgentFixtures.trusted())
-                        .inTabs(inTabs));
+                model, AgentLookup.found(List.of(AgentKind.CLAUDE, AgentKind.CODEX), AgentFixtures.trusted(), inTabs));
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
         type(model, "How is it built?");
@@ -447,7 +446,8 @@ class AgentTabTest {
                 List.of(new AgentEvent.SessionStarted("c1"), new AgentEvent.TextAdded("Maven"), new AgentEvent.Done()));
         assertFalse(run(model).tabbed());
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.REPLY));
-        model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted()));
+        model.onAgentsFound(
+                find.requestId(), AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted(), false));
         type(model, "And tests?");
         Effect.AskAgent reply = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
         assertEquals(Optional.of("c1"), reply.session());
@@ -457,7 +457,7 @@ class AgentTabTest {
     @Test
     void inHerdrAppAQuestionStillRunsHidden() {
         AppModel model = overview();
-        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), false));
         type(model, "How?");
         Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
         model.onAgentEvents(ask.runId(), List.of(new AgentEvent.SessionStarted("s1"), new AgentEvent.Done()));
@@ -468,10 +468,7 @@ class AgentTabTest {
     @Test
     void theStepsAsDrawn() throws IOException {
         AppModel model = overview();
-        AgentFixtures.lookedUp(
-                model,
-                AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted())
-                        .inTabs(true));
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), true));
         type(model, "How is it built?");
         ScreensGoldenTest.assertGolden("agent-tab-question-80x24.txt", model, 80, 24);
         Effect.TabAgent ask = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
@@ -535,9 +532,7 @@ class AgentTabTest {
     private static AppModel delegating() {
         AppModel model = overview();
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
-        model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
@@ -549,9 +544,7 @@ class AgentTabTest {
         var model = overview();
         var find = (Effect.FindAgents) model.update(Command.AGENT);
         model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted())
-                        .inTabs(true));
+                find.requestId(), AgentLookup.found(List.of(AgentKind.CODEX), AgentFixtures.trusted(), true));
         type(model, "Fix it");
         model.update(Command.NEXT_TAB);
         assertEquals(
@@ -567,8 +560,7 @@ class AgentTabTest {
         var find = (Effect.FindAgents) model.update(Command.AGENT);
         model.onAgentsFound(
                 find.requestId(),
-                AgentLookup.found(List.of(AgentKind.PI, AgentKind.CODEX), AgentFixtures.trusted())
-                        .inTabs(true));
+                AgentLookup.found(List.of(AgentKind.PI, AgentKind.CODEX), AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
@@ -615,10 +607,9 @@ class AgentTabTest {
         model.onAgentsFound(
                 follow.requestId(),
                 AgentLookup.found(
-                                AgentFixtures.ALL,
-                                new Inspection(
-                                        task.folder(), original.repository(), original.files(), true, List.of(), true))
-                        .inTabs(true));
+                        AgentFixtures.ALL,
+                        new Inspection(task.folder(), original.repository(), original.files(), true, List.of(), true),
+                        true));
         type(model, "Run tests");
         var steer = assertInstanceOf(Effect.TabAgent.class, model.update(Command.SAVE));
         assertEquals(task.folder(), steer.folder());
@@ -643,9 +634,9 @@ class AgentTabTest {
         model.recovered(
                 model.state().agents().list().checkId(),
                 List.of(
-                        new AgentTasks.Saved(open, Optional.of(new Tab("w1:p8", "term_8", "luna-3")), "READY"),
-                        new AgentTasks.Saved(closed, Optional.empty(), "closed"),
-                        new AgentTasks.Saved(broken, Optional.empty(), "closed")));
+                        live(open, new Tab("w1:p8", "term_8", "luna-3")),
+                        new AgentTasks.Saved(closed, AgentTasks.Status.CLOSED, Optional.empty()),
+                        new AgentTasks.Saved(broken, AgentTasks.Status.CLOSED, Optional.empty())));
         long withTab = idOf(model, open);
         // Its watch says the agent is idle
         model.onTabState(withTab, Tab.State.READY);
@@ -681,6 +672,14 @@ class AgentTabTest {
         // The removal is over: another one can start
         model.update(Command.DELETE);
         assertTrue(model.state().agents().list().proposed().isPresent());
+    }
+
+    /** A task whose pane was found again, its agent idle. */
+    private static AgentTasks.Saved live(AgentTask task, Tab tab) {
+        return new AgentTasks.Saved(
+                task,
+                AgentTasks.Status.OPEN,
+                Optional.of(new AgentTasks.Live(tab, new Tab.Look(Tab.State.READY, false, 1))));
     }
 
     private static AgentTask task() {
@@ -721,7 +720,7 @@ class AgentTabTest {
 
         AppModel answered = answered();
         Effect.FindAgents find = (Effect.FindAgents) answered.update(Command.REPLY);
-        answered.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        answered.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         answered.update(Command.NEXT_TAB);
         assertFalse(asking(answered).write());
         assertFalse(AppView.hintsFor(answered.state()).contains(new KeyMap.Hint("tab", "mode")));
@@ -775,7 +774,7 @@ class AgentTabTest {
         assertInstanceOf(Effect.CleanTask.class, model.onTabClosed(prepare.id(), Optional.of("unverified")));
         long reading = model.state().agents().list().checkId();
         model.onCleaned(prepare.id(), Optional.empty());
-        model.recovered(reading, List.of(new AgentTasks.Saved(task, Optional.of(TAB), "READY")));
+        model.recovered(reading, List.of(live(task, TAB)));
         assertTrue(model.state().agents().runs().isEmpty());
     }
 
@@ -802,14 +801,109 @@ class AgentTabTest {
         model.update(Command.NEXT_TAB);
         model.update(Command.OPEN);
         var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
-        model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         type(model, "Fix the build");
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
         assertEquals("PR #42", prepare.task().context());
         assertTrue(run(model).question().contains("PR #42"));
+    }
+
+    @Test
+    void tAfterATabThatNeverOpenedDoesNotSayItIsOpening() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        model.onTabFailed(ask.runId(), "Herdr refused: no server");
+
+        assertEquals(Effect.NONE, model.update(Command.DRAFT));
+        assertEquals(Optional.of(AppModel.NOT_CONTINUABLE), note(model));
+    }
+
+    /** The agents screen, with {@code task} found again there, its agent idle; its id. */
+    private static long foundAgain(AppModel model, AgentTask task) {
+        Effect.CheckAgents check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        model.recovered(check.requestId(), List.of(live(task, TAB)));
+        return idOf(model, task);
+    }
+
+    @Test
+    void aTaskFinishedBeforeThisSessionIsNotAnnouncedAsNews() {
+        AppModel model = overview();
+        long id = foundAgain(model, task());
+        model.update(Command.CLOSE_OVERLAY);
+
+        Conversation old = record(turn("Fix it", "Fixed", Ending.DONE));
+        model.onAgentRecorded(id, old);
+        assertEquals("Fixed", run(model).answer());
+        assertTrue(model.state().agents().reported().isEmpty());
+
+        // What ends from now on is news
+        Turn first = old.turns().getFirst();
+        model.onAgentRecorded(id, record(first, turn("Test it", "", Ending.ANSWERING)));
+        model.onAgentRecorded(id, record(first, turn("Test it", "Tested", Ending.DONE)));
+        assertEquals(id, model.state().agents().reported().orElseThrow().id());
+    }
+
+    @Test
+    void aTaskHerdrLostForAMomentIsNoLongerFailedOnceItIsBack() {
+        AppModel model = overview();
+        AgentTask task = task();
+        long id = foundAgain(model, task);
+        model.onTabFailed(id, "Herdr did not answer in time");
+        assertEquals(Status.FAILED, run(model).status());
+        model.onTabOpened(id, new Agents.Opened(TAB, task.session(), true));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("", run(model).message());
+
+        Conversation working = record(turn("Fix it", "", Ending.ANSWERING));
+        model.onAgentRecorded(id, working);
+        model.onTabFailed(id, "Herdr did not answer in time");
+        model.onTabOpened(id, new Agents.Opened(TAB, task.session(), true));
+        assertEquals(Status.WORKING, run(model).status());
+    }
+
+    @Test
+    void gOnAWriteTaskOpensTheCloneNotItsWorktree() {
+        AppModel model = overview();
+        RepoRef elsewhere = new RepoRef("octocat", "elsewhere");
+        Path source = CloneFixtures.ROOT.resolve("elsewhere");
+        foundAgain(model, AgentTask.plan(elsewhere, source, AgentKind.CLAUDE, ""));
+
+        model.update(Command.COPILOT);
+
+        assertEquals(elsewhere, model.state().open().repo());
+        assertEquals(Optional.of(source), model.state().open().path());
+    }
+
+    @Test
+    void aTaskAboutTheRepositoryHasNoGapInItsTitle() {
+        AppModel model = overview();
+        AgentTask task = task();
+        foundAgain(model, task);
+        assertEquals("Write", run(model).question());
+        String frame = ScreensGoldenTest.frame(model, 120, 24);
+        assertTrue(frame.contains("Write · " + task.branch()), frame);
+    }
+
+    @Test
+    void theHintNamesTheScreenEscGoesToFromTheActivityOfAnotherRepository() {
+        AppModel model = overview();
+        // The activity of the repository: over it, unlike the feed that is a home
+        model.update(Command.WITHDRAW_REVIEW);
+        assertEquals(Screen.FEED, model.state().screen());
+        foundAgain(model, AgentTask.plan(new RepoRef("octocat", "elsewhere"), CloneFixtures.CLONE, AgentKind.PI, ""));
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to feed")));
+        model.update(Command.COPILOT);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.AGENTS, model.state().screen());
+
+        KeyMap.Hint esc = AppView.hintsFor(model.state()).stream()
+                .filter(hint -> hint.key().equals("esc"))
+                .findFirst()
+                .orElseThrow();
+        model.update(Command.CLOSE_OVERLAY);
+        String reached = model.state().screen().name().toLowerCase(Locale.ROOT);
+        assertEquals("back to " + reached, esc.label());
     }
 }

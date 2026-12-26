@@ -106,6 +106,19 @@ public record AgentQuestion(
                     false);
         }
 
+        /** A tab open since before this session: its record is not read yet. */
+        static InTab found(Tab tab, boolean blocked) {
+            return new InTab(
+                    Optional.of(tab),
+                    false,
+                    Optional.empty(),
+                    Conversation.EMPTY,
+                    blocked,
+                    false,
+                    Optional.empty(),
+                    false);
+        }
+
         /** Whether its tab is open, as far as gh-luna knows. */
         public boolean open() {
             return tab.isPresent();
@@ -218,49 +231,20 @@ public record AgentQuestion(
         inTab = inTab == null ? Optional.empty() : inTab;
     }
 
-    /** A question run hidden behind gh-luna. */
-    public AgentQuestion(
+    /** A run whose agent is about to start, under a turn of its own id. */
+    private static AgentQuestion begun(
             long id,
-            long turn,
             RunKind runKind,
             RepoRef repo,
             Path folder,
             AgentKind kind,
-            List<Exchange> earlier,
-            Optional<String> session,
             String question,
-            Instant started,
-            Status status,
-            String answer,
-            String doing,
-            Optional<Instant> ended,
-            String message,
-            boolean seen) {
-        this(
-                id,
-                turn,
-                runKind,
-                repo,
-                folder,
-                kind,
-                earlier,
-                session,
-                question,
-                started,
-                status,
-                answer,
-                doing,
-                ended,
-                message,
-                seen,
-                Optional.empty());
-    }
-
-    static AgentQuestion asked(long id, RepoRef repo, Path folder, AgentKind kind, String question, Instant now) {
+            Instant now,
+            Optional<InTab> inTab) {
         return new AgentQuestion(
                 id,
                 id,
-                RunKind.QUESTION,
+                runKind,
                 repo,
                 folder,
                 kind,
@@ -273,7 +257,13 @@ public record AgentQuestion(
                 "",
                 Optional.empty(),
                 "",
-                false);
+                false,
+                inTab);
+    }
+
+    /** A question run hidden behind gh-luna. */
+    static AgentQuestion asked(long id, RepoRef repo, Path folder, AgentKind kind, String question, Instant now) {
+        return begun(id, RunKind.QUESTION, repo, folder, kind, question, now, Optional.empty());
     }
 
     /**
@@ -282,75 +272,48 @@ public record AgentQuestion(
      */
     static AgentQuestion inTab(
             long id, RepoRef repo, Path folder, AgentKind kind, String question, String prompt, Instant now) {
-        return new AgentQuestion(
-                id,
-                id,
-                RunKind.QUESTION,
-                repo,
-                folder,
-                kind,
-                List.of(),
-                Optional.empty(),
-                question,
-                now,
-                Status.STARTING,
-                "",
-                "",
-                Optional.empty(),
-                "",
-                false,
-                Optional.of(InTab.opening(prompt)));
+        return begun(id, RunKind.QUESTION, repo, folder, kind, question, now, Optional.of(InTab.opening(prompt)));
     }
 
+    /** A write task: {@code prompt} goes to the tab of its worktree. */
     static AgentQuestion task(long id, AgentTask task, String prompt, Instant now) {
-        return new AgentQuestion(
-                id,
+        return begun(
                 id,
                 new RunKind(Optional.of(task)),
                 task.repo(),
                 task.folder(),
                 task.kind(),
-                List.of(),
-                Optional.empty(),
                 prompt,
                 now,
-                Status.STARTING,
-                "",
-                "",
-                Optional.empty(),
-                "",
-                false,
                 Optional.of(InTab.opening(prompt)));
     }
 
+    /** A write task found again: how it stands comes from its pane until its record is read. */
     static AgentQuestion recovered(long id, AgentTasks.Saved saved, Instant now) {
         AgentTask task = saved.task();
-        AgentQuestion run = task(id, task, "Write " + task.context(), now);
-        if (saved.tab().isEmpty()) return run.tabFailed("Task " + saved.status() + " · worktree retained", now);
-        InTab tab = new InTab(
-                saved.tab(),
-                false,
-                Optional.empty(),
-                Conversation.EMPTY,
-                saved.status().equals("BLOCKED"),
-                false,
-                Optional.empty(),
-                false);
-        Status status = switch (saved.status()) {
-            case "working" -> Status.WORKING;
-            case "BLOCKED" -> Status.NEEDS_YOU;
-            case "STARTING" -> Status.STARTING;
-            default -> Status.DONE;
-        };
+        AgentQuestion run = task(id, task, task.label(), now);
+        if (saved.live().isEmpty()) {
+            return run.tabFailed("Task " + saved.status().word() + " · worktree retained", now);
+        }
+        Tab tab = saved.live().get().tab();
+        Tab.Look look = saved.live().get().look();
+        Status status = Status.DONE;
+        if (look.working()) {
+            status = Status.WORKING;
+        } else if (look.state() == Tab.State.BLOCKED) {
+            status = Status.NEEDS_YOU;
+        } else if (look.state() == Tab.State.STARTING) {
+            status = Status.STARTING;
+        }
         return run.changed(
-                saved.tab().flatMap(Tab::thread).or(() -> Optional.of(task.session())),
+                tab.thread().or(() -> Optional.of(task.session())),
                 status,
                 "",
                 "",
                 status == Status.DONE ? Optional.of(now) : Optional.empty(),
                 "",
                 true,
-                Optional.of(tab));
+                Optional.of(InTab.found(tab, status == Status.NEEDS_YOU)));
     }
 
     public Optional<AgentTask> task() {
@@ -362,8 +325,8 @@ public record AgentQuestion(
         return !running()
                 && (task().isEmpty() || tabOpen())
                 && session.isPresent()
-                && inTab.filter(t -> t.closing() || t.record().refusal().isPresent())
-                        .isEmpty();
+                && !closing()
+                && refusal().isEmpty();
     }
 
     /** A live tab takes steering instructions even when the transcript is late. */
@@ -371,8 +334,13 @@ public record AgentQuestion(
         return status == Status.WORKING
                 && tabOpen()
                 && session.isPresent()
-                && inTab.filter(t -> !t.closing() && t.record().refusal().isEmpty())
-                        .isPresent();
+                && !closing()
+                && refusal().isEmpty();
+    }
+
+    /** Why gh-luna sends nothing more to the conversation: an agent answered there that is not read-only. */
+    Optional<String> refusal() {
+        return inTab.flatMap(tab -> tab.record().refusal());
     }
 
     AgentQuestion submitted(Instant now) {
@@ -382,6 +350,11 @@ public record AgentQuestion(
     /** Whether it runs in a tab of Herdr rather than hidden. */
     public boolean tabbed() {
         return inTab.isPresent();
+    }
+
+    /** Whether {@code Delete} asked for its tab to close, or its receipt to go, and the row waits for the answer. */
+    boolean closing() {
+        return inTab.filter(InTab::closing).isPresent();
     }
 
     /** Whether its tab is open, as far as gh-luna knows. */
@@ -520,10 +493,12 @@ public record AgentQuestion(
                 value = Status.STOPPED;
                 why = kind.title() + " was stopped";
             } else {
-                value = task().isPresent() && next.open() && session.isPresent() && status != Status.NEEDS_YOU
-                        ? status
-                        : running() ? Status.DONE : status;
-                why = message;
+                // Its record is not read yet: what Herdr said of it last holds
+                boolean live = task().isPresent() && next.open() && session.isPresent();
+                boolean settled = live && status == Status.FAILED;
+                boolean kept = live && status != Status.NEEDS_YOU;
+                value = settled || running() && !kept ? Status.DONE : status;
+                why = settled ? "" : message;
             }
         } else {
             Conversation.Turn turn = last.get();
@@ -542,6 +517,12 @@ public record AgentQuestion(
             }
         }
         boolean newQuestion = before.size() != earlier.size() || !asked.equals(question);
+        // The first read of a task found again shows what was asked before this session: no news
+        boolean found = task().isPresent()
+                && inTab.filter(tab -> tab.pending().isEmpty()
+                                && !tab.stopped()
+                                && tab.record().turns().isEmpty())
+                        .isPresent();
         boolean wasRunning = running();
         boolean isRunning = value == Status.STARTING || value == Status.WORKING || value == Status.NEEDS_YOU;
         Instant begun = newQuestion ? now : started;
@@ -553,7 +534,7 @@ public record AgentQuestion(
         } else {
             end = ended;
         }
-        boolean seenNow = !(wasRunning && !isRunning) && !newQuestion && seen;
+        boolean seenNow = !(wasRunning && !isRunning) && (!newQuestion || found) && seen;
         return new AgentQuestion(
                 id,
                 turn,

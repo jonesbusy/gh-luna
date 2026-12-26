@@ -23,6 +23,9 @@ final class CodexTab {
     /** The permission profile of its turns. */
     static final String PROFILE = "gh-luna";
 
+    /** The title shows the activity, which Herdr reads, then the thread, which {@link #thread} reads. */
+    static final String TITLE_SETTING = "tui.terminal_title=[\"spinner\",\"thread-id\",\"thread\"]";
+
     /** The interface's own server of tools, which would let the model message the user's other, writable threads. */
     private static final String OWN_SERVER = "codex_tui";
 
@@ -67,7 +70,7 @@ final class CodexTab {
                 "notify=[]",
                 "check_for_update_on_startup=false",
                 "mcp_servers=" + off(servers),
-                "tui.terminal_title=[\"spinner\",\"thread-id\",\"thread\"]")) {
+                TITLE_SETTING)) {
             all.addAll(List.of("-c", setting));
         }
         session.ifPresent(all::add);

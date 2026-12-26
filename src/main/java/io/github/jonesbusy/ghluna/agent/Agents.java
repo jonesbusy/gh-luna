@@ -163,8 +163,7 @@ public class Agents {
         Path real = folder.toRealPath();
         trust.require(real);
         String path = pathOutside(real);
-        Path program = Executables.onPath(kind.program(), path, windows)
-                .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        Path program = program(kind, path);
         List<String> command = new ArrayList<>();
         command.add(program.toString());
         command.addAll(kind.arguments());
@@ -238,8 +237,7 @@ public class Agents {
         String path = pathOutside(real);
         trust.require(real);
         Terminal terminal = terminal(path);
-        Path program = Executables.onPath(kind.program(), path, windows)
-                .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        Path program = program(kind, path);
         if (kind.namesItsSessions()) {
             return openCodex(terminal, program, real, path, session, title, focus);
         }
@@ -265,10 +263,6 @@ public class Agents {
         }
         List<String> arguments = CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session);
         Map<String, String> variables = tabEnvironment(AgentKind.CODEX, path);
-        // Its record is read from there: Herdr's server may have another one, or none
-        variables.put(
-                "CODEX_HOME",
-                Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
         Terminal.Started started = terminal.start(
                 AgentKind.CODEX,
                 folder,
@@ -313,20 +307,23 @@ public class Agents {
         throw new IOException(UNLISTED);
     }
 
+    /**
+     * Opens the tab of a write task in its worktree, with the agent's normal tools: none of the read-only restrictions,
+     * and GitHub's tokens blanked all the same.
+     */
     Opened delegate(AgentTask task) throws IOException {
         Path real = task.folder().toRealPath();
-        if (!real.equals(task.folder())) throw new IOException("Task folder changed");
+        if (!real.equals(task.folder())) {
+            throw new IOException("Task folder changed");
+        }
         trust.require(real);
         String path = pathOutside(real);
         AgentKind kind = task.kind();
-        Executables.onPath(kind.program(), path, windows).orElseThrow(() -> new IOException(missing(kind, false)));
+        // Herdr starts it by its name: said here, a missing one opens no tab
+        program(kind, path);
         Map<String, String> variables = tabEnvironment(kind, path);
         kind.environment().keySet().forEach(variables::remove);
         variables.remove("OPENCODE_PERMISSION");
-        if (kind == AgentKind.CODEX)
-            variables.put(
-                    "CODEX_HOME",
-                    Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
         Terminal terminal = terminal(path);
         Terminal.Started started = terminal.start(
                 kind,
@@ -344,6 +341,7 @@ public class Agents {
         return new Opened(started.tab(), task.session(), started.ready());
     }
 
+    /** The panes that carry a write task's token, with how their agents stand. */
     Map<Tab, Tab.Look> owned(Path folder) throws IOException {
         return terminalBeside(folder).owned();
     }
@@ -411,8 +409,7 @@ public class Agents {
      */
     private Optional<String> exportRecord(AgentKind kind, Path folder, String session) throws IOException {
         String path = pathOutside(folder);
-        Path program = Executables.onPath(kind.program(), path, windows)
-                .orElseThrow(() -> new IOException(missing(kind, find(kind).isPresent())));
+        Path program = program(kind, path);
         List<String> command = List.of(
                 program.toString(),
                 "session",
@@ -454,6 +451,12 @@ public class Agents {
         TOKENS.forEach(token -> variables.put(token, ""));
         variables.put("OPENCODE_PERMISSION", "");
         variables.put("CLAUDECODE", "");
+        if (kind == AgentKind.CODEX) {
+            // Its record is read from there: Herdr's server may have another one, or none
+            variables.put(
+                    "CODEX_HOME",
+                    Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
+        }
         variables.putAll(kind.environment());
         variables.put("PATH", path);
         variables.putAll(extra);
@@ -501,11 +504,14 @@ public class Agents {
         return own;
     }
 
-    private String missing(AgentKind kind, boolean inside) {
-        if (inside) {
-            return kind.title() + " was found only inside this repository, where gh-luna runs nothing";
-        }
-        return kind.title() + " is not installed: no " + kind.program() + (windows ? ".exe" : "") + " on the PATH";
+    /** The program of {@code kind} on {@code path}, which holds nothing of the repository. */
+    private Path program(AgentKind kind, String path) throws IOException {
+        return Executables.onPath(kind.program(), path, windows)
+                .orElseThrow(() -> new IOException(
+                        find(kind).isPresent()
+                                ? kind.title() + " was found only inside this repository, where gh-luna runs nothing"
+                                : kind.title() + " is not installed: no " + kind.program() + (windows ? ".exe" : "")
+                                        + " on the PATH"));
     }
 
     /** Whether {@code variable} may hold a token of GitHub. */

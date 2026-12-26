@@ -867,15 +867,6 @@ public final class KeyMap {
     /**
      * A run that ended.
      *
-     * @param continuable whether its conversation can go on, here or in the agent's own interface
-     */
-    public static List<Hint> agentEndedHints(boolean continuable) {
-        return agentEndedHints(continuable, false);
-    }
-
-    /**
-     * A run that ended.
-     *
      * @param continuable whether its conversation can go on
      * @param tabbed whether it is in a tab of Herdr, which {@code t} goes to
      */

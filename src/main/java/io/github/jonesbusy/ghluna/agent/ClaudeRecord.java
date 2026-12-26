@@ -49,7 +49,7 @@ final class ClaudeRecord extends AgentRecord {
         String text = unwrapPaste(plain(content).strip());
         if (text.startsWith(INTERRUPTED)) {
             ended(Ending.STOPPED, "");
-        } else if (!text.isEmpty() && !NOT_ASKED.matcher(text).find()) {
+        } else if (!NOT_ASKED.matcher(text).find()) {
             question(text);
         }
     }

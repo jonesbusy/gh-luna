@@ -19,7 +19,7 @@ import java.util.Set;
  * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the question, the
  * repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
  * {@code is:} ({@code working}, {@code needs-you}, {@code done}, {@code failed}, {@code stopped}, {@code running},
- * {@code ended}, {@code question}). A leading {@code -} excludes.
+ * {@code ended}, {@code question}, {@code write}). A leading {@code -} excludes.
  *
  * @param cursor the run under the cursor; the first row when that run is not listed
  * @param marked ids of runs selected for cleanup
@@ -85,6 +85,19 @@ public record AgentList(
         public Back {
             Objects.requireNonNull(screen, "screen");
             Objects.requireNonNull(home, "home");
+        }
+
+        /** The home Esc ends on: never the agents screen itself. */
+        Screen landing() {
+            return home == Screen.AGENTS ? Screen.DASHBOARD : home;
+        }
+
+        /** The screen Esc goes to, with {@code open} the repository open now. */
+        Screen target(Optional<RepoRef> open) {
+            // The feed of a repository is over it as well
+            boolean overRepository = screen == Screen.REPOSITORY || screen == Screen.FEED && landing() != Screen.FEED;
+            boolean sameRepository = open.isPresent() && repo.equals(open);
+            return screen == Screen.AGENTS || overRepository && !sameRepository ? landing() : screen;
         }
     }
 

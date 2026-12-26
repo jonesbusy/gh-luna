@@ -4278,17 +4278,19 @@ public final class AppView {
                 run.status() == AgentQuestion.Status.FAILED && !run.message().isBlank()
                         ? agentState(run, now) + " · " + run.message()
                         : agentState(run, now);
-        List<Line> lines = List.of(
-                Line.from(Span.styled(agentText(run.firstLine()), Style.EMPTY.bold())),
-                Line.from(
-                        Span.styled(run.kind().title() + " · ", theme.label()),
-                        Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
-                        Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
-                Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
-        if (run.task().isPresent()) {
+        List<Line> lines;
+        if (run.task().isEmpty()) {
+            lines = List.of(
+                    Line.from(Span.styled(agentText(run.firstLine()), Style.EMPTY.bold())),
+                    Line.from(
+                            Span.styled(run.kind().title() + " · ", theme.label()),
+                            Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
+                            Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
+                    Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
+        } else {
             var task = run.task().get();
             lines = List.of(
-                    line("Write " + task.context() + " · " + task.branch(), theme.label()),
+                    line(task.label() + " · " + task.branch(), theme.label()),
                     line(task.folder().toString(), Style.EMPTY),
                     line(stands, agentStyle(run.status())));
         }
@@ -4303,10 +4305,7 @@ public final class AppView {
 
     /** Where Esc goes from the agents screen, as its hint names it. */
     private static String backName(AgentList.Back back, AppState state) {
-        boolean sameRepository = state.open() != null
-                && back.repo().filter(repo -> repo.equals(state.open().repo())).isPresent();
-        Screen screen = back.screen() == Screen.REPOSITORY && !sameRepository ? back.home() : back.screen();
-        return switch (screen) {
+        return switch (back.target(Optional.ofNullable(state.open()).map(open -> open.repo()))) {
             case DASHBOARD, AGENTS -> "dashboard";
             case INBOX -> "inbox";
             case FEED -> "feed";
@@ -13239,9 +13238,7 @@ public final class AppView {
                 Span.raw(" "),
                 Span.styled(
                         fit(
-                                (run.task().isPresent()
-                                                ? "Write " + run.task().get().context() + " · "
-                                                : "")
+                                run.task().map(task -> task.label() + " · ").orElse("")
                                         + agentState(run, now)
                                         + tabState(run),
                                 Math.max(1, room)),

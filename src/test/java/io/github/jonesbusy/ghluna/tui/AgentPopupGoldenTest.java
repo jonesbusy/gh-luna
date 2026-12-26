@@ -103,7 +103,7 @@ class AgentPopupGoldenTest {
     @Test
     void trustTheFirstTime() throws IOException {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         assertFrame("agent-trust-80x24.txt", model, 80, 24);
     }
 
@@ -114,14 +114,15 @@ class AgentPopupGoldenTest {
                 model,
                 AgentLookup.found(
                         AgentFixtures.ALL,
-                        AgentFixtures.inspection(true, List.of(".mcp.json", ".pi/hooks.ts"), false)));
+                        AgentFixtures.inspection(true, List.of(".mcp.json", ".pi/hooks.ts"), false),
+                        false));
         assertFrame("agent-trust-changed-80x24.txt", model, 80, 24);
     }
 
     @Test
     void trustSaving() throws IOException {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         model.update(Command.OPEN);
         assertFrame("agent-trust-saving-80x24.txt", model, 80, 24);
     }
@@ -129,7 +130,7 @@ class AgentPopupGoldenTest {
     @Test
     void choosingTheAgent() throws IOException {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         model.update(Command.MOVE_DOWN);
         assertFrame("agent-choose-80x24.txt", model, 80, 24);
     }
@@ -155,7 +156,7 @@ class AgentPopupGoldenTest {
     @Test
     void trustNotSaved() throws IOException {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.firstTime()));
+        lookedUp(model, AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
         model.onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
         assertFrame("agent-question-unsaved-80x24.txt", model, 80, 24);
@@ -256,9 +257,7 @@ class AgentPopupGoldenTest {
     void delegation() throws IOException {
         AppModel model = overview();
         var find = (Effect.FindAgents) model.update(Command.AGENT);
-        model.onAgentsFound(
-                find.requestId(),
-                AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()).inTabs(true));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), true));
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         AgentFixtures.type(model, "Fix the build");

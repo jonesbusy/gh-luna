@@ -233,15 +233,11 @@ public enum AgentKind {
         return List.copyOf(all);
     }
 
+    /** The arguments of its own interface for a write task: a new conversation, with the agent's normal tools. */
     List<String> writable(String session) throws IOException {
         if (namesItsSessions()) {
             valid(session);
-            return List.of(
-                    "--no-daemon",
-                    "--sandbox",
-                    "workspace-write",
-                    "-c",
-                    "tui.terminal_title=[\"spinner\",\"thread-id\",\"thread\"]");
+            return List.of("--no-daemon", "--sandbox", "workspace-write", "-c", CodexTab.TITLE_SETTING);
         }
         return List.of(begin, valid(session));
     }

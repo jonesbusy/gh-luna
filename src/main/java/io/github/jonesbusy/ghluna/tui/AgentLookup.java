@@ -19,21 +19,16 @@ public record AgentLookup(
         installed = List.copyOf(installed);
     }
 
-    public AgentLookup(
-            List<AgentKind> installed, Optional<AgentTrust.Inspection> inspection, Optional<String> refusal) {
-        this(installed, inspection, refusal, false);
-    }
-
     /** The same, with conversations in tabs of Herdr or not. */
     AgentLookup inTabs(boolean value) {
         return new AgentLookup(installed, inspection, refusal, value);
     }
 
     static AgentLookup refused(String why) {
-        return new AgentLookup(List.of(), Optional.empty(), Optional.of(why));
+        return new AgentLookup(List.of(), Optional.empty(), Optional.of(why), false);
     }
 
-    static AgentLookup found(List<AgentKind> installed, AgentTrust.Inspection inspection) {
-        return new AgentLookup(installed, Optional.of(inspection), Optional.empty());
+    static AgentLookup found(List<AgentKind> installed, AgentTrust.Inspection inspection, boolean tabs) {
+        return new AgentLookup(installed, Optional.of(inspection), Optional.empty(), tabs);
     }
 }

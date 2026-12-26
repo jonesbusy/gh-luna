@@ -16,12 +16,7 @@ final class OpenCodeRecord extends AgentRecord {
     void read(JsonNode document) {
         for (JsonNode message : document.path("messages")) {
             switch (message.path("type").asText()) {
-                case "user" -> {
-                    String text = message.path("text").asText("").strip();
-                    if (!text.isEmpty()) {
-                        question(text);
-                    }
-                }
+                case "user" -> question(message.path("text").asText(""));
                 case "assistant" -> assistant(message);
                 case "idle" -> idle(message.path("outcome").asText(""));
                 default -> {}

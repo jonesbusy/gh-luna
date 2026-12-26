@@ -88,7 +88,7 @@ class AgentModelTest {
     @Test
     void anUntrustedFolderIsAskedAboutAndEscStartsNothing() {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         assertInstanceOf(AgentPopup.Trusting.class, popup(model));
         assertEquals(KeyMap.AGENT_TRUST_HINTS, AppView.hintsFor(model.state()));
 
@@ -102,7 +102,7 @@ class AgentModelTest {
     void enterTrustsTheFolderAsTheUserWasShownIt() {
         AppModel model = overview();
         AgentTrust.Inspection shown = AgentFixtures.firstTime();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, shown));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, shown, false));
 
         Effect.TrustAgentFolder trust = assertInstanceOf(Effect.TrustAgentFolder.class, model.update(Command.OPEN));
         assertSame(shown, trust.seen(), "the inspection shown, never a fresh one");
@@ -120,7 +120,7 @@ class AgentModelTest {
     @Test
     void aTrustThatCannotBeSavedStillCountsAndSaysSo() {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.firstTime()));
+        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
 
         model.onAgentFolderTrusted(trust.requestId(), Optional.of("Read-only file system"));
@@ -150,7 +150,7 @@ class AgentModelTest {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.AGENT);
         model.update(Command.CLOSE_OVERLAY);
 
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
 
         assertTrue(agents(model).popup().isEmpty());
     }
@@ -189,7 +189,7 @@ class AgentModelTest {
     @Test
     void theAgentChosenIsKeptForTheSession() {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         assertEquals(0, ((AgentPopup.Choosing) popup(model)).cursor());
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
@@ -200,7 +200,7 @@ class AgentModelTest {
 
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK));
         assertEquals(CloneFixtures.CLONE, find.folder());
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
 
         AgentPopup.Choosing again = assertInstanceOf(AgentPopup.Choosing.class, popup(model));
         assertEquals(AgentKind.OPENCODE, again.choices().get(again.cursor()));
@@ -211,7 +211,7 @@ class AgentModelTest {
     @Test
     void aloneAnAgentIsNotChosen() {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted()));
+        lookedUp(model, AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted(), false));
 
         assertEquals(
                 AgentKind.PI,
@@ -222,7 +222,7 @@ class AgentModelTest {
     @Test
     void escOnTheAgentsStartsNothing() {
         AppModel model = overview();
-        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        lookedUp(model, AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         assertEquals(KeyMap.AGENT_CHOOSE_HINTS, AppView.hintsFor(model.state()));
         model.update(Command.MOVE_DOWN);
 
@@ -331,7 +331,7 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
-        assertEquals(KeyMap.agentEndedHints(false), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEndedHints(false, false), AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }
@@ -388,7 +388,8 @@ class AgentModelTest {
         model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("One."), new AgentEvent.Done()));
         model.update(Command.FORK);
         AgentPopup.Looking looking = (AgentPopup.Looking) popup(model);
-        model.onAgentsFound(looking.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted()));
+        model.onAgentsFound(
+                looking.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), false));
         long second = AgentFixtures.asked(model, "Second").runId();
 
         model.onAgentEvents(first, List.of(new AgentEvent.TextAdded("stale")));

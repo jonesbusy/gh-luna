@@ -39,7 +39,7 @@ class AgentTrustBoundsTest {
                 changed,
                 false);
         AppModel model = AgentFixtures.overview();
-        AgentFixtures.lookedUp(model, AgentLookup.found(AgentFixtures.ALL, seen));
+        AgentFixtures.lookedUp(model, AgentLookup.found(AgentFixtures.ALL, seen, false));
         return model;
     }
 

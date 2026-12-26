@@ -18,8 +18,11 @@ public sealed interface AgentPopup {
      * The agents are looked for and the clone checked, off the screen's thread.
      *
      * @param follows the run a follow-up continues, here and in the steps after; empty for a new question
+     * @param context what Write would be about, such as {@code PR #12}, or nothing for the repository; empty where only
+     *     a question can be asked
      */
-    record Looking(long requestId, RepoRef repo, Path folder, Optional<Long> follows) implements AgentPopup {}
+    record Looking(long requestId, RepoRef repo, Path folder, Optional<Long> follows, Optional<String> context)
+            implements AgentPopup {}
 
     /** Nothing can be asked here, and why: no backend, no agent, no clone, or a folder git may not run in. */
     record Refused(String message) implements AgentPopup {}
@@ -32,6 +35,7 @@ public sealed interface AgentPopup {
      * @param installed the agents found, for the editor that follows
      * @param saving whether Enter was pressed and the answer is being kept
      * @param tabs whether the conversation runs in a tab of Herdr
+     * @param context as in {@link Looking}
      */
     record Trusting(
             long requestId,
@@ -40,7 +44,8 @@ public sealed interface AgentPopup {
             List<AgentKind> installed,
             Optional<Long> follows,
             boolean saving,
-            boolean tabs)
+            boolean tabs,
+            Optional<String> context)
             implements AgentPopup {
 
         public Trusting {
@@ -48,7 +53,7 @@ public sealed interface AgentPopup {
         }
 
         Trusting asSaving() {
-            return new Trusting(requestId, repo, seen, installed, follows, true, tabs);
+            return new Trusting(requestId, repo, seen, installed, follows, true, tabs, context);
         }
     }
 

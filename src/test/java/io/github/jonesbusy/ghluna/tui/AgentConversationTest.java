@@ -47,7 +47,7 @@ class AgentConversationTest {
 
     private static Effect.AskAgent reply(AppModel model, String question) {
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         type(model, question);
         return (Effect.AskAgent) model.update(Command.SAVE);
     }
@@ -123,17 +123,17 @@ class AgentConversationTest {
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AgentPopup.Showing.of(id), popup(model));
         // The lookup's answer comes late: nothing opens over the conversation
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.trusted(), false));
         assertEquals(AgentPopup.Showing.of(id), popup(model));
 
         find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         assertInstanceOf(AgentPopup.Trusting.class, popup(model));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AgentPopup.Showing.of(id), popup(model));
 
         find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(AgentFixtures.ALL, AgentFixtures.firstTime(), false));
         Effect.TrustAgentFolder trust = (Effect.TrustAgentFolder) model.update(Command.OPEN);
         model.onAgentFolderTrusted(trust.requestId(), Optional.empty());
         AgentPopup.Asking asking = assertInstanceOf(AgentPopup.Asking.class, popup(model));
@@ -149,7 +149,7 @@ class AgentConversationTest {
     void anAgentUninstalledSinceIsSaid() {
         AppModel model = answered();
         Effect.FindAgents find = (Effect.FindAgents) model.update(Command.REPLY);
-        model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted()));
+        model.onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.PI), AgentFixtures.trusted(), false));
         assertEquals(new AgentPopup.Refused("Claude Code is not installed any more"), popup(model));
     }
 
