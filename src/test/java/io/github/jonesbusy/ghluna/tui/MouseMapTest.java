@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -122,6 +123,31 @@ class MouseMapTest {
         model.update(click(model, "Repositories"));
         assertEquals(Screen.PICKER, model.state().screen());
         assertEquals(Command.SHOW_DASHBOARD, click(model, "Dashboard"));
+    }
+
+    @Test
+    void clickingTheAgentsTabShowsItStyledAsTheTabOnScreen() {
+        AppModel model = dashboard();
+        Action tab = click(model, "Agents");
+        assertEquals(Command.SHOW_AGENTS, tab);
+        model.update(tab);
+        assertEquals(Screen.AGENTS, model.state().screen());
+
+        Buffer buffer = screen(model);
+        String header = Frames.toPlainText(buffer).lines().findFirst().orElseThrow();
+        assertTrue(isActive(buffer, header.indexOf("Agents")));
+        assertFalse(isActive(buffer, header.indexOf("Dashboard")));
+        assertEquals(Command.SHOW_FEED, click(model, "Feed"));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    private static boolean isActive(Buffer buffer, int column) {
+        return buffer.get(column, 0)
+                .style()
+                .effectiveModifiers()
+                .equals(Theme.MONO.activeTab().effectiveModifiers());
     }
 
     @Test

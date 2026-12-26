@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                                                            v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories                                                   v1.2.3
 ╭ Agents 6 · 3 running · 1 needs you · keeps 20 ───────────────────────────────────────────────────────────────────────╮
 │   ? needs you pi          octocat/gh-luna           Review the open pull request                               27:00 │
 │   ⋯ starting  Claude Code octocat/gh-luna           Which tests cover the doctor?                              25:00 │

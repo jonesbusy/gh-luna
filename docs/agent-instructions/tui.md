@@ -2,7 +2,7 @@
 
 ## Screens
 
-- Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), repository list (`p`), and repository tabs (overview, pull
+- Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), agents (`;`), repository list (`p`), and repository tabs (overview, pull
   requests, issues, actions, releases).
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
@@ -450,7 +450,8 @@
   run asked to stop before it finished starting. `AgentAnswerText` lays out the answer's whole paragraphs once and the
   last one again, so a long answer is not laid out whole per word. Never start an agent elsewhere: `Agents` is the only
   way, through `AgentWork.of`.
-- `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows; `:` opens it
+- `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AppModel.agentsReachable` allows, and
+  `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` opens it
   too except on a clone’s overview, issue or pull request (a question) and on the agents screen (a question about the run under the
   cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
   `AgentList.marked` keeps run ids. `AgentList.Proposal` names the run to stop or snapshots the finished runs to

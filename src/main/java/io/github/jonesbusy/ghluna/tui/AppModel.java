@@ -6614,7 +6614,7 @@ public final class AppModel {
     }
 
     /**
-     * Tab and Shift+Tab move along the tab strip in the header: the four start pages, or the tabs of the open
+     * Tab and Shift+Tab move along the tab strip in the header: the five start pages, or the tabs of the open
      * repository. On a pull request, they first leave it for those tabs, as Esc does without going home. Nothing moves
      * while a dialog or the help is open, so a stray Tab never hides what is asked.
      */
@@ -6623,7 +6623,6 @@ public final class AppModel {
             return Effect.NONE;
         }
         return switch (state.screen()) {
-            case AGENTS -> Effect.NONE;
             case REPOSITORY -> {
                 if (proposalWaits()) {
                     yield Effect.NONE;
@@ -6649,8 +6648,12 @@ public final class AppModel {
             }
             case DASHBOARD -> forward ? showInbox() : showPicker();
             case INBOX -> forward ? showFeed() : showDashboard();
-            case FEED -> forward ? showPicker() : showInbox();
-            case PICKER -> state.picker().context().open() ? Effect.NONE : forward ? showDashboard() : showFeed();
+            case FEED -> forward ? showAgents(Optional.empty()) : showInbox();
+            case AGENTS -> forward ? showPicker() : showFeed();
+            case PICKER ->
+                state.picker().context().open()
+                        ? Effect.NONE
+                        : forward ? showDashboard() : showAgents(Optional.empty());
         };
     }
 
@@ -17461,9 +17464,9 @@ public final class AppModel {
     }
 
     /**
-     * {@code ;}: the agents screen over the screen on view, which Esc goes back to. The cursor goes to {@code runId}, or
-     * to the run the row above the status bar announced; every run that ended then counts as seen. The backend and the
-     * agents are looked for again, so the screen can say why none can start.
+     * {@code ;}, Tab or a click on its tab: the agents screen over the screen on view, which Esc goes back to. The
+     * cursor goes to {@code runId}, or to the run the row above the status bar announced; every run that ended then
+     * counts as seen. The backend and the agents are looked for again, so the screen can say why none can start.
      */
     private Effect showAgents(Optional<Long> runId) {
         AgentList list = agents.list();
@@ -17533,6 +17536,8 @@ public final class AppModel {
             case SHOW_INBOX -> showInbox();
             case SHOW_FEED, FORKS -> showFeed();
             case SHOW_PICKER, PUSH -> showPicker();
+            case NEXT_TAB -> cycleTab(true);
+            case PREVIOUS_TAB -> cycleTab(false);
             case TOGGLE_HELP -> {
                 state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
@@ -17581,7 +17586,7 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Esc: the note goes first, then the keyword, then the screen, back to where {@code ;} was pressed. */
+    /** Esc: the note goes first, then the keyword, then the screen, back to the one it was opened from. */
     private Effect closeAgentsOverlay() {
         AgentList list = agents.list();
         if (!list.marked().isEmpty()) {

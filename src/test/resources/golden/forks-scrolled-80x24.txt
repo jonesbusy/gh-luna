@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ GitHub ──────────────────────────────────────────────────────────────────────╮
 │ ✓ signed in as oct╭ Forks ───────────────────────────────╮ken from GH_TOKEN  │
 │ Scope     personal│Forks of octocat/fork · 50            │                   │

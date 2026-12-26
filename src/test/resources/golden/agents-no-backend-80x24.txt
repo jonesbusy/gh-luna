@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories                    v1.2.3
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
  ! Agents need gh-luna to run in Herdr or Herdr App: https://herdr.dev
    No agent can start here. The runs before and their answers stay.
 ╭ Agents 1 · keeps 20 ─────────────────────────────────────────────────────────╮

@@ -641,7 +641,7 @@ public record AppState(
         FEED,
         PICKER,
         REPOSITORY,
-        /** Every coding agent run of the session: opened with {@code ;} from anywhere, never a stop of Tab. */
+        /** Every coding agent run of the session: opened with {@code ;} from anywhere, or with Tab. */
         AGENTS
     }
 

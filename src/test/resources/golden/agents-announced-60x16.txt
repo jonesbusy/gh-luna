@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Repositories
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
  ⋯ Asking GitHub for your work
 ╭ Your pull requests ──────────────────────────────────────╮
 │ ⋯ Asking GitHub                                          │

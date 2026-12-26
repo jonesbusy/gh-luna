@@ -121,6 +121,7 @@ class AgentsScreenGoldenTest {
         AppModel model = overview();
         shown(model, Optional.empty());
         assertFrame("agents-empty-80x24.txt", model.state(), 80, 24);
+        assertFrame("agents-empty-60x16.txt", model.state(), 60, 16);
     }
 
     @Test
