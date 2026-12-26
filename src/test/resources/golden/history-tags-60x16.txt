@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ History ─────────────────────────────────────────────╮─╮
+│ │ main · 4 commits so far                              │ │
+│ │› ● 0000000 tag:nightly Fix the ... alice       now   │ │
+│ │  ● 0000001 Update the docs         alice        1d   │ │
+╰─│  ● 0000002 tag:... +2 Release 1... alice        2d   │─╯
+╭ │  ● 0000003 Add a key               alice        3d   │─╮
+│ │  More on GitHub: move down to read them              │ │
+│ │                                                      │ │
+│ │                                                      │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+│ │ enter diff · b branch · esc close                    │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ↑↓  move  enter  diff  /  search  esc  close  q  quit    ⋯

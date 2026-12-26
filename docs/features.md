@@ -230,6 +230,17 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   request, and the rows already read keep theirs when the next 100 commits arrive: a parent not read yet leaves its
   lane open. The graph takes at most a fifth of the width: a row with more lanes ends with `…`, and the line above
   the list says how many show (`graph cut to 7 of 12 lanes`). `g` hides the graph, or shows it again.
+- <a id="commit-tags"></a>**Tags in the history:** each commit names the tags on it, drawn as in the commits of a clone
+  (`tag:v1.0.0`; `+2` counts the ones that do not fit). The commits show at once and the tags fill in when GitHub sends
+  them, the newest first, 100 at a time and 1000 at most. When they cannot be read, the list works without them.
+- <a id="commit-search"></a>**Search the commits:** `/` in the commit history, GitHub's or a clone's (`Tab`), finds the
+  commits whose message, body included, or tags hold what you type, ignoring case. While you type, it searches the
+  commits read so far, and the list says so when there are older ones; `Enter` searches the older ones too. A clone asks
+  git, which searches its whole history offline. GitHub searches whole words only, in the default branch only, up to
+  1000 commits, and never in a fork: on another branch or a fork, move down to read older commits, which are searched as
+  they arrive. `Enter` also reads the commits of the matching tags, the 100 newest, on another branch too. The graph
+  hides while a keyword narrows the list. `↑` `↓`, `Enter`, `y` and `o` act on the commits found; `Esc` clears the search
+  and leaves the cursor on the commit found when the list holds it, then closes.
 - <a id="clone-graph"></a>**Commits of a clone:** in a clone, `Tab` in the commit history shows the other side: the
   commits git has here, of every local and remote branch and every tag together, pushed or not, as
   `git log --graph --all` does. Each commit names the branches and tags on it (`HEAD→main`, `origin/main`,

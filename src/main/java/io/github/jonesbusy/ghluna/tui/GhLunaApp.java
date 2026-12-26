@@ -21,6 +21,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
+import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
@@ -731,6 +732,12 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadStats load -> background("gh-luna-stats", () -> loadStats(load));
             case AppModel.Effect.LoadGitSettings load ->
                 background("gh-luna-git-settings", () -> loadGitSettings(load));
+            case AppModel.Effect.LoadHistoryTags load ->
+                background("gh-luna-history-tags", () -> loadHistoryTags(load));
+            case AppModel.Effect.SearchCommits search ->
+                background("gh-luna-commit-search", () -> searchCommits(search));
+            case AppModel.Effect.LoadTaggedCommits load ->
+                background("gh-luna-tagged-commits", () -> loadTaggedCommits(load));
             case AppModel.Effect.LoadCloneGraph load -> background("gh-luna-clone-graph", () -> loadCloneGraph(load));
             case AppModel.Effect.LoadGitHubBranches load ->
                 background("gh-luna-github-branches", () -> loadGitHubBranches(load));
@@ -2050,6 +2057,41 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> pulls.branchCommits(load.repo(), load.branch(), load.page()),
                 page -> run(model.onHistory(load.requestId(), page)),
                 message -> model.onHistoryFailure(load.requestId(), message));
+    }
+
+    private void loadHistoryTags(AppModel.Effect.LoadHistoryTags load) {
+        read(
+                () -> pulls.tags(load.repo(), load.after()),
+                page -> run(model.onHistoryTags(load.requestId(), page)),
+                // The history works without its tags
+                message -> model.onHistoryTagsFailure(load.requestId()));
+    }
+
+    private void searchCommits(AppModel.Effect.SearchCommits search) {
+        read(
+                () -> {
+                    if (search.checkout().isPresent()) {
+                        return git.search(
+                                search.checkout().get(),
+                                search.only(),
+                                search.text(),
+                                (search.page() - 1) * GitLog.PAGE);
+                    }
+                    PullClient.CommitPage page = pulls.searchCommits(search.repo(), search.text(), search.page());
+                    return new GitLog(page.commits(), Map.of(), page.more(), Set.of(), List.of());
+                },
+                found -> run(model.onCommitsFound(search.requestId(), found)),
+                message -> model.onCommitSearchFailure(search.requestId(), message));
+    }
+
+    private void loadTaggedCommits(AppModel.Effect.LoadTaggedCommits load) {
+        read(
+                () -> load.checkout().isPresent()
+                        ? git.pointedTo(load.checkout().get(), load.tags())
+                        : new GitLog(
+                                pulls.commitsBySha(load.repo(), load.shas()), Map.of(), false, Set.of(), List.of()),
+                found -> run(model.onCommitsFound(load.requestId(), found)),
+                message -> model.onCommitSearchFailure(load.requestId(), message));
     }
 
     private void loadStats(AppModel.Effect.LoadStats load) {

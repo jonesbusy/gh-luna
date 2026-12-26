@@ -25,8 +25,8 @@ public record GitLog(
     /** The commits read at once. */
     public static final int PAGE = 200;
 
-    /** Unit separators part the fields, which no hash, date or ref name holds; the subject comes last. */
-    static final String FORMAT = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s";
+    /** Unit separators part the fields, which no hash, date or ref name holds; the message comes last. */
+    static final String FORMAT = "%H%x1f%P%x1f%an%x1f%at%x1f%D%x1f%s%x1f%b";
 
     private static final String SEPARATOR = "\u001f";
 
@@ -80,14 +80,16 @@ public record GitLog(
         List<Commit> commits = new ArrayList<>();
         Map<String, List<Ref>> names = new HashMap<>();
         for (String record : records.subList(0, Math.min(limit, records.size()))) {
-            String[] fields = record.split(SEPARATOR, 6);
-            if (fields.length < 6) {
+            String[] fields = record.split(SEPARATOR, 7);
+            if (fields.length < 7) {
                 continue;
             }
             List<String> parents = Arrays.stream(fields[1].split(" "))
                     .filter(parent -> !parent.isEmpty())
                     .toList();
-            commits.add(new Commit(fields[0], fields[5].strip(), fields[2], instant(fields[3])).withParents(parents));
+            commits.add(new Commit(fields[0], fields[5].strip(), fields[2], instant(fields[3]))
+                    .withParents(parents)
+                    .withBody(fields[6].strip()));
             List<Ref> here = names(fields[4]);
             if (!here.isEmpty()) {
                 names.put(fields[0], here);

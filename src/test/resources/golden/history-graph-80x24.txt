@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ enter diff · tab clone · b branch · c compare · g graph · esc close      │─╯
+╰─│ enter diff · / search · tab clone · b branch · g graph · esc close       │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  diff  tab  clone  b  branch  esc  close  q  quit     ✓ 13:00
+  ↑↓  move  enter  diff  tab  clone  /  search  esc  close  q  quit     ✓ 13:00

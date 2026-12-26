@@ -221,6 +221,10 @@
   `FeedClient.poll` sends the first page's `ETag` with `If-None-Match`: a `304` costs no rate limit and keeps the last
   events, with no title query. The next read waits `X-Poll-Interval` (`GitHubHttp.Response.pollInterval`, 60 s when
   absent). Do not poll faster, and do not word the screen as live: GitHub publishes events 30 s to 6 h late.
+- The commit history's search is `GET /search/commits` (`PullClient.searchCommits`), the words quoted so that nothing
+  typed is a qualifier. GitHub searches the default branch only, whole words only, 1000 results at most, and finds nothing
+  in a fork: `History.searchable` says where it may be asked. The commits of the matching tags are one GraphQL query
+  (`PullClient.commitsBySha`).
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive

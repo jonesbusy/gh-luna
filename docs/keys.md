@@ -143,6 +143,7 @@ These act on the threads marked with `space`, or on the one under the cursor, an
 | Key | Action |
 | --- | --- |
 | `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |
+| `/` | Commit history (`l`), on GitHub or in a clone: [search the commits](features.md#commit-search) by message or tag, ignoring case. `Enter` ends typing and searches past the commits read, a cursor move keeps the keyword and gives the keys back, `Esc` clears it, then closes the popup |
 | `/` | Workflow popup (`w`): filter the workflows by name or file, ignoring case. While typed, letters go to the filter; `Esc` clears it, then closes the popup |
 | `R` | Actions tab or a run: re-run it, as a new attempt on the same commit. A popup offers the job under the cursor (in a run), the failed jobs (when some failed) and all jobs; `Enter` proposes the choice and `Enter` in the confirmation starts it. A run that has not finished is refused |
 | `t` | Actions tab or workflow popup: run a workflow by hand. A form asks for the branch and the inputs, `Ctrl+S` proposes the run |

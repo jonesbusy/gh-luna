@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls …   Issues …   Actions   Releases
+╭ ╭ History ─────────────────────────────────────────────────────────────────╮─╮
+│ │ main · 2 commits found · 4 read so far                                   │ │
+│ │/ crash▏                                                                  │ │
+│ │› 0000000 tag:nightly Fix the crash on start        alice           now   │ │
+╰─│  0000001 Update the docs                           alice            1d   │─╯
+╭ │  Only commits read so far: enter searches the rest                       │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ enter search · ↑↓ move · esc clear                                       │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  enter  search  ↑↓  move  esc  clear                                 ⋯ loading

@@ -981,6 +981,78 @@ public class PullClient {
         return new CommitPage(list, response.link().filter(GitHubHttp::hasNext).isPresent());
     }
 
+    /** The pages of {@link #PAGE_LIMIT} commits GitHub's search gives at most: 1000 results. */
+    public static final int SEARCH_PAGES = 10;
+
+    /**
+     * Blocking. Page {@code page} (from 1) of the commits whose message holds the words of {@code text} in a row, the
+     * newest first. GitHub searches the default branch alone, whole words only, and never a fork. Each page is a request
+     * against the search rate limit.
+     */
+    public CommitPage searchCommits(RepoRef repo, String text, int page) throws IOException {
+        // Quoted, so that nothing typed is read as a qualifier of GitHub's search
+        String phrase = text.replace('"', ' ').strip();
+        if (phrase.isEmpty()) {
+            throw new IOException("GitHub cannot search for quotes alone");
+        }
+        String path = "/search/commits?q="
+                + URLEncoder.encode("\"" + phrase + "\" repo:" + repo.fullName(), StandardCharsets.UTF_8)
+                + "&sort=committer-date&order=desc&per_page=" + PAGE_LIMIT + "&page=" + Math.max(1, page);
+        GitHubHttp.Response response = http.get(path);
+        if (!response.ok()) {
+            throw GitHubHttp.searchFailure(response, path);
+        }
+        List<Commit> found = new ArrayList<>();
+        response.json().path("items").forEach(node -> found.add(commit(node)));
+        return new CommitPage(
+                found,
+                page < SEARCH_PAGES
+                        && response.link().filter(GitHubHttp::hasNext).isPresent());
+    }
+
+    /** Blocking. The commits {@code shas} name, in one GraphQL query; one GitHub does not know is left out. */
+    public List<Commit> commitsBySha(RepoRef repo, List<String> shas) throws IOException {
+        if (shas.isEmpty()) {
+            return List.of();
+        }
+        ObjectNode variables = GitHubHttp.variables(repo);
+        StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
+        StringBuilder fields = new StringBuilder();
+        for (int index = 0; index < shas.size(); index++) {
+            variables.put("c" + index, shas.get(index));
+            parameters.append(", $c%d: GitObjectID!".formatted(index));
+            fields.append((" c%1$d: object(oid: $c%1$d) { ... on Commit { oid message authoredDate"
+                            + " author { name user { login } } parents(first: 10) { nodes { oid } }"
+                            + " comments { totalCount } } }")
+                    .formatted(index));
+        }
+        JsonNode repository = graphql(
+                        "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
+                        variables)
+                .path("data")
+                .path("repository");
+        List<Commit> commits = new ArrayList<>();
+        for (int index = 0; index < shas.size(); index++) {
+            JsonNode node = repository.path("c" + index);
+            if (text(node, "oid").isEmpty()) {
+                continue;
+            }
+            String login = text(node.path("author").path("user"), "login");
+            List<String> parents = new ArrayList<>();
+            node.path("parents").path("nodes").forEach(parent -> parents.add(text(parent, "oid")));
+            commits.add(new Commit(
+                    text(node, "oid"),
+                    headline(text(node, "message")),
+                    login.isEmpty() ? text(node.path("author"), "name") : login,
+                    instant(node, "authoredDate"),
+                    Optional.empty(),
+                    node.path("comments").path("totalCount").asInt(0),
+                    parents,
+                    body(text(node, "message"))));
+        }
+        return commits;
+    }
+
     /**
      * Blocking. {@code base...head}, as a pull request from the head into the base would show it: the newest
      * {@link Comparison#COMMIT_LIMIT} commits the head has that the base does not, newest first, and the files they
@@ -1248,14 +1320,33 @@ public class PullClient {
      * points to. REST's {@code /tags} has no order by date.
      */
     public Tag.Page tags(RepoRef repo) throws IOException {
+        TagPage page = tags(repo, Optional.empty());
+        return new Tag.Page(page.tags(), page.next().isPresent());
+    }
+
+    /**
+     * One page of a repository's tags, the newest first.
+     *
+     * @param next the cursor of the page after it, empty on the last one
+     */
+    public record TagPage(List<Tag> tags, Optional<String> next) {
+
+        public TagPage {
+            tags = List.copyOf(tags);
+        }
+    }
+
+    /** Blocking. The {@link #PAGE_LIMIT} tags after the cursor {@code after}, or the first ones. */
+    public TagPage tags(RepoRef repo, Optional<String> after) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("limit", PAGE_LIMIT);
+        variables.put("after", after.orElse(null));
         JsonNode refs = graphql("""
-                        query($owner: String!, $name: String!, $limit: Int!) {
+                        query($owner: String!, $name: String!, $limit: Int!, $after: String) {
                           repository(owner: $owner, name: $name) {
-                            refs(refPrefix: "refs/tags/", first: $limit,
+                            refs(refPrefix: "refs/tags/", first: $limit, after: $after,
                                  orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) {
-                              pageInfo { hasNextPage }
+                              pageInfo { hasNextPage endCursor }
                               nodes {
                                 name
                                 target {
@@ -1284,7 +1375,11 @@ public class PullClient {
                     : Optional.empty();
             tags.add(Tag.onGitHub(name, commit, date, annotated));
         });
-        return new Tag.Page(tags, refs.path("pageInfo").path("hasNextPage").asBoolean(false));
+        JsonNode info = refs.path("pageInfo");
+        return new TagPage(
+                tags,
+                Optional.of(text(info, "endCursor"))
+                        .filter(cursor -> info.path("hasNextPage").asBoolean(false)));
     }
 
     /** Blocking. Whether GitHub has a tag named exactly {@code name}: its ref answers 404 when the name is free. */
@@ -1346,17 +1441,31 @@ public class PullClient {
 
     private static Commit commit(JsonNode node) {
         JsonNode commit = node.path("commit");
-        String message = text(commit, "message").strip();
-        int end = message.indexOf('\n');
+        String message = text(commit, "message");
         String login = text(node.path("author"), "login");
         return new Commit(
                 text(node, "sha"),
-                (end < 0 ? message : message.substring(0, end)).strip(),
+                headline(message),
                 login.isEmpty() ? text(commit.path("author"), "name") : login,
                 instant(commit.path("author"), "date"),
                 Signature.of(commit.path("verification")),
                 commit.path("comment_count").asInt(0),
-                parents(node));
+                parents(node),
+                body(message));
+    }
+
+    /** The first line of a commit message. */
+    private static String headline(String message) {
+        String text = message.strip();
+        int end = text.indexOf('\n');
+        return (end < 0 ? text : text.substring(0, end)).strip();
+    }
+
+    /** What a commit message says after its first line. */
+    private static String body(String message) {
+        String text = message.strip();
+        int end = text.indexOf('\n');
+        return end < 0 ? "" : text.substring(end).strip();
     }
 
     /** The full hashes of a commit's parents, the first parent first. */

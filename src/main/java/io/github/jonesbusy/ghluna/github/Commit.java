@@ -13,6 +13,7 @@ import java.util.Optional;
  * @param signature whether it is signed and verified, empty where it was not read
  * @param comments how many comments GitHub has on the commit, 0 where it was not read
  * @param parents the full hashes of its parents, the first parent first; empty for a root, or where it was not read
+ * @param body the message after its first line, empty when it has none or where it was not read
  */
 public record Commit(
         String sha,
@@ -21,10 +22,22 @@ public record Commit(
         Instant authoredAt,
         Optional<Signature> signature,
         int comments,
-        List<String> parents) {
+        List<String> parents,
+        String body) {
 
     public Commit {
         parents = List.copyOf(parents);
+    }
+
+    public Commit(
+            String sha,
+            String headline,
+            String author,
+            Instant authoredAt,
+            Optional<Signature> signature,
+            int comments,
+            List<String> parents) {
+        this(sha, headline, author, authoredAt, signature, comments, parents, "");
     }
 
     public Commit(String sha, String headline, String author, Instant authoredAt, Optional<Signature> signature) {
@@ -37,11 +50,15 @@ public record Commit(
 
     /** The same commit with {@code count} comments, as read again after one was added or deleted. */
     public Commit withComments(int count) {
-        return new Commit(sha, headline, author, authoredAt, signature, count, parents);
+        return new Commit(sha, headline, author, authoredAt, signature, count, parents, body);
     }
 
     public Commit withParents(List<String> hashes) {
-        return new Commit(sha, headline, author, authoredAt, signature, comments, hashes);
+        return new Commit(sha, headline, author, authoredAt, signature, comments, hashes, body);
+    }
+
+    public Commit withBody(String text) {
+        return new Commit(sha, headline, author, authoredAt, signature, comments, parents, text);
     }
 
     /** The first seven characters of the hash, as GitHub shows it. */
