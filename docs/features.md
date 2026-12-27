@@ -1757,3 +1757,5 @@ Click an @mention in a description or comment to open the profile. In the commen
 `J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
+
+The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.

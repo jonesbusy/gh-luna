@@ -2031,9 +2031,11 @@ public final class AppModel {
                 yield Optional.of(scrollTo.apply(inSight(links.get(next).row(), scroll, visible)));
             }
             case OPEN ->
-                chosen.map(link -> referenceOnScreen(link.target())
-                        .map(this::openReference)
-                        .orElse(Effect.NONE));
+                chosen.map(link -> link.mention()
+                        ? openPerson(link.target())
+                        : referenceOnScreen(link.target())
+                                .map(this::openReference)
+                                .orElse(Effect.NONE));
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
             case LINKED ->

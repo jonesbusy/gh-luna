@@ -1139,9 +1139,7 @@ public final class CommentText {
     /** The GitHub page a matched reference names, or empty when it names none. */
     private static String reference(Matcher matcher, Links links) {
         if (matcher.group("person") != null)
-            return !links.inCode() && links.repo().isPresent() && links.root().isEmpty()
-                    ? Browser.GITHUB + matcher.group("person")
-                    : "";
+            return !links.inCode() && links.repo().isPresent() ? Browser.GITHUB + matcher.group("person") : "";
         if (matcher.group("sha") != null) {
             Optional<String> repo = matcher.group("commitName") != null
                     ? Optional.of(matcher.group("commitOwner") + "/" + matcher.group("commitName"))

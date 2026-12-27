@@ -37,6 +37,19 @@ import org.junit.jupiter.api.Test;
  */
 class TextLinksListTest {
     @Test
+    void pageMentions() throws IOException {
+        for (var model : List.of(onRelease("by @Alice in #7"), onMarkdown("by @Alice"), onAdvisory("by @Alice"))) {
+            model.update(Command.NEXT_LINK);
+            var before = model.state().open();
+            if (model.state().repoPopup().orElseThrow() instanceof RepoPopup.ReleasePage)
+                ProfileGoldenTest.assertFrame("profile-release-80x24.txt", model.state(), 80, 24);
+            assertEquals("Alice", ((Effect.LoadProfile) model.update(Command.OPEN)).login());
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals(before, model.state().open());
+        }
+    }
+
+    @Test
     void peopleAfterItems() throws IOException {
         AppModel model = reading(PullFixtures.openPull(withComments(
                 clean(), List.of(comment("octocat", "@Alice @ALICE #3 @Bob", "2026-12-01T10:00:00Z")), List.of())));
