@@ -159,5 +159,9 @@ public sealed interface Action {
     record ScrollReadme(int rows) implements Action {}
 
     /** A click on a link: opens it in the browser, as {@code o} would. */
-    record OpenLink(String url) implements Action {}
+    record OpenLink(String url, boolean mention) implements Action {
+        public OpenLink(String url) {
+            this(url, false);
+        }
+    }
 }

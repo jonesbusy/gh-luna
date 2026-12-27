@@ -36,6 +36,16 @@ import org.junit.jupiter.api.Test;
  * Markdown file, the README tile and the comment popup list the issues and pull requests the text links to.
  */
 class TextLinksListTest {
+    @Test
+    void mentionReturnsToChosenLink() {
+        AppModel model = reading(PullFixtures.openPull(
+                withComments(clean(), List.of(comment("octocat", "Ask @Alice", "2026-12-01T10:00:00Z")), List.of())));
+        model.update(Command.NEXT_LINK);
+        var reader = model.state().reader();
+        assertEquals("Alice", ((Effect.LoadProfile) model.update(Command.OPEN)).login());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(reader, model.state().reader());
+    }
 
     private static final RepoRef GH_LUNA = PullFixtures.GH_LUNA;
     private static final RepoRef TAMBOUI = new RepoRef("tamboui", "tamboui");

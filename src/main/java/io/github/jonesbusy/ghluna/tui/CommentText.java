@@ -94,6 +94,7 @@ public final class CommentText {
         META,
         /** The text of a link to a GitHub page, which a click opens. */
         LINK,
+        MENTION,
         /** A badge's label. */
         BADGE,
         /** A badge's value, when it is no status. */
@@ -243,7 +244,8 @@ public final class CommentText {
      * {@code owner@sha} or {@code owner/name@sha} for a commit. Never inside a word, a path or an address.
      */
     private static final Pattern REFERENCE = Pattern.compile("(?<![\\w/@#&.-])(?:"
-            + "(?:(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?<name>[\\w.-]+))?#(?<number>[0-9]{1,9})"
+            + "@(?<person>[a-zA-Z0-9](?:-?[a-zA-Z0-9]){0,38})(?!/)"
+            + "|(?:(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?<name>[\\w.-]+))?#(?<number>[0-9]{1,9})"
             + "|GH-(?<gh>[0-9]{1,9})"
             + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-f]{7,64})"
             + ")(?![\\w-]|\\.\\w)");
@@ -900,7 +902,14 @@ public final class CommentText {
      * @param target the GitHub page it opens
      * @param places the runs that show it: more than one when its text wraps, or for a badge's label and value
      */
-    public record Link(String target, List<Place> places) {
+    public record Link(String target, List<Place> places, boolean mention) {
+        public Link(String target, List<Place> places) {
+            this(target, places, false);
+        }
+
+        String login() {
+            return target.substring(Browser.GITHUB.length());
+        }
 
         public Link {
             places = List.copyOf(places);
@@ -943,7 +952,11 @@ public final class CommentText {
         }
         List<Link> links = new ArrayList<>();
         for (int index = 0; index < targets.size(); index++) {
-            links.add(new Link(targets.get(index), places.get(index)));
+            Place first = places.get(index).getFirst();
+            links.add(new Link(
+                    targets.get(index),
+                    places.get(index),
+                    rows.get(first.row()).runs().get(first.run()).tone() == Tone.MENTION));
         }
         return List.copyOf(links);
     }
@@ -1111,7 +1124,8 @@ public final class CommentText {
             out.append(text, at, matcher.start());
             int start = out.length();
             out.append(matcher.group());
-            marks.add(new Mark(start, out.length(), Tone.LINK, target));
+            marks.add(
+                    new Mark(start, out.length(), matcher.group("person") == null ? Tone.LINK : Tone.MENTION, target));
             at = matcher.end();
         }
         out.append(text, at, to);
@@ -1124,6 +1138,10 @@ public final class CommentText {
 
     /** The GitHub page a matched reference names, or empty when it names none. */
     private static String reference(Matcher matcher, Links links) {
+        if (matcher.group("person") != null)
+            return !links.inCode() && links.repo().isPresent() && links.root().isEmpty()
+                    ? Browser.GITHUB + matcher.group("person")
+                    : "";
         if (matcher.group("sha") != null) {
             Optional<String> repo = matcher.group("commitName") != null
                     ? Optional.of(matcher.group("commitOwner") + "/" + matcher.group("commitName"))
