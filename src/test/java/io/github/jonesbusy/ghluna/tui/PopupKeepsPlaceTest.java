@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -59,7 +60,7 @@ class PopupKeepsPlaceTest {
     private static AppModel withHistory(boolean more) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory load = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(load.requestId(), new PullClient.CommitPage(commits(0, 3), more));
+        model.onHistory(load.requestId(), new CommitClient.CommitPage(commits(0, 3), more));
         return model;
     }
 
@@ -68,11 +69,11 @@ class PopupKeepsPlaceTest {
         AppModel model = withHistory(true);
         Effect.LoadHistory older = (Effect.LoadHistory) model.update(Command.END);
         model.update(Command.BRANCHES);
-        model.onHistory(older.requestId(), new PullClient.CommitPage(commits(3, 2), false));
+        model.onHistory(older.requestId(), new CommitClient.CommitPage(commits(3, 2), false));
 
         Effect.LoadHistory again = Effects.find(model.update(Command.CLOSE_OVERLAY), Effect.LoadHistory.class);
         assertEquals(2, again.page());
-        model.onHistory(again.requestId(), new PullClient.CommitPage(commits(3, 2), false));
+        model.onHistory(again.requestId(), new CommitClient.CommitPage(commits(3, 2), false));
 
         assertEquals(
                 commits(0, 5),

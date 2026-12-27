@@ -9,7 +9,7 @@ import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitLog.Kind;
 import io.github.jonesbusy.ghluna.git.GitLog.Ref;
 import io.github.jonesbusy.ghluna.github.Commit;
-import io.github.jonesbusy.ghluna.github.PullClient;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -51,7 +51,7 @@ class CloneGraphTest {
     private static AppModel opened(GitLog page) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(history.requestId(), new PullClient.CommitPage(CommitGraphTest.commits("a0:"), false));
+        model.onHistory(history.requestId(), new CommitClient.CommitPage(CommitGraphTest.commits("a0:"), false));
         Effect.LoadCloneGraph load = assertInstanceOf(Effect.LoadCloneGraph.class, model.update(Command.NEXT_TAB));
         assertEquals(CloneFixtures.CLONE, load.checkout());
         assertEquals(Optional.empty(), load.only());
@@ -79,7 +79,7 @@ class CloneGraphTest {
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
         model.update(Command.NEXT_TAB);
 
-        model.onHistory(history.requestId(), new PullClient.CommitPage(COMMITS, false));
+        model.onHistory(history.requestId(), new CommitClient.CommitPage(COMMITS, false));
         assertInstanceOf(
                 RepoPopup.CloneGraph.class, model.state().open().work().popup().orElseThrow());
         model.update(Command.PREVIOUS_TAB);

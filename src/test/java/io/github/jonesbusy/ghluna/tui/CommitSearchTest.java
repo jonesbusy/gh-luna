@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitLog.Kind;
 import io.github.jonesbusy.ghluna.git.GitLog.Ref;
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.Tag;
@@ -83,7 +84,7 @@ class CommitSearchTest {
     /** The history with its first page read; the read of the tags is returned. */
     private static Effect.LoadHistoryTags open(AppModel model, boolean more) {
         Effect.LoadHistory load = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.HISTORY));
-        Effect after = model.onHistory(load.requestId(), new PullClient.CommitPage(COMMITS, more));
+        Effect after = model.onHistory(load.requestId(), new CommitClient.CommitPage(COMMITS, more));
         Effect.LoadHistoryTags tags = Effects.find(after, Effect.LoadHistoryTags.class);
         assertEquals(Optional.empty(), tags.after());
         return tags;
@@ -306,7 +307,7 @@ class CommitSearchTest {
         assertTrue(plain(model).contains("Only commits read so far: move down"), plain(model));
 
         Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.END));
-        model.onHistory(next.requestId(), new PullClient.CommitPage(List.of(OLD_FIX, OLD_RELEASE), false));
+        model.onHistory(next.requestId(), new CommitClient.CommitPage(List.of(OLD_FIX, OLD_RELEASE), false));
         assertEquals(List.of(COMMITS.get(0), COMMITS.get(1), OLD_FIX), shown(model));
         assertEquals(1, log(model).shown().cursor(), "the cursor stays on its commit");
     }
@@ -320,7 +321,7 @@ class CommitSearchTest {
         type(model, "crash");
         model.update(Command.OPEN);
 
-        model.onHistory(page.requestId(), new PullClient.CommitPage(List.of(OLD_FIX), true));
+        model.onHistory(page.requestId(), new CommitClient.CommitPage(List.of(OLD_FIX), true));
         assertEquals(List.of(COMMITS.get(0), COMMITS.get(1), OLD_FIX), shown(model));
 
         Effect.LoadTaggedCommits tagged = assertInstanceOf(

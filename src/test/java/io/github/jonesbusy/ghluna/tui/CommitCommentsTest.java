@@ -7,9 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -69,7 +69,7 @@ class CommitCommentsTest {
     private static Opened opened() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(history.requestId(), new PullClient.CommitPage(List.of(COMMIT), false));
+        model.onHistory(history.requestId(), new CommitClient.CommitPage(List.of(COMMIT), false));
         Effect opening = model.update(Command.OPEN);
         Effect.LoadCommitDiff files = Effects.find(opening, Effect.LoadCommitDiff.class);
         Effect.LoadCommitComments comments = Effects.find(opening, Effect.LoadCommitComments.class);
@@ -306,7 +306,7 @@ class CommitCommentsTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(history.requestId(), new PullClient.CommitPage(List.of(COMMIT), false));
+        model.onHistory(history.requestId(), new CommitClient.CommitPage(List.of(COMMIT), false));
         Effect opening = model.update(Command.OPEN);
         model.onDiff(Effects.find(opening, Effect.LoadCommitDiff.class).requestId(), List.of(FILE));
         model.onCommitComments(
@@ -442,7 +442,7 @@ class CommitCommentsTest {
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
         Commit commented = COMMIT.withComments(2);
         Commit quiet = new Commit("fedcba9876543210", "Quiet change", "bob", TestClock.NOW);
-        model.onHistory(history.requestId(), new PullClient.CommitPage(List.of(commented, quiet), false));
+        model.onHistory(history.requestId(), new CommitClient.CommitPage(List.of(commented, quiet), false));
         String list = frame(model);
         assertTrue(list.contains("✎ 2"), list);
 
@@ -469,7 +469,7 @@ class CommitCommentsTest {
         Effect.LoadHistory history = (Effect.LoadHistory) model.update(Command.HISTORY);
         model.onHistory(
                 history.requestId(),
-                new PullClient.CommitPage(
+                new CommitClient.CommitPage(
                         List.of(
                                 COMMIT.withComments(2),
                                 new Commit("fedcba9876543210", "Quiet change", "bob", TestClock.NOW),

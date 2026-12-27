@@ -207,7 +207,7 @@ public class StackClient {
                 .forEach(pull -> pulls.add(new Stack.Pull(
                         pull.path("number").asInt(),
                         Json.text(pull, "title"),
-                        pull.path("user").isObject() ? PullClient.author(pull) : "",
+                        pull.path("user").isObject() ? Json.author(pull) : "",
                         Json.text(pull.path("head"), "ref"),
                         Json.text(pull.path("head"), "sha"),
                         Json.text(pull.path("base"), "ref"),

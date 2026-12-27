@@ -36,6 +36,7 @@ import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
@@ -146,6 +147,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Git git;
     private final WorkClient work;
     private final PullClient pulls;
+    private final CommitClient commits;
     private final ActionsClient actions;
     private final ReleasesClient releases;
     private final SecurityClient security;
@@ -188,6 +190,7 @@ public final class GhLunaApp extends ToolkitApp {
             Git git,
             WorkClient work,
             PullClient pulls,
+            CommitClient commits,
             ActionsClient actions,
             ReleasesClient releases,
             SecurityClient security,
@@ -209,6 +212,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.git = git;
         this.work = work;
         this.pulls = pulls;
+        this.commits = commits;
         this.actions = actions;
         this.releases = releases;
         this.security = security;
@@ -1960,14 +1964,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadCommitDiff(AppModel.Effect.LoadCommitDiff load) {
         read(
-                () -> pulls.commit(load.repo(), load.sha()),
+                () -> commits.commit(load.repo(), load.sha()),
                 read -> model.onCommitDiff(load.requestId(), read),
                 message -> model.onDiffFailure(load.requestId(), message));
     }
 
     private void loadCommitChecks(AppModel.Effect.LoadCommitChecks load) {
         try {
-            CommitChecks checks = pulls.commitChecks(load.repo(), load.sha());
+            CommitChecks checks = commits.commitChecks(load.repo(), load.sha());
             post(() -> model.onCommitChecks(load.requestId(), checks));
         } catch (RuntimeException failure) {
             String message = messageOf(failure);
@@ -1980,7 +1984,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadCommitComments(AppModel.Effect.LoadCommitComments load) {
         try {
-            List<CommitComment> comments = pulls.commitComments(load.repo(), load.sha());
+            List<CommitComment> comments = commits.commitComments(load.repo(), load.sha());
             post(() -> model.onCommitComments(load.requestId(), comments));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
@@ -1990,14 +1994,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void editCommitComment(AppModel.Effect.EditCommitComment edit) {
         change(
-                () -> pulls.editCommitComment(edit.repo(), edit.commentId(), edit.text()),
+                () -> commits.editCommitComment(edit.repo(), edit.commentId(), edit.text()),
                 () -> run(model.onCommitCommented(edit.requestId())),
                 message -> model.onCommitCommentRefused(edit.requestId(), message));
     }
 
     private void deleteCommitComment(AppModel.Effect.DeleteCommitComment delete) {
         change(
-                () -> pulls.deleteCommitComment(delete.repo(), delete.commentId()),
+                () -> commits.deleteCommitComment(delete.repo(), delete.commentId()),
                 () -> run(model.onCommitCommentDeleted(delete.requestId())),
                 message -> model.onCommitCommentDeleteRefused(delete.requestId(), message));
     }
@@ -2074,14 +2078,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void commentOnCommit(AppModel.Effect.CommentOnCommit comment) {
         change(
-                () -> pulls.commentOnCommit(comment.repo(), comment.sha(), comment.text(), comment.place()),
+                () -> commits.commentOnCommit(comment.repo(), comment.sha(), comment.text(), comment.place()),
                 () -> run(model.onCommitCommented(comment.requestId())),
                 message -> model.onCommitCommentRefused(comment.requestId(), message));
     }
 
     private void loadHistory(AppModel.Effect.LoadHistory load) {
         read(
-                () -> pulls.branchCommits(load.repo(), load.branch(), load.page()),
+                () -> commits.branchCommits(load.repo(), load.branch(), load.page()),
                 page -> run(model.onHistory(load.requestId(), page)),
                 message -> model.onHistoryFailure(load.requestId(), message));
     }
@@ -2104,7 +2108,7 @@ public final class GhLunaApp extends ToolkitApp {
                                 search.text(),
                                 (search.page() - 1) * GitLog.PAGE);
                     }
-                    PullClient.CommitPage page = pulls.searchCommits(search.repo(), search.text(), search.page());
+                    CommitClient.CommitPage page = commits.searchCommits(search.repo(), search.text(), search.page());
                     return new GitLog(page.commits(), Map.of(), page.more(), Set.of(), List.of());
                 },
                 found -> run(model.onCommitsFound(search.requestId(), found)),
@@ -2116,7 +2120,7 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> load.checkout().isPresent()
                         ? git.pointedTo(load.checkout().get(), load.tags())
                         : new GitLog(
-                                pulls.commitsBySha(load.repo(), load.shas()), Map.of(), false, Set.of(), List.of()),
+                                commits.commitsBySha(load.repo(), load.shas()), Map.of(), false, Set.of(), List.of()),
                 found -> run(model.onCommitsFound(load.requestId(), found)),
                 message -> model.onCommitSearchFailure(load.requestId(), message));
     }
@@ -2169,14 +2173,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadCompare(AppModel.Effect.LoadCompare load) {
         read(
-                () -> pulls.compare(load.repo(), load.base(), load.head()),
+                () -> commits.compare(load.repo(), load.base(), load.head()),
                 comparison -> run(model.onComparison(load.requestId(), comparison)),
                 message -> model.onComparisonFailure(load.requestId(), message));
     }
 
     private void loadCheckRollups(AppModel.Effect.LoadCheckRollups load) {
         try {
-            Map<String, CheckRollup> rollups = pulls.checkRollups(load.repo(), load.shas());
+            Map<String, CheckRollup> rollups = commits.checkRollups(load.repo(), load.shas());
             post(() -> model.onCheckRollups(load.requestId(), rollups));
         } catch (IOException | RuntimeException failure) {
             // A token without access to the checks, or a refused query, leaves the column empty: the list still works
@@ -2185,7 +2189,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadCompareCommits(AppModel.Effect.LoadCompareCommits load) {
         read(
-                () -> pulls.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page()),
+                () -> commits.compareCommits(load.repo(), load.baseSha(), load.headSha(), load.page()),
                 page -> run(model.onCompareCommits(load.requestId(), page)),
                 message -> model.onCompareCommitsFailure(load.requestId(), message));
     }

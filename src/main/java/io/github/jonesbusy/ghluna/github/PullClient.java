@@ -1,6 +1,10 @@
 package io.github.jonesbusy.ghluna.github;
 
+import static io.github.jonesbusy.ghluna.github.Json.author;
+import static io.github.jonesbusy.ghluna.github.Json.colors;
+import static io.github.jonesbusy.ghluna.github.Json.fileDiffs;
 import static io.github.jonesbusy.ghluna.github.Json.instant;
+import static io.github.jonesbusy.ghluna.github.Json.logins;
 import static io.github.jonesbusy.ghluna.github.Json.names;
 import static io.github.jonesbusy.ghluna.github.Json.text;
 
@@ -16,14 +20,12 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.ConnectException;
-import java.net.URLEncoder;
 import java.net.http.HttpConnectTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
@@ -31,10 +33,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -72,12 +72,6 @@ public class PullClient {
     /** Node ids per GraphQL {@code nodes} query: the most GitHub accepts. */
     private static final int NODES_LIMIT = 100;
 
-    /** Check runs and commit statuses per request: the most GitHub returns at once. */
-    public static final int CHECKS_LIMIT = 100;
-
-    /** Pages of check runs and of commit statuses read at most: a commit with more lists its first thousand of each. */
-    public static final int CHECKS_PAGES = 10;
-
     /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
 
@@ -105,13 +99,11 @@ public class PullClient {
 
     private static final ObjectMapper JSON = GitHubHttp.JSON;
 
-    private static final String PULLS = "pulls";
-    private static final String ISSUES = "issues";
-
     /** GitHub's message when the label to remove is not on the item. */
     private static final String LABEL_GONE = "Label does not exist";
 
     private final GitHubHttp http;
+    private final CheckReader checks;
 
     /** The login of the token's user, read once per token: a bulk assignment would otherwise ask for it every time. */
     private volatile Signed signed;
@@ -121,10 +113,12 @@ public class PullClient {
     @Inject
     public PullClient(TokenSource tokens) {
         this.http = new GitHubHttp(tokens::find, tokens::forget, GitHubViewerClient.DEFAULT_ENDPOINT);
+        this.checks = new CheckReader(http);
     }
 
     PullClient(Supplier<Optional<Token>> tokens, String endpoint) {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
+        this.checks = new CheckReader(http);
     }
 
     /**
@@ -172,7 +166,7 @@ public class PullClient {
 
     /** Blocking. One issue, with its description. */
     public Issue issue(RepoRef repo, int number) throws IOException {
-        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/issues/" + number, null);
+        JsonNode node = http.send("GET", "/repos/" + repo.fullName() + "/issues/" + number, Optional.empty());
         return new Issue(
                 repo,
                 node.path("number").asInt(),
@@ -206,7 +200,7 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         reason.ifPresent(value -> body.put("lock_reason", value.apiValue()));
-        send("PUT", lockPath(repo, number), body);
+        http.send("PUT", lockPath(repo, number), Optional.of(body));
     }
 
     /** Blocking. Unlocks the conversation of an issue or a pull request. It is read first, as {@link #lock} does. */
@@ -214,11 +208,11 @@ public class PullClient {
         if (!lockState(repo, number).locked()) {
             throw new IOException("#" + number + " is not locked");
         }
-        send("DELETE", lockPath(repo, number), null);
+        http.send("DELETE", lockPath(repo, number), Optional.empty());
     }
 
     private Lock lockState(RepoRef repo, int number) throws IOException {
-        return lock(send("GET", "/repos/" + repo.fullName() + "/issues/" + number, null));
+        return lock(http.send("GET", "/repos/" + repo.fullName() + "/issues/" + number, Optional.empty()));
     }
 
     private static String lockPath(RepoRef repo, int number) {
@@ -250,12 +244,17 @@ public class PullClient {
      * reason changes then.
      */
     public void closeIssue(RepoRef repo, int number, CloseReason reason) throws IOException {
-        patch(repo, ISSUES, number, "state", "closed", "state_reason", reason.apiValue());
+        http.patch(
+                "/repos/" + repo.fullName() + "/issues/" + number,
+                "state",
+                "closed",
+                "state_reason",
+                reason.apiValue());
     }
 
     /** Blocking. Reopens a closed issue; GitHub records the reason as reopened. */
     public void reopenIssue(RepoRef repo, int number) throws IOException {
-        patch(repo, ISSUES, number, "state", "open");
+        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "state", "open");
     }
 
     /** Blocking. Whether the issue is pinned to its repository: only GraphQL says. */
@@ -278,7 +277,7 @@ public class PullClient {
             throw new IOException("#" + number + " is already " + (pin ? "pinned" : "unpinned"));
         }
         String mutation = pin ? "pinIssue" : "unpinIssue";
-        graphql(
+        http.graphql(
                 "mutation($id: ID!) { " + mutation + "(input: {issueId: $id}) { issue { isPinned } } }",
                 Map.of("id", id));
     }
@@ -286,7 +285,7 @@ public class PullClient {
     private JsonNode pinState(RepoRef repo, int number) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        return graphql("""
+        return http.graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
                           repository(owner: $owner, name: $name) { issue(number: $number) { id isPinned } }
                         }""", variables).path("data").path("repository").path("issue");
@@ -324,7 +323,7 @@ public class PullClient {
             throw new IOException("You are already "
                     + (state == Subscription.SUBSCRIBED ? "subscribed" : "unsubscribed") + " to #" + number);
         }
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $state: SubscriptionState!) {
                   updateSubscription(input: {subscribableId: $id, state: $state}) { subscribable { viewerSubscription } }
                 }""", Map.of("id", id, "state", state.apiValue()));
@@ -333,7 +332,7 @@ public class PullClient {
     private JsonNode subscriptionState(RepoRef repo, int number) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        return graphql("""
+        return http.graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
                           repository(owner: $owner, name: $name) {
                             issueOrPullRequest(number: $number) {
@@ -351,7 +350,8 @@ public class PullClient {
     public WorkItem.Kind kind(RepoRef repo, int number) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        JsonNode item = graphql("""
+        JsonNode item =
+                http.graphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
                           repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename } }
                         }""", variables).path("data").path("repository").path("issueOrPullRequest");
@@ -365,12 +365,12 @@ public class PullClient {
 
     /** Blocking. Gives the issue a new title; nothing else about it changes. */
     public void renameIssue(RepoRef repo, int number, String title) throws IOException {
-        patch(repo, ISSUES, number, "title", requireTitle(title));
+        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "title", requireTitle(title));
     }
 
     /** Blocking. The pull request alone, in one request: what most bulk changes check before they change anything. */
     public PullRequest pullAlone(RepoRef repo, int number) throws IOException {
-        return pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+        return pullRequest(repo, http.send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty()));
     }
 
     /**
@@ -380,7 +380,7 @@ public class PullClient {
      * may bypass it.
      */
     public PullRequest pull(RepoRef repo, int number) throws IOException {
-        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null);
+        JsonNode node = http.send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty());
         PullRequest pull = pullRequest(repo, node);
         if (pull.adminAccess() || pull.state() != WorkItem.State.OPEN || !"blocked".equals(pull.mergeState())) {
             return pull;
@@ -402,7 +402,11 @@ public class PullClient {
         }
         try {
             Set<String> ids = new LinkedHashSet<>();
-            send("GET", "/repos/" + repo.fullName() + "/rules/branches/" + branchPath(branch) + "?per_page=100", null)
+            http.send(
+                            "GET",
+                            "/repos/" + repo.fullName() + "/rules/branches/" + GitHubHttp.branchPath(branch)
+                                    + "?per_page=100",
+                            Optional.empty())
                     .forEach(rule -> ids.add(rule.path("ruleset_id").asText("")));
             ids.remove("");
             if (ids.isEmpty()) {
@@ -410,8 +414,10 @@ public class PullClient {
             }
             try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
                 List<Future<JsonNode>> rulesets = ids.stream()
-                        .map(id -> pool.submit(() ->
-                                send("GET", "/repos/" + repo.fullName() + "/rulesets/" + GitHubHttp.segment(id), null)))
+                        .map(id -> pool.submit(() -> http.send(
+                                "GET",
+                                "/repos/" + repo.fullName() + "/rulesets/" + GitHubHttp.segment(id),
+                                Optional.empty())))
                         .toList();
                 return GitHubHttp.joinAll(pool, rulesets).stream()
                         .allMatch(ruleset -> BYPASSES.contains(
@@ -425,18 +431,13 @@ public class PullClient {
     /** The values of {@code current_user_can_bypass} that let a pull request merge past the ruleset. */
     private static final Set<String> BYPASSES = Set.of("always", "pull_requests_only", "exempt");
 
-    /** A branch name in a path: each part encoded, the slashes kept, as GitHub reads them. */
-    private static String branchPath(String branch) {
-        return GitHubHttp.segment(branch).replace("%2F", "/");
-    }
-
     /** Whether the user may merge past the requirements. Only a hint: when GitHub cannot tell, the merge is not offered. */
     private boolean canBypass(String id) {
         if (id.isEmpty()) {
             return false;
         }
         try {
-            return graphql("""
+            return http.graphql("""
                             query($id: ID!) {
                               node(id: $id) {
                                 ... on PullRequest { viewerCanMergeAsAdmin }
@@ -451,175 +452,14 @@ public class PullClient {
         }
     }
 
-    /**
-     * Blocking. Every check run and commit status of the head commit, sorted by outcome, page after page up to {@link
-     * #CHECKS_PAGES}. The two are read side by side and each on its own: a token without one of the permissions still
-     * gets the other, and the failure is reported in {@link PullDetail.Checks#failure()} rather than thrown.
-     */
+    /** Blocking. The checks of one commit alone: {@link CheckReader#checks(RepoRef, String)}. */
     public Checks checks(RepoRef repo, String headSha) {
-        return checks(repo, headSha, Optional.empty());
+        return checks.checks(repo, headSha);
     }
 
-    /**
-     * Blocking. The checks of a pull request's head commit: those of {@link #checks(RepoRef, String)}, and, as pending
-     * {@link Check#expected expected} checks, the ones the base branch requires that have not reported yet. GitHub's
-     * own page shows those as "Expected"; neither the check runs nor the statuses list them.
-     */
+    /** Blocking. The checks of a pull request's head: {@link CheckReader#checks(RepoRef, String, Optional)}. */
     public Checks checks(RepoRef repo, String headSha, Optional<String> baseBranch) {
-        if (headSha == null || headSha.isBlank()) {
-            return new Checks(List.of(), Optional.of("The head commit is not known yet"));
-        }
-        String base = "/repos/" + repo.fullName() + "/commits/" + headSha;
-        List<Check> items = new ArrayList<>();
-        List<String> failures = new ArrayList<>();
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<List<JsonNode>> runs = pool.submit(() -> pages(base + "/check-runs", "check_runs"));
-            Future<List<JsonNode>> statuses = pool.submit(() -> pages(base + "/status", "statuses"));
-            Future<Set<String>> required = pool.submit(() -> baseBranch
-                    .filter(branch -> !branch.isBlank())
-                    .map(branch -> requiredChecks(repo, branch))
-                    .orElse(Set.of()));
-            try {
-                GitHubHttp.join(runs).forEach(node -> items.add(checkRun(node)));
-            } catch (IOException failure) {
-                failures.add(reasonOf(failure));
-            }
-            try {
-                GitHubHttp.join(statuses).forEach(node -> items.add(commitStatus(node)));
-            } catch (IOException failure) {
-                failures.add(reasonOf(failure));
-            }
-            items.addAll(expected(required, items));
-        }
-        items.sort(Comparator.comparing(Check::outcome));
-        return new Checks(items, failures.isEmpty() ? Optional.empty() : Optional.of(String.join("; ", failures)));
-    }
-
-    /** The required checks that no check run or status reported, as pending checks; none when they are unread. */
-    private static List<Check> expected(Future<Set<String>> required, List<Check> reported) {
-        Set<String> names;
-        try {
-            names = GitHubHttp.join(required);
-        } catch (IOException | RuntimeException unreadable) {
-            return List.of();
-        }
-        Set<String> seen = reported.stream().map(Check::name).collect(Collectors.toSet());
-        return names.stream()
-                .filter(name -> !seen.contains(name))
-                .sorted()
-                .map(Check::expected)
-                .toList();
-    }
-
-    /**
-     * Blocking, never throws. The status checks a branch requires, from its classic protection and from the rulesets
-     * that apply to it, read side by side. Both answer a user who can only read; one that fails adds nothing.
-     */
-    Set<String> requiredChecks(RepoRef repo, String branch) {
-        String path = "/repos/" + repo.fullName();
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<JsonNode> protection = pool.submit(() -> send("GET", path + "/branches/" + branchPath(branch), null)
-                    .path("protection")
-                    .path("required_status_checks"));
-            Future<JsonNode> rules = pool.submit(
-                    () -> send("GET", path + "/rules/branches/" + branchPath(branch) + "?per_page=100", null));
-            Set<String> names = new TreeSet<>();
-            try {
-                JsonNode checks = GitHubHttp.join(protection);
-                checks.path("contexts").forEach(context -> names.add(context.asText("")));
-                checks.path("checks").forEach(check -> names.add(text(check, "context")));
-            } catch (IOException | RuntimeException unreadable) {
-                // Unread protection adds no expected check: the reported ones still show
-            }
-            try {
-                for (JsonNode rule : GitHubHttp.join(rules)) {
-                    if ("required_status_checks".equals(text(rule, "type"))) {
-                        rule.path("parameters")
-                                .path("required_status_checks")
-                                .forEach(check -> names.add(text(check, "context")));
-                    }
-                }
-            } catch (IOException | RuntimeException unreadable) {
-                // As above: the rulesets are only a source of expected checks
-            }
-            names.removeIf(String::isBlank);
-            return names;
-        }
-    }
-
-    /**
-     * The entries of {@code field}: the first page says how many there are in {@code total_count}, and the pages after it
-     * are read side by side, up to {@link #CHECKS_PAGES}.
-     */
-    private List<JsonNode> pages(String path, String field) throws IOException {
-        String pages = path + "?per_page=" + CHECKS_LIMIT + "&page=";
-        JsonNode first = send("GET", pages + 1, null);
-        List<JsonNode> all = new ArrayList<>();
-        first.path(field).forEach(all::add);
-        int total = first.path("total_count").asInt(all.size());
-        if (all.size() < CHECKS_LIMIT || all.size() >= total) {
-            return all;
-        }
-        int last = Math.min((total + CHECKS_LIMIT - 1) / CHECKS_LIMIT, CHECKS_PAGES);
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<JsonNode>> rest = new ArrayList<>();
-            for (int page = 2; page <= last; page++) {
-                String next = pages + page;
-                rest.add(pool.submit(() -> send("GET", next, null)));
-            }
-            for (JsonNode page : GitHubHttp.joinAll(pool, rest)) {
-                page.path(field).forEach(all::add);
-            }
-        }
-        return all;
-    }
-
-    private static String reasonOf(IOException failure) {
-        String message = failure.getMessage();
-        return message == null || message.isBlank() ? "GitHub could not list the checks" : message;
-    }
-
-    /**
-     * A check run is still pending until it completes; its conclusion then says whether it passed. GitHub Actions gives
-     * its check runs the id of the job they report, so that job's log can be read.
-     */
-    static Check checkRun(JsonNode node) {
-        String status = text(node, "status");
-        String conclusion = text(node, "conclusion");
-        Optional<Long> id =
-                node.path("id").canConvertToLong() ? Optional.of(node.path("id").asLong()) : Optional.empty();
-        Optional<Long> job =
-                "github-actions".equals(node.path("app").path("slug").asText("")) ? id : Optional.empty();
-        String url = text(node, "html_url").isEmpty() ? text(node, "details_url") : text(node, "html_url");
-        return new Check(
-                text(node, "name"),
-                Check.Outcome.of(status, conclusion),
-                Check.stateWord(status, conclusion),
-                url,
-                job,
-                id,
-                "completed".equals(status)
-                        ? Check.between(instant(node, "started_at"), instant(node, "completed_at"))
-                        : Optional.empty());
-    }
-
-    static Check commitStatus(JsonNode node) {
-        String state = text(node, "state");
-        Check.Outcome outcome = switch (state) {
-            case "success" -> Check.Outcome.PASSING;
-            case "failure", "error" -> Check.Outcome.FAILING;
-            case "pending" -> Check.Outcome.PENDING;
-            default -> Check.Outcome.NEUTRAL;
-        };
-        String description = text(node, "description");
-        return new Check(
-                text(node, "context"),
-                outcome,
-                description.isBlank() ? state : state + ": " + description,
-                text(node, "target_url"),
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty());
+        return checks.checks(repo, headSha, baseBranch);
     }
 
     /**
@@ -627,14 +467,14 @@ public class PullClient {
      * which starts it again on the same commit. Use {@link ActionsClient#rerunJob} for a GitHub Actions job.
      */
     public void rerequestCheck(RepoRef repo, long checkRunId) throws IOException {
-        send("POST", "/repos/" + repo.fullName() + "/check-runs/" + checkRunId + "/rerequest", null);
+        http.send("POST", "/repos/" + repo.fullName() + "/check-runs/" + checkRunId + "/rerequest", Optional.empty());
     }
 
     /** Blocking. Approves the pull request as the token's user; GitHub refuses an approval of one's own. */
     public void approve(RepoRef repo, int number) throws IOException {
         ObjectNode body = JSON.createObjectNode();
         body.put("event", "APPROVE");
-        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body);
+        http.send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", Optional.of(body));
     }
 
     /** The reason GitHub shows on a withdrawn approval: a dismissal must give one. */
@@ -669,14 +509,14 @@ public class PullClient {
         ObjectNode dismissal = JSON.createObjectNode();
         dismissal.put("message", approval ? WITHDRAW_APPROVAL_MESSAGE : WITHDRAW_CHANGES_MESSAGE);
         dismissal.put("event", "DISMISS");
-        send("PUT", path + "/reviews/" + latest.path("id").asLong() + "/dismissals", dismissal);
+        http.send("PUT", path + "/reviews/" + latest.path("id").asLong() + "/dismissals", Optional.of(dismissal));
         if (!approval) {
             return false;
         }
         ObjectNode request = JSON.createObjectNode();
         request.putArray("reviewers").add(login);
         try {
-            send("POST", path + "/requested_reviewers", request);
+            http.send("POST", path + "/requested_reviewers", Optional.of(request));
         } catch (IOException failure) {
             throw new IOException(
                     "Approval on #" + number + " withdrawn, but GitHub did not ask for your review again: "
@@ -718,7 +558,7 @@ public class PullClient {
      */
     public void assign(RepoRef repo, int number) throws IOException {
         String login = login();
-        JsonNode reply = send("POST", assigneesPath(repo, number), assigneesBody(login));
+        JsonNode reply = http.send("POST", assigneesPath(repo, number), Optional.of(assigneesBody(login)));
         if (!contains(reply.path("assignees"), login)) {
             throw new IOException("GitHub did not assign #" + number + " to " + login);
         }
@@ -727,7 +567,7 @@ public class PullClient {
     /** Blocking. Removes the token's user from the assignees of a pull request or an issue; the others stay. */
     public void unassign(RepoRef repo, int number) throws IOException {
         String login = login();
-        JsonNode reply = send("DELETE", assigneesPath(repo, number), assigneesBody(login));
+        JsonNode reply = http.send("DELETE", assigneesPath(repo, number), Optional.of(assigneesBody(login)));
         if (contains(reply.path("assignees"), login)) {
             throw new IOException("GitHub did not remove " + login + " from #" + number);
         }
@@ -751,7 +591,7 @@ public class PullClient {
      */
     public void reassign(RepoRef repo, int number, List<String> added, List<String> removed) throws IOException {
         if (!added.isEmpty()) {
-            JsonNode reply = send("POST", assigneesPath(repo, number), assigneesBody(added));
+            JsonNode reply = http.send("POST", assigneesPath(repo, number), Optional.of(assigneesBody(added)));
             List<String> refused = added.stream()
                     .filter(login -> !contains(reply.path("assignees"), login))
                     .toList();
@@ -760,7 +600,7 @@ public class PullClient {
             }
         }
         if (!removed.isEmpty()) {
-            JsonNode reply = send("DELETE", assigneesPath(repo, number), assigneesBody(removed));
+            JsonNode reply = http.send("DELETE", assigneesPath(repo, number), Optional.of(assigneesBody(removed)));
             List<String> kept = removed.stream()
                     .filter(login -> contains(reply.path("assignees"), login))
                     .toList();
@@ -805,7 +645,7 @@ public class PullClient {
     public void requestReviews(RepoRef repo, int number, List<String> added, List<String> removed) throws IOException {
         String path = "/repos/" + repo.fullName() + "/pulls/" + number + "/requested_reviewers";
         if (!added.isEmpty()) {
-            JsonNode reply = send("POST", path, reviewersBody(added));
+            JsonNode reply = http.send("POST", path, Optional.of(reviewersBody(added)));
             List<String> asked = reviewRequests(repo, reply);
             List<String> refused = added.stream()
                     .filter(name -> asked.stream().noneMatch(name::equalsIgnoreCase))
@@ -815,7 +655,7 @@ public class PullClient {
             }
         }
         if (!removed.isEmpty()) {
-            JsonNode reply = send("DELETE", path, reviewersBody(removed));
+            JsonNode reply = http.send("DELETE", path, Optional.of(reviewersBody(removed)));
             List<String> asked = reviewRequests(repo, reply);
             List<String> kept = removed.stream()
                     .filter(name -> asked.stream().anyMatch(name::equalsIgnoreCase))
@@ -840,7 +680,7 @@ public class PullClient {
         if (known != null && known.token().equals(token)) {
             return known.login();
         }
-        String login = text(send("GET", "/user", null), "login");
+        String login = text(http.send("GET", "/user", Optional.empty()), "login");
         if (login.isEmpty()) {
             throw new IOException("GitHub did not say which user the token belongs to");
         }
@@ -867,8 +707,10 @@ public class PullClient {
      * #PAGE_LIMIT}.
      */
     public List<FileDiff> files(RepoRef repo, int number) throws IOException {
-        JsonNode files =
-                send("GET", "/repos/" + repo.fullName() + "/pulls/" + number + "/files?per_page=" + PAGE_LIMIT, null);
+        JsonNode files = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/pulls/" + number + "/files?per_page=" + PAGE_LIMIT,
+                Optional.empty());
         return fileDiffs(files);
     }
 
@@ -880,9 +722,6 @@ public class PullClient {
         return fileDiffs(http.every(
                 "/repos/" + repo.fullName() + "/pulls/" + number + "/files", PAGE_LIMIT, ActionsClient.FILE_PAGES));
     }
-
-    /** GitHub gives at most this many files of a commit in one answer. */
-    public static final int COMMIT_FILE_LIMIT = 300;
 
     /** GitHub lists at most this many files in a comparison of two commits. */
     static final int COMPARE_FILE_LIMIT = Comparison.FILE_LIMIT;
@@ -904,15 +743,19 @@ public class PullClient {
 
     /** Blocking. Two comparisons: the base branch with the head commit, then the merge base with the base branch. */
     public BaseChanges baseChanges(RepoRef repo, String base, String headSha) throws IOException {
-        JsonNode sides =
-                send("GET", "/repos/" + repo.fullName() + "/compare/" + ref(base) + "..." + ref(headSha), null);
+        JsonNode sides = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/compare/" + GitHubHttp.ref(base) + "..." + GitHubHttp.ref(headSha),
+                Optional.empty());
         String mergeBase = sides.path("merge_base_commit").path("sha").asText("");
         String tip = sides.path("base_commit").path("sha").asText("");
         if (mergeBase.isEmpty() || tip.isEmpty()) {
             throw new IOException("GitHub gave no merge base for " + base + " and " + headSha);
         }
-        JsonNode since =
-                send("GET", "/repos/" + repo.fullName() + "/compare/" + mergeBase + "..." + tip + "?per_page=1", null);
+        JsonNode since = http.send(
+                "GET",
+                "/repos/" + repo.fullName() + "/compare/" + mergeBase + "..." + tip + "?per_page=1",
+                Optional.empty());
         List<FileDiff> files = fileDiffs(since.path("files"));
         return new BaseChanges(mergeBase, tip, files, files.size() < COMPARE_FILE_LIMIT);
     }
@@ -920,7 +763,7 @@ public class PullClient {
     /** Blocking. The text of {@code path} at commit {@code sha}, empty when the file is not there. */
     public Optional<String> fileAt(RepoRef repo, String path, String sha) throws IOException {
         String segments = GitHubHttp.segments(path);
-        String url = "/repos/" + repo.fullName() + "/contents/" + segments + "?ref=" + ref(sha);
+        String url = "/repos/" + repo.fullName() + "/contents/" + segments + "?ref=" + GitHubHttp.ref(sha);
         GitHubHttp.Response response = http.exchange(
                 http.token(),
                 "GET",
@@ -937,10 +780,6 @@ public class PullClient {
         return Optional.of(response.body());
     }
 
-    private static String ref(String name) {
-        return URLEncoder.encode(name, StandardCharsets.UTF_8);
-    }
-
     /** GitHub lists at most 250 commits of a pull request: three pages of {@link #PAGE_LIMIT}. */
     private static final int PULL_COMMIT_PAGES = 3;
 
@@ -952,221 +791,8 @@ public class PullClient {
         JsonNode commits = http.every(
                 "/repos/" + repo.fullName() + "/pulls/" + number + "/commits", PAGE_LIMIT, PULL_COMMIT_PAGES);
         List<Commit> list = new ArrayList<>();
-        commits.forEach(node -> list.add(commit(node)));
+        commits.forEach(node -> list.add(CommitClient.commit(node)));
         return list.reversed().subList(0, Math.min(PAGE_LIMIT, list.size()));
-    }
-
-    /**
-     * One page of a branch's commits, newest first.
-     *
-     * @param more whether GitHub has a next page
-     */
-    public record CommitPage(List<Commit> commits, boolean more) {
-
-        public CommitPage {
-            commits = List.copyOf(commits);
-        }
-    }
-
-    /** Blocking. The commits of a branch, newest first: page {@code page} (from 1) of {@link #PAGE_LIMIT}. */
-    public CommitPage branchCommits(RepoRef repo, String branch, int page) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/commits?sha=" + URLEncoder.encode(branch, StandardCharsets.UTF_8)
-                + "&per_page=" + PAGE_LIMIT + "&page=" + Math.max(1, page);
-        GitHubHttp.Response response = http.get(path);
-        if (!response.ok()) {
-            throw GitHubHttp.failure(response, path);
-        }
-        List<Commit> list = new ArrayList<>();
-        response.json().forEach(node -> list.add(commit(node)));
-        return new CommitPage(list, response.link().filter(GitHubHttp::hasNext).isPresent());
-    }
-
-    /** The pages of {@link #PAGE_LIMIT} commits GitHub's search gives at most: 1000 results. */
-    public static final int SEARCH_PAGES = 10;
-
-    /**
-     * Blocking. Page {@code page} (from 1) of the commits whose message holds the words of {@code text} in a row, the
-     * newest first. GitHub searches the default branch alone, whole words only, and never a fork. Each page is a request
-     * against the search rate limit.
-     */
-    public CommitPage searchCommits(RepoRef repo, String text, int page) throws IOException {
-        // Quoted, so that nothing typed is read as a qualifier of GitHub's search
-        String phrase = text.replace('"', ' ').strip();
-        if (phrase.isEmpty()) {
-            throw new IOException("GitHub cannot search for quotes alone");
-        }
-        String path = "/search/commits?q="
-                + URLEncoder.encode("\"" + phrase + "\" repo:" + repo.fullName(), StandardCharsets.UTF_8)
-                + "&sort=committer-date&order=desc&per_page=" + PAGE_LIMIT + "&page=" + Math.max(1, page);
-        GitHubHttp.Response response = http.get(path);
-        if (!response.ok()) {
-            throw GitHubHttp.searchFailure(response, path);
-        }
-        List<Commit> found = new ArrayList<>();
-        response.json().path("items").forEach(node -> found.add(commit(node)));
-        return new CommitPage(
-                found,
-                page < SEARCH_PAGES
-                        && response.link().filter(GitHubHttp::hasNext).isPresent());
-    }
-
-    /** Blocking. The commits {@code shas} name, in one GraphQL query; one GitHub does not know is left out. */
-    public List<Commit> commitsBySha(RepoRef repo, List<String> shas) throws IOException {
-        if (shas.isEmpty()) {
-            return List.of();
-        }
-        ObjectNode variables = GitHubHttp.variables(repo);
-        StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
-        StringBuilder fields = new StringBuilder();
-        for (int index = 0; index < shas.size(); index++) {
-            variables.put("c" + index, shas.get(index));
-            parameters.append(", $c%d: GitObjectID!".formatted(index));
-            fields.append((" c%1$d: object(oid: $c%1$d) { ... on Commit { oid message authoredDate"
-                            + " author { name user { login } } parents(first: 10) { nodes { oid } }"
-                            + " comments { totalCount } } }")
-                    .formatted(index));
-        }
-        JsonNode repository = graphql(
-                        "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
-                        variables)
-                .path("data")
-                .path("repository");
-        List<Commit> commits = new ArrayList<>();
-        for (int index = 0; index < shas.size(); index++) {
-            JsonNode node = repository.path("c" + index);
-            if (text(node, "oid").isEmpty()) {
-                continue;
-            }
-            String login = text(node.path("author").path("user"), "login");
-            List<String> parents = new ArrayList<>();
-            node.path("parents").path("nodes").forEach(parent -> parents.add(text(parent, "oid")));
-            commits.add(new Commit(
-                    text(node, "oid"),
-                    headline(text(node, "message")),
-                    login.isEmpty() ? text(node.path("author"), "name") : login,
-                    instant(node, "authoredDate"),
-                    Optional.empty(),
-                    node.path("comments").path("totalCount").asInt(0),
-                    parents,
-                    body(text(node, "message"))));
-        }
-        return commits;
-    }
-
-    /**
-     * Blocking. {@code base...head}, as a pull request from the head into the base would show it: the newest
-     * {@link Comparison#COMMIT_LIMIT} commits the head has that the base does not, newest first, and the files they
-     * change. Asked without a page, GitHub lists the newest commits of the comparison and every file it lists.
-     */
-    public Comparison compare(RepoRef repo, String base, String head) throws IOException {
-        JsonNode node = send("GET", "/repos/" + repo.fullName() + "/compare/" + ref(base) + "..." + ref(head), null);
-        List<Commit> commits = new ArrayList<>();
-        node.path("commits").forEach(commit -> commits.add(commit(commit)));
-        Collections.reverse(commits);
-        return new Comparison(
-                Comparison.Status.of(text(node, "status")),
-                node.path("ahead_by").asInt(0),
-                node.path("behind_by").asInt(0),
-                node.path("total_commits").asInt(commits.size()),
-                text(node.path("base_commit"), "sha"),
-                commits,
-                fileDiffs(node.path("files")));
-    }
-
-    /**
-     * Blocking. Page {@code page} (from 1) of {@link #PAGE_LIMIT} commits of {@code baseSha...headSha}, oldest first as
-     * GitHub pages a comparison: the commits older than the ones {@link #compare} read.
-     */
-    public List<Commit> compareCommits(RepoRef repo, String baseSha, String headSha, int page) throws IOException {
-        JsonNode node = send(
-                "GET",
-                "/repos/" + repo.fullName() + "/compare/" + ref(baseSha) + "..." + ref(headSha) + "?per_page="
-                        + PAGE_LIMIT + "&page=" + Math.max(1, page),
-                null);
-        List<Commit> commits = new ArrayList<>();
-        node.path("commits").forEach(commit -> commits.add(commit(commit)));
-        return commits;
-    }
-
-    /** Commits whose checks {@link #checkRollups} asks in one GraphQL query. */
-    static final int ROLLUP_CHUNK = 100;
-
-    /** What {@link #rollup} reads of a commit's checks, or of a pull request's: its head commit's. */
-    static final String ROLLUP_FIELDS = "statusCheckRollup { state contexts { totalCount"
-            + " checkRunCountsByState { state count } statusContextCountsByState { state count } } }";
-
-    /**
-     * Blocking. Where the checks of each commit stand, by its hash: one aliased GraphQL query per
-     * {@link #ROLLUP_CHUNK} commits, side by side. REST would need two requests per commit. A commit with no check, or
-     * one GitHub does not know, is {@link CheckRollup#NONE}. Read-only.
-     */
-    public Map<String, CheckRollup> checkRollups(RepoRef repo, List<String> shas) throws IOException {
-        List<String> asked = shas.stream().distinct().toList();
-        Map<String, CheckRollup> rollups = new LinkedHashMap<>();
-        Semaphore slots = new Semaphore(GitHubHttp.MAX_CONCURRENT);
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<Map<String, CheckRollup>>> reads = new ArrayList<>();
-            for (int from = 0; from < asked.size(); from += ROLLUP_CHUNK) {
-                List<String> chunk = asked.subList(from, Math.min(asked.size(), from + ROLLUP_CHUNK));
-                reads.add(pool.submit(() -> GitHubHttp.limited(slots, () -> checkRollupsOf(repo, chunk))));
-            }
-            GitHubHttp.joinAll(pool, reads).forEach(rollups::putAll);
-        }
-        return rollups;
-    }
-
-    private Map<String, CheckRollup> checkRollupsOf(RepoRef repo, List<String> shas) throws IOException {
-        ObjectNode variables = GitHubHttp.variables(repo);
-        StringBuilder parameters = new StringBuilder("$owner: String!, $name: String!");
-        StringBuilder fields = new StringBuilder();
-        for (int index = 0; index < shas.size(); index++) {
-            variables.put("c" + index, shas.get(index));
-            parameters.append(", $c").append(index).append(": GitObjectID!");
-            fields.append(" c")
-                    .append(index)
-                    .append(": object(oid: $c")
-                    .append(index)
-                    .append(") { ... on Commit { ")
-                    .append(ROLLUP_FIELDS)
-                    .append(" } }");
-        }
-        JsonNode repository = graphql(
-                        "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
-                        variables)
-                .path("data")
-                .path("repository");
-        Map<String, CheckRollup> rollups = new LinkedHashMap<>();
-        for (int index = 0; index < shas.size(); index++) {
-            rollups.put(shas.get(index), rollup(repository.path("c" + index).path("statusCheckRollup")));
-        }
-        return rollups;
-    }
-
-    /** Check run states that finished without failing: the same as {@link Check.Outcome#passed()}. */
-    private static final Set<String> PASSED_RUNS = Set.of("SUCCESS", "NEUTRAL", "SKIPPED", "STALE");
-
-    /** The checks a {@code statusCheckRollup} holds: {@link CheckRollup#NONE} when GitHub gave none. */
-    static CheckRollup rollup(JsonNode node) {
-        if (!node.isObject()) {
-            return CheckRollup.NONE;
-        }
-        JsonNode contexts = node.path("contexts");
-        int passed = 0;
-        for (JsonNode count : contexts.path("checkRunCountsByState")) {
-            if (PASSED_RUNS.contains(text(count, "state"))) {
-                passed += count.path("count").asInt(0);
-            }
-        }
-        for (JsonNode count : contexts.path("statusContextCountsByState")) {
-            if ("SUCCESS".equals(text(count, "state"))) {
-                passed += count.path("count").asInt(0);
-            }
-        }
-        int total = Math.max(0, contexts.path("totalCount").asInt(0));
-        if (total == 0) {
-            return CheckRollup.NONE;
-        }
-        return new CheckRollup(CheckRollup.State.of(text(node, "state")), Math.min(passed, total), total);
     }
 
     /** Pages of branches read at most, in turn: GitHub names each with the one before it. */
@@ -1248,7 +874,7 @@ public class PullClient {
             variables.put("base", defaultBranch);
         }
         String compare = after.isEmpty() ? " " + COMPARE_FIELD : "";
-        return graphql(
+        return http.graphql(
                         "query($owner: String!, $name: String!, $limit: Int!, $after: String"
                                 + (after.isEmpty() ? ", $base: String!" : "") + """
                                 ) {
@@ -1295,16 +921,17 @@ public class PullClient {
             if (branches.get(index).gap().isEmpty()) {
                 variables.put("b" + index, "refs/heads/" + branches.get(index).name());
                 parameters.append(", $b%d: String!".formatted(index));
-                fields.append(" b%1$d: ref(qualifiedName: $b%1$d) { %2$s }".formatted(index, COMPARE_FIELD));
+                fields.append(" b%1$d: GitHubHttp.ref(qualifiedName: $b%1$d) { %2$s }".formatted(index, COMPARE_FIELD));
             }
         }
         if (fields.isEmpty()) {
             return branches;
         }
         // A branch deleted meanwhile, or one GitHub cannot compare, is listed without the counts
-        JsonNode found = partial(
+        JsonNode found = http.partialGraphql(
                         "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
-                        variables)
+                        variables,
+                        "GitHub sent no answer")
                 .path("repository");
         List<Branch> compared = new ArrayList<>();
         for (int index = 0; index < branches.size(); index++) {
@@ -1341,7 +968,8 @@ public class PullClient {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("limit", PAGE_LIMIT);
         variables.put("after", after.orElse(null));
-        JsonNode refs = graphql("""
+        JsonNode refs =
+                http.graphql("""
                         query($owner: String!, $name: String!, $limit: Int!, $after: String) {
                           repository(owner: $owner, name: $name) {
                             refs(refPrefix: "refs/tags/", first: $limit, after: $after,
@@ -1397,7 +1025,8 @@ public class PullClient {
 
     /** Blocking. The commit at the head of {@code branch}. */
     public Commit headCommit(RepoRef repo, String branch) throws IOException {
-        return commit(send("GET", "/repos/" + repo.fullName() + "/commits/" + ref(branch), null));
+        return CommitClient.commit(
+                http.send("GET", "/repos/" + repo.fullName() + "/commits/" + GitHubHttp.ref(branch), Optional.empty()));
     }
 
     /**
@@ -1414,65 +1043,17 @@ public class PullClient {
             tag.put("message", message.get());
             tag.put("object", sha);
             tag.put("type", "commit");
-            target = text(posted(base + "/tags", tag), "sha");
+            target = text(http.posted(base + "/tags", tag), "sha");
         }
         ObjectNode ref = JSON.createObjectNode();
         ref.put("ref", "refs/tags/" + name);
         ref.put("sha", target);
-        posted(base + "/refs", ref);
-    }
-
-    /** A POST whose answer is read; a refusal carries GitHub's first reason. */
-    private JsonNode posted(String path, ObjectNode body) throws IOException {
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
-        if (!response.ok()) {
-            String detail = validationDetail(response);
-            IOException failure = GitHubHttp.failure(response, path);
-            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
-        }
-        return response.json();
+        http.posted(base + "/refs", ref);
     }
 
     /** A ref name in a path: each part encoded, the slashes between them kept. */
     private static String refPath(String name) {
         return Arrays.stream(name.split("/", -1)).map(GitHubHttp::segment).collect(Collectors.joining("/"));
-    }
-
-    private static Commit commit(JsonNode node) {
-        JsonNode commit = node.path("commit");
-        String message = text(commit, "message");
-        String login = text(node.path("author"), "login");
-        return new Commit(
-                text(node, "sha"),
-                headline(message),
-                login.isEmpty() ? text(commit.path("author"), "name") : login,
-                instant(commit.path("author"), "date"),
-                Signature.of(commit.path("verification")),
-                commit.path("comment_count").asInt(0),
-                parents(node),
-                body(message));
-    }
-
-    /** The first line of a commit message. */
-    private static String headline(String message) {
-        String text = message.strip();
-        int end = text.indexOf('\n');
-        return (end < 0 ? text : text.substring(0, end)).strip();
-    }
-
-    /** What a commit message says after its first line. */
-    private static String body(String message) {
-        String text = message.strip();
-        int end = text.indexOf('\n');
-        return end < 0 ? "" : text.substring(end).strip();
-    }
-
-    /** The full hashes of a commit's parents, the first parent first. */
-    private static List<String> parents(JsonNode node) {
-        List<String> parents = new ArrayList<>();
-        node.path("parents").forEach(parent -> parents.add(text(parent, "sha")));
-        return parents.stream().filter(parent -> !parent.isEmpty()).toList();
     }
 
     /**
@@ -1554,7 +1135,8 @@ public class PullClient {
                     .append(EITHER_FIELDS)
                     .append(" } }");
         }
-        JsonNode data = partial("query(" + parameters + ") {" + fields + " }", variables);
+        JsonNode data =
+                http.partialGraphql("query(" + parameters + ") {" + fields + " }", variables, "GitHub sent no answer");
         List<Linked> links = new ArrayList<>();
         for (int index = 0; index < asked.size(); index++) {
             either(data.path("m" + index).path("issueOrPullRequest"), Linked.Relation.MENTIONS)
@@ -1625,7 +1207,7 @@ public class PullClient {
                             + " number title state mergedAt closedAt createdAt baseRefName headRefOid"
                             + " headRepositoryOwner { login } } }");
         }
-        JsonNode repository = graphql(
+        JsonNode repository = http.graphql(
                         "query(" + parameters + ") { repository(owner: $owner, name: $name) {" + fields + " } }",
                         variables)
                 .path("data")
@@ -1681,11 +1263,11 @@ public class PullClient {
     private Optional<BranchPull> ownBranchPull(RepoRef repo, String branch, Set<String> owners) throws IOException {
         List<BranchPull> found = new ArrayList<>();
         for (String owner : owners) {
-            JsonNode listed = send(
+            JsonNode listed = http.send(
                     "GET",
                     "/repos/" + repo.fullName() + "/pulls?state=all&per_page=" + BRANCH_PULLS_READ + "&head="
                             + GitHubHttp.segment(owner + ":" + branch),
-                    null);
+                    Optional.empty());
             for (JsonNode node : listed) {
                 PullRequest pull = pullRequest(repo, node);
                 found.add(new BranchPull(
@@ -1730,7 +1312,7 @@ public class PullClient {
         variables.put("number", number);
         variables.put("limit", LINKED_LIMIT);
         String page = "(first: $limit) { pageInfo { hasNextPage endCursor } nodes { " + LINKED_FIELDS + " } }";
-        JsonNode item = graphql(
+        JsonNode item = http.graphql(
                         "query($owner: String!, $name: String!, $number: Int!, $limit: Int!) {"
                                 + " repository(owner: $owner, name: $name) { item: issue(number: $number) {"
                                 + " parent { " + LINKED_FIELDS + " }"
@@ -1806,7 +1388,7 @@ public class PullClient {
                 } else {
                     variables.put("after", cursor);
                 }
-                page = graphql(
+                page = http.graphql(
                                 "query($owner: String!, $name: String!, $number: Int!, $limit: Int!, $after: String) {"
                                         + " repository(owner: $owner, name: $name) { item: " + item
                                         + "(number: $number) { links: " + field
@@ -1852,106 +1434,6 @@ public class PullClient {
                 relation));
     }
 
-    /** Blocking. The files one commit changes, with their patches, in GitHub's order. */
-    public List<FileDiff> commitFiles(RepoRef repo, String sha) throws IOException {
-        return commit(repo, sha).files();
-    }
-
-    /** One commit as GitHub's commit page shows it: what it says about the commit, and the files it changes. */
-    public record CommitRead(CommitDetail detail, List<FileDiff> files) {
-
-        public CommitRead {
-            files = List.copyOf(files);
-        }
-    }
-
-    /**
-     * Blocking. One commit, in the single read GitHub answers with everything: its message, its author and committer,
-     * its parents, its signature and its files with their patches, in GitHub's order: the first {@link
-     * #COMMIT_FILE_LIMIT}.
-     */
-    public CommitRead commit(RepoRef repo, String sha) throws IOException {
-        JsonNode node = send(
-                "GET",
-                "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8),
-                null);
-        return new CommitRead(commitDetail(node), fileDiffs(node.path("files")));
-    }
-
-    static CommitDetail commitDetail(JsonNode node) {
-        JsonNode commit = node.path("commit");
-        return new CommitDetail(
-                text(node, "sha"),
-                text(commit, "message"),
-                person(commit.path("author"), node.path("author")),
-                person(commit.path("committer"), node.path("committer")),
-                parents(node),
-                Signature.of(commit.path("verification")));
-    }
-
-    private static CommitDetail.Person person(JsonNode git, JsonNode account) {
-        return new CommitDetail.Person(
-                text(git, "name"), text(git, "email"), text(account, "login"), instant(git, "date"));
-    }
-
-    /**
-     * Blocking. The checks of one commit and the pull requests that contain it, read side by side. Neither throws: a
-     * token that cannot read one still gets the other, and the failure is in the answer.
-     */
-    public CommitChecks commitChecks(RepoRef repo, String sha) {
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<Checks> checks = pool.submit(() -> checks(repo, sha));
-            Future<List<CommitChecks.Pull>> pulls = pool.submit(() -> commitPulls(repo, sha));
-            Checks read;
-            try {
-                read = GitHubHttp.join(checks);
-            } catch (IOException failure) {
-                read = new Checks(List.of(), Optional.of(reasonOf(failure)));
-            }
-            try {
-                return new CommitChecks(read, GitHubHttp.join(pulls), Optional.empty());
-            } catch (IOException failure) {
-                String message = failure.getMessage();
-                return new CommitChecks(
-                        read,
-                        List.of(),
-                        Optional.of(
-                                message == null || message.isBlank()
-                                        ? "GitHub could not list the pull requests"
-                                        : message));
-            }
-        }
-    }
-
-    /** The first hundred pull requests GitHub associates with a commit: plenty for one commit. */
-    private List<CommitChecks.Pull> commitPulls(RepoRef repo, String sha) throws IOException {
-        JsonNode answer = send(
-                "GET",
-                "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8)
-                        + "/pulls?per_page=100",
-                null);
-        List<CommitChecks.Pull> pulls = new ArrayList<>();
-        answer.forEach(node -> pulls.add(new CommitChecks.Pull(
-                node.path("number").asInt(0),
-                text(node, "title"),
-                !text(node, "merged_at").isEmpty()
-                        ? WorkItem.State.MERGED
-                        : "closed".equals(text(node, "state")) ? WorkItem.State.CLOSED : WorkItem.State.OPEN)));
-        return pulls.stream().filter(pull -> pull.number() > 0).toList();
-    }
-
-    private static List<FileDiff> fileDiffs(JsonNode files) {
-        List<FileDiff> list = new ArrayList<>();
-        files.forEach(node -> list.add(new FileDiff(
-                text(node, "filename"),
-                text(node, "previous_filename"),
-                text(node, "status"),
-                node.path("additions").asInt(0),
-                node.path("deletions").asInt(0),
-                node.path("patch").isTextual() ? Optional.of(node.get("patch").asText()) : Optional.empty())));
-        return list;
-    }
-
     /** Pages of review threads read at most: ten thousand threads, so in practice all of them. */
     static final int THREAD_PAGES = 100;
 
@@ -1978,7 +1460,7 @@ public class PullClient {
             } else {
                 variables.put("after", cursor);
             }
-            JsonNode connection = graphql(REVIEW_THREADS, variables)
+            JsonNode connection = http.graphql(REVIEW_THREADS, variables)
                     .path("data")
                     .path("repository")
                     .path("pullRequest")
@@ -2050,51 +1532,7 @@ public class PullClient {
             body.put("start_line", at.startLine());
             body.put("start_side", at.startLeft() ? "LEFT" : "RIGHT");
         }
-        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/comments", body);
-    }
-
-    /** Blocking. Every comment on a commit, on the whole commit or on a line of its diff, oldest first. */
-    public List<CommitComment> commitComments(RepoRef repo, String sha) throws IOException {
-        JsonNode nodes = http.every(commitCommentsPath(repo, sha), COMMENTS_LIMIT, COMMENTS_PAGES);
-        List<CommitComment> comments = new ArrayList<>();
-        nodes.forEach(node -> comments.add(commitComment(node)));
-        comments.sort(Comparator.comparing(CommitComment::createdAt));
-        return comments;
-    }
-
-    /**
-     * Blocking. Adds a comment to a commit: on the whole commit when {@code place} is empty, otherwise on the line at
-     * that {@code position} of the file's patch, the only way GitHub places a new commit comment. Nothing else changes.
-     *
-     * @return the comment as GitHub made it
-     */
-    public CommitComment commentOnCommit(RepoRef repo, String sha, String text, Optional<CommitComment.Place> place)
-            throws IOException {
-        if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("A comment cannot be blank");
-        }
-        ObjectNode body = JSON.createObjectNode();
-        body.put("body", text);
-        place.ifPresent(line -> {
-            body.put("path", line.path());
-            body.put("position", line.position());
-        });
-        return commitComment(send("POST", commitCommentsPath(repo, sha), body));
-    }
-
-    /** Blocking. Replaces the text of one comment on a commit: GitHub lets only its author do so. */
-    public void editCommitComment(RepoRef repo, long id, String text) throws IOException {
-        if (text == null || text.isBlank()) {
-            throw new IllegalArgumentException("A comment cannot be blank");
-        }
-        ObjectNode body = JSON.createObjectNode();
-        body.put("body", text);
-        send("PATCH", "/repos/" + repo.fullName() + "/comments/" + id, body);
-    }
-
-    /** Blocking. Deletes one comment on a commit: GitHub lets its author, and the repository's admins, do so. */
-    public void deleteCommitComment(RepoRef repo, long id) throws IOException {
-        send("DELETE", "/repos/" + repo.fullName() + "/comments/" + id, null);
+        http.send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/comments", Optional.of(body));
     }
 
     /** Blocking. Changes the text of one review comment: GitHub lets only its author do so. */
@@ -2104,7 +1542,7 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("body", text);
-        send("PATCH", "/repos/" + repo.fullName() + "/pulls/comments/" + id, body);
+        http.send("PATCH", "/repos/" + repo.fullName() + "/pulls/comments/" + id, Optional.of(body));
     }
 
     /**
@@ -2112,7 +1550,7 @@ public class PullClient {
      * last comment goes is gone.
      */
     public void deleteReviewComment(RepoRef repo, long id) throws IOException {
-        send("DELETE", "/repos/" + repo.fullName() + "/pulls/comments/" + id, null);
+        http.send("DELETE", "/repos/" + repo.fullName() + "/pulls/comments/" + id, Optional.empty());
     }
 
     /**
@@ -2125,13 +1563,16 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("body", text);
-        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/comments/" + commentId + "/replies", body);
+        http.send(
+                "POST",
+                "/repos/" + repo.fullName() + "/pulls/" + number + "/comments/" + commentId + "/replies",
+                Optional.of(body));
     }
 
     /** Blocking. Resolves a review thread, or unresolves it: REST has no call for either. */
     public void resolveReviewThread(String threadId, boolean resolve) throws IOException {
         String mutation = resolve ? "resolveReviewThread" : "unresolveReviewThread";
-        graphql(
+        http.graphql(
                 "mutation($id: ID!) { " + mutation + "(input: {threadId: $id}) { thread { isResolved } } }",
                 Map.of("id", threadId));
     }
@@ -2157,7 +1598,7 @@ public class PullClient {
             } else {
                 variables.put("after", cursor);
             }
-            JsonNode pull = graphql(VIEWED_FILES, variables)
+            JsonNode pull = http.graphql(VIEWED_FILES, variables)
                     .path("data")
                     .path("repository")
                     .path("pullRequest");
@@ -2183,7 +1624,7 @@ public class PullClient {
     /** Blocking. Marks a file of a pull request as viewed by the signed-in user, or unmarks it: only they see it. */
     public void markFileViewed(String pullId, String path, boolean viewed) throws IOException {
         String mutation = viewed ? "markFileAsViewed" : "unmarkFileAsViewed";
-        graphql(
+        http.graphql(
                 "mutation($id: ID!, $path: String!) { " + mutation
                         + "(input: {pullRequestId: $id, path: $path}) { clientMutationId } }",
                 Map.of("id", pullId, "path", path));
@@ -2220,21 +1661,7 @@ public class PullClient {
                 }
             }
         }
-        send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", body);
-    }
-
-    private static String commitCommentsPath(RepoRef repo, String sha) {
-        return "/repos/" + repo.fullName() + "/commits/" + URLEncoder.encode(sha, StandardCharsets.UTF_8) + "/comments";
-    }
-
-    private static CommitComment commitComment(JsonNode node) {
-        String path = text(node, "path");
-        Optional<CommitComment.Place> place = path.isEmpty()
-                ? Optional.empty()
-                : Optional.of(new CommitComment.Place(
-                        path, node.path("position").asInt(0), node.path("line").asInt(0)));
-        return new CommitComment(
-                node.path("id").asLong(0), author(node), instant(node, "created_at"), text(node, "body"), place);
+        http.send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", Optional.of(body));
     }
 
     /** The repository's labels in GitHub's order, and GitHub's colour of each, as {@code 0xRRGGBB}. */
@@ -2313,7 +1740,7 @@ public class PullClient {
 
     /** Blocking. How many issues and pull requests carry the label {@code name}, in one GraphQL read. */
     public LabelUses labelUses(RepoRef repo, String name) throws IOException {
-        JsonNode label = graphql("""
+        JsonNode label = http.graphql("""
                         query($owner: String!, $name: String!, $label: String!) {
                           repository(owner: $owner, name: $name) {
                             label(name: $label) {
@@ -2341,12 +1768,12 @@ public class PullClient {
 
     /** Blocking. Replaces the description of the pull request; nothing else about it changes. */
     public void describe(RepoRef repo, int number, String description) throws IOException {
-        patch(repo, PULLS, number, "body", description);
+        http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "body", description);
     }
 
     /** Blocking. Replaces the description of the issue; nothing else about it changes. */
     public void describeIssue(RepoRef repo, int number, String description) throws IOException {
-        patch(repo, ISSUES, number, "body", description);
+        http.patch("/repos/" + repo.fullName() + "/issues/" + number, "body", description);
     }
 
     /** Where GitHub keeps the issue templates of a repository. */
@@ -2482,7 +1909,7 @@ public class PullClient {
         if (replaceParent) {
             body.put("replace_parent", true);
         }
-        write("POST", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues", Optional.of(body));
+        http.write("POST", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issues", Optional.of(body));
     }
 
     /**
@@ -2551,7 +1978,7 @@ public class PullClient {
         ObjectNode variables = JSON.createObjectNode();
         variables.put("issue", issueId);
         variables.putArray("pulls").add(pullId);
-        graphql(
+        http.graphql(
                 "mutation($issue: ID!, $pulls: [ID!]!) { " + mutation
                         + "(input: {issueId: $issue, pullRequestIds: $pulls}) { clientMutationId } }",
                 variables);
@@ -2571,7 +1998,7 @@ public class PullClient {
         if (id.isEmpty() || originalId.isEmpty()) {
             throw new IOException("GitHub gave no id for #" + (id.isEmpty() ? number : original));
         }
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $original: ID!) {
                   closeIssue(input: {issueId: $id, stateReason: DUPLICATE, duplicateIssueId: $original}) {
                     clientMutationId
@@ -2587,7 +2014,7 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("sub_issue_id", childId);
-        write("DELETE", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issue", Optional.of(body));
+        http.write("DELETE", "/repos/" + repo.fullName() + "/issues/" + parent + "/sub_issue", Optional.of(body));
     }
 
     private void blockedBy(RepoRef repo, int blocked, long blockerId, boolean add) throws IOException {
@@ -2595,9 +2022,9 @@ public class PullClient {
         if (add) {
             ObjectNode body = JSON.createObjectNode();
             body.put("issue_id", blockerId);
-            write("POST", path, Optional.of(body));
+            http.write("POST", path, Optional.of(body));
         } else {
-            write("DELETE", path + "/" + blockerId, Optional.empty());
+            http.write("DELETE", path + "/" + blockerId, Optional.empty());
         }
     }
 
@@ -2620,16 +2047,6 @@ public class PullClient {
         return node;
     }
 
-    /** A write whose answer says nothing but whether it worked; a refusal carries GitHub's first reason. */
-    private void write(String method, String path, Optional<JsonNode> body) throws IOException {
-        GitHubHttp.Response response = http.exchange(http.token(), method, path, body, Map.of(), GitHubHttp.TIMEOUT);
-        if (!response.ok()) {
-            String detail = validationDetail(response);
-            IOException failure = GitHubHttp.failure(response, path);
-            throw detail.isEmpty() ? failure : new IOException(failure.getMessage() + ": " + detail);
-        }
-    }
-
     /**
      * Blocking. Opens a pull request in {@code repo}, which may be the parent of the fork that has the head branch.
      * GitHub's own reason comes with a refusal, such as a pull request that already exists for the branch.
@@ -2643,23 +2060,8 @@ public class PullClient {
         if (!draft.body().isBlank()) {
             body.put("body", draft.body());
         }
-        JsonNode node = posted(path, body);
+        JsonNode node = http.posted(path, body);
         return new PullDraft.Created(node.path("number").asInt(), text(node, "html_url"));
-    }
-
-    /** The first reason GitHub gives under "Validation Failed", which says nothing by itself. */
-    private static String validationDetail(GitHubHttp.Response response) {
-        try {
-            for (JsonNode error : response.json().path("errors")) {
-                String message = error.path("message").asText("");
-                if (!message.isBlank()) {
-                    return message;
-                }
-            }
-        } catch (IOException | RuntimeException unreadable) {
-            return "";
-        }
-        return "";
     }
 
     private static ObjectNode issueBody(IssueDraft draft, boolean withType) {
@@ -2690,7 +2092,7 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("body", text);
-        send("POST", "/repos/" + repo.fullName() + "/issues/" + number + "/comments", body);
+        http.send("POST", "/repos/" + repo.fullName() + "/issues/" + number + "/comments", Optional.of(body));
     }
 
     /**
@@ -2736,7 +2138,7 @@ public class PullClient {
         ids.forEach(variables.putArray("ids")::add);
         JsonNode nodes;
         try {
-            nodes = graphql("""
+            nodes = http.graphql("""
                             query($ids: [ID!]!) {
                               nodes(ids: $ids) {
                                 id
@@ -2769,7 +2171,7 @@ public class PullClient {
 
     /** Blocking. Hides a comment for {@code reason}: GitHub folds it for everyone, and it can be shown again. */
     public void hideComment(String nodeId, HideReason reason) throws IOException {
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $reason: ReportedContentClassifiers!) {
                   minimizeComment(input: {subjectId: $id, classifier: $reason}) {
                     clientMutationId
@@ -2779,7 +2181,7 @@ public class PullClient {
 
     /** Blocking. Shows a hidden comment again. */
     public void unhideComment(String nodeId) throws IOException {
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!) {
                   unminimizeComment(input: {subjectId: $id}) {
                     clientMutationId
@@ -2800,7 +2202,10 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("body", text);
-        send("PATCH", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, body);
+        http.send(
+                "PATCH",
+                "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id,
+                Optional.of(body));
     }
 
     /**
@@ -2811,7 +2216,10 @@ public class PullClient {
         if (id <= 0) {
             throw new IllegalArgumentException("The comment has no id");
         }
-        send("DELETE", "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id, null);
+        http.send(
+                "DELETE",
+                "/repos/" + repo.fullName() + (inline ? "/pulls" : "/issues") + "/comments/" + id,
+                Optional.empty());
     }
 
     /**
@@ -2823,7 +2231,7 @@ public class PullClient {
                 "... on Reactable { id viewerCanReact reactionGroups { content viewerHasReacted reactors { totalCount } } }";
         JsonNode subject;
         if (commentNodeId.isPresent()) {
-            subject = graphql(
+            subject = http.graphql(
                             "query($id: ID!) { node(id: $id) { " + fields + " } }",
                             Map.of("id", requireNodeId(commentNodeId.get())))
                     .path("data")
@@ -2831,7 +2239,7 @@ public class PullClient {
         } else {
             ObjectNode variables = GitHubHttp.variables(repo);
             variables.put("number", number);
-            subject = graphql(
+            subject = http.graphql(
                             "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name:"
                                     + " $name) { issueOrPullRequest(number: $number) { " + fields + " } } }",
                             variables)
@@ -2855,13 +2263,13 @@ public class PullClient {
     public void react(String subjectId, List<Reaction> added, List<Reaction> removed) throws IOException {
         requireNodeId(subjectId);
         for (Reaction reaction : added) {
-            graphql("""
+            http.graphql("""
                     mutation($id: ID!, $content: ReactionContent!) {
                       addReaction(input: {subjectId: $id, content: $content}) { clientMutationId }
                     }""", Map.of("id", subjectId, "content", reaction.graphql()));
         }
         for (Reaction reaction : removed) {
-            graphql("""
+            http.graphql("""
                     mutation($id: ID!, $content: ReactionContent!) {
                       removeReaction(input: {subjectId: $id, content: $content}) { clientMutationId }
                     }""", Map.of("id", subjectId, "content", reaction.graphql()));
@@ -2877,7 +2285,7 @@ public class PullClient {
 
     /** Blocking. Gives the pull request a new title; nothing else about it changes. */
     public void rename(RepoRef repo, int number, String title) throws IOException {
-        patch(repo, PULLS, number, "title", requireTitle(title));
+        http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "title", requireTitle(title));
     }
 
     /**
@@ -2890,7 +2298,7 @@ public class PullClient {
         }
         ObjectNode body = JSON.createObjectNode();
         body.put("base", base);
-        write("PATCH", "/repos/" + repo.fullName() + "/" + PULLS + "/" + number, Optional.of(body));
+        http.write("PATCH", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.of(body));
     }
 
     private static String requireTitle(String title) {
@@ -2909,11 +2317,11 @@ public class PullClient {
         if (!added.isEmpty()) {
             ObjectNode body = JSON.createObjectNode();
             added.forEach(body.putArray("labels")::add);
-            send("POST", path, body);
+            http.send("POST", path, Optional.of(body));
         }
         for (String label : removed) {
             try {
-                send("DELETE", path + "/" + GitHubHttp.segment(label), null);
+                http.send("DELETE", path + "/" + GitHubHttp.segment(label), Optional.empty());
             } catch (IOException failure) {
                 // Already gone: someone removed it meanwhile, which is what was asked
                 if (failure.getMessage() == null || !failure.getMessage().startsWith(LABEL_GONE)) {
@@ -2925,7 +2333,7 @@ public class PullClient {
 
     /** Blocking. Closes the pull request without merging it. GitHub refuses it when it is already closed or merged. */
     public void close(RepoRef repo, int number) throws IOException {
-        patch(repo, PULLS, number, "state", "closed");
+        http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "state", "closed");
     }
 
     /**
@@ -2933,7 +2341,7 @@ public class PullClient {
      * branch or its fork is gone.
      */
     public void reopen(RepoRef repo, int number) throws IOException {
-        patch(repo, PULLS, number, "state", "open");
+        http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "state", "open");
     }
 
     /**
@@ -2941,7 +2349,7 @@ public class PullClient {
      * cannot push: every method is then offered, and GitHub refuses the ones the repository does not allow.
      */
     public MergeSettings mergeSettings(RepoRef repo) throws IOException {
-        JsonNode node = send("GET", "/repos/" + repo.fullName(), null);
+        JsonNode node = http.send("GET", "/repos/" + repo.fullName(), Optional.empty());
         if (!node.has("allow_merge_commit")) {
             return MergeSettings.UNKNOWN;
         }
@@ -2970,7 +2378,8 @@ public class PullClient {
         ObjectNode body = JSON.createObjectNode();
         body.put("sha", headSha);
         body.put("merge_method", method.api());
-        JsonNode reply = send("PUT", "/repos/" + repo.fullName() + "/pulls/" + number + "/merge", body);
+        JsonNode reply =
+                http.send("PUT", "/repos/" + repo.fullName() + "/pulls/" + number + "/merge", Optional.of(body));
         String message = reply.path("message").asText("");
         return message.isEmpty() ? "Merged #" + number : message;
     }
@@ -3087,7 +2496,7 @@ public class PullClient {
     public void enableAutoMerge(RepoRef repo, int number, String headSha, MergeMethod method) throws IOException {
         requireHead(number, headSha);
         String id = nodeId(repo, number);
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $method: PullRequestMergeMethod!, $head: GitObjectID!) {
                   enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method, expectedHeadOid: $head}) {
                     clientMutationId
@@ -3103,7 +2512,7 @@ public class PullClient {
     public void updateBranch(RepoRef repo, int number, String headSha, UpdateMethod method) throws IOException {
         requireHead(number, headSha);
         String id = nodeId(repo, number);
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!, $method: PullRequestBranchUpdateMethod!, $head: GitObjectID!) {
                   updatePullRequestBranch(input: {pullRequestId: $id, updateMethod: $method, expectedHeadOid: $head}) {
                     clientMutationId
@@ -3114,7 +2523,7 @@ public class PullClient {
     /** Blocking. Turns auto-merge off: the pull request stays open and waits for someone to merge it. */
     public void disableAutoMerge(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!) {
                   disablePullRequestAutoMerge(input: {pullRequestId: $id}) {
                     clientMutationId
@@ -3128,7 +2537,7 @@ public class PullClient {
      */
     public void markReady(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!) {
                   markPullRequestReadyForReview(input: {pullRequestId: $id}) {
                     clientMutationId
@@ -3143,7 +2552,7 @@ public class PullClient {
      */
     public Reverted revert(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
-        JsonNode created = graphql("""
+        JsonNode created = http.graphql("""
                         mutation($id: ID!) {
                           revertPullRequest(input: {pullRequestId: $id}) {
                             revertPullRequest { number title url }
@@ -3168,7 +2577,7 @@ public class PullClient {
     /** Blocking. Turns the pull request back into a draft, which cannot merge: GraphQL's {@code convertPullRequestToDraft}. */
     public void convertToDraft(RepoRef repo, int number) throws IOException {
         String id = nodeId(repo, number);
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!) {
                   convertPullRequestToDraft(input: {pullRequestId: $id}) {
                     clientMutationId
@@ -3185,7 +2594,8 @@ public class PullClient {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         variables.put("branch", branch);
-        JsonNode pull = graphql("""
+        JsonNode pull =
+                http.graphql("""
                         query($owner: String!, $name: String!, $number: Int!, $branch: String!) {
                           repository(owner: $owner, name: $name) {
                             pullRequest(number: $number) {
@@ -3242,7 +2652,8 @@ public class PullClient {
      */
     public HeadBranch.Present deleteHeadBranch(RepoRef repo, int number, String headSha) throws IOException {
         requireHead(number, headSha);
-        PullRequest pull = pullRequest(repo, send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null));
+        PullRequest pull =
+                pullRequest(repo, http.send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty()));
         if (pull.state() != WorkItem.State.MERGED) {
             throw new IOException("#" + number + " is not merged");
         }
@@ -3257,7 +2668,7 @@ public class PullClient {
         if (!headSha.equals(present.sha())) {
             throw new IOException(present.name() + " has new commits since #" + number + " was read: press r");
         }
-        graphql("""
+        http.graphql("""
                 mutation($id: ID!) {
                   deleteRef(input: {refId: $id}) {
                     clientMutationId
@@ -3275,39 +2686,12 @@ public class PullClient {
 
     /** The GraphQL id of the pull request, which the auto-merge and draft mutations take instead of its number. */
     private String nodeId(RepoRef repo, int number) throws IOException {
-        String id = text(send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, null), "node_id");
+        String id =
+                text(http.send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty()), "node_id");
         if (id.isEmpty()) {
             throw new IOException("GitHub gave no id for #" + number);
         }
         return id;
-    }
-
-    private JsonNode graphql(String query, Map<String, String> variables) throws IOException {
-        ObjectNode values = JSON.createObjectNode();
-        variables.forEach(values::put);
-        return graphql(query, values);
-    }
-
-    private JsonNode graphql(String query, ObjectNode variables) throws IOException {
-        return http.graphql(query, variables, "GitHub refused the change");
-    }
-
-    private JsonNode partial(String query, ObjectNode variables) throws IOException {
-        return http.partialGraphql(query, variables, "GitHub sent no answer");
-    }
-
-    private JsonNode send(String method, String path, ObjectNode body) throws IOException {
-        return http.send(method, path, Optional.ofNullable(body));
-    }
-
-    /** One PATCH of a pull request or an issue: only the fields named change, given as field, value, field, value. */
-    private void patch(RepoRef repo, String kind, int number, String... fieldsAndValues) throws IOException {
-        ObjectNode body = JSON.createObjectNode();
-        for (int index = 0; index < fieldsAndValues.length; index += 2) {
-            String field = fieldsAndValues[index];
-            body.put(field, Objects.requireNonNull(fieldsAndValues[index + 1], field));
-        }
-        send("PATCH", "/repos/" + repo.fullName() + "/" + kind + "/" + number, body);
     }
 
     private static PullRequest pullRequest(RepoRef repo, JsonNode node) {
@@ -3360,30 +2744,6 @@ public class PullClient {
             }
         });
         return names;
-    }
-
-    /** GitHub's colour of each label, by name: six hex digits without a hash. A label without one is left out. */
-    static Map<String, Integer> colors(JsonNode labels) {
-        Map<String, Integer> colors = new LinkedHashMap<>();
-        labels.forEach(label -> {
-            String name = text(label, "name");
-            String hex = text(label, "color");
-            if (!name.isEmpty() && hex.matches("[0-9A-Fa-f]{6}")) {
-                colors.put(name, Integer.parseInt(hex, 16));
-            }
-        });
-        return colors;
-    }
-    /** The login of each user in a list of users, such as the assignees of an issue. */
-    static List<String> logins(JsonNode users) {
-        List<String> logins = new ArrayList<>();
-        users.forEach(user -> {
-            String login = text(user, "login");
-            if (!login.isEmpty()) {
-                logins.add(login);
-            }
-        });
-        return logins;
     }
 
     private static boolean contains(JsonNode users, String login) {
@@ -3449,11 +2809,5 @@ public class PullClient {
             }
         }));
         return new ReactionTally(counts, mine);
-    }
-
-    /** A deleted account reads as GitHub shows it: ghost. */
-    static String author(JsonNode node) {
-        String login = node.path("user").path("login").asText("");
-        return login.isEmpty() ? "ghost" : login;
     }
 }

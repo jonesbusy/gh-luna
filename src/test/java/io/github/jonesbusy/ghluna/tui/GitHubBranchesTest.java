@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -41,7 +42,7 @@ class GitHubBranchesTest {
     private static AppModel pickingFromHistory() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadHistory load = (Effect.LoadHistory) model.update(Command.HISTORY);
-        model.onHistory(load.requestId(), new PullClient.CommitPage(List.of(), false));
+        model.onHistory(load.requestId(), new CommitClient.CommitPage(List.of(), false));
         Effect.LoadGitHubBranches branches =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.BRANCHES));
         model.onGitHubBranches(branches.requestId(), PAGE);
