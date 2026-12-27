@@ -4,21 +4,67 @@ import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
-import java.util.*;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 final class ProfileModel {
+    record Destination(String name, AppState.Screen screen) {}
+
+    record Step(AppState state, Page page, AppState.Screen destination) {}
+
+    private final Deque<Step> trail = new ArrayDeque<>();
+
+    void leave(AppState state, AppState.Screen destination) {
+        if (trail.size() == 16) trail.removeFirst();
+        trail.addLast(new Step(state, page, destination));
+        page = null;
+    }
+
+    boolean returnsFrom(AppState.Screen screen) {
+        return !trail.isEmpty() && trail.getLast().destination() == screen;
+    }
+
+    String back() {
+        return trail.isEmpty() ? "" : trail.getLast().page().login();
+    }
+
+    AppState restore() {
+        var step = trail.removeLast();
+        page = step.page();
+        return step.state();
+    }
+
     record Page(long id, String login, Profile data, String note, int cursor) {
         String url() {
             return "https://github.com/" + login;
         }
 
+        Destination selected() {
+            return layout().get(Math.min(cursor, layout().size() - 1)).destination();
+        }
+
+        record Row(String text, Destination destination) {
+            Row(String text) {
+                this(text, null);
+            }
+        }
+
         List<String> rows() {
-            List<String> rows = new ArrayList<>();
-            if (!note.isEmpty()) rows.add(note);
+            return layout().stream().map(r -> TerminalText.clean(r.text())).toList();
+        }
+
+        List<Row> layout() {
+            List<Row> rows = new ArrayList<>();
+            if (!note.isEmpty()) rows.add(new Row(note));
             var p = data;
             if (p != null) {
-                rows.add((p.organisation() ? "Organisation" : "User") + " @" + p.login()
-                        + (p.verified() ? " · verified" : ""));
+                rows.add(new Row((p.organisation() ? "Organisation" : "User") + " @" + p.login()
+                        + (p.verified() ? " · verified" : "")));
                 for (String s : List.of(
                         p.name(),
                         p.pronouns(),
@@ -26,18 +72,23 @@ final class ProfileModel {
                         p.busy() ? "Busy " + p.status() : p.status(),
                         p.company(),
                         p.location(),
-                        p.website())) if (!s.isBlank()) rows.add(s);
-                if (!p.since().isEmpty()) rows.add("Member since " + p.since());
-                if (p.followers() != null) rows.add(p.followers() + " followers");
-                if (p.following() != null) rows.add(p.following() + " following");
-                if (p.repositories() != null) rows.add(p.repositories() + " public repositories");
+                        p.website())) if (!s.isBlank()) rows.add(new Row(s));
+                if (!p.since().isEmpty()) rows.add(new Row("Member since " + p.since()));
+                if (p.followers() != null) rows.add(new Row(p.followers() + " followers"));
+                if (p.following() != null) rows.add(new Row(p.following() + " following"));
                 for (var pin : p.pins()) {
-                    rows.add("Pinned " + pin.name() + " · " + pin.stars() + " stars " + pin.language());
-                    if (!pin.description().isBlank()) rows.add("  " + pin.description());
+                    rows.add(new Row(
+                            "Pinned " + pin.name() + " · " + pin.stars() + " stars " + pin.language(),
+                            new Destination(pin.name(), AppState.Screen.REPOSITORY)));
+                    if (!pin.description().isBlank()) rows.add(new Row("  " + pin.description()));
                 }
-                for (String group : p.organisations()) rows.add("Organisation @" + group);
+                rows.add(new Row(
+                        "All repositories" + (p.repositories() == null ? "" : " · " + p.repositories() + " public"),
+                        new Destination(p.login(), AppState.Screen.PICKER)));
+                for (String group : p.organisations())
+                    rows.add(new Row("Organisation @" + group, new Destination(group, AppState.Screen.PROFILE)));
             }
-            return rows.stream().map(TerminalText::clean).toList();
+            return rows;
         }
     }
 
@@ -93,7 +144,12 @@ final class ProfileModel {
                 return show(id, page.login());
             }
             case OPEN_BROWSER -> {
-                return AppModel.browse(page.url());
+                var target = page.selected();
+                return AppModel.browse(
+                        target == null
+                                ? page.url()
+                                : "https://github.com/" + target.name()
+                                        + (target.screen() == AppState.Screen.PICKER ? "?tab=repositories" : ""));
             }
             case COPY_LINK -> {
                 return new Effect.Copy(page.url(), "profile");

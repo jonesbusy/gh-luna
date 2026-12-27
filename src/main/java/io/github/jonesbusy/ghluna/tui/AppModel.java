@@ -1337,7 +1337,11 @@ public final class AppModel {
         return state.withMouseReleased(mouseReleased)
                 .withStackMerge(stackMerge)
                 .withAgents(agents.state())
-                .withProfile(profiles.page);
+                .withProfile(
+                        profiles.page,
+                        profiles.returnsFrom(profiles.page != null ? Screen.PROFILE : state.screen())
+                                ? profiles.back()
+                                : "");
     }
 
     /** The coding agents: their answers go there. */
@@ -1492,7 +1496,14 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
-        if (profiles.page != null) return profiles.act(action, pageRows, nextId());
+        if (profiles.page != null) {
+            if (action == Command.CLOSE_OVERLAY && profiles.returnsFrom(Screen.PROFILE)) {
+                state = profiles.restore();
+                return Effect.NONE;
+            }
+            if (action == Command.OPEN) return openProfileEntry();
+            return profiles.act(action, pageRows, nextId());
+        }
         if (state.screen() == Screen.PICKER
                 && !state.helpVisible()
                 && !state.quitAsked()
@@ -7242,6 +7253,37 @@ public final class AppModel {
             case ACTIONS -> openRun();
             case RELEASES -> openRelease();
         };
+    }
+
+    private Effect openProfileEntry() {
+        var target = profiles.page.selected();
+        if (target == null || changeRunsInOpenRepo()) return Effect.NONE;
+        profiles.leave(state, target.screen());
+        if (target.screen() == Screen.PROFILE) return profiles.show(nextId(), target.name());
+        var picker = state.picker().withContext(Context.closed());
+        if (target.screen() == Screen.PICKER) {
+            state = new AppState(
+                    Screen.PICKER,
+                    Screen.PICKER,
+                    null,
+                    picker,
+                    state.dashboard(),
+                    state.inbox(),
+                    state.feed(),
+                    KeyHelp.CLOSED);
+            return changeScope(new RepoScope.Owner(target.name()));
+        }
+        var repo = RepoRef.parse(target.name()).orElseThrow();
+        state = new AppState(
+                Screen.REPOSITORY,
+                Screen.PICKER,
+                OpenRepo.of(repo, localClone(repo), cloneRoot),
+                picker,
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                KeyHelp.CLOSED);
+        return reloadRepo();
     }
 
     private Effect openFromPicker() {
@@ -15483,6 +15525,10 @@ public final class AppModel {
         if (state.screen() == Screen.PICKER
                 && (picker.filtering() || !picker.filter().isEmpty())) {
             setPicker(picker.withFilter("", false, 0));
+            return Effect.NONE;
+        }
+        if (profiles.returnsFrom(state.screen())) {
+            state = profiles.restore();
             return Effect.NONE;
         }
         if (state.screen() == Screen.REPOSITORY) {

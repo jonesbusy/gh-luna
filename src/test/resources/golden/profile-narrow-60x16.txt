@@ -1,6 +1,6 @@
 ╭ Profile @Alice ──────────────────────────────────────────╮
 │ > User @Alice                                            │
-│   0 public repositories                                  │
+│   All repositories · 0 public                            │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -13,4 +13,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back  ↑↓  scroll  r  refresh  o  browser  O  copy
+  esc  back  enter  open  ↑↓  scroll  o  browser  O  copy

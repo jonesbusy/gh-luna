@@ -5800,9 +5800,22 @@ public final class AppView {
 
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
+        if (!state.profileBack().isEmpty()
+                && state.profile() == null
+                && !state.helpVisible()
+                && state.repoPopup().isEmpty()
+                && !state.picker().context().open()
+                && !state.filtering()
+                && (state.screen() != Screen.REPOSITORY || !state.open().work().detailOpen())) {
+            var hints = new ArrayList<>(KeyMap.withCopyLink(screenHints(state, width)));
+            hints.removeIf(h -> h.key().equals("esc"));
+            hints.addFirst(new KeyMap.Hint("esc", "back to @" + state.profileBack()));
+            return List.copyOf(hints);
+        }
         if (state.profile() != null)
             return List.of(
-                    new KeyMap.Hint("esc", "back"),
+                    new KeyMap.Hint("esc", state.profileBack().isEmpty() ? "back" : "back to @" + state.profileBack()),
+                    new KeyMap.Hint("enter", "open"),
                     new KeyMap.Hint("↑↓", "scroll"),
                     new KeyMap.Hint("r", "refresh"),
                     new KeyMap.Hint("o", "browser"),
