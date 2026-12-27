@@ -61,12 +61,11 @@ class DismissAlertTest {
         return listed(SecurityKind.DEPENDABOT, ALERTS);
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
-    private static RepoPopup.Security.Dismissal dismissal(AppModel model) {
+    private static SecurityPopup.Dismissal dismissal(AppModel model) {
         return popup(model).dismissal().orElseThrow();
     }
 
@@ -98,9 +97,9 @@ class DismissAlertTest {
         AppModel model = listed();
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "dismiss")));
         assertEquals(Effect.NONE, model.update(Command.CLOSE));
-        RepoPopup.Security.Dismissal reason = dismissal(model);
+        SecurityPopup.Dismissal reason = dismissal(model);
         assertEquals("5", reason.alert().id());
-        assertEquals(RepoPopup.Security.Dismissal.Step.REASON, reason.step());
+        assertEquals(SecurityPopup.Dismissal.Step.REASON, reason.step());
         assertEquals(DismissReason.of(SecurityKind.DEPENDABOT), reason.reasons());
 
         model.update(Command.MOVE_DOWN);
@@ -137,7 +136,7 @@ class DismissAlertTest {
                 Effect.LoadSecurityAlerts.class,
                 model.security().onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
         assertEquals(SecurityKind.DEPENDABOT, again.kind());
-        RepoPopup.Security security = popup(model);
+        SecurityPopup security = popup(model);
         assertTrue(security.dismissal().isEmpty());
         assertEquals(
                 Optional.of(new AppState.OpenRepo.Note(
@@ -191,7 +190,7 @@ class DismissAlertTest {
         assertTrue(dismissal(model).typing());
         assertEquals("later", dismissal(model).comment());
         assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
-        assertEquals(RepoPopup.Security.Dismissal.Step.REASON, dismissal(model).step());
+        assertEquals(SecurityPopup.Dismissal.Step.REASON, dismissal(model).step());
         assertEquals(DismissReason.DEPENDABOT_NO_BANDWIDTH, dismissal(model).reason());
         assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
         assertTrue(popup(model).dismissal().isEmpty());
@@ -216,7 +215,7 @@ class DismissAlertTest {
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
         assertEquals(DismissReason.DEPENDABOT_INACCURATE, dismiss.reason());
         model.security().onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst()));
-        RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
+        SecurityPopup.AlertPage page = popup(model).page().orElseThrow();
         assertEquals("dismissed", page.alert().state());
         assertEquals(
                 Optional.of(new AppState.OpenRepo.Note(true, "Dismissed #5: This alert is inaccurate or incorrect")),
@@ -241,7 +240,7 @@ class DismissAlertTest {
                         dismiss.requestId(),
                         "GitHub refused to dismiss the Dependabot alerts: a classic token needs the security_events (or repo)"
                                 + " scope");
-        RepoPopup.Security security = popup(model);
+        SecurityPopup security = popup(model);
         assertTrue(security.dismissal().isEmpty());
         assertFalse(security.note().orElseThrow().ok());
         assertTrue(security.note().orElseThrow().text().startsWith("Not dismissed: GitHub refused"));

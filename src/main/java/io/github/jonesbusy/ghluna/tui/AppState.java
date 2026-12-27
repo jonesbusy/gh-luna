@@ -844,10 +844,10 @@ public record AppState(
                 || repoPopup().orElse(null) instanceof RepoPopup.FindFile
                 || repoPopup().orElse(null) instanceof RepoPopup.Search
                 || lineInput(repoPopup()).isPresent()
-                || repoPopup().orElse(null) instanceof RepoPopup.Security security
+                || repoPopup().orElse(null) instanceof SecurityPopup security
                         && (security.typing()
                                 || security.dismissal()
-                                        .filter(RepoPopup.Security.Dismissal::typing)
+                                        .filter(SecurityPopup.Dismissal::typing)
                                         .isPresent())
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()
                 || detailPopup().orElse(null) instanceof PullPopup.Base) {

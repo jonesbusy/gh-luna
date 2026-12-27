@@ -394,10 +394,10 @@ class TextLinksListTest {
         assertEquals(3, list(model).rows().size());
         assertEquals("GHSA-abcd-efgh-ijkl", list(model).title());
         model.update(Command.CLOSE_OVERLAY);
-        assertTrue(assertInstanceOf(
-                        RepoPopup.Security.class, model.state().repoPopup().orElseThrow())
-                .page()
-                .isPresent());
+        assertTrue(
+                assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow())
+                        .page()
+                        .isPresent());
     }
 
     // Markdown files

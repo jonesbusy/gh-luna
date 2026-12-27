@@ -56,9 +56,9 @@ final class SecurityModel {
     }
 
     /** The security popup again: what answered while a file or another repository was shown was dropped, and is asked again. */
-    Effect backToSecurity(RepoPopup.Security shown) {
+    Effect backToSecurity(SecurityPopup shown) {
         RepoRef repo = host.state().open().repo();
-        RepoPopup.Security security = shown;
+        SecurityPopup security = shown;
         List<Effect> effects = new ArrayList<>();
         if (security.paging().reading()
                 || (security.alerts().isEmpty() && security.failure().isEmpty())) {
@@ -71,7 +71,7 @@ final class SecurityModel {
             effects.add(new Effect.LoadMoreSecurityAlerts(
                     id, security.kind(), security.paging().next()));
         }
-        Optional<RepoPopup.Security.AlertPage> page = security.page();
+        Optional<SecurityPopup.AlertPage> page = security.page();
         if (page.isPresent() && page.get().reading()) {
             long id = host.nextId();
             security = security.withPage(Optional.of(page.get().rereading(id)));
@@ -98,10 +98,10 @@ final class SecurityModel {
         Optional<SecurityMemory> memory =
                 Optional.ofNullable(securityMemory.get(host.state().open().repo()));
         SecurityKind shown = memory.map(SecurityMemory::kind).orElse(kind);
-        host.setRepoPopup(RepoPopup.Security.loading(
+        host.setRepoPopup(SecurityPopup.loading(
                 shown,
                 id,
-                RepoPopup.Security.Choices.refusing(
+                SecurityPopup.Choices.refusing(
                                 memory.map(SecurityMemory::refused).orElse(Set.of()))
                         .over(host.state().open().work().section())));
         return new Effect.LoadSecurityAlerts(id, host.state().open().repo(), shown);
@@ -110,7 +110,7 @@ final class SecurityModel {
     /** Keeps what the popup shows for the next {@code $} in the same repository during the session. */
     private void rememberSecurity() {
         if (host.state().open() != null
-                && host.state().open().work().popup().orElse(null) instanceof RepoPopup.Security security) {
+                && host.state().open().work().popup().orElse(null) instanceof SecurityPopup security) {
             securityMemory.put(
                     host.state().open().repo(),
                     new SecurityMemory(security.kind(), security.choices().refused()));
@@ -121,7 +121,7 @@ final class SecurityModel {
      * The security popup: the arrows choose an alert and Enter reads it in full, r reads the alerts again and o opens
      * the one under the cursor on GitHub, or the repository's security tab. Esc closes.
      */
-    Effect securityCommand(RepoPopup.Security security, Command command) {
+    Effect securityCommand(SecurityPopup security, Command command) {
         if (security.dismissal().isPresent()) {
             return dismissalCommand(security, security.dismissal().get(), command);
         }
@@ -147,8 +147,7 @@ final class SecurityModel {
                     yield Effect.NONE;
                 }
                 long id = host.nextId();
-                RepoPopup.Security toggled =
-                        security.withClosed(!security.closed()).rereading(id);
+                SecurityPopup toggled = security.withClosed(!security.closed()).rereading(id);
                 host.setRepoPopup(toggled);
                 yield new Effect.LoadSecurityAlerts(id, host.state().open().repo(), toggled.kind(), toggled.closed());
             }
@@ -182,7 +181,7 @@ final class SecurityModel {
             // Tab and Shift+Tab move between the kinds of alert, whatever their number
             case NEXT_TAB, PREVIOUS_TAB -> {
                 long id = host.nextId();
-                RepoPopup.Security switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
+                SecurityPopup switched = security.switched(command == Command.NEXT_TAB ? 1 : -1, id);
                 host.setRepoPopup(switched);
                 rememberSecurity();
                 yield new Effect.LoadSecurityAlerts(id, host.state().open().repo(), switched.kind(), switched.closed());
@@ -210,7 +209,7 @@ final class SecurityModel {
      * The keyword of the security popup while it is typed: the letters go to it, Tab completes a qualifier of the kind
      * shown, Backspace erases, a move ends typing and keeps it, Enter reads the alert under the cursor, Esc clears it.
      */
-    private Effect securityFilterCommand(RepoPopup.Security security, Command command) {
+    private Effect securityFilterCommand(SecurityPopup security, Command command) {
         ListFilter filter = security.filter();
         return switch (command) {
             case BACKSPACE -> securityKeyword(security, withoutLast(filter.keyword()));
@@ -223,7 +222,7 @@ final class SecurityModel {
             case MOVE_UP -> moveSecurity(security, -1);
             case MOVE_DOWN -> moveSecurity(security, 1);
             case OPEN -> {
-                RepoPopup.Security stopped = security.withFilter(filter.withTyping(false));
+                SecurityPopup stopped = security.withFilter(filter.withTyping(false));
                 host.setRepoPopup(stopped);
                 yield stopped.selected().map(this::openAlert).orElse(Effect.NONE);
             }
@@ -232,7 +231,7 @@ final class SecurityModel {
     }
 
     /** The keyword typed in the security popup is now {@code keyword}: {@code has:fix} looks the fixes up. */
-    private Effect securityKeyword(RepoPopup.Security security, String keyword) {
+    private Effect securityKeyword(SecurityPopup security, String keyword) {
         host.setRepoPopup(security.withFilter(security.filter().withKeyword(keyword, true)));
         return lookUpFixes();
     }
@@ -243,7 +242,7 @@ final class SecurityModel {
      */
     private Effect lookUpFixes() {
         if (host.state().open() == null
-                || !(host.state().open().work().popup().orElse(null) instanceof RepoPopup.Security security)) {
+                || !(host.state().open().work().popup().orElse(null) instanceof SecurityPopup security)) {
             return Effect.NONE;
         }
         Optional<List<Integer>> unknown = security.unknownFixes();
@@ -261,7 +260,7 @@ final class SecurityModel {
         found.forEach((number, fixed) -> byId.put(String.valueOf(number), fixed));
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.fixes().requestId() == requestId
                         ? popup.withFixes(popup.fixes().answered(byId))
                         : popup);
@@ -271,7 +270,7 @@ final class SecurityModel {
     public void onAlertFixesFailure(long requestId, String message) {
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.fixes().requestId() == requestId
                         ? popup.withFixes(popup.fixes().failed(message))
                         : popup);
@@ -281,8 +280,8 @@ final class SecurityModel {
      * The cursor moved in the security popup: near the end of the alerts read, GitHub's next page is asked, as the
      * other lists grow.
      */
-    private Effect moveSecurity(RepoPopup.Security security, int delta) {
-        RepoPopup.Security moved = security.moved(delta);
+    private Effect moveSecurity(SecurityPopup security, int delta) {
+        SecurityPopup moved = security.moved(delta);
         if (!moved.wantsMore()) {
             return host.setRepoPopup(moved);
         }
@@ -297,7 +296,7 @@ final class SecurityModel {
      * when it has one, else its GHSA, and y again on the same alert copies the other. A code scanning alert copies its
      * rule's identifier, a secret scanning alert the kind of secret.
      */
-    private Effect copyIdentifier(RepoPopup.Security security, SecurityAlert alert) {
+    private Effect copyIdentifier(SecurityPopup security, SecurityAlert alert) {
         List<String> ids = switch (alert) {
             case DependabotAlert dependabot -> List.of(dependabot.cveId().orElse(""), dependabot.ghsaId());
             case SecurityAdvisory advisory -> List.of(advisory.cveId(), advisory.ghsaId());
@@ -319,7 +318,7 @@ final class SecurityModel {
      * Space on an alert: marks it for a dismissal of several, or unmarks it. Only an open alert of the three numbered
      * kinds is marked: a note says why another is not.
      */
-    private Effect markSecurity(RepoPopup.Security security) {
+    private Effect markSecurity(SecurityPopup security) {
         Optional<SecurityAlert> alert = security.selected();
         if (alert.isEmpty()) {
             return Effect.NONE;
@@ -340,7 +339,7 @@ final class SecurityModel {
     }
 
     /** Ctrl+A: marks every open alert the keyword shows, or unmarks them all when every one is marked already. */
-    private Effect markAllSecurity(RepoPopup.Security security) {
+    private Effect markAllSecurity(SecurityPopup security) {
         List<String> shown = security.rows().stream()
                 .filter(NumberedAlert.class::isInstance)
                 .filter(alert -> alert.state().equals("open"))
@@ -362,7 +361,7 @@ final class SecurityModel {
      * x on an alert, in the list or on its page: its dismissal starts with the reason GitHub takes for its kind. Only an
      * open alert of the three numbered kinds is dismissed; an advisory is not, and a note says why.
      */
-    private Effect proposeDismissal(RepoPopup.Security security) {
+    private Effect proposeDismissal(SecurityPopup security) {
         // x with marks dismisses the marked alerts together, from the list
         List<NumberedAlert> marked = security.markedAlerts();
         if (security.page().isEmpty() && !marked.isEmpty()) {
@@ -374,11 +373,11 @@ final class SecurityModel {
             }
             return host.setRepoPopup(security.withDismissal(Optional.of(
                     open.size() == 1
-                            ? RepoPopup.Security.Dismissal.of(open.getFirst())
-                            : RepoPopup.Security.Dismissal.of(open))));
+                            ? SecurityPopup.Dismissal.of(open.getFirst())
+                            : SecurityPopup.Dismissal.of(open))));
         }
         Optional<SecurityAlert> shown =
-                security.page().map(RepoPopup.Security.AlertPage::alert).or(security::selected);
+                security.page().map(SecurityPopup.AlertPage::alert).or(security::selected);
         if (shown.isEmpty()) {
             return Effect.NONE;
         }
@@ -391,13 +390,13 @@ final class SecurityModel {
         if (!alert.get().state().equals("open")) {
             if (SecurityClient.reopenable(alert.get())) {
                 return host.setRepoPopup(
-                        security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.reopening(alert.get()))));
+                        security.withDismissal(Optional.of(SecurityPopup.Dismissal.reopening(alert.get()))));
             }
             return host.setRepoPopup(security.withNote(Note.refused(
                     alert.get().reference() + " is " + alert.get().state().replace('_', '-')
                             + ": GitHub reopens it itself if the vulnerability comes back")));
         }
-        return host.setRepoPopup(security.withDismissal(Optional.of(RepoPopup.Security.Dismissal.of(alert.get()))));
+        return host.setRepoPopup(security.withDismissal(Optional.of(SecurityPopup.Dismissal.of(alert.get()))));
     }
 
     /**
@@ -405,8 +404,7 @@ final class SecurityModel {
      * proposes the dismissal, which Enter alone sends. Esc goes back one step, and from the reason gives up. While
      * GitHub makes it, only q answers.
      */
-    private Effect dismissalCommand(
-            RepoPopup.Security security, RepoPopup.Security.Dismissal dismissal, Command command) {
+    private Effect dismissalCommand(SecurityPopup security, SecurityPopup.Dismissal dismissal, Command command) {
         if (dismissal.running()) {
             return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
         }
@@ -426,7 +424,7 @@ final class SecurityModel {
                     case HOME -> setDismissal(security, Optional.of(dismissal.moved(-FAR)));
                     case END -> setDismissal(security, Optional.of(dismissal.moved(FAR)));
                     case OPEN ->
-                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
+                        setDismissal(security, Optional.of(dismissal.at(SecurityPopup.Dismissal.Step.COMMENT)));
                     case CLOSE_OVERLAY -> setDismissal(security, Optional.empty());
                     default -> Effect.NONE;
                 };
@@ -435,9 +433,9 @@ final class SecurityModel {
                 switch (command) {
                     case BACKSPACE -> setDismissal(security, Optional.of(dismissal.erased()));
                     case OPEN ->
-                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.CONFIRM)));
+                        setDismissal(security, Optional.of(dismissal.at(SecurityPopup.Dismissal.Step.CONFIRM)));
                     case CLOSE_OVERLAY ->
-                        setDismissal(security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.REASON)));
+                        setDismissal(security, Optional.of(dismissal.at(SecurityPopup.Dismissal.Step.REASON)));
                     default -> Effect.NONE;
                 };
             case CONFIRM ->
@@ -468,25 +466,25 @@ final class SecurityModel {
                         dismissal.reopen()
                                 ? setDismissal(security, Optional.empty())
                                 : setDismissal(
-                                        security, Optional.of(dismissal.at(RepoPopup.Security.Dismissal.Step.COMMENT)));
+                                        security, Optional.of(dismissal.at(SecurityPopup.Dismissal.Step.COMMENT)));
                     default -> Effect.NONE;
                 };
             case RUNNING -> Effect.NONE;
         };
     }
 
-    private Effect setDismissal(RepoPopup.Security security, Optional<RepoPopup.Security.Dismissal> dismissal) {
+    private Effect setDismissal(SecurityPopup security, Optional<SecurityPopup.Dismissal> dismissal) {
         return host.setRepoPopup(security.withDismissal(dismissal));
     }
 
     /** The comment of a dismissal, while it is typed. */
-    private Optional<RepoPopup.Security> typingDismissal() {
+    private Optional<SecurityPopup> typingDismissal() {
         return host.state()
                 .repoPopup()
-                .filter(RepoPopup.Security.class::isInstance)
-                .map(RepoPopup.Security.class::cast)
+                .filter(SecurityPopup.class::isInstance)
+                .map(SecurityPopup.class::cast)
                 .filter(security -> security.dismissal()
-                        .filter(RepoPopup.Security.Dismissal::typing)
+                        .filter(SecurityPopup.Dismissal::typing)
                         .isPresent());
     }
 
@@ -495,17 +493,17 @@ final class SecurityModel {
      * a secret was found, a rule's help), the alerts are read again so it leaves the open ones, and a note says so.
      */
     public Effect onAlertDismissed(long requestId, NumberedAlert dismissed) {
-        Optional<RepoPopup.Security> waiting = dismissing(requestId);
+        Optional<SecurityPopup> waiting = dismissing(requestId);
         if (waiting.isEmpty()) {
             return Effect.NONE;
         }
-        RepoPopup.Security security = waiting.get();
-        RepoPopup.Security.Dismissal dismissal = security.dismissal().orElseThrow();
+        SecurityPopup security = waiting.get();
+        SecurityPopup.Dismissal dismissal = security.dismissal().orElseThrow();
         String words = dismissal.reopen()
                 ? "Reopened " + dismissal.alert().reference()
                 : "Dismissed " + dismissal.alert().reference() + ": "
                         + dismissal.reason().label() + (dismissal.note().isPresent() ? ", with a comment" : "");
-        Optional<RepoPopup.Security.AlertPage> page = security.page()
+        Optional<SecurityPopup.AlertPage> page = security.page()
                 .map(open -> open.alert().id().equals(dismissed.id())
                         ? open.withAlert(keptOver(dismissed, open.alert()))
                         : open);
@@ -541,16 +539,16 @@ final class SecurityModel {
      * refused some, the popup lists them until Esc; otherwise a note says how many were dismissed.
      */
     public Effect onAlertsDismissed(long requestId) {
-        Optional<RepoPopup.Security> waiting = dismissing(requestId);
+        Optional<SecurityPopup> waiting = dismissing(requestId);
         if (waiting.isEmpty()) {
             return Effect.NONE;
         }
-        RepoPopup.Security security = waiting.get();
-        RepoPopup.Security.Dismissal dismissal = security.dismissal().orElseThrow();
+        SecurityPopup security = waiting.get();
+        SecurityPopup.Dismissal dismissal = security.dismissal().orElseThrow();
         int total = dismissal.alerts().size();
         int dismissed = total - dismissal.failures().size();
         long id = host.nextId();
-        RepoPopup.Security next = security.withMarked(Set.of()).rereading(id);
+        SecurityPopup next = security.withMarked(Set.of()).rereading(id);
         if (dismissal.failures().isEmpty()) {
             host.setRepoPopup(next.withDismissal(Optional.empty())
                     .withNote(new Note(
@@ -577,7 +575,7 @@ final class SecurityModel {
         onAlertDismissFailure(requestId, message);
     }
 
-    private Optional<RepoPopup.Security> dismissing(long requestId) {
+    private Optional<SecurityPopup> dismissing(long requestId) {
         if (host.state().open() == null) {
             return Optional.empty();
         }
@@ -585,10 +583,10 @@ final class SecurityModel {
                 .open()
                 .work()
                 .popup()
-                .filter(RepoPopup.Security.class::isInstance)
-                .map(RepoPopup.Security.class::cast)
+                .filter(SecurityPopup.class::isInstance)
+                .map(SecurityPopup.class::cast)
                 .filter(security -> security.dismissal()
-                        .filter(RepoPopup.Security.Dismissal::running)
+                        .filter(SecurityPopup.Dismissal::running)
                         .filter(dismissal -> dismissal.requestId() == requestId)
                         .isPresent());
     }
@@ -623,24 +621,24 @@ final class SecurityModel {
      * alert, for every place its secret was found. An advisory's list holds all of it: nothing is asked.
      */
     private Effect openAlert(SecurityAlert alert) {
-        RepoPopup.Security security =
-                (RepoPopup.Security) host.state().open().work().popup().orElseThrow();
+        SecurityPopup security =
+                (SecurityPopup) host.state().open().work().popup().orElseThrow();
         long id = host.nextId();
         return switch (alert) {
             case DependabotAlert dependabot -> {
-                host.setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.of(alert, id))));
+                host.setRepoPopup(security.withPage(Optional.of(SecurityPopup.AlertPage.of(alert, id))));
                 yield new Effect.LoadFixingPull(id, host.state().open().repo(), dependabot);
             }
             case CodeScanningAlert scanning -> {
-                host.setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id))));
+                host.setRepoPopup(security.withPage(Optional.of(SecurityPopup.AlertPage.reading(alert, id))));
                 yield new Effect.LoadSecurityAlert(id, host.state().open().repo(), scanning.kind(), scanning.id());
             }
             case SecretScanningAlert secret -> {
-                host.setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.reading(alert, id))));
+                host.setRepoPopup(security.withPage(Optional.of(SecurityPopup.AlertPage.reading(alert, id))));
                 yield new Effect.LoadSecurityAlert(id, host.state().open().repo(), secret.kind(), secret.id());
             }
             case SecurityAdvisory _ ->
-                host.setRepoPopup(security.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert))));
+                host.setRepoPopup(security.withPage(Optional.of(SecurityPopup.AlertPage.shown(alert))));
         };
     }
 
@@ -650,7 +648,7 @@ final class SecurityModel {
      * GitHub, and Esc goes back to the alerts. Enter does nothing on an advisory: its packages are not in the
      * repository, and Enter never opens the browser.
      */
-    private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
+    private Effect alertCommand(SecurityPopup security, SecurityPopup.AlertPage page, Command command) {
         int visible = SecurityView.alertTextRows(host.height(), page.alert());
         int last = CommentText.layout(
                                 alertDescription(page.alert(), AppView.readerTextWidth(host.width())),
@@ -825,8 +823,7 @@ final class SecurityModel {
      * first line: Esc there comes back to the alert. Without a commit, the file opens on GitHub at the alert's branch
      * and lines; without a file, a note says so.
      */
-    private Effect openAlertFile(
-            RepoPopup.Security security, RepoPopup.Security.AlertPage page, CodeScanningAlert alert) {
+    private Effect openAlertFile(SecurityPopup security, SecurityPopup.AlertPage page, CodeScanningAlert alert) {
         Optional<CodeScanningAlert.Instance> location = alert.location();
         if (location.isEmpty()) {
             return host.setRepoPopup(security.withPage(
@@ -844,8 +841,7 @@ final class SecurityModel {
      * line, Esc there coming back to the alert; any other place (an issue, a comment, the wiki) on GitHub. The file is
      * the repository's own content, which may show the secret: gh-luna itself never does.
      */
-    private Effect openSecretLocation(
-            RepoPopup.Security security, RepoPopup.Security.AlertPage page, SecretScanningAlert alert) {
+    private Effect openSecretLocation(SecurityPopup security, SecurityPopup.AlertPage page, SecretScanningAlert alert) {
         Optional<SecretScanningAlert.Location> first = alert.firstLocation();
         if (first.isEmpty()) {
             return host.setRepoPopup(security.withPage(
@@ -862,7 +858,7 @@ final class SecurityModel {
      * The file an alert points at in the file viewer, at {@code commit} and on {@code line} (from 1), the security
      * popup as its way back.
      */
-    private Effect openFileAt(RepoPopup.Security security, String path, String commit, int line) {
+    private Effect openFileAt(SecurityPopup security, String path, String commit, int line) {
         long id = host.nextId();
         RepoPopup.File file = RepoPopup.File.onGitHub(id, path, commit, false)
                 .at(Math.max(0, line - 1), AppView.readerRows(host.height()))
@@ -883,7 +879,7 @@ final class SecurityModel {
      * Opens the fixing pull request on its own screen, the security popup kept under it: Esc on the pull request comes
      * back to the alert. Without one, a note says why.
      */
-    private Effect openFix(RepoPopup.Security security, RepoPopup.Security.AlertPage page) {
+    private Effect openFix(SecurityPopup security, SecurityPopup.AlertPage page) {
         Optional<FixingPull.Pull> pull = page.fix().flatMap(FixingPull::pull);
         if (pull.isPresent()) {
             return host.openPull(pull.get().number());
@@ -909,7 +905,7 @@ final class SecurityModel {
     public Effect onSecurityAlerts(long requestId, SecurityClient.Listed listed) {
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.requestId() == requestId
                         ? popup.withAlerts(listed).listedFine()
                         : popup);
@@ -921,20 +917,20 @@ final class SecurityModel {
 
     /** The next page of alerts, for the read that asked for it: it joins the alerts read. */
     public Effect onMoreSecurityAlerts(long requestId, SecurityClient.Listed listed) {
-        host.updateRepoPopup(requestId, RepoPopup.Security.class, popup -> popup.grown(requestId, listed));
+        host.updateRepoPopup(requestId, SecurityPopup.class, popup -> popup.grown(requestId, listed));
         return lookUpFixes();
     }
 
     /** The next page could not be read: the alerts read stay, and the last row says why. */
     public void onMoreSecurityAlertsFailure(long requestId, String message) {
-        host.updateRepoPopup(requestId, RepoPopup.Security.class, popup -> popup.growFailed(requestId, message));
+        host.updateRepoPopup(requestId, SecurityPopup.class, popup -> popup.growFailed(requestId, message));
     }
 
     /** The alerts could not be read: the reason shows, under the alerts of an earlier read when there were some. */
     public void onSecurityAlertsFailure(long requestId, String message) {
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.requestId() == requestId ? popup.refusedKind().withFailure(message) : popup);
         rememberSecurity();
     }
@@ -942,21 +938,20 @@ final class SecurityModel {
     /** The alert on the page read alone, for the read that asked for it, or the one a notification names. */
     public Effect onSecurityAlert(long requestId, SecurityAlert alert) {
         if (host.state().open() != null
-                && host.state().open().work().popup().orElse(null) instanceof RepoPopup.Security security
+                && host.state().open().work().popup().orElse(null) instanceof SecurityPopup security
                 && security.page().isEmpty()
                 && security.choices()
                         .opened()
                         .filter(opened -> opened.readRequestId() == requestId)
                         .isPresent()) {
-            host.setRepoPopup(
-                    security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert)));
+            host.setRepoPopup(security.withOpened(security.choices().opened().map(SecurityPopup.Opened::leftAlert)));
             // A Dependabot alert's page looks for its fix; the others were read whole just now
             if (alert instanceof DependabotAlert) {
                 return openAlert(alert);
             }
-            RepoPopup.Security shown =
-                    (RepoPopup.Security) host.state().open().work().popup().orElseThrow();
-            return host.setRepoPopup(shown.withPage(Optional.of(RepoPopup.Security.AlertPage.shown(alert))));
+            SecurityPopup shown =
+                    (SecurityPopup) host.state().open().work().popup().orElseThrow();
+            return host.setRepoPopup(shown.withPage(Optional.of(SecurityPopup.AlertPage.shown(alert))));
         }
         onPageAlert(requestId, alert);
         return Effect.NONE;
@@ -965,7 +960,7 @@ final class SecurityModel {
     private void onPageAlert(long requestId, SecurityAlert alert) {
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.withPage(
                         popup.page().map(page -> page.readRequestId() == requestId ? page.withAlert(alert) : page)));
     }
@@ -973,18 +968,18 @@ final class SecurityModel {
     /** The alert could not be read alone: the page keeps what the list said, and its note says why. */
     public void onSecurityAlertFailure(long requestId, String message) {
         if (host.state().open() != null
-                && host.state().open().work().popup().orElse(null) instanceof RepoPopup.Security security
+                && host.state().open().work().popup().orElse(null) instanceof SecurityPopup security
                 && security.choices()
                         .opened()
                         .filter(opened -> opened.readRequestId() == requestId)
                         .isPresent()) {
-            host.setRepoPopup(security.withOpened(security.choices().opened().map(RepoPopup.Security.Opened::leftAlert))
+            host.setRepoPopup(security.withOpened(security.choices().opened().map(SecurityPopup.Opened::leftAlert))
                     .withNote(Note.refused("Cannot read the alert the notification names: " + message)));
             return;
         }
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.withPage(popup.page()
                         .map(page -> page.readRequestId() == requestId ? page.withReadFailure(message) : page)));
     }
@@ -998,10 +993,10 @@ final class SecurityModel {
         updateAlertPage(requestId, page -> page.withFixFailure(message));
     }
 
-    private void updateAlertPage(long requestId, UnaryOperator<RepoPopup.Security.AlertPage> change) {
+    private void updateAlertPage(long requestId, UnaryOperator<SecurityPopup.AlertPage> change) {
         host.updateRepoPopup(
                 requestId,
-                RepoPopup.Security.class,
+                SecurityPopup.class,
                 popup -> popup.withPage(
                         popup.page().map(page -> page.fixRequestId() == requestId ? change.apply(page) : page)));
     }
@@ -1012,11 +1007,11 @@ final class SecurityModel {
      */
     private Effect openTarget() {
         if (host.state().open() == null
-                || !(host.state().open().work().popup().orElse(null) instanceof RepoPopup.Security security)
+                || !(host.state().open().work().popup().orElse(null) instanceof SecurityPopup security)
                 || security.page().isPresent()) {
             return Effect.NONE;
         }
-        Optional<RepoPopup.Security.Opened> opened = security.choices().opened();
+        Optional<SecurityPopup.Opened> opened = security.choices().opened();
         if (opened.isEmpty()
                 || opened.get().alert().isEmpty()
                 || opened.get().readRequestId() != 0
@@ -1024,14 +1019,14 @@ final class SecurityModel {
             return Effect.NONE;
         }
         String alertId = opened.get().alert().get();
-        Optional<RepoPopup.Security> on = security.on(alertId);
+        Optional<SecurityPopup> on = security.on(alertId);
         if (on.isPresent()) {
-            host.setRepoPopup(on.get().withOpened(opened.map(RepoPopup.Security.Opened::leftAlert)));
+            host.setRepoPopup(on.get().withOpened(opened.map(SecurityPopup.Opened::leftAlert)));
             return on.get().selected().map(this::openAlert).orElse(Effect.NONE);
         }
         long id = host.nextId();
         host.setRepoPopup(security.withOpened(
-                Optional.of(new RepoPopup.Security.Opened(opened.get().alert(), id))));
+                Optional.of(new SecurityPopup.Opened(opened.get().alert(), id))));
         return new Effect.LoadSecurityAlert(id, host.state().open().repo(), security.kind(), alertId);
     }
 
@@ -1040,12 +1035,12 @@ final class SecurityModel {
      * when neither is typed.
      */
     Optional<Effect> type(String text) {
-        Optional<RepoPopup.Security> dismissing = typingDismissal();
+        Optional<SecurityPopup> dismissing = typingDismissal();
         if (dismissing.isPresent()) {
             return Optional.of(setDismissal(
                     dismissing.get(), dismissing.get().dismissal().map(dismissal -> dismissal.typed(text))));
         }
-        if (host.state().repoPopup().orElse(null) instanceof RepoPopup.Security security && security.typing()) {
+        if (host.state().repoPopup().orElse(null) instanceof SecurityPopup security && security.typing()) {
             return Optional.of(securityKeyword(security, security.filter().keyword() + text));
         }
         return Optional.empty();
@@ -1057,9 +1052,9 @@ final class SecurityModel {
      */
     Effect openThread(RepoRef repo, Notification.AlertLink link) {
         long id = host.nextId();
-        RepoPopup.Security security = RepoPopup.Security.loading(
-                        link.kind(), id, RepoPopup.Security.Choices.NONE.over(Section.OVERVIEW))
-                .withOpened(Optional.of(new RepoPopup.Security.Opened(link.id(), 0)));
+        SecurityPopup security = SecurityPopup.loading(
+                        link.kind(), id, SecurityPopup.Choices.NONE.over(Section.OVERVIEW))
+                .withOpened(Optional.of(new SecurityPopup.Opened(link.id(), 0)));
         if (link.id().isEmpty()) {
             security = security.withNote(Note.refused("The notification names no alert: here are the "
                     + link.kind().title()));

@@ -57,9 +57,8 @@ class SecuritySortTest {
         return listed(ALERTS, Optional.empty());
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     private static List<String> ids(AppModel model) {
@@ -148,7 +147,7 @@ class SecuritySortTest {
     }
 
     private static List<String> sorted(List<SecurityAlert> alerts, AlertSort sort) {
-        return sort.sorted(alerts.stream().sorted(RepoPopup.Security.ORDER).toList()).stream()
+        return sort.sorted(alerts.stream().sorted(SecurityPopup.ORDER).toList()).stream()
                 .map(SecurityAlert::id)
                 .toList();
     }

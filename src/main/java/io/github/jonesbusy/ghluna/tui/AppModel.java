@@ -1732,7 +1732,7 @@ public final class AppModel {
         }
         switch (state.repoPopup().orElse(null)) {
             case RepoPopup.ReleasePage page -> setRepoPopup(page.withNote(Optional.of(note)));
-            case RepoPopup.Security security
+            case SecurityPopup security
             when security.page().isPresent() ->
                 setRepoPopup(security.withPage(security.page().map(page -> page.withNote(Optional.of(note)))));
             case null, default -> setOpen(open.withNote(Optional.of(note)));
@@ -1783,7 +1783,7 @@ public final class AppModel {
         // The note said it was opening: it would still say so once Esc comes back
         if (left.work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             left = left.withWork(left.work().withPopup(Optional.of(page.withNote(Optional.empty()))));
-        } else if (left.work().popup().orElse(null) instanceof RepoPopup.Security security) {
+        } else if (left.work().popup().orElse(null) instanceof SecurityPopup security) {
             left = left.withWork(left.work()
                     .withPopup(Optional.of(
                             security.withPage(security.page().map(page -> page.withNote(Optional.empty()))))));
@@ -6325,7 +6325,7 @@ public final class AppModel {
 
     /** The order at {@code index} of the popup: the cursor stays on the item it was on. */
     private void applySort(int index) {
-        if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security) {
+        if (state.repoPopup().orElse(null) instanceof SecurityPopup security) {
             setRepoPopup(security.withSort(AlertSort.choices(security.kind()).get(index)));
             return;
         }
@@ -10094,7 +10094,7 @@ public final class AppModel {
             case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
             case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
             case RepoPopup.Watch watch -> watch.requestId() == requestId;
-            case RepoPopup.Security security -> security.waitsFor(requestId);
+            case SecurityPopup security -> security.waitsFor(requestId);
             case RepoPopup.History history -> history.commits().requestId() == requestId;
             case RepoPopup.CloneGraph clone -> clone.waitsFor(requestId);
             case RepoPopup.GitDetails details -> details.requestId() == requestId;
@@ -10143,7 +10143,7 @@ public final class AppModel {
             case RepoPopup.Rerun rerun -> rerunCommand(rerun, command);
             case RepoPopup.CancelRun cancel -> cancelRunCommand(cancel, command);
             case RepoPopup.Watch watch -> watchCommand(watch, command);
-            case RepoPopup.Security security -> this.security.securityCommand(security, command);
+            case SecurityPopup security -> this.security.securityCommand(security, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
@@ -10368,7 +10368,7 @@ public final class AppModel {
                 setRepoPopup(new RepoPopup.Changes(changes.diff().rereading(id)));
                 return new Effect.LoadLocalDiff(id, state.open().path().orElseThrow());
             }
-            case RepoPopup.Security security -> {
+            case SecurityPopup security -> {
                 return this.security.backToSecurity(security);
             }
             case RepoPopup.Search search
@@ -13082,7 +13082,7 @@ public final class AppModel {
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             setRepoPopup(page.withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY
-                && state.open().work().popup().orElse(null) instanceof RepoPopup.Security security) {
+                && state.open().work().popup().orElse(null) instanceof SecurityPopup security) {
             setRepoPopup(security.withNote(note));
         } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
@@ -14041,7 +14041,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         RepoWork work = open.work().withPull(Optional.empty()).withIssue(Optional.empty());
         // A pull request the security popup opened goes back to the tab the popup was opened over, the popup on it
-        if (work.popup().orElse(null) instanceof RepoPopup.Security security
+        if (work.popup().orElse(null) instanceof SecurityPopup security
                 && security.choices().over().isPresent()) {
             work = work.withSection(security.choices().over().get());
         }

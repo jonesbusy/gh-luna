@@ -48,9 +48,8 @@ class BulkDismissAlertsTest {
         return model;
     }
 
-    private static RepoPopup.Security popup(AppModel model) {
-        return assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+    private static SecurityPopup popup(AppModel model) {
+        return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
     }
 
     private static void type(AppModel model, String text) {
@@ -125,7 +124,7 @@ class BulkDismissAlertsTest {
         AppModel model = markedNpm();
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE);
-        RepoPopup.Security.Dismissal dismissal = popup(model).dismissal().orElseThrow();
+        SecurityPopup.Dismissal dismissal = popup(model).dismissal().orElseThrow();
         assertTrue(dismissal.several());
         assertEquals(
                 List.of("5", "3", "7"),
@@ -195,7 +194,7 @@ class BulkDismissAlertsTest {
         model.security()
                 .onAlertDismissStep(dismiss.requestId(), dismiss.alerts().get(2), ok);
         assertInstanceOf(Effect.LoadSecurityAlerts.class, model.security().onAlertsDismissed(dismiss.requestId()));
-        RepoPopup.Security.Dismissal done = popup(model).dismissal().orElseThrow();
+        SecurityPopup.Dismissal done = popup(model).dismissal().orElseThrow();
         assertTrue(done.finishedWithFailures());
         assertEquals(List.of("#3: Validation Failed"), done.failures());
         assertEquals(Set.of(), popup(model).marked());

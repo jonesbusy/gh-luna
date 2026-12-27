@@ -320,7 +320,7 @@ public final class AppView {
         }
         if (state.sortMenu().isPresent()) {
             // The orders of the security popup's alerts open over it, which stays in sight
-            if (state.repoPopup().orElse(null) instanceof RepoPopup.Security security) {
+            if (state.repoPopup().orElse(null) instanceof SecurityPopup security) {
                 return stack(
                         screen,
                         securityView.securityDialog(security, state.open(), width, height, now),
@@ -409,7 +409,7 @@ public final class AppView {
                         case RepoPopup.CancelRun cancel -> cancelRunDialog(cancel, width);
                         case RepoPopup.Watch watch ->
                             watchDialog(watch, state.open().repo(), width);
-                        case RepoPopup.Security security ->
+                        case SecurityPopup security ->
                             security.dismissal().isPresent()
                                     ? stack(
                                             securityView.securityDialog(security, state.open(), width, height, now),
@@ -4059,7 +4059,7 @@ public final class AppView {
         }
         return switch (left.work().popup().orElse(null)) {
             case RepoPopup.ReleasePage page -> Optional.of(page.release().tag());
-            case RepoPopup.Security security ->
+            case SecurityPopup security ->
                 security.page().map(page -> page.alert().reference());
             case RepoPopup.File file ->
                 Optional.of(file.path().substring(file.path().lastIndexOf('/') + 1));
@@ -6080,7 +6080,7 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows _ -> KeyMap.WORKFLOW_HINTS;
-                case RepoPopup.Security security -> SecurityView.hints(security);
+                case SecurityPopup security -> SecurityView.hints(security);
                 case RepoPopup.Run run -> {
                     List<KeyMap.Hint> hints = run.log().isPresent()
                             ? logHints(run.log().get(), jobOffered(state))
@@ -7421,9 +7421,9 @@ public final class AppView {
                 CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
                 CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
                 danger = CloneChangeText.dangerous(change);
-            } else if (work.popup().orElse(null) instanceof RepoPopup.Security security
+            } else if (work.popup().orElse(null) instanceof SecurityPopup security
                     && security.dismissal()
-                            .filter(RepoPopup.Security.Dismissal::proposed)
+                            .filter(SecurityPopup.Dismissal::proposed)
                             .isPresent()) {
                 question.addAll(securityView.dismissalLines(
                         open.repo(), security.dismissal().get()));

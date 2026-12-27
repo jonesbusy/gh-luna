@@ -61,8 +61,8 @@ class SecurityEscBackTest {
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().pull().isEmpty());
         assertEquals(start, model.state().open().work().section());
-        RepoPopup.Security popup = assertInstanceOf(
-                RepoPopup.Security.class, model.state().repoPopup().orElseThrow());
+        SecurityPopup popup =
+                assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow());
         assertEquals("5", popup.page().orElseThrow().alert().id());
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);

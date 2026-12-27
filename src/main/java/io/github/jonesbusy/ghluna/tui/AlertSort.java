@@ -68,7 +68,7 @@ public enum AlertSort {
 
     private Comparator<SecurityAlert> comparator() {
         return switch (this) {
-            case SEVERITY -> RepoPopup.Security.ORDER;
+            case SEVERITY -> SecurityPopup.ORDER;
             case NEWEST -> Comparator.comparing(SecurityAlert::createdAt).reversed();
             case OLDEST -> Comparator.comparing(SecurityAlert::createdAt);
             case PACKAGE -> text(alert -> alert instanceof DependabotAlert dependabot ? dependabot.packageName() : "");

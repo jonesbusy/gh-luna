@@ -12,9 +12,9 @@
   `RepoPopup.ReleasePage`. Esc closes it onto the tab, Esc again goes back to the inbox. One the list lacks is read
   alone (`Effect.LoadRelease`) and joins the list (`ReleasesTab.including`), so the cursor can stay on it. Enter on a security alert thread (`Notification.alert`, an `AlertLink` of the kind and,
   when the subject's link names one, the alert) runs `AppModel.openAlertThread`: the repository opens with the inbox as
-  home and the security popup on that kind, `Security.Choices.opened` holding the alert; `openTarget`, from
+  home and the security popup on that kind, `SecurityPopup.Choices.opened` holding the alert; `openTarget`, from
   `onSecurityAlerts`, opens its page or reads it alone (`Opened.readRequestId`, answered by `onSecurityAlert`). Esc on
-  the popup's list then goes back to the inbox (`Security.fromInbox`). Enter does nothing on any other thread: `o` opens
+  the popup's list then goes back to the inbox (`SecurityPopup.fromInbox`). Enter does nothing on any other thread: `o` opens
   it. The header counts `Inbox.unread()`.
   Enter on a pull request, on the dashboard or in the pull requests tab, opens the pull request screen: link, merge
   status, reviews, checks, the description and the comments. Over it, one popup at a time (`PullPopup`): the diff
@@ -218,30 +218,30 @@
   opens `RepoPopup.Watch` (`Effect.LoadWatch`): `Watch.CHOICES` in GitHub's order, Enter on another state sets
   `proposed` for `confirmDialog`, and Enter there runs `Effect.Watch`. The popup stays after `onWatched`, with the new
   state marked and the note, since the repository's note line shows only on the overview.
-- `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `RepoPopup.Security`
+- `$` (`Command.SECURITY`) on any repository tab, never over a pull request or an issue, opens `SecurityPopup`
   (`Effect.LoadSecurityAlerts`, answered by `onSecurityAlerts`), drawn by `SecurityView` with its hints. `SecurityModel`
   (`model.security()`) has its keys and its answers, and reaches the rest of the screen through `ModelHost`: one section per `SecurityKind`, as tabs on its first
-  line, the alerts sorted by `Security.ORDER` (worst, then newest first), `r` reading the first page again with the list
-  kept (`Security.rereading`, which marks `Paging.reading` so no later page joins the list it replaces). The next page
-  is read on movement (`SecurityModel.moveSecurity`, `Security.grown`), as the large-lists skill describes. `/` types the keyword of
-  the kind shown (`Security.Choices`, one `ListFilter` per kind, kept across `Tab`), matched by `SecurityFilter` over
-  `FilterQuery` with each kind's qualifiers; `Security.rows()` is the filtered list, memoised, and `cursor` is a place
-  in it. While it is typed (`Security.typing`, which `AppState.filtering` reads) `securityFilterCommand` takes the keys.
-  `has:fix` runs `Effect.LoadAlertFixes` once (`Security.Fixes`, `SecurityModel.lookUpFixes`). `S` opens the shared
+  line, the alerts sorted by `SecurityPopup.ORDER` (worst, then newest first), `r` reading the first page again with the list
+  kept (`SecurityPopup.rereading`, which marks `Paging.reading` so no later page joins the list it replaces). The next page
+  is read on movement (`SecurityModel.moveSecurity`, `SecurityPopup.grown`), as the large-lists skill describes. `/` types the keyword of
+  the kind shown (`SecurityPopup.Choices`, one `ListFilter` per kind, kept across `Tab`), matched by `SecurityFilter` over
+  `FilterQuery` with each kind's qualifiers; `SecurityPopup.rows()` is the filtered list, memoised, and `cursor` is a place
+  in it. While it is typed (`SecurityPopup.typing`, which `AppState.filtering` reads) `securityFilterCommand` takes the keys.
+  `has:fix` runs `Effect.LoadAlertFixes` once (`SecurityPopup.Fixes`, `SecurityModel.lookUpFixes`). `S` opens the shared
   `AppState.SortMenu` with `AlertSort.choices(kind)`; `applySort` gives the choice to the popup, kept per kind in
   `Choices.sorts`, and `AppView.render` draws the popup under the menu. `Tab` and `Shift+Tab` (`NEXT_TAB`, `PREVIOUS_TAB`) move round the kinds in the enum's order `y` (`Command.COPY_SHA`) copies an alert's identifier (`SecurityModel.copyIdentifier`,
   alternating through `Choices.copied`). `SecurityModel.securityMemory` keeps, per repository and for the session, the kind
   `$` opens on and the kinds GitHub refused (`Choices.refused`, dimmed by `SecurityView.tabStyle`).
-  (`Security.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
+  (`SecurityPopup.switched`), whatever their number, and read the new kind afresh: an answer for the kind left is dropped by
   its id. A code scanning alert's page reads the alert alone first (`Effect.LoadSecurityAlert`, its id in
   `AlertPage.readRequestId`, answered by `onSecurityAlert`), and Enter there opens its file in `RepoPopup.File` at the
   alert's commit and first line (`openAlertFile`), with the popup as its `back`; when Esc comes back while the read is
   still pending, its dropped answer is asked for again (`backTo`). What Enter does on a page is `SecurityView.alertEnter`,
-  for both the hint and the key line. Enter opens `Security.AlertPage` over the list; for a Dependabot alert it runs
-  `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `Security.waitsFor`). Enter on the page
+  for both the hint and the key line. Enter opens `SecurityPopup.AlertPage` over the list; for a Dependabot alert it runs
+  `Effect.LoadFixingPull` under its own id (`AlertPage.fixRequestId`, matched by `SecurityPopup.waitsFor`). Enter on the page
   opens the fixing pull request as Enter on the pull requests tab does, the popup kept in `RepoWork.popup`: hidden by
   `AppState.repoPopup` while the pull request is open, it shows again when Esc closes it, and `closeDetail` puts back
-  the tab the popup was opened over (`Security.Choices.over`), not the pull requests tab. The page's description is
+  the tab the popup was opened over (`SecurityPopup.Choices.over`), not the pull requests tab. The page's description is
   laid out by `CommentText` and scrolled within `SecurityView.alertTextRows`. The list keeps its cursor, ties its order
   and asks a read alone by `SecurityAlert.id()` (`Effect.LoadSecurityAlert.id`), never by a number: an advisory has
   none, and its page's title shows `SecurityAlert.reference()` (`#12`, or the GHSA identifier). The tabs take
@@ -254,20 +254,20 @@
   `alertAbout`, `alertDialog` and `alertEnter`). A secret scanning alert is read alone as a code scanning one is, for
   every place its secret was found; its page lists them (`SecurityModel.secretDescription`) and Enter opens the first one
   (`openSecretLocation`): a commit's file through `openFileAt`, as for code scanning, any other place on GitHub.
-- `x` (`Command.CLOSE`) in the security popup, on the list or the page, dismisses the alert `Security.dismissable()`
+- `x` (`Command.CLOSE`) in the security popup, on the list or the page, dismisses the alert `SecurityPopup.dismissable()`
   names: a `NumberedAlert` only (an advisory gets a note, never a dismissal) and only an open one. The steps live in
-  `Security.Dismissal` (`Step.REASON`, `COMMENT`, `CONFIRM`, `RUNNING`): the reasons are `DismissReason.of(kind)`,
+  `SecurityPopup.Dismissal` (`Step.REASON`, `COMMENT`, `CONFIRM`, `RUNNING`): the reasons are `DismissReason.of(kind)`,
   the comment is typed in `FILTER` mode (`AppState.filtering`, `SecurityModel.type` through `typingDismissal`) and capped at
   `DismissReason.MAX_COMMENT`, and `AppView.confirmDialog` asks `dismissalQuestion` (repository, kind, number, reason,
   comment). Enter in the confirmation alone returns `Effect.DismissAlert`; `Esc` goes back one step (confirmation to
   comment to reason to none), and while it runs only `q` answers. `onAlertDismissed` matches the dismissal's own
   request id, puts GitHub's answer on the page with what it leaves out kept (`keptOver`: a secret's places, a rule's
-  help), notes `Dismissed #n: reason` and returns a new `LoadSecurityAlerts` (`Security.rereading`), so the alert
+  help), notes `Dismissed #n: reason` and returns a new `LoadSecurityAlerts` (`SecurityPopup.rereading`), so the alert
   leaves the open list; `onAlertDismissFailure` closes the steps and notes `Not dismissed: …`. While a dismissal is
   under way the popup is no longer `readOnly()`. `x` on a dismissed or resolved alert starts `Dismissal.reopening` instead: no reason nor
   comment, straight to `CONFIRM`, where Esc gives it up and Enter returns `Effect.ReopenAlert`; its answer goes through
   the same `onAlertDismissed` steps (`onAlertReopened`), worded `Reopened #n`, and `SecurityView.reopenQuestion` asks it. Marks are
-  `Security.Choices.marked` (dropped by Tab through `stoppedTyping`); `x` with marks starts `Dismissal.of(list)`, whose
+  `SecurityPopup.Choices.marked` (dropped by Tab through `stoppedTyping`); `x` with marks starts `Dismissal.of(list)`, whose
   confirmation returns `Effect.DismissAlerts`, counted by `onAlertDismissStep` and closed by `onAlertsDismissed` (a
   `Step.DONE` lists the refusals).
 - **Never show a secret.** A secret scanning alert holds no secret (`SecretScanningAlert` has no field for it), and no

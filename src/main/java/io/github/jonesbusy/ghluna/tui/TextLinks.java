@@ -111,7 +111,7 @@ public record TextLinks(
         }
         return switch (state.repoPopup().orElse(null)) {
             case RepoPopup.ReleasePage page -> page.release().tag();
-            case RepoPopup.Security security
+            case SecurityPopup security
             when security.page().isPresent() -> security.page().get().alert().reference();
             case RepoPopup.File file -> file.path().substring(file.path().lastIndexOf('/') + 1);
             case null, default -> "the README";
