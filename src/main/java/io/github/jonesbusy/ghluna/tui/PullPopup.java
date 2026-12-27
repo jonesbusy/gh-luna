@@ -1667,21 +1667,33 @@ public sealed interface PullPopup {
      * @param sessions the ids of the runs, whose state is read as the list is drawn
      * @param unread why the linked items are not in, while they are not: they join the list once GitHub answers
      */
-    record Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) implements PullPopup {
+    record Links(List<Long> sessions, List<Linked> items, List<String> people, int cursor, Optional<String> unread)
+            implements PullPopup {
+
+        Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) {
+            this(sessions, items, List.of(), cursor, unread);
+        }
+
+        Optional<String> person() {
+            int i = cursor - sessions.size() - items.size();
+            return i < 0 || i >= people.size() ? Optional.empty() : Optional.of(people.get(i));
+        }
 
         public Links {
             sessions = List.copyOf(sessions);
             items = List.copyOf(items);
-            cursor = Clamp.index(cursor, sessions.size() + items.size());
+            people = List.copyOf(people);
+            cursor = Clamp.index(cursor, sessions.size() + items.size() + people.size());
         }
 
         Links moved(int delta) {
-            return new Links(sessions, items, cursor + delta, unread);
+            return new Links(sessions, items, people, cursor + delta, unread);
         }
 
         /** The sessions keep the first rows, so the cursor stays on its row. */
         Links withItems(List<Linked> value, Optional<String> why) {
-            return new Links(sessions, value, cursor, why);
+            return new Links(
+                    sessions, value, people, person().isPresent() ? cursor + value.size() - items.size() : cursor, why);
         }
 
         Optional<Long> session() {

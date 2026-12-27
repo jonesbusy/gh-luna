@@ -37,6 +37,26 @@ import org.junit.jupiter.api.Test;
  */
 class TextLinksListTest {
     @Test
+    void peopleAfterItems() throws IOException {
+        AppModel model = reading(PullFixtures.openPull(withComments(
+                clean(), List.of(comment("octocat", "@Alice @ALICE #3 @Bob", "2026-12-01T10:00:00Z")), List.of())));
+        model.update(Command.LINKED);
+        var list = model.state().open().work().textLinks().orElseThrow();
+        assertEquals(3, list.rows().size());
+        ProfileGoldenTest.assertFrame("profile-text-links-80x24.txt", model.state(), 80, 24);
+        model.update(Command.MOVE_DOWN);
+        assertEquals("Alice", ((Effect.LoadProfile) model.update(Command.OPEN)).login());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().reader().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.LINKED);
+        ProfileGoldenTest.assertFrame("profile-item-links-80x24.txt", model.state(), 80, 24);
+        assertEquals(
+                List.of("Alice", "Bob"),
+                ((PullPopup.Links) model.state().detailPopup().orElseThrow()).people());
+    }
+
+    @Test
     void mentionReturnsToChosenLink() {
         AppModel model = reading(PullFixtures.openPull(
                 withComments(clean(), List.of(comment("octocat", "Ask @Alice", "2026-12-01T10:00:00Z")), List.of())));

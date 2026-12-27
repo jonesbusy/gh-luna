@@ -260,3 +260,5 @@ and most terminals have it on), or paste only into an editor.
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
 Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
+
+`J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.

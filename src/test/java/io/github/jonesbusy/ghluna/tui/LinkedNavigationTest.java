@@ -99,12 +99,7 @@ class LinkedNavigationTest {
                 "https://github.com/octocat/other/issues/3");
         AppModel model = PullFixtures.linkedPull(List.of(elsewhere));
 
-        assertEquals(Effect.NONE, model.update(Command.LINKED));
-        assertInstanceOf(PullPopup.Links.class, model.state().detailPopup().orElseThrow());
-        assertEquals(
-                new Effect.OpenUrl("https://github.com/octocat/other/issues/3"), model.update(Command.OPEN_BROWSER));
-
-        Effect.Batch open = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
+        Effect.Batch open = assertInstanceOf(Effect.Batch.class, model.update(Command.LINKED));
 
         assertTrue(
                 open.effects().stream()
@@ -142,7 +137,7 @@ class LinkedNavigationTest {
 
         PullScreen pull = model.state().open().work().pull().orElseThrow();
         assertEquals(
-                "This pull request closes no issue, and no issue or pull request mentions it",
+                "No linked issues, pull requests or mentioned users",
                 pull.note().orElseThrow().text());
         assertTrue(model.state().detailPopup().isEmpty());
     }
