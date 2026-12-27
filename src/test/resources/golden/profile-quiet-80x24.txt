@@ -1,24 +1,24 @@
-╭ Profile @Alice ──────────────────────────────────────────────────────────────╮
-│ > User @Alice                                                                │
-│   All repositories · 0 public                                                │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+╭ @Alice User ─────────────────────────────────────────────────────────────────╮
+│ No public details                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-No visible contributions in the last year
-  esc  back  enter  open  A  activity  ↑↓  scroll  o  browser  O  copy
+╭ Repositories ────────────────────────────────────────────────────────────────╮
+│   All repositories  0 public                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Contributions ───────────────────────────────────────────────────────────────╮
+│ No visible contributions in the last year                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  esc  back  enter  open  A  activity  ↑↓  move  o  browser  O  copy

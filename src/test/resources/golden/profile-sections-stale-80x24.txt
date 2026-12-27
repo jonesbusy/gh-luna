@@ -1,0 +1,24 @@
+╭ Mona Lisa @octocat · they/them · User ───────────────────────────────────────╮
+│ ! Access denied                                                              │
+│ ! Busy On holiday                                                            │
+│ Builds small terminal tools and looks after a few Java libraries. Likes      │
+│ octopuses, long walks and short commits.                                     │
+│ Company @acme · Location Bern, Switzerland · Website https://octocat.example │
+│ Since 2011-01-25                                                             │
+│ 1 follower · 2,310 following                                                 │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Repositories 3 pinned ─────────────────────────────╮╭ Organisations 3 ───────╮
+│   octocat/hello-world                Java  ★ 12.3k ││   @acme                │
+│   My first repository on GitHub                    ││   @jenkinsci           │
+│   acme/a-repository-with-quite... TypeScript  ★ 87 ││ › @quarkusio           │
+│   octocat/dotfiles                             ★ 0 ││                        │
+│   日本語 and a description long enough to be cu... ││                        │
+│   All repositories  1,204 public                   ││                        │
+╰────────────────────────────────────────────────────╯╰────────────────────────╯
+
+
+
+
+
+
+  esc  back  enter  open  A  activity  ↑↓  move  o  browser  O  copy

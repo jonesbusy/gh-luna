@@ -204,6 +204,7 @@ public final class AppView {
     private final Clock clock;
     private final AgentView agentView;
     private final SecurityView securityView;
+    private final ProfileView profileView;
 
     public AppView(Theme theme, String version) {
         this(theme, version, Clock.systemDefaultZone());
@@ -216,6 +217,7 @@ public final class AppView {
         this.clock = clock;
         this.agentView = new AgentView(theme, this);
         this.securityView = new SecurityView(theme, this);
+        this.profileView = new ProfileView(theme, this);
     }
 
     /** Columns of comment text in the comment popup: the popup, less its borders and a space each side. */
@@ -254,43 +256,7 @@ public final class AppView {
         // their result is read
         List<Line> running = new ArrayList<>();
         if (state.profile() != null) {
-            var p = state.profile();
-            var content = p.rows();
-            var year = p.year();
-            int room = Math.max(1, height - 3 - (year == null ? 0 : 1));
-            int start = windowStart(content.size(), p.cursor(), room);
-            List<Line> shown = new ArrayList<>();
-            for (int i = start; i < Math.min(content.size(), start + room); i++)
-                shown.add(Line.from((i == p.cursor() ? "> " : "  ") + content.get(i)));
-            List<Element> parts = new ArrayList<>();
-            parts.add(tile("Profile @" + p.login(), "", true, lines(shown)).fill());
-            if (year != null) {
-                String total = year.total() == 0
-                        ? "No visible contributions in the last year"
-                        : String.format(Locale.US, "%,d visible contributions in the last year", year.total());
-                String label = total + (year.restricted() ? " · private activity" : "") + "  ";
-                int left = width - CharWidth.of(label);
-                if (left < MIN_BARS
-                        || height < 20
-                        || year.total() == 0
-                        || year.weeks().isEmpty()) {
-                    parts.add(lineElement(Line.from(label)));
-                } else {
-                    parts.add(row(
-                                    cut(Text.from(Line.from(label))).length(CharWidth.of(label)),
-                                    sparkline(barHeights(
-                                                    year.weeks().stream()
-                                                            .mapToInt(Integer::intValue)
-                                                            .toArray(),
-                                                    left,
-                                                    1))
-                                            .color(theme.accent())
-                                            .fill())
-                            .length(1));
-                }
-            }
-            parts.add(statusBar(state, width));
-            return column(parts.toArray(Element[]::new));
+            return column(profileView.screen(state.profile(), width, height), statusBar(state, width));
         }
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);
@@ -5851,7 +5817,7 @@ public final class AppView {
                     new KeyMap.Hint("esc", state.profileBack().isEmpty() ? "back" : "back to @" + state.profileBack()),
                     new KeyMap.Hint("enter", "open"),
                     new KeyMap.Hint("A", "activity"),
-                    new KeyMap.Hint("↑↓", "scroll"),
+                    new KeyMap.Hint("↑↓", "move"),
                     new KeyMap.Hint("r", "refresh"),
                     new KeyMap.Hint("o", "browser"),
                     new KeyMap.Hint("O", "copy"));
