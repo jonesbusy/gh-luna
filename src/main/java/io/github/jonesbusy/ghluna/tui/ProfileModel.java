@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ProfileClient.Contributions;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -39,7 +40,11 @@ final class ProfileModel {
         return step.state();
     }
 
-    record Page(long id, String login, Profile data, String note, int cursor) {
+    record Page(long id, String login, Profile data, String note, int cursor, Contributions year) {
+        Page(long id, String login, Profile data, String note, int cursor) {
+            this(id, login, data, note, cursor, null);
+        }
+
         String url() {
             return "https://github.com/" + login;
         }
@@ -93,6 +98,15 @@ final class ProfileModel {
     }
 
     Page page;
+
+    void year(long id, Contributions year) {
+        if (page != null
+                && page.id() == id
+                && page.data() != null
+                && !page.data().organisation())
+            page = new Page(id, page.login(), page.data(), page.note(), page.cursor(), year);
+    }
+
     private final LinkedHashMap<String, Profile> cache = new LinkedHashMap<>();
 
     static Optional<String> owner(PickerState picker) {
@@ -169,7 +183,8 @@ final class ProfileModel {
                         Math.clamp(
                                 page.cursor() + delta,
                                 0,
-                                Math.max(0, page.rows().size() - 1)));
+                                Math.max(0, page.rows().size() - 1)),
+                        page.year());
             }
             default -> {}
         }

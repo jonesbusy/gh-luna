@@ -256,12 +256,41 @@ public final class AppView {
         if (state.profile() != null) {
             var p = state.profile();
             var content = p.rows();
-            int room = Math.max(1, height - 3);
+            var year = p.year();
+            int room = Math.max(1, height - 3 - (year == null ? 0 : 1));
             int start = windowStart(content.size(), p.cursor(), room);
             List<Line> shown = new ArrayList<>();
             for (int i = start; i < Math.min(content.size(), start + room); i++)
                 shown.add(Line.from((i == p.cursor() ? "> " : "  ") + content.get(i)));
-            return column(tile("Profile @" + p.login(), "", true, lines(shown)).fill(), statusBar(state, width));
+            List<Element> parts = new ArrayList<>();
+            parts.add(tile("Profile @" + p.login(), "", true, lines(shown)).fill());
+            if (year != null) {
+                String total = year.total() == 0
+                        ? "No visible contributions in the last year"
+                        : String.format(Locale.US, "%,d visible contributions in the last year", year.total());
+                String label = total + (year.restricted() ? " · private activity" : "") + "  ";
+                int left = width - CharWidth.of(label);
+                if (left < MIN_BARS
+                        || height < 20
+                        || year.total() == 0
+                        || year.weeks().isEmpty()) {
+                    parts.add(lineElement(Line.from(label)));
+                } else {
+                    parts.add(row(
+                                    cut(Text.from(Line.from(label))).length(CharWidth.of(label)),
+                                    sparkline(barHeights(
+                                                    year.weeks().stream()
+                                                            .mapToInt(Integer::intValue)
+                                                            .toArray(),
+                                                    left,
+                                                    1))
+                                            .color(theme.accent())
+                                            .fill())
+                            .length(1));
+                }
+            }
+            parts.add(statusBar(state, width));
+            return column(parts.toArray(Element[]::new));
         }
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);

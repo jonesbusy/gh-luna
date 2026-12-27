@@ -115,4 +115,30 @@ fragment Pins on ProfileOwner {
         var n = p.path(key).path("totalCount");
         return n.isNumber() ? n.asInt() : null;
     }
+
+    public record Contributions(int total, List<Integer> weeks, boolean restricted) {}
+
+    public Contributions contributions(String login) throws IOException {
+        var collection = http.partialGraphql(
+                        """
+query($login:String!){user(login:$login){contributionsCollection{
+hasAnyRestrictedContributions contributionCalendar{totalContributions weeks{contributionDays{contributionCount}}}
+}}}
+""", GitHubHttp.JSON.createObjectNode().put("login", login), "Cannot read contributions")
+                .path("user")
+                .path("contributionsCollection");
+        var calendar = collection.path("contributionCalendar");
+        if (!calendar.hasNonNull("totalContributions")) throw new IOException("No calendar");
+        List<Integer> weeks = new ArrayList<>();
+        for (var week : calendar.path("weeks")) {
+            int total = 0;
+            for (var day : week.path("contributionDays"))
+                total += day.path("contributionCount").asInt();
+            weeks.add(total);
+        }
+        return new Contributions(
+                calendar.path("totalContributions").asInt(),
+                List.copyOf(weeks),
+                collection.path("hasAnyRestrictedContributions").asBoolean());
+    }
 }
