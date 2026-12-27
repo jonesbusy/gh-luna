@@ -20,5 +20,5 @@
 │ #42  Cha│i           Overview: git details; assign yourself        │         │
 │ open · p│I           Overview: commits over time, top committers   │go       │
 │ https://│u U b w P   Pull; default branch; branch, reset, push     │         │
-╰─────────│z E Y       Stashes, remotes, worktrees of a clone        │─────────╯
+╰─────────│z E Y       Stashes, remotes, worktrees and their agents  │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

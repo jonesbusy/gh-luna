@@ -4,13 +4,17 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BinaryOperator;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
@@ -22,13 +26,15 @@ import java.util.stream.Stream;
  * @param chosen the agent picked in the popup, used again for the rest of the session while it is installed
  * @param list the agents screen, kept between two visits
  * @param pull the changed files of the pull request the popup was opened on, dropped when it closes
+ * @param checkouts what git said of the folder of each run, by that folder: read off the screen's thread
  */
 public record AgentState(
         List<AgentQuestion> runs,
         Optional<AgentPopup> popup,
         Optional<AgentKind> chosen,
         AgentList list,
-        Optional<PullBrief.Files> pull) {
+        Optional<PullBrief.Files> pull,
+        Map<Path, Checkout> checkouts) {
 
     /** How many runs may go at once. Past it gh-luna says so, and queues nothing. */
     static final int MAX_RUNNING = 4;
@@ -39,12 +45,41 @@ public record AgentState(
      */
     static final int MAX_KEPT = 20;
 
-    public static final AgentState NONE =
-            new AgentState(List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL, Optional.empty());
+    public static final AgentState NONE = new AgentState(
+            List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL, Optional.empty(), Map.of());
 
     public AgentState {
         runs = List.copyOf(runs);
         list = list == null ? AgentList.INITIAL : list;
+        checkouts = Map.copyOf(checkouts);
+    }
+
+    /**
+     * Where a run works, as git last said.
+     *
+     * @param folder its real folder
+     * @param source the real folder of the clone it was started from
+     * @param branch the branch checked out there now, whatever the task's own; empty on a detached commit or unread
+     */
+    public record Checkout(Path folder, Path source, Optional<String> branch) {}
+
+    /**
+     * The head branch of a pull request.
+     *
+     * @param fork whether it is in another repository than the pull request
+     */
+    record Head(String branch, boolean fork) {
+
+        static Optional<Head> of(WorkItem item) {
+            return item.branch().map(name -> new Head(name, item.fork()));
+        }
+
+        static Head of(PullRequest pull) {
+            boolean own = pull.headRepo()
+                    .filter(repo -> repo.fullName().equalsIgnoreCase(pull.repo().fullName()))
+                    .isPresent();
+            return new Head(pull.head(), !own);
+        }
     }
 
     public Optional<AgentQuestion> run(long id) {
@@ -109,14 +144,13 @@ public record AgentState(
      * The runs that work on an issue or a pull request, or did, newest first: those asked about it, then the task whose
      * branch it is, then those about an item it closes or is closed by.
      *
-     * @param branch the head branch of a pull request
+     * @param head the head branch of a pull request
      * @param linked what GitHub links to the item
      */
-    List<AgentQuestion> sessions(ItemRef item, Optional<String> branch, List<Linked> linked) {
+    List<AgentQuestion> sessions(ItemRef item, Optional<Head> head, List<Linked> linked) {
         Map<Long, AgentQuestion> found = new LinkedHashMap<>();
         on(item).forEach(run -> found.put(run.id(), run));
-        branch.ifPresent(name -> matching(run ->
-                        run.task().filter(task -> task.branch().equals(name)).isPresent() && sameRepo(run, item))
+        head.ifPresent(at -> matching(run -> worksOn(run, at) && sameRepo(run, item))
                 .forEach(run -> found.putIfAbsent(run.id(), run)));
         linked.stream()
                 .filter(each ->
@@ -126,11 +160,31 @@ public record AgentState(
         return List.copyOf(found.values());
     }
 
+    /** The runs that work on a listed item: the list does not know what is linked to it. */
+    List<AgentQuestion> sessions(WorkItem item) {
+        return sessions(new ItemRef(item.repo(), item.number()), Head.of(item), List.of());
+    }
+
+    /**
+     * Whether {@code run} is a Write task on the branch {@code head}: the one it was given, a name no other work has
+     * even in a fork, or the one its worktree has checked out.
+     */
+    boolean worksOn(AgentQuestion run, Head head) {
+        return run.task()
+                .filter(task -> task.branch().equals(head.branch())
+                        || !head.fork() && branch(run).equals(Optional.of(head.branch())))
+                .isPresent();
+    }
+
+    private Optional<String> branch(AgentQuestion run) {
+        return Optional.ofNullable(checkouts.get(run.folder())).flatMap(Checkout::branch);
+    }
+
     /** {@link #sessions(ItemRef, Optional, List)} of the pull request or the issue on screen. */
     List<AgentQuestion> sessions(RepoRef repo, DetailScreen detail) {
         return sessions(
                 new ItemRef(repo, detail.number()),
-                detail instanceof PullScreen pull ? pull.head().map(PullRequest::head) : Optional.empty(),
+                detail instanceof PullScreen pull ? pull.head().map(Head::of) : Optional.empty(),
                 detail.linked().orElse(List.of()));
     }
 
@@ -153,10 +207,74 @@ public record AgentState(
     }
 
     /** The run that works on {@code item} now, one that needs the user first. */
-    Optional<AgentQuestion> working(ItemRef item, Optional<String> branch) {
-        return sessions(item, branch, List.of()).stream()
+    Optional<AgentQuestion> working(WorkItem item) {
+        return sessions(item).stream()
                 .filter(AgentQuestion::running)
                 .max(Comparator.comparing(AgentQuestion::needsYou));
+    }
+
+    /** Of several runs in one place, the one that shows: needs you first, then working, then the newest that ended. */
+    private static final Comparator<AgentQuestion> TELLING = Comparator.comparing(AgentQuestion::needsYou)
+            .thenComparing(AgentQuestion::running)
+            .thenComparing(run -> run.ended().orElse(run.started()))
+            .thenComparing(AgentQuestion::id);
+
+    /** The runs in {@code folder}, a real folder, the one that shows first. */
+    List<AgentQuestion> in(Path folder) {
+        return present()
+                .filter(run -> folder(run).equals(folder))
+                .sorted(TELLING.reversed())
+                .toList();
+    }
+
+    /**
+     * The run that shows on each branch of a clone, by the worktree that has it checked out.
+     *
+     * @param folders the real folder of the worktree each branch was checked out in when the branches were listed: it
+     *     says which runs are in this clone, and stands for a branch git did not give
+     */
+    Map<String, AgentQuestion> onBranches(Map<String, Path> folders) {
+        Map<String, AgentQuestion> found = new HashMap<>();
+        present().forEach(run -> {
+            Checkout checkout = checkouts.get(run.folder());
+            if (checkout == null || checkout.branch().isEmpty()) {
+                Path folder = folder(run);
+                folders.forEach((branch, at) -> {
+                    if (at.equals(folder)) {
+                        found.merge(branch, run, BinaryOperator.maxBy(TELLING));
+                    }
+                });
+            } else if (folders.containsValue(checkout.folder()) || folders.containsValue(checkout.source())) {
+                checkout.branch().ifPresent(branch -> found.merge(branch, run, BinaryOperator.maxBy(TELLING)));
+            }
+        });
+        return found;
+    }
+
+    /** The runs whose folder is still there, as far as gh-luna knows. */
+    private Stream<AgentQuestion> present() {
+        return matching(run -> run.task().isEmpty() || run.hasWorktree());
+    }
+
+    private Path folder(AgentQuestion run) {
+        Checkout checkout = checkouts.get(run.folder());
+        return checkout == null ? run.folder().toAbsolutePath().normalize() : checkout.folder();
+    }
+
+    /** Why the worktree and the branch that {@code run} works in stay, or nothing once it ended. */
+    static Optional<String> keeps(AgentQuestion run) {
+        return run.running() ? Optional.of(keeps(run, run.status())) : Optional.empty();
+    }
+
+    static String keeps(AgentQuestion run, AgentQuestion.Status status) {
+        String context = run.runKind().context();
+        return run.kind().title()
+                + switch (status) {
+                    case NEEDS_YOU -> " needs you there";
+                    case STARTING -> " is starting there";
+                    default -> " is working there";
+                }
+                + (context.isEmpty() ? "" : " (" + context + ")") + ". Esc, then ; shows it";
     }
 
     private List<AgentQuestion> on(ItemRef item) {
@@ -185,38 +303,47 @@ public record AgentState(
     }
 
     AgentState withPopup(Optional<AgentPopup> value) {
-        return new AgentState(runs, value, chosen, list, value.isEmpty() ? Optional.empty() : pull);
+        return new AgentState(runs, value, chosen, list, value.isEmpty() ? Optional.empty() : pull, checkouts);
     }
 
     AgentState withPull(PullBrief.Files value) {
-        return new AgentState(runs, popup, chosen, list, Optional.of(value));
+        return new AgentState(runs, popup, chosen, list, Optional.of(value), checkouts);
     }
 
     AgentState withChosen(AgentKind value) {
-        return new AgentState(runs, popup, Optional.of(value), list, pull);
+        return new AgentState(runs, popup, Optional.of(value), list, pull, checkouts);
+    }
+
+    /** {@code found} replaces what git said before of the same folders; those of runs off the list are dropped. */
+    AgentState withCheckouts(Map<Path, Checkout> found) {
+        Map<Path, Checkout> next = new HashMap<>(checkouts);
+        next.putAll(found);
+        next.keySet().retainAll(runs.stream().map(AgentQuestion::folder).toList());
+        return new AgentState(runs, popup, chosen, list, pull, next);
     }
 
     AgentState withList(AgentList value) {
-        return new AgentState(runs, popup, chosen, value, pull);
+        return new AgentState(runs, popup, chosen, value, pull, checkouts);
     }
 
     /** {@code run} replaces the run of the same id; a run removed meanwhile stays removed. */
     AgentState with(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.replaceAll(each -> each.id() == run.id() ? run : each);
-        return new AgentState(kept, popup, chosen, list, pull);
+        return new AgentState(kept, popup, chosen, list, pull, checkouts);
     }
 
     /** A new run, beside the others: the runs that ended stay, with their answers. */
     AgentState started(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.add(run);
-        return new AgentState(kept, popup, chosen, list, pull);
+        return new AgentState(kept, popup, chosen, list, pull, checkouts);
     }
 
     /** The run of {@code id} off the list, with its answer. */
     AgentState without(long id) {
-        return new AgentState(runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull);
+        return new AgentState(
+                runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull, checkouts);
     }
 
     /** Every run that ended counts as seen: the agents screen shows how each one ended. */
@@ -228,6 +355,7 @@ public record AgentState(
                 popup,
                 chosen,
                 list,
-                pull);
+                pull,
+                checkouts);
     }
 }

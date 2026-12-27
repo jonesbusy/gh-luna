@@ -1,6 +1,5 @@
 package io.github.jonesbusy.ghluna.tui;
 
-import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,13 +35,14 @@ record ConversationLinks(Optional<Chosen> chosen, Optional<TextLinks> list, Opti
      * @param open the repository open, or null
      * @param width the columns of the screen, whose layout of the answer is the one kept
      */
-    static TextLinks listed(AgentQuestion run, AppState.OpenRepo open, int width) {
+    static TextLinks listed(AgentQuestion run, AgentState agents, AppState.OpenRepo open, int width) {
         List<CommentText.Link> links = new ArrayList<>();
         run.item().ifPresent(item -> links.add(itemLink(item)));
         if (run.task().isPresent() && open != null && open.repo().equals(run.repo())) {
-            Optional<String> branch = run.task().map(AgentTask::branch);
             open.work().pulls().allRows().stream()
-                    .filter(pull -> pull.branch().equals(branch))
+                    .filter(pull -> AgentState.Head.of(pull)
+                            .filter(head -> agents.worksOn(run, head))
+                            .isPresent())
                     .forEach(pull -> links.add(itemLink(new ItemRef(pull.repo(), pull.number()))));
         }
         boolean own = !links.isEmpty();

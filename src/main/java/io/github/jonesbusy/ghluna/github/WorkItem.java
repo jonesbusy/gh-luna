@@ -17,7 +17,8 @@ import java.util.Optional;
  * decision, read apart from the list: {@link ReviewDecision#UNKNOWN} until it is in, and for an issue. {@code checks}
  * is where the checks of a pull request's head commit stand, read with the review decision: empty until it is in, and
  * for an issue; {@link CheckRollup#NONE} when GitHub has none. {@code stack} is a pull request's place in a stack of
- * pull requests, empty when it is in none, for an issue, and when the list did not say.
+ * pull requests, empty when it is in none, for an issue, and when the list did not say. {@code fork} is whether a pull
+ * request's branch is in another repository, or in a fork since deleted.
  */
 public record WorkItem(
         Kind kind,
@@ -38,7 +39,8 @@ public record WorkItem(
         Instant createdAt,
         ReviewDecision review,
         Optional<CheckRollup> checks,
-        Optional<StackPlace> stack) {
+        Optional<StackPlace> stack,
+        boolean fork) {
 
     public enum Kind {
         PULL_REQUEST,
@@ -101,7 +103,8 @@ public record WorkItem(
                 createdAt,
                 review,
                 checks,
-                Optional.empty());
+                Optional.empty(),
+                false);
     }
 
     /** An item whose review decision and checks are not read yet. */
@@ -217,7 +220,7 @@ public record WorkItem(
     public WorkItem withShown(String newTitle, boolean newDraft, List<String> newLabels, Map<String, Integer> colors) {
         return new WorkItem(
                 kind, repo, number, newTitle, author, state, newDraft, branch, newLabels, updatedAt, url, colors,
-                pinned, family, assignees, createdAt, review, checks, stack);
+                pinned, family, assignees, createdAt, review, checks, stack, fork);
     }
 
     /** The item as one its repository pins. */
@@ -241,7 +244,8 @@ public record WorkItem(
                 createdAt,
                 review,
                 checks,
-                stack);
+                stack,
+                fork);
     }
 
     /** The item once it was merged, closed or reopened. */
@@ -265,7 +269,8 @@ public record WorkItem(
                 createdAt,
                 review,
                 checks,
-                stack);
+                stack,
+                fork);
     }
 
     /** The item once its assignees changed. */
@@ -289,7 +294,8 @@ public record WorkItem(
                 createdAt,
                 review,
                 checks,
-                stack);
+                stack,
+                fork);
     }
 
     /** The pull request with the review decision GitHub gave. */
@@ -313,7 +319,8 @@ public record WorkItem(
                 createdAt,
                 value,
                 checks,
-                stack);
+                stack,
+                fork);
     }
 
     /** The pull request with where GitHub says the checks of its head commit stand. */
@@ -337,7 +344,8 @@ public record WorkItem(
                 createdAt,
                 review,
                 Optional.of(value),
-                stack);
+                stack,
+                fork);
     }
 
     /** The pull request with its place in a stack, or none. */
@@ -361,6 +369,32 @@ public record WorkItem(
                 createdAt,
                 review,
                 checks,
+                value,
+                fork);
+    }
+
+    /** The pull request with whether its branch is in another repository. */
+    WorkItem withFork(boolean value) {
+        return new WorkItem(
+                kind,
+                repo,
+                number,
+                title,
+                author,
+                state,
+                draft,
+                branch,
+                labels,
+                updatedAt,
+                url,
+                labelColors,
+                pinned,
+                family,
+                assignees,
+                createdAt,
+                review,
+                checks,
+                stack,
                 value);
     }
 

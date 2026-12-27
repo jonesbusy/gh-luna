@@ -1047,7 +1047,18 @@ public class WorkClient {
                 Json.logins(node.path("assignees")),
                 createdAt(node, "created_at"));
         // A search result has no stack field: its place comes with the review decisions
-        return pullRequest ? item.withStack(StackClient.place(node)) : item;
+        return pullRequest ? item.withStack(StackClient.place(node)).withFork(fromFork(node, repo)) : item;
+    }
+
+    /** Whether the head branch is in another repository. GitHub has a null one once a fork is deleted. */
+    private static boolean fromFork(JsonNode node, RepoRef repo) {
+        JsonNode head = node.path("head");
+        if (!head.has("repo")) {
+            return false;
+        }
+        // The base as GitHub names it now: the repository may have been renamed since it was opened
+        String base = node.path("base").path("repo").path("full_name").asText(repo.fullName());
+        return !base.equalsIgnoreCase(head.path("repo").path("full_name").asText(""));
     }
 
     /** When an item was opened; {@code null} when GitHub did not say, so the item counts its last update instead. */

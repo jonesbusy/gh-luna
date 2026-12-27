@@ -18,6 +18,7 @@
   - [Delegate work in Herdr](#delegate-work-in-herdr)
   - [Start from an issue](#start-from-an-issue)
   - [Sessions, issues and pull requests](#sessions-issues-and-pull-requests)
+  - [Agents in the worktrees and branches](#agents-in-the-worktrees-and-branches)
   - [Agents screen](#agents-screen)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
@@ -560,6 +561,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   repository's default branch is never offered, and the branch checked out can only go on a remote. Neither can a
   branch another worktree holds, since git refuses it: the popup gives the `git worktree remove` command that frees
   it. A remote branch goes first: when the remote refuses, the local branch stays.
+  A branch [an agent works on](#agents-in-the-worktrees-and-branches) says so, and is not deleted, here or on a remote.
   The remote branches are deleted side by side, up to eight at once. One branch that fails does not stop the others,
   and the note says which are left. The picker opens again
   afterwards.
@@ -580,12 +582,13 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   push` from a terminal is refused too, while fetches still work. gh-luna refuses early, saying how to unblock it, a
   push (`P`), a tag's push and a branch deletion on a blocked remote.
 - **Worktrees:** `Y` lists the clone's worktrees, the main one first: the branch (or the detached commit), `locked`,
-  `✗ gone` when the folder was deleted by hand, the path, and `●` on the one the overview shows. `Enter` opens one on
+  `✗ gone` when the folder was deleted by hand, the path, and `●` on the one the overview shows. One where
+  [an agent works](#agents-in-the-worktrees-and-branches) says so, and cannot be removed. `Enter` opens one on
   the overview, as the same repository. `a` types a branch, which `Tab` completes, and adds a worktree for it in
   [gh-luna's own `worktrees` folder](configuration.md#worktrees), under `<clone>-<hash>/<branch>` (a `/` becomes `-`),
   so nothing is added beside the clone; a name no branch has creates the branch from the checked-out commit. `space` marks a worktree (or unmarks it) and `Ctrl+A` marks
-  every one that can go, or unmarks them when all are marked; a refused one says why: the main worktree, the one on
-  screen, a locked one. `Delete` removes the marked worktrees, or the one under the cursor when none is marked
+  every one that can go, or unmarks them when all are marked; a refused one says why: the main worktree, one with an
+  agent at work, the one on screen, a locked one. `Delete` removes the marked worktrees, or the one under the cursor when none is marked
   (`git worktree remove --force`), after one confirmation that names them and warns that uncommitted changes, untracked
   files and ignored files (`target/`, a `.env`) are deleted for good. The branches stay. Up to 4 are removed at once; one
   that was locked or changed branch since the list was read, or that git refuses, is
@@ -1525,6 +1528,24 @@ its Herdr tab again after a restart.
 - **What counts for a pull request:** a session asked about it, the Write task whose branch it is, a session about an
   issue it closes, and a Write task whose answers name it. The last two count for `J` only, not for the mark. An issue
   finds the sessions of the pull request that closes it in the same way.
+- **The branch of a Write task** is its original `luna/<id>` and the one its worktree has checked out now, so a pull
+  request opened from `feat/<topic>` is marked too. gh-luna asks git again when the agent did something. A branch of the
+  same name in a fork does not count.
+
+### Agents in the worktrees and branches
+
+The worktrees (`Y`) and the branch picker (`b`) show how the agent in each one stands, as the agents screen does:
+`⋯ working`, `? needs you`, `✓ done`, `✗ failed` or `! stopped`. It changes while the popup is open.
+
+- **Which agent:** a worktree shows the agent in its folder, a branch the one in the worktree that has it checked out. A
+  Read-only question runs in the clone itself, so it shows there and on its current branch. With several agents, the row
+  shows one that needs you first, then one at work, then the newest that ended.
+- **What it protects:** while an agent works or needs you, its worktree cannot be marked or removed, nor its branch
+  deleted, locally or on a remote. The popup says which agent is there: `Esc`, then `;` shows it. `Ctrl+A` skips them. An
+  agent that ended blocks nothing.
+- **An agent that starts meanwhile:** gh-luna checks again when you press `Delete`, and just before each removal. That
+  worktree or branch stays, the others go, and the summary says why.
+- **Only the agents gh-luna started**, or found again in Herdr, are shown and protected.
 
 ### Agents screen
 
