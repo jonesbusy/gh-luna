@@ -1710,7 +1710,7 @@ public final class AppModel {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
             case Action.Pick pick -> pick(pick);
-            case Action.OpenLink link -> openLink(link.url());
+            case Action.OpenLink link -> link.mention() ? openPerson(link.url()) : openLink(link.url());
             case Action.Paste paste -> paste(paste.text());
             case Action.ScrollReadme scroll -> scrollReadme(scroll.rows());
         };
@@ -1720,6 +1720,11 @@ public final class AppModel {
      * A click on a link: an issue or a pull request, of this repository or another, opens in gh-luna from any text of a
      * repository, as J opens a linked one; any other link opens on GitHub.
      */
+    private Effect openPerson(String url) {
+        if (state.screen() != Screen.REPOSITORY || state.editingText() || movedOnFromReference()) return Effect.NONE;
+        return profiles.show(nextId(), url.substring(url.lastIndexOf("/") + 1));
+    }
+
     private Effect openLink(String url) {
         if (url.isBlank()) {
             return Effect.NONE;
@@ -2754,9 +2759,11 @@ public final class AppModel {
             case OPEN_BROWSER ->
                 chosen.<Effect>map(link -> new Effect.OpenUrl(link.target())).orElse(Effect.NONE);
             case OPEN ->
-                chosen.flatMap(link -> referenceOnScreen(link.target()))
-                        .map(this::openReference)
-                        .orElseGet(() -> setReader(Optional.empty()));
+                chosen.filter(CommentText.Link::mention)
+                        .map(link -> openPerson(link.target()))
+                        .orElseGet(() -> chosen.flatMap(link -> referenceOnScreen(link.target()))
+                                .map(this::openReference)
+                                .orElseGet(() -> setReader(Optional.empty())));
             case CLOSE_OVERLAY -> setReader(Optional.empty());
             // e on the description, or on the user's own comment, edits it: the reader closes, the editor opens on
             // the same text

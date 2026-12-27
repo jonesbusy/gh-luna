@@ -16,9 +16,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class CommentTextTest {
+    @Test
+    void profileLinks() {
+        var links = CommentText.links(CommentText.layout(
+                "(@Alice), @bob. @org/team @types/node me@example.com owner@1a2b3c4 `@Override` [@x](https://github.com/pricing)",
+                9,
+                CommentText.Links.in("a/b")));
+        Assertions.assertEquals(
+                List.of("Alice", "bob"),
+                links.stream()
+                        .filter(CommentText.Link::mention)
+                        .map(CommentText.Link::login)
+                        .toList());
+        Assertions.assertTrue(CommentText.links(CommentText.layout("@bot", 20, CommentText.Links.ofAgent("a/b")))
+                .isEmpty());
+    }
 
     @Test
     void mentionsAreTheIssuesAndPullRequestsATextNamesOnceEachOutsideCode() {

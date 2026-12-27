@@ -4611,7 +4611,7 @@ public final class AppView {
 
     private Span markedSpan(String piece, Style base, CommentText.Run run, boolean chosen) {
         Style style = switch (run.tone()) {
-            case LINK -> base.patch(Style.EMPTY.fg(theme.accent()).underlined());
+            case MENTION, LINK -> base.patch(Style.EMPTY.fg(theme.accent()).underlined());
             case BADGE -> Style.EMPTY.reversed();
             case BADGE_VALUE -> Style.EMPTY.fg(theme.accent()).reversed().bold();
             case BADGE_PASSING -> Style.EMPTY.fg(theme.success()).reversed().bold();
@@ -4624,7 +4624,11 @@ public final class AppView {
             style = run.tone() == CommentText.Tone.LINK ? style.reversed() : style.underlined();
         }
         return Span.styled(
-                piece, run.target().isEmpty() ? style : MouseMap.clicking(style, new Action.OpenLink(run.target())));
+                piece,
+                run.target().isEmpty()
+                        ? style
+                        : MouseMap.clicking(
+                                style, new Action.OpenLink(run.target(), run.tone() == CommentText.Tone.MENTION)));
     }
 
     private Style toneStyle(CommentText.Tone tone, SyntaxTheme syntax, Style plain) {
@@ -4641,7 +4645,7 @@ public final class AppView {
             case REMOVED -> diffStyle(DiffText.Kind.REMOVED);
             case HUNK -> diffStyle(DiffText.Kind.HUNK);
             case META -> Style.EMPTY.bold();
-            case LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING, BORDER -> plain;
+            case MENTION, LINK, BADGE, BADGE_VALUE, BADGE_PASSING, BADGE_FAILING, BORDER -> plain;
         };
     }
 
@@ -5818,7 +5822,8 @@ public final class AppView {
         List<KeyMap.Hint> added = new ArrayList<>(List.of(new KeyMap.Hint("tab", "link")));
         if (reader.link() >= 0 && reader.link() < links.size()) {
             String target = links.get(reader.link()).target();
-            boolean here = CommentText.numbered(target).isPresent();
+            boolean here = links.get(reader.link()).mention()
+                    || CommentText.numbered(target).isPresent();
             if (here) {
                 added.add(new KeyMap.Hint("enter", "open"));
             }
