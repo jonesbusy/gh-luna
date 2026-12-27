@@ -4,21 +4,21 @@
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork      not a fork                                                         │
-│ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
-│ │ ✗ Git not run: this folder's own git config can run a program or reach   │ │
-│ │ outside it (core.sshcommand). No agent runs where git may not: trust     │ │
-╰─│ the folder for git first (r on the overview asks)                        │─╯
-╭ │                                                                          │─╮
-│ │  esc  close                                                              │ │
+╭ ╭ Trust for git ───────────────────────────────────────────────────────────╮─╮
+│ │ ? Trust this folder and run git in it?                                   │ │
+│ │ Folder  /work/gh-luna                                                    │ │
+│ │ Git not run: this folder's own git config can run a program or reach     │ │
+│ │ outside it (core.sshcommand)                                             │ │
+╰─│ Git then runs what that config names, as you. Trust only a folder you    │─╯
+╭ │ made or got from someone you trust.                                      │─╮
+│ │ No agent runs where git may not.                                         │ │
+│ │                                                                          │ │
+│ │  enter  trust    esc  cancel                                             │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  close  q  quit                                                   ✓ 13:00
+  enter  trust  esc  cancel  q  quit                                    ✓ 13:00

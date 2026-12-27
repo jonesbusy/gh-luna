@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
+import io.github.jonesbusy.ghluna.agent.UntrustedForAgentsException;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -79,6 +80,11 @@ class AgentWorkTest {
             if (trustFailure != null) {
                 throw trustFailure;
             }
+        }
+
+        @Override
+        public void trustGit(Path folder) {
+            calls.add("trust git " + folder);
         }
 
         @Override
@@ -220,6 +226,10 @@ class AgentWorkTest {
 
     record Failed(String message) {}
 
+    record Untrusted(TrustNeeded needed, AppModel.Effect again) {}
+
+    record TabUntrusted(TrustNeeded needed, Optional<String> message, boolean focus) {}
+
     record Kept(String reason) {}
 
     record WorktreeGone(long runId) {}
@@ -255,6 +265,16 @@ class AgentWorkTest {
         @Override
         public void notStarted(long runId, String message) {
             answers.add(message);
+        }
+
+        @Override
+        public void untrusted(long runId, TrustNeeded needed, AppModel.Effect again) {
+            answers.add(new Untrusted(needed, again));
+        }
+
+        @Override
+        public void tabUntrusted(long runId, TrustNeeded needed, Optional<String> message, boolean focus) {
+            answers.add(new TabUntrusted(needed, message, focus));
         }
 
         @Override
@@ -391,12 +411,81 @@ class AgentWorkTest {
     @Test
     void aFolderGitMayNotRunInCannotRunAnAgentEither() {
         FakeTools tools = new FakeTools();
-        tools.inspectFailure = new UntrustedFolderException(List.of("core.fsmonitor"));
+        tools.inspectFailure = new UntrustedFolderException(CLONE, List.of("core.fsmonitor"));
 
         AgentLookup lookup = new AgentWork(tools, new Recorded()).lookup(CLONE);
 
-        String why = lookup.refusal().orElseThrow();
-        assertTrue(why.contains("core.fsmonitor") && why.contains("No agent runs where git may not"), why);
+        TrustNeeded git = lookup.git().orElseThrow();
+        assertEquals(CLONE, git.folder());
+        assertTrue(git.message().contains("core.fsmonitor"), git.message());
+        assertTrue(lookup.refusal().isEmpty());
+    }
+
+    private static UntrustedForAgentsException changed() {
+        return new UntrustedForAgentsException(
+                AgentFixtures.inspection(true, List.of(".mcp.json"), false), "Agent files changed");
+    }
+
+    @Test
+    void aFolderNoLongerTrustedIsAskedAboutWithWhatToRunAgain() throws InterruptedException {
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Runnable ask(
+                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                    throws IOException {
+                throw changed();
+            }
+
+            @Override
+            public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
+                throw changed();
+            }
+        };
+        Recorded answers = new Recorded();
+        AgentWork work = new AgentWork(tools, answers);
+
+        work.ask(1, AgentKind.PI, CLONE, Optional.empty(), "Why?");
+        Untrusted asked = answers.until(Untrusted.class);
+        assertEquals(new AppModel.Effect.AskAgent(1, AgentKind.PI, CLONE, Optional.empty(), "Why?"), asked.again());
+        assertEquals(changed().seen(), asked.needed().seen().orElseThrow());
+
+        work.open(2, AgentKind.PI, CLONE, "s1", "gh-luna pi");
+        assertEquals(
+                new AppModel.Effect.OpenAgent(2, AgentKind.PI, CLONE, "s1", "gh-luna pi"),
+                answers.until(Untrusted.class).again());
+    }
+
+    @Test
+    void aTabThatNeedsTrustGivesBackItsMessageAndTheFocusAskedFor() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.openFailure = changed();
+        Recorded answers = new Recorded();
+        AgentWork work = new AgentWork(tools, answers);
+
+        work.talk(1, AgentKind.PI, CLONE, Optional.of("s1"), Optional.empty(), Optional.of("More"), "t", false);
+        TabUntrusted message = answers.until(TabUntrusted.class);
+        assertEquals(Optional.of("More"), message.message());
+        assertFalse(message.focus());
+
+        work.talk(2, AgentKind.PI, CLONE, Optional.of("s1"), Optional.empty(), Optional.empty(), "t", true);
+        TabUntrusted focus = answers.until(TabUntrusted.class);
+        assertEquals(Optional.empty(), focus.message());
+        assertTrue(focus.focus());
+    }
+
+    @Test
+    void aMessageRefusedForTheTrustOfTheFolderIsGivenBack() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.sendFailure = new UntrustedFolderException(CLONE, List.of("core.fsmonitor"));
+        Recorded answers = new Recorded();
+        AgentWork work = new AgentWork(tools, answers);
+
+        work.talk(1, AgentKind.PI, CLONE, Optional.empty(), Optional.empty(), Optional.of("Why?"), "t", false);
+
+        TabUntrusted refused = answers.until(TabUntrusted.class);
+        assertEquals(Optional.of("Why?"), refused.message());
+        assertTrue(refused.needed().seen().isEmpty(), "git is asked about first");
+        work.closeTab(1, AgentKind.PI, CLONE, Optional.empty(), Optional.empty(), "t");
     }
 
     @Test

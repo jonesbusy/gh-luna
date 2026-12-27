@@ -26,11 +26,26 @@ public final class AgentTasks {
     /** A live conversation verified by the backend. Read-only questions run in the source folder. */
     public record Recovered(AgentTask task, boolean write, Tab tab, Tab.Look look) {}
 
-    /** Creates the checkout of {@code task} from {@code base}, and says whether agents may run in it. Blocking. */
+    /** Lets git run in {@code folder}, as the user was last shown its configuration and hooks. Blocking. */
+    public void trustGit(Path folder) throws IOException {
+        git.trust(folder);
+    }
+
+    /**
+     * Creates the checkout of {@code task} from {@code base}, and says whether agents may run in it. Asked again after a
+     * folder was not trusted, it goes on with the checkout already made: its folder is the task's own. Blocking.
+     */
     public AgentTrust.Inspection prepare(AgentTask task, String base) throws IOException {
         trust.require(task.source());
 
-        git.addTask(task.source(), task.folder(), task.branch(), base);
+        if (Files.notExists(task.folder(), LinkOption.NOFOLLOW_LINKS)) {
+            git.addTask(task.source(), task.folder(), task.branch(), base);
+            try {
+                git.inheritTrust(task.source(), task.folder());
+            } catch (IOException unsaved) {
+                // It still counts for this run, or git refuses the folder below and says why
+            }
+        }
         git.verifyTask(task.source(), task.folder(), Optional.of(task.branch()));
 
         return trust.inherit(task.source(), trust.inspect(task.folder()));

@@ -93,12 +93,47 @@ class AgentPopupGoldenTest {
     }
 
     @Test
-    void refusedForItsGitConfig() throws IOException {
+    void trustGitFirst() throws IOException {
         AppModel model = overview();
-        String why = new UntrustedFolderException(List.of("core.sshcommand")).getMessage()
-                + ". No agent runs where git may not: trust the folder for git first (r on the overview asks)";
-        lookedUp(model, AgentLookup.refused(why));
-        assertFrame("agent-git-refused-80x24.txt", model, 80, 24);
+        lookedUp(model, AgentLookup.untrusted(gitConfig()));
+        assertFrame("agent-trust-git-80x24.txt", model, 80, 24);
+        assertFrame("agent-trust-git-60x16.txt", model, 60, 16);
+    }
+
+    private static TrustNeeded gitConfig() {
+        return TrustNeeded.of(new UntrustedFolderException(CloneFixtures.CLONE, List.of("core.sshcommand")))
+                .orElseThrow();
+    }
+
+    @Test
+    void nothingToAskAbout() throws IOException {
+        AppModel model = overview();
+        model.update(Command.TAB_PULLS);
+        model.update(Command.AGENT);
+        assertFrame("agent-nothing-to-ask-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void theCloneOfANewQuestion() throws IOException {
+        AppModel model = overview();
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.FORK);
+        model.onLocals(
+                model.state().picker().requestId(),
+                List.of(CloneFixtures.local("octocat/hello-world"), CloneFixtures.local("jonesbusy/gh-luna")));
+        assertFrame("agent-clones-80x24.txt", model, 80, 24);
+        assertFrame("agent-clones-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void noCloneForANewQuestion() throws IOException {
+        AppModel model = new AppModel(
+                new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        model.start();
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.FORK);
+        model.onLocals(model.state().picker().requestId(), List.of());
+        assertFrame("agent-no-clone-80x24.txt", model, 80, 24);
     }
 
     @Test

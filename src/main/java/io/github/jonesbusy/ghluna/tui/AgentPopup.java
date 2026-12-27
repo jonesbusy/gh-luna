@@ -4,7 +4,9 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -15,6 +17,40 @@ import java.util.function.Predicate;
  * closes it, or goes back from the question to the agents, and a run goes on behind it.
  */
 public sealed interface AgentPopup {
+
+    /**
+     * The clone a new question is about, asked on the agents screen. The scan may still add some.
+     *
+     * @param scanned whether the scan for clones is over
+     */
+    record Picking(List<Choice> choices, int cursor, boolean scanned) implements AgentPopup {
+
+        record Choice(RepoRef repo, Path folder) {}
+
+        public Picking {
+            choices = choices.stream()
+                    .distinct()
+                    .sorted(Comparator.comparing(
+                                    (Choice choice) -> choice.repo().fullName().toLowerCase(Locale.ROOT))
+                            .thenComparing(Choice::folder))
+                    .toList();
+            cursor = Clamp.index(cursor, choices.size());
+        }
+
+        /** The cursor on {@code selected}, or on the first one. */
+        static Picking of(List<Choice> choices, Optional<Choice> selected, boolean scanned) {
+            Picking sorted = new Picking(choices, 0, scanned);
+            return new Picking(choices, selected.map(sorted.choices()::indexOf).orElse(0), scanned);
+        }
+
+        Optional<Choice> selected() {
+            return choices.isEmpty() ? Optional.empty() : Optional.of(choices.get(cursor));
+        }
+
+        Picking moved(int delta) {
+            return new Picking(choices, cursor + delta, scanned);
+        }
+    }
 
     /**
      * The agents are looked for and the clone checked, off the screen's thread.
@@ -47,6 +83,7 @@ public sealed interface AgentPopup {
      * @param saving whether Enter was pressed and the answer is being kept
      * @param tabs whether the conversation runs in a tab of Herdr
      * @param context as in {@link Looking}
+     * @param resume what was refused until the folder is trusted; empty before a question
      */
     record Trusting(
             long requestId,
@@ -56,7 +93,8 @@ public sealed interface AgentPopup {
             Optional<Long> follows,
             boolean saving,
             boolean tabs,
-            Optional<String> context)
+            Optional<String> context,
+            Optional<Resume> resume)
             implements AgentPopup {
 
         public Trusting {
@@ -64,9 +102,33 @@ public sealed interface AgentPopup {
         }
 
         Trusting asSaving() {
-            return new Trusting(requestId, repo, seen, installed, follows, true, tabs, context);
+            return new Trusting(requestId, repo, seen, installed, follows, true, tabs, context, resume);
         }
     }
+
+    /**
+     * Whether git may run in the folder, whose own configuration or hooks can run a program: no agent runs where git may
+     * not. Whether agents may run there is asked next, on its own.
+     *
+     * @param message what was found
+     */
+    record TrustingGit(
+            long requestId, Path folder, String message, Optional<Long> follows, boolean saving, Resume resume)
+            implements AgentPopup {
+
+        TrustingGit asSaving() {
+            return new TrustingGit(requestId, folder, message, follows, true, resume);
+        }
+    }
+
+    /**
+     * What goes on once a folder is trusted.
+     *
+     * @param back the popup that was open, or none on the agents screen
+     * @param again what was refused, to run again
+     * @param refusal why it did not run, said when the user does not trust the folder
+     */
+    record Resume(Optional<AgentPopup> back, AppModel.Effect again, String refusal) {}
 
     /** What a question is about, and in Herdr what it may become: Write works in a worktree of its own. */
     record Delegation(boolean write, String context) {

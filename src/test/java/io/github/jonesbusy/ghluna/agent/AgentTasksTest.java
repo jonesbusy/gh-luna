@@ -102,6 +102,22 @@ class AgentTasksTest {
     }
 
     @Test
+    void aTaskWaitsForTheTrustOfItsCloneAndGoesOnWithTheCheckoutItMade() throws IOException {
+        AgentTask task = plan();
+        Files.writeString(source.resolve(".mcp.json"), "{}");
+        UntrustedForAgentsException changed =
+                assertThrows(UntrustedForAgentsException.class, () -> tasks.prepare(task, "HEAD"));
+        assertEquals(List.of(".mcp.json"), changed.seen().changed());
+        assertFalse(Files.exists(task.folder()), "nothing is made before the clone is trusted");
+
+        trust.trust(changed.seen());
+        assertTrue(tasks.prepare(task, "HEAD").trusted());
+        Files.writeString(task.folder().resolve("extra"), "keep");
+        assertTrue(tasks.prepare(task, "HEAD").trusted());
+        assertEquals("keep", Files.readString(task.folder().resolve("extra")));
+    }
+
+    @Test
     void aWorktreeInheritsTheTrustOfItsCloneOnlyForTheAgentFilesSeenThere() throws IOException {
         Files.writeString(source.resolve(".mcp.json"), "{}");
         git(source, "add", ".mcp.json");

@@ -62,6 +62,9 @@ final class AgentModel {
     /** The write task whose worktree is being made or asked about: Esc then cancels its launch. 0 for none. */
     private long preparing;
 
+    /** Why the trust just given to git counts for this session only, said once a question can be typed. */
+    private Optional<String> gitUnsaved = Optional.empty();
+
     /** The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. */
     private AgentState agents = AgentState.NONE;
 
@@ -118,8 +121,13 @@ final class AgentModel {
     /** Said where a question is asked about a repository that has no clone. */
     static final String CLONE_FIRST = "An agent reads a clone: press c on the overview to clone this repository first";
 
-    /** Said where {@code :} is pressed outside the overview of a repository, with no run to open again. */
-    static final String AGENT_WHERE = "Press : on the overview of a cloned repository to ask a coding agent about it";
+    /** Said where {@code :} is pressed with nothing on screen to ask about. */
+    static final String NOTHING_TO_ASK =
+            "Nothing to ask about here. Press : on the overview of a clone, an issue, a pull"
+                    + " request or the log of a failed job, or ; for the agents screen";
+
+    /** The same on the agents screen and in an answer, where another key asks. */
+    static final String ASK_WITH_N = "n asks a new question";
 
     /** Said where a question would start while {@link AgentState#MAX_RUNNING} runs go. Nothing is queued. */
     static final String TOO_MANY = "4 agents run already, the most at once: wait for one to end, or stop one with x on"
@@ -157,22 +165,18 @@ final class AgentModel {
             + " Delete there (;) to ask another";
 
     /**
-     * {@code :} asks a coding agent where there is something to ask about: on a clone’s overview, issue, pull request or its
-     * diff, or the log of a failed job; on the agents screen, about the repository of the run under the cursor. Anywhere else it opens the agents screen, where
-     * every answer is, as {@code ;} does. The agents are looked for and the folder checked off the screen's thread
-     * before anything is typed.
+     * {@code :} asks a coding agent about what is on screen: a clone’s overview, issue, pull request or its diff, or the
+     * log of a failed job. Anywhere else it only says so. The agents are looked for and the folder checked off the
+     * screen's thread before anything is typed.
      */
     Effect openAgent() {
         if (host.state().screen() == Screen.AGENTS) {
             if (agents.list().proposed().isPresent()) {
                 return Effect.NONE;
             }
-            Optional<AgentQuestion> run = agents.selected();
-            if (run.isEmpty()) {
-                setAgentList(agents.list().withNote(Optional.of(Note.refused(AGENT_WHERE))));
-                return Effect.NONE;
-            }
-            return newQuestion(run.get().repo(), cloneOf(run.get()), Optional.empty());
+            stopTyping();
+            setAgentList(agents.list().withNote(Optional.of(Note.info(ASK_WITH_N))));
+            return Effect.NONE;
         }
         Optional<JobBrief> job = JobBrief.shown(host.state());
         if (job.isPresent()) {
@@ -189,7 +193,82 @@ final class AgentModel {
                     ? askAboutPull(host.state().open())
                     : ask(host.state().open(), taskContext(host.state().open()));
         }
-        return agentsReachable() ? showAgents(Optional.empty()) : Effect.NONE;
+        if (agentsReachable()) {
+            setAgentPopup(new AgentPopup.Refused(NOTHING_TO_ASK));
+        }
+        return Effect.NONE;
+    }
+
+    /**
+     * {@code n} on the agents screen: the clone to ask about is picked first, on the one of the run under the cursor, or
+     * the one of the repository open.
+     */
+    private Effect pickClone() {
+        stopTyping();
+        setAgentList(agents.list().withNote(Optional.empty()));
+        Optional<String> full = agents.full();
+        if (full.isPresent()) {
+            setAgentPopup(new AgentPopup.Refused(full.get()));
+            return Effect.NONE;
+        }
+        List<AgentPopup.Picking.Choice> choices = new ArrayList<>(clones());
+        Optional<AgentPopup.Picking.Choice> selected = agents.selected()
+                .map(run -> new AgentPopup.Picking.Choice(run.repo(), cloneOf(run)))
+                .or(() -> Optional.ofNullable(host.state().open())
+                        .flatMap(
+                                open -> open.path().map(folder -> new AgentPopup.Picking.Choice(open.repo(), folder))));
+        // The scan may name the clone by another of its remotes, or miss it: the folder is what counts
+        Optional<AgentPopup.Picking.Choice> listed = selected.map(wanted -> choices.stream()
+                .filter(choice -> choice.folder().equals(wanted.folder()))
+                .findFirst()
+                .orElse(wanted));
+        listed.ifPresent(choices::add);
+        setAgentPopup(
+                AgentPopup.Picking.of(choices, listed, host.state().picker().scanned()));
+        return Effect.NONE;
+    }
+
+    private List<AgentPopup.Picking.Choice> clones() {
+        return host.clones().stream()
+                .map(clone -> new AgentPopup.Picking.Choice(clone.repo(), clone.path()))
+                .toList();
+    }
+
+    /** The scan is over: the picker shows what it found, its cursor on the same clone. */
+    void onClones() {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Picking picking) {
+            List<AgentPopup.Picking.Choice> choices = new ArrayList<>(clones());
+            picking.choices().stream()
+                    .filter(known ->
+                            choices.stream().noneMatch(choice -> choice.folder().equals(known.folder())))
+                    .toList()
+                    .forEach(choices::add);
+            Optional<AgentPopup.Picking.Choice> selected = picking.selected()
+                    .flatMap(known -> choices.stream()
+                            .filter(choice -> choice.folder().equals(known.folder()))
+                            .findFirst());
+            setAgentPopup(AgentPopup.Picking.of(choices, selected, true));
+        }
+    }
+
+    private Effect pickingCommand(AgentPopup.Picking picking, Command command, int pageRows) {
+        switch (command) {
+            case MOVE_UP -> setAgentPopup(picking.moved(-1));
+            case MOVE_DOWN -> setAgentPopup(picking.moved(1));
+            case PAGE_UP -> setAgentPopup(picking.moved(-pageRows));
+            case PAGE_DOWN -> setAgentPopup(picking.moved(pageRows));
+            case HOME -> setAgentPopup(picking.moved(-FAR));
+            case END -> setAgentPopup(picking.moved(FAR));
+            case CLOSE_OVERLAY -> closeAgentPopup();
+            case OPEN -> {
+                if (picking.selected().isPresent()) {
+                    AgentPopup.Picking.Choice choice = picking.selected().get();
+                    return newQuestion(choice.repo(), choice.folder(), "");
+                }
+            }
+            default -> {}
+        }
+        return Effect.NONE;
     }
 
     /** Whether the whole diff of the open pull request is what the keys go to. */
@@ -229,7 +308,7 @@ final class AgentModel {
             setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
             return Effect.NONE;
         }
-        return newQuestion(open.repo(), open.path().get(), Optional.of(context));
+        return newQuestion(open.repo(), open.path().get(), context);
     }
 
     /** What a write task started here is about: the pull request or the issue open, or nothing for the repository. */
@@ -243,11 +322,11 @@ final class AgentModel {
     }
 
     /**
-     * A new question about {@code repo} in its clone {@code folder}, or a write task where there is a {@code context} for
-     * one, unless {@link AgentState#MAX_RUNNING} runs go or
+     * A new question or write task about {@code repo} in its clone {@code folder}, {@code context} naming the item it is
+     * about, or empty for the repository, unless {@link AgentState#MAX_RUNNING} runs go or
      * the list is full: then the popup says so, and nothing waits in a queue.
      */
-    private Effect newQuestion(RepoRef repo, Path folder, Optional<String> context) {
+    private Effect newQuestion(RepoRef repo, Path folder, String context) {
         Optional<String> full = agents.full();
         if (full.isPresent()) {
             if (agents.popup().orElse(null) instanceof AgentPopup.Showing) {
@@ -257,7 +336,8 @@ final class AgentModel {
             return Effect.NONE;
         }
         long id = host.nextId();
-        setAgentPopup(new AgentPopup.Looking(id, repo, folder, Optional.empty(), context));
+        gitUnsaved = Optional.empty();
+        setAgentPopup(new AgentPopup.Looking(id, repo, folder, Optional.empty(), Optional.of(context)));
         return new Effect.FindAgents(id, folder);
     }
 
@@ -271,6 +351,7 @@ final class AgentModel {
             return noteInRun(busy.get());
         }
         long id = host.nextId();
+        gitUnsaved = Optional.empty();
         setAgentPopup(new AgentPopup.Looking(id, run.repo(), run.folder(), Optional.of(run.id()), Optional.empty()));
         return new Effect.FindAgents(id, run.folder());
     }
@@ -342,7 +423,9 @@ final class AgentModel {
                                 .orElse(Effect.NONE);
                     default -> Effect.NONE;
                 };
+            case AgentPopup.Picking picking -> pickingCommand(picking, command, pageRows);
             case AgentPopup.Trusting trusting -> trustCommand(trusting, command);
+            case AgentPopup.TrustingGit trusting -> trustGitCommand(trusting, command);
             case AgentPopup.Choosing choosing -> choosingCommand(choosing, command);
             case AgentPopup.Asking asking -> askingCommand(asking, command);
             case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
@@ -366,9 +449,121 @@ final class AgentModel {
                 setAgentPopup(trusting.asSaving());
                 yield new Effect.TrustAgentFolder(trusting.requestId(), trusting.seen());
             }
-            case CLOSE_OVERLAY -> leaveQuestion(trusting.follows());
+            case CLOSE_OVERLAY ->
+                trusting.resume()
+                        .map(resume -> refused(trusting.follows(), resume))
+                        .orElseGet(() -> leaveQuestion(trusting.follows()));
             default -> Effect.NONE;
         };
+    }
+
+    private Effect trustGitCommand(AgentPopup.TrustingGit trusting, Command command) {
+        return switch (command) {
+            case OPEN -> {
+                if (trusting.saving()) {
+                    yield Effect.NONE;
+                }
+                setAgentPopup(trusting.asSaving());
+                yield new Effect.TrustGitFolder(trusting.requestId(), trusting.folder());
+            }
+            case CLOSE_OVERLAY -> refused(trusting.follows(), trusting.resume());
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * An agent did not start until a folder is trusted: asked now, over the run it is about, or on the agents screen with
+     * nothing over it. Elsewhere the user is at something else, where Enter means something else: the run says why.
+     *
+     * @param id the id {@code again} runs under
+     */
+    public Effect onUntrusted(long id, TrustNeeded needed, Effect again) {
+        Optional<AgentQuestion> found = again instanceof Effect.AskAgent ? agents.asking(id) : agents.run(id);
+        if (found.isEmpty()) {
+            return Effect.NONE;
+        }
+        AgentQuestion run = found.get();
+        // One stopped meanwhile has nothing to start, unless a key asked to go to its conversation
+        boolean wanted = run.running()
+                || again instanceof Effect.OpenAgent
+                || again instanceof Effect.TabAgent talk
+                        && (talk.focus() || talk.message().isPresent());
+        if (!wanted || !asksAbout(run)) {
+            return failed(again, needed.message());
+        }
+        AgentPopup.Resume resume = new AgentPopup.Resume(agents.popup(), again, needed.message());
+        long request = host.nextId();
+        setAgentPopup(
+                needed.seen().isPresent()
+                        ? new AgentPopup.Trusting(
+                                request,
+                                run.repo(),
+                                needed.seen().get(),
+                                List.of(run.kind()),
+                                Optional.of(run.id()),
+                                false,
+                                run.tabbed(),
+                                Optional.empty(),
+                                Optional.of(resume))
+                        : new AgentPopup.TrustingGit(
+                                request, needed.folder(), needed.message(), Optional.of(run.id()), false, resume));
+        return Effect.NONE;
+    }
+
+    /** As {@link #onUntrusted}, for a conversation in a tab, as it stands now. */
+    public Effect onTabUntrusted(long runId, TrustNeeded needed, Optional<String> message, boolean focus) {
+        return tabbed(runId)
+                .map(run -> onUntrusted(runId, needed, talk(run, message, focus)))
+                .orElse(Effect.NONE);
+    }
+
+    private boolean asksAbout(AgentQuestion run) {
+        return switch (agents.popup().orElse(null)) {
+            case AgentPopup.Showing showing ->
+                showing.runId() == run.id()
+                        && showing.removal().isEmpty()
+                        && showing.links().list().isEmpty();
+            case AgentPopup.Looking looking -> looking.requestId() == preparing && preparing == run.id();
+            case null ->
+                host.state().screen() == Screen.AGENTS
+                        && !host.state().overlaid()
+                        && agents.list().proposed().isEmpty()
+                        && !agents.list().typing();
+            default -> false;
+        };
+    }
+
+    /** Esc on a folder to trust: what waited for it does not run, and its run says why. */
+    private Effect refused(Optional<Long> follows, AgentPopup.Resume resume) {
+        if (resume.again() instanceof Effect.FindAgents
+                || follows.filter(id -> id == preparing).isPresent()) {
+            return leaveQuestion(follows);
+        }
+        agents = agents.withPopup(resume.back());
+        if (resume.again() instanceof Effect.OpenAgent
+                && agents.popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            setAgentPopup(showing.withOpening(AgentPopup.Showing.Opening.NO));
+            return Effect.NONE;
+        }
+        return failed(resume.again(), resume.refusal());
+    }
+
+    private Effect failed(Effect again, String reason) {
+        return switch (again) {
+            case Effect.AskAgent ask -> onAgentNotStarted(ask.runId(), reason);
+            case Effect.OpenAgent open -> onAgentOpened(open.runId(), Optional.of(reason));
+            case Effect.TabAgent talk -> onTabFailed(talk.runId(), reason);
+            case Effect.PrepareTask prepare -> taskFailed(prepare.id(), reason);
+            case Effect.LaunchTask launch -> taskFailed(launch.id(), reason);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The folder is trusted: what was refused runs, with the popup it came from. */
+    private Effect resumed(AgentPopup.Resume resume, Optional<String> note) {
+        agents = agents.withPopup(resume.back());
+        note.ifPresent(this::noteInRun);
+        return resume.again();
     }
 
     /** Enter goes on to the question with the agent under the cursor, kept for the session. Esc starts nothing. */
@@ -646,7 +841,8 @@ final class AgentModel {
             return linked.get();
         }
         return switch (command) {
-            case CLOSE_OVERLAY, AGENT -> closeAgentPopup();
+            case CLOSE_OVERLAY -> closeAgentPopup();
+            case AGENT -> noteInRun(ASK_WITH_N);
             case DELETE -> {
                 if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
                     yield Effect.NONE;
@@ -684,7 +880,7 @@ final class AgentModel {
                 }
                 yield new Effect.Copy(run.copied(), "the answer");
             }
-            case FORK -> newQuestion(run.repo(), cloneOf(run), Optional.empty());
+            case FORK -> newQuestion(run.repo(), cloneOf(run), "");
             case SHOW_AGENTS -> {
                 closeAgentPopup();
                 yield agentsReachable() ? showAgents(Optional.of(run.id())) : Effect.NONE;
@@ -944,6 +1140,18 @@ final class AgentModel {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Looking looking) || looking.requestId() != requestId) {
             return Effect.NONE;
         }
+        if (lookup.git().isPresent()) {
+            TrustNeeded git = lookup.git().get();
+            setAgentPopup(new AgentPopup.TrustingGit(
+                    requestId,
+                    git.folder(),
+                    git.message(),
+                    looking.follows(),
+                    false,
+                    new AgentPopup.Resume(
+                            Optional.of(looking), new Effect.FindAgents(requestId, looking.folder()), git.message())));
+            return Effect.NONE;
+        }
         if (lookup.refusal().isPresent()
                 || lookup.inspection().isEmpty()
                 || lookup.installed().isEmpty()) {
@@ -969,23 +1177,38 @@ final class AgentModel {
                 .orElse(lookup.tabs());
         AgentTrust.Inspection seen = lookup.inspection().get();
         AgentPopup.Trusting trusting = new AgentPopup.Trusting(
-                requestId, looking.repo(), seen, installed, looking.follows(), false, tabs, looking.context());
-        setAgentPopup(seen.trusted() ? asking(trusting, Optional.empty()) : trusting);
+                requestId,
+                looking.repo(),
+                seen,
+                installed,
+                looking.follows(),
+                false,
+                tabs,
+                looking.context(),
+                Optional.empty());
+        setAgentPopup(seen.trusted() ? asking(trusting, gitUnsaved) : trusting);
         return Effect.NONE;
     }
 
     /** The folder is trusted: an answer that could not be kept still counts for this session, and the popup says so. */
     public Effect onAgentFolderTrusted(long requestId, Optional<String> unsaved) {
+        Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
+                + TerminalText.clean(why).strip());
+        if (agents.popup().orElse(null) instanceof AgentPopup.TrustingGit git && git.requestId() == requestId) {
+            gitUnsaved = note;
+            return resumed(git.resume(), note);
+        }
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Trusting trusting)
                 || trusting.requestId() != requestId) {
             return Effect.NONE;
         }
-        Optional<String> note = unsaved.map(why -> "Trusted for this session only, not saved: "
-                + TerminalText.clean(why).strip());
+        if (trusting.resume().isPresent()) {
+            return resumed(trusting.resume().get(), note);
+        }
         if (requestId == preparing) {
             return launchTask(agents.run(requestId).orElseThrow());
         }
-        setAgentPopup(asking(trusting, note));
+        setAgentPopup(asking(trusting, note.or(() -> gitUnsaved)));
         return Effect.NONE;
     }
 
@@ -1070,7 +1293,15 @@ final class AgentModel {
             return launchTask(run);
         }
         setAgentPopup(new AgentPopup.Trusting(
-                id, run.repo(), seen, List.of(run.kind()), Optional.of(id), false, true, Optional.empty()));
+                id,
+                run.repo(),
+                seen,
+                List.of(run.kind()),
+                Optional.of(id),
+                false,
+                true,
+                Optional.empty(),
+                Optional.empty()));
         return Effect.NONE;
     }
 
@@ -1479,7 +1710,7 @@ final class AgentModel {
             // g goes to what the run works on: its repository, and Esc comes back here
             case COPILOT -> Optional.of(goToRun());
             case LINKED -> Optional.of(openRunLinks());
-            case FORK -> Optional.of(openAgent());
+            case FORK -> Optional.of(pickClone());
             case CLOSE -> Optional.of(proposeAgents(AgentList.Change.STOP));
             case MARK, MARK_ALL -> Optional.of(markAgents(command == Command.MARK_ALL));
             case DELETE -> Optional.of(proposeAgents(AgentList.Change.REMOVE));

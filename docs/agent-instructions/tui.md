@@ -415,7 +415,8 @@
   outside the screens as it does `stackMerge`, and `AppModel.state()` hands to the view). `AppModel.dispatch` gives it
   every key after the doctor's; `act` sends it typed and pasted text and drops clicks. On the overview of a clone it
   starts `Effect.FindAgents` (`AgentPopup.Looking`, answered by `onAgentsFound` with an `AgentLookup`): a refusal shows
-  as `AgentPopup.Refused`, a folder not trusted for agents as `AgentPopup.Trusting`, whose Enter returns
+  as `AgentPopup.Refused`, a folder git may not run in as `AgentPopup.TrustingGit`, a folder not trusted for agents as
+  `AgentPopup.Trusting`, whose Enter returns
   `Effect.TrustAgentFolder` with the `AgentTrust.Inspection` shown (never a fresh one), then, with
   several agents installed, `AgentPopup.Choosing`: the list of them, whose Enter keeps the agent for the session
   (`AgentState.chosen`) and which holds the `Asking` it goes on to, so Esc on the question comes back to it with the text
@@ -425,6 +426,9 @@
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
+  Trust is checked again whenever an agent starts or gets a message. A new effect that starts one must report a
+  `TrustNeeded` (`TrustNeeded.of` its failure) to `onUntrusted` with the effect to run again, never as a plain failure:
+  the popup's `Resume` then runs it, or fails it on Esc.
   In Herdr, Tab switches a new question to Write and back (`Asking.switchable()`). `Delegation.of` picks the first mode: Write on
   an issue in Herdr, else Read-only. `Asking.verb` names what each mode does (ask, explain, delegate, fix). Sending in Write prepares a worktree from `HEAD` under `WorktreeFolders`, which inherits the clone's trust
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
@@ -481,9 +485,8 @@
   run at each frame, so they never read answers. `AgentState.naming` does, for `J` only. `PullPopup.Links` holds run ids,
   never runs, so their state stays live.
 - `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AgentModel.agentsReachable` allows, and
-  `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` opens it
-  too except on a clone’s overview, issue, pull request or failed job's log (a question) and on the agents screen (a question about the run under the
-  cursor). Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
+  `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` never
+  opens it. `n` there opens `AgentPopup.Picking`, the clones of `ModelHost.clones`, then goes on as `:` on the overview. Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and
   `AgentList.marked` keeps run ids. `AgentList.Proposal` names the run to stop or snapshots the finished runs to
   remove. Recheck each snapshot on Enter and the live tab state before closing. `AgentList.Back`
   is where Esc goes: a repository screen comes back only while it is still the open repository, and `showAgents` never

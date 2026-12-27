@@ -384,6 +384,16 @@ public final class GhLunaApp extends ToolkitApp {
         }
 
         @Override
+        public void untrusted(long runId, TrustNeeded needed, AppModel.Effect again) {
+            post(() -> run(model.agents().onUntrusted(runId, needed, again)));
+        }
+
+        @Override
+        public void tabUntrusted(long runId, TrustNeeded needed, Optional<String> message, boolean focus) {
+            post(() -> run(model.agents().onTabUntrusted(runId, needed, message, focus)));
+        }
+
+        @Override
         public void opened(long runId, Optional<String> failure) {
             post(() -> run(model.agents().onAgentOpened(runId, failure)));
         }
@@ -397,6 +407,15 @@ public final class GhLunaApp extends ToolkitApp {
         public void tick() {
             post(() -> {});
         }
+    }
+
+    /** A write task that did not start: a folder to trust is asked about, then {@code again} runs. */
+    private void taskFailed(long id, Exception error, AppModel.Effect again) {
+        Optional<TrustNeeded> needed = TrustNeeded.of(error);
+        post(() -> run(
+                needed.isPresent()
+                        ? model.agents().onUntrusted(id, needed.get(), again)
+                        : model.agents().taskFailed(id, messageOf(error))));
     }
 
     private void runHeld() {
@@ -828,6 +847,7 @@ public final class GhLunaApp extends ToolkitApp {
                                 files -> model.agents().onAgentPullFiles(load.requestId(), Optional.of(files)),
                                 _ -> model.agents().onAgentPullFiles(load.requestId(), Optional.empty())));
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
+            case AppModel.Effect.TrustGitFolder trust -> agents.trustGit(trust.requestId(), trust.folder());
             case AppModel.Effect.AskAgent ask ->
                 agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.session(), ask.prompt());
             case AppModel.Effect.OpenAgent open ->
@@ -854,7 +874,7 @@ public final class GhLunaApp extends ToolkitApp {
                         var seen = tasks.prepare(prepare.task(), "HEAD");
                         post(() -> run(model.agents().onPrepared(prepare.id(), seen)));
                     } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.agents().taskFailed(prepare.id(), messageOf(error))));
+                        taskFailed(prepare.id(), error, prepare);
                     }
                 });
             case AppModel.Effect.LaunchTask launch ->
@@ -863,7 +883,7 @@ public final class GhLunaApp extends ToolkitApp {
                         var opened = tasks.launch(launch.task());
                         post(() -> run(model.agents().onLaunched(launch.id(), opened)));
                     } catch (IOException | RuntimeException error) {
-                        post(() -> run(model.agents().taskFailed(launch.id(), messageOf(error))));
+                        taskFailed(launch.id(), error, launch);
                     }
                 });
             case AppModel.Effect.CleanTask clean -> {

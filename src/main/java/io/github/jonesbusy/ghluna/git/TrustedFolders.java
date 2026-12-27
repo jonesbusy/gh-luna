@@ -68,7 +68,7 @@ public final class TrustedFolders {
      * Trusts {@code folder}, a real path, from now on, as long as its configuration and hooks keep {@code fingerprint}.
      * It is trusted in this run even when the file cannot be written.
      */
-    public void add(Path folder, String fingerprint) throws IOException {
+    public synchronized void add(Path folder, String fingerprint) throws IOException {
         if (!fingerprint.matches("sha256:[0-9a-f]{64}")) {
             throw new IllegalArgumentException("Not a fingerprint");
         }

@@ -869,6 +869,12 @@ public final class AppModel {
         record TrustAgentFolder(long requestId, AgentTrust.Inspection seen) implements Effect {}
 
         /**
+         * Lets git run in the folder, whose own configuration or hooks the user was shown, so that an agent can too:
+         * {@link AgentModel#onAgentFolderTrusted}. Writes only gh-luna's own list of trusted folders.
+         */
+        record TrustGitFolder(long requestId, Path folder) implements Effect {}
+
+        /**
          * Asks the agent, read-only, after the user confirmed it. Its events come back grouped, by {@code runId}:
          * {@link AgentModel#onAgentEvents}, or {@link AgentModel#onAgentNotStarted} when nothing ran.
          *
@@ -1360,6 +1366,17 @@ public final class AppModel {
         @Override
         public Optional<Path> localClone(RepoRef repo) {
             return AppModel.this.localClone(repo);
+        }
+
+        @Override
+        public List<LocalClone> clones() {
+            List<LocalClone> locals = state.picker().locals();
+            return enclosing
+                    .filter(clone ->
+                            locals.stream().noneMatch(local -> local.path().equals(clone.path())))
+                    .map(clone ->
+                            Stream.concat(Stream.of(clone), locals.stream()).toList())
+                    .orElse(locals);
         }
 
         @Override
@@ -6535,6 +6552,7 @@ public final class AppModel {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
             answerList(current -> current.withLocals(locals));
+            agents.onClones();
         }
     }
 

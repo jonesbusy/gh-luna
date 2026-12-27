@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -18,6 +19,13 @@ final class CloneFixtures {
     static final Path CLONE = ROOT.resolve("gh-luna");
 
     private CloneFixtures() {}
+
+    /** A clone of {@code repo} the scan finds, in a folder of its owner. */
+    static LocalClone local(String repo) {
+        RepoRef ref = RepoRef.parse(repo).orElseThrow();
+        Remote remote = new Remote("origin", "git@github.com:" + repo + ".git");
+        return new LocalClone(ref, ROOT.resolve(repo), new Match(remote, ref));
+    }
 
     static AppModel insideAClone(GitStatus status) {
         return insideAClone(status, new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main"));

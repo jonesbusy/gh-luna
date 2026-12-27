@@ -75,14 +75,16 @@ class AgentModelTest {
     }
 
     @Test
-    void elsewhereColonOpensTheAgentsScreen() {
+    void elsewhereColonOnlySaysThereIsNothingToAskAbout() {
         AppModel model = overview();
         model.update(Command.TAB_PULLS);
 
-        assertInstanceOf(Effect.CheckAgents.class, model.update(Command.AGENT));
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
 
+        assertEquals(new AgentPopup.Refused(AgentModel.NOTHING_TO_ASK), popup(model));
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
+        model.update(Command.CLOSE_OVERLAY);
         assertTrue(agents(model).popup().isEmpty());
-        assertEquals(AppState.Screen.AGENTS, model.state().screen());
     }
 
     @Test
@@ -331,8 +333,8 @@ class AgentModelTest {
         assertEquals("Maven.", ended.answer());
         assertTrue(agents(model).reported().orElseThrow().summary(TestClock.NOW).contains("answered"));
 
-        // : on the dashboard opens the agents screen on it, and Enter reads it; it is no longer announced
-        model.update(Command.AGENT);
+        // ; on the dashboard opens the agents screen on it, and Enter reads it; it is no longer announced
+        model.update(Command.SHOW_AGENTS);
         assertEquals(AppState.Screen.AGENTS, model.state().screen());
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);

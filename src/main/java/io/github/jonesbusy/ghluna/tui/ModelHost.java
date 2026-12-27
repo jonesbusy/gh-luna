@@ -1,11 +1,13 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
@@ -39,6 +41,9 @@ interface ModelHost {
     Effect backTo(Optional<RepoPopup> popup);
 
     Optional<Path> localClone(RepoRef repo);
+
+    /** Every clone the scan found so far, with the one gh-luna was started in. */
+    List<LocalClone> clones();
 
     boolean changeRunsInOpenRepo();
 
