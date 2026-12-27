@@ -65,8 +65,16 @@ final class AgentModel {
     /** Why the trust just given to git counts for this session only, said once a question can be typed. */
     private Optional<String> gitUnsaved = Optional.empty();
 
-    /** The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. */
-    private AgentState agents = AgentState.NONE;
+    /**
+     * The coding agents asked, and their popup: kept whatever the screen, as a run goes on behind it. Written on the
+     * screen's thread only; a removal reads it from its own, just before it runs.
+     */
+    private volatile AgentState agents = AgentState.NONE;
+
+    /** The read of the runs' checkouts git answers now, or 0; one asked meanwhile waits for its end. */
+    private long checkoutsRead;
+
+    private boolean checkoutsChanged;
 
     /** Asynchronous closes from one confirmation can finish in any order. */
     private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed, int kept) {
@@ -94,6 +102,45 @@ final class AgentModel {
 
     AgentState state() {
         return agents;
+    }
+
+    /** Asks git which branch each run has checked out: one read at a time, as an agent at work changes its record often. */
+    Effect readCheckouts() {
+        if (agents.runs().isEmpty()) {
+            return Effect.NONE;
+        }
+        if (checkoutsRead != 0) {
+            checkoutsChanged = true;
+            return Effect.NONE;
+        }
+        checkoutsRead = host.nextId();
+        checkoutsChanged = false;
+        Map<Path, Path> folders = new HashMap<>();
+        agents.runs().forEach(run -> folders.put(run.folder(), cloneOf(run)));
+        return new Effect.ReadCheckouts(checkoutsRead, folders);
+    }
+
+    /** The read of the checkouts under way, or 0. */
+    long readsCheckouts() {
+        return checkoutsRead;
+    }
+
+    /** What git said of the folders of the runs. */
+    public Effect onCheckouts(long requestId, Map<Path, AgentState.Checkout> found) {
+        if (requestId != checkoutsRead) {
+            return Effect.NONE;
+        }
+        checkoutsRead = 0;
+        agents = agents.withCheckouts(found);
+        return checkoutsChanged ? readCheckouts() : Effect.NONE;
+    }
+
+    /** The run did something: its worktree may have another branch now. A question's clone is read once. */
+    private Effect rereadCheckout(long runId) {
+        return agents.run(runId)
+                .filter(run -> run.hasWorktree() || !agents.checkouts().containsKey(run.folder()))
+                .map(_ -> readCheckouts())
+                .orElse(Effect.NONE);
     }
 
     /** The list on screen shows how each run ended. */
@@ -921,7 +968,7 @@ final class AgentModel {
                 });
             case LINKED ->
                 Optional.of(host.openTextLinks(
-                        ConversationLinks.listed(run, host.state().open(), host.width()), run.repo()));
+                        ConversationLinks.listed(run, agents, host.state().open(), host.width()), run.repo()));
             default -> Optional.empty();
         };
     }
@@ -1263,7 +1310,7 @@ final class AgentModel {
      */
     public Effect onAgentEvents(long runId, List<AgentEvent> events) {
         agents.asking(runId).ifPresent(run -> updateRun(run.with(events, now())));
-        return Effect.NONE;
+        return rereadCheckout(agents.asking(runId).map(AgentQuestion::id).orElse(0L));
     }
 
     /** Nothing ran: the reason shows where the answer would have. */
@@ -1322,9 +1369,11 @@ final class AgentModel {
 
     /** The agent of a write task runs in its tab: its first message goes, unless {@code x} dropped it meanwhile. */
     public Effect onLaunched(long id, Agents.Opened opened) {
-        onTabOpened(id, opened);
+        tabbed(id).ifPresent(run -> updateRun(run.tabOpened(opened.tab(), opened.session(), opened.ready(), now())));
         AgentQuestion run = agents.run(id).orElseThrow();
-        return talk(run, run.inTab().orElseThrow().waiting().map(AgentQuestion.Pending::text), false);
+        return Effect.all(
+                talk(run, run.inTab().orElseThrow().waiting().map(AgentQuestion.Pending::text), false),
+                readCheckouts());
     }
 
     /** Take up newly discovered tabs once, even when two instances have them open. */
@@ -1354,6 +1403,7 @@ final class AgentModel {
             agents = existing.isPresent() ? agents.with(run) : agents.started(run);
             watches.add(talk(run, Optional.empty(), false));
         }
+        watches.add(readCheckouts());
         return Effect.all(watches);
     }
 
@@ -1452,7 +1502,7 @@ final class AgentModel {
     /** Its tab is open, beside gh-luna, with the agent's id of the conversation. */
     public Effect onTabOpened(long runId, Agents.Opened opened) {
         tabbed(runId).ifPresent(run -> updateRun(run.tabOpened(opened.tab(), opened.session(), opened.ready(), now())));
-        return Effect.NONE;
+        return rereadCheckout(runId);
     }
 
     /** Its tab did not open, or a message could not go: the reason shows, and nothing more is sent. */
@@ -1468,7 +1518,7 @@ final class AgentModel {
             clearTabNote(runId);
         }
         tabbed(runId).ifPresent(run -> updateRun(run.tabState(state, working, now())));
-        return Effect.NONE;
+        return rereadCheckout(runId);
     }
 
     /** A message went, and Herdr {@code accepted} it or did not say. One already in the record changes nothing. */
@@ -1486,7 +1536,7 @@ final class AgentModel {
     /** The agent's own record changed: the conversation shows as it holds it, the messages typed in the tab included. */
     public Effect onAgentRecorded(long runId, Conversation conversation) {
         tabbed(runId).ifPresent(run -> updateRun(run.recorded(conversation, now())));
-        return Effect.NONE;
+        return rereadCheckout(runId);
     }
 
     /** {@code t}: the focus is in the tab, or why it is not. */
@@ -1790,7 +1840,8 @@ final class AgentModel {
         if (run.isEmpty()) {
             return Effect.NONE;
         }
-        TextLinks links = ConversationLinks.listed(run.get(), host.state().open(), host.width());
+        TextLinks links =
+                ConversationLinks.listed(run.get(), agents, host.state().open(), host.width());
         if (links.rows().isEmpty()) {
             setAgentList(agents.list()
                     .withNote(

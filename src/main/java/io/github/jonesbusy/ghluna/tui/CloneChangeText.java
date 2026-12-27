@@ -84,20 +84,21 @@ final class CloneChangeText {
                 || change instanceof CloneChange.RemoveWorktrees;
     }
 
-    /** The worktrees a removal takes, the first few and how many more, one line each, for the confirmation. */
+    /** The worktrees a removal takes, the first few and how many more, then those that stay, one line each. */
     static List<String> listed(CloneChange change) {
-        if (!(change instanceof CloneChange.RemoveWorktrees remove)
-                || remove.worktrees().size() < 2) {
+        if (!(change instanceof CloneChange.RemoveWorktrees remove)) {
             return List.of();
         }
         List<String> lines = new ArrayList<>();
-        List<GitWorktree> worktrees = remove.worktrees();
+        // The question names a single one
+        List<GitWorktree> worktrees = remove.worktrees().size() < 2 ? List.of() : remove.worktrees();
         for (GitWorktree worktree : worktrees.subList(0, Math.min(LISTED, worktrees.size()))) {
             lines.add(worktree.path() + " (" + worktree.what() + ")");
         }
         if (worktrees.size() > LISTED) {
             lines.add("and " + (worktrees.size() - LISTED) + " more");
         }
+        remove.kept().forEach(kept -> lines.add("! stays: " + kept.said()));
         return List.copyOf(lines);
     }
 }

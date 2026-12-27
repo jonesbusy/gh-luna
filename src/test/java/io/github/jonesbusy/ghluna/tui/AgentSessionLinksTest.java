@@ -19,7 +19,10 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -420,5 +423,95 @@ class AgentSessionLinksTest {
 
         model.update(Command.LINKED);
         assertEquals(Optional.of(id), shown(model));
+    }
+
+    /** git says the worktree of every run has {@code branch} checked out. */
+    private static void checkedOut(AppModel model, String branch) {
+        Effect.ReadCheckouts read = Effects.find(model.agents().readCheckouts(), Effect.ReadCheckouts.class);
+        Map<Path, AgentState.Checkout> found = new HashMap<>();
+        read.folders()
+                .forEach((folder, clone) ->
+                        found.put(folder, new AgentState.Checkout(folder, clone, Optional.of(branch))));
+        model.agents().onCheckouts(read.requestId(), found);
+    }
+
+    /** The pull requests tab, with #42 from {@code branch}. The recovery's own read of the checkouts is answered. */
+    private static AppModel pulls(WorkItem pull, AgentTasks.Recovered saved) {
+        AppModel model = overview();
+        Effect started = model.agents().recovered(model.state().agents().list().checkId(), List.of(saved));
+        model.agents()
+                .onCheckouts(Effects.find(started, Effect.ReadCheckouts.class).requestId(), Map.of());
+        model.onPulls(model.state().open().listsId(), new Items.Ready(List.of(pull)));
+        model.update(Command.TAB_PULLS);
+        return model;
+    }
+
+    @Test
+    void aPullRequestIsMarkedByTheTaskThatSwitchedToItsBranch() {
+        AppModel model = pulls(onBranch("feat/topic"), working(TASK));
+        assertFalse(ScreensGoldenTest.frame(model, 100, 24).contains("⋯ agent "));
+        assertFalse(hinted(model, "J", "session"));
+
+        checkedOut(model, "feat/topic");
+        assertTrue(ScreensGoldenTest.frame(model, 100, 24).contains("⋯ agent "));
+        assertTrue(hinted(model, "J", "session"));
+        model.update(Command.LINKED);
+        assertEquals(Optional.of(run(model).id()), shown(model));
+        assertTrue(hinted(model, "J", "links"), "and J there lists the pull request");
+        model.update(Command.CLOSE_OVERLAY);
+
+        checkedOut(model, "feat/next");
+        assertFalse(ScreensGoldenTest.frame(model, 100, 24).contains("⋯ agent "), "it moved on");
+    }
+
+    @Test
+    void aForksBranchOfTheSameNameIsNotMarked() {
+        WorkItem own = onBranch("feat/topic");
+        WorkItem fork = new WorkItem(
+                own.kind(),
+                own.repo(),
+                own.number(),
+                own.title(),
+                own.author(),
+                own.state(),
+                own.draft(),
+                own.branch(),
+                own.labels(),
+                own.updatedAt(),
+                own.url(),
+                own.labelColors(),
+                own.pinned(),
+                own.family(),
+                own.assignees(),
+                own.createdAt(),
+                own.review(),
+                own.checks(),
+                own.stack(),
+                true);
+        AppModel model = pulls(fork, working(TASK));
+        checkedOut(model, "feat/topic");
+        assertFalse(ScreensGoldenTest.frame(model, 100, 24).contains("⋯ agent "));
+        assertFalse(hinted(model, "J", "session"));
+    }
+
+    @Test
+    void aReadOnlyQuestionOnTheBranchDoesNotMarkItsPullRequest() {
+        AppModel model = pulls(onBranch("feat/topic"), saved(reading(""), false, Tab.State.READY, true));
+        checkedOut(model, "feat/topic");
+        assertFalse(ScreensGoldenTest.frame(model, 100, 24).contains("⋯ agent "));
+    }
+
+    @Test
+    void theCheckoutsAreReadAgainWhenTheAgentDidSomethingOneReadAtATime() {
+        AppModel model = with(working(TASK));
+        // The recovery asked already: what happens meanwhile waits for its answer
+        long first = model.agents().readsCheckouts();
+        assertEquals(Effect.NONE, model.agents().onTabState(run(model).id(), Tab.State.BLOCKED, false));
+        assertEquals(Effect.NONE, model.agents().onCheckouts(first + 1000, Map.of()), "another read's answer");
+        Effect again = model.agents().onCheckouts(first, Map.of());
+        long second = assertInstanceOf(Effect.ReadCheckouts.class, again).requestId();
+        assertEquals(Effect.NONE, model.agents().onCheckouts(second, Map.of()));
+        assertInstanceOf(
+                Effect.ReadCheckouts.class, model.agents().onTabState(run(model).id(), Tab.State.READY, true));
     }
 }

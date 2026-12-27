@@ -416,6 +416,13 @@ public class Git {
      */
     public String change(Path repository, CloneChange change, BiConsumer<Integer, Integer> progress)
             throws IOException {
+        return change(repository, change, progress, _ -> Optional.empty());
+    }
+
+    /** The same, asking {@code check} about each worktree just before it is removed. */
+    public String change(
+            Path repository, CloneChange change, BiConsumer<Integer, Integer> progress, Kept.Check<GitWorktree> check)
+            throws IOException {
         return switch (change) {
             case CloneChange.Stash stash -> stash(repository, stash);
             case CloneChange.ApplyStash apply -> applyStash(repository, apply);
@@ -434,7 +441,7 @@ public class Git {
             }
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
-            case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove.worktrees(), progress);
+            case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove, progress, check);
             case CloneChange.PruneWorktrees _ -> {
                 run(repository, List.of("worktree", "prune"));
                 yield "Pruned the worktrees whose folders are gone.";
@@ -573,10 +580,15 @@ public class Git {
 
     /**
      * Checks and removes the worktrees, {@link #PARALLEL_REMOVALS} at once. One that is locked, that
-     * changed branch since it was confirmed, or that git refuses is left, and the others still go. Fails with what was removed and why each one left when any is left.
+     * changed branch since it was confirmed, or that {@code check} or git refuses is left, and the others still go. Fails with what was removed and why each one left when any is left.
      */
-    private String removeWorktrees(Path repository, List<GitWorktree> worktrees, BiConsumer<Integer, Integer> progress)
+    private String removeWorktrees(
+            Path repository,
+            CloneChange.RemoveWorktrees remove,
+            BiConsumer<Integer, Integer> progress,
+            Kept.Check<GitWorktree> check)
             throws IOException {
+        List<GitWorktree> worktrees = remove.worktrees();
         if (worktrees.isEmpty()) {
             throw new IOException("No worktree to remove");
         }
@@ -584,34 +596,38 @@ public class Git {
         List<Optional<IOException>> outcomes = runAll(
                 worktrees,
                 PARALLEL_REMOVALS,
-                worktree -> removeWorktree(repository, worktree, listed),
+                worktree -> removeWorktree(repository, worktree, listed, check),
                 done -> progress.accept(done, worktrees.size()));
         int removed = 0;
         List<String> reasons = new ArrayList<>();
         for (int i = 0; i < outcomes.size(); i++) {
             Optional<IOException> outcome = outcomes.get(i);
             // Git first reads the entry of every worktree, and fails when another removal is deleting one
-            if (outcome.isEmpty() || (worktrees.size() > 1 && removedAlone(repository, worktrees.get(i), listed))) {
+            if (outcome.isEmpty()
+                    || (worktrees.size() > 1 && removedAlone(repository, worktrees.get(i), listed, check))) {
                 removed++;
             } else {
                 reasons.add(outcome.get().getMessage());
             }
         }
+        remove.kept().forEach(kept -> reasons.add(kept.said()));
+        int asked = worktrees.size() + remove.kept().size();
         if (reasons.isEmpty()) {
             return removed == 1
                     ? "Removed the worktree " + worktrees.getFirst().path() + "."
                     : "Removed " + removed + " worktrees.";
         }
-        if (worktrees.size() == 1) {
+        if (asked == 1) {
             throw new IOException(reasons.getFirst());
         }
         throw new IOException(
-                "removed " + removed + " of " + worktrees.size() + " worktrees, left: " + String.join("; ", reasons));
+                "removed " + removed + " of " + asked + " worktrees, left: " + String.join("; ", reasons));
     }
 
-    private boolean removedAlone(Path repository, GitWorktree worktree, List<GitWorktree> listed) {
+    private boolean removedAlone(
+            Path repository, GitWorktree worktree, List<GitWorktree> listed, Kept.Check<GitWorktree> check) {
         try {
-            removeWorktree(repository, worktree, listed);
+            removeWorktree(repository, worktree, listed, check);
             return true;
         } catch (IOException stillRefused) {
             return false;
@@ -619,7 +635,9 @@ public class Git {
     }
 
     /** Forced, so that uncommitted changes go too: the worktree must still be the one the user confirmed. */
-    private void removeWorktree(Path repository, GitWorktree confirmed, List<GitWorktree> listed) throws IOException {
+    private void removeWorktree(
+            Path repository, GitWorktree confirmed, List<GitWorktree> listed, Kept.Check<GitWorktree> check)
+            throws IOException {
         Path path = confirmed.path();
         GitWorktree now = listed.stream()
                 .filter(worktree -> worktree.path().equals(path))
@@ -639,6 +657,10 @@ public class Git {
         }
         if (Files.exists(path) && Files.isSameFile(repository, path)) {
             throw new IOException("The overview shows " + path + ": open another worktree first");
+        }
+        Optional<String> refusal = check.refusal(confirmed);
+        if (refusal.isPresent()) {
+            throw new IOException(new Kept(path.toString(), refusal.get()).said());
         }
         run(repository, List.of("worktree", "remove", "--force", "--", path.toString()));
     }
@@ -1107,45 +1129,87 @@ public class Git {
      * any branch is left.
      */
     public String deleteBranches(Path repository, List<BranchDeletion> deletions) throws IOException {
-        if (deletions.size() == 1) {
+        return deleteBranches(repository, deletions, List.of(), _ -> Optional.empty());
+    }
+
+    /**
+     * The same, asking {@code check} about each branch just before it goes, on its remote first. The summary names those
+     * it refuses, and the {@code kept} ones, which were marked but stay.
+     */
+    public String deleteBranches(
+            Path repository, List<BranchDeletion> deletions, List<Kept> kept, Kept.Check<BranchDeletion> check)
+            throws IOException {
+        if (deletions.size() == 1 && kept.isEmpty()) {
+            Optional<String> refusal = check.refusal(deletions.getFirst());
+            if (refusal.isPresent()) {
+                throw new IOException(refusal.get());
+            }
             return deleteBranch(repository, deletions.getFirst());
         }
         return deleteAll(
                 deletions,
+                kept,
+                check,
                 deletion -> deleteRemote(repository, deletion),
                 deletion -> deleteLocal(repository, deletion),
                 BranchDeletion::branch,
                 "branches");
     }
 
+    /** One that must stay: the summary says why for each, as the reasons differ. */
+    private static final class KeptException extends IOException {
+        KeptException(String why) {
+            super(why);
+        }
+    }
+
     /**
      * Runs the pushes that delete on the remote side by side, then deletes here, one after another, what each one let go.
      */
     private static <T> String deleteAll(
-            List<T> deletions, Job<T> remote, Job<T> local, Function<T, String> name, String noun) throws IOException {
-        List<Optional<IOException>> pushed = runAll(deletions, PARALLEL_PUSHES, remote, _ -> {});
-        List<String> failed = new ArrayList<>();
-        String reason = "";
+            List<T> deletions,
+            List<Kept> kept,
+            Kept.Check<T> check,
+            Job<T> remote,
+            Job<T> local,
+            Function<T, String> name,
+            String noun)
+            throws IOException {
+        Job<T> checked = deletion -> {
+            Optional<String> refusal = check.refusal(deletion);
+            if (refusal.isPresent()) {
+                throw new KeptException(refusal.get());
+            }
+            remote.run(deletion);
+        };
+        List<Optional<IOException>> pushed = runAll(deletions, PARALLEL_PUSHES, checked, _ -> {});
+        List<String> failed = new ArrayList<>(kept.stream().map(Kept::name).toList());
+        List<String> reasons = new ArrayList<>(kept.stream().map(Kept::said).toList());
+        boolean explained = false;
         for (int index = 0; index < deletions.size(); index++) {
             T deletion = deletions.get(index);
             Optional<IOException> failure = pushed.get(index);
             if (failure.isEmpty()) {
                 try {
                     local.run(deletion);
-                } catch (IOException kept) {
-                    failure = Optional.of(kept);
+                } catch (IOException refused) {
+                    failure = Optional.of(refused);
                 }
             }
             if (failure.isPresent()) {
                 failed.add(name.apply(deletion));
-                if (reason.isEmpty()) {
-                    reason = name.apply(deletion) + ": " + failure.get().getMessage();
+                // Of git's own failures, often the same for all, the first alone
+                boolean stays = failure.get() instanceof KeptException;
+                if (stays || !explained) {
+                    reasons.add(new Kept(name.apply(deletion), failure.get().getMessage()).said());
+                    explained |= !stays;
                 }
             }
         }
         if (!failed.isEmpty()) {
-            throw new IOException("deleted " + (deletions.size() - failed.size()) + " of " + deletions.size() + " "
-                    + noun + ", " + String.join(", ", failed) + " left (" + reason + ")");
+            int asked = deletions.size() + kept.size();
+            throw new IOException("deleted " + (asked - failed.size()) + " of " + asked + " " + noun + ", "
+                    + String.join(", ", failed) + " left (" + String.join("; ", reasons) + ")");
         }
         return "Deleted " + deletions.size() + " " + noun + ".";
     }
@@ -1630,6 +1694,8 @@ public class Git {
         }
         return deleteAll(
                 deletions,
+                List.of(),
+                _ -> Optional.empty(),
                 deletion -> deleteRemoteTag(repository, deletion),
                 deletion -> deleteLocalTag(repository, deletion),
                 TagDeletion::tag,

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Switch, create or delete a branch ───────────────────────────────────────╮─╮
+│ │ branch  ▏  is: pr: remote:origin                                         │ │
+│ │› feat/one  ? needs you worktree · origin                                 │ │
+│ │  feat/two  ✓ done      worktree · origin                                 │ │
+│ │  free                  local · origin                                    │ │
+╰─│  main                  current · origin                                  │─╯
+╭ │ ───────────────────────────────────────────────────────────────────────  │─╮
+│ │⋯ Asking GitHub for the pull requests                                     │ │
+│ │                                                                          │ │
+│ │ enter switch · space mark · del delete · esc close                       │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  switch  del  delete  esc  close       ⋯ 1 agent · 1 needs you  ✓ 13:00

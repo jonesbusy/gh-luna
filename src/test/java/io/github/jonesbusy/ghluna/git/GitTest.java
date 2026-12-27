@@ -887,6 +887,37 @@ class GitTest {
     }
 
     @Test
+    void aBranchRefusedJustBeforeItsDeletionStaysHereAndOnTheRemote() throws Exception {
+        Path source = source();
+        run(source, "branch", "feature");
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "branch", "a");
+        BranchDeletion feature = new BranchDeletion("feature", false, Optional.of("origin"));
+        Kept.Check<BranchDeletion> check = deletion ->
+                deletion.branch().equals("feature") ? Optional.of("an agent works there") : Optional.empty();
+
+        IOException alone =
+                assertThrows(IOException.class, () -> git.deleteBranches(clone, List.of(feature), List.of(), check));
+        assertEquals("an agent works there", alone.getMessage());
+        IOException partly = assertThrows(
+                IOException.class,
+                () -> git.deleteBranches(
+                        clone,
+                        List.of(new BranchDeletion("a", true, Optional.empty()), feature),
+                        List.of(new Kept("b", "marked")),
+                        check));
+
+        assertEquals(
+                "deleted 1 of 3 branches, b, feature left (b: marked; feature: an agent works there)",
+                partly.getMessage());
+        run(source, "rev-parse", "--verify", "--quiet", "refs/heads/feature");
+        assertEquals(
+                List.of("feature", "main"),
+                git.branches(clone).stream().map(GitBranch::name).toList());
+    }
+
+    @Test
     void moreRemoteTagsThanPushesAtOnceAreAllDeletedHereAndThere() throws Exception {
         Path source = source();
         run(source, "config", "receive.autogc", "false");

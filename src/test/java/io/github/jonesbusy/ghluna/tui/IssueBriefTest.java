@@ -73,15 +73,15 @@ class IssueBriefTest {
                                         true,
                                         List.of(),
                                         true)));
-        return assertInstanceOf(
-                Effect.TabAgent.class,
+        return Effects.find(
                 model.agents()
                         .onLaunched(
                                 launch.id(),
                                 new Agents.Opened(
                                         new Tab("w1:p2", "term_2", "luna-1"),
                                         prepare.task().session(),
-                                        true)));
+                                        true)),
+                Effect.TabAgent.class);
     }
 
     private static AgentQuestion run(AppModel model) {

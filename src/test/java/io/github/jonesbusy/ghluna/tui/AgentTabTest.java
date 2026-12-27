@@ -935,9 +935,9 @@ class AgentTabTest {
         var launch = assertInstanceOf(
                 Effect.LaunchTask.class, model.agents().onAgentFolderTrusted(prepare.id(), Optional.empty()));
         assertEquals(task, launch.task());
-        var talk = assertInstanceOf(
-                Effect.TabAgent.class,
-                model.agents().onLaunched(launch.id(), new Agents.Opened(TAB, task.session(), true)));
+        var talk = Effects.find(
+                model.agents().onLaunched(launch.id(), new Agents.Opened(TAB, task.session(), true)),
+                Effect.TabAgent.class);
         assertEquals(task.folder(), talk.folder());
         assertEquals(Optional.of("Fix the build"), talk.message());
         model.agents().onTabSubmitted(launch.id(), "Fix the build", true);
@@ -1341,8 +1341,7 @@ class AgentTabTest {
         var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
         AgentTask task = task();
         var saved = new AgentTasks.Recovered(task, false, TAB, new Tab.Look(Tab.State.READY, true, 1));
-        var watch =
-                assertInstanceOf(Effect.TabAgent.class, model.agents().recovered(check.requestId(), List.of(saved)));
+        var watch = Effects.find(model.agents().recovered(check.requestId(), List.of(saved)), Effect.TabAgent.class);
         assertTrue(watch.message().isEmpty());
         assertEquals(task.source(), watch.folder());
         assertTrue(run(model).task().isEmpty());

@@ -168,6 +168,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final FeedFilterFile feedFilter = FeedFilterFile.user();
     private final AgentWork agents;
     private final AgentTasks tasks;
+    private final AgentCheckouts checkouts;
 
     private static final String JLINE_PROVIDER = "org.jline.terminal.provider";
 
@@ -215,6 +216,10 @@ public final class GhLunaApp extends ToolkitApp {
         tasks = new AgentTasks(git, trust, agents);
         this.agents = new AgentWork(AgentWork.of(agents, trust, tasks), new AgentAnswers());
         this.model = model;
+        checkouts = new AgentCheckouts(
+                git,
+                () -> model.agents().state(),
+                run -> tasks.busy(run.inTab().flatMap(AgentQuestion.InTab::tab).orElseThrow(), run.folder()));
         this.finder = finder;
         this.lister = lister;
         this.infos = infos;
@@ -892,6 +897,11 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case AppModel.Effect.RemoveTask remove ->
                 agents.removeTask(remove.id(), remove.task(), remove.tab(), remove.discard());
+            case AppModel.Effect.ReadCheckouts read ->
+                background("gh-luna-checkouts", () -> {
+                    Map<Path, AgentState.Checkout> found = checkouts.read(read.folders());
+                    post(() -> run(model.agents().onCheckouts(read.requestId(), found)));
+                });
             case AppModel.Effect.CheckAgents check ->
                 background("gh-luna-agents-check", () -> {
                     agents.check(check.requestId());
@@ -1472,7 +1482,12 @@ public final class GhLunaApp extends ToolkitApp {
             case CREATE_BRANCH ->
                 git.createBranch(clone(operation), operation.branch().orElseThrow());
             case UPDATE_DEFAULT -> git.updateBranch(clone(operation), operation.defaultBranch());
-            case DELETE_BRANCH -> git.deleteBranches(clone(operation), operation.deletions());
+            case DELETE_BRANCH ->
+                git.deleteBranches(
+                        clone(operation),
+                        operation.deletions(),
+                        operation.kept(),
+                        deletion -> checkouts.keepsBranch(clone(operation), deletion.branch()));
             case PUSH ->
                 operation.remote().isPresent()
                         ? git.push(clone(operation), operation.remote().get(), true)
@@ -2323,7 +2338,8 @@ public final class GhLunaApp extends ToolkitApp {
                         return git.change(
                                 change.checkout(),
                                 change.change(),
-                                (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)));
+                                (done, total) -> post(() -> model.onCloneProgress(change.requestId(), done, total)),
+                                worktree -> checkouts.keepsWorktree(worktree.path()));
                     } finally {
                         // Some may have gone even when git refused others
                         if (change.change() instanceof CloneChange.RemoveWorktrees remove) {
