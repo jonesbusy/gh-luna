@@ -12324,7 +12324,7 @@ public final class AppModel {
      * repository, and Enter never opens the browser.
      */
     private Effect alertCommand(RepoPopup.Security security, RepoPopup.Security.AlertPage page, Command command) {
-        int visible = AppView.alertTextRows(height, page.alert());
+        int visible = SecurityView.alertTextRows(height, page.alert());
         int last = CommentText.layout(
                                 alertDescription(page.alert(), AppView.readerTextWidth(width)),
                                 AppView.readerTextWidth(width),
@@ -12423,7 +12423,7 @@ public final class AppModel {
 
     /** A code scanning alert's rule help, under its whole message when the message's fact row cannot show it all. */
     private static String scanningDescription(CodeScanningAlert alert, int textWidth) {
-        if (AppView.messageFits(alert, textWidth)) {
+        if (SecurityView.messageFits(alert, textWidth)) {
             return alert.description();
         }
         String help = alert.description().strip();

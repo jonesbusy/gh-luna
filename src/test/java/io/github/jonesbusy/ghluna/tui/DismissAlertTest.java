@@ -120,7 +120,7 @@ class DismissAlertTest {
         assertEquals(
                 "Dismiss the Dependabot alert #5 in octocat/gh-luna as “Risk is tolerable to this project”,"
                         + " with the comment “only in quick tests”?",
-                AppView.dismissalQuestion(PullFixtures.GH_LUNA, dismissal(model)));
+                SecurityView.dismissalQuestion(PullFixtures.GH_LUNA, dismissal(model)));
 
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
         assertEquals(PullFixtures.GH_LUNA, dismiss.repo());
@@ -163,7 +163,7 @@ class DismissAlertTest {
         assertEquals(
                 "Dismiss the Dependabot alert #5 in octocat/gh-luna as “A fix has already been started”,"
                         + " with no comment?",
-                AppView.dismissalQuestion(PullFixtures.GH_LUNA, dismissal(model)));
+                SecurityView.dismissalQuestion(PullFixtures.GH_LUNA, dismissal(model)));
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
         assertEquals(Optional.empty(), dismiss.comment());
     }
