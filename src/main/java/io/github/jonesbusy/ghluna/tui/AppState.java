@@ -35,7 +35,8 @@ public record AppState(
         Optional<Doctor> doctor,
         Optional<StackMerge> stackMerge,
         AgentState agents,
-        ProfileModel.Page profile) {
+        ProfileModel.Page profile,
+        String profileBack) {
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
@@ -68,7 +69,8 @@ public record AppState(
                 Optional.empty(),
                 Optional.empty(),
                 AgentState.NONE,
-                null);
+                null,
+                "");
     }
 
     /**
@@ -178,6 +180,7 @@ public record AppState(
         Optional<StackMerge> stackMerge = AppState.this.stackMerge;
         AgentState agents = AppState.this.agents;
         ProfileModel.Page profile = AppState.this.profile;
+        String profileBack = AppState.this.profileBack;
 
         AppState made() {
             return new AppState(
@@ -198,7 +201,8 @@ public record AppState(
                     doctor,
                     stackMerge,
                     agents,
-                    profile);
+                    profile,
+                    profileBack);
         }
     }
 
@@ -287,12 +291,13 @@ public record AppState(
         return copy(next -> next.doctor = value);
     }
 
-    AppState withProfile(ProfileModel.Page page) {
-        return page == null
+    AppState withProfile(ProfileModel.Page page, String back) {
+        return page == null && back.isEmpty()
                 ? this
                 : copy(next -> {
                     next.profile = page;
-                    next.screen = Screen.PROFILE;
+                    next.profileBack = back;
+                    if (page != null) next.screen = Screen.PROFILE;
                 });
     }
 

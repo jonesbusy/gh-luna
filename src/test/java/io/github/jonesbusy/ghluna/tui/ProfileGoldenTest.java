@@ -1,7 +1,9 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.ProfileClient.Pin;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
 import io.github.jonesbusy.ghluna.github.RepoListing.Owners;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -17,6 +19,43 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class ProfileGoldenTest {
+    @Test
+    void retrace() {
+        var model = PullFixtures.openPull(PullFixtures.withComments(PullFixtures.clean(), List.of(), List.of()));
+        var before = model.state();
+        model.profiles.show(101, "Alice");
+        model.profiles.answer(
+                101,
+                Optional.of(new Profile(
+                        "Alice",
+                        false,
+                        "",
+                        "",
+                        "",
+                        "",
+                        1,
+                        List.of(new Pin("Alice/demo", "", "", 1)),
+                        "",
+                        "",
+                        "",
+                        false,
+                        null,
+                        null,
+                        "",
+                        List.of("Org"),
+                        false)),
+                "");
+        for (var screen : List.of(AppState.Screen.REPOSITORY, AppState.Screen.PICKER, AppState.Screen.PROFILE)) {
+            model.update(Command.MOVE_DOWN);
+            model.update(Command.OPEN);
+            assertEquals(screen, model.state().screen());
+            assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to @Alice")));
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals("Alice", model.state().profile().login());
+        }
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before.open(), model.state().open());
+    }
 
     private static final AppView MONO = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
     private static final AppView COLOUR = new AppView(Theme.RGB, "1.2.3", TestClock.FIXED);
