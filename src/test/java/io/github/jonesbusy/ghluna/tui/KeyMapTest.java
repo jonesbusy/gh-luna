@@ -16,6 +16,11 @@ import org.junit.jupiter.api.Test;
 
 class KeyMapTest {
     @Test
+    void scopeProfile() {
+        assertTrue(KeyMap.CONTEXT_HINTS.contains(new KeyMap.Hint("tab", "profile")));
+    }
+
+    @Test
     void onlyRemovableAnswersOfferDelete() {
         KeyMap.Hint remove = new KeyMap.Hint("del", "remove");
         assertTrue(KeyMap.agentEndedHints(true, true, true, true).contains(remove));

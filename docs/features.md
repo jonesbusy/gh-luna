@@ -1747,3 +1747,7 @@ It never edits another person's comment. The file viewer never writes. `e` hands
 
 Its own files are written without a popup, since they change nothing in a repository or on GitHub: the
 [saved lists](configuration.md#saved-lists) and the [feed filter](configuration.md#feed-filter).
+
+## Profiles
+
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.

@@ -573,3 +573,7 @@
 
 - TamboUI loads its key bindings and backends from resources. A new resource or provider must be listed in
   `quarkus.native.resources.includes` (see [release and native](release-and-native.md)).
+
+## Profiles
+
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.

@@ -254,3 +254,7 @@ ignores it: pasted text never runs as keys. A name you type to confirm a deletio
 A terminal or a multiplexer without bracketed paste sends pasted text as keys. In an editor that still types it, but
 anywhere else each letter runs as a command. Turn bracketed paste on (tmux passes it through with `paste-buffer -p`,
 and most terminals have it on), or paste only into an editor.
+
+## Profiles
+
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.

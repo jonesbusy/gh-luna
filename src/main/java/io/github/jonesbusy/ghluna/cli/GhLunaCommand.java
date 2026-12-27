@@ -84,6 +84,9 @@ public class GhLunaCommand implements Callable<Integer> {
     BranchClient branches;
 
     @Inject
+    io.github.jonesbusy.ghluna.github.ProfileClient profiles;
+
+    @Inject
     CommitClient commits;
 
     @Inject
@@ -179,6 +182,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         labels,
                         issues,
                         branches,
+                        profiles,
                         commits,
                         actions,
                         releases,

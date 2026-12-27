@@ -215,6 +215,7 @@ final class AgentView {
     /** Where Esc goes from the agents screen, as its hint names it. */
     private static String backName(AgentList.Back back, AppState state) {
         return switch (back.target(Optional.ofNullable(state.open()).map(open -> open.repo()))) {
+            case PROFILE -> "profile";
             case DASHBOARD, AGENTS -> "dashboard";
             case INBOX -> "inbox";
             case FEED -> "feed";

@@ -1,0 +1,83 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
+import io.github.jonesbusy.ghluna.github.RepoListing.Owners;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+class ProfileGoldenTest {
+
+    private static final AppView MONO = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
+    private static final AppView COLOUR = new AppView(Theme.RGB, "1.2.3", TestClock.FIXED);
+
+    private static String frame(AppView view, AppState state, int width, int height) {
+        return Frames.toPlainText(Frames.render(view.render(state, width, height), width, height))
+                .replace('\\', '/');
+    }
+
+    private static void assertFrame(String name, AppState state, int width, int height) throws IOException {
+        String actual = frame(MONO, state, width, height);
+        if (Boolean.getBoolean("golden.update")) {
+            // The file is first available on the test classpath on the next build.
+            Files.writeString(Path.of("src/test/resources/golden", name), actual);
+            return;
+        }
+        try (InputStream in =
+                Objects.requireNonNull(ProfileGoldenTest.class.getResourceAsStream("/golden/" + name), name)) {
+            assertEquals(new String(in.readAllBytes(), StandardCharsets.UTF_8), actual);
+        }
+        assertEquals(actual, frame(COLOUR, state, width, height), "colour adds nothing the text lacks");
+    }
+
+    @Test
+    void profiles() throws Exception {
+        var model = new AppModel(
+                new AppModel.Startup(Path.of("."), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        model.onOwners(model.state().picker().requestId(), new Owners("Alice", "test", List.of()));
+        var before = model.state();
+        var load = (Effect.LoadProfile) model.update(Command.LINKED);
+        model.profiles.answer(load.requestId(), Optional.empty(), "");
+        assertFrame("profile-missing-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, model.state());
+        model.profiles.show(10, "Alice");
+        model.profiles.answer(10, Optional.empty(), "Access denied");
+        assertFrame("profile-error-80x24.txt", model.state(), 80, 24);
+        for (String kind : List.of("user", "org", "empty")) {
+            boolean org = kind.equals("org");
+            var p = new Profile(
+                    "Alice",
+                    org,
+                    kind.equals("empty") ? "" : "Alice Example",
+                    "",
+                    "",
+                    "",
+                    0,
+                    List.of(),
+                    "",
+                    "",
+                    "",
+                    false,
+                    null,
+                    null,
+                    "",
+                    List.of(),
+                    org);
+            model.profiles.show(11, "Alice");
+            model.profiles.answer(11, Optional.of(p), "");
+            assertFrame("profile-" + kind + "-80x24.txt", model.state(), 80, 24);
+        }
+        assertFrame("profile-narrow-60x16.txt", model.state(), 60, 16);
+    }
+}

@@ -171,6 +171,8 @@ public final class AppModel {
 
     /** What the app loop must do after a transition. */
     public sealed interface Effect {
+        record LoadProfile(long requestId, String login) implements Effect {}
+
         Effect NONE = new Nothing();
         Effect QUIT = new Quit();
 
@@ -1328,8 +1330,13 @@ public final class AppModel {
         }
     }
 
+    final ProfileModel profiles = new ProfileModel();
+
     public AppState state() {
-        return state.withMouseReleased(mouseReleased).withStackMerge(stackMerge).withAgents(agents.state());
+        return state.withMouseReleased(mouseReleased)
+                .withStackMerge(stackMerge)
+                .withAgents(agents.state())
+                .withProfile(profiles.page);
     }
 
     /** The coding agents: their answers go there. */
@@ -1468,7 +1475,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
             case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false), loadInbox()));
-            case INBOX, FEED, PICKER, AGENTS -> picker;
+            case INBOX, FEED, PICKER, PROFILE, AGENTS -> picker;
         };
     }
 
@@ -1484,6 +1491,18 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        if (profiles.page != null) return profiles.act(action, pageRows, nextId());
+        if (state.screen() == Screen.PICKER
+                && !state.helpVisible()
+                && !state.quitAsked()
+                && state.sortMenu().isEmpty()
+                && state.repoAction().isEmpty()
+                && agents.state().popup().isEmpty()
+                && state.doctor().isEmpty()
+                && action == (state.picker().context().open() ? Command.COMPLETE : Command.LINKED))
+            return ProfileModel.owner(state.picker())
+                    .map(login -> profiles.show(nextId(), login))
+                    .orElse(Effect.NONE);
         // The terminal never says when its selection was copied: the next key after it hands the mouse back
         boolean recapture = mouseReleased && action != Command.SELECT_TEXT;
         // Esc then only ends the selection: going back as well would leave the screen just copied from
@@ -1663,7 +1682,7 @@ public final class AppModel {
                             open.work().withBulk(open.work().bulk().withNote(Optional.empty()))));
                 }
             }
-            case PICKER, AGENTS -> {}
+            case PICKER, PROFILE, AGENTS -> {}
         }
     }
 
@@ -2186,6 +2205,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         return switch (state.screen()) {
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> {
                 List<AgentQuestion> rows = agents.state().rows();
                 if (agents.state().list().proposed().isPresent() || pick.index() >= rows.size()) {
@@ -6133,6 +6153,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         Optional<RepoRef> repo = switch (state.screen()) {
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.state().selected().map(AgentQuestion::repo);
             case PICKER ->
                 state.picker().context().open()
@@ -6260,6 +6281,7 @@ public final class AppModel {
                 }
             }
             case FEED -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> {
                 if (agents.state().list().proposed().isEmpty()) {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
@@ -6523,6 +6545,7 @@ public final class AppModel {
     private Optional<ListFilter> focusedFilter() {
         return switch (state.screen()) {
             case PICKER -> Optional.empty();
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> Optional.of(agents.state().list().filter());
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
@@ -6538,6 +6561,7 @@ public final class AppModel {
     private void setFocusedFilter(ListFilter filter) {
         switch (state.screen()) {
             case PICKER -> {}
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.setAgentList(agents.state().list().withFilter(filter));
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
@@ -6838,6 +6862,7 @@ public final class AppModel {
         stopTyping();
         return switch (state.screen()) {
             case PICKER -> movePicker(delta);
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.moveAgents(delta);
             case DASHBOARD -> {
                 setDashboard(state.dashboard().moved(delta));
@@ -6952,6 +6977,7 @@ public final class AppModel {
             case DASHBOARD -> forward ? showInbox() : showPicker();
             case INBOX -> forward ? showFeed() : showDashboard();
             case FEED -> forward ? agents.showAgents(Optional.empty()) : showInbox();
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> forward ? showPicker() : showFeed();
             case PICKER ->
                 state.picker().context().open()
@@ -6985,6 +7011,7 @@ public final class AppModel {
         stopTyping();
         return switch (state.screen()) {
             case REPOSITORY -> openFromRepository();
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.openAnswer();
             case DASHBOARD -> openFromDashboard();
             case INBOX -> openFromInbox();
@@ -7284,6 +7311,7 @@ public final class AppModel {
         Optional<String> url = switch (state.screen()) {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.state().selected().map(run -> "https://github.com/" + run.subject());
             case FEED -> state.feed().selected().map(group -> group.newest().url());
             case REPOSITORY -> openedUrl(state.open());
@@ -8171,6 +8199,7 @@ public final class AppModel {
         return switch (state.screen()) {
             // The repository list starts over: a long listing of every repository can be cut short this way
             case PICKER -> load();
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agents.checkAgents();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
             case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
