@@ -113,6 +113,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -2055,7 +2056,10 @@ public final class AppModel {
      * first ones are.
      */
     private Effect openTextLinks(TextLinks list, RepoRef repo) {
-        if (list.rows().size() == 1 && list.rows().getFirst().reference().repo().equals(repo)) {
+        if (list.rows().size() == 1
+                && (state.reader().isPresent()
+                        || list.rows().getFirst().person()
+                        || list.rows().getFirst().reference().repo().equals(repo))) {
             return openTextLink(list.rows().getFirst());
         }
         return askTextLinks(list);
@@ -2098,6 +2102,10 @@ public final class AppModel {
      * the list. An item GitHub has not said the kind of is asked first, as a link is.
      */
     private Effect openTextLink(TextLinks.Row row) {
+        if (row.person()) {
+            setTextLinks(Optional.empty());
+            return openPerson(row.url());
+        }
         if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing) {
             setTextLinks(Optional.empty());
             return row.item()
@@ -5124,6 +5132,15 @@ public final class AppModel {
      * The key J: the one agent session on the item, or the one linked or mentioned item in this repository, opens at
      * once; several, or one elsewhere, open the list to choose from. Nothing changes on GitHub.
      */
+    static List<String> people(DetailScreen detail) {
+        var names = new LinkedHashMap<String, String>();
+        for (var comment : detail.conversation())
+            for (var link :
+                    CommentText.links(CommentText.layout(comment.body(), 120, CommentText.Links.in("owner/repo"))))
+                if (link.mention()) names.putIfAbsent(link.login().toLowerCase(Locale.ROOT), link.login());
+        return List.copyOf(names.values());
+    }
+
     private Effect openLinked() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detail.proposed().isPresent()) {
@@ -5133,30 +5150,30 @@ public final class AppModel {
             updateDetail(current -> current.withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
-        boolean pull = detail instanceof PullScreen;
         RepoRef repo = state.open().repo();
         List<Long> sessions = sessionIds(agents.state().sessions(repo, detail), new ItemRef(repo, detail.number()));
         Optional<List<Linked>> linked = detail.reachable();
-        if (linked.isEmpty() && sessions.isEmpty()) {
+        var people = people(detail);
+        if (people.size() == 1 && sessions.isEmpty() && linked.orElse(List.of()).isEmpty())
+            return profiles.show(nextId(), people.getFirst());
+        if (people.isEmpty() && linked.isEmpty() && sessions.isEmpty()) {
             updateDetail(current -> current.withNote(Optional.of(Note.refused(unreadLinks(detail)))));
             return Effect.NONE;
         }
         List<Linked> items = linked.orElse(List.of());
-        if (linked.isPresent() && items.isEmpty() && sessions.size() == 1) {
+        if (people.isEmpty() && linked.isPresent() && items.isEmpty() && sessions.size() == 1) {
             return showSession(sessions.getFirst());
         }
-        if (items.isEmpty() && sessions.isEmpty()) {
-            updateDetail(current -> current.withNote(Optional.of(Note.info(
-                    pull
-                            ? "This pull request closes no issue, and no issue or pull request mentions it"
-                            : "No issue or pull request is linked to or mentioned by this issue"))));
+        if (people.isEmpty() && items.isEmpty() && sessions.isEmpty()) {
+            updateDetail(current ->
+                    current.withNote(Optional.of(Note.info("No linked issues, pull requests or mentioned users"))));
             return Effect.NONE;
         }
-        if (sessions.isEmpty() && items.size() == 1 && items.getFirst().repo().equals(repo)) {
+        if (people.isEmpty() && sessions.isEmpty() && items.size() == 1) {
             return follow(items.getFirst());
         }
         return setPopup(new PullPopup.Links(
-                sessions, items, 0, linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
+                sessions, items, people, 0, linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
     }
 
     /** Why the linked items of {@code detail} are not in. */
@@ -5356,6 +5373,14 @@ public final class AppModel {
     }
 
     private Effect linksCommand(PullPopup.Links links, Command command) {
+        if (links.person().isPresent()) {
+            String login = links.person().get();
+            if (command == Command.OPEN) {
+                setPopup(Optional.empty());
+                return profiles.show(nextId(), login);
+            }
+            if (command == Command.OPEN_BROWSER) return new Effect.OpenUrl("https://github.com/" + login);
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setPopup(links.moved(-1));

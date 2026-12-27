@@ -26,7 +26,7 @@ class ProfileGoldenTest {
                 .replace('\\', '/');
     }
 
-    private static void assertFrame(String name, AppState state, int width, int height) throws IOException {
+    static void assertFrame(String name, AppState state, int width, int height) throws IOException {
         String actual = frame(MONO, state, width, height);
         if (Boolean.getBoolean("golden.update")) {
             // The file is first available on the test classpath on the next build.

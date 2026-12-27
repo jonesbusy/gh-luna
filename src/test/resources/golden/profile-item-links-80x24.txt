@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ✓ Ready to merge                                                   │
+│ Reviews   none yet                                                           │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Checks 0 ────────────────────────────────────────────────────────────────────╮
+│ No╭ Linked to #42 ───────────────────────────────────────────────────────╮   │
+╰───│› mentions  @Alice                                                    │───╯
+╭ Co│  mentions  @Bob                                                      │───╮
+│   │                                                                      │── │
+│   │  enter  open    o  browser    esc  close                             │   │
+│   ╰──────────────────────────────────────────────────────────────────────╯   │
+│                                                                              │
+│ › octocat · 11d ago ──────────────────────────────────────────────────────── │
+│   │                                                                          │
+│   │ @Alice @ALICE #3 @Bob                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

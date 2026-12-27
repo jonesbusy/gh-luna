@@ -2244,7 +2244,7 @@ public final class KeyMap {
                             new Hint("I", "Overview: commits over time, top committers"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees and their agents"),
-                            new Hint("J", "Profile on repositories, Tab in scope"),
+                            new Hint("J", "Profile in repos, Tab in scope, @ in links"),
                             new Hint("c", "Comment; scope, clone, or show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
                             new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),

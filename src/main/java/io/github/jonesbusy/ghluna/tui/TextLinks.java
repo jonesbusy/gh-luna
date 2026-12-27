@@ -41,6 +41,9 @@ public record TextLinks(
      * @param item what GitHub said it is, empty until it answers, or when it does not know it
      */
     record Row(ItemRef reference, String url, Optional<Linked> item) {
+        boolean person() {
+            return reference == null;
+        }
 
         String link() {
             return item.map(Linked::url).filter(value -> !value.isBlank()).orElse(url);
@@ -80,6 +83,9 @@ public record TextLinks(
                 rows.add(new Row(reference.get(), link.target(), Optional.ofNullable(byKey.get(key))));
             }
         }
+        for (var link : links)
+            if (link.mention() && seen.add("@" + link.login().toLowerCase(Locale.ROOT)))
+                rows.add(new Row(null, link.target(), Optional.empty()));
         return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
     }
 
@@ -157,7 +163,7 @@ public record TextLinks(
             return List.of();
         }
         return rows.subList(asked, rows.size()).stream()
-                .filter(row -> row.item().isEmpty())
+                .filter(row -> !row.person() && row.item().isEmpty())
                 .map(Row::reference)
                 .limit(IssueClient.MENTIONS_LIMIT)
                 .toList();
@@ -168,13 +174,14 @@ public record TextLinks(
         int next = asked;
         int count = 0;
         while (next < rows.size() && count < references.size()) {
-            if (rows.get(next).item().isEmpty()) {
+            if (!rows.get(next).person() && rows.get(next).item().isEmpty()) {
                 count++;
             }
             next++;
         }
         // The rows past the last one asked that GitHub needs not be asked about count as asked too
-        while (next < rows.size() && rows.get(next).item().isPresent()) {
+        while (next < rows.size()
+                && (rows.get(next).person() || rows.get(next).item().isPresent())) {
             next++;
         }
         return new TextLinks(place, title, rows, cursor, id, next, failure);
@@ -188,7 +195,7 @@ public record TextLinks(
         Map<String, Linked> byKey = new HashMap<>();
         items.forEach(item -> byKey.putIfAbsent(key(item.repo(), item.number()), item));
         List<Row> filled = rows.stream()
-                .map(row -> row.item().isPresent()
+                .map(row -> row.person() || row.item().isPresent()
                         ? row
                         : new Row(
                                 row.reference(),

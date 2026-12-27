@@ -483,10 +483,12 @@ public final class AppView {
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
         List<String> references = list.rows().stream()
-                .map(row -> (row.reference().repo().equals(open)
-                                ? ""
-                                : row.reference().repo().fullName())
-                        + "#" + row.reference().number())
+                .map(row -> row.person()
+                        ? "mentions  @" + row.url().substring(row.url().lastIndexOf("/") + 1)
+                        : (row.reference().repo().equals(open)
+                                        ? ""
+                                        : row.reference().repo().fullName())
+                                + "#" + row.reference().number())
                 .toList();
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         List<Line> rows = new ArrayList<>();
@@ -504,7 +506,7 @@ public final class AppView {
         }
         List<Line> notes = new ArrayList<>();
         if (rows.isEmpty()) {
-            notes.add(line(" No issue or pull request is linked here", theme.label()));
+            notes.add(line(" No issue or pull request is linked here and no user is mentioned", theme.label()));
         } else if (list.requestId() != 0) {
             notes.add(padded(pending("Asking GitHub for the titles")));
         } else if (list.failure().isPresent()) {
@@ -513,10 +515,10 @@ public final class AppView {
         int room = Math.max(1, height - 2 - 2 - 2 - notes.size());
         List<Element> elements = new ArrayList<>();
         if (!rows.isEmpty()) {
-            elements.add(lines(window(rows, list.cursor(), room)));
+            for (var line : window(rows, list.cursor(), room)) elements.add(lineElement(line));
         }
         if (!notes.isEmpty()) {
-            elements.add(lines(notes));
+            for (var note : notes) elements.add(lineElement(note));
         }
         elements.add(lineElement(Line.empty()));
         elements.add(lineElement(padded(
@@ -4040,6 +4042,7 @@ public final class AppView {
         boolean idle = detail.running().isEmpty();
         boolean linked = idle
                 && (session
+                        || detail.conversation().stream().anyMatch(c -> c.body().contains("@"))
                         || detail.reachable().filter(items -> !items.isEmpty()).isPresent());
         Optional<PullOperation> lock = lockOffer(detail);
         Optional<PullOperation> subscription =
@@ -5893,7 +5896,8 @@ public final class AppView {
 
     private static boolean linksToItem(List<CommentText.Link> links) {
         return links.stream()
-                .anyMatch(link -> CommentText.numbered(link.target()).isPresent());
+                .anyMatch(link ->
+                        link.mention() || CommentText.numbered(link.target()).isPresent());
     }
 
     static List<KeyMap.Hint> textLinksHints(TextLinks list) {
@@ -10046,6 +10050,7 @@ public final class AppView {
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         // A pull request that only closes issues says so in the title: the word would say the same on every row
         boolean closesOnly = detail instanceof PullScreen
+                && links.people().isEmpty()
                 && links.sessions().isEmpty()
                 && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
         int relationWidth = links.items().stream()
@@ -10084,6 +10089,10 @@ public final class AppView {
             spans.add(Span.styled(reference, referenceStyle()));
             spans.add(Span.raw(" " + item.title()));
             rows.add(selectable(spans, selected, inner));
+        }
+        for (String login : links.people()) {
+            boolean selected = rows.size() == links.cursor();
+            rows.add(selectable(List.of(marker(selected), Span.raw("mentions  @" + login)), selected, inner));
         }
         int noteRows = links.unread().isPresent() ? 1 : 0;
         int room = Math.max(1, height - 2 - 2 - 2 - noteRows);

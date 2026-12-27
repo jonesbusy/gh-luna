@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ octocat · 11d ago                                                        │ │
+│ │ @Alice @ALICE #3 @Bob                                                    │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │ ╭ Links in octocat's comment ──────────────────────────────────────────╮ │─╮
+│ │ │› · #3                                                                │ │ │
+╰─│ │  · mentions  @Alice                                                  │ │─╯
+╭ │ │  · mentions  @Bob                                                    │ │─╮
+│ │ │ ⋯ Asking GitHub for the titles                                       │ │ │
+│ │ │                                                                      │ │ │
+│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │                                                                          │
+  │ ↑↓ scroll · tab link · R reply · H manage · + react · esc close          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00
