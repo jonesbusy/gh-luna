@@ -15,6 +15,8 @@
 
 - Keep tests offline. Use the package-private constructors and the injected lookups, not the real GitHub API or the
   real `gh` login. `GitHubViewerClientTest` and `TokenSourceTest` are the models.
+- The test of a client of one repository's data extends `FakeGitHub`, a local fake API: set the answers with `reply`,
+  then read `requests` and `lastBody`.
 - Test behaviour, not the rendered string, unless the test is a golden frame.
 - Do not weaken or skip a test to get a build green. If a golden frame changes, decide whether the change is intended
   before you update it.

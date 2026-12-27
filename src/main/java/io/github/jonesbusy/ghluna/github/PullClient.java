@@ -10,7 +10,6 @@ import static io.github.jonesbusy.ghluna.github.Json.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -39,11 +38,9 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * One pull request with its reviews, comments, commits and changed files, or one issue with its comments, and the writes their
- * screens or the dashboard can make: approve, merge, close, rename, add or remove labels, assign or unassign the
- * signed-in user, comment, hide, unhide or delete a comment, add or remove the user's reactions, re-run a check, and create an issue from one of the
- * repository's issue templates. Each runs only after the user confirms it on the screen. Reviews and
- * comments are all of them.
+ * One pull request with its reviews, comments, commits, checks and changed files, and the writes its screen or a list can
+ * make. What an issue shares with it is here too: comments, reactions, labels, assignees, the lock and the
+ * subscription. Each write runs only after the user confirms it on the screen. Reviews and comments are all of them.
  */
 @Singleton
 public class PullClient {
@@ -66,7 +63,7 @@ public class PullClient {
     /** Node ids per GraphQL {@code nodes} query: the most GitHub accepts. */
     private static final int NODES_LIMIT = 100;
 
-    /** Changed files and repository labels per request: one page, the most GitHub returns at once. */
+    /** Entries per request of a list, such as the changed files, the labels or the branches: one page, the most GitHub returns at once. */
     public static final int PAGE_LIMIT = 100;
 
     private static final ObjectMapper JSON = GitHubHttp.JSON;
@@ -917,108 +914,6 @@ public class PullClient {
             }
         }
         http.send("POST", "/repos/" + repo.fullName() + "/pulls/" + number + "/reviews", Optional.of(body));
-    }
-
-    /** The repository's labels in GitHub's order, and GitHub's colour of each, as {@code 0xRRGGBB}. */
-    public record RepoLabels(List<String> names, Map<String, Integer> colors) {
-
-        public RepoLabels {
-            names = List.copyOf(names);
-            colors = Map.copyOf(colors);
-        }
-    }
-
-    /** Pages of labels read at most: {@value} pages of {@link #PAGE_LIMIT} is far more than any repository has. */
-    static final int LABEL_PAGES = 20;
-
-    /** Blocking. Every label of the repository, up to {@link #LABEL_PAGES} pages, in GitHub's order, with colours. */
-    public RepoLabels labels(RepoRef repo) throws IOException {
-        JsonNode labels = http.every("/repos/" + repo.fullName() + "/labels", PAGE_LIMIT, LABEL_PAGES);
-        return new RepoLabels(names(labels), colors(labels));
-    }
-
-    /** The longest label name GitHub accepts. */
-    public static final int LABEL_NAME_LIMIT = 50;
-
-    /**
-     * Blocking. Creates the label {@code name} in the repository, in the colour GitHub picks, and gives it back as GitHub
-     * stored it. Needs push access; nothing else changes.
-     */
-    public RepoLabels createLabel(RepoRef repo, String name) throws IOException {
-        ObjectNode body = JSON.createObjectNode();
-        body.put("name", name);
-        String path = "/repos/" + repo.fullName() + "/labels";
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
-        if (response.ok()) {
-            ArrayNode created = JSON.createArrayNode();
-            created.add(response.json());
-            return new RepoLabels(names(created), colors(created));
-        }
-        if (response.status() == 422) {
-            throw new IOException(
-                    repo.fullName() + " already has a label named " + name + ", or GitHub refused the name");
-        }
-        throw labelFailure(response, path, repo);
-    }
-
-    /**
-     * Blocking. Deletes the label {@code name} from the repository: GitHub takes it off every issue and pull request
-     * that carries it. Needs push access.
-     */
-    public void deleteLabel(RepoRef repo, String name) throws IOException {
-        String path = "/repos/" + repo.fullName() + "/labels/" + GitHubHttp.segment(name);
-        GitHubHttp.Response response =
-                http.exchange(http.token(), "DELETE", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
-        if (response.ok()) {
-            return;
-        }
-        if (response.status() == 404) {
-            throw new IOException(repo.fullName() + " has no label named " + name + " any more");
-        }
-        throw labelFailure(response, path, repo);
-    }
-
-    private static IOException labelFailure(GitHubHttp.Response response, String path, RepoRef repo) {
-        return response.status() == 403
-                ? new IOException("Changing the labels of " + repo.fullName() + " needs push access")
-                : GitHubHttp.failure(response, path);
-    }
-
-    /** How many issues and pull requests carry a label: open ones, then closed or merged ones. */
-    public record LabelUses(int open, int closed) {
-
-        public int total() {
-            return open + closed;
-        }
-    }
-
-    /** Blocking. How many issues and pull requests carry the label {@code name}, in one GraphQL read. */
-    public LabelUses labelUses(RepoRef repo, String name) throws IOException {
-        JsonNode label = http.graphql("""
-                        query($owner: String!, $name: String!, $label: String!) {
-                          repository(owner: $owner, name: $name) {
-                            label(name: $label) {
-                              openIssues: issues(states: OPEN) { totalCount }
-                              closedIssues: issues(states: CLOSED) { totalCount }
-                              openPulls: pullRequests(states: OPEN) { totalCount }
-                              closedPulls: pullRequests(states: [CLOSED, MERGED]) { totalCount }
-                            }
-                          }
-                        }""", Map.of("owner", repo.owner(), "name", repo.name(), "label", name))
-                .path("data")
-                .path("repository")
-                .path("label");
-        if (!label.isObject()) {
-            throw new IOException(repo.fullName() + " has no label named " + name);
-        }
-        return new LabelUses(
-                count(label, "openIssues") + count(label, "openPulls"),
-                count(label, "closedIssues") + count(label, "closedPulls"));
-    }
-
-    private static int count(JsonNode node, String field) {
-        return node.path(field).path("totalCount").asInt(0);
     }
 
     /** Blocking. Replaces the description of the pull request; nothing else about it changes. */

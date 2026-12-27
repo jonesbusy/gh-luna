@@ -50,6 +50,7 @@ import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
@@ -3732,7 +3733,7 @@ public final class AppModel {
     }
 
     /** The count of the items that would lose the label, for the deletion that asked for it. */
-    public void onLabelUses(long requestId, PullClient.LabelUses uses) {
+    public void onLabelUses(long requestId, LabelClient.LabelUses uses) {
         countedLabel(requestId, change -> change.counted(uses));
     }
 

@@ -18,6 +18,11 @@
   the events worth showing between comments, worded and grouped (one person's label changes within
   `Timeline.TOGETHER`, a run of commits), newest first.
   Do not build another HTTP client.
+- A repository's data has one client per area: `PullClient` (a pull request, and what an issue shares with it: comments,
+  reactions, labels on the item, assignees, lock, subscription), `CommitClient`, `BranchClient` (branches and tags),
+  `IssueClient` (issues, templates, linked items), `LabelClient` (the repository's labels), `ActionsClient`,
+  `ReleasesClient`, `SecurityClient` and `StackClient`. What several of them need is shared, never copied: calls in
+  `GitHubHttp` (`graphql`, `posted`, `write`, `patch`), readers in `Json`, and the checks of a commit in `CheckReader`.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
   creation (`POST /repos/{repo}/forks`, with `organization` for an organisation, in `RepoInfoClient.createFork`, after
