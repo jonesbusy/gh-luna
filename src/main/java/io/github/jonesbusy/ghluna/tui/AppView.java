@@ -5899,7 +5899,8 @@ public final class AppView {
     static List<KeyMap.Hint> linkHints(Optional<CommentText.Link> chosen) {
         List<KeyMap.Hint> hints = new ArrayList<>(List.of(KeyMap.LINK_HINT));
         if (chosen.isPresent()) {
-            if (CommentText.numbered(chosen.get().target()).isPresent()) {
+            if (chosen.get().mention()
+                    || CommentText.numbered(chosen.get().target()).isPresent()) {
                 hints.add(new KeyMap.Hint("enter", "open"));
             }
             hints.add(new KeyMap.Hint("o", "browser"));

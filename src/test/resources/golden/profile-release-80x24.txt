@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases 1
+╭ ╭ v2.0.0 · gh-luna 2.0.0 ──────────────────────────────────────────────────╮─╮
+│ │ ✓ Latest · published just now · by alice · 0 files                       │ │
+│ │ by @Alice in #7                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │ No files                                                                 │ │
+│ │                                                                          │ │
+│ │ ↑↓ scroll · o browser · esc close                                        │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  scroll  ]  link  enter  open  o  browser  esc  close  q  quit     ✓ 13:00
