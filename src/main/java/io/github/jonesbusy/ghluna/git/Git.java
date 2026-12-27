@@ -130,6 +130,21 @@ public class Git {
         }
     }
 
+    /**
+     * Trusts {@code worktree} as the user trusted {@code source}, the clone it was made from: both share one
+     * configuration and its hooks. One that differs, by a setting of its own, stays untrusted.
+     */
+    public void inheritTrust(Path source, Path worktree) throws IOException {
+        Path from = realFolder(source);
+        Path folder = realFolder(worktree);
+        Inspection there = inspect(from);
+        Inspection here = inspect(folder);
+        if (!allowed(folder, here) && allowed(from, there) && here.fingerprint().equals(there.fingerprint())) {
+            inspected.put(folder, here);
+            trusted.add(folder, here.fingerprint());
+        }
+    }
+
     private boolean allowed(Path folder, Inspection found) {
         return found.settings().isEmpty() || trusted.contains(folder, found.fingerprint());
     }
@@ -143,7 +158,7 @@ public class Git {
             inspected.put(folder, found);
         }
         if (!allowed(folder, found)) {
-            throw new UntrustedFolderException(found.settings());
+            throw new UntrustedFolderException(folder, found.settings());
         }
     }
 

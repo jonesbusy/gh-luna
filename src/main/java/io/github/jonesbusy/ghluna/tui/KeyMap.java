@@ -810,6 +810,13 @@ public final class KeyMap {
     public static final List<Hint> AGENT_TRUST_HINTS =
             List.of(new Hint("enter", "trust"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
+    /** The clones a new question can be about, on the agents screen. */
+    public static final List<Hint> AGENT_CLONE_HINTS = List.of(
+            new Hint("↑↓", "repository"),
+            new Hint("enter", "choose"),
+            new Hint("esc", "cancel"),
+            new Hint("q", "quit"));
+
     /** The agent popup's list of the agents installed: Enter goes on to the question. */
     public static final List<Hint> AGENT_CHOOSE_HINTS = List.of(
             new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
@@ -900,8 +907,8 @@ public final class KeyMap {
                 hints.add(new Hint("J", "linked"));
             }
             hints.add(new Hint("g", "repository"));
-            hints.add(new Hint(":", "ask again"));
         }
+        hints.add(new Hint("n", "new question"));
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("S", "sort"));
         if (selected) {
@@ -2200,7 +2207,7 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(": ;", "Ask a coding agent; ; answers, ] J their links"),
+                            new Hint(": ; n", "Ask an agent; agents screen, where n asks"),
                             new Hint("tab", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",

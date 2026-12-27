@@ -388,13 +388,13 @@ class AgentSessionLinksTest {
         model.agents().onWorktreeGone(run(model).id());
         model.update(Command.SHOW_AGENTS);
 
-        for (Command key : List.of(Command.FORK, Command.AGENT)) {
-            assertEquals(
-                    CloneFixtures.CLONE,
-                    assertInstanceOf(Effect.FindAgents.class, model.update(key)).folder(),
-                    "on the list");
-            model.update(Command.CLOSE_OVERLAY);
-        }
+        model.update(Command.FORK);
+        assertEquals(
+                CloneFixtures.CLONE,
+                assertInstanceOf(Effect.FindAgents.class, model.update(Command.OPEN))
+                        .folder(),
+                "on the list");
+        model.update(Command.CLOSE_OVERLAY);
 
         model.update(Command.OPEN);
         assertEquals(

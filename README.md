@@ -216,8 +216,8 @@ Then:
 | `F` | On the dashboard or the inbox: the activity feed (`c` there: a popup to choose yours, or an organisation's) |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
-| `:` | Ask from a clone’s overview, issue, PR or its diff, or in the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). On the agents screen: ask about the run's repository; elsewhere: the agents screen |
-| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr |
+| `:` | Ask from a clone’s overview, issue, PR or its diff, or in the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). Elsewhere it only says that there is nothing to ask about |
+| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr. `n` there picks a clone and asks a new question about it, Read-only or Write |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 0 · keeps 20 ─────────────────────────────────────────────────────────╮
+│ No agent asked yet. n asks one about a cloned repository.                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ╭ New question about ──────────────────────────────────────────────────────╮ │
+│ │  jonesbusy/gh-luna  /work/jonesbusy/gh-luna                              │ │
+│ │› octocat/gh-luna  /work/gh-luna                                          │ │
+│ │  octocat/hello-world  /work/octocat/hello-world                          │ │
+│ │                                                                          │ │
+│ │  ↑↓  repository    enter  choose    esc  cancel                          │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  repository  enter  choose  esc  cancel  q  quit

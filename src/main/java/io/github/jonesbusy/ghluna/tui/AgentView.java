@@ -103,7 +103,7 @@ final class AgentView {
         if (rows.isEmpty()) {
             lines.add(
                     agents.runs().isEmpty()
-                            ? line("No agent asked yet. : on the overview of a clone asks one.", theme.label())
+                            ? line("No agent asked yet. n asks one about a cloned repository.", theme.label())
                             : line("Nothing matches \"" + filter.keyword() + "\".", theme.label()));
         } else {
             int cursor = list.index(rows);
@@ -412,6 +412,12 @@ final class AgentView {
                 trusting.saving()
                         ? KeyMap.agentLeaveHints(leaving(trusting.follows(), trusting.requestId()))
                         : KeyMap.AGENT_TRUST_HINTS;
+            case AgentPopup.TrustingGit trusting ->
+                trusting.saving()
+                        ? KeyMap.agentLeaveHints(leaving(trusting.follows(), trusting.requestId()))
+                        : KeyMap.AGENT_TRUST_HINTS;
+            case AgentPopup.Picking picking ->
+                picking.choices().isEmpty() ? KeyMap.agentLeaveHints("close") : KeyMap.AGENT_CLONE_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
@@ -494,6 +500,8 @@ final class AgentView {
         return switch (popup) {
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
+            case AgentPopup.Picking picking -> agentCloneDialog(picking, width, height);
+            case AgentPopup.TrustingGit trusting -> gitTrustDialog(trusting, width);
             case AgentPopup.Trusting trusting ->
                 agentTrustDialog(
                         trusting,
@@ -637,13 +645,7 @@ final class AgentView {
                                         + " them. Trust only a folder you know.",
                         theme.label()),
                 room);
-        Line keys = trusting.saving()
-                ? line("⋯ Keeping your answer", warning)
-                : Line.from(
-                        Span.styled(" enter ", theme.keyChip()),
-                        Span.styled(" trust   ", theme.keyLabel()),
-                        Span.styled(" esc ", theme.keyChip()),
-                        Span.styled(" cancel", theme.keyLabel()));
+        Line keys = trustKeys(trusting.saving());
         // Two rows for each list where they fit, one on a small screen; the files take what is left, one row at least
         int fixed = question.size() + 3 + caution.size() + 1;
         int cap = fixed + (seen.known() ? 2 : 0) + 2 + 1 <= inner ? 2 : 1;
@@ -724,6 +726,75 @@ final class AgentView {
                 .borderColor(theme.warning())
                 .width(dialogWidth)
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    private Line trustKeys(boolean saving) {
+        return saving
+                ? line("⋯ Keeping your answer", Style.EMPTY.fg(theme.warning()))
+                : Line.from(
+                        Span.styled(" enter ", theme.keyChip()),
+                        Span.styled(" trust   ", theme.keyLabel()),
+                        Span.styled(" esc ", theme.keyChip()),
+                        Span.styled(" cancel", theme.keyLabel()));
+    }
+
+    /** Whether git may run in the folder: what its own configuration can run, as the overview asks it. */
+    private Element gitTrustDialog(AgentPopup.TrustingGit trusting, int width) {
+        int dialogWidth = trustWidth(width);
+        int room = dialogWidth - 5;
+        List<Line> all = new ArrayList<>(wrap(view.questionLine("Trust this folder and run git in it?"), room));
+        all.add(Line.from(
+                Span.styled("Folder  ", theme.label()),
+                Span.raw(cut(TerminalText.clean(trusting.folder().toString()), room - 8))));
+        all.addAll(wrap(line(TerminalText.clean(trusting.message()), theme.label()), room));
+        all.addAll(wrap(line(AppView.TRUST_WARNING, Style.EMPTY.fg(theme.warning())), room));
+        all.addAll(wrap(line("No agent runs where git may not.", theme.label()), room));
+        all.add(Line.empty());
+        all.add(trustKeys(trusting.saving()));
+        List<Element> rows = new ArrayList<>();
+        all.forEach(row -> rows.add(lineElement(padded(row))));
+        return dialog(" Trust for git ", rows.toArray(Element[]::new))
+                .rounded()
+                .borderColor(theme.error())
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** The clones a question can be about, the list scrolled to keep the cursor in view. */
+    private Element agentCloneDialog(AgentPopup.Picking picking, int width, int height) {
+        int dialogWidth = trustWidth(width);
+        int room = dialogWidth - 4;
+        List<Element> rows = new ArrayList<>();
+        if (picking.choices().isEmpty()) {
+            Line said = line(
+                    picking.scanned()
+                            ? "No cloned repository found: an agent reads a clone. Press c on the overview of a"
+                                    + " repository to clone it."
+                            : "⋯ Looking for cloned repositories",
+                    theme.label());
+            wrap(said, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
+            rows.add(lineElement(Line.empty()));
+            rows.add(lineElement(
+                    padded(Line.from(Span.styled(" esc ", theme.keyChip()), Span.styled(" close", theme.keyLabel())))));
+            return view.popup(" New question ", rows).width(dialogWidth).length(rows.size() + 2);
+        }
+        int visible = Math.max(1, height - 8);
+        int start = AppView.windowStart(picking.choices().size(), picking.cursor(), visible);
+        int end = Math.min(picking.choices().size(), start + visible);
+        for (int index = start; index < end; index++) {
+            boolean selected = index == picking.cursor();
+            AgentPopup.Picking.Choice choice = picking.choices().get(index);
+            String name = cut(choice.repo().fullName(), room - 2);
+            String folder =
+                    cut(TerminalText.clean(choice.folder().toString()), Math.max(0, room - 4 - CharWidth.of(name)));
+            rows.add(lineElement(view.selectable(
+                    List.of(view.marker(selected), Span.raw(name), Span.styled("  " + folder, theme.label())),
+                    selected,
+                    room)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(view.chooseKeys("repository", "choose")));
+        return view.popup(" New question about ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /** The agents installed, one per row. */

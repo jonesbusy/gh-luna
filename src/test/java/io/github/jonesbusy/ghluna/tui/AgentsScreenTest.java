@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /** The agents screen through the model: several runs, their confirmations, the cursor, and the way back. */
@@ -458,15 +459,91 @@ class AgentsScreenTest {
     }
 
     @Test
-    void colonOnTheAgentsScreenAsksAboutTheRunsRepository() {
+    void colonOnTheAgentsScreenOnlyNamesTheKeyThatAsks() {
         AppModel model = overview();
-        asked(model, "One?");
-        model.update(Command.SHOW_DASHBOARD);
+        long one = asked(model, "One?");
         shown(model);
 
-        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
 
-        assertEquals(CloneFixtures.CLONE, find.folder());
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(
+                AgentModel.ASK_WITH_N, agents(model).list().note().orElseThrow().text());
+        assertEquals(one, selected(model));
+    }
+
+    private static void scanned(AppModel model, String... repos) {
+        model.onLocals(
+                model.state().picker().requestId(),
+                Stream.of(repos).map(CloneFixtures::local).toList());
+    }
+
+    private static AgentPopup.Picking picking(AppModel model) {
+        return assertInstanceOf(AgentPopup.Picking.class, agents(model).popup().orElseThrow());
+    }
+
+    @Test
+    void nPicksACloneOnTheOneOfTheRunThenOffersWrite() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        model.update(Command.SHOW_DASHBOARD);
+        scanned(model, "zed/last", "alpha/first");
+        shown(model);
+
+        assertEquals(Effect.NONE, model.update(Command.FORK));
+        assertEquals(3, picking(model).choices().size());
+        assertEquals(
+                CloneFixtures.CLONE, picking(model).selected().orElseThrow().folder());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertEquals(one, selected(model));
+
+        model.update(Command.FORK);
+        model.update(Command.HOME);
+        Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.OPEN));
+        assertEquals(CloneFixtures.local("alpha/first").path(), find.folder());
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), true));
+        AgentPopup.Asking asking =
+                assertInstanceOf(AgentPopup.Asking.class, agents(model).popup().orElseThrow());
+        assertTrue(asking.switchable());
+        assertFalse(asking.write());
+    }
+
+    @Test
+    void nWorksOnAnEmptyListAndTheScanKeepsTheCursor() {
+        AppModel model = overview();
+        shown(model);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("n", "new question")));
+
+        model.update(Command.FORK);
+        assertFalse(picking(model).scanned());
+        assertEquals(
+                CloneFixtures.CLONE, picking(model).selected().orElseThrow().folder());
+
+        scanned(model, "alpha/first");
+        assertTrue(picking(model).scanned());
+        assertEquals(2, picking(model).choices().size());
+        assertEquals(
+                CloneFixtures.CLONE, picking(model).selected().orElseThrow().folder());
+    }
+
+    @Test
+    void withoutACloneNothingCanBePicked() {
+        AppModel model = new AppModel(
+                new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.empty(), false), TestClock.FIXED);
+        model.start();
+        scanned(model);
+        shown(model);
+
+        model.update(Command.FORK);
+
+        assertTrue(picking(model).choices().isEmpty());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(KeyMap.agentLeaveHints("close"), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -478,9 +555,17 @@ class AgentsScreenTest {
         shown(model);
         model.update(Command.OPEN);
 
+        assertEquals(Effect.NONE, model.update(Command.AGENT));
+        assertEquals(
+                Optional.of(AgentModel.ASK_WITH_N),
+                ((AgentPopup.Showing) agents(model).popup().orElseThrow()).note());
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK));
 
         assertEquals(CloneFixtures.CLONE, find.folder());
+        model.agents()
+                .onAgentsFound(
+                        find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), true));
+        assertTrue(((AgentPopup.Asking) agents(model).popup().orElseThrow()).switchable(), "Write is offered");
     }
 
     @Test

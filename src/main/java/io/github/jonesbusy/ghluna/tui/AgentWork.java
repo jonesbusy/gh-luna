@@ -63,7 +63,7 @@ final class AgentWork {
     static final Duration SETTLED = Duration.ofSeconds(10);
 
     static final String NONE_INSTALLED = "No coding agent found on the PATH. gh-luna works with Claude Code (claude),"
-            + " OpenCode (opencode), pi (pi) and Codex (codex): install one and sign in to it, then press : again";
+            + " OpenCode (opencode), pi (pi) and Codex (codex): install one and sign in to it, then ask again";
 
     /** The parts of the agent package used here: tests give fakes, never a real agent. */
     interface Tools {
@@ -75,6 +75,9 @@ final class AgentWork {
         AgentTrust.Inspection inspect(Path folder) throws IOException;
 
         void trust(AgentTrust.Inspection seen) throws IOException;
+
+        /** Lets git run in the folder, as its configuration was last read. */
+        void trustGit(Path folder) throws IOException;
 
         /**
          * Starts the agent, in the conversation {@code session} when there is one, and returns once it runs;
@@ -136,6 +139,15 @@ final class AgentWork {
         void events(long runId, List<AgentEvent> events);
 
         void notStarted(long runId, String message);
+
+        /** Nothing ran until the user trusts a folder: {@code again} is what was asked, to run once they do. */
+        void untrusted(long runId, TrustNeeded needed, AppModel.Effect again);
+
+        /**
+         * As {@link #untrusted}, for a conversation in a tab: {@code message} waited to go, and the focus was asked for
+         * with {@code focus}.
+         */
+        void tabUntrusted(long runId, TrustNeeded needed, Optional<String> message, boolean focus);
 
         /** The conversation is open in the agent's own interface, or why it is not. */
         void opened(long runId, Optional<String> failure);
@@ -262,6 +274,11 @@ final class AgentWork {
             }
 
             @Override
+            public void trustGit(Path folder) throws IOException {
+                tasks.trustGit(folder);
+            }
+
+            @Override
             public Runnable ask(
                     AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
                     throws IOException {
@@ -362,8 +379,7 @@ final class AgentWork {
         try {
             return AgentLookup.found(installed, tools.inspect(folder), tools.tabs());
         } catch (UntrustedFolderException refused) {
-            return AgentLookup.refused(refused.getMessage()
-                    + ". No agent runs where git may not: trust the folder for git first (r on the overview asks)");
+            return AgentLookup.untrusted(TrustNeeded.of(refused).orElseThrow());
         } catch (NoSuchFileException gone) {
             // The system's message is the path alone
             return AgentLookup.refused("This folder is gone, so no agent can run in it: " + folder);
@@ -374,10 +390,24 @@ final class AgentWork {
 
     /** A trust that cannot be written still counts for this session: {@link AgentTrust} keeps it in memory first. */
     void trust(long requestId, AgentTrust.Inspection seen) {
+        trust(requestId, () -> tools.trust(seen));
+    }
+
+    /** The same for git, whose list {@link io.github.jonesbusy.ghluna.git.TrustedFolders} keeps in memory first too. */
+    void trustGit(long requestId, Path folder) {
+        trust(requestId, () -> tools.trustGit(folder));
+    }
+
+    @FunctionalInterface
+    private interface Trusting {
+        void run() throws IOException;
+    }
+
+    private void trust(long requestId, Trusting trusting) {
         background("gh-luna-agent-trust", () -> {
             Optional<String> unsaved = Optional.empty();
             try {
-                tools.trust(seen);
+                trusting.run();
             } catch (IOException | RuntimeException failed) {
                 unsaved = Optional.of(messageOf(failed, "the file could not be written"));
             }
@@ -391,6 +421,12 @@ final class AgentWork {
             try {
                 tools.open(kind, folder, session, title);
             } catch (IOException | RuntimeException failed) {
+                Optional<TrustNeeded> needed = TrustNeeded.of(failed);
+                if (needed.isPresent()) {
+                    answers.untrusted(
+                            runId, needed.get(), new AppModel.Effect.OpenAgent(runId, kind, folder, session, title));
+                    return;
+                }
                 failure = Optional.of(messageOf(failed, kind.title() + " could not be opened"));
             }
             answers.opened(runId, failure);
@@ -411,7 +447,14 @@ final class AgentWork {
                 handle.started(tools.ask(kind, folder, session, prompt, group::add));
             } catch (IOException | RuntimeException failed) {
                 handles.remove(runId);
-                answers.notStarted(runId, messageOf(failed, kind.title() + " could not be started"));
+                TrustNeeded.of(failed)
+                        .ifPresentOrElse(
+                                needed -> answers.untrusted(
+                                        runId,
+                                        needed,
+                                        new AppModel.Effect.AskAgent(runId, kind, folder, session, prompt)),
+                                () -> answers.notStarted(
+                                        runId, messageOf(failed, kind.title() + " could not be started")));
             }
         });
     }
@@ -815,9 +858,9 @@ final class AgentWork {
 
         /** Opens the tab; false when it did not open, and the screen was told why. */
         private boolean open() {
+            boolean focused = focus;
+            focus = false;
             try {
-                boolean focused = focus;
-                focus = false;
                 Agents.Opened opened = tools.openTab(kind, folder, session, title, focused, subject);
                 session = Optional.of(opened.session());
                 tab = opened.tab();
@@ -830,8 +873,7 @@ final class AgentWork {
                 }
                 return true;
             } catch (IOException | RuntimeException failed) {
-                outbox.clear();
-                answers.tabFailed(runId, messageOf(failed, kind.title() + " could not be opened in Herdr"));
+                failed(failed, kind.title() + " could not be opened in Herdr", focused);
                 return false;
             }
         }
@@ -977,8 +1019,20 @@ final class AgentWork {
                     answers.tabState(runId, state, working);
                 }
             } catch (IOException | RuntimeException failed) {
-                outbox.clear();
-                answers.tabFailed(runId, messageOf(failed, "The message could not be sent to " + kind.title()));
+                failed(failed, "The message could not be sent to " + kind.title(), false);
+            }
+        }
+
+        /** What waited does not go: a folder to trust first is asked about, with it to go once it is. */
+        private void failed(Exception failure, String otherwise, boolean focused) {
+            Optional<TrustNeeded> needed = TrustNeeded.of(failure);
+            Optional<String> waiting =
+                    outbox.isEmpty() ? Optional.empty() : Optional.of(String.join("\n\n", List.copyOf(outbox)));
+            outbox.clear();
+            if (needed.isPresent()) {
+                answers.tabUntrusted(runId, needed.get(), waiting, focused);
+            } else {
+                answers.tabFailed(runId, messageOf(failure, otherwise));
             }
         }
 

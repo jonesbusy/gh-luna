@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Pull requests 1 ─────────────────────────────────────────────────────────────╮
+│ › ● #42    Add the thing              alice     feature        open      11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
+│ │ ✗ Nothing to ask about here. Press : on the overview of a clone, an      │ │
+│ │ issue, a pull request or the log of a failed job, or ; for the agents    │ │
+│ │ screen                                                                   │ │
+│ │                                                                          │ │
+│ │  esc  close                                                              │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ open · pull request · octocat/gh-luna · by alice · 11d ago                   │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  close  q  quit                                                   ✓ 13:00

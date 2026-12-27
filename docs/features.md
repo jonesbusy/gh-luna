@@ -1270,15 +1270,20 @@ confirmation shows the shell access before launch. What differs in a tab is unde
 1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
    what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
    popup says to run gh-luna in one of them (`o` opens the link). With no agent installed, it names the agents it works
-   with. A repository that is not cloned is refused first: `c` on the overview clones it. A folder whose own git config
-   was refused (see [trusted folders](configuration.md#trusted-folders)) runs no agent, and the popup says why.
+   with. A repository that is not cloned is refused first: `c` on the overview clones it. No agent runs in a folder whose
+   own git config is not trusted, or changed since (see [trusted folders](configuration.md#trusted-folders)): the popup
+   asks about it first, `Enter` trusts it and goes on, `Esc` starts nothing.
 2. **Trust.** The first time, and again when a file that can make an agent run something was added, changed or removed,
    a popup names the folder, its repository and the agent files found in it: those that can run something (hooks, MCP
    servers, plugins, `.claude`, `.codex`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`), each marked `!`, and apart
    from them those that only instruct an agent (`AGENTS.md`, `CLAUDE.md`). Asked again, it says what changed. `Enter`
    trusts the folder as it was shown, `Esc` starts nothing. A plain clone is asked about too. When the answer cannot be
    saved, it still counts until gh-luna quits, and the popup says so (see
-   [trusted for coding agents](configuration.md#trusted-for-coding-agents)).
+   [trusted for coding agents](configuration.md#trusted-for-coding-agents)). The folder is checked again each time an
+   agent starts, a message goes or a tab opens again. When it changed meanwhile, the same popup comes back over the
+   answer or the agents screen: `Enter` trusts the folder and goes on with what you asked, `Esc` leaves it and the run
+   says why. While you are on another screen nothing pops up: the run says why, and
+   the next question or message there asks.
 3. **The agent.** With several agents installed, a popup lists them: `↑` `↓` move, `Enter` chooses, `Esc` starts
    nothing. The cursor starts on the agent chosen last in the session. With one agent installed, this step is skipped.
 4. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Esc` goes back
@@ -1310,7 +1315,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    stops the answer, after which what came stays readable; a conversation in a Herdr tab goes on there, and its tab stays. `y` copies the answer. `Esc` hides the popup and the agent goes
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
-   the same repository, in a conversation of its own.
+   the same repository, in a conversation of its own, Read-only or Write.
    An issue, a pull request or a commit the answers name (`#12`, `GH-12`, `owner/name#12`, or a GitHub address) is a
    link, also while the agent answers and when it wrote the reference alone between backticks. `#12` is in the repository of the question, whichever is on screen, and your own
    questions show as typed, without links. `]` and `[` choose a link through the whole conversation, which stops
@@ -1526,10 +1531,13 @@ its Herdr tab again after a restart.
 `;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
 `Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
-repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` opens it
-too, except on a clone’s overview, issue or pull request, where it asks a question, and on the agents screen itself, where it asks about
-the repository of the run under the cursor, as `n` does. After a Write task the question is about your clone, not the
-task's worktree, so it can be asked once the worktree is gone.
+repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` never
+opens it: where there is nothing on screen to ask about, it only says so.
+
+`n` asks a new question, with an empty list too. A popup lists the cloned repositories, on the one of the run under the
+cursor at first: `Enter` goes on to the question, with Read-only and Write as on the overview, and `Esc` comes back to the
+list. With no clone, the popup says so. After a Write task the question is about your clone, not the task's worktree, so
+it can be asked once the worktree is gone.
 
 - **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
   agent, the repository (`owner/name`), the question, and how long it has run or how long ago it ended. Under the list,

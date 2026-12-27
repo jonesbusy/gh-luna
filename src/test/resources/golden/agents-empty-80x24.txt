@@ -1,6 +1,6 @@
  ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ Agents 0 · keeps 20 ─────────────────────────────────────────────────────────╮
-│ No agent asked yet. : on the overview of a clone asks one.                   │
+│ No agent asked yet. n asks one about a cloned repository.                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to dashboard  /  filter  S  sort  tab  repos  ?  help  q  quit
+  esc  back  n  new question  /  filter  S  sort  tab  repos  ?  help  q  quit

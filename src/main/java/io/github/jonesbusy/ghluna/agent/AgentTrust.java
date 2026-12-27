@@ -122,7 +122,7 @@ public class AgentTrust {
         }
         List<String> refused = clone.untrusted(real);
         if (!refused.isEmpty()) {
-            throw new UntrustedFolderException(refused);
+            throw new UntrustedFolderException(real, refused);
         }
         Optional<String> repository = GitHubRemotes.choose(clone.remotes(real))
                 .map(match -> match.repo().owner() + "/" + match.repo().name());
@@ -188,7 +188,9 @@ public class AgentTrust {
     /**
      * Passes only when agents may run in {@code folder} as it is at this moment.
      *
-     * @throws IOException when they may not, with a message for the user
+     * @throws UntrustedForAgentsException when the user must trust it first, or again
+     * @throws UntrustedFolderException when git itself may not run there
+     * @throws IOException when it cannot be checked, with a message for the user
      */
     void require(Path folder) throws IOException {
         Inspection now = inspect(folder);
@@ -196,9 +198,10 @@ public class AgentTrust {
             return;
         }
         if (!now.known()) {
-            throw new IOException("Agents may not run in this folder: trust it first");
+            throw new UntrustedForAgentsException(now, "Agents may not run in this folder: trust it first");
         }
-        throw new IOException(
+        throw new UntrustedForAgentsException(
+                now,
                 now.changed().isEmpty()
                         ? "This folder now holds another repository: trust it again before an agent runs in it"
                         : "Agent files changed since you trusted this folder: "

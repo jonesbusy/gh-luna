@@ -70,6 +70,29 @@ class UntrustedConfigTest {
         assertEquals(0, process.waitFor(), "git " + List.of(arguments));
     }
 
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void aWorktreeInheritsTheTrustOfTheCloneItWasMadeFrom() throws Exception {
+        Path clone = plainClone().toRealPath();
+        Path hook = Files.writeString(clone.resolve(".git/hooks/pre-commit"), "#!/bin/sh\n");
+        assertTrue(hook.toFile().setExecutable(true));
+        Path tree = dir.toRealPath().resolve("tree");
+        run(clone, "worktree", "add", "-b", "luna/1", tree.toString());
+
+        git.inheritTrust(clone, tree);
+        assertFalse(git.untrusted(tree).isEmpty(), "the clone is not trusted either");
+
+        git.untrusted(clone);
+        git.trust(clone);
+        assertFalse(git.untrusted(tree).isEmpty(), "trust goes by folder");
+        git.inheritTrust(clone, tree);
+        assertTrue(git.untrusted(tree).isEmpty());
+
+        Files.writeString(hook, "#!/bin/sh\necho changed\n");
+        git.inheritTrust(clone, tree);
+        assertFalse(git.untrusted(tree).isEmpty(), "a hook changed since");
+    }
+
     /** A clone of a local repository, as {@code git clone} leaves it: no configuration beyond the remote. */
     private Path plainClone() throws Exception {
         Path source = Files.createDirectories(dir.resolve("source"));

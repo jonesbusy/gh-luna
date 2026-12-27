@@ -263,7 +263,8 @@ gh-luna asks again, naming the settings. Only the digest is kept and only the na
 may hold a secret. A line with a path and no fingerprint, written by an earlier version, does not count: gh-luna asks
 once more and replaces it.
 
-Delete a line to be asked again for that folder. A plain clone is never asked about and never written there.
+Delete a line to be asked again for that folder. A plain clone is never asked about and never written there. The worktree
+of a [Write task](#herdr-write-tasks) takes over the trust of its clone, whose config and hooks it shares, in a line of its own.
 
 ### Trusted for coding agents
 
@@ -277,12 +278,12 @@ a digest of each of those files, never their content. gh-luna asks again, naming
 or removed, and when the folder holds another repository. A change to `AGENTS.md`, `CLAUDE.md` or `.claude/rules` is not
 asked about: they instruct an agent but run nothing. Delete a line to be asked again.
 
-The question comes in a popup the first time `:` asks an agent about the clone (see
-[coding agents](features.md#coding-agents)): it names the folder, its repository and the files found, and `Enter`
+The question comes in a popup the first time you ask an agent about the clone, and wherever one would start or get a
+message once the answer no longer holds (see [coding agents](features.md#coding-agents)): it names the folder, its repository and the files found, and `Enter`
 writes the line. When the file cannot be written, the answer counts until gh-luna quits and the popup says so.
 
 Not covered: a script elsewhere in the repository that one of those files calls, and the packages in a `node_modules`
-folder. A folder whose own git config is not trusted runs no agent, and neither does one with more than 5,000 of those
+folder. A folder whose own git config is not trusted runs no agent: gh-luna asks about it first, then for agents. Neither does one with more than 5,000 of those
 files or 64 MB of them.
 
 On the agents screen, filter with `is:ended` or `agent:claude`, for example. `Ctrl+A` marks finished runs
