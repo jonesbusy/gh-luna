@@ -394,3 +394,7 @@ EDITOR="code --wait" gh-luna
 
 The terminal, mouse capture included, is restored on every exit, including errors and `SIGTERM`. If a crash ever
 leaves it broken, run `reset`.
+
+## Profiles
+
+Profiles use the existing token. GitHub may withhold fields such as organisation memberships depending on token permissions and visibility. Missing fields are omitted. Only public repositories count.
