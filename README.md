@@ -225,7 +225,7 @@ Then:
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
 | `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |
-| `J` | Pull request or issue: its agent sessions, linked and mentioned items. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues and pull requests it links to |
+| `J` | Pull request or issue: its agent sessions, linked items and mentions, including people. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues and pull requests it links to |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 
@@ -264,3 +264,5 @@ Click an @mention in a description or comment to open the profile. In the commen
 `J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
+
+Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

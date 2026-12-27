@@ -755,7 +755,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Linked issues:** every issue the pull request closes when it merges shows under its title, with its state:
   those GitHub links from a closing keyword in the description (`Fixes #12`) or by hand in the sidebar. A bare `#12`
   mention is not a link (`J` lists it with the mentions, below). The open ones come first, the closed ones last. `J`
-  opens the linked issue; with several, or one in another repository, it lists them to choose from (`o` there opens
+  opens a single target directly. With several targets, it lists them (`o` there opens
   one on GitHub). `Esc` comes back to the pull request. An issue in another repository opens in gh-luna with its
   repository, which replaces the open one until `Esc` brings it back.
 - **Link an issue by hand:** `K` lists the issues the pull request closes. `a` links one by hand, as GitHub's
@@ -1761,3 +1761,5 @@ On profiles, move to a pin, All repositories or an organisation and press Enter.
 The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
 User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and disappear when space is tight. Privacy settings and token access affect the total.
+
+Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

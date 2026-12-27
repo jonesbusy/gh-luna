@@ -163,6 +163,10 @@ public class FeedClient {
 
     /** The first page of the events of {@code source}, before the page parameters. A repository's needs no login. */
     private String path(FeedSource source) throws IOException {
+        if (source instanceof FeedSource.PublicProfile p) {
+            String name = GitHubHttp.segment(p.login());
+            return p.organisation() ? "/orgs/" + name + "/events" : "/users/" + name + "/events/public";
+        }
         if (source instanceof FeedSource.Repository repository) {
             return "/repos/" + GitHubHttp.segment(repository.repo().owner()) + "/"
                     + GitHubHttp.segment(repository.repo().name()) + "/events";

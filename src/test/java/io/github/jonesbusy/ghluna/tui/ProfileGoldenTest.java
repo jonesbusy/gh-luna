@@ -120,6 +120,14 @@ class ProfileGoldenTest {
             assertFrame("profile-" + kind + "-80x24.txt", model.state(), 80, 24);
         }
         assertFrame("profile-narrow-60x16.txt", model.state(), 60, 16);
+        var original = model.state().feed();
+        model.update(Command.WITHDRAW_REVIEW);
+        assertEquals(AppState.Screen.FEED, model.state().screen());
+        model.onFeed(model.state().feed().requestId(), List.of());
+        assertFrame("profile-activity-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(AppState.Screen.PROFILE, model.state().screen());
+        assertEquals(original, model.state().feed());
         model.profiles.year(
                 11,
                 new Contributions(

@@ -3432,6 +3432,9 @@ public final class AppView {
         }
         if (rows.isEmpty()) {
             lines.add(feedEmpty(feed));
+            if (feed.source() instanceof FeedSource.PublicProfile
+                    && feed.groups().isPresent()
+                    && !feed.filtered()) lines.add(line("  " + FEED_END, theme.label()));
         } else {
             int cursor = feed.clampedCursor();
             // The last line is no event: it says the list ends where GitHub stops, and shows with the last event
@@ -3509,6 +3512,7 @@ public final class AppView {
             case FeedSource.Mine _ -> "your activity";
             case FeedSource.Repository repository ->
                 "the activity of " + repository.repo().fullName();
+            case FeedSource.PublicProfile p -> "public activity of @" + p.login();
             case FeedSource.Organisation organisation -> "the activity of " + organisation.login();
         };
     }
@@ -3518,6 +3522,7 @@ public final class AppView {
             case FeedSource.Received _ -> "from the people and repositories you follow";
             case FeedSource.Mine _ -> "from you";
             case FeedSource.Repository repository -> "in " + repository.repo().fullName();
+            case FeedSource.PublicProfile p -> "from @" + p.login();
             case FeedSource.Organisation organisation -> "in " + organisation.login();
         };
     }
@@ -5845,6 +5850,7 @@ public final class AppView {
             return List.of(
                     new KeyMap.Hint("esc", state.profileBack().isEmpty() ? "back" : "back to @" + state.profileBack()),
                     new KeyMap.Hint("enter", "open"),
+                    new KeyMap.Hint("A", "activity"),
                     new KeyMap.Hint("↑↓", "scroll"),
                     new KeyMap.Hint("r", "refresh"),
                     new KeyMap.Hint("o", "browser"),
@@ -6865,6 +6871,7 @@ public final class AppView {
             case FeedSource.Received _ -> "What you follow";
             case FeedSource.Mine _ -> "Your activity";
             case FeedSource.Repository repository -> repository.repo().fullName();
+            case FeedSource.PublicProfile p -> p.label();
             case FeedSource.Organisation organisation -> organisation.login();
         };
     }

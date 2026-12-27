@@ -1501,6 +1501,20 @@ public final class AppModel {
                 state = profiles.restore();
                 return Effect.NONE;
             }
+            if (action == Command.WITHDRAW_REVIEW && profiles.page.data() != null) {
+                var profile = profiles.page.data();
+                profiles.leave(state, Screen.FEED);
+                state = new AppState(
+                        Screen.FEED,
+                        Screen.FEED,
+                        null,
+                        state.picker().withContext(Context.closed()),
+                        state.dashboard(),
+                        state.inbox(),
+                        state.feed(),
+                        KeyHelp.CLOSED);
+                return showSource(new FeedSource.PublicProfile(profile.login(), profile.organisation()));
+            }
             if (action == Command.OPEN) return openProfileEntry();
             return profiles.act(action, pageRows, nextId());
         }
@@ -1628,6 +1642,7 @@ public final class AppModel {
      * the typing, so a keyword half typed is never saved.
      */
     private Effect withFeedFilterSaved(Effect effect) {
+        if (profiles.returnsFrom(Screen.FEED)) return effect;
         ListFilter filter = state.feed().filter();
         if (filter.typing() || filter.keyword().equals(savedFeedFilter)) {
             return effect;
@@ -15847,6 +15862,9 @@ public final class AppModel {
             setFeed(feed.withNote(Optional.empty()));
         } else if (feed.filter().active()) {
             setFeed(feed.withFilter(feed.filter().withKeyword("", false)));
+        } else if (profiles.returnsFrom(Screen.FEED)) {
+            state = profiles.restore();
+            return Effect.NONE;
         } else if (feedOverRepository()) {
             return backFromFeed();
         }
