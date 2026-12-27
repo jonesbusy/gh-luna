@@ -133,7 +133,10 @@ final class PullBrief {
             return Optional.empty();
         }
         String context = asking.delegation().orElseThrow().context();
-        return state.open().work().pull().filter(pull -> label(pull.number()).equals(context));
+        return state.agents()
+                .item(PullScreen.class)
+                .or(() -> state.open().work().pull())
+                .filter(pull -> label(pull.number()).equals(context));
     }
 
     private static Optional<Files> files(AppState state, PullScreen pull) {

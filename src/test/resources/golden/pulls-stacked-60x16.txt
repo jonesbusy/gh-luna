@@ -13,4 +13,4 @@
 │ open · pull request · stack #397 · 3 of 5 · into main... │
 │ https://github.com/octocat/gh-luna/pull/42               │
 ╰──────────────────────────────────────────────────────────╯
-  tab  issues  esc  back  r  refresh  ?  help  q  quit     ✓
+  tab  issues  esc  back  :  ask agent  ?  help  q  quit   ✓

@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back  u  update  b  branch  s  sync fork  ?  help  q  quit       ✓ 13:00
+  esc  back  u  update  :  ask agent  b  branch  ?  help  q  quit       ✓ 13:00

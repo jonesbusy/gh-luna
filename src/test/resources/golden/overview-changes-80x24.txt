@@ -21,4 +21,4 @@
 │ README.md M                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  3 changed files, 1 untracked file: commit them (C) or stash them (z) to update
-  esc  back  C  commit all  space  mark  b  branch  ?  help  q  quit    ✓ 13:00
+  esc  back  C  commit all  :  ask agent  space  mark  ?  help  q  quit ✓ 13:00

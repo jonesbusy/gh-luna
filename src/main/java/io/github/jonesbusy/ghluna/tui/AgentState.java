@@ -22,13 +22,16 @@ import java.util.stream.Stream;
  * @param chosen the agent picked in the popup, used again for the rest of the session while it is installed
  * @param list the agents screen, kept between two visits
  * @param pull the changed files of the pull request the popup was opened on, dropped when it closes
+ * @param item the pull request or the issue of the row the popup was opened on, read for the question; empty when it was
+ *     opened on the item's own screen. Dropped with the popup
  */
 public record AgentState(
         List<AgentQuestion> runs,
         Optional<AgentPopup> popup,
         Optional<AgentKind> chosen,
         AgentList list,
-        Optional<PullBrief.Files> pull) {
+        Optional<PullBrief.Files> pull,
+        Optional<DetailScreen> item) {
 
     /** How many runs may go at once. Past it gh-luna says so, and queues nothing. */
     static final int MAX_RUNNING = 4;
@@ -39,8 +42,8 @@ public record AgentState(
      */
     static final int MAX_KEPT = 20;
 
-    public static final AgentState NONE =
-            new AgentState(List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL, Optional.empty());
+    public static final AgentState NONE = new AgentState(
+            List.of(), Optional.empty(), Optional.empty(), AgentList.INITIAL, Optional.empty(), Optional.empty());
 
     public AgentState {
         runs = List.copyOf(runs);
@@ -185,38 +188,52 @@ public record AgentState(
     }
 
     AgentState withPopup(Optional<AgentPopup> value) {
-        return new AgentState(runs, value, chosen, list, value.isEmpty() ? Optional.empty() : pull);
+        return new AgentState(
+                runs,
+                value,
+                chosen,
+                list,
+                value.isEmpty() ? Optional.empty() : pull,
+                value.isEmpty() ? Optional.empty() : item);
     }
 
     AgentState withPull(PullBrief.Files value) {
-        return new AgentState(runs, popup, chosen, list, Optional.of(value));
+        return new AgentState(runs, popup, chosen, list, Optional.of(value), item);
+    }
+
+    AgentState withItem(DetailScreen value) {
+        return new AgentState(runs, popup, chosen, list, pull, Optional.of(value));
+    }
+
+    <T extends DetailScreen> Optional<T> item(Class<T> kind) {
+        return item.filter(kind::isInstance).map(kind::cast);
     }
 
     AgentState withChosen(AgentKind value) {
-        return new AgentState(runs, popup, Optional.of(value), list, pull);
+        return new AgentState(runs, popup, Optional.of(value), list, pull, item);
     }
 
     AgentState withList(AgentList value) {
-        return new AgentState(runs, popup, chosen, value, pull);
+        return new AgentState(runs, popup, chosen, value, pull, item);
     }
 
     /** {@code run} replaces the run of the same id; a run removed meanwhile stays removed. */
     AgentState with(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.replaceAll(each -> each.id() == run.id() ? run : each);
-        return new AgentState(kept, popup, chosen, list, pull);
+        return new AgentState(kept, popup, chosen, list, pull, item);
     }
 
     /** A new run, beside the others: the runs that ended stay, with their answers. */
     AgentState started(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.add(run);
-        return new AgentState(kept, popup, chosen, list, pull);
+        return new AgentState(kept, popup, chosen, list, pull, item);
     }
 
     /** The run of {@code id} off the list, with its answer. */
     AgentState without(long id) {
-        return new AgentState(runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull);
+        return new AgentState(runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull, item);
     }
 
     /** Every run that ended counts as seen: the agents screen shows how each one ended. */
@@ -228,6 +245,7 @@ public record AgentState(
                 popup,
                 chosen,
                 list,
-                pull);
+                pull,
+                item);
     }
 }

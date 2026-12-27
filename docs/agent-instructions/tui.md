@@ -413,7 +413,9 @@
   text `y` copies. The status bar never offers `!`: only the help lists it.
 - `:` (`Command.AGENT`) opens the agent popup (`AgentPopup`, held with the runs in `AgentState`, which the model keeps
   outside the screens as it does `stackMerge`, and `AppModel.state()` hands to the view). `AppModel.dispatch` gives it
-  every key after the doctor's; `act` sends it typed and pasted text and drops clicks. On the overview of a clone it
+  every key after the doctor's; `act` sends it typed and pasted text and drops clicks. `AgentTarget.on` alone says what
+  `:` asks about, for `AgentModel.openAgent` and for the hint of every status bar: where it is empty, the key does nothing
+  and is not shown. Add a place to ask from there, never in one of the two. On the overview of a clone it
   starts `Effect.FindAgents` (`AgentPopup.Looking`, answered by `onAgentsFound` with an `AgentLookup`): a refusal shows
   as `AgentPopup.Refused`, a folder git may not run in as `AgentPopup.TrustingGit`, a folder not trusted for agents as
   `AgentPopup.Trusting`, whose Enter returns
@@ -439,9 +441,12 @@
   `onTaskRemoved` and asks again (`Mode.DISCARD`), for one task only. A worktree removed elsewhere is said by
   `onWorktreeGone`, from the tab's watch or `Effect.CheckAgents`. A Herdr workspace is matched by its `checkout_path`, never by its id.
   A question opened on an issue carries it (`IssueBrief`, built on Ctrl+S and for the popup from the `IssueScreen` on
-  view, matched by `Delegation.context()`), after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
+  view, matched by `Delegation.context()`). One opened on a row (`AgentTarget.row`) has nothing to build it from: `:` also
+  returns `Effect.LoadAgentIssue`, or `Effect.LoadAgentPullHead` beside the files, whose answers fill
+  `AgentState.item`, a `DetailScreen` that is never on view, matched by request id and dropped with the popup.
+  The brief goes after the question and `IssueBrief.MARK`: `AgentQuestion.question` cuts the
   message there. One opened on the log of a failed job carries a `JobBrief` the same way, from the `LogView` on screen
-  (`JobBrief.shown`, which also decides whether `:` is offered). A read-only one
+  (`JobBrief.shown`, which `AgentTarget` reads too). A read-only one
   opened on a pull request or its diff (`Asking.sumsUp`) carries a `PullBrief`: `:` also returns `Effect.LoadAgentPull`,
   whose files wait in `AgentState.pull` until the popup closes, unless the open diff has them. All are cut there, so the
   run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.

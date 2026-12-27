@@ -1,0 +1,74 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.util.Optional;
+import java.util.OptionalInt;
+
+/**
+ * What {@code :} asks a coding agent about on the screen on view. The key and its hint in the status bar both come from
+ * {@link #on}, so the bar shows it exactly where it works.
+ *
+ * @param context names the item or the failed job, as {@link AgentPopup.Delegation#context} keeps it; empty for the
+ *     repository
+ * @param row the number of the item under the cursor of a list, which holds neither its description nor its diff; empty
+ *     when what is asked about is open
+ */
+record AgentTarget(String context, OptionalInt row) {
+
+    /** Empty where there is nothing to ask about, without a clone, and under whatever takes the keys first. */
+    static Optional<AgentTarget> on(AppState state, int width) {
+        OpenRepo open = state.open();
+        if (state.screen() != Screen.REPOSITORY || open == null || open.path().isEmpty() || covered(state, width)) {
+            return Optional.empty();
+        }
+        Optional<JobBrief> job = JobBrief.shown(state);
+        if (job.isPresent()) {
+            return opened(job.get().label());
+        }
+        RepoWork work = open.work();
+        if (state.detailPopup().orElse(null) instanceof PullPopup.Diff) {
+            return work.pull().flatMap(pull -> opened(PullBrief.label(pull.number())));
+        }
+        if (state.overlaid() || open.proposed().isPresent()) {
+            return Optional.empty();
+        }
+        if (work.detail().isPresent()) {
+            return work.detail()
+                    .filter(detail -> detail.proposed().isEmpty())
+                    .flatMap(detail -> opened(
+                            detail instanceof PullScreen
+                                    ? PullBrief.label(detail.number())
+                                    : IssueBrief.label(detail.number())));
+        }
+        return switch (work.section()) {
+            case OVERVIEW -> opened("");
+            case PULLS, ISSUES ->
+                work.pane()
+                        .filter(_ -> work.bulk().proposed().isEmpty() && !state.filtering())
+                        .flatMap(Pane::selected)
+                        .map(item -> new AgentTarget(
+                                work.section() == Section.PULLS
+                                        ? PullBrief.label(item.number())
+                                        : IssueBrief.label(item.number()),
+                                OptionalInt.of(item.number())));
+            case ACTIONS, RELEASES -> Optional.empty();
+        };
+    }
+
+    private static Optional<AgentTarget> opened(String context) {
+        return Optional.of(new AgentTarget(context, OptionalInt.empty()));
+    }
+
+    /** Whether something is over the screen and its popup: a job's log and a diff are popups {@code :} works in. */
+    private static boolean covered(AppState state, int width) {
+        return state.helpVisible()
+                || state.doctor().isPresent()
+                || state.quitAsked()
+                || state.repoAction().isPresent()
+                || state.upstream().isPresent()
+                || state.sortMenu().isPresent()
+                || state.reader().isPresent()
+                || TextLinks.shown(state, width).isPresent();
+    }
+}

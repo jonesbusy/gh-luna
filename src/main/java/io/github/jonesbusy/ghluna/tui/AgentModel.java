@@ -18,8 +18,11 @@ import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
+import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -31,6 +34,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -118,17 +122,6 @@ final class AgentModel {
         }
     }
 
-    /** Said where a question is asked about a repository that has no clone. */
-    static final String CLONE_FIRST = "An agent reads a clone: press c on the overview to clone this repository first";
-
-    /** Said where {@code :} is pressed with nothing on screen to ask about. */
-    static final String NOTHING_TO_ASK =
-            "Nothing to ask about here. Press : on the overview of a clone, an issue, a pull"
-                    + " request or the log of a failed job, or ; for the agents screen";
-
-    /** The same on the agents screen and in an answer, where another key asks. */
-    static final String ASK_WITH_N = "n asks a new question";
-
     /** Said where a question would start while {@link AgentState#MAX_RUNNING} runs go. Nothing is queued. */
     static final String TOO_MANY = "4 agents run already, the most at once: wait for one to end, or stop one with x on"
             + " the agents screen (;)";
@@ -165,38 +158,28 @@ final class AgentModel {
             + " Delete there (;) to ask another";
 
     /**
-     * {@code :} asks a coding agent about what is on screen: a clone’s overview, issue, pull request or its diff, or the
-     * log of a failed job. Anywhere else it only says so. The agents are looked for and the folder checked off the
-     * screen's thread before anything is typed.
+     * {@code :} asks a coding agent about what is on screen, as {@link AgentTarget} finds it, and does nothing where
+     * there is nothing to ask about. The agents are looked for and the folder checked off the screen's thread before
+     * anything is typed.
      */
     Effect openAgent() {
-        if (host.state().screen() == Screen.AGENTS) {
-            if (agents.list().proposed().isPresent()) {
-                return Effect.NONE;
-            }
-            stopTyping();
-            setAgentList(agents.list().withNote(Optional.of(Note.info(ASK_WITH_N))));
+        Optional<AgentTarget> found = AgentTarget.on(host.state(), host.width());
+        if (found.isEmpty()) {
             return Effect.NONE;
         }
-        Optional<JobBrief> job = JobBrief.shown(host.state());
-        if (job.isPresent()) {
-            return ask(host.state().open(), job.get().label());
+        AgentTarget target = found.get();
+        OpenRepo open = host.state().open();
+        Effect find = newQuestion(open.repo(), open.path().orElseThrow(), target.context());
+        if (find == Effect.NONE) {
+            return find;
         }
-        if (onPullDiff()) {
-            return askAboutPull(host.state().open());
+        if (target.row().isPresent()) {
+            int number = target.row().getAsInt();
+            return PullBrief.about(target.context())
+                    ? Effect.all(find, readPull(open.repo(), number), readFiles(open.repo(), number))
+                    : Effect.all(find, readIssue(open.repo(), number));
         }
-        if (host.state().onOverview() || (host.state().detailOpen() && agentsReachable())) {
-            if (host.state().overlaid() || host.state().open().proposed().isPresent()) {
-                return Effect.NONE;
-            }
-            return host.state().pullOpen()
-                    ? askAboutPull(host.state().open())
-                    : ask(host.state().open(), taskContext(host.state().open()));
-        }
-        if (agentsReachable()) {
-            setAgentPopup(new AgentPopup.Refused(NOTHING_TO_ASK));
-        }
-        return Effect.NONE;
+        return PullBrief.about(target.context()) ? Effect.all(find, readFiles(open)) : find;
     }
 
     /**
@@ -271,28 +254,64 @@ final class AgentModel {
         return Effect.NONE;
     }
 
-    /** Whether the whole diff of the open pull request is what the keys go to. */
-    private boolean onPullDiff() {
-        return host.state().pullOpen()
-                && host.state().detailPopup().orElse(null) instanceof PullPopup.Diff
-                && host.state().doctor().isEmpty()
-                && !host.state().quitAsked();
-    }
-
-    /** A question about the open pull request, with its changed files: those of its diff when it is open, else read now. */
-    private Effect askAboutPull(OpenRepo open) {
-        Effect find = ask(open, taskContext(open));
-        if (find == Effect.NONE) {
-            return find;
-        }
+    /** The changed files of the open pull request: those of its diff when it is open, else read now. */
+    private Effect readFiles(OpenRepo open) {
         int number = open.work().pull().orElseThrow().number();
-        long id = host.nextId();
         Optional<List<FileDiff>> shown = host.state()
                 .detailPopup()
                 .filter(PullPopup.Diff.class::isInstance)
                 .flatMap(popup -> ((PullPopup.Diff) popup).files());
-        agents = agents.withPull(new PullBrief.Files(id, open.repo(), number, shown, false));
-        return shown.isPresent() ? find : Effect.all(find, new Effect.LoadAgentPull(id, open.repo(), number));
+        if (shown.isEmpty()) {
+            return readFiles(open.repo(), number);
+        }
+        agents = agents.withPull(new PullBrief.Files(host.nextId(), open.repo(), number, shown, false));
+        return Effect.NONE;
+    }
+
+    private Effect readFiles(RepoRef repo, int number) {
+        long id = host.nextId();
+        agents = agents.withPull(new PullBrief.Files(id, repo, number, Optional.empty(), false));
+        return new Effect.LoadAgentPull(id, repo, number);
+    }
+
+    /** A row of the pull requests tab has no description: it is read for the question, which stays on it. */
+    private Effect readPull(RepoRef repo, int number) {
+        long id = host.nextId();
+        agents = agents.withItem(PullScreen.opening(number, false).requesting(EnumSet.of(PullScreen.Part.HEAD), id));
+        return new Effect.LoadAgentPullHead(id, repo, number);
+    }
+
+    /** As {@link #readPull}, for a row of the issues tab and its comments. */
+    private Effect readIssue(RepoRef repo, int number) {
+        long id = host.nextId();
+        agents = agents.withItem(IssueScreen.opening(number, false)
+                .requesting(EnumSet.of(IssueScreen.Part.HEAD, IssueScreen.Part.COMMENTS), id));
+        return new Effect.LoadAgentIssue(id, repo, number);
+    }
+
+    public void onAgentPullHead(long requestId, PullRequest head) {
+        updateItem(PullScreen.class, pull -> pull.withHead(requestId, head));
+    }
+
+    public void onAgentPullFailure(long requestId, String message) {
+        updateItem(PullScreen.class, pull -> pull.withFailure(requestId, PullScreen.Part.HEAD, message));
+    }
+
+    public void onAgentIssueHead(long requestId, Issue head) {
+        updateItem(IssueScreen.class, issue -> issue.withHead(requestId, head));
+    }
+
+    public void onAgentIssueComments(long requestId, List<Comment> comments) {
+        updateItem(IssueScreen.class, issue -> issue.withComments(requestId, comments));
+    }
+
+    public void onAgentIssueFailure(long requestId, IssueScreen.Part part, String message) {
+        updateItem(IssueScreen.class, issue -> issue.withFailure(requestId, part, message));
+    }
+
+    /** The item itself drops an answer to a request it does not wait for. */
+    private <T extends DetailScreen> void updateItem(Class<T> kind, UnaryOperator<T> answered) {
+        agents.item(kind).ifPresent(item -> agents = agents.withItem(answered.apply(item)));
     }
 
     /** The changed files a question about a pull request waits for; empty when they could not be read. */
@@ -301,24 +320,6 @@ final class AgentModel {
                 .filter(asked -> asked.requestId() == requestId)
                 .ifPresent(asked -> agents = agents.withPull(
                         new PullBrief.Files(requestId, asked.repo(), asked.number(), files, files.isEmpty())));
-    }
-
-    private Effect ask(OpenRepo open, String context) {
-        if (open.path().isEmpty()) {
-            setAgentPopup(new AgentPopup.Refused(CLONE_FIRST));
-            return Effect.NONE;
-        }
-        return newQuestion(open.repo(), open.path().get(), context);
-    }
-
-    /** What a write task started here is about: the pull request or the issue open, or nothing for the repository. */
-    private String taskContext(OpenRepo open) {
-        if (host.state().pullOpen()) {
-            return PullBrief.label(open.work().pull().orElseThrow().number());
-        }
-        return host.state().issueOpen()
-                ? IssueBrief.label(open.work().issue().orElseThrow().number())
-                : "";
     }
 
     /**
@@ -608,7 +609,7 @@ final class AgentModel {
         }
         return switch (command) {
             case SAVE -> {
-                Optional<IssueScreen> issue = IssueBrief.screen(host.state(), asking);
+                Optional<IssueScreen> issue = IssueBrief.screen(shown(), asking);
                 if (issue.filter(IssueBrief::pending).isPresent()) {
                     setAgentPopup(asking.withNote(ISSUE_PENDING));
                     yield Effect.NONE;
@@ -842,7 +843,6 @@ final class AgentModel {
         }
         return switch (command) {
             case CLOSE_OVERLAY -> closeAgentPopup();
-            case AGENT -> noteInRun(ASK_WITH_N);
             case DELETE -> {
                 if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
                     yield Effect.NONE;

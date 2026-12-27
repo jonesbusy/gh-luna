@@ -1378,13 +1378,14 @@ cleaned before they are drawn or copied, never run, and never posted anywhere.
 
 ### Delegate work in Herdr
 
-Press `:` on a cloned repository’s overview, issue or pull request (or its diff), or in the log of a [failed job](#start-from-a-failed-job). The prompt includes the repository and
+Press `:` on a cloned repository’s overview, issue or pull request (or its diff), on a row of its issues or pull requests tab, or in the log of a [failed job](#start-from-a-failed-job). The prompt includes the repository and
 item number when you start from an issue or pull request. From an issue it also includes
 [the issue itself](#start-from-an-issue). From a pull request, Read-only
 includes [the pull request and its diff](#ask-about-a-pull-request). Write includes neither, and does not check out its head.
 
-In a cloned repository, `:` is on the status bar of an issue, a pull request and its diff (`ask agent`), and of the log of a
-failed job (`explain or fix`). The diff and the log show it on the last line of their popup too.
+In a cloned repository, `:` is on the status bar of the overview, the issues and pull requests tabs, an issue, a pull
+request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Where the bar does not offer it,
+`:` does nothing: without a clone, on an empty list, on any other screen. The diff and the log show it on the last line of their popup too.
 
 1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
@@ -1436,7 +1437,7 @@ In Herdr, a Write task opens as a workspace on its worktree, under its repositor
 
 ### Start from an issue
 
-Press `:` on the screen of an issue, in a cloned repository, to hand it to an agent. The popup names the issue, and
+Press `:` on the screen of an issue, or on its row in the issues tab, in a cloned repository, to hand it to an agent. The popup names the issue, and
 `Tab` switches between two modes:
 
 - **Write: delegate**, where it opens in Herdr. The agent works on the issue in a new worktree.
@@ -1446,8 +1447,9 @@ Press `:` on the screen of an issue, in a cloned repository, to hand it to an ag
 The agent gets the issue after your prompt.
 
 - **What goes with it:** the title, state, author, labels and link, the description and the comments, as the screen read
-  them. The popup shows the title and the number of comments. gh-luna asks GitHub for nothing
-  more and posts nothing on the issue. The answer shows your prompt, not the whole issue.
+  them. From the issues tab, gh-luna reads the issue and its comments when you press `:`. The question stays on that
+  issue even if a refresh moves the rows, and `Esc` comes back to the list. The popup shows the title and the number of
+  comments. gh-luna posts nothing on the issue. The answer shows your prompt, not the whole issue.
 - **The prompt is optional.** Left empty, Write asks the agent to make the change the issue asks for, with tests, and
   Read-only asks it to explain the issue.
 - **Length:** the issue takes 16,000 characters at most. A description is cut at 10,000, then the newest comments are
@@ -1461,7 +1463,7 @@ The agent gets the issue after your prompt.
 
 ### Ask about a pull request
 
-Press `:` on a pull request or in its diff, in a cloned repository. The popup names the pull request and opens in
+Press `:` on a pull request, on its row in the pull requests tab or in its diff, in a cloned repository. The popup names the pull request and opens in
 **Read-only: sum up**. The agent reads the clone and changes nothing, and nothing is posted on GitHub. In Herdr, `Tab`
 switches to Write, which is [delegated work](#delegate-work-in-herdr): it needs a prompt and gets only the number.
 
@@ -1471,7 +1473,8 @@ The agent gets the pull request after your prompt.
   code it touches. It is asked not to review it. Type a question to ask that instead.
 - **What goes with it:** the repository, number, title, state, author, base, head and link, the description, the list of
   changed files and the diff. The comments and reviews do not go. gh-luna asks GitHub for the changed files, unless the
-  diff is open. The answer shows your prompt under `owner/name#12`, not the diff.
+  diff is open, and from the pull requests tab for the pull request too. The question stays on it even if a refresh
+  moves the rows. The answer shows your prompt under `owner/name#12`, not the diff.
 - **Length:** in Herdr the pull request takes 16,000 characters at most, in Herdr App 100,000. The description is cut at
   4,000. The smallest files go first, then one may be cut and the others are left out. GitHub gives no diff for a binary
   or very large file, and gh-luna reads the first 100 files. The popup shows the number of files, the size of the diff
@@ -1510,7 +1513,7 @@ A job that passed or still runs offers neither.
 
 ### Sessions, issues and pull requests
 
-A session asked with `:` on an issue or a pull request stays linked to it, Read-only or Write, also once gh-luna found
+A session asked with `:` on an issue or a pull request, or on its row, stays linked to it, Read-only or Write, also once gh-luna found
 its Herdr tab again after a restart.
 
 - **In the lists:** the issues and pull requests tabs mark an item while an agent works on it: `⋯ agent`, or `? agent`
@@ -1532,7 +1535,7 @@ its Herdr tab again after a restart.
 `Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories. It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` never
-opens it: where there is nothing on screen to ask about, it only says so.
+opens it.
 
 `n` asks a new question, with an empty list too. A popup lists the cloned repositories, on the one of the run under the
 cursor at first: `Enter` goes on to the question, with Read-only and Write as on the overview, and `Esc` comes back to the

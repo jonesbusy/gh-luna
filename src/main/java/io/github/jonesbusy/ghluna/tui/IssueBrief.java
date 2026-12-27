@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /**
  * The issue on screen as a coding agent gets it, after what the user typed: its fields, its description and its
- * comments, from what the issue screen read already. It is text from others, and says so.
+ * comments, from what the issue screen read already, or what was read for a question asked from the list. It is text from others, and says so.
  */
 final class IssueBrief {
 
@@ -70,7 +70,9 @@ final class IssueBrief {
         }
         return Optional.ofNullable(state.open())
                 .filter(open -> open.repo().equals(asking.repo()))
-                .flatMap(open -> open.work().issue())
+                .flatMap(open -> state.agents()
+                        .item(IssueScreen.class)
+                        .or(() -> open.work().issue()))
                 .filter(issue -> asking.delegation()
                         .filter(plan -> plan.context().equals(label(issue.number())))
                         .isPresent());

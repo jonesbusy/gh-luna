@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Maps keys to {@link Action}s. The single place to change a binding; the status bar and the help overlay read their
@@ -1133,6 +1134,23 @@ public final class KeyMap {
     }
 
     /**
+     * The status bar of a repository tab with :, which asks a coding agent about the row under the cursor or, on the
+     * overview, about the repository. It follows Esc and J, and the git steps of the overview, where a narrow bar keeps it.
+     */
+    public static List<Hint> withAgentOnTab(List<Hint> hints, Section section) {
+        Set<String> before = section == Section.OVERVIEW ? Set.of("esc", "u", "C", "P", "n") : Set.of("esc", "J");
+        List<Hint> next = new ArrayList<>(hints);
+        int after = -1;
+        for (int index = 0; index < next.size(); index++) {
+            if (before.contains(next.get(index).key())) {
+                after = index;
+            }
+        }
+        next.add(after + 1, AGENT_HINT);
+        return List.copyOf(next);
+    }
+
+    /**
      * The status bar of a pull request or an issue with z: lock the conversation, or unlock it. On the description it
      * follows R, where a comment has H, so a narrow bar keeps it; elsewhere it comes before o. Nothing while GitHub has
      * not said whether it is locked.
@@ -2207,7 +2225,7 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(": ; n", "Ask an agent; agents screen, where n asks"),
+                            new Hint(": ; n", "Ask an agent in a clone; agents (n asks)"),
                             new Hint("tab", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",

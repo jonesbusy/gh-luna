@@ -846,6 +846,23 @@ public final class GhLunaApp extends ToolkitApp {
                                 () -> pulls.files(load.repo(), load.number()),
                                 files -> model.agents().onAgentPullFiles(load.requestId(), Optional.of(files)),
                                 _ -> model.agents().onAgentPullFiles(load.requestId(), Optional.empty())));
+            case AppModel.Effect.LoadAgentPullHead load ->
+                part(
+                        () -> pulls.pullAlone(load.repo(), load.number()),
+                        head -> model.agents().onAgentPullHead(load.requestId(), head),
+                        message -> model.agents().onAgentPullFailure(load.requestId(), message));
+            case AppModel.Effect.LoadAgentIssue load -> {
+                part(
+                        () -> issues.issue(load.repo(), load.number()),
+                        head -> model.agents().onAgentIssueHead(load.requestId(), head),
+                        message ->
+                                model.agents().onAgentIssueFailure(load.requestId(), IssueScreen.Part.HEAD, message));
+                part(
+                        () -> pulls.issueComments(load.repo(), load.number()),
+                        comments -> model.agents().onAgentIssueComments(load.requestId(), comments),
+                        message -> model.agents()
+                                .onAgentIssueFailure(load.requestId(), IssueScreen.Part.COMMENTS, message));
+            }
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
             case AppModel.Effect.TrustGitFolder trust -> agents.trustGit(trust.requestId(), trust.folder());
             case AppModel.Effect.AskAgent ask ->
