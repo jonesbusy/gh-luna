@@ -451,15 +451,19 @@ final class GitHubHttp {
         if (from > to) {
             return all;
         }
-        Semaphore slots = new Semaphore(MAX_CONCURRENT);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            List<Future<JsonNode>> pages = new ArrayList<>();
-            for (int page = from; page <= to; page++) {
-                String next = first + "&page=" + page;
-                pages.add(pool.submit(() -> limited(slots, () -> send("GET", next, Optional.empty()))));
-            }
-            for (JsonNode page : joinAll(pool, pages)) {
-                entries(page, field).forEach(all::add);
+            int next = from;
+            while (next <= to) {
+                int end = Math.min(next + MAX_CONCURRENT - 1, to);
+                List<Future<JsonNode>> batch = new ArrayList<>();
+                for (int page = next; page <= end; page++) {
+                    String address = first + "&page=" + page;
+                    batch.add(pool.submit(() -> send("GET", address, Optional.empty())));
+                }
+                for (JsonNode page : joinAll(pool, batch)) {
+                    entries(page, field).forEach(all::add);
+                }
+                next = end + 1;
             }
         }
         return all;
