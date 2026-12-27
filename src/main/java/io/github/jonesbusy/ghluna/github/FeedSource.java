@@ -12,6 +12,8 @@ public sealed interface FeedSource {
     /** What the signed-in user did, private events included. */
     record Mine() implements FeedSource {}
 
+    record PublicProfile(String login, boolean organisation) implements FeedSource {}
+
     /** What happened in one repository. */
     record Repository(RepoRef repo) implements FeedSource {
 
@@ -37,6 +39,7 @@ public sealed interface FeedSource {
         return switch (this) {
             case Received _ -> "Feed";
             case Mine _ -> "Your activity";
+            case PublicProfile profile -> "Activity of @" + profile.login();
             case Repository repository -> repository.repo().fullName();
             case Organisation organisation -> organisation.login();
         };

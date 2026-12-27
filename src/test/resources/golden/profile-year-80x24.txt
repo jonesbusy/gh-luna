@@ -21,4 +21,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 4,105 visible contributions in the last year · private activity   ▃█▁▆▃▅▄▄▆▃█▁▆
-  esc  back  enter  open  ↑↓  scroll  r  refresh  o  browser  O  copy
+  esc  back  enter  open  A  activity  ↑↓  scroll  o  browser  O  copy

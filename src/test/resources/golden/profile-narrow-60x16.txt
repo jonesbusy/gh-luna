@@ -13,4 +13,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back  enter  open  ↑↓  scroll  o  browser  O  copy
+  esc  back  enter  open  A  activity  o  browser  O  copy

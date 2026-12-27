@@ -26,6 +26,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class FeedClientTest {
+    @Test
+    void publicActivity() throws IOException {
+        for (boolean org : List.of(false, true)) {
+            String path = "GET " + (org ? "/orgs/Alice/events" : "/users/Alice/events/public") + "?per_page=100";
+            replies.put(path, "[]");
+            assertTrue(
+                    client().events(new FeedSource.PublicProfile("Alice", org)).isEmpty());
+            assertTrue(requests.contains(path));
+        }
+    }
 
     private static final RepoRef GH_LUNA = new RepoRef("octocat", "gh-luna");
     private static final String EVENTS = "GET /users/hubot/received_events?per_page=100";

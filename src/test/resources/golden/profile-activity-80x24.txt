@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Activity of @Alice 0 events ─────────────────────────────────────────────────╮
+│ No activity in the last 30 days from @Alice.                                 │
+│   GitHub lists nothing older: 300 events at most, from the last 30 days      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back  ↑↓  move  /  filter  c  source  ?  help  q  quit           ✓ 13:00
