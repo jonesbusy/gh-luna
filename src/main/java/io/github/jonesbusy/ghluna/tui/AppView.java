@@ -253,6 +253,16 @@ public final class AppView {
         // A stack merge on GitHub and an agent's run take one row each above the status bar, on every screen, until
         // their result is read
         List<Line> running = new ArrayList<>();
+        if (state.profile() != null) {
+            var p = state.profile();
+            var content = p.rows();
+            int room = Math.max(1, height - 3);
+            int start = windowStart(content.size(), p.cursor(), room);
+            List<Line> shown = new ArrayList<>();
+            for (int i = start; i < Math.min(content.size(), start + room); i++)
+                shown.add(Line.from((i == p.cursor() ? "> " : "  ") + content.get(i)));
+            return column(tile("Profile @" + p.login(), "", true, lines(shown)).fill(), statusBar(state, width));
+        }
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);
         if (state.screen() != Screen.AGENTS) {
@@ -269,6 +279,7 @@ public final class AppView {
             case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state, bodyRows, width, now);
+            case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agentView.agentsScreen(state.agents(), bodyRows, inner, now);
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
@@ -5782,6 +5793,13 @@ public final class AppView {
 
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
+        if (state.profile() != null)
+            return List.of(
+                    new KeyMap.Hint("esc", "back"),
+                    new KeyMap.Hint("↑↓", "scroll"),
+                    new KeyMap.Hint("r", "refresh"),
+                    new KeyMap.Hint("o", "browser"),
+                    new KeyMap.Hint("O", "copy"));
         return KeyMap.withCopyLink(screenHints(state, width));
     }
 
@@ -6361,6 +6379,7 @@ public final class AppView {
                         case INBOX -> "inbox";
                         case FEED -> "feed";
                         case PICKER, REPOSITORY -> "repos";
+                        case PROFILE -> "profile";
                         case AGENTS -> "agents";
                     },
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
@@ -6465,6 +6484,7 @@ public final class AppView {
         return switch (home) {
             case INBOX -> KeyMap.backTo("inbox", hints);
             case FEED -> KeyMap.backTo("feed", hints);
+            case PROFILE -> KeyMap.backTo("profile", hints);
             case AGENTS -> KeyMap.backTo("agents", hints);
             case DASHBOARD, PICKER, REPOSITORY -> hints;
         };
@@ -6529,6 +6549,7 @@ public final class AppView {
     }
 
     private StatusLabel statusLabelOf(AppState state) {
+        if (state.profile() != null) return new StatusLabel("", Style.EMPTY);
         if (state.screen() == Screen.AGENTS) {
             return new StatusLabel("", Style.EMPTY);
         }

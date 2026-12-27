@@ -254,3 +254,7 @@ gh-luna --repo owner/name  # open one repository
 | [Keys](docs/keys.md) | Every key binding and the mouse |
 | [Configuration](docs/configuration.md) | Command line, authentication, themes, filtering and sorting, cache, trusted folders, requirements |
 | [Development](docs/development.md) | Building from source, tests, project layout, releases |
+
+## Profiles
+
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.

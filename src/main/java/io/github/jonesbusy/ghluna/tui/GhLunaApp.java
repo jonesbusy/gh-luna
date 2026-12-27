@@ -153,6 +153,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final LabelClient labels;
     private final IssueClient issues;
     private final BranchClient branches;
+    private final io.github.jonesbusy.ghluna.github.ProfileClient profiles;
     private final CommitClient commits;
     private final ActionsClient actions;
     private final ReleasesClient releases;
@@ -200,6 +201,7 @@ public final class GhLunaApp extends ToolkitApp {
             LabelClient labels,
             IssueClient issues,
             BranchClient branches,
+            io.github.jonesbusy.ghluna.github.ProfileClient profiles,
             CommitClient commits,
             ActionsClient actions,
             ReleasesClient releases,
@@ -229,6 +231,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.labels = labels;
         this.issues = issues;
         this.branches = branches;
+        this.profiles = profiles;
         this.commits = commits;
         this.actions = actions;
         this.releases = releases;
@@ -651,6 +654,7 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
+        if (state.profile() != null) return KeyMap.Mode.BROWSE;
         // The doctor only reads: no key under it is text while it is open
         if (state.doctor().isPresent()) {
             return KeyMap.Mode.BROWSE;
@@ -704,6 +708,13 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CheckOutPull run -> background("gh-luna-check-out", () -> checkOutPull(run));
             case AppModel.Effect.LoadIssue load -> loadIssue(load);
             case AppModel.Effect.RunIssue run -> background("gh-luna-issue-change", () -> performIssue(run));
+            case AppModel.Effect.LoadProfile load ->
+                background(
+                        "gh-luna-profile",
+                        () -> read(
+                                () -> profiles.profile(load.login()),
+                                result -> model.profiles.answer(load.requestId(), result, ""),
+                                failure -> model.profiles.answer(load.requestId(), Optional.empty(), failure)));
             case AppModel.Effect.LoadBranches load -> background("gh-luna-branches", () -> loadBranches(load));
             case AppModel.Effect.LoadBranchPulls load ->
                 background("gh-luna-branch-pulls", () -> loadBranchPulls(load));

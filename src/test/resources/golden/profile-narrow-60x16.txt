@@ -1,0 +1,16 @@
+╭ Profile @Alice ──────────────────────────────────────────╮
+│ > User @Alice                                            │
+│   0 public repositories                                  │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  esc  back  ↑↓  scroll  r  refresh  o  browser  O  copy

@@ -34,7 +34,8 @@ public record AppState(
         boolean mouseReleased,
         Optional<Doctor> doctor,
         Optional<StackMerge> stackMerge,
-        AgentState agents) {
+        AgentState agents,
+        ProfileModel.Page profile) {
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
@@ -66,7 +67,8 @@ public record AppState(
                 false,
                 Optional.empty(),
                 Optional.empty(),
-                AgentState.NONE);
+                AgentState.NONE,
+                null);
     }
 
     /**
@@ -175,6 +177,7 @@ public record AppState(
         Optional<Doctor> doctor = AppState.this.doctor;
         Optional<StackMerge> stackMerge = AppState.this.stackMerge;
         AgentState agents = AppState.this.agents;
+        ProfileModel.Page profile = AppState.this.profile;
 
         AppState made() {
             return new AppState(
@@ -194,7 +197,8 @@ public record AppState(
                     mouseReleased,
                     doctor,
                     stackMerge,
-                    agents);
+                    agents,
+                    profile);
         }
     }
 
@@ -283,7 +287,17 @@ public record AppState(
         return copy(next -> next.doctor = value);
     }
 
+    AppState withProfile(ProfileModel.Page page) {
+        return page == null
+                ? this
+                : copy(next -> {
+                    next.profile = page;
+                    next.screen = Screen.PROFILE;
+                });
+    }
+
     public enum Screen {
+        PROFILE,
         DASHBOARD,
         INBOX,
         FEED,
@@ -359,7 +373,7 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case INBOX, FEED, PICKER, AGENTS -> Optional.empty();
+            case INBOX, FEED, PICKER, PROFILE, AGENTS -> Optional.empty();
         };
     }
 
@@ -506,6 +520,7 @@ public record AppState(
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
             case FEED -> feed.typing();
+            case PROFILE -> false;
             case AGENTS -> agents.list().typing();
             case REPOSITORY ->
                 open != null
