@@ -1,24 +1,24 @@
-╭ Profile @Alice ──────────────────────────────────────────────────────────────╮
-│ > No such user or organisation                                               │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
+╭ @Alice ──────────────────────────────────────────────────────────────────────╮
+│ ! No such user or organisation                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back  enter  open  A  activity  ↑↓  scroll  o  browser  O  copy
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  esc  back  enter  open  A  activity  ↑↓  move  o  browser  O  copy

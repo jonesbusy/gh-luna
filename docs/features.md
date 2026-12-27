@@ -1750,16 +1750,18 @@ Its own files are written without a popup, since they change nothing in a reposi
 
 ## Profiles
 
-On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to scroll, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
 Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
 `J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
+A profile has a section for the person or organisation, one for repositories (pinned ones first), one for organisations and one for contributions. The highlighted border shows where the cursor is. It starts on the profile itself, where `o` opens its GitHub page. Below 80 columns the organisations come under the repositories.
+
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
 
 The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
-User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and disappear when space is tight. Privacy settings and token access affect the total.
+User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and give way to the total alone below 20 rows. Privacy settings and token access affect the total.
 
 Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

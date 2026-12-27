@@ -1,16 +1,16 @@
-╭ Profile @Alice ──────────────────────────────────────────╮
-│ > User @Alice                                            │
-│   All repositories · 0 public                            │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
+╭ @Alice User ─────────────────────────────────────────────╮
+│ No public details                                        │
 ╰──────────────────────────────────────────────────────────╯
-4,105 visible contributions in the last year · private ac...
+╭ Repositories ────────────────────────────────────────────╮
+│   All repositories  0 public                             │
+╰──────────────────────────────────────────────────────────╯
+  4,105 visible contributions in the last year · private ...
+
+
+
+
+
+
+
+
   esc  back  enter  open  A  activity  o  browser  O  copy

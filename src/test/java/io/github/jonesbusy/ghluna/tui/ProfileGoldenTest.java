@@ -137,4 +137,52 @@ class ProfileGoldenTest {
         model.profiles.year(11, new Contributions(0, List.of(0), false));
         assertFrame("profile-quiet-80x24.txt", model.state(), 80, 24);
     }
+
+    @Test
+    void sections() throws Exception {
+        var model = new AppModel(
+                new AppModel.Startup(Path.of("."), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        model.profiles.show(20, "octocat");
+        var profile = new Profile(
+                "octocat",
+                false,
+                "Mona Lisa",
+                "Builds small terminal tools and looks after a few Java libraries.\nLikes octopuses, long walks and short commits.",
+                "Bern, Switzerland",
+                "https://octocat.example",
+                1204,
+                List.of(
+                        new Pin("octocat/hello-world", "My first repository on GitHub", "Java", 12345),
+                        new Pin("acme/a-repository-with-quite-a-long-name-to-cut", "", "TypeScript", 87),
+                        new Pin(
+                                "octocat/dotfiles",
+                                "日本語 and a description long enough to be cut on a narrow tile",
+                                "",
+                                0)),
+                "they/them",
+                "@acme",
+                "On holiday",
+                true,
+                1,
+                2310,
+                "2011-01-25",
+                List.of("acme", "jenkinsci", "quarkusio"),
+                false);
+        model.profiles.answer(20, Optional.of(profile), "");
+        assertFrame("profile-sections-short-60x16.txt", model.state(), 60, 16);
+        model.profiles.year(
+                20,
+                new Contributions(
+                        4105, IntStream.range(0, 53).map(i -> i % 9).boxed().toList(), true));
+        assertFrame("profile-sections-80x24.txt", model.state(), 80, 24);
+        model.update(Command.MOVE_DOWN);
+        assertEquals("octocat/hello-world", model.state().profile().selected().name());
+        assertFrame("profile-sections-120x32.txt", model.state(), 120, 32);
+        model.update(Command.PAGE_DOWN);
+        assertEquals("quarkusio", model.state().profile().selected().name());
+        assertFrame("profile-sections-last-80x24.txt", model.state(), 80, 24);
+        assertFrame("profile-sections-last-60x16.txt", model.state(), 60, 16);
+        model.profiles.answer(20, Optional.empty(), "Access denied");
+        assertFrame("profile-sections-stale-80x24.txt", model.state(), 80, 24);
+    }
 }

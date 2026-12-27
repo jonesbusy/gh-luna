@@ -1,0 +1,16 @@
+╭ Mona Lisa @octocat · they/them · User ───────────────────╮
+│ ! Busy On holiday                                        │
+│ Builds small terminal tools and looks after a few Java   │
+│ libraries. Likes octopuses, long walks and short         │
+│ commits.                                                 │
+│ Company @acme · Location Bern, Switzerland               │
+╰──────────────────────────────────────────────────────────╯
+╭ Repositories 3 pinned ───────────────────────────────────╮
+│                                                          │
+│ Organisations                                            │
+│   @acme                                                  │
+│   @jenkinsci                                             │
+│ › @quarkusio                                             │
+╰──────────────────────────────────────────────────────────╯
+  4,105 visible contributions in the last year · private ...
+  esc  back  enter  open  A  activity  o  browser  O  copy

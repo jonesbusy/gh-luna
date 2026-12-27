@@ -14,6 +14,8 @@ import java.util.Locale;
 import java.util.Optional;
 
 final class ProfileModel {
+    static final String READING = "Reading profile…";
+
     record Destination(String name, AppState.Screen screen) {}
 
     record Step(AppState state, Page page, AppState.Screen destination) {}
@@ -41,6 +43,16 @@ final class ProfileModel {
     }
 
     record Page(long id, String login, Profile data, String note, int cursor, Contributions year) {
+        /** The cursor stays on an entry when a refresh brings fewer of them. */
+        Page {
+            cursor = Math.clamp(
+                    cursor,
+                    0,
+                    data == null
+                            ? 0
+                            : data.pins().size() + 1 + data.organisations().size());
+        }
+
         Page(long id, String login, Profile data, String note, int cursor) {
             this(id, login, data, note, cursor, null);
         }
@@ -49,51 +61,23 @@ final class ProfileModel {
             return "https://github.com/" + login;
         }
 
+        boolean reading() {
+            return note.equals(READING);
+        }
+
+        /** What the cursor is on: null for the profile itself, which comes before {@link #destinations}. */
         Destination selected() {
-            return layout().get(Math.min(cursor, layout().size() - 1)).destination();
+            return cursor == 0 ? null : destinations().get(cursor - 1);
         }
 
-        record Row(String text, Destination destination) {
-            Row(String text) {
-                this(text, null);
-            }
-        }
-
-        List<String> rows() {
-            return layout().stream().map(r -> TerminalText.clean(r.text())).toList();
-        }
-
-        List<Row> layout() {
-            List<Row> rows = new ArrayList<>();
-            if (!note.isEmpty()) rows.add(new Row(note));
-            var p = data;
-            if (p != null) {
-                rows.add(new Row((p.organisation() ? "Organisation" : "User") + " @" + p.login()
-                        + (p.verified() ? " · verified" : "")));
-                for (String s : List.of(
-                        p.name(),
-                        p.pronouns(),
-                        p.bio(),
-                        p.busy() ? "Busy " + p.status() : p.status(),
-                        p.company(),
-                        p.location(),
-                        p.website())) if (!s.isBlank()) rows.add(new Row(s));
-                if (!p.since().isEmpty()) rows.add(new Row("Member since " + p.since()));
-                if (p.followers() != null) rows.add(new Row(p.followers() + " followers"));
-                if (p.following() != null) rows.add(new Row(p.following() + " following"));
-                for (var pin : p.pins()) {
-                    rows.add(new Row(
-                            "Pinned " + pin.name() + " · " + pin.stars() + " stars " + pin.language(),
-                            new Destination(pin.name(), AppState.Screen.REPOSITORY)));
-                    if (!pin.description().isBlank()) rows.add(new Row("  " + pin.description()));
-                }
-                rows.add(new Row(
-                        "All repositories" + (p.repositories() == null ? "" : " · " + p.repositories() + " public"),
-                        new Destination(p.login(), AppState.Screen.PICKER)));
-                for (String group : p.organisations())
-                    rows.add(new Row("Organisation @" + group, new Destination(group, AppState.Screen.PROFILE)));
-            }
-            return rows;
+        /** What Enter opens, in the order the screen shows it: the pins, all repositories, then the organisations. */
+        List<Destination> destinations() {
+            if (data == null) return List.of();
+            List<Destination> all = new ArrayList<>();
+            for (var pin : data.pins()) all.add(new Destination(pin.name(), AppState.Screen.REPOSITORY));
+            all.add(new Destination(data.login(), AppState.Screen.PICKER));
+            for (String group : data.organisations()) all.add(new Destination(group, AppState.Screen.PROFILE));
+            return all;
         }
     }
 
@@ -132,7 +116,7 @@ final class ProfileModel {
     }
 
     Effect show(long id, String login) {
-        page = new Page(id, login, cache.get(login.toLowerCase(Locale.ROOT)), "Reading profile…", 0);
+        page = new Page(id, login, cache.get(login.toLowerCase(Locale.ROOT)), READING, 0);
         return new Effect.LoadProfile(id, login);
     }
 
@@ -175,16 +159,7 @@ final class ProfileModel {
                     case PAGE_DOWN -> rows;
                     default -> -rows;
                 };
-                page = new Page(
-                        page.id(),
-                        page.login(),
-                        page.data(),
-                        page.note(),
-                        Math.clamp(
-                                page.cursor() + delta,
-                                0,
-                                Math.max(0, page.rows().size() - 1)),
-                        page.year());
+                page = new Page(page.id(), page.login(), page.data(), page.note(), page.cursor() + delta, page.year());
             }
             default -> {}
         }
