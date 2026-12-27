@@ -639,7 +639,7 @@ final class SecurityView {
         }
         top.subList(factRows(alert), top.size()).clear();
         top.forEach(line -> elements.add(lineElement(line)));
-        String description = AppModel.alertDescription(alert, inner);
+        String description = SecurityModel.alertDescription(alert, inner);
         List<CommentText.Row> rows = CommentText.layout(description, inner, links);
         Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
         int visible = alertTextRows(height, alert);
@@ -1030,12 +1030,12 @@ final class SecurityView {
      * start and the description the whole message.
      */
     static boolean messageFits(CodeScanningAlert alert, int inner) {
-        String message = AppModel.scanningMessage(alert);
+        String message = SecurityModel.scanningMessage(alert);
         return !message.contains("\n") && CharWidth.of(plain(message)) <= messageRoom(inner);
     }
 
     private static String messagePreview(CodeScanningAlert alert, int inner) {
-        String message = AppModel.scanningMessage(alert);
+        String message = SecurityModel.scanningMessage(alert);
         if (message.isEmpty()) {
             return "none";
         }

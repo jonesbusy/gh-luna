@@ -87,7 +87,7 @@ class InboxAlertTest {
         assertEquals(Screen.REPOSITORY, model.state().screen());
         Effect.LoadFixingPull fix = assertInstanceOf(
                 Effect.LoadFixingPull.class,
-                model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS)));
+                model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS)));
         assertEquals(5, fix.alert().number());
         assertEquals("5", popup(model).page().orElseThrow().alert().id());
         ScreensGoldenTest.assertGolden("inbox-security-alert-80x24.txt", model, 80, 24);
@@ -109,10 +109,11 @@ class InboxAlertTest {
         assertEquals(SecurityKind.CODE_SCANNING, load.kind());
         Effect.LoadSecurityAlert read = assertInstanceOf(
                 Effect.LoadSecurityAlert.class,
-                model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of())));
+                model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of())));
         assertEquals("41", read.id());
-        model.onSecurityAlert(
-                read.requestId(), SecurityTest.scanning(41, "high", "error", "js/zipslip", "src/a.js", 3, 1));
+        model.security()
+                .onSecurityAlert(
+                        read.requestId(), SecurityTest.scanning(41, "high", "error", "js/zipslip", "src/a.js", 3, 1));
         assertEquals("41", popup(model).page().orElseThrow().alert().id());
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
@@ -125,8 +126,8 @@ class InboxAlertTest {
         Effect.LoadSecurityAlerts load = securityRead(model.update(Command.OPEN));
         Effect.LoadSecurityAlert read = assertInstanceOf(
                 Effect.LoadSecurityAlert.class,
-                model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of())));
-        model.onSecurityAlertFailure(read.requestId(), "Not Found");
+                model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of())));
+        model.security().onSecurityAlertFailure(read.requestId(), "Not Found");
         assertTrue(popup(model).page().isEmpty());
         assertEquals(
                 Optional.of("Cannot read the alert the notification names: Not Found"),
@@ -137,7 +138,8 @@ class InboxAlertTest {
     void aThreadThatNamesNoAlertOpensTheKindsListAndSaysSo() throws IOException {
         AppModel model = inbox(thread(SecurityKind.DEPENDABOT, Optional.empty()));
         Effect.LoadSecurityAlerts load = securityRead(model.update(Command.OPEN));
-        assertEquals(Effect.NONE, model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS)));
+        assertEquals(
+                Effect.NONE, model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS)));
         assertTrue(popup(model).page().isEmpty());
         assertEquals(
                 Optional.of("The notification names no alert: here are the Dependabot alerts"),
@@ -154,10 +156,11 @@ class InboxAlertTest {
         assertEquals(SecurityKind.ADVISORIES, load.kind());
         assertEquals(
                 Effect.NONE,
-                model.onSecurityAlerts(
-                        load.requestId(),
-                        new SecurityClient.Listed(List.of(SecurityTest.advisory(
-                                "GHSA-abcd-efgh-ijkl", AlertSeverity.HIGH, "published", "", 3)))));
+                model.security()
+                        .onSecurityAlerts(
+                                load.requestId(),
+                                new SecurityClient.Listed(List.of(SecurityTest.advisory(
+                                        "GHSA-abcd-efgh-ijkl", AlertSeverity.HIGH, "published", "", 3)))));
         assertEquals(
                 "GHSA-abcd-efgh-ijkl", popup(model).page().orElseThrow().alert().id());
     }

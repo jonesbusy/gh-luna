@@ -83,7 +83,7 @@ class SecurityTest {
     private static AppModel listed() {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = open(model);
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ALERTS));
         return model;
     }
 
@@ -125,9 +125,9 @@ class SecurityTest {
         Effect.LoadSecurityAlerts first = open(model);
         model.update(Command.CLOSE_OVERLAY);
         Effect.LoadSecurityAlerts second = open(model);
-        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(first.requestId(), new SecurityClient.Listed(ALERTS));
         assertTrue(popup(model).alerts().isEmpty());
-        model.onSecurityAlerts(second.requestId(), new SecurityClient.Listed(ALERTS.subList(0, 1)));
+        model.security().onSecurityAlerts(second.requestId(), new SecurityClient.Listed(ALERTS.subList(0, 1)));
         assertEquals(List.of(3), numbers(popup(model)));
     }
 
@@ -138,7 +138,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(List.of(5, 6, 3, 4), numbers(popup(model)));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4)));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 4)));
         assertEquals("6", popup(model).selected().orElseThrow().id());
     }
 
@@ -159,13 +159,17 @@ class SecurityTest {
         assertEquals(
                 new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
 
-        model.onFixingPull(
-                fix.requestId(),
-                new FixingPull(
-                        Optional.of(new FixingPull.Pull(
-                                77, "Bump lodash from 4.17.15 to 4.17.21", "open", "https://github.com/x/pull/77")),
-                        false,
-                        Optional.empty()));
+        model.security()
+                .onFixingPull(
+                        fix.requestId(),
+                        new FixingPull(
+                                Optional.of(new FixingPull.Pull(
+                                        77,
+                                        "Bump lodash from 4.17.15 to 4.17.21",
+                                        "open",
+                                        "https://github.com/x/pull/77")),
+                                false,
+                                Optional.empty()));
         assertEquals(
                 new KeyMap.Hint("enter", "pull request"),
                 AppView.hintsFor(model.state()).getFirst());
@@ -194,7 +198,7 @@ class SecurityTest {
                 Optional.of("Still looking for the pull request that fixes it"),
                 popup(model).page().orElseThrow().note().map(AppState.OpenRepo.Note::text));
 
-        model.onFixingPull(fix.requestId(), FixingPull.NONE);
+        model.security().onFixingPull(fix.requestId(), FixingPull.NONE);
         model.update(Command.OPEN);
         assertTrue(model.state().open().work().pull().isEmpty());
         assertEquals(
@@ -209,9 +213,9 @@ class SecurityTest {
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.MOVE_DOWN);
         Effect.LoadFixingPull other = assertInstanceOf(Effect.LoadFixingPull.class, model.update(Command.OPEN));
-        model.onFixingPull(fix.requestId(), FixingPull.NONE);
+        model.security().onFixingPull(fix.requestId(), FixingPull.NONE);
         assertTrue(popup(model).page().orElseThrow().lookingForFix());
-        model.onFixingPullFailure(other.requestId(), "GitHub's search limit is spent");
+        model.security().onFixingPullFailure(other.requestId(), "GitHub's search limit is spent");
         assertEquals(
                 Optional.of("GitHub's search limit is spent"),
                 popup(model).page().orElseThrow().fixFailure());
@@ -242,17 +246,18 @@ class SecurityTest {
     @Test
     void noOpenAlerts80x24() throws IOException {
         AppModel model = repository();
-        model.onSecurityAlerts(open(model).requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(open(model).requestId(), new SecurityClient.Listed(List.of()));
         ScreensGoldenTest.assertGolden("security-none-80x24.txt", model, 80, 24);
     }
 
     @Test
     void refused80x24() throws IOException {
         AppModel model = repository();
-        model.onSecurityAlertsFailure(
-                open(model).requestId(),
-                "The token cannot read Dependabot alerts: it needs the security_events scope (with gh: gh auth"
-                        + " refresh -s security_events)");
+        model.security()
+                .onSecurityAlertsFailure(
+                        open(model).requestId(),
+                        "The token cannot read Dependabot alerts: it needs the security_events scope (with gh: gh auth"
+                                + " refresh -s security_events)");
         ScreensGoldenTest.assertGolden("security-refused-80x24.txt", model, 80, 24);
     }
 
@@ -260,13 +265,17 @@ class SecurityTest {
     void alert80x24() throws IOException {
         AppModel model = listed();
         Effect.LoadFixingPull fix = assertInstanceOf(Effect.LoadFixingPull.class, model.update(Command.OPEN));
-        model.onFixingPull(
-                fix.requestId(),
-                new FixingPull(
-                        Optional.of(new FixingPull.Pull(
-                                77, "Bump lodash from 4.17.15 to 4.17.21", "open", "https://github.com/x/pull/77")),
-                        false,
-                        Optional.empty()));
+        model.security()
+                .onFixingPull(
+                        fix.requestId(),
+                        new FixingPull(
+                                Optional.of(new FixingPull.Pull(
+                                        77,
+                                        "Bump lodash from 4.17.15 to 4.17.21",
+                                        "open",
+                                        "https://github.com/x/pull/77")),
+                                false,
+                                Optional.empty()));
         ScreensGoldenTest.assertGolden("security-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-alert-60x16.txt", model, 60, 16);
     }
@@ -275,7 +284,7 @@ class SecurityTest {
     void alertWithoutAFix80x24() throws IOException {
         AppModel model = listed();
         Effect.LoadFixingPull fix = assertInstanceOf(Effect.LoadFixingPull.class, model.update(Command.OPEN));
-        model.onFixingPull(fix.requestId(), FixingPull.NONE);
+        model.security().onFixingPull(fix.requestId(), FixingPull.NONE);
         model.update(Command.OPEN);
         ScreensGoldenTest.assertGolden("security-alert-no-fix-80x24.txt", model, 80, 24);
     }
@@ -340,7 +349,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SCANNING));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SCANNING));
         return model;
     }
 
@@ -374,9 +383,9 @@ class SecurityTest {
         Effect.LoadSecurityAlerts dependabot = open(model);
         Effect.LoadSecurityAlerts scanning =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(dependabot.requestId(), new SecurityClient.Listed(ALERTS));
+        model.security().onSecurityAlerts(dependabot.requestId(), new SecurityClient.Listed(ALERTS));
         assertTrue(popup(model).alerts().isEmpty());
-        model.onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(SCANNING));
+        model.security().onSecurityAlerts(scanning.requestId(), new SecurityClient.Listed(SCANNING));
         assertEquals(List.of(9, 8, 7), numbers(popup(model)));
     }
 
@@ -389,7 +398,7 @@ class SecurityTest {
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning/9"),
                 model.update(Command.OPEN_BROWSER));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/code-scanning"),
                 model.update(Command.OPEN_BROWSER));
@@ -415,9 +424,9 @@ class SecurityTest {
                 AppView.hintsFor(model.state()).getFirst());
 
         CodeScanningAlert full = withHelp((CodeScanningAlert) SCANNING.get(1));
-        model.onSecurityAlert(read.requestId() + 100, full);
+        model.security().onSecurityAlert(read.requestId() + 100, full);
         assertTrue(popup(model).page().orElseThrow().reading());
-        model.onSecurityAlert(read.requestId(), full);
+        model.security().onSecurityAlert(read.requestId(), full);
         assertEquals(full, popup(model).page().orElseThrow().alert());
         assertTrue(!popup(model).page().orElseThrow().reading());
     }
@@ -426,7 +435,7 @@ class SecurityTest {
     void aReadAloneThatFailsKeepsTheListsAlertAndSaysWhy() {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlertFailure(read.requestId(), "HTTP 502");
+        model.security().onSecurityAlertFailure(read.requestId(), "HTTP 502");
         RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
         assertEquals("9", page.alert().id());
         assertEquals(
@@ -438,7 +447,7 @@ class SecurityTest {
     void enterOnTheAlertOpensItsFileAtItsCommitAndLineAndEscComesBack() {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+        model.security().onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
 
         Effect.ReadRemoteFile file = assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
         assertEquals(new Effect.ReadRemoteFile(file.requestId(), PullFixtures.GH_LUNA, "src/unzip.js", COMMIT), file);
@@ -465,7 +474,7 @@ class SecurityTest {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+        model.security().onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
         Effect.LoadSecurityAlert again =
                 assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.CLOSE_OVERLAY));
         assertEquals("9", again.id());
@@ -494,7 +503,7 @@ class SecurityTest {
                 alert.createdAt(),
                 alert.url());
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), noCommit);
+        model.security().onSecurityAlert(read.requestId(), noCommit);
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/blob/main/src/unzip.js#L12-L14"),
                 model.update(Command.OPEN));
@@ -521,7 +530,7 @@ class SecurityTest {
                 alert.createdAt(),
                 alert.url());
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), nowhere);
+        model.security().onSecurityAlert(read.requestId(), nowhere);
         assertEquals(
                 new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
         assertEquals(Effect.NONE, model.update(Command.OPEN));
@@ -550,10 +559,11 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlertsFailure(
-                load.requestId(),
-                "no analysis found: no tool has analysed the repository yet. Set up code scanning (CodeQL's default"
-                        + " setup, say) in its security settings on GitHub.");
+        model.security()
+                .onSecurityAlertsFailure(
+                        load.requestId(),
+                        "no analysis found: no tool has analysed the repository yet. Set up code scanning (CodeQL's default"
+                                + " setup, say) in its security settings on GitHub.");
         ScreensGoldenTest.assertGolden("security-code-scanning-refused-80x24.txt", model, 80, 24);
     }
 
@@ -562,7 +572,7 @@ class SecurityTest {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-reading-80x24.txt", model, 80, 24);
-        model.onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
+        model.security().onSecurityAlert(read.requestId(), withHelp((CodeScanningAlert) SCANNING.get(1)));
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-60x16.txt", model, 60, 16);
     }
@@ -603,21 +613,21 @@ class SecurityTest {
     void codeScanningAlertWithHtmlHelp80x60() throws IOException {
         AppModel model = scanned();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), htmlHelp());
+        model.security().onSecurityAlert(read.requestId(), htmlHelp());
         ScreensGoldenTest.assertGolden("security-code-scanning-alert-html-80x60.txt", model, 80, 60);
     }
 
     @Test
     void aMessageItsRowCannotShowGoesWholeAboveTheHelpAndAShortOneStaysInItsRow() throws IOException {
         CodeScanningAlert alert = htmlHelp();
-        String text = AppModel.alertDescription(alert, AppView.readerTextWidth(80));
+        String text = SecurityModel.alertDescription(alert, AppView.readerTextWidth(80));
 
         assertTrue(text.startsWith(
                 "## Message\n\nRevoke and change this password, as it is compromised.\nIt is read by <code>connect</code> &amp; `login`.\n\n"
                         + "<h2>Why is this an issue?</h2>"));
         CodeScanningAlert shortOne = (CodeScanningAlert) SCANNING.get(1);
         assertTrue(SecurityView.messageFits(shortOne, AppView.readerTextWidth(80)));
-        assertEquals(shortOne.description(), AppModel.alertDescription(shortOne, AppView.readerTextWidth(80)));
+        assertEquals(shortOne.description(), SecurityModel.alertDescription(shortOne, AppView.readerTextWidth(80)));
         assertTrue(!SecurityView.messageFits(shortOne, AppView.readerTextWidth(60)));
     }
 
@@ -690,7 +700,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
         assertEquals(SecurityKind.SECRET_SCANNING, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SECRETS));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(SECRETS));
         return model;
     }
 
@@ -714,7 +724,7 @@ class SecurityTest {
         model.update(Command.NEXT_TAB);
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/secret-scanning"),
                 model.update(Command.OPEN_BROWSER));
@@ -732,7 +742,7 @@ class SecurityTest {
         assertEquals(
                 new KeyMap.Hint("enter", "file"),
                 AppView.hintsFor(model.state()).getFirst());
-        model.onSecurityAlert(read.requestId(), everyPlace());
+        model.security().onSecurityAlert(read.requestId(), everyPlace());
         assertEquals(everyPlace(), popup(model).page().orElseThrow().alert());
 
         Effect.ReadRemoteFile file = assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
@@ -756,7 +766,7 @@ class SecurityTest {
         model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), SECRETS.get(0));
+        model.security().onSecurityAlert(read.requestId(), SECRETS.get(0));
         assertEquals(
                 new KeyMap.Hint("enter", "location"),
                 AppView.hintsFor(model.state()).getFirst());
@@ -767,7 +777,7 @@ class SecurityTest {
     void aSecretWithoutAPlaceSaysSo() {
         AppModel model = secrets();
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), SECRETS.get(2));
+        model.security().onSecurityAlert(read.requestId(), SECRETS.get(2));
         assertEquals(
                 new KeyMap.Hint("↑↓", "scroll"), AppView.hintsFor(model.state()).getFirst());
         assertEquals(Effect.NONE, model.update(Command.OPEN));
@@ -797,12 +807,13 @@ class SecurityTest {
         model.update(Command.NEXT_TAB);
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
-        model.onSecurityAlertsFailure(
-                load.requestId(),
-                "Secret scanning is disabled for the repository, or the repository was not found. Turn secret scanning"
-                        + " on in the repository's security settings on GitHub. If it is on, they need admin access to"
-                        + " the repository, and a token with the security_events scope or the \"Secret scanning"
-                        + " alerts\" read permission.");
+        model.security()
+                .onSecurityAlertsFailure(
+                        load.requestId(),
+                        "Secret scanning is disabled for the repository, or the repository was not found. Turn secret scanning"
+                                + " on in the repository's security settings on GitHub. If it is on, they need admin access to"
+                                + " the repository, and a token with the security_events scope or the \"Secret scanning"
+                                + " alerts\" read permission.");
         ScreensGoldenTest.assertGolden("security-secret-scanning-refused-80x24.txt", model, 80, 24);
     }
 
@@ -812,7 +823,7 @@ class SecurityTest {
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-reading-80x24.txt", model, 80, 24);
-        model.onSecurityAlert(read.requestId(), everyPlace());
+        model.security().onSecurityAlert(read.requestId(), everyPlace());
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-80x24.txt", model, 80, 24);
         ScreensGoldenTest.assertGolden("security-secret-scanning-alert-60x16.txt", model, 60, 16);
     }
@@ -836,14 +847,14 @@ class SecurityTest {
                 2);
         List<SecurityAlert> all = new ArrayList<>(SECRETS);
         all.add(generic);
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(all));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(all));
         assertEquals(List.of(4, 3, 6, 2), numbers(popup(model)));
         model.update(Command.MOVE_DOWN);
         model.update(Command.MOVE_DOWN);
         ScreensGoldenTest.assertGolden("security-secret-scanning-generic-80x24.txt", model, 80, 24);
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertEquals("6", read.id());
-        model.onSecurityAlert(read.requestId(), generic);
+        model.security().onSecurityAlert(read.requestId(), generic);
         ScreensGoldenTest.assertGolden("security-secret-scanning-generic-alert-80x24.txt", model, 80, 24);
     }
 
@@ -900,7 +911,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
         assertEquals(SecurityKind.ADVISORIES, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ADVISORIES));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(ADVISORIES));
         return model;
     }
 
@@ -923,7 +934,7 @@ class SecurityTest {
         Effect.LoadSecurityAlerts again =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         assertEquals(SecurityKind.ADVISORIES, again.kind());
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ADVISORIES.subList(0, 2)));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ADVISORIES.subList(0, 2)));
         assertEquals(
                 "GHSA-mnop-qrst-uvwx", popup(model).selected().orElseThrow().id());
     }
@@ -942,7 +953,7 @@ class SecurityTest {
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"),
                 model.update(Command.OPEN_BROWSER));
-        String text = AppModel.alertDescription(page.alert(), AppView.readerTextWidth(80));
+        String text = SecurityModel.alertDescription(page.alert(), AppView.readerTextWidth(80));
         assertTrue(text.contains("`io.github.jonesbusy:gh-luna (maven)`: vulnerable < 1.2.3, patched 1.2.3"));
         assertTrue(text.contains("`gh-luna-web (npm)`: vulnerable <= 0.4.0, patched in no version yet"));
         assertTrue(text.contains("@carol (remediation developer, declined)"));
@@ -957,7 +968,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         assertEquals(
                 new Effect.OpenUrl("https://github.com/octocat/gh-luna/security/advisories"),
                 model.update(Command.OPEN_BROWSER));
@@ -983,7 +994,7 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(List.of()));
         ScreensGoldenTest.assertGolden("security-advisories-none-80x24.txt", model, 80, 24);
     }
 
@@ -992,11 +1003,12 @@ class SecurityTest {
         AppModel model = listed();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
-        model.onSecurityAlertsFailure(
-                load.requestId(),
-                "GitHub refused the security advisories (Must have admin rights to Repository.): a classic token needs"
-                        + " the repo scope, a fine-grained token the \"Repository security advisories\" read"
-                        + " permission, and you need admin access (or the security manager role) to the repository");
+        model.security()
+                .onSecurityAlertsFailure(
+                        load.requestId(),
+                        "GitHub refused the security advisories (Must have admin rights to Repository.): a classic token needs"
+                                + " the repo scope, a fine-grained token the \"Repository security advisories\" read"
+                                + " permission, and you need admin access (or the security manager role) to the repository");
         ScreensGoldenTest.assertGolden("security-advisories-refused-80x24.txt", model, 80, 24);
     }
 
@@ -1010,7 +1022,7 @@ class SecurityTest {
                 popup.rows().stream()
                         .map(alert -> ((SecurityAdvisory) alert).reporterLabel())
                         .toList());
-        assertTrue(AppModel.alertDescription(popup.rows().getFirst(), AppView.readerTextWidth(80))
+        assertTrue(SecurityModel.alertDescription(popup.rows().getFirst(), AppView.readerTextWidth(80))
                 .contains("- @dave (reporter, pending)"));
     }
 
@@ -1040,12 +1052,12 @@ class SecurityTest {
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.REFRESH));
         model.update(Command.OPEN);
         assertInstanceOf(Effect.ReadRemoteFile.class, model.update(Command.OPEN));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
 
         Effect back = model.update(Command.CLOSE_OVERLAY);
 
         Effect.LoadSecurityAlerts asked = Effects.find(back, Effect.LoadSecurityAlerts.class);
-        model.onSecurityAlerts(asked.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
+        model.security().onSecurityAlerts(asked.requestId(), new SecurityClient.Listed(List.of(SCANNING.getFirst())));
         assertEquals(1, popup(model).allRows().size());
     }
 }

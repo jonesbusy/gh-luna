@@ -1,0 +1,69 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.function.IntFunction;
+import java.util.function.UnaryOperator;
+
+/**
+ * What a model of one area ({@link AgentModel}, {@link SecurityModel}) needs from the rest of the screen: the state, and
+ * the few ways to change it. {@link AppModel} is behind it. Keep it small.
+ */
+interface ModelHost {
+
+    /** The state without the agents, which {@link AgentModel} keeps. */
+    AppState state();
+
+    int width();
+
+    int height();
+
+    long nextId();
+
+    void showScreen(Screen screen, Screen home, OpenRepo open);
+
+    /** Reads the open repository again, with the pull request or the issue open in it. */
+    Effect reloadRepo();
+
+    /** Reads the pull request or the issue on screen. */
+    Effect loadItem();
+
+    Effect loadDashboard();
+
+    /** Asks again for what a popup of the repository still waited for when it was left. */
+    Effect backTo(Optional<RepoPopup> popup);
+
+    Optional<Path> localClone(RepoRef repo);
+
+    boolean changeRunsInOpenRepo();
+
+    Effect openTextLinks(TextLinks list, RepoRef repo);
+
+    Effect textLinksCommand(TextLinks list, Command command, int pageRows);
+
+    /** Shows {@code popup} over the repository, or none. */
+    Effect setRepoPopup(Optional<? extends RepoPopup> popup);
+
+    default Effect setRepoPopup(RepoPopup popup) {
+        return setRepoPopup(Optional.of(popup));
+    }
+
+    /** Changes the popup that waits for {@code requestId}, even while another is written over it. */
+    <T extends RepoPopup> void updateRepoPopup(long requestId, Class<T> kind, UnaryOperator<T> change);
+
+    void showSortMenu(AppState.SortMenu menu);
+
+    /** Opens a pull request of the open repository on its screen, the popup kept under it. */
+    Effect openPull(int number);
+
+    /** The keys of the link chosen in a text of {@code visible} rows; empty when the page handles the key. */
+    Optional<Effect> linkCommand(Command command, int visible, int scroll, IntFunction<Effect> scrollTo);
+
+    /** What Esc does without the popup. */
+    Effect closeOverlay();
+}

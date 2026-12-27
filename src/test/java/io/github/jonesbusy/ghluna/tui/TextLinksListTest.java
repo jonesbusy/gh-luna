@@ -356,30 +356,31 @@ class TextLinksListTest {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadSecurityAlerts first =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(first.requestId(), new SecurityClient.Listed(List.of()));
+        model.security().onSecurityAlerts(first.requestId(), new SecurityClient.Listed(List.of()));
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.PREVIOUS_TAB));
         assertEquals(SecurityKind.ADVISORIES, load.kind());
-        model.onSecurityAlerts(
-                load.requestId(),
-                new SecurityClient.Listed(List.of(new SecurityAdvisory(
-                        "GHSA-abcd-efgh-ijkl",
-                        "",
-                        "published",
-                        AlertSeverity.HIGH,
-                        "Path traversal in the archive reader",
-                        description,
-                        Optional.empty(),
-                        List.of(),
-                        List.of(),
-                        List.of(),
-                        "octocat",
-                        "hubot",
-                        TestClock.NOW,
-                        TestClock.NOW,
-                        TestClock.NOW,
-                        Instant.EPOCH,
-                        "https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"))));
+        model.security()
+                .onSecurityAlerts(
+                        load.requestId(),
+                        new SecurityClient.Listed(List.of(new SecurityAdvisory(
+                                "GHSA-abcd-efgh-ijkl",
+                                "",
+                                "published",
+                                AlertSeverity.HIGH,
+                                "Path traversal in the archive reader",
+                                description,
+                                Optional.empty(),
+                                List.of(),
+                                List.of(),
+                                List.of(),
+                                "octocat",
+                                "hubot",
+                                TestClock.NOW,
+                                TestClock.NOW,
+                                TestClock.NOW,
+                                Instant.EPOCH,
+                                "https://github.com/octocat/gh-luna/security/advisories/GHSA-abcd-efgh-ijkl"))));
         model.update(Command.OPEN);
         return model;
     }

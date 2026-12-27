@@ -53,7 +53,7 @@ class DismissAlertTest {
         while (load.kind() != kind) {
             load = assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.NEXT_TAB));
         }
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts));
         return model;
     }
 
@@ -135,7 +135,7 @@ class DismissAlertTest {
 
         Effect.LoadSecurityAlerts again = assertInstanceOf(
                 Effect.LoadSecurityAlerts.class,
-                model.onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
+                model.security().onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
         assertEquals(SecurityKind.DEPENDABOT, again.kind());
         RepoPopup.Security security = popup(model);
         assertTrue(security.dismissal().isEmpty());
@@ -145,7 +145,7 @@ class DismissAlertTest {
                 security.note());
         // The list stays until GitHub answers again, without the dismissed alert
         assertEquals(2, security.alerts().orElseThrow().size());
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
         assertEquals(
                 List.of("3"),
                 popup(model).alerts().orElseThrow().stream()
@@ -205,7 +205,7 @@ class DismissAlertTest {
     void xOnTheAlertsPageDismissesItAndThePageShowsItDismissed() {
         AppModel model = listed();
         Effect.LoadFixingPull fix = assertInstanceOf(Effect.LoadFixingPull.class, model.update(Command.OPEN));
-        model.onFixingPull(fix.requestId(), FixingPull.NONE);
+        model.security().onFixingPull(fix.requestId(), FixingPull.NONE);
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "dismiss")));
         model.update(Command.CLOSE);
         model.update(Command.MOVE_DOWN);
@@ -215,7 +215,7 @@ class DismissAlertTest {
         model.update(Command.OPEN);
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
         assertEquals(DismissReason.DEPENDABOT_INACCURATE, dismiss.reason());
-        model.onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst()));
+        model.security().onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst()));
         RepoPopup.Security.AlertPage page = popup(model).page().orElseThrow();
         assertEquals("dismissed", page.alert().state());
         assertEquals(
@@ -236,10 +236,11 @@ class DismissAlertTest {
         model.update(Command.OPEN);
         model.update(Command.OPEN);
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
-        model.onAlertDismissFailure(
-                dismiss.requestId(),
-                "GitHub refused to dismiss the Dependabot alerts: a classic token needs the security_events (or repo)"
-                        + " scope");
+        model.security()
+                .onAlertDismissFailure(
+                        dismiss.requestId(),
+                        "GitHub refused to dismiss the Dependabot alerts: a classic token needs the security_events (or repo)"
+                                + " scope");
         RepoPopup.Security security = popup(model);
         assertTrue(security.dismissal().isEmpty());
         assertFalse(security.note().orElseThrow().ok());
@@ -254,9 +255,10 @@ class DismissAlertTest {
         model.update(Command.OPEN);
         model.update(Command.OPEN);
         Effect.DismissAlert dismiss = assertInstanceOf(Effect.DismissAlert.class, model.update(Command.OPEN));
-        assertEquals(Effect.NONE, model.onAlertDismissed(dismiss.requestId() + 1000, dismissed((DependabotAlert)
-                ALERTS.getFirst())));
-        model.onAlertDismissFailure(dismiss.requestId() + 1000, "late");
+        assertEquals(
+                Effect.NONE, model.security().onAlertDismissed(dismiss.requestId() + 1000, dismissed((DependabotAlert)
+                        ALERTS.getFirst())));
+        model.security().onAlertDismissFailure(dismiss.requestId() + 1000, "late");
         assertTrue(dismissal(model).running());
         assertTrue(popup(model).note().isEmpty());
     }
@@ -309,7 +311,7 @@ class DismissAlertTest {
         AppModel model = listed(SecurityKind.SECRET_SCANNING, List.of(open));
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         SecretScanningAlert everyPlace = open.withLocations(List.of(IN_FILE, IN_FILE), true);
-        model.onSecurityAlert(read.requestId(), everyPlace);
+        model.security().onSecurityAlert(read.requestId(), everyPlace);
         model.update(Command.CLOSE);
         model.update(Command.OPEN);
         model.update(Command.OPEN);
@@ -331,7 +333,7 @@ class DismissAlertTest {
                 open.createdAt(),
                 NOW,
                 open.url());
-        model.onAlertDismissed(dismiss.requestId(), resolved);
+        model.security().onAlertDismissed(dismiss.requestId(), resolved);
         SecretScanningAlert shown =
                 (SecretScanningAlert) popup(model).page().orElseThrow().alert();
         assertEquals("resolved", shown.state());
@@ -344,7 +346,7 @@ class DismissAlertTest {
         CodeScanningAlert open = SecurityTest.scanning(9, "critical", "error", "js/zipslip", "src/unzip.js", 12, 20);
         AppModel model = listed(SecurityKind.CODE_SCANNING, List.of(open));
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), open.withDescription("# Help\n\nCheck the paths."));
+        model.security().onSecurityAlert(read.requestId(), open.withDescription("# Help\n\nCheck the paths."));
         model.update(Command.CLOSE);
         model.update(Command.OPEN);
         model.update(Command.OPEN);
@@ -366,7 +368,7 @@ class DismissAlertTest {
                 open.instance(),
                 open.createdAt(),
                 open.url());
-        model.onAlertDismissed(dismiss.requestId(), answer);
+        model.security().onAlertDismissed(dismiss.requestId(), answer);
         CodeScanningAlert shown =
                 (CodeScanningAlert) popup(model).page().orElseThrow().alert();
         assertEquals("dismissed", shown.state());
@@ -442,8 +444,8 @@ class DismissAlertTest {
         ScreensGoldenTest.assertGolden("security-dismiss-running-80x24.txt", model, 80, 24);
         Effect.LoadSecurityAlerts again = assertInstanceOf(
                 Effect.LoadSecurityAlerts.class,
-                model.onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
-        model.onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
+                model.security().onAlertDismissed(dismiss.requestId(), dismissed((DependabotAlert) ALERTS.getFirst())));
+        model.security().onSecurityAlerts(again.requestId(), new SecurityClient.Listed(ALERTS.subList(1, 2)));
         ScreensGoldenTest.assertGolden("security-dismissed-80x24.txt", model, 80, 24);
     }
 }

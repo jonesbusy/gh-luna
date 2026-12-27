@@ -2531,29 +2531,29 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadSecurityAlerts(AppModel.Effect.LoadSecurityAlerts load) {
         read(
                 () -> security.alerts(load.repo(), load.kind(), load.closed()),
-                listed -> run(model.onSecurityAlerts(load.requestId(), listed)),
-                message -> model.onSecurityAlertsFailure(load.requestId(), message));
+                listed -> run(model.security().onSecurityAlerts(load.requestId(), listed)),
+                message -> model.security().onSecurityAlertsFailure(load.requestId(), message));
     }
 
     private void loadMoreSecurityAlerts(AppModel.Effect.LoadMoreSecurityAlerts load) {
         read(
                 () -> security.more(load.kind(), load.next()),
-                listed -> run(model.onMoreSecurityAlerts(load.requestId(), listed)),
-                message -> model.onMoreSecurityAlertsFailure(load.requestId(), message));
+                listed -> run(model.security().onMoreSecurityAlerts(load.requestId(), listed)),
+                message -> model.security().onMoreSecurityAlertsFailure(load.requestId(), message));
     }
 
     private void loadAlertFixes(AppModel.Effect.LoadAlertFixes load) {
         read(
                 () -> security.fixes(load.repo(), load.numbers()),
-                found -> model.onAlertFixes(load.requestId(), found),
-                message -> model.onAlertFixesFailure(load.requestId(), message));
+                found -> model.security().onAlertFixes(load.requestId(), found),
+                message -> model.security().onAlertFixesFailure(load.requestId(), message));
     }
 
     private void loadSecurityAlert(AppModel.Effect.LoadSecurityAlert load) {
         read(
                 () -> security.alert(load.repo(), load.kind(), load.id()),
-                alert -> run(model.onSecurityAlert(load.requestId(), alert)),
-                message -> model.onSecurityAlertFailure(load.requestId(), message));
+                alert -> run(model.security().onSecurityAlert(load.requestId(), alert)),
+                message -> model.security().onSecurityAlertFailure(load.requestId(), message));
     }
 
     private void dismissAlerts(AppModel.Effect.DismissAlerts dismiss) {
@@ -2563,35 +2563,36 @@ public final class GhLunaApp extends ToolkitApp {
                     dismiss.alerts(),
                     dismiss.reason(),
                     dismiss.comment(),
-                    (alert, result) -> post(() -> model.onAlertDismissStep(dismiss.requestId(), alert, result)));
+                    (alert, result) ->
+                            post(() -> model.security().onAlertDismissStep(dismiss.requestId(), alert, result)));
         } catch (InterruptedException stopped) {
             Thread.currentThread().interrupt();
         }
-        post(() -> run(model.onAlertsDismissed(dismiss.requestId())));
+        post(() -> run(model.security().onAlertsDismissed(dismiss.requestId())));
     }
 
     private void reopenAlert(AppModel.Effect.ReopenAlert reopen) {
         try {
             NumberedAlert reopened = security.reopen(reopen.repo(), reopen.alert());
-            post(() -> run(model.onAlertReopened(reopen.requestId(), reopened)));
+            post(() -> run(model.security().onAlertReopened(reopen.requestId(), reopened)));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
-            post(() -> model.onAlertReopenFailure(reopen.requestId(), message));
+            post(() -> model.security().onAlertReopenFailure(reopen.requestId(), message));
         }
     }
 
     private void dismissAlert(AppModel.Effect.DismissAlert dismiss) {
         read(
                 () -> security.dismiss(dismiss.repo(), dismiss.alert(), dismiss.reason(), dismiss.comment()),
-                dismissed -> run(model.onAlertDismissed(dismiss.requestId(), dismissed)),
-                message -> model.onAlertDismissFailure(dismiss.requestId(), message));
+                dismissed -> run(model.security().onAlertDismissed(dismiss.requestId(), dismissed)),
+                message -> model.security().onAlertDismissFailure(dismiss.requestId(), message));
     }
 
     private void loadFixingPull(AppModel.Effect.LoadFixingPull load) {
         read(
                 () -> security.fixingPull(load.repo(), load.alert()),
-                fix -> model.onFixingPull(load.requestId(), fix),
-                message -> model.onFixingPullFailure(load.requestId(), message));
+                fix -> model.security().onFixingPull(load.requestId(), fix),
+                message -> model.security().onFixingPullFailure(load.requestId(), message));
     }
 
     private void loadWorkflows(AppModel.Effect.LoadWorkflows load) {

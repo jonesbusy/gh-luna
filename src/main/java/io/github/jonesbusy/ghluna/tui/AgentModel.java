@@ -44,46 +44,12 @@ import java.util.regex.Pattern;
 
 /**
  * The transitions of the coding agents: the runs, their popup, the agents screen, and the removal of several runs at
- * once. {@link AppModel} gives it the keys and the answers, and it reaches the rest of the screen through {@link Host}
+ * once. {@link AppModel} gives it the keys and the answers, and it reaches the rest of the screen through {@link ModelHost}
  * alone. Not thread safe, as the model is not.
  */
 final class AgentModel {
 
-    /** What the agents need from the rest of the screen: the state they show over, and the few ways to change it. */
-    interface Host {
-
-        /** The state without the agents, which {@link AgentModel} keeps. */
-        AppState state();
-
-        int width();
-
-        int height();
-
-        long nextId();
-
-        void showScreen(Screen screen, Screen home, OpenRepo open);
-
-        /** Reads the open repository again, with the pull request or the issue open in it. */
-        Effect reloadRepo();
-
-        /** Reads the pull request or the issue on screen. */
-        Effect loadItem();
-
-        Effect loadDashboard();
-
-        /** Asks again for what a popup of the repository still waited for when it was left. */
-        Effect backTo(Optional<RepoPopup> popup);
-
-        Optional<Path> localClone(RepoRef repo);
-
-        boolean changeRunsInOpenRepo();
-
-        Effect openTextLinks(TextLinks list, RepoRef repo);
-
-        Effect textLinksCommand(TextLinks list, Command command, int pageRows);
-    }
-
-    private final Host host;
+    private final ModelHost host;
 
     /** The root of every repository opened, as {@link AppModel} has it. */
     private final Path cloneRoot;
@@ -116,7 +82,7 @@ final class AgentModel {
 
     private Optional<AgentCleanup> cleanup = Optional.empty();
 
-    AgentModel(Host host, Path cloneRoot, WorktreeFolders worktreeFolders, Clock clock) {
+    AgentModel(ModelHost host, Path cloneRoot, WorktreeFolders worktreeFolders, Clock clock) {
         this.host = host;
         this.cloneRoot = cloneRoot;
         this.worktreeFolders = worktreeFolders;

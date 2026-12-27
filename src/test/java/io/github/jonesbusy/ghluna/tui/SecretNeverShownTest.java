@@ -160,9 +160,10 @@ class SecretNeverShownTest {
         assertTrue(listed.alerts().size() == 3, "the default and the generic alerts are read");
         for (SecurityAlert alert : listed.alerts()) {
             assertHidden("a listed alert", alert.toString());
-            assertHidden("a listed alert's description", AppModel.alertDescription(alert, AppView.readerTextWidth(80)));
+            assertHidden(
+                    "a listed alert's description", SecurityModel.alertDescription(alert, AppView.readerTextWidth(80)));
         }
-        model.onSecurityAlerts(load.requestId(), listed);
+        model.security().onSecurityAlerts(load.requestId(), listed);
         assertNoFrameShowsIt("the list", model);
 
         // The alert read alone, with its places
@@ -171,7 +172,7 @@ class SecretNeverShownTest {
         SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.id());
         assertHidden("the alert read alone", full.toString());
         assertTrue(((SecretScanningAlert) full).locations().size() == 3, "every place is read");
-        model.onSecurityAlert(read.requestId(), full);
+        model.security().onSecurityAlert(read.requestId(), full);
         assertNoFrameShowsIt("the alert", model);
         for (int scroll = 0; scroll < 10; scroll++) {
             model.update(Command.MOVE_DOWN);
@@ -184,7 +185,7 @@ class SecretNeverShownTest {
         Effect.LoadSecurityAlert failing = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         SecurityAlert unplaced = client.alert(PullFixtures.GH_LUNA, failing.kind(), failing.id());
         assertHidden("the alert without its places", unplaced.toString());
-        model.onSecurityAlert(failing.requestId(), unplaced);
+        model.security().onSecurityAlert(failing.requestId(), unplaced);
         assertNoFrameShowsIt("the alert without its places", model);
         model.update(Command.CLOSE_OVERLAY);
 
@@ -195,7 +196,7 @@ class SecretNeverShownTest {
         SecurityAlert header = client.alert(PullFixtures.GH_LUNA, generic.kind(), generic.id());
         assertHidden("the generic alert read alone", header.toString());
         assertTrue(((SecretScanningAlert) header).generic(), "the generic alert says so");
-        model.onSecurityAlert(generic.requestId(), header);
+        model.security().onSecurityAlert(generic.requestId(), header);
         assertNoFrameShowsIt("the generic alert", model);
     }
 
@@ -208,13 +209,13 @@ class SecretNeverShownTest {
         String page = BASE + "?state=open&per_page=100" + GENERIC + "&page=2";
         replies.put(page + "&hide_secret=true", new Reply(200, "[" + SecretScanningFixtures.generic(7) + "]"));
         SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, load.kind());
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(listed.alerts(), List.of(page)));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(listed.alerts(), List.of(page)));
         Effect.LoadMoreSecurityAlerts more =
                 assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
         SecurityClient.Listed next = client.more(more.kind(), more.next());
         assertTrue(next.alerts().size() == 1, "the generic alert of the next page is read");
         assertHidden("the next page's alert", next.alerts().getFirst().toString());
-        model.onMoreSecurityAlerts(more.requestId(), next);
+        model.security().onMoreSecurityAlerts(more.requestId(), next);
         assertNoFrameShowsIt("the list with the next page", model);
     }
 
@@ -223,11 +224,11 @@ class SecretNeverShownTest {
         SecurityClient client = client();
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
-        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.security().onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
 
         // The alert read alone, then dismissed from its page: every step drawn
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
-        model.onSecurityAlert(read.requestId(), client.alert(PullFixtures.GH_LUNA, read.kind(), read.id()));
+        model.security().onSecurityAlert(read.requestId(), client.alert(PullFixtures.GH_LUNA, read.kind(), read.id()));
         model.update(Command.CLOSE);
         assertNoFrameShowsIt("the reasons", model);
         model.update(Command.OPEN);
@@ -241,7 +242,7 @@ class SecretNeverShownTest {
                 client.dismiss(PullFixtures.GH_LUNA, dismiss.alert(), dismiss.reason(), dismiss.comment());
         assertHidden("the dismissal's answer", resolved.toString());
         assertTrue(resolved.state().equals("resolved"), "the answer is read");
-        model.onAlertDismissed(dismiss.requestId(), (SecretScanningAlert) resolved);
+        model.security().onAlertDismissed(dismiss.requestId(), (SecretScanningAlert) resolved);
         assertNoFrameShowsIt("the resolved alert", model);
         model.update(Command.CLOSE_OVERLAY);
 
@@ -261,7 +262,7 @@ class SecretNeverShownTest {
                         refusedDismissal.comment()));
         assertHidden("the refusal", refused.getMessage());
         assertHidden("the refusal's text", refused.toString());
-        model.onAlertDismissFailure(refusedDismissal.requestId(), refused.getMessage());
+        model.security().onAlertDismissFailure(refusedDismissal.requestId(), refused.getMessage());
         assertNoFrameShowsIt("the refused dismissal", model);
     }
 
@@ -273,7 +274,7 @@ class SecretNeverShownTest {
     void theFilterNeverMatchesTheSecretNorWhatMayRepeatIt() throws IOException {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
-        model.onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.security().onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
         RepoPopup.Security popup =
                 (RepoPopup.Security) model.state().repoPopup().orElseThrow();
         assertTrue(popup.rows().size() == 3, "every alert is listed");
@@ -299,7 +300,7 @@ class SecretNeverShownTest {
         SecurityClient client = client();
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
-        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.security().onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
         Effect.LoadSecurityAlerts closed =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.CHANGE_SCOPE));
         SecurityClient.Listed listed = client.alerts(PullFixtures.GH_LUNA, closed.kind(), closed.closed());
@@ -307,14 +308,14 @@ class SecretNeverShownTest {
         for (SecurityAlert alert : listed.alerts()) {
             assertHidden("a listed alert", alert.toString());
         }
-        model.onSecurityAlerts(closed.requestId(), listed);
+        model.security().onSecurityAlerts(closed.requestId(), listed);
         assertNoFrameShowsIt("the list with a resolved alert", model);
         model.update(Command.MOVE_DOWN);
         Effect.LoadSecurityAlert read = assertInstanceOf(Effect.LoadSecurityAlert.class, model.update(Command.OPEN));
         assertTrue(read.id().equals("5"), "the resolved alert is read");
         SecurityAlert full = client.alert(PullFixtures.GH_LUNA, read.kind(), read.id());
         assertHidden("the resolved alert", full.toString());
-        model.onSecurityAlert(read.requestId(), full);
+        model.security().onSecurityAlert(read.requestId(), full);
         assertNoFrameShowsIt("the resolved alert's page", model);
         assertTrue(ScreensGoldenTest.frame(model, 120, 24).contains("Resolved"), "the page says how it was resolved");
 
@@ -325,7 +326,7 @@ class SecretNeverShownTest {
         assertNoFrameShowsIt("the reopening under way", model);
         SecurityAlert reopened = client.reopen(PullFixtures.GH_LUNA, reopen.alert());
         assertHidden("the reopening's answer", reopened.toString());
-        model.onAlertReopened(reopen.requestId(), (SecretScanningAlert) reopened);
+        model.security().onAlertReopened(reopen.requestId(), (SecretScanningAlert) reopened);
         assertNoFrameShowsIt("the reopened alert", model);
     }
 
@@ -335,7 +336,7 @@ class SecretNeverShownTest {
         SecurityClient client = client();
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
-        model.onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.security().onSecurityAlerts(load.requestId(), client.alerts(PullFixtures.GH_LUNA, load.kind()));
         model.update(Command.MARK_ALL);
         model.update(Command.CLOSE);
         assertNoFrameShowsIt("the reasons of several", model);
@@ -349,12 +350,12 @@ class SecretNeverShownTest {
         client.dismissAll(
                 PullFixtures.GH_LUNA, dismiss.alerts(), dismiss.reason(), dismiss.comment(), (alert, result) -> {
                     assertHidden("an answer of several", result.toString());
-                    answers.add(() -> model.onAlertDismissStep(dismiss.requestId(), alert, result));
+                    answers.add(() -> model.security().onAlertDismissStep(dismiss.requestId(), alert, result));
                 });
         answers.getFirst().run();
         assertNoFrameShowsIt("the progress", model);
         answers.subList(1, answers.size()).forEach(Runnable::run);
-        model.onAlertsDismissed(dismiss.requestId());
+        model.security().onAlertsDismissed(dismiss.requestId());
         assertTrue(
                 ((RepoPopup.Security) model.state().repoPopup().orElseThrow())
                         .dismissal()
@@ -369,7 +370,7 @@ class SecretNeverShownTest {
     void yCopiesTheKindOfSecretNeverTheSecret() throws IOException {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load = secretTab(model);
-        model.onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
+        model.security().onSecurityAlerts(load.requestId(), client().alerts(PullFixtures.GH_LUNA, load.kind()));
         Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
         assertTrue(copy.text().equals("github_personal_access_token"), "the kind of secret is copied");
         assertHidden("what y copies", copy.toString());

@@ -49,7 +49,7 @@ class SecuritySortTest {
         AppModel model = repository();
         Effect.LoadSecurityAlerts load =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
-        model.onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts, next));
+        model.security().onSecurityAlerts(load.requestId(), new SecurityClient.Listed(alerts, next));
         return model;
     }
 
@@ -274,10 +274,11 @@ class SecuritySortTest {
         sortBy(model, "package");
         Effect.LoadMoreSecurityAlerts more =
                 assertInstanceOf(Effect.LoadMoreSecurityAlerts.class, model.update(Command.END));
-        model.onMoreSecurityAlerts(
-                more.requestId(),
-                new SecurityClient.Listed(
-                        List.of(SecurityTest.alert(2, AlertSeverity.LOW, "axios", "npm", "package-lock.json", 3))));
+        model.security()
+                .onMoreSecurityAlerts(
+                        more.requestId(),
+                        new SecurityClient.Listed(List.of(
+                                SecurityTest.alert(2, AlertSeverity.LOW, "axios", "npm", "package-lock.json", 3))));
         assertEquals(List.of("2", "4", "5", "3", "6"), ids(model));
         assertEquals("6", popup(model).selected().orElseThrow().id());
     }
