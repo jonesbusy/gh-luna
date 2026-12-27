@@ -21,4 +21,4 @@
 │                                              ││                                                                      │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  1 changed file: commit it (C) or stash it (z) to update
-  esc  back  C  commit all  space  mark  b  branch  w  reset  tab  pull requests  l  history  ?  help  q  quit  ✓ 13:00
+  esc  back  C  commit all  :  ask agent  space  mark  b  branch  w  reset  ?  help  q  quit                    ✓ 13:00

@@ -13,4 +13,4 @@
 │ ▶ src/                                                   │
 ╰──────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  esc  back  b  branch  ?  help  q  quit                   ✓
+  esc  back  :  ask agent  b  branch  ?  help  q  quit     ✓

@@ -50,7 +50,7 @@ class AgentModelTest {
     }
 
     @Test
-    void withoutACloneItSaysToCloneFirstAndLooksForNothing() {
+    void withoutACloneColonDoesNothing() {
         AppModel model = new AppModel(
                 new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
                 TestClock.FIXED);
@@ -58,8 +58,7 @@ class AgentModelTest {
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
 
-        assertEquals(new AgentPopup.Refused(AgentModel.CLONE_FIRST), popup(model));
-        assertTrue(AgentModel.CLONE_FIRST.contains("press c"));
+        assertTrue(agents(model).popup().isEmpty());
     }
 
     @Test
@@ -75,16 +74,20 @@ class AgentModelTest {
     }
 
     @Test
-    void elsewhereColonOnlySaysThereIsNothingToAskAbout() {
+    void elsewhereColonDoesNothing() {
         AppModel model = overview();
-        model.update(Command.TAB_PULLS);
+        for (Command screen : List.of(
+                Command.TAB_ACTIONS,
+                Command.TAB_RELEASES,
+                Command.SHOW_DASHBOARD,
+                Command.SHOW_INBOX,
+                Command.SHOW_FEED)) {
+            model.update(screen);
 
-        assertEquals(Effect.NONE, model.update(Command.AGENT));
+            assertEquals(Effect.NONE, model.update(Command.AGENT), screen.name());
 
-        assertEquals(new AgentPopup.Refused(AgentModel.NOTHING_TO_ASK), popup(model));
-        assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
-        model.update(Command.CLOSE_OVERLAY);
-        assertTrue(agents(model).popup().isEmpty());
+            assertTrue(agents(model).popup().isEmpty(), screen.name());
+        }
     }
 
     @Test

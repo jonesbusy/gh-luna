@@ -21,4 +21,4 @@
 │ open · issue · octocat/gh-luna · by bob · 11d ago                            │
 │ https://github.com/octocat/gh-luna/issues/7                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  actions  esc  back  r  refresh  /  filter  ?  help  q  quit      ✓ 13:00
+  tab  actions  esc  back  :  ask agent  r  refresh  ?  help  q  quit   ✓ 13:00

@@ -21,4 +21,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  GitHub no longer has octocat/gh-luna: there is nothing to update from
-  esc  back  b  branch  x  delete clone  ?  help  q  quit               ✓ 13:00
+  esc  back  :  ask agent  b  branch  x  delete clone  ?  help  q  quit ✓ 13:00

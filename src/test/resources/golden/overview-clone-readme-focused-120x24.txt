@@ -21,4 +21,4 @@
 │                                              ││ … 103 more lines                                                     │
 ╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  ↑↓  scroll  pgup/dn  page  enter  read all  R  files  esc  files  ?  help  q  quit                            ✓ 13:00
+  ↑↓  scroll  pgup/dn  page  enter  read all  R  files  esc  files  :  ask agent  ?  help  q  quit              ✓ 13:00

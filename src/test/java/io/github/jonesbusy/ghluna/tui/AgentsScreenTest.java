@@ -459,7 +459,7 @@ class AgentsScreenTest {
     }
 
     @Test
-    void colonOnTheAgentsScreenOnlyNamesTheKeyThatAsks() {
+    void colonOnTheAgentsScreenDoesNothing() {
         AppModel model = overview();
         long one = asked(model, "One?");
         shown(model);
@@ -467,8 +467,7 @@ class AgentsScreenTest {
         assertEquals(Effect.NONE, model.update(Command.AGENT));
 
         assertTrue(agents(model).popup().isEmpty());
-        assertEquals(
-                AgentModel.ASK_WITH_N, agents(model).list().note().orElseThrow().text());
+        assertTrue(agents(model).list().note().isEmpty());
         assertEquals(one, selected(model));
     }
 
@@ -557,8 +556,7 @@ class AgentsScreenTest {
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
         assertEquals(
-                Optional.of(AgentModel.ASK_WITH_N),
-                ((AgentPopup.Showing) agents(model).popup().orElseThrow()).note());
+                Optional.empty(), ((AgentPopup.Showing) agents(model).popup().orElseThrow()).note());
         Effect.FindAgents find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.FORK));
 
         assertEquals(CloneFixtures.CLONE, find.folder());

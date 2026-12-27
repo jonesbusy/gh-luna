@@ -864,6 +864,18 @@ public final class AppModel {
         record LoadAgentPull(long requestId, RepoRef repo, int number) implements Effect {}
 
         /**
+         * A pull request with its description, for a question asked from its row: {@link AgentModel#onAgentPullHead} or
+         * {@link AgentModel#onAgentPullFailure}. Read-only.
+         */
+        record LoadAgentPullHead(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
+         * An issue and its comments, for a question asked from its row: {@link AgentModel#onAgentIssueHead}, {@link
+         * AgentModel#onAgentIssueComments} or {@link AgentModel#onAgentIssueFailure}. Read-only.
+         */
+        record LoadAgentIssue(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
          * Lets coding agents run in the folder as the user was shown it, {@code seen}, never as it is read again:
          * {@link AgentModel#onAgentFolderTrusted}. Writes only gh-luna's own list of trusted folders.
          */

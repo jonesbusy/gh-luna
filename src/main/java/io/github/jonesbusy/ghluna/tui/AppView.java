@@ -5880,6 +5880,7 @@ public final class AppView {
     }
 
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
+        boolean asks = AgentTarget.on(state, width).isPresent();
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
         }
@@ -6107,7 +6108,7 @@ public final class AppView {
                 case SecurityPopup security -> SecurityView.hints(security);
                 case RepoPopup.Run run -> {
                     List<KeyMap.Hint> hints = run.log().isPresent()
-                            ? logHints(run.log().get(), jobOffered(state))
+                            ? logHints(run.log().get(), asks)
                             : run.stepsShown()
                                     ? KeyMap.RUN_STEP_HINTS
                                     : run.artifacts().cursor().isPresent()
@@ -6218,10 +6219,7 @@ public final class AppView {
                             : KeyMap.LABEL_HINTS;
                 }
                 case PullPopup.Diff diff ->
-                    diffHints(
-                            width,
-                            state.open().path().isPresent() ? KeyMap.AGENT_DIFF_HINTS : KeyMap.DIFF_HINTS,
-                            Optional.of(diff));
+                    diffHints(width, asks ? KeyMap.AGENT_DIFF_HINTS : KeyMap.DIFF_HINTS, Optional.of(diff));
                 case PullPopup.Links _ -> KeyMap.LINKS_HINTS;
                 case PullPopup.Stack _ -> KeyMap.STACK_HINTS;
                 case PullPopup.StackMerge merge -> merge.confirming() ? KeyMap.CONFIRM_HINTS : KeyMap.STACK_MERGE_HINTS;
@@ -6243,7 +6241,7 @@ public final class AppView {
                             .orElse(KeyMap.RELATIONS_HINTS);
                 case PullPopup.Checks checks -> {
                     if (checks.log().isPresent()) {
-                        yield logHints(checks.log().get(), jobOffered(state));
+                        yield logHints(checks.log().get(), asks);
                     }
                     Optional<PullScreen> pull = state.open().work().pull();
                     if (pull.flatMap(PullScreen::proposed).isPresent()) {
@@ -6331,14 +6329,14 @@ public final class AppView {
                 List<KeyMap.Hint> hints = KeyMap.withCheckOut(
                         KeyMap.withBase(pullHints(pull, state.picker().login(), onSession(state, pull)), base),
                         checkOut);
-                return backHome(state.home(), withAnswerBack(withAgent(hints, open), open.work()));
+                return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
             if (open.work().issue().isPresent()) {
                 List<KeyMap.Hint> hints = issueHints(
                         open.work().issue().get(),
                         state.picker().login(),
                         onSession(state, open.work().issue().get()));
-                return backHome(state.home(), withAnswerBack(withAgent(hints, open), open.work()));
+                return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -6350,7 +6348,7 @@ public final class AppView {
                 return searchable(open.work()) ? KeyMap.SEARCH_HINTS : KeyMap.FILTER_HINTS;
             }
             if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
-                return withTextLinks(KeyMap.README_HINTS, state, width);
+                return withTextLinks(asks ? KeyMap.withAgent(KeyMap.README_HINTS) : KeyMap.README_HINTS, state, width);
             }
             RepoPlan plan = RepoPlan.of(open);
             List<KeyMap.Hint> hints = KeyMap.repositoryTabHints(
@@ -6417,6 +6415,9 @@ public final class AppView {
                             .isPresent()) {
                 hints = KeyMap.withSession(hints);
             }
+            if (asks) {
+                hints = KeyMap.withAgentOnTab(hints, open.work().section());
+            }
             if (open.work().section() == Section.ACTIONS
                     && open.work()
                             .actions()
@@ -6457,12 +6458,6 @@ public final class AppView {
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
         return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
-    }
-
-    /** The keys of an open pull request or issue, with : where a clone lets an agent work on it; none over a question. */
-    private static List<KeyMap.Hint> withAgent(List<KeyMap.Hint> hints, AppState.OpenRepo open) {
-        boolean asked = open.work().detail().flatMap(DetailScreen::proposed).isPresent();
-        return open.path().isPresent() && !asked ? KeyMap.withAgent(hints) : hints;
     }
 
     /** The hints of an item opened from the inbox or the feed name that screen after Esc. */

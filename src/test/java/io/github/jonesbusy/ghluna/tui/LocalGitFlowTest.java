@@ -263,7 +263,9 @@ class LocalGitFlowTest {
                 "# branch.upstream origin/feat/x",
                 "# branch.ab +1 -0",
                 "1 .M N... 100644 100644 100644 abc abc README.md")));
-        assertEquals(List.of("C commit all", "P push", "space mark"), bar(model).subList(1, 4));
+        assertEquals(
+                List.of("C commit all", "P push", ": ask agent", "space mark"),
+                bar(model).subList(1, 5));
 
         model.update(Command.MOVE_DOWN);
         model.update(Command.MARK);

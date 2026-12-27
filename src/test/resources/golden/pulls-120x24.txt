@@ -21,4 +21,4 @@
 │ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago                                               │
 │ https://github.com/octocat/gh-luna/pull/42                                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  tab  issues  esc  back  r  refresh  /  filter  S  sort  ↑↓  move  o  browser  O  copy  ?  help  q  quit       ✓ 13:00
+  tab  issues  esc  back  :  ask agent  r  refresh  /  filter  S  sort  ↑↓  move  o  browser  ?  help  q  quit  ✓ 13:00
