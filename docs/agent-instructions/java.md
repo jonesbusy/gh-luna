@@ -17,6 +17,11 @@
 - Keep state transitions and views pure. A view takes state and a size and returns an element. It does no I/O.
 - Model values as records (`Token`, `Viewer`, and the variants of `RepoInfo`). Reject invalid values in the
   constructor, as `Token` does with its blank check.
+- A record with many components changes them by name, through its private `Copy` class and `copy` method (`RepoWork`,
+  `SecurityPopup`, `AgentList`): `copy(next -> next.popup = value)`. Only `Copy.made()` and the factory methods call the
+  canonical constructor, so two components of the same type cannot be swapped, and a new one is added in one place.
+- Group the components that change together in a small record of their own, as `RepoWork.ItemList` does, and keep the
+  accessors that the callers read on the outer record.
 - Long calls run off the UI thread. Each request carries an id, and a result for an older request is dropped, so a
   slow response never overwrites a newer screen.
 - Give each kind of request its own id (`OpenRepo` keeps one for the details, one for the lists, one for a change), so

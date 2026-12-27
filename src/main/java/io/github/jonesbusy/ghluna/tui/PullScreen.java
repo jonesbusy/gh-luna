@@ -13,20 +13,20 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * The pull request open on a repository's pull requests tab, or opened from the dashboard. Each part GitHub is asked
  * for arrives on its own, so a slow one, often the checks, never holds back the others; an empty part has not
- * arrived yet. {@code loading} holds the request each part waits for: an answer to an older request is dropped, and a
+ * arrived yet. {@code reads} holds the request each part waits for: an answer to an older request is dropped, and a
  * reload of one part leaves the others' requests alone. {@code fromDashboard} is where Esc goes back to.
  *
  * @param head the pull request itself: title, state, merge status, assignees and labels
- * @param failures why a part could not be read, by part
+ * @param reads why a part could not be read, and the request each part waits for
  * @param cursor the row under the cursor in the conversation: the description, then the comments
  * @param popup the title editor, the label picker or the diff, over the screen
  * @param updatedAt when the last read of the screen finished: every part it asked for had answered
@@ -44,12 +44,9 @@ public record PullScreen(
         Optional<List<Review>> reviews,
         Optional<List<Comment>> comments,
         Optional<Checks> checks,
-        Map<Part, String> failures,
-        Map<Part, Long> loading,
+        PartReads<PullScreen.Part> reads,
         int cursor,
-        Optional<PullOperation> proposed,
-        Optional<PullOperation> running,
-        Optional<Note> note,
+        OperationState operation,
         Optional<PullPopup> popup,
         boolean fromDashboard,
         Optional<Instant> updatedAt,
@@ -82,9 +79,30 @@ public record PullScreen(
         events = events.map(List::copyOf);
         linked = linked.map(Linked::openFirst);
         pending = List.copyOf(pending);
-        failures = Map.copyOf(failures);
-        loading = Map.copyOf(loading);
         stack = stack == null ? StackRead.NONE : stack;
+    }
+
+    Map<Part, String> failures() {
+        return reads.failures();
+    }
+
+    Map<Part, Long> loading() {
+        return reads.loading();
+    }
+
+    @Override
+    public Optional<PullOperation> proposed() {
+        return operation.proposed();
+    }
+
+    @Override
+    public Optional<PullOperation> running() {
+        return operation.running();
+    }
+
+    @Override
+    public Optional<Note> note() {
+        return operation.note();
     }
 
     public static PullScreen opening(int number, boolean fromDashboard) {
@@ -94,12 +112,9 @@ public record PullScreen(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                Map.of(),
-                Map.of(),
+                PartReads.none(),
                 0,
-                Optional.empty(),
-                Optional.empty(),
-                Optional.empty(),
+                OperationState.NONE,
                 Optional.empty(),
                 fromDashboard,
                 Optional.empty(),
@@ -132,67 +147,75 @@ public record PullScreen(
     }
 
     public Optional<String> failure(Part part) {
-        return Optional.ofNullable(failures.get(part));
+        return reads.failure(part);
     }
 
     /** Whether any part is still on its way: {@code r} waits for it, and the status bar says so. */
     public boolean busy() {
-        return !loading.isEmpty();
+        return reads.busy();
+    }
+
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        int number = PullScreen.this.number;
+        Optional<PullRequest> head = PullScreen.this.head;
+        Optional<List<Review>> reviews = PullScreen.this.reviews;
+        Optional<List<Comment>> comments = PullScreen.this.comments;
+        Optional<Checks> checks = PullScreen.this.checks;
+        PartReads<Part> reads = PullScreen.this.reads;
+        int cursor = PullScreen.this.cursor;
+        OperationState operation = PullScreen.this.operation;
+        Optional<PullPopup> popup = PullScreen.this.popup;
+        boolean fromDashboard = PullScreen.this.fromDashboard;
+        Optional<Instant> updatedAt = PullScreen.this.updatedAt;
+        Optional<List<Linked>> linked = PullScreen.this.linked;
+        Optional<DetailScreen> back = PullScreen.this.back;
+        List<PendingComment> pending = PullScreen.this.pending;
+        Mentions mentions = PullScreen.this.mentions;
+        Optional<AppState.OpenRepo> left = PullScreen.this.left;
+        Optional<List<TimelineEvent>> events = PullScreen.this.events;
+        StackRead stack = PullScreen.this.stack;
+
+        PullScreen made() {
+            return new PullScreen(
+                    number,
+                    head,
+                    reviews,
+                    comments,
+                    checks,
+                    reads,
+                    cursor,
+                    operation,
+                    popup,
+                    fromDashboard,
+                    updatedAt,
+                    linked,
+                    back,
+                    pending,
+                    mentions,
+                    left,
+                    events,
+                    stack);
+        }
+    }
+
+    private PullScreen copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
     }
 
     public PullScreen withUpdatedAt(Instant value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                Optional.of(value),
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.updatedAt = Optional.of(value));
     }
 
     public PullScreen withPending(List<PendingComment> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                value,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.pending = value);
     }
 
     /** Whether GitHub has been asked for the part and has not answered yet. What was shown before stays meanwhile. */
     public boolean loading(Part part) {
-        return loading.containsKey(part);
+        return reads.loading(part);
     }
 
     /** Moves the cursor over the conversation, clamped to it: the same clamping a list gets. */
@@ -216,189 +239,58 @@ public record PullScreen(
 
     /** Asks for the parts again under {@code requestId}: only that request's answers are taken for them. */
     public PullScreen requesting(Set<Part> parts, long requestId) {
-        Map<Part, Long> next = new HashMap<>(loading);
-        parts.forEach(part -> next.put(part, requestId));
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                next,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
-    }
-
-    private boolean awaits(Part part, long requestId) {
-        Long awaited = loading.get(part);
-        return awaited != null && awaited == requestId;
-    }
-
-    /** The part is answered: it no longer loads. */
-    private Map<Part, Long> done(Part part, Map<Part, Long> from) {
-        Map<Part, Long> next = new HashMap<>(from);
-        next.remove(part);
-        return next;
-    }
-
-    private Map<Part, String> cleared(Part part) {
-        Map<Part, String> next = new HashMap<>(failures);
-        next.remove(part);
-        return next;
+        return copy(next -> next.reads = reads.requesting(parts, requestId));
     }
 
     public PullScreen withHead(long requestId, PullRequest value) {
-        if (!awaits(Part.HEAD, requestId)) {
+        if (!reads.awaits(Part.HEAD, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                Optional.of(value),
-                reviews,
-                comments,
-                checks,
-                cleared(Part.HEAD),
-                done(Part.HEAD, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> {
+            next.head = Optional.of(value);
+            next.reads = reads.answered(Part.HEAD);
+        });
     }
 
     public PullScreen withReviews(long requestId, List<Review> value) {
-        if (!awaits(Part.REVIEWS, requestId)) {
+        if (!reads.awaits(Part.REVIEWS, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                head,
-                Optional.of(value),
-                comments,
-                checks,
-                cleared(Part.REVIEWS),
-                done(Part.REVIEWS, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> {
+            next.reviews = Optional.of(value);
+            next.reads = reads.answered(Part.REVIEWS);
+        });
     }
 
     /** Reads clamp the cursor to the new list, so a shorter list after a refresh never points past its end. */
     public PullScreen withComments(long requestId, List<Comment> value) {
-        if (!awaits(Part.COMMENTS, requestId)) {
+        if (!reads.awaits(Part.COMMENTS, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                Optional.of(value),
-                checks,
-                cleared(Part.COMMENTS),
-                done(Part.COMMENTS, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> {
+            next.comments = Optional.of(value);
+            next.reads = reads.answered(Part.COMMENTS);
+        });
     }
 
     public PullScreen withEvents(long requestId, List<TimelineEvent> value) {
-        if (!awaits(Part.EVENTS, requestId)) {
+        if (!reads.awaits(Part.EVENTS, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                cleared(Part.EVENTS),
-                done(Part.EVENTS, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                Optional.of(value),
-                stack);
+        return copy(next -> {
+            next.reads = reads.answered(Part.EVENTS);
+            next.events = Optional.of(value);
+        });
     }
 
     public PullScreen withChecks(long requestId, Checks value) {
-        if (!awaits(Part.CHECKS, requestId)) {
+        if (!reads.awaits(Part.CHECKS, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                Optional.of(value),
-                cleared(Part.CHECKS),
-                done(Part.CHECKS, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> {
+            next.checks = Optional.of(value);
+            next.reads = reads.answered(Part.CHECKS);
+        });
     }
 
     /** Every part at once, as one answer to {@code requestId}. A detail carries no link: it closes no issue. */
@@ -413,212 +305,45 @@ public record PullScreen(
 
     /** A part could not be read. What was shown before stays, with the reason next to it. */
     public PullScreen withLinked(long requestId, List<Linked> value) {
-        if (!awaits(Part.LINKED, requestId)) {
+        if (!reads.awaits(Part.LINKED, requestId)) {
             return this;
         }
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                cleared(Part.LINKED),
-                done(Part.LINKED, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                Optional.of(value),
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(copied -> {
+            copied.reads = reads.answered(Part.LINKED);
+            copied.linked = Optional.of(value);
+        });
     }
 
     public PullScreen withBack(Optional<DetailScreen> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                value,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.back = value);
     }
 
     public PullScreen withFailure(long requestId, Part part, String message) {
-        if (!awaits(part, requestId)) {
+        if (!reads.awaits(part, requestId)) {
             return this;
         }
-        Map<Part, String> next = new HashMap<>(failures);
-        next.put(part, message);
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                next,
-                done(part, loading),
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.reads = reads.failed(part, message));
     }
 
     @Override
     public PullScreen withCursor(int value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                value,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.cursor = value);
     }
 
     public PullScreen withProposed(Optional<PullOperation> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                value,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.operation = operation.withProposed(value));
     }
 
     public PullScreen withRunning(Optional<PullOperation> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                value,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.operation = operation.withRunning(value));
     }
 
     public PullScreen withNote(Optional<Note> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                value,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.operation = operation.withNote(value));
     }
 
     public PullScreen withPopup(Optional<PullPopup> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                value,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                stack);
+        return copy(next -> next.popup = value);
     }
 
     /**
@@ -631,8 +356,8 @@ public record PullScreen(
         return popup.filter(value -> value instanceof PullPopup.Diff
                 || value instanceof PullPopup.Commits
                 || value instanceof PullPopup.Checks
-                || (proposed.isEmpty()
-                        && (running.isEmpty()
+                || (proposed().isEmpty()
+                        && (running().isEmpty()
                                 || !(value instanceof PullPopup.Compose || value instanceof PullPopup.Relations))));
     }
 
@@ -690,86 +415,23 @@ public record PullScreen(
 
     @Override
     public PullScreen withMentions(Mentions value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                value,
-                left,
-                events,
-                stack);
+        return copy(next -> next.mentions = value);
     }
 
     @Override
     public boolean conversationRead() {
         return head.isPresent()
-                && !loading.containsKey(Part.HEAD)
-                && !loading.containsKey(Part.COMMENTS)
-                && !loading.containsKey(Part.REVIEWS);
+                && !reads.loading(Part.HEAD)
+                && !reads.loading(Part.COMMENTS)
+                && !reads.loading(Part.REVIEWS);
     }
 
     public PullScreen withLeft(Optional<AppState.OpenRepo> value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                value,
-                events,
-                stack);
+        return copy(next -> next.left = value);
     }
 
     /** The same screen with its stack read, or asked for. */
     public PullScreen withStack(StackRead value) {
-        return new PullScreen(
-                number,
-                head,
-                reviews,
-                comments,
-                checks,
-                failures,
-                loading,
-                cursor,
-                proposed,
-                running,
-                note,
-                popup,
-                fromDashboard,
-                updatedAt,
-                linked,
-                back,
-                pending,
-                mentions,
-                left,
-                events,
-                value);
+        return copy(next -> next.stack = value);
     }
 }
