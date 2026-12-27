@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitClient;
@@ -1208,7 +1209,7 @@ public sealed interface RepoPopup {
             return new HistoryTags(Optional.empty(), tags, names, 0, Optional.empty());
         }
 
-        HistoryTags withPage(PullClient.TagPage page) {
+        HistoryTags withPage(BranchClient.TagPage page) {
             List<Tag> all = new ArrayList<>(pages == 0 ? List.of() : tags);
             all.addAll(page.tags());
             Map<String, List<GitLog.Ref>> named = new HashMap<>();
@@ -1937,7 +1938,7 @@ public sealed interface RepoPopup {
             long requestId,
             String defaultBranch,
             Optional<List<Branch>> branches,
-            PullClient.BranchPage.Cut cut,
+            BranchClient.BranchPage.Cut cut,
             String filter,
             int cursor,
             Optional<String> failure,
@@ -1957,7 +1958,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    PullClient.BranchPage.Cut.NOTHING,
+                    BranchClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1973,7 +1974,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    PullClient.BranchPage.Cut.NOTHING,
+                    BranchClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -1989,7 +1990,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.empty(),
-                    PullClient.BranchPage.Cut.NOTHING,
+                    BranchClient.BranchPage.Cut.NOTHING,
                     "",
                     0,
                     Optional.empty(),
@@ -2095,7 +2096,7 @@ public sealed interface RepoPopup {
          * The branches read, the cursor on the history's branch, or on the comparison's ref, when the list has it; or
          * where the user put it meanwhile.
          */
-        GitHubBranches withPage(PullClient.BranchPage page) {
+        GitHubBranches withPage(BranchClient.BranchPage page) {
             List<String> names = page.branches().stream().map(Branch::name).toList();
             // The tags may be listed already: the branches come above them
             int at = cursor == 0
@@ -2109,7 +2110,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     Optional.of(page.branches()),
-                    cut == PullClient.BranchPage.Cut.NOTHING ? page.cut() : cut,
+                    cut == BranchClient.BranchPage.Cut.NOTHING ? page.cut() : cut,
                     filter,
                     untouched() ? startRow(names, tags.orElse(List.of()), 0) : at,
                     failure,
@@ -2138,7 +2139,7 @@ public sealed interface RepoPopup {
                     requestId,
                     defaultBranch,
                     branches,
-                    page.more() && cut == PullClient.BranchPage.Cut.NOTHING ? PullClient.BranchPage.Cut.OLDER : cut,
+                    page.more() && cut == BranchClient.BranchPage.Cut.NOTHING ? BranchClient.BranchPage.Cut.OLDER : cut,
                     filter,
                     at,
                     failure,
@@ -4699,7 +4700,7 @@ public sealed interface RepoPopup {
 
         /**
          * The branches to ask GitHub about: those not asked yet, the local ones first, at most {@link
-         * PullClient#BRANCH_PULLS_LIMIT}. The default branch is no pull request's head.
+         * BranchClient#BRANCH_PULLS_LIMIT}. The default branch is no pull request's head.
          */
         List<String> pullsToAsk(String defaultBranch) {
             List<GitBranch> all = branches.orElse(List.of());
@@ -4708,7 +4709,7 @@ public sealed interface RepoPopup {
                     .map(GitBranch::name)
                     .filter(name ->
                             !name.equals(defaultBranch) && !pulls.asked().contains(name))
-                    .limit(PullClient.BRANCH_PULLS_LIMIT)
+                    .limit(BranchClient.BRANCH_PULLS_LIMIT)
                     .toList();
         }
 

@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 /** Two refs compared on GitHub, from the commit history: c picks the base, b the head, from branches and tags. */
 class CompareRefsTest {
 
-    private static final PullClient.BranchPage BRANCHES = new PullClient.BranchPage(
+    private static final BranchClient.BranchPage BRANCHES = new BranchClient.BranchPage(
             List.of(
                     new Branch("feat/picker", Optional.of(new Branch.Gap(3, 1))),
                     new Branch("main", Optional.of(new Branch.Gap(0, 0))),

@@ -41,6 +41,7 @@ import io.github.jonesbusy.ghluna.github.AlertSeverity;
 import io.github.jonesbusy.ghluna.github.Association;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
@@ -8992,10 +8993,10 @@ public final class AppView {
                         inner));
             });
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
-            if (base.cut() != PullClient.BranchPage.Cut.NOTHING) {
+            if (base.cut() != BranchClient.BranchPage.Cut.NOTHING) {
                 // A very large repository has branches whose date is not read: a newer one may be missing
-                String listed = base.cut() == PullClient.BranchPage.Cut.UNREAD
-                        ? " Latest of the first " + PullClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
+                String listed = base.cut() == BranchClient.BranchPage.Cut.UNREAD
+                        ? " Latest of the first " + BranchClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
                         : " The " + PullClient.PAGE_LIMIT + " latest only";
                 rows.add(lineElement(line(listed + ": type a full name to propose another", theme.label())));
             }
@@ -9875,10 +9876,10 @@ public final class AppView {
             if (comparing.isPresent() && branches.tags().isEmpty()) {
                 rows.add(lineElement(pending("Asking GitHub for the tags")));
             }
-            if (branches.cut() != PullClient.BranchPage.Cut.NOTHING) {
+            if (branches.cut() != BranchClient.BranchPage.Cut.NOTHING) {
                 // A very large repository has branches whose date is not read: a newer one may be missing
-                String listed = branches.cut() == PullClient.BranchPage.Cut.UNREAD
-                        ? " Latest of the first " + PullClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
+                String listed = branches.cut() == BranchClient.BranchPage.Cut.UNREAD
+                        ? " Latest of the first " + BranchClient.BRANCH_PAGES * PullClient.PAGE_LIMIT
                         : " The " + PullClient.PAGE_LIMIT
                                 + (comparing.isPresent() ? " latest of each only" : " latest only");
                 rows.add(lineElement(line(

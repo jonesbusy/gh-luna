@@ -32,6 +32,7 @@ import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AsyncMerge;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CloseReason;
 import io.github.jonesbusy.ghluna.github.Commit;
@@ -147,6 +148,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final Git git;
     private final WorkClient work;
     private final PullClient pulls;
+    private final BranchClient branches;
     private final CommitClient commits;
     private final ActionsClient actions;
     private final ReleasesClient releases;
@@ -190,6 +192,7 @@ public final class GhLunaApp extends ToolkitApp {
             Git git,
             WorkClient work,
             PullClient pulls,
+            BranchClient branches,
             CommitClient commits,
             ActionsClient actions,
             ReleasesClient releases,
@@ -212,6 +215,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.git = git;
         this.work = work;
         this.pulls = pulls;
+        this.branches = branches;
         this.commits = commits;
         this.actions = actions;
         this.releases = releases;
@@ -1625,7 +1629,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadBranchPulls(AppModel.Effect.LoadBranchPulls load) {
         read(
-                () -> pulls.branchPulls(load.repos(), load.branches(), load.owners()),
+                () -> branches.branchPulls(load.repos(), load.branches(), load.owners()),
                 found -> model.onBranchPulls(load.requestId(), load.branches(), found),
                 message -> model.onBranchPullsFailure(load.requestId(), message));
     }
@@ -2092,7 +2096,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadHistoryTags(AppModel.Effect.LoadHistoryTags load) {
         read(
-                () -> pulls.tags(load.repo(), load.after()),
+                () -> branches.tags(load.repo(), load.after()),
                 page -> run(model.onHistoryTags(load.requestId(), page)),
                 // The history works without its tags
                 message -> model.onHistoryTagsFailure(load.requestId()));
@@ -2196,7 +2200,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadGitHubBranches(AppModel.Effect.LoadGitHubBranches load) {
         read(
-                () -> pulls.branches(load.repo(), load.defaultBranch()),
+                () -> branches.branches(load.repo(), load.defaultBranch()),
                 page -> model.onGitHubBranches(load.requestId(), page),
                 message -> model.onGitHubBranchesFailure(load.requestId(), message));
     }
@@ -2208,7 +2212,7 @@ public final class GhLunaApp extends ToolkitApp {
                 Tag.Local local = git.tags(clone, pushRemote(clone, load.repo()));
                 post(() -> model.onLocalTags(load.requestId(), local));
             } else {
-                Tag.Page page = pulls.tags(load.repo());
+                Tag.Page page = branches.tags(load.repo());
                 post(() -> model.onGitHubTags(load.requestId(), page));
             }
         } catch (IOException | RuntimeException failure) {
@@ -2226,12 +2230,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void checkGitHubTag(AppModel.Effect.CheckGitHubTag check) {
         try {
-            if (pulls.tagExists(check.repo(), check.name())) {
+            if (branches.tagExists(check.repo(), check.name())) {
                 post(() -> model.onGitHubTagTaken(check.requestId()));
                 return;
             }
-            Commit commit =
-                    check.target().isPresent() ? check.target().get() : pulls.headCommit(check.repo(), check.branch());
+            Commit commit = check.target().isPresent()
+                    ? check.target().get()
+                    : branches.headCommit(check.repo(), check.branch());
             post(() -> model.onGitHubTagFree(check.requestId(), commit));
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
@@ -2246,7 +2251,7 @@ public final class GhLunaApp extends ToolkitApp {
                 + create.repo().fullName() + "/releases/new?tag="
                 + URLEncoder.encode(create.name(), StandardCharsets.UTF_8);
         change(
-                () -> pulls.createTag(create.repo(), create.name(), create.sha(), create.message()),
+                () -> branches.createTag(create.repo(), create.name(), create.sha(), create.message()),
                 () -> run(model.onTagCreated(create.requestId(), text.get())),
                 message -> model.onTagRefused(create.requestId(), "GitHub refused the tag: " + message));
     }

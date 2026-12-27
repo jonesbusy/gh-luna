@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.StackPlace;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -27,7 +27,7 @@ class ChangeBaseTest {
 
     private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
 
-    private static final PullClient.BranchPage BRANCHES = new PullClient.BranchPage(
+    private static final BranchClient.BranchPage BRANCHES = new BranchClient.BranchPage(
             List.of(
                     new Branch("main", Optional.of(new Branch.Gap(0, 0))),
                     new Branch("release-1.x", Optional.of(new Branch.Gap(2, 14))),
@@ -193,7 +193,7 @@ class ChangeBaseTest {
     }
 
     /** B on an open pull request, with {@code page} as GitHub's answer. */
-    private static AppModel withPage(PullClient.BranchPage page) {
+    private static AppModel withPage(BranchClient.BranchPage page) {
         AppModel model = pullWith(PullFixtures.clean());
         Effect.LoadGitHubBranches load =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.PULL_BRANCH));
@@ -201,8 +201,8 @@ class ChangeBaseTest {
         return model;
     }
 
-    private static PullClient.BranchPage cut() {
-        return new PullClient.BranchPage(BRANCHES.branches(), PullClient.BranchPage.Cut.UNREAD);
+    private static BranchClient.BranchPage cut() {
+        return new BranchClient.BranchPage(BRANCHES.branches(), BranchClient.BranchPage.Cut.UNREAD);
     }
 
     @Test
@@ -230,12 +230,12 @@ class ChangeBaseTest {
 
     @Test
     void theBranchNamedExactlyAsTypedComesFirstAndACutListThenOffersNoTypedRow() {
-        PullClient.BranchPage page = new PullClient.BranchPage(
+        BranchClient.BranchPage page = new BranchClient.BranchPage(
                 List.of(
                         new Branch("release-old", Optional.empty()),
                         new Branch("main", Optional.empty()),
                         new Branch("release", Optional.empty())),
-                PullClient.BranchPage.Cut.OLDER);
+                BranchClient.BranchPage.Cut.OLDER);
         AppModel model = withPage(page);
         type(model, "release");
         assertEquals(
@@ -397,7 +397,7 @@ class ChangeBaseTest {
         Effect.LoadGitHubBranches load =
                 assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.PULL_BRANCH));
         model.onGitHubBranches(
-                load.requestId(), new PullClient.BranchPage(BRANCHES.branches(), PullClient.BranchPage.Cut.UNREAD));
+                load.requestId(), new BranchClient.BranchPage(BRANCHES.branches(), BranchClient.BranchPage.Cut.UNREAD));
         ScreensGoldenTest.assertGolden("pull-base-many-80x24.txt", model, 80, 24);
     }
 }

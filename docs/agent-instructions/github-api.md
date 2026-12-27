@@ -120,11 +120,11 @@
   Each is
   reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch, checking out a pull request, reset, and creating and pushing a tag in a clone are local `git` commands,
-  not API writes. Without a clone, a tag is made on GitHub (`PullClient.createTag`): `POST .../git/refs` with
+  not API writes. Without a clone, a tag is made on GitHub (`BranchClient.createTag`): `POST .../git/refs` with
   `refs/tags/<name>` for a lightweight one, or `POST .../git/tags` (no `tagger`: GitHub signs it with the token's
   user) then `POST .../git/refs` to the tag object for an annotated one. Before the confirmation,
-  `PullClient.tagExists` asks `GET .../git/ref/tags/{name}` (404 when free), since only 100 tags are listed, and
-  `PullClient.headCommit` (`GET .../commits/{branch}`) names the commit the confirmation shows. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
+  `BranchClient.tagExists` asks `GET .../git/ref/tags/{name}` (404 when free), since only 100 tags are listed, and
+  `BranchClient.headCommit` (`GET .../commits/{branch}`) names the commit the confirmation shows. A new write needs a user confirmation on a repository screen and an update to the scope in `docs/features.md#what-gh-luna-writes`.
 - Admin merge has no separate API call: it is the merge call, and GitHub accepts it past branch protection from an
   admin or a ruleset bypass actor. The screen offers it only when the merge is blocked and the token's user can
   bypass: `permissions.admin` of the base repository when the pull request carries it, otherwise the rulesets of the
@@ -363,11 +363,11 @@
   clone's file goes through. The blame of a file is GraphQL `blame(path:)` on the commit (`ContentClient.blame`): REST
   has none. In a clone it is `git blame --porcelain` (`Git.blame`, parsed by `GitBlame`), and a commit's diff `git
   show` (`Git.show`, a full sha only).
-- The branches on GitHub are one GraphQL query (`PullClient.branches`): the first 100 `refs` under `refs/heads/`, the
+- The branches on GitHub are one GraphQL query (`BranchClient.branches`): the first 100 `refs` under `refs/heads/`, the
   most recently committed first, each with `compare(headRef: default)`. The branch is the comparison's base, so
   `aheadBy` is what it is behind by. REST's `/branches` has no counts and would need one `/compare` per branch. Only
   that page is read: a typed name stands in for the others.
-- The tags on GitHub are one GraphQL query too (`PullClient.tags`): the first 100 `refs` under `refs/tags/`, ordered by
+- The tags on GitHub are one GraphQL query too (`BranchClient.tags`): the first 100 `refs` under `refs/tags/`, ordered by
   `TAG_COMMIT_DATE`, each with the commit it points to through its annotation. REST's `/tags` has no order by date.
   In a clone they are git's (`Git.tags`: `for-each-ref --sort=-creatordate`, then `ls-remote --tags` on the push
   remote for `Tag.Remote`; an unreadable remote leaves them `UNKNOWN`). `Git.createTag` and `Git.pushTag` are the

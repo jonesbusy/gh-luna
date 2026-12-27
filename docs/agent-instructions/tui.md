@@ -108,7 +108,7 @@
   `Effect.CountLostCommits` checks whether each loses work (shown as merged or unmerged, never as a count), and Enter
   proposes `DELETE_BRANCH`; `RepoPlan.deleteBranchRefusal`
   keeps the default and the checked-out branch; `onBranches` then asks `Effect.LoadBranchPulls`, under its own id in
-  `Branches.Pulls`, for the latest pull request of each branch (`PullClient.branchPulls`), shown as a column, the
+  `Branches.Pulls`, for the latest pull request of each branch (`BranchClient.branchPulls`), shown as a column, the
   cursor's under the list (`AppView.branchAbout`) and filtered with `pr:`; a deletion keeps them in
   `AppModel.deletedFrom` for the picker that comes back), the read-only file viewer (Enter on a file, coloured by `CodeView` with TamboUI's highlighter in
   the theme's colours), the local diff (`v`, `RepoPopup.Changes`; Enter on a line opens `RepoPopup.File` at `DiffText.Layout.fileLineAt`, with the diff in `File.back`), the file finder (`/`, `RepoPopup.FindFile`, ranked by `FileFinder` over `FileTree.paths`, on a GitHub tree too), the text search (`g`, `RepoPopup.Search`, `Effect.SearchFiles` running `Git.grep`, which stops git past its limit through `Processes.head`; a match opens `File` at its line with the search in `back`, and `FileTree.revealed` leaves the tree on the file), the commit form (`C`, `RepoPopup.Commit`, of the

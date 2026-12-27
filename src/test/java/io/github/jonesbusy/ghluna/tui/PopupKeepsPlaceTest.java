@@ -10,13 +10,13 @@ import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.github.Branch;
+import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.FileDiff;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -97,7 +97,7 @@ class PopupKeepsPlaceTest {
         Effect pick = model.update(Command.CHANGE_SCOPE);
         model.onGitHubBranches(
                 Effects.find(pick, Effect.LoadGitHubBranches.class).requestId(),
-                new PullClient.BranchPage(List.of(new Branch("dev", Optional.empty())), false));
+                new BranchClient.BranchPage(List.of(new Branch("dev", Optional.empty())), false));
         Effect.LoadCompare compare = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
         model.update(Command.BRANCHES);
         model.onComparison(
@@ -207,7 +207,7 @@ class PopupKeepsPlaceTest {
 
         model.onGitHubBranches(
                 load.requestId(),
-                new PullClient.BranchPage(
+                new BranchClient.BranchPage(
                         List.of(
                                 new Branch("fix/a", Optional.empty()),
                                 new Branch("fix/b", Optional.empty()),
