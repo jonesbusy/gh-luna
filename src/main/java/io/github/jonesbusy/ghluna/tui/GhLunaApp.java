@@ -713,7 +713,19 @@ public final class GhLunaApp extends ToolkitApp {
                         "gh-luna-profile",
                         () -> read(
                                 () -> profiles.profile(load.login()),
-                                result -> model.profiles.answer(load.requestId(), result, ""),
+                                result -> {
+                                    model.profiles.answer(load.requestId(), result, "");
+                                    if (model.profiles.page != null
+                                            && model.profiles.page.id() == load.requestId()
+                                            && result.isPresent()
+                                            && !result.get().organisation())
+                                        background(
+                                                "gh-luna-contributions",
+                                                () -> read(
+                                                        () -> profiles.contributions(load.login()),
+                                                        year -> model.profiles.year(load.requestId(), year),
+                                                        ignored -> {}));
+                                },
                                 failure -> model.profiles.answer(load.requestId(), Optional.empty(), failure)));
             case AppModel.Effect.LoadBranches load -> background("gh-luna-branches", () -> loadBranches(load));
             case AppModel.Effect.LoadBranchPulls load ->

@@ -7,6 +7,16 @@ import org.junit.jupiter.api.Test;
 
 class ProfileClientTest extends FakeGitHub {
     @Test
+    void weeks() throws Exception {
+        reply("POST", "/graphql", 200, """
+{"data":{"user":{"contributionsCollection":{"hasAnyRestrictedContributions":true,"contributionCalendar":{"totalContributions":3,"weeks":[{"contributionDays":[{"contributionCount":1},{"contributionCount":2}]}]}}}}}
+""");
+        var c = new ProfileClient(() -> Optional.of(TOKEN), endpoint()).contributions("Alice");
+        assertEquals(java.util.List.of(3), c.weeks());
+        assertTrue(c.restricted());
+    }
+
+    @Test
     void readsAvailableFields() throws Exception {
         var client = new ProfileClient(() -> Optional.of(TOKEN), endpoint());
         reply("POST", "/graphql", 200, """

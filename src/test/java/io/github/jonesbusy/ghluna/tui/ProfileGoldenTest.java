@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.ProfileClient.Contributions;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Pin;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
 import io.github.jonesbusy.ghluna.github.RepoListing.Owners;
@@ -16,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class ProfileGoldenTest {
@@ -118,5 +120,13 @@ class ProfileGoldenTest {
             assertFrame("profile-" + kind + "-80x24.txt", model.state(), 80, 24);
         }
         assertFrame("profile-narrow-60x16.txt", model.state(), 60, 16);
+        model.profiles.year(
+                11,
+                new Contributions(
+                        4105, IntStream.range(0, 53).map(i -> i % 9).boxed().toList(), true));
+        assertFrame("profile-year-80x24.txt", model.state(), 80, 24);
+        assertFrame("profile-year-60x16.txt", model.state(), 60, 16);
+        model.profiles.year(11, new Contributions(0, List.of(0), false));
+        assertFrame("profile-quiet-80x24.txt", model.state(), 80, 24);
     }
 }

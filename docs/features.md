@@ -1759,3 +1759,5 @@ Click an @mention in a description or comment to open the profile. In the commen
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
 
 The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
+
+User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and disappear when space is tight. Privacy settings and token access affect the total.
