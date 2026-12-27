@@ -78,9 +78,14 @@ class AgentPlacesTest {
     private static void checkedOut(AppModel model, Map<AgentTask, String> branches) {
         Effect.ReadCheckouts read = Effects.find(model.agents().readCheckouts(), Effect.ReadCheckouts.class);
         Map<Path, AgentState.Checkout> found = new HashMap<>();
-        branches.forEach((task, branch) ->
-                found.put(task.folder(), new AgentState.Checkout(task.folder(), task.source(), Optional.of(branch))));
+        branches.forEach((task, branch) -> found.put(task.folder(), checkout(task, Optional.of(branch))));
         model.agents().onCheckouts(read.requestId(), found);
+    }
+
+    /** What git says of the worktree of {@code task}: its folders are real ones, with their drive on Windows. */
+    private static AgentState.Checkout checkout(AgentTask task, Optional<String> branch) {
+        return new AgentState.Checkout(
+                RepoPopup.Worktrees.realOf(task.folder()), RepoPopup.Worktrees.realOf(task.source()), branch);
     }
 
     private static GitWorktree tree(Path folder, String branch, boolean main) {
@@ -232,7 +237,7 @@ class AgentPlacesTest {
         CloneChange.RemoveWorktrees change = new CloneChange.RemoveWorktrees(
                 List.of(SECOND, FREE), List.of(new Kept(ONE.folder().toString(), KEPT_ONE)));
         assertEquals(Optional.of(change), trees(model).list().proposed());
-        assertTrue(ScreensGoldenTest.frame(model, 100, 30).contains("! stays: " + ONE.folder()));
+        assertTrue(ScreensGoldenTest.frame(model, 100, 30).contains("! stays: /work/trees/1"));
         assertEquals(
                 change,
                 assertInstanceOf(Effect.ChangeClone.class, model.update(Command.OPEN))
@@ -290,10 +295,7 @@ class AgentPlacesTest {
     void anAgentWhoseBranchGitDidNotGiveKeepsTheListedOne() {
         AppModel model = branches(with(working(ONE)));
         Effect.ReadCheckouts read = Effects.find(model.agents().readCheckouts(), Effect.ReadCheckouts.class);
-        model.agents()
-                .onCheckouts(
-                        read.requestId(),
-                        Map.of(ONE.folder(), new AgentState.Checkout(ONE.folder(), ONE.source(), Optional.empty())));
+        model.agents().onCheckouts(read.requestId(), Map.of(ONE.folder(), checkout(ONE, Optional.empty())));
         model.update(new Action.Type(' '));
         assertEquals(Optional.of(KEPT_ONE), picker(model).failure());
     }
