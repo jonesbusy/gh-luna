@@ -1,8 +1,8 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * The list J opens over a text of the repository screen: the issues and pull requests it links to, each once, in reading
  * order. The references are known from the text, so the rows show at once; GitHub is asked their kind, title and state
- * {@link PullClient#MENTIONS_LIMIT} at a time, the next batch as the cursor nears the rows not asked yet. It holds only
+ * {@link IssueClient#MENTIONS_LIMIT} at a time, the next batch as the cursor nears the rows not asked yet. It holds only
  * in its {@code place}, as a {@link ChosenLink} does.
  *
  * @param place the text it lists the links of: a {@link LinkedText#place}, or {@link #readerPlace} for the comment popup
@@ -150,7 +150,7 @@ public record TextLinks(
 
     /**
      * The references GitHub is to be asked about next: the rows past {@link #asked} without an item, at most {@link
-     * PullClient#MENTIONS_LIMIT}, once the cursor is within {@link #AHEAD} rows of them and no read is on its way.
+     * IssueClient#MENTIONS_LIMIT}, once the cursor is within {@link #AHEAD} rows of them and no read is on its way.
      */
     List<ItemRef> wanted() {
         if (requestId != 0 || asked >= rows.size() || cursor < asked - AHEAD) {
@@ -159,7 +159,7 @@ public record TextLinks(
         return rows.subList(asked, rows.size()).stream()
                 .filter(row -> row.item().isEmpty())
                 .map(Row::reference)
-                .limit(PullClient.MENTIONS_LIMIT)
+                .limit(IssueClient.MENTIONS_LIMIT)
                 .toList();
     }
 

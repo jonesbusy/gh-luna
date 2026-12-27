@@ -54,9 +54,9 @@
   that replaces them all; a bulk label change makes the same calls on each item, from the labels the list showed) and description edits (`PATCH .../pulls/{n}`, `body` only) in `PullClient`; on an issue,
   rename and description edits (`PATCH .../issues/{n}`, `title` or `body` only), close as completed or as not planned
   (`PATCH .../issues/{n}`, `state` and `state_reason`), close as a duplicate of another issue (GraphQL `closeIssue`
-  with `stateReason: DUPLICATE` and `duplicateIssueId`, in `PullClient.closeAsDuplicate`, after it reads both issues'
+  with `stateReason: DUPLICATE` and `duplicateIssueId`, in `IssueClient.closeAsDuplicate`, after it reads both issues'
   `node_id` and refuses a pull request: REST cannot name the original), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
-  `PullClient.reopenIssue`), pin and unpin (GraphQL `pinIssue` and `unpinIssue` in `PullClient.pin`, after it reads
+  `IssueClient.reopenIssue`), pin and unpin (GraphQL `pinIssue` and `unpinIssue` in `IssueClient.pin`, after it reads
   the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it) and
   the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
@@ -104,14 +104,14 @@
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
   Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from a GraphQL
   `nodes` query per hundred comments after they are read (`PullClient.moderated`); when it fails the comments still show. Comments
-  are never edited, and none is posted on a pull request's diff. A new issue is `POST /repos/{repo}/issues` (`PullClient.createIssue`)
+  are never edited, and none is posted on a pull request's diff. A new issue is `POST /repos/{repo}/issues` (`IssueClient.createIssue`)
   with the title, the description and what its template sets (labels, assignees, type); a type GitHub refuses with 422
   is dropped and the issue sent once more without it. The templates are read with the contents API from
-  `.github/ISSUE_TEMPLATE` (`PullClient.issueTemplates`), then from the owner's `.github` repository when the
+  `.github/ISSUE_TEMPLATE` (`IssueClient.issueTemplates`), then from the owner's `.github` repository when the
   repository has none. `IssueTemplates` parses them (YAML through `jackson-dataformat-yaml`) and `IssueForm` writes an
   issue form as the Markdown GitHub makes of it. A new sub-issue is that same call, then `POST
-  .../issues/{parent}/sub_issues` with the new issue's `id` (`PullClient.addSubIssue`); a refused link leaves the issue
-  created and says why. The relationships popup adds or removes one with `PullClient.relate`: it reads both issues'
+  .../issues/{parent}/sub_issues` with the new issue's `id` (`IssueClient.addSubIssue`); a refused link leaves the issue
+  created and says why. The relationships popup adds or removes one with `IssueClient.relate`: it reads both issues'
   ids (`GET .../issues/{n}`, refusing a pull request), then `POST .../issues/{parent}/sub_issues` (with
   `replace_parent` for a new parent) or `DELETE .../issues/{parent}/sub_issue`, and `POST
   .../issues/{blocked}/dependencies/blocked_by` or `DELETE .../dependencies/blocked_by/{blocker id}`, always on the
@@ -134,13 +134,13 @@
   `PullClient.pull` only for an open, blocked pull request.
 - Whether a conversation is locked is REST's `locked` and `active_lock_reason`, on the issue and on the pull request
   alike (`PullClient.lock(JsonNode)`, into `Lock` on `Issue` and `PullRequest`).
-- Whether an issue is pinned is GraphQL's `isPinned`, read beside the issue head (`PullClient.pinned`, never a
+- Whether an issue is pinned is GraphQL's `isPinned`, read beside the issue head (`IssueClient.pinned`, never a
   failure: unread, `Issue.pinned` is empty and `P` is not offered). The issues tab knows it from the pinned issues it
   lists first (`WorkItem.pinned`).
 - Linked items are read with GraphQL, which alone has them: `closingIssuesReferences` of a pull request
-  (`PullClient.closingIssues`), and of an issue its `parent`, its `subIssues`, its `blockedBy` and `blocking`
+  (`IssueClient.closingIssues`), and of an issue its `parent`, its `subIssues`, its `blockedBy` and `blocking`
   dependencies, its `duplicateOf` and its `closedByPullRequestsReferences`, closed pull requests included, in one query
-  (`PullClient.issueLinks`). Each connection asks `pageInfo`, and one with more than `LINKED_LIMIT` (100) is read on with
+  (`IssueClient.issueLinks`). Each connection asks `pageInfo`, and one with more than `LINKED_LIMIT` (100) is read on with
   its cursor (`PullClient.connection`), so none is cut short. Each `Linked` carries its `Relation`. The lists read an issue's parent, sub-issue counts
   and dependency counts from the REST fields `parent_issue_url`, `sub_issues_summary` and `issue_dependencies_summary`
   (`WorkItem.family`: `blocked_by` counts the open blockers only). They are what GitHub links from a closing keyword or by hand, never a parse of the

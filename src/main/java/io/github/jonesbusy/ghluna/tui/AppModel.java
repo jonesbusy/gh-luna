@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.FixingPull;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.Issue;
+import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -1814,7 +1815,7 @@ public final class AppModel {
                 .flatMap(Optional::stream)
                 .filter(reference -> !(reference.repo().equals(repo) && reference.number() == detail.number()))
                 .distinct()
-                .limit(PullClient.MENTIONS_LIMIT)
+                .limit(IssueClient.MENTIONS_LIMIT)
                 .toList();
         if (detail.mentions().covers(references)) {
             return Effect.NONE;

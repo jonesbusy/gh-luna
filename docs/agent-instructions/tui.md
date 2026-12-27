@@ -71,7 +71,7 @@
   tied to its `place` as `ChosenLink` is (`TextLinks.readerPlace` for the comment popup), so the text underneath stays
   untouched. `TextLinks.shown` decides whether it shows; `AppModel.dispatch` gives it the keys before the comment
   popup, the page and the README, `act` drops clicks under it, and `AppView.withTextLinksList` draws it over them.
-  It asks `Effect.ResolveMentions` under its own id, `PullClient.MENTIONS_LIMIT` references at a time
+  It asks `Effect.ResolveMentions` under its own id, `IssueClient.MENTIONS_LIMIT` references at a time
   (`TextLinks.wanted`, as the cursor nears the rows not asked); `onMentions` and `onMentionsFailure` match that id
   first, so an answer for a list closed since is dropped, and a failure keeps the rows. Enter opens a row GitHub
   answered through `openItem` or `openOverPage`, any other through `openReference`, after the same checks as a click.

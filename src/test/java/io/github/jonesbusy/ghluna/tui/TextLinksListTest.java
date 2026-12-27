@@ -11,9 +11,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.github.AlertSeverity;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
-import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.SecurityAdvisory;
@@ -257,7 +257,7 @@ class TextLinksListTest {
         Effect.ResolveMentions first = mentions(model.update(Command.LINKED));
 
         assertEquals(120, list(model).rows().size(), "every reference is listed");
-        assertEquals(PullClient.MENTIONS_LIMIT, first.references().size());
+        assertEquals(IssueClient.MENTIONS_LIMIT, first.references().size());
         assertEquals(new ItemRef(GH_LUNA, 1), first.references().getFirst());
         assertEquals(Effect.NONE, model.update(Command.END), "one read at a time");
 
@@ -267,7 +267,7 @@ class TextLinksListTest {
 
         Effect.ResolveMentions second = mentions(model.update(Command.MOVE_UP));
         assertEquals(new ItemRef(GH_LUNA, 51), second.references().getFirst());
-        assertEquals(PullClient.MENTIONS_LIMIT, second.references().size());
+        assertEquals(IssueClient.MENTIONS_LIMIT, second.references().size());
         model.onMentions(second.requestId(), List.of());
         Effect.ResolveMentions third = mentions(model.update(Command.MOVE_DOWN));
         assertEquals(
@@ -288,7 +288,7 @@ class TextLinksListTest {
         model.onMentions(mentions(model.update(Command.LINKED)).requestId(), List.of());
 
         assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
-        for (int row = 1; row < PullClient.MENTIONS_LIMIT - TextLinks.AHEAD - 1; row++) {
+        for (int row = 1; row < IssueClient.MENTIONS_LIMIT - TextLinks.AHEAD - 1; row++) {
             assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
         }
         Effect.ResolveMentions next = mentions(model.update(Command.MOVE_DOWN));

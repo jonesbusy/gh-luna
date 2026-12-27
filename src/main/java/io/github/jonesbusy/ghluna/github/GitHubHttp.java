@@ -364,6 +364,16 @@ final class GitHubHttp {
         return send("POST", "/graphql", Optional.of(body));
     }
 
+    /** The GraphQL id of the pull request, which the auto-merge and draft mutations take instead of its number. */
+    String pullId(RepoRef repo, int number) throws IOException {
+        String id =
+                Json.text(send("GET", "/repos/" + repo.fullName() + "/pulls/" + number, Optional.empty()), "node_id");
+        if (id.isEmpty()) {
+            throw new IOException("GitHub gave no id for #" + number);
+        }
+        return id;
+    }
+
     /** The variables of a GraphQL query on a repository: {@code $owner} and {@code $name}. */
     static ObjectNode variables(RepoRef repo) {
         ObjectNode variables = JSON.createObjectNode();
