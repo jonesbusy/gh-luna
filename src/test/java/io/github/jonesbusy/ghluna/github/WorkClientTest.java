@@ -275,6 +275,26 @@ class WorkClientTest {
         assertEquals(WorkItem.State.MERGED, items.get(1).state());
     }
 
+    @Test
+    void aPullRequestSaysWhetherItsBranchIsInAFork() throws IOException {
+        String base = "\"base\":{\"repo\":{\"full_name\":\"octocat/gh-luna\"},";
+        bodies.put(
+                PULLS,
+                "[" + headIn(42, "{\"full_name\":\"Octocat/gh-luna\"}", base) + ","
+                        + headIn(41, "{\"full_name\":\"jdoe/gh-luna\"}", base) + "," + headIn(40, "null", base) + "]");
+
+        List<WorkItem> items = last(pulls(client(Optional.of(TOKEN)))).items();
+
+        assertEquals(
+                List.of(false, true, true), items.stream().map(WorkItem::fork).toList());
+    }
+
+    private static String headIn(int number, String repo, String base) {
+        return pullJson(number, "Topic", false, null)
+                .replace("\"head\":{", "\"head\":{\"repo\":" + repo + ",")
+                .replace("\"base\":{", base);
+    }
+
     /** {@code count} open issues from {@code first} down, as one JSON array. */
     private static String issuePage(int first, int count) {
         List<String> issues = new ArrayList<>();

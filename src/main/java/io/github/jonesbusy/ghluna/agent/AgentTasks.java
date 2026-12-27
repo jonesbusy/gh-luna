@@ -145,8 +145,13 @@ public final class AgentTasks {
         }
     }
 
+    /** Whether the agent of {@code tab} is at work or waits for the user, asked of Herdr now. Blocking. */
+    public boolean busy(Tab tab, Path folder) throws IOException {
+        return agents.tabState(tab, folder).busy();
+    }
+
     private void requireIdle(Tab tab, Path folder) throws IOException {
-        if (agents.tabState(tab, folder).busy()) {
+        if (busy(tab, folder)) {
             throw new IOException(BUSY);
         }
     }

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ ╭ Worktrees ───────────────────────────────────────────────────────────────╮ │
+│ │  ● main                main /work/gh-luna                                │ │
+│ │›   feat/one ⋯ working  /work/trees/1                                     │ │
+╰─│    feat/two ✓ done     /work/trees/2                                     │─╯
+╭ │    free                /work/trees/free                                  │─╮
+│ │ ✗ Claude Code is working there (Issue #7). Esc, then ; shows it          │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ pom.xml                                                                      │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  enter  open  space  mark  del  remove  esc  close  q  quit ⋯ 1 agent  ✓ 13:00

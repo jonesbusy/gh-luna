@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
+import io.github.jonesbusy.ghluna.git.Kept;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
@@ -1180,8 +1181,8 @@ public final class AppModel {
 
         /**
          * Runs off the UI thread and reports through {@link #onOperationDone}. {@code defaultBranch} is empty when
-         * unknown; {@code branch} is the branch a switch goes to; {@code deletions} are what a branch deletion removes; {@code
-         * confirmed} is the clone as a reset's question described it.
+         * unknown; {@code branch} is the branch a switch goes to; {@code deletions} are what a branch deletion removes, {@code
+         * kept} the marked branches it leaves; {@code confirmed} is the clone as a reset's question described it.
          */
         record Run(
                 long requestId,
@@ -1192,12 +1193,25 @@ public final class AppModel {
                 String defaultBranch,
                 Optional<String> branch,
                 List<BranchDeletion> deletions,
+                List<Kept> kept,
                 Optional<String> remote,
                 Optional<GitStatus> confirmed)
                 implements Effect {
 
             public Run {
                 deletions = List.copyOf(deletions);
+                kept = List.copyOf(kept);
+            }
+        }
+
+        /**
+         * Asks git which branch each of {@code folders} has checked out, reported through {@link
+         * AgentModel#onCheckouts}. Each folder comes with the clone it belongs to.
+         */
+        record ReadCheckouts(long requestId, Map<Path, Path> folders) implements Effect {
+
+            public ReadCheckouts {
+                folders = Map.copyOf(folders);
             }
         }
 
@@ -5174,8 +5188,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         ItemRef item = new ItemRef(selected.get().repo(), selected.get().number());
-        List<Long> sessions =
-                sessionIds(agents.state().sessions(item, selected.get().branch(), List.of()), item);
+        List<Long> sessions = sessionIds(agents.state().sessions(selected.get()), item);
         if (sessions.isEmpty()) {
             return refuseRepoBulk("No agent session is on #" + item.number());
         }
@@ -8566,6 +8579,12 @@ public final class AppModel {
         Optional<String> branch = chosenBranch(open);
         List<BranchDeletion> deletions =
                 chosenDeletion(open).map(RepoPopup.Branches.Choice::deletions).orElse(List.of());
+        List<Kept> kept = operation == RepoOperation.DELETE_BRANCH
+                ? branchPicker()
+                        .flatMap(RepoPopup.Branches::deletion)
+                        .map(RepoPopup.Branches.Deletion::kept)
+                        .orElse(List.of())
+                : List.of();
         // The picker closes while the branches go, and comes back after: what GitHub said of them waits meanwhile
         deletedFrom = operation == RepoOperation.DELETE_BRANCH ? branchPicker() : Optional.empty();
         setOpen(open.withAction(id)
@@ -8587,6 +8606,7 @@ public final class AppModel {
                 defaultBranch,
                 branch,
                 deletions,
+                kept,
                 remote,
                 operation == RepoOperation.RESET ? open.git() : Optional.empty());
     }
@@ -9091,9 +9111,17 @@ public final class AppModel {
             case MARK -> markWorktree(worktrees, list, selected);
             case MARK_ALL -> markAllWorktrees(worktrees, list);
             case DELETE -> {
-                List<GitWorktree> targets = worktrees.targets();
+                List<GitWorktree> targets = new ArrayList<>(worktrees.targets());
                 if (targets.isEmpty()) {
                     yield Effect.NONE;
+                }
+                // An agent started in a marked one since: it stays, and the others can still go
+                List<Kept> kept = new ArrayList<>();
+                for (GitWorktree worktree : List.copyOf(targets)) {
+                    agentIn(worktrees, worktree).filter(_ -> targets.size() > 1).ifPresent(why -> {
+                        targets.remove(worktree);
+                        kept.add(new Kept(worktree.path().toString(), why));
+                    });
                 }
                 for (GitWorktree worktree : targets) {
                     Optional<String> refusal = worktreeRefusal(worktrees, worktree);
@@ -9101,7 +9129,7 @@ public final class AppModel {
                         yield refuse(worktrees, list, refusal.get());
                     }
                 }
-                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets));
+                yield propose(worktrees, list, new CloneChange.RemoveWorktrees(targets, kept));
             }
             case PUSH ->
                 list.list().stream().anyMatch(worktree -> worktree.prunable().isPresent())
@@ -9115,10 +9143,24 @@ public final class AppModel {
         };
     }
 
-    /** Why {@code worktree} cannot be removed, or nothing: the main one, the one on screen and a locked one are kept. */
-    private static Optional<String> worktreeRefusal(RepoPopup.Worktrees worktrees, GitWorktree worktree) {
+    /** Why an agent keeps {@code worktree}: it works there or needs the user. */
+    private Optional<String> agentIn(RepoPopup.Worktrees worktrees, GitWorktree worktree) {
+        return agents.state().in(worktrees.folder(worktree)).stream()
+                .findFirst()
+                .flatMap(AgentState::keeps);
+    }
+
+    /**
+     * Why {@code worktree} cannot be removed, or nothing: the main one, one with an agent at work, the one on screen and
+     * a locked one are kept.
+     */
+    private Optional<String> worktreeRefusal(RepoPopup.Worktrees worktrees, GitWorktree worktree) {
         if (worktree.main()) {
             return Optional.of("The main worktree is the clone itself: gh-luna does not remove it");
+        }
+        Optional<String> agent = agentIn(worktrees, worktree);
+        if (agent.isPresent()) {
+            return agent;
         }
         if (worktrees.isHere(worktree)) {
             return Optional.of("The overview shows this worktree: open another one first");
@@ -9297,7 +9339,7 @@ public final class AppModel {
         setOpen(open.withProposed(Optional.empty())
                 .withNote(Optional.empty())
                 .withWork(open.work().withPopup(Optional.of(RepoPopup.Branches.loading(id, current)))));
-        return new Effect.LoadBranches(id, open.path().orElseThrow());
+        return Effect.all(new Effect.LoadBranches(id, open.path().orElseThrow()), agents.readCheckouts());
     }
 
     /**
@@ -9934,7 +9976,10 @@ public final class AppModel {
 
     /** The branches git listed: then GitHub is asked for the pull requests from those it was not asked about yet. */
     public Effect onBranches(long requestId, List<GitBranch> branches) {
-        updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.withBranches(branches));
+        Path here = state.open() == null
+                ? cloneRoot
+                : state.open().path().orElse(state.open().root());
+        updateRepoPopup(requestId, RepoPopup.Branches.class, picker -> picker.arrived(branches, here));
         return branchPicker()
                 .filter(picker -> picker.requestId() == requestId)
                 .map(this::askBranchPulls)
@@ -13446,6 +13491,18 @@ public final class AppModel {
         };
     }
 
+    private Map<String, AgentQuestion> agentsOn(RepoPopup.Branches branches) {
+        return agents.state().onBranches(branches.folders());
+    }
+
+    /** Why {@code branch} cannot be deleted, or nothing: an agent at work on it keeps it, on its remotes too. */
+    private Optional<String> branchRefusal(
+            RepoPopup.Branches branches, Map<String, AgentQuestion> working, GitBranch branch) {
+        return Optional.ofNullable(working.get(branch.name()))
+                .flatMap(AgentState::keeps)
+                .or(() -> RepoPlan.deleteBranchRefusal(state.open(), branch));
+    }
+
     /** Space in the picker: marks the branch under the cursor, or unmarks it. The default branch is never marked. */
     private Effect markBranch(RepoPopup.Branches branches) {
         Optional<GitBranch> selected = branches.selected();
@@ -13454,7 +13511,7 @@ public final class AppModel {
         }
         boolean marking = !branches.marked().contains(selected.get().name());
         Optional<String> refusal =
-                marking ? RepoPlan.deleteBranchRefusal(state.open(), selected.get()) : Optional.empty();
+                marking ? branchRefusal(branches, agentsOn(branches), selected.get()) : Optional.empty();
         return setRepoPopup(refusal.map(branches::withFailure).orElseGet(branches::toggledMark));
     }
 
@@ -13467,12 +13524,12 @@ public final class AppModel {
         if (shown.isEmpty()) {
             return Effect.NONE;
         }
-        OpenRepo open = state.open();
+        Map<String, AgentQuestion> working = agentsOn(branches);
         RepoPopup.Branches marked = branches.markedAll(
-                branch -> RepoPlan.deleteBranchRefusal(open, branch).isEmpty());
+                branch -> branchRefusal(branches, working, branch).isEmpty());
         if (marked == branches) {
             return setRepoPopup(branches.withFailure(
-                    RepoPlan.deleteBranchRefusal(open, shown.getFirst()).orElseThrow()));
+                    branchRefusal(branches, working, shown.getFirst()).orElseThrow()));
         }
         return setRepoPopup(marked);
     }
@@ -13482,18 +13539,30 @@ public final class AppModel {
      * commits each would lose. The repository's default branch is never offered, nor the checked-out branch here.
      */
     private Effect offerDeletion(RepoPopup.Branches branches) {
-        List<GitBranch> targets = branches.targets();
+        List<GitBranch> targets = new ArrayList<>(branches.targets());
         if (targets.isEmpty()) {
             return Effect.NONE;
         }
+        Map<String, AgentQuestion> working = agentsOn(branches);
+        // An agent started on a marked one since: it stays, and the others can still go
+        List<Kept> kept = new ArrayList<>();
+        for (GitBranch branch : List.copyOf(targets)) {
+            Optional.ofNullable(working.get(branch.name()))
+                    .flatMap(AgentState::keeps)
+                    .filter(_ -> targets.size() > 1)
+                    .ifPresent(why -> {
+                        targets.remove(branch);
+                        kept.add(new Kept(branch.name(), why));
+                    });
+        }
         for (GitBranch branch : targets) {
-            Optional<String> refusal = RepoPlan.deleteBranchRefusal(state.open(), branch);
+            Optional<String> refusal = branchRefusal(branches, working, branch);
             if (refusal.isPresent()) {
                 return setRepoPopup(branches.withFailure(refusal.get()));
             }
         }
         long id = nextId();
-        RepoPopup.Branches.Deletion deletion = RepoPopup.Branches.Deletion.of(id, targets, branches.current());
+        RepoPopup.Branches.Deletion deletion = RepoPopup.Branches.Deletion.of(id, targets, branches.current(), kept);
         if (deletion.choices().isEmpty()) {
             String name = targets.getFirst().name();
             return setRepoPopup(branches.withFailure(

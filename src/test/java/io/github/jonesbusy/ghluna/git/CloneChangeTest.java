@@ -324,6 +324,32 @@ class CloneChangeTest {
     }
 
     @Test
+    void aWorktreeRefusedJustBeforeItsRemovalStaysAndTheSummarySaysWhy() throws Exception {
+        Path clone = aClone();
+        for (String name : List.of("a", "b", "c")) {
+            git.change(clone, new CloneChange.AddWorktree(dir.resolve(name), name, true));
+        }
+        List<GitWorktree> all = git.worktrees(clone);
+        Kept.Check<GitWorktree> check = worktree ->
+                worktree.branch().equals(Optional.of("b")) ? Optional.of("an agent works there") : Optional.empty();
+
+        IOException partial = assertThrows(
+                IOException.class,
+                () -> git.change(
+                        clone,
+                        new CloneChange.RemoveWorktrees(all.subList(1, 3), List.of(new Kept("/c", "marked"))),
+                        (done, total) -> {},
+                        check));
+
+        assertEquals(
+                "removed 1 of 3 worktrees, left: " + all.get(2).path() + ": an agent works there; /c: marked",
+                partial.getMessage());
+        assertEquals(
+                List.of("main", "b", "c"),
+                git.worktrees(clone).stream().map(GitWorktree::what).toList());
+    }
+
+    @Test
     @DisabledOnOs(value = OS.WINDOWS, disabledReason = "the stand-in for git is a shell script")
     void aRemovalThatFailsBesideAnotherIsTriedAgainAlone() throws Exception {
         Path clone = aClone();

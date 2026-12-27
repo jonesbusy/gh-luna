@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
+import io.github.jonesbusy.ghluna.git.Kept;
 import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.Blame;
@@ -920,8 +921,13 @@ public sealed interface RepoPopup
 
         /** Whether {@code worktree} is the folder on screen. */
         public boolean isHere(GitWorktree worktree) {
-            return hereReal.equals(real.getOrDefault(
-                    worktree.path(), worktree.path().toAbsolutePath().normalize()));
+            return hereReal.equals(folder(worktree));
+        }
+
+        /** The real folder of {@code worktree}, as resolved when the list arrived. */
+        public Path folder(GitWorktree worktree) {
+            return real.getOrDefault(
+                    worktree.path(), worktree.path().toAbsolutePath().normalize());
         }
 
         /** Whether space marked {@code worktree}. */
@@ -3468,6 +3474,8 @@ public sealed interface RepoPopup
      * @param marked the names of the branches marked with space, to delete together
      * @param deletion the ways to delete the marked branches, or the one under the cursor, once Delete asks for them
      * @param pulls the pull requests GitHub has from the branches, read once git has listed them
+     * @param folders the real folder of the worktree that has each branch checked out, the clone's own included,
+     *     resolved once, when the list arrives
      */
     record Branches(
             long requestId,
@@ -3480,13 +3488,15 @@ public sealed interface RepoPopup
             boolean create,
             List<String> marked,
             Optional<Deletion> deletion,
-            Pulls pulls)
+            Pulls pulls,
+            Map<String, Path> folders)
             implements RepoPopup {
 
         public Branches {
             branches = branches.map(List::copyOf);
             marked = List.copyOf(marked);
             pulls = pulls == null ? Pulls.NONE : pulls;
+            folders = Map.copyOf(folders);
         }
 
         /**
@@ -3554,7 +3564,8 @@ public sealed interface RepoPopup
                     false,
                     List.of(),
                     Optional.empty(),
-                    Pulls.NONE);
+                    Pulls.NONE,
+                    Map.of());
         }
 
         /**
@@ -3737,13 +3748,15 @@ public sealed interface RepoPopup
                 List<String> marked,
                 Optional<Deletion> deletion) {
             return new Branches(
-                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, pulls);
+                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, pulls,
+                    folders);
         }
 
         /** The cursor stays on its branch: a filter on the pull requests keeps others once GitHub answers. */
         Branches withPulls(Pulls value) {
             Branches next = new Branches(
-                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, value);
+                    requestId, branches, current, filter, cursor, failure, chosen, create, marked, deletion, value,
+                    folders);
             int at = selected().map(next.shown()::indexOf).orElse(-1);
             return at < 0 ? next : next.with(branches, filter, at, failure, chosen, create, marked, deletion);
         }
@@ -3761,6 +3774,31 @@ public sealed interface RepoPopup
                             !name.equals(defaultBranch) && !pulls.asked().contains(name))
                     .limit(BranchClient.BRANCH_PULLS_LIMIT)
                     .toList();
+        }
+
+        /** The list git just gave, for the clone in {@code here}: the folders are resolved here, once. */
+        Branches arrived(List<GitBranch> value, Path here) {
+            Map<String, Path> resolved = new HashMap<>();
+            for (GitBranch branch : value) {
+                branch.worktree()
+                        .map(Path::of)
+                        .or(() -> branch.name().equals(current) ? Optional.of(here) : Optional.empty())
+                        .ifPresent(folder -> resolved.put(branch.name(), Worktrees.realOf(folder)));
+            }
+            Branches next = withBranches(value);
+            return new Branches(
+                    requestId,
+                    next.branches,
+                    current,
+                    filter,
+                    next.cursor,
+                    next.failure,
+                    chosen,
+                    create,
+                    next.marked,
+                    deletion,
+                    pulls,
+                    resolved);
         }
 
         /** A new list keeps the marks of the branches still in it. */
@@ -3866,6 +3904,7 @@ public sealed interface RepoPopup
          * @param branches the branches to delete, the marked ones or the one under the cursor
          * @param choices one row per way, the local branches first
          * @param lost per choice, the commits no other branch or tag has; empty while git counts
+         * @param kept the marked branches that stay, with why
          */
         record Deletion(
                 long requestId,
@@ -3873,19 +3912,21 @@ public sealed interface RepoPopup
                 List<Choice> choices,
                 Optional<List<Integer>> lost,
                 int cursor,
-                Optional<String> failure) {
+                Optional<String> failure,
+                List<Kept> kept) {
 
             public Deletion {
                 branches = List.copyOf(branches);
                 choices = List.copyOf(choices);
                 lost = lost.map(List::copyOf);
+                kept = List.copyOf(kept);
             }
 
             /**
              * Every way to delete {@code branches}: the local branches, each remote's copies, and both together. A way
              * that would delete nothing is left out.
              */
-            static Deletion of(long requestId, List<GitBranch> branches, String current) {
+            static Deletion of(long requestId, List<GitBranch> branches, String current, List<Kept> kept) {
                 List<String> remotes = branches.stream()
                         .flatMap(branch -> branch.remotes().stream())
                         .distinct()
@@ -3899,7 +3940,7 @@ public sealed interface RepoPopup
                             .filter(both -> both.deletions().stream().anyMatch(BranchDeletion::local))
                             .ifPresent(choices::add);
                 }
-                return new Deletion(requestId, branches, choices, Optional.empty(), 0, Optional.empty());
+                return new Deletion(requestId, branches, choices, Optional.empty(), 0, Optional.empty(), kept);
             }
 
             private static Optional<Choice> choice(
@@ -3937,15 +3978,15 @@ public sealed interface RepoPopup
 
             Deletion moved(int delta) {
                 int next = Clamp.index(clampedCursor() + delta, choices.size());
-                return new Deletion(requestId, branches, choices, lost, next, failure);
+                return new Deletion(requestId, branches, choices, lost, next, failure, kept);
             }
 
             Deletion withLost(List<Integer> value) {
-                return new Deletion(requestId, branches, choices, Optional.of(value), cursor, Optional.empty());
+                return new Deletion(requestId, branches, choices, Optional.of(value), cursor, Optional.empty(), kept);
             }
 
             Deletion withFailure(String message) {
-                return new Deletion(requestId, branches, choices, lost, cursor, Optional.of(message));
+                return new Deletion(requestId, branches, choices, lost, cursor, Optional.of(message), kept);
             }
         }
     }

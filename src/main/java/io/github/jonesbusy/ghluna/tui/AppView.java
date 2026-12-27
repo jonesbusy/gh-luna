@@ -116,6 +116,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -361,7 +362,7 @@ public final class AppView {
                     screen,
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches ->
-                            branchDialog(branches, state.open().repo(), width, height, now);
+                            branchDialog(branches, state.agents(), state.open().repo(), width, height, now);
                         case RepoPopup.File file ->
                             fileDialog(
                                     file,
@@ -444,7 +445,7 @@ public final class AppView {
                                             height)
                                     : stashesDialog(stashes, width, height, now);
                         case RepoPopup.Remotes remotes -> remotesDialog(remotes, width, height);
-                        case RepoPopup.Worktrees worktrees -> worktreesDialog(worktrees, width, height);
+                        case RepoPopup.Worktrees worktrees -> worktreesDialog(worktrees, state.agents(), width, height);
                         case RepoPopup.Stacks stacks -> stacksDialog(stacks, width, height, now);
                     });
             return withTextLinksList(popup, state, width, height);
@@ -2610,8 +2611,23 @@ public final class AppView {
         return listDialog(" Remotes ", rows, inner, width, height);
     }
 
-    /** The worktrees, the main one first: the one on screen is marked. */
-    private Element worktreesDialog(RepoPopup.Worktrees worktrees, int width, int height) {
+    /** The cells the state of the agents takes in a row, with a space after it: none without an agent. */
+    private static int agentColumn(Stream<AgentQuestion> runs) {
+        return runs.mapToInt(run -> CharWidth.of(agentState(run)) + 1).max().orElse(0);
+    }
+
+    /** How an agent stands, as the agents screen says it. */
+    private static String agentState(AgentQuestion run) {
+        return run.status().symbol() + " " + run.status().word();
+    }
+
+    private Span agentState(Optional<AgentQuestion> run, int width) {
+        return run.map(there -> Span.styled(fit(agentState(there), width), agentView.agentStyle(there.status())))
+                .orElseGet(() -> Span.raw(" ".repeat(width)));
+    }
+
+    /** The worktrees, the main one first: the one on screen is marked, and an agent there says how it stands. */
+    private Element worktreesDialog(RepoPopup.Worktrees worktrees, AgentState agents, int width, int height) {
         int inner = Math.min(readerTextWidth(width), 80);
         RepoPopup.ListState<GitWorktree> list = worktrees.list();
         List<Element> rows = new ArrayList<>();
@@ -2626,6 +2642,11 @@ public final class AppView {
                     .max()
                     .orElse(4);
             int branchWidth = Math.min(longest + 1, Math.max(8, inner / 3));
+            List<Optional<AgentQuestion>> there = list.list().stream()
+                    .map(worktree ->
+                            agents.in(worktrees.folder(worktree)).stream().findFirst())
+                    .toList();
+            int agentWidth = agentColumn(there.stream().flatMap(Optional::stream));
             for (int index = 0; index < list.list().size(); index++) {
                 GitWorktree worktree = list.list().get(index);
                 boolean selected = index == cursor;
@@ -2635,12 +2656,15 @@ public final class AppView {
                                 worktrees.isMarked(worktree) ? "✓ " : worktrees.isHere(worktree) ? "● " : "  ",
                                 Style.EMPTY.fg(theme.accent())),
                         Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference()))));
+                spans.add(agentState(there.get(index), agentWidth));
                 String tags = (worktree.main() ? " main" : "")
                         + (worktree.locked().isPresent() ? " locked" : "")
                         + (worktree.prunable().isPresent() ? " ✗ gone" : "");
                 spans.add(Span.styled(tags, theme.label()));
-                spans.add(Span.raw(
-                        " " + fit(worktree.path().toString(), Math.max(4, inner - branchWidth - tags.length() - 5))));
+                spans.add(Span.raw(" "
+                        + fit(
+                                worktree.path().toString(),
+                                Math.max(4, inner - branchWidth - agentWidth - tags.length() - 5))));
                 lines.add(selectable(spans, selected, inner));
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
@@ -5275,7 +5299,7 @@ public final class AppView {
 
     /** The run that works on {@code item} now: one, however many do. */
     private static Optional<AgentQuestion> agentWorking(AgentState agents, WorkItem item) {
-        return agents.working(new ItemRef(item.repo(), item.number()), item.branch());
+        return agents.working(item);
     }
 
     /** The title cells from which a row spells out that an agent works on it. */
@@ -6387,9 +6411,7 @@ public final class AppView {
                     && open.work()
                             .pane()
                             .flatMap(Pane::selected)
-                            .filter(item -> !state.agents()
-                                    .sessions(new ItemRef(item.repo(), item.number()), item.branch(), List.of())
-                                    .isEmpty())
+                            .filter(item -> !state.agents().sessions(item).isEmpty())
                             .isPresent()) {
                 hints = KeyMap.withSession(hints);
             }
@@ -8618,6 +8640,11 @@ public final class AppView {
                             Style.EMPTY.fg(theme.warning()))));
                     rows.add(lineElement(line("   " + branch.worktreeRemoval().orElseThrow(), theme.label())));
                 });
+        deletion.kept()
+                .forEach(kept -> wrap(
+                                line("! " + kept.name() + " stays: " + kept.why(), Style.EMPTY.fg(theme.warning())),
+                                inner - 1)
+                        .forEach(row -> rows.add(lineElement(padded(row)))));
         if (deletion.choices().isEmpty()) {
             rows.add(lineElement(line(" Nothing to delete.", theme.label())));
         } else {
@@ -8652,11 +8679,19 @@ public final class AppView {
     }
 
     /** The branch picker: the filter as typed, then the branches that match it, the current one marked. */
-    private Element branchDialog(RepoPopup.Branches branches, RepoRef repo, int width, int height, Instant now) {
+    private Element branchDialog(
+            RepoPopup.Branches branches, AgentState agents, RepoRef repo, int width, int height, Instant now) {
         if (branches.deletion().isPresent()) {
             return deletionDialog(branches.deletion().get(), width, height);
         }
-        int inner = branchPickerWidth(width);
+        Map<String, AgentQuestion> there = agents.onBranches(branches.folders());
+        int agentWidth = there.isEmpty()
+                ? 0
+                : agentColumn(branches.shown().stream()
+                        .map(branch -> there.get(branch.name()))
+                        .filter(Objects::nonNull));
+        // The agents' column comes on top, as far as the screen allows: the names keep their room
+        int inner = Math.max(1, Math.min(width - 8, branchPickerWidth(width) + agentWidth));
         List<Element> rows = new ArrayList<>();
         List<Span> filter = new ArrayList<>(List.of(
                 Span.styled(" branch  ", theme.label()),
@@ -8672,8 +8707,10 @@ public final class AppView {
         rows.add(lineElement(Line.from(filter)));
         // Once GitHub is asked, three rows under the list tell the pull request of the branch under the cursor
         boolean about = branches.pulls().requestId() != 0 && branches.rows() > 0;
-        int visible = Math.max(1, readerRows(height) - 1 - (about ? 3 : 0));
-        branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
+        List<Line> refused =
+                branches.failure().map(message -> wrap(failure(message), inner)).orElse(List.of());
+        int visible = Math.max(1, readerRows(height) - 1 - (about ? 3 : 0) - Math.max(0, refused.size() - 1));
+        refused.forEach(row -> rows.add(lineElement(row)));
         if (branches.branches().isEmpty()) {
             if (branches.failure().isEmpty()) {
                 rows.add(lineElement(pending("Asking git for the branches")));
@@ -8696,7 +8733,7 @@ public final class AppView {
                     .max()
                     .orElse(0);
             List<String> remotes = branches.remotes();
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0) - pullWidth));
+            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0) - pullWidth - agentWidth));
             // Only the rows that fit are laid out: a clone may have thousands of branches
             int start = windowStart(branches.rows(), cursor, visible);
             int end = Math.min(branches.rows(), start + visible);
@@ -8711,6 +8748,10 @@ public final class AppView {
                             Style.EMPTY.fg(theme.accent()).bold()));
                 }
                 spans.add(Span.raw(fit(branch.name(), nameWidth)));
+                if (agentWidth > 0) {
+                    spans.add(Span.raw(" "));
+                    spans.add(agentState(Optional.ofNullable(there.get(branch.name())), agentWidth - 1));
+                }
                 if (pullWidth > 0) {
                     spans.addAll(branchPull(branches, branch, pullWidth));
                 }

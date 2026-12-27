@@ -459,7 +459,9 @@ final class AgentView {
 
     /** Whether J has an issue or a pull request to go to from {@code run}. */
     private static boolean listsItems(AgentQuestion run, AppState state, int width) {
-        return !ConversationLinks.listed(run, state.open(), width).rows().isEmpty();
+        return !ConversationLinks.listed(run, state.agents(), state.open(), width)
+                .rows()
+                .isEmpty();
     }
 
     private static List<KeyMap.Hint> runHints(Optional<AgentQuestion> run, AgentPopup.Showing showing) {

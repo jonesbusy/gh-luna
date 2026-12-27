@@ -489,6 +489,11 @@
   identity. `AgentState.sessions` finds the runs of an item and `AgentState.working` the one that marks its row: both
   run at each frame, so they never read answers. `AgentState.naming` does, for `J` only. `PullPopup.Links` holds run ids,
   never runs, so their state stays live.
+- `AgentState.checkouts` holds the real folder and the branch git last gave for each run (`Effect.ReadCheckouts`, run by
+  `AgentCheckouts`): `AgentTask.branch()` is only the first branch. `AgentModel.readCheckouts` keeps one read at a time,
+  so its effect must reach `GhLunaApp`: a dropped one stops every later read. `AgentState.in` (a worktree) and
+  `onBranches` (the branch picker) give the run a row shows, and `AgentState.keeps` why it blocks a removal.
+  `AgentCheckouts.keepsWorktree` and `keepsBranch` ask again just before git removes anything.
 - `;` (`Command.SHOW_AGENTS`) opens `Screen.AGENTS` from any screen that `AgentModel.agentsReachable` allows, and
   `AppModel.cycleTab` stops on it between the feed and the repository list, with the page it left as `Back`; `:` never
   opens it. `n` there opens `AgentPopup.Picking`, the clones of `ModelHost.clones`, then goes on as `:` on the overview. Its state is `AgentState.list` (`AgentList`): the cursor is a run id, never a row number, and

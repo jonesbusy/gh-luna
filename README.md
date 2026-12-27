@@ -137,7 +137,9 @@ confirm it.
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
 - **Follow the agents:** the issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it
   needs you). `J` goes from an issue or a pull request to its agent session, and from the session back to it. See
-  [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests).
+  [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests). The worktrees (`Y`) and the
+  branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
+  [agents in the worktrees and branches](docs/features.md#agents-in-the-worktrees-and-branches).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
