@@ -23,6 +23,7 @@ import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudRuns;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.ItemRef;
@@ -222,6 +223,17 @@ final class AgentModel {
      * anything is typed.
      */
     Effect openAgent() {
+        Optional<Integer> issue = AgentTarget.cloudIssue(host.state(), host.width());
+        if (issue.isPresent()) {
+            OpenRepo open = host.state().open();
+            boolean local = open.path().isPresent();
+            setAgentPopup(new AgentPopup.Destination(open.repo(), issue.get(), local, !local));
+            return Effect.NONE;
+        }
+        return openLocal();
+    }
+
+    private Effect openLocal() {
         Optional<AgentTarget> found = AgentTarget.on(host.state(), host.width());
         if (found.isEmpty()) {
             return Effect.NONE;
@@ -517,6 +529,19 @@ final class AgentModel {
             return Effect.QUIT;
         }
         return switch (popup) {
+            case AgentPopup.Destination destination -> destinationCommand(destination, command);
+            case AgentPopup.Checking _ -> command == Command.CLOSE_OVERLAY ? closeAgentPopup() : Effect.NONE;
+            case AgentPopup.Assignment assignment -> assignmentCommand(assignment, command);
+            case AgentPopup.Assigning _ -> Effect.NONE;
+            case AgentPopup.Assigned _ ->
+                switch (command) {
+                    case OPEN, CLOSE_OVERLAY -> closeAgentPopup();
+                    case SHOW_AGENTS -> {
+                        closeAgentPopup();
+                        yield showAgents(Optional.empty());
+                    }
+                    default -> Effect.NONE;
+                };
             case AgentPopup.Looking looking ->
                 command == Command.CLOSE_OVERLAY ? leaveQuestion(looking.follows()) : Effect.NONE;
             case AgentPopup.Refused refused ->
@@ -542,6 +567,95 @@ final class AgentModel {
             case AgentPopup.Models picking -> modelsCommand(picking, command, pageRows);
             case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
         };
+    }
+
+    private boolean currentIssue(RepoRef repo, int number) {
+        return AgentTarget.cloudIssue(host.state(), host.width())
+                .filter(n -> n == number && repo.equals(host.state().open().repo()))
+                .isPresent();
+    }
+
+    private Effect destinationCommand(AgentPopup.Destination choice, Command command) {
+        if (command == Command.CLOSE_OVERLAY) {
+            return closeAgentPopup();
+        }
+        if (choice.local() && (command == Command.MOVE_DOWN || command == Command.MOVE_UP)) {
+            setAgentPopup(new AgentPopup.Destination(choice.repo(), choice.number(), true, !choice.cloud()));
+        }
+        if (command != Command.OPEN) {
+            return Effect.NONE;
+        }
+        closeAgentPopup();
+        if (!currentIssue(choice.repo(), choice.number())) {
+            return Effect.NONE;
+        }
+        if (!choice.cloud()) {
+            return openLocal();
+        }
+        long id = host.nextId();
+        setAgentPopup(new AgentPopup.Checking(choice.repo(), choice.number(), id));
+        return new Effect.CheckCopilot(id, choice.repo(), choice.number());
+    }
+
+    void onCopilotTarget(long id, CopilotTarget target) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Checking check && check.requestId() == id) {
+            if (target.assigned()) {
+                setAgentPopup(
+                        new AgentPopup.Assigned("Already assigned to Copilot. Press ; to check GitHub sessions."));
+            } else {
+                setAgentPopup(new AgentPopup.Assignment(check.repo(), check.number(), target, TextEdit.of(""), false));
+            }
+        }
+    }
+
+    void onCopilotUnavailable(long id, String message) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Checking check && check.requestId() == id) {
+            setAgentPopup(new AgentPopup.Refused(message));
+        }
+    }
+
+    private Effect assignmentCommand(AgentPopup.Assignment draft, Command command) {
+        if (command == Command.CLOSE_OVERLAY) {
+            if (!draft.proposed()) {
+                return closeAgentPopup();
+            }
+            setAgentPopup(draft.editing(draft.edit()));
+        } else if (draft.proposed()) {
+            if (command == Command.OPEN) {
+                closeAgentPopup();
+                if (!currentIssue(draft.repo(), draft.number())) {
+                    setAgentPopup(new AgentPopup.Refused("Issue changed. Choose the issue again."));
+                    return Effect.NONE;
+                }
+                long id = host.nextId();
+                setAgentPopup(new AgentPopup.Assigning(id));
+                return new Effect.AssignCopilot(
+                        id,
+                        draft.repo(),
+                        draft.number(),
+                        draft.target(),
+                        draft.edit().text());
+            }
+        } else if (command == Command.SAVE) {
+            setAgentPopup(new AgentPopup.Assignment(draft.repo(), draft.number(), draft.target(), draft.edit(), true));
+        } else {
+            TextEdit edit = edited(
+                    draft.edit(), command, AgentView.agentTextWidth(host.width()), Math.max(1, host.height() - 11));
+            if (edit != null) {
+                setAgentPopup(draft.editing(edit));
+            }
+        }
+        return Effect.NONE;
+    }
+
+    Effect onCopilotAssigned(long id, Optional<String> failure) {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Assigning sending) || sending.requestId() != id) {
+            return Effect.NONE;
+        }
+        setAgentPopup(failure.<AgentPopup>map(AgentPopup.Refused::new)
+                .orElseGet(() ->
+                        new AgentPopup.Assigned("Assigned to Copilot. A session or pull request may appear later.")));
+        return host.refreshAssignment();
     }
 
     private static final Pattern LINK = Pattern.compile("https://\\S+");
@@ -822,6 +936,10 @@ final class AgentModel {
 
     /** Text typed or pasted while the question or the filter of the models is written; dropped at any other step. */
     Effect typeQuestion(String text) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Assignment draft && !draft.proposed()) {
+            setAgentPopup(draft.editing(draft.edit().typed(text)));
+            return Effect.NONE;
+        }
         if (agents.popup().orElse(null) instanceof AgentPopup.Asking asking) {
             setAgentPopup(asking.with(asking.edit().typed(text)));
         } else if (agents.popup().orElse(null) instanceof AgentPopup.Models picking) {

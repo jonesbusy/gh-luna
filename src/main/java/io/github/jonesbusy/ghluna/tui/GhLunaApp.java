@@ -906,6 +906,20 @@ public final class GhLunaApp extends ToolkitApp {
                         () -> pulls.threadDetail(load.threadId()),
                         detail -> model.agents().onAgentThread(load.requestId(), detail),
                         message -> model.agents().onAgentThreadFailure(load.requestId(), message));
+            case AppModel.Effect.CheckCopilot check ->
+                part(
+                        () -> issues.copilotTarget(check.repo(), check.number()),
+                        target -> model.agents().onCopilotTarget(check.requestId(), target),
+                        message -> model.agents().onCopilotUnavailable(check.requestId(), message));
+            case AppModel.Effect.AssignCopilot assign ->
+                part(
+                        () -> {
+                            issues.assignCopilot(
+                                    assign.repo(), assign.number(), assign.target(), assign.instructions());
+                            return true;
+                        },
+                        _ -> run(model.agents().onCopilotAssigned(assign.requestId(), Optional.empty())),
+                        message -> run(model.agents().onCopilotAssigned(assign.requestId(), Optional.of(message))));
             case AppModel.Effect.LoadAgentIssue load -> {
                 part(
                         () -> issues.issue(load.repo(), load.number()),

@@ -21,4 +21,4 @@
 │   │ Fixed on main?                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
-  esc  back  x  close  i  assign me  u  unassign me  ?  help  q  quit   ✓ 13:00
+  esc  back  :  ask agent  x  close  i  assign me  ?  help  q  quit     ✓ 13:00

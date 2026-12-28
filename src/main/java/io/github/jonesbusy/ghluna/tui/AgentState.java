@@ -326,7 +326,8 @@ public record AgentState(
 
     /** Whether the keys type the question. */
     public boolean writing() {
-        return popup.orElse(null) instanceof AgentPopup.Asking;
+        return popup.orElse(null) instanceof AgentPopup.Asking
+                || popup.orElse(null) instanceof AgentPopup.Assignment assignment && !assignment.proposed();
     }
 
     /** Whether the keys type the filter of the models. */

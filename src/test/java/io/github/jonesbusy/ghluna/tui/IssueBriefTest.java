@@ -52,7 +52,7 @@ class IssueBriefTest {
 
     /** {@code :} on the issue, up to the editor. */
     static AppModel asking(AppModel model, boolean tabs) {
-        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+        var find = assertInstanceOf(Effect.FindAgents.class, AgentFixtures.localAgent(model));
         model.agents()
                 .onAgentsFound(
                         find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), AgentFixtures.trusted(), tabs));
@@ -99,14 +99,14 @@ class IssueBriefTest {
     }
 
     @Test
-    void theIssueShowsTheKeyInACloneOnly() {
+    void theIssueShowsTheKeyWithOrWithoutAClone() {
         KeyMap.Hint offered = new KeyMap.Hint(":", "ask agent");
         AppModel model = opened(IssueFixtures.open(), COMMENTS);
         assertTrue(AppView.hintsFor(model.state()).contains(offered));
         assertTrue(ScreensGoldenTest.frame(model, 60, 16).contains(" :  ask agent "));
 
         AppModel remote = IssueFixtures.opened(IssueFixtures.open(), COMMENTS);
-        assertFalse(AppView.hintsFor(remote.state()).contains(offered));
+        assertTrue(AppView.hintsFor(remote.state()).contains(offered));
     }
 
     @Test
@@ -180,7 +180,7 @@ class IssueBriefTest {
     @Test
     void theAgentsAreChosenForTheIssue() {
         AppModel model = opened(IssueFixtures.open(), COMMENTS);
-        var find = assertInstanceOf(Effect.FindAgents.class, model.update(Command.AGENT));
+        var find = assertInstanceOf(Effect.FindAgents.class, AgentFixtures.localAgent(model));
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Ask an agent · Issue #7"));
         model.agents()
                 .onAgentsFound(

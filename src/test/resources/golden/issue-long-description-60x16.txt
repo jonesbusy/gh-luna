@@ -13,4 +13,4 @@
 │   │ • Step 1                                             │
 │   │ … 29 more lines                                      │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back  x  close  i  assign me  ?  help  q  quit      ✓
+  esc  back  :  ask agent  x  close  ?  help  q  quit      ✓

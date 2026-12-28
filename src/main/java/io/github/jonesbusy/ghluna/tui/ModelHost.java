@@ -32,6 +32,8 @@ interface ModelHost {
     /** Reads the open repository again, with the pull request or the issue open in it. */
     Effect reloadRepo();
 
+    Effect refreshAssignment();
+
     /** Reads the pull request or the issue on screen. */
     Effect loadItem();
 

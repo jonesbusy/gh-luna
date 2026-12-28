@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,11 @@ public enum Picking {
             case REQUEST_REVIEWS -> Optional.of(REVIEWERS);
             default -> Optional.empty();
         };
+    }
+
+    /** Copilot cloud needs its own confirmation, even when another marked issue already has it. */
+    boolean editable(String name) {
+        return this != ASSIGNEES || !CopilotTarget.isAgent(name);
     }
 
     /** What the item has of it now, as the list read it. A list does not read the review requests. */
