@@ -46,6 +46,9 @@ record PaneIdentity(AgentTask task, boolean write, Optional<String> checkout) {
         return write ? task.folder() : task.source();
     }
 
+    /** Before the thread Codex still has to show, or alone for a new one. No session id has it, so older versions refuse. */
+    private static final String PENDING = "?";
+
     /** W1 assumes a sibling checkout, W2 stores its path and W3 also identifies its .git file. */
     String encode(Tab tab) {
         List<String> fields = new ArrayList<>(List.of(
@@ -57,7 +60,7 @@ record PaneIdentity(AgentTask task, boolean write, Optional<String> checkout) {
                 task.context(),
                 tab.pane(),
                 tab.terminal(),
-                tab.awaitingThread() ? "" : tab.thread().orElse("")));
+                (tab.awaitingThread() ? PENDING : "") + tab.thread().orElse("")));
         boolean placed = checkout.isPresent() || write && !task.besideClone();
         if (placed) {
             fields.add(task.folder().toString());
@@ -91,9 +94,14 @@ record PaneIdentity(AgentTask task, boolean write, Optional<String> checkout) {
         task.kind().resuming(task.session());
         PaneIdentity identity = new PaneIdentity(
                 task, placed || token.startsWith("W1."), stamped ? Optional.of(fields[10]) : Optional.empty());
-        if (task.kind().namesItsSessions() && !tab.awaitingThread()) {
-            task.kind().resuming(fields[8]);
-            tab = tab.showing(fields[8]);
+        if (task.kind().namesItsSessions()) {
+            boolean pending = fields[8].startsWith(PENDING);
+            String thread = pending ? fields[8].substring(PENDING.length()) : fields[8];
+            boolean fresh = pending && thread.isEmpty();
+            if (!fresh) {
+                task.kind().resuming(thread);
+            }
+            tab = pending ? tab.awaiting(fresh ? Optional.empty() : Optional.of(thread)) : tab.showing(thread);
         }
         if (!task.source().isAbsolute()
                 || task.source().getParent() == null

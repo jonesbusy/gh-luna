@@ -99,6 +99,7 @@ final class Herdr implements Terminal {
      *
      * @param environment variables of the tab's shell, set over those of Herdr's server
      * @param focus whether the tab takes the focus; otherwise the user stays in gh-luna
+     * @param resume the thread Codex is asked to show, kept with {@code owner} until it does
      */
     @Override
     public Started start(
@@ -109,7 +110,8 @@ final class Herdr implements Terminal {
             String title,
             Map<String, String> environment,
             boolean focus,
-            Optional<PaneIdentity> owner)
+            Optional<PaneIdentity> owner,
+            Optional<String> resume)
             throws IOException {
         String name = name(kind, session);
         Optional<Started> running = running(name);
@@ -130,7 +132,8 @@ final class Herdr implements Terminal {
             tab = openTab(
                     checkout.map(Checkout::workspace).or(() -> workspace), folder, name, title, environment, focus);
             if (owner.isPresent()) {
-                tab = mark(tab, owner.get());
+                // Only the token says it is pending: shown() waits for a tab that is not flagged itself
+                tab = mark(kind.namesItsSessions() ? tab.awaiting(resume) : tab, owner.get());
                 verifyPane(tab, folder);
             }
         } finally {
@@ -406,6 +409,7 @@ final class Herdr implements Terminal {
                         Optional.of(token));
                 var bound = PaneIdentity.decode(tab);
                 tab = bound.tab();
+                if (showsAnother(tab, agent)) continue;
                 var identity = bound.identity();
                 owned.add(new AgentTasks.Recovered(identity.task(), identity.write(), tab, look(tab, agent)));
             } catch (IllegalArgumentException | IOException unknown) {
@@ -419,10 +423,34 @@ final class Herdr implements Terminal {
         if (tab.owner().isEmpty()) {
             return;
         }
-        if (!tab.owner().get().equals(token(pane))
+        if (!tab.owner().get().equals(token(pane)) && completed(tab, pane).isEmpty()
                 || !tab.pane().equals(pane.path("pane_id").asText(""))
                 || !tab.terminal().equals(pane.path("terminal_id").asText(""))) {
             throw new IOException("Cannot verify ownership of Herdr pane " + tab.pane());
+        }
+    }
+
+    /**
+     * The thread {@code pane} was already marked with while {@code tab} still awaits it: Herdr took the update, but
+     * gh-luna failed before it could adopt it, or another gh-luna made it.
+     */
+    private static Optional<String> completed(Tab tab, JsonNode pane) {
+        String token = token(pane);
+        if (!tab.awaitingThread() || tab.owner().isEmpty() || token.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            var before = PaneIdentity.decode(tab);
+            var after = PaneIdentity.decode(new Tab(tab.pane(), tab.terminal(), tab.name(), Optional.of(token)));
+            if (after.tab().awaitingThread() || !after.identity().equals(before.identity())) {
+                return Optional.empty();
+            }
+            return after.tab()
+                    .thread()
+                    .filter(shown ->
+                            tab.thread().isEmpty() || tab.thread().get().equals(shown));
+        } catch (IllegalArgumentException | IOException another) {
+            return Optional.empty();
         }
     }
 
@@ -541,19 +569,21 @@ final class Herdr implements Terminal {
             }
             JsonNode agent = found.result().path("agent");
             verifyOwner(pending, agent);
+            Optional<String> expected = completed(pending, agent).or(() -> session);
             if (!samePane(pending, agent)
                     || !"codex".equalsIgnoreCase(agent.path("agent").asText())
-                    || showsAnother(pending, agent)) {
+                    || showsAnother(tab.awaiting(expected), agent)) {
                 throw new IOException("Codex tab changed during startup");
             }
             String title = title(agent);
             Optional<String> thread =
-                    session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
+                    expected.isPresent() ? expected.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
             if (thread.isPresent()) {
                 Tab shown = tab.showing(thread.get());
                 if (tab.owner().isEmpty()) return shown;
                 PaneIdentity identity = PaneIdentity.decode(pending).identity();
                 verifyPane(pending, identity.folder());
+                if (identity.write()) identity.verifyCheckout(identity.folder());
                 Tab marked = mark(shown, identity);
                 verifyPane(marked, identity.folder());
                 return marked;

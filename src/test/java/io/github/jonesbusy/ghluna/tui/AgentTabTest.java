@@ -1512,6 +1512,46 @@ class AgentTabTest {
     }
 
     @Test
+    void aPendingCodexTabFoundAgainStaysOneRowAndSendsNothing() {
+        AgentTask task = AgentTask.plan(
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.CODEX,
+                "Issue #7",
+                new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees")));
+        for (boolean write : List.of(true, false)) {
+            for (Optional<String> resumed : List.of(Optional.<String>empty(), Optional.of("thread"))) {
+                AppModel model = overview();
+                Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.of("first"), resumed, true);
+                Tab shown = new Tab("w1:p4", "term_1", "luna-1", Optional.of("updated"), Optional.of("thread"));
+                var waiting = new AgentTasks.Recovered(task, write, pending, new Tab.Look(Tab.State.BLOCKED, false, 1));
+                var ready = new AgentTasks.Recovered(task, write, shown, new Tab.Look(Tab.State.READY, false, 2));
+                var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+                var watch = Effects.find(
+                        model.agents().recovered(check.requestId(), List.of(waiting)), Effect.TabAgent.class);
+                assertEquals(resumed, watch.session(), "the id of the launch is no thread");
+                assertEquals(Optional.of(pending), watch.tab());
+                assertTrue(watch.message().isEmpty());
+                assertEquals(Status.NEEDS_YOU, run(model).status());
+
+                // Before the watch binds the thread, Herdr may list the tab as pending or as bound already
+                model.agents().recovered(check.requestId(), List.of(waiting));
+                model.agents().recovered(check.requestId(), List.of(ready));
+                assertEquals(1, model.state().agents().runs().size());
+
+                model.agents().onTabOpened(watch.runId(), new Agents.Opened(shown, "thread", false));
+                model.agents().onTabState(watch.runId(), Tab.State.READY, false);
+                // A listing made before that comes late
+                model.agents().recovered(check.requestId(), List.of(waiting));
+                assertEquals(1, model.state().agents().runs().size());
+                assertEquals(watch.runId(), run(model).id());
+                assertEquals(Optional.of("thread"), run(model).session());
+                assertEquals(Status.DONE, run(model).status());
+            }
+        }
+    }
+
+    @Test
     void agentsReattachesToACopilotWriteTaskOnceWithoutSendingAnotherPrompt() {
         AppModel model = overview();
         AgentTask task = AgentTask.plan(

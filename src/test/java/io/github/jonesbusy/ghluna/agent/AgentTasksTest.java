@@ -196,29 +196,180 @@ class AgentTasksTest {
         assertThrows(IOException.class, () -> tasks.send(tab, task.folder(), "continue"));
     }
 
-    @Test
-    void aWriteTaskCanWaitForCodexBeforeItHasARecoverableThread() throws IOException {
-        AgentTask task = AgentTask.plan(
+    private static final String THREAD = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
+    private static final String OTHER = "01a2af33-476e-7c02-8a40-3e9d1b6f2c55";
+
+    AgentTask codexPlan() {
+        return AgentTask.plan(
                 new RepoRef("octo", "repo"),
                 source,
                 AgentKind.CODEX,
                 "Issue #5",
                 new WorktreeFolders(root.resolve("worktrees")));
+    }
+
+    /** Codex in {@code folder}, waiting for an approval, under the name its tab was started with. */
+    private String waitingCodex(AgentTask task, Path folder) {
+        return fakeHerdr(task)
+                .replace("touch '" + root.resolve("started") + "'", "echo \"$3\" > '" + root.resolve("started") + "'")
+                .replace(
+                        "\"name\":\"" + Herdr.name(task.kind(), task.session()) + "\"",
+                        "\"name\":\"'$(cat '" + root.resolve("started") + "' 2>/dev/null)'\"")
+                .replace("\"cwd\":\"" + task.folder(), "\"cwd\":\"" + folder)
+                .replace("\"claude\"", "\"codex\"")
+                .replace("\"done\"", "\"blocked\"");
+    }
+
+    private static String showing(String waiting, String thread) {
+        return waiting.replace(
+                "\"blocked\"", "\"done\",\"terminal_title\":\"⠋ " + thread.substring(0, 29) + "... | " + thread + "\"");
+    }
+
+    private Tab writing(AgentTask task) throws IOException {
+        trust.trust(tasks.prepare(task, "main"));
+        program("codex", "exit 1");
+        program("herdr", waitingCodex(task, task.folder()));
+        return tasks.launch(task, Optional.empty()).tab();
+    }
+
+    private Tab reading(AgentTask task, Optional<String> session) throws IOException {
+        program("codex", "echo '[]'");
+        program("herdr", waitingCodex(task, source));
+        return agents.openTab(
+                        AgentKind.CODEX,
+                        Optional.empty(),
+                        source,
+                        session,
+                        "Review",
+                        false,
+                        Optional.of(new AgentSubject(task.repo(), "Issue #5")))
+                .tab();
+    }
+
+    private int marks() throws IOException {
+        return (int) calls().lines()
+                .filter(call -> call.startsWith("pane report-metadata"))
+                .count();
+    }
+
+    @Test
+    void aCodexTabWaitingForApprovalIsFoundAgainAndGetsItsThread() throws IOException {
+        AgentTask task = codexPlan();
+        for (boolean write : List.of(true, false)) {
+            Path folder = write ? task.folder() : source;
+            Tab pending = write ? writing(task) : reading(task, Optional.empty());
+            AgentTasks.Recovered found =
+                    new AgentTasks(git, trust, agents).recover().getFirst();
+            assertEquals(pending, found.tab());
+            assertTrue(found.tab().awaitingThread());
+            assertEquals(write, found.write());
+            assertEquals(Tab.State.BLOCKED, found.look().state());
+            assertEquals(pending, agents.checkThread(found.tab(), folder));
+
+            program("herdr", showing(waitingCodex(task, folder), THREAD));
+            // Approved while gh-luna was closed: still pending until the watch binds it
+            Tab approved = tasks.recover().getFirst().tab();
+            assertEquals(pending, approved);
+            Tab shown = agents.checkThread(approved, folder);
+            assertEquals(Optional.of(THREAD), shown.thread());
+            assertFalse(shown.awaitingThread());
+            assertEquals(
+                    List.of(shown),
+                    tasks.recover().stream().map(AgentTasks.Recovered::tab).toList());
+            assertFalse(calls().contains("agent prompt"));
+            Files.delete(root.resolve("started"));
+            Files.delete(root.resolve("tokens"));
+        }
+    }
+
+    @Test
+    void aResumedCodexTabIsFoundAgainOnlyOnTheThreadAskedFor() throws IOException {
+        AgentTask task = codexPlan();
+        Tab pending = reading(task, Optional.of(THREAD));
+        assertEquals(Optional.of(THREAD), pending.thread());
+        assertEquals(pending, tasks.recover().getFirst().tab());
+
+        String waiting = waitingCodex(task, source);
+        program("herdr", showing(waiting, OTHER));
+        assertTrue(tasks.recover().isEmpty());
+        assertThrows(IOException.class, () -> agents.checkThread(pending, source));
+        assertEquals(1, marks());
+
+        program("herdr", showing(waiting, THREAD));
+        Tab found = tasks.recover().getFirst().tab();
+        assertEquals(Optional.of(THREAD), agents.checkThread(found, source).thread());
+    }
+
+    @Test
+    void aReplacedTerminalOrWorktreeOfAPendingCodexTabIsNotMarked() throws IOException {
+        AgentTask task = codexPlan();
+        Tab pending = writing(task);
+        String shown = showing(waitingCodex(task, task.folder()), THREAD);
+        program("herdr", shown.replace("term7", "replacement"));
+        assertTrue(tasks.recover().isEmpty());
+        assertThrows(IOException.class, () -> agents.checkThread(pending, task.folder()));
+
+        program("herdr", shown);
+        git(source, "worktree", "remove", task.folder().toString());
+        git(source, "worktree", "add", task.folder().toString(), task.branch());
+        IOException changed = assertThrows(IOException.class, () -> agents.checkThread(pending, task.folder()));
+        assertTrue(changed.getMessage().startsWith("Worktree changed"), changed.getMessage());
+        assertEquals(1, marks());
+    }
+
+    @Test
+    void aThreadHerdrTookWhileTheLastCheckFailedIsAdoptedByTheNextOne() throws IOException {
+        AgentTask task = codexPlan();
+        Tab pending = writing(task);
+        String waiting = waitingCodex(task, task.folder());
+        String shown = showing(waiting, THREAD);
+        // The pane is asked about once before the update and once after it
+        program(
+                "herdr",
+                "if [ \"$1 $2\" = 'pane get' ] && [ $(grep -c '^pane report-metadata' '" + root.resolve("calls")
+                        + "') -gt 1 ]; then echo '{\"error\":{\"code\":\"internal_error\"}}' >&2; exit 1; fi\n"
+                        + shown);
+        assertThrows(IOException.class, () -> agents.checkThread(pending, task.folder()));
+        assertEquals(2, marks());
+
+        // The update named a thread: another one in the tab since is the user's
+        program("herdr", showing(waiting, OTHER));
+        assertThrows(IOException.class, () -> agents.checkThread(pending, task.folder()));
+        assertEquals(2, marks());
+
+        program("herdr", shown);
+        assertEquals(Tab.State.BLOCKED, agents.tabState(pending, task.folder()).state());
+        Tab adopted = agents.checkThread(pending, task.folder());
+        assertEquals(Optional.of(THREAD), adopted.thread());
+        assertEquals(adopted, tasks.recover().getFirst().tab());
+    }
+
+    @Test
+    void aCodexTabOfAnOlderGhLunaWithoutItsThreadIsLeftAlone() {
+        AgentTask task = codexPlan();
+        Tab tab = new Tab("p7", "term7", Herdr.name(task.kind(), task.session()));
+        String token = new PaneIdentity(task, true).encode(tab);
+        assertThrows(
+                IOException.class,
+                () -> PaneIdentity.decode(new Tab(tab.pane(), tab.terminal(), tab.name(), Optional.of(token))));
+    }
+
+    @Test
+    void aWriteTaskCanWaitForCodexBeforeItHasAThread() throws IOException {
+        AgentTask task = codexPlan();
         trust.trust(tasks.prepare(task, "main"));
         program("codex", "exit 1");
         String fake = fakeHerdr(task).replace("\"claude\"", "\"codex\"");
         program("herdr", fake.replace("\"done\"", "\"blocked\""));
         Tab pending = tasks.launch(task, Optional.empty()).tab();
         assertTrue(pending.awaitingThread());
-        assertTrue(tasks.recover().isEmpty());
+        assertEquals(pending, tasks.recover().getFirst().tab());
         assertTrue(agents.focusTab(pending, task.folder()));
         assertEquals(Tab.Sent.BLOCKED, tasks.send(pending, task.folder(), "go"));
-        String thread = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
-        String ready = fake.replace(
-                "\"done\"", "\"done\",\"terminal_title\":\"⠋ " + thread.substring(0, 29) + "... | " + thread + "\"");
+        String ready = showing(fake.replace("\"done\"", "\"blocked\""), THREAD);
         program("herdr", ready);
         Tab shown = agents.checkThread(pending, task.folder());
-        assertEquals(Optional.of(thread), shown.thread());
+        assertEquals(Optional.of(THREAD), shown.thread());
         assertEquals(shown, tasks.recover().getFirst().tab());
         program("herdr", ready.replace("\"done\"", "\"blocked\""));
         assertEquals(Tab.Sent.BLOCKED, tasks.send(shown, task.folder(), "go"));

@@ -20,6 +20,8 @@ interface Terminal {
     /**
      * Reuse a live tab for the same agent and session, or start one with the supplied arguments. The tab of a write task
      * opens in a workspace of its own, on its worktree.
+     *
+     * @param resume the thread Codex is asked to show, kept with {@code owner} until it does
      */
     Started start(
             AgentKind kind,
@@ -29,7 +31,8 @@ interface Terminal {
             String title,
             Map<String, String> environment,
             boolean focus,
-            Optional<PaneIdentity> owner)
+            Optional<PaneIdentity> owner,
+            Optional<String> resume)
             throws IOException;
 
     /**
