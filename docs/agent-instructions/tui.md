@@ -37,6 +37,9 @@
   popup waits behind the confirmation, as the Copilot popup does. `PullPlan.updateOffer` puts `b` in the status bar
   only where GitHub says the branch is behind. On a merged pull request, `b` proposes `DELETE_BRANCH` instead;
   `PullRequest.headBranch` (`HeadBranch`, read for a merged pull request only) decides `PullPlan.deleteBranchOffer`.
+  `PullPopup.CleanUp` offers that branch and `AgentModel.removableSessions` right after `m`: only the answer to the head
+  read that follows the merge (`AppModel.headAfterMerge`) opens it, and never over something else. It is its own
+  confirmation, and `AppModel.CleanedUp` puts both outcomes in one note.
   `B` (`Command.PULL_BRANCH`, `u` on the overview) opens `PullPopup.Base`: the branches read by `Effect.LoadGitHubBranches`
   under the popup's own id (`onGitHubBranches` feeds it too), filtered as typed (`AppState.filtering`). Enter proposes
   `CHANGE_BASE` with a `PullChange.Base` (old and new base, `PullPlan.baseRefusal` first); `readAfter` then reads the

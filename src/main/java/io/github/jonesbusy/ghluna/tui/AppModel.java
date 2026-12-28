@@ -1304,6 +1304,23 @@ public final class AppModel {
     /** The heads being read again, by request, for the dashboard rows that follow them. */
     private final Map<Long, HeadRead> headReads = new HashMap<>();
 
+    /**
+     * The read of a pull request's head right after m merged it, or 0: its answer alone opens {@link PullPopup.CleanUp},
+     * so a merged pull request opened again later never does.
+     */
+    private long headAfterMerge;
+
+    private Optional<CleanedUp> cleanedUp = Optional.empty();
+
+    /**
+     * The deletions Enter sent from {@link PullPopup.CleanUp}: the branch and the sessions end in any order, and the
+     * pull request says both.
+     *
+     * @param branchRequest the deletion of the branch, or 0: one sent by b later is not part of it
+     */
+    private record CleanedUp(
+            RepoRef repo, int number, long branchRequest, Optional<Note> branch, Optional<Note> sessions) {}
+
     /** The read of the comments after the user's own comment was posted: the cursor then goes to it, the newest. */
     private long postedCommentRead;
 
@@ -1526,6 +1543,11 @@ public final class AppModel {
         @Override
         public Optional<Effect> linkCommand(Command command, int visible, int scroll, IntFunction<Effect> scrollTo) {
             return AppModel.this.linkCommand(command, visible, scroll, scrollTo);
+        }
+
+        @Override
+        public void sessionsCleanedUp(Note outcome) {
+            AppModel.this.sessionsCleanedUp(outcome);
         }
 
         @Override
@@ -3490,6 +3512,7 @@ public final class AppModel {
             case PullPopup.Stack stack -> stackCommand(stack, command);
             case PullPopup.StackMerge merge -> stackMergeCommand(merge, command);
             case PullPopup.Merge merge -> mergeCommand(merge, command);
+            case PullPopup.CleanUp cleanUp -> cleanUpCommand(cleanUp, command);
             case PullPopup.Moderate moderate -> moderateCommand(moderate, command);
             case PullPopup.React react -> reactCommand(react, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
@@ -14775,6 +14798,9 @@ public final class AppModel {
         Optional<PullScreen> pull = state.open().work().pull();
         if (pull.isPresent()) {
             effects.add(loadPull(PullScreen.Part.all()));
+            stackMerge
+                    .filter(merge -> merge.status() == AsyncMerge.Status.MERGED)
+                    .ifPresent(merge -> offerCleanUp(merge.number()));
             if (pull.get().stack().asked()) {
                 effects.add(readStack(Optional.empty()));
             }
@@ -14797,6 +14823,108 @@ public final class AppModel {
                         .orElseGet(() -> setPopup(Optional.empty()));
             default -> Effect.NONE;
         };
+    }
+
+    /** The next answer for the head of #{@code number}, just merged and on screen, offers what it leaves behind. */
+    private void offerCleanUp(int number) {
+        headAfterMerge = state.open()
+                .work()
+                .pull()
+                .filter(pull -> pull.number() == number)
+                .map(pull -> pull.loading().getOrDefault(PullScreen.Part.HEAD, 0L))
+                .orElse(0L);
+    }
+
+    /** What the merge leaves behind, unless the user left the pull request or opened something over it meanwhile. */
+    private void openCleanUp(PullRequest head) {
+        AppState shown = state();
+        Optional<PullScreen> pull = Optional.ofNullable(shown.open())
+                .flatMap(open -> open.work().pull())
+                .filter(screen -> screen.head().filter(head::equals).isPresent()
+                        && screen.proposed().isEmpty()
+                        && screen.popup().isEmpty());
+        if (pull.isEmpty()
+                || head.state() != WorkItem.State.MERGED
+                || shown.screen() != Screen.REPOSITORY
+                || profiles.page != null
+                || shown.overlaid()
+                || detailBusy(shown.open())) {
+            return;
+        }
+        Optional<String> branch = PullPlan.deleteBranchOffer(pull.get().detail())
+                ? Optional.of(PullPlan.branchName(head))
+                : Optional.empty();
+        PullPopup.CleanUp.of(branch, agents.removableSessions(shown.open().repo(), head))
+                .ifPresent(this::setPopup);
+    }
+
+    /** The popup is its own confirmation: Enter deletes what is ticked, by the rules of b and of the agents screen. */
+    private Effect cleanUpCommand(PullPopup.CleanUp cleanUp, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(cleanUp.moved(-1));
+            case MOVE_DOWN -> setPopup(cleanUp.moved(1));
+            case HOME -> setPopup(cleanUp.moved(-FAR));
+            case END -> setPopup(cleanUp.moved(FAR));
+            case MARK -> setPopup(cleanUp.toggled());
+            case CLOSE -> setPopup(cleanUp.worktreeToggled());
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case OPEN -> cleanUp(cleanUp);
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect cleanUp(PullPopup.CleanUp chosen) {
+        setPopup(Optional.empty());
+        OpenRepo open = state.open();
+        int number = open.work().pull().orElseThrow().number();
+        Effect branch = chosen.branchTicked() ? startPull(PullOperation.DELETE_BRANCH) : Effect.NONE;
+        long request = branch instanceof Effect.RunPull run ? run.requestId() : 0;
+        // Refused before it was sent: the note already says why
+        Optional<Note> refused = chosen.branchTicked() && request == 0
+                ? state.open().work().pull().flatMap(PullScreen::note)
+                : Optional.empty();
+        cleanedUp = Optional.of(new CleanedUp(open.repo(), number, request, refused, Optional.empty()));
+        List<AgentQuestion> sessions = chosen.sessionsTicked();
+        if (sessions.isEmpty()) {
+            return branch;
+        }
+        if (!chosen.branchTicked()) {
+            updatePull(pull -> pull.withNote(Optional.of(Note.info("Removing the agent sessions"))));
+        }
+        return Effect.all(branch, agents.removeAfterMerge(sessions, chosen.worktree()));
+    }
+
+    private void branchCleanedUp(PullActionResult result) {
+        if (cleanedUp.filter(done -> done.branchRequest() == result.requestId()).isPresent()) {
+            Note outcome = new Note(result.ok(), result.message());
+            cleanedUp = cleanedUp.map(done -> new CleanedUp(
+                    done.repo(), done.number(), done.branchRequest(), Optional.of(outcome), done.sessions()));
+            noteCleanedUp();
+        }
+    }
+
+    private void sessionsCleanedUp(Note outcome) {
+        cleanedUp = cleanedUp.map(done ->
+                new CleanedUp(done.repo(), done.number(), done.branchRequest(), done.branch(), Optional.of(outcome)));
+        noteCleanedUp();
+    }
+
+    /** Both outcomes on one line. A deletion still under way keeps its place: its answer comes back here. */
+    private void noteCleanedUp() {
+        CleanedUp done = cleanedUp.orElse(null);
+        if (done == null || state.open() == null || !state.open().repo().equals(done.repo())) {
+            return;
+        }
+        List<Note> notes = Stream.of(done.branch(), done.sessions())
+                .flatMap(Optional::stream)
+                .toList();
+        Note both = notes.size() == 1
+                ? notes.getFirst()
+                : new Note(
+                        notes.stream().allMatch(Note::ok),
+                        notes.stream().map(Note::text).collect(Collectors.joining(" · ")));
+        updatePullNumbered(done.number(), pull -> pull.running().isPresent() ? pull : pull.withNote(Optional.of(both)));
     }
 
     private Effect startMerge(MergeChoice choice, String shownSha) {
@@ -14927,6 +15055,10 @@ public final class AppModel {
     public Effect onPullHead(long requestId, PullRequest head) {
         Optional<HeadRead> read = Optional.ofNullable(headReads.remove(requestId));
         updatePullPart(head.number(), pull -> pull.withHead(requestId, head));
+        if (requestId == headAfterMerge) {
+            headAfterMerge = 0;
+            openCleanUp(head);
+        }
         read.filter(asked -> !replaced(state.open().work().pull().flatMap(PullScreen::head), head, PullRequest::number))
                 .ifPresent(asked -> followOnDashboard(
                         asked,
@@ -15178,6 +15310,9 @@ public final class AppModel {
                 setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), result.operation()));
             }
         }
+        if (result.operation() == PullOperation.DELETE_BRANCH) {
+            branchCleanedUp(result);
+        }
         // The overview shows the branch checked out. A failure may come after the switch, so it reads the clone too
         if (result.operation() == PullOperation.CHECK_OUT) {
             return reloadRepo();
@@ -15195,8 +15330,11 @@ public final class AppModel {
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
         }
-        return Effect.all(
-                readAfter(result), stackAfter(result.operation()), followUp ? agents.checkAgents() : Effect.NONE);
+        Effect read = readAfter(result);
+        if (result.operation() == PullOperation.MERGE || result.operation() == PullOperation.ADMIN_MERGE) {
+            offerCleanUp(result.number());
+        }
+        return Effect.all(read, stackAfter(result.operation()), followUp ? agents.checkAgents() : Effect.NONE);
     }
 
     /** What a change made on the open pull request, read again: only the parts it touched, so the rest stays on screen. */

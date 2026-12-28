@@ -1,0 +1,16 @@
+ ◆  Overview   Pulls 0   Issues   Actions   Releases
+╭ ╭ Merged #42 ──────────────────────────────────────────╮─╮
+│ │ ? Delete what the pull request leaves behind?        │ │
+│ │› [x] branch   feature                                │ │
+│ │  [x] session  Claude Code · Write PR #42             │ │
+│ │                                                      │ │
+│ │ GitHub can restore the branch from the pull          │ │
+╰─│ request.                                             │─╯
+╭ │ gh-luna cannot bring back the answers of a session.  │─╮
+│ │ This closes 1 Herdr tab with the agents in them.     │ │
+╰─│ Worktrees and branches stay: Y removes them.         │─╯
+╭ │  x  remove worktree                                  │─╮
+│ │                                                      │ │
+│ │  space  tick    enter  delete    esc  keep all       │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  enter  delete  space  tick  esc  keep all  q  quit       ⋯

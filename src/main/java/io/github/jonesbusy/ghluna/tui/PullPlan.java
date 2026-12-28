@@ -499,15 +499,18 @@ public final class PullPlan {
         };
     }
 
-    /** Names the branch and its repository, which is a fork for a pull request from one. */
-    private static String deleteBranchQuestion(PullRequest pull) {
-        String branch = pull.headBranch() instanceof HeadBranch.Present present
+    /** The branch b deletes, with its repository when that is a fork. */
+    static String branchName(PullRequest pull) {
+        return pull.headBranch() instanceof HeadBranch.Present present
                 ? present.name()
                         + (present.repo().equals(pull.repo())
                                 ? ""
                                 : " of " + present.repo().fullName())
                 : pull.head();
-        return "Delete the branch " + branch + " of #" + pull.number()
+    }
+
+    private static String deleteBranchQuestion(PullRequest pull) {
+        return "Delete the branch " + branchName(pull) + " of #" + pull.number()
                 + "? GitHub can restore it from the pull request.";
     }
 

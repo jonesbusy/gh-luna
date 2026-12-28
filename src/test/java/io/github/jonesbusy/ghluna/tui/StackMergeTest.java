@@ -27,7 +27,7 @@ class StackMergeTest {
     private static final String UUID = "5f1c4a2e-6d0b-4e8a-9a7e-1b2c3d4e5f60";
 
     /** #42 is the second of stack #7: #40 is merged, #41 below it is open, #43 above it. */
-    private static Stack stack() {
+    static Stack stack() {
         return new Stack(
                 7,
                 "main",

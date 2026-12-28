@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
+import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
@@ -76,6 +77,9 @@ interface ModelHost {
 
     /** The keys of the link chosen in a text of {@code visible} rows; empty when the page handles the key. */
     Optional<Effect> linkCommand(Command command, int visible, int scroll, IntFunction<Effect> scrollTo);
+
+    /** The sessions deleted right after a merge are settled: {@code outcome} says how it went. */
+    void sessionsCleanedUp(Note outcome);
 
     /** What Esc does without the popup. */
     Effect closeOverlay();
