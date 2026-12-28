@@ -1922,6 +1922,9 @@ public final class KeyMap {
             hints.add(new Hint("n", "sub-issue"));
             hints.add(new Hint("K", "relations"));
         }
+        if (offers.close()) {
+            hints.add(new Hint("T", "transfer"));
+        }
         offers.pin().ifPresent(pin -> hints.add(new Hint("P", pin == PullOperation.PIN ? "pin" : "unpin")));
         hints.add(new Hint("↑↓", "comments"));
         if (read) {

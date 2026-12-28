@@ -22,6 +22,58 @@ import org.junit.jupiter.api.Test;
 /** Runs the real client of the issues of a repository: one issue, its templates, and what it is linked to, with the links of a pull request against a local fake API: no network, no real token. */
 class IssueClientTest extends FakeGitHub {
 
+    @Test
+    void transferListsOnlyWritableDestinationsAcrossPages() throws IOException {
+        String page = """
+                {"data":{"repository":{"isPrivate":true,"issue":{"id":"I7","state":"OPEN"},
+                  "owner":{"repositories":{"nodes":[%s],"pageInfo":{"hasNextPage":%s,"endCursor":"next"}}}}}}
+                """;
+        String repo = """
+                {"id":"R2","nameWithOwner":"octocat/tools","viewerPermission":"WRITE","hasIssuesEnabled":true,"isPrivate":true}
+                """;
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                page.formatted(
+                        String.join(
+                                ",",
+                                repo.replace("tools", "gh-luna"),
+                                repo.replace("octocat", "other"),
+                                repo.replace("WRITE", "TRIAGE"),
+                                repo.replace("WRITE", "READ"),
+                                repo.replace("isPrivate", "isArchived"),
+                                repo.replace("hasIssuesEnabled", "disabled"),
+                                repo.replace("isPrivate\":true", "isPrivate\":false")),
+                        true));
+        graphqlWhen.add(Map.entry(List.of("\"after\":\"next\""), page.formatted(repo, false)));
+        assertEquals(
+                List.of(new IssueClient.TransferTarget("I7", new RepoRef("octocat", "tools"), "R2")),
+                client(Optional.of(TOKEN)).transferTargets(REPO, 7));
+        assertEquals(List.of("POST /graphql", "POST /graphql"), requests);
+        assertFalse(bodies.getFirst().contains("mutation"));
+    }
+
+    @Test
+    void transferSendsBothNodeIdsAndReportsTheNewNumberOrRefusal() throws IOException {
+        IssueClient client = client(Optional.of(TOKEN));
+        var target = new IssueClient.TransferTarget("I7", new RepoRef("octocat", "tools"), "R2");
+        reply("POST", "/graphql", 200, """
+                {"data":{"transferIssue":{"issue":{"number":123}}}}
+                """);
+        assertEquals(123, client.transfer(target));
+        assertTrue(lastBody.contains("transferIssue(input: {issueId: $issue, repositoryId: $repository})"));
+        assertTrue(lastBody.contains("\"issue\":\"I7\""));
+        assertTrue(lastBody.contains("\"repository\":\"R2\""));
+        reply("POST", "/graphql", 200, """
+                {"errors":[{"message":"Cannot transfer"}]}
+                """);
+        assertEquals(
+                "Cannot transfer",
+                assertThrows(IOException.class, () -> client.transfer(target)).getMessage());
+        assertEquals(2, requests.size());
+    }
+
     private IssueClient client(Optional<Token> token) {
         return new IssueClient(() -> token, endpoint());
     }

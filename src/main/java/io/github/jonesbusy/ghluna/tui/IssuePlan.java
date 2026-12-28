@@ -47,7 +47,7 @@ public final class IssuePlan {
                     DELETE_COMMENT,
                     REACT,
                     RELATE -> Optional.empty();
-            case CLOSE, CLOSE_NOT_PLANNED ->
+            case TRANSFER, CLOSE, CLOSE_NOT_PLANNED ->
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()
                         : Optional.of(name + " is already closed");

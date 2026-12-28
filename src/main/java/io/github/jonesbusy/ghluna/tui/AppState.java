@@ -517,7 +517,8 @@ public record AppState(
                                         .filter(SecurityPopup.Dismissal::typing)
                                         .isPresent())
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()
-                || detailPopup().orElse(null) instanceof PullPopup.Base) {
+                || detailPopup().orElse(null) instanceof PullPopup.Base
+                || detailPopup().orElse(null) instanceof PullPopup.Transfer) {
             return true;
         }
         return switch (screen) {

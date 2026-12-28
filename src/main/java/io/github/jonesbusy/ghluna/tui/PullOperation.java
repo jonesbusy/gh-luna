@@ -50,6 +50,7 @@ public enum PullOperation {
     CLOSE_NOT_PLANNED("Close as not planned", "Closing as not planned", "closed as not planned"),
     /** Opens a closed issue, or a closed pull request that was not merged, again. */
     REOPEN("Reopen", "Reopening", "reopened"),
+    TRANSFER("Transfer", "Transferring", "transferred"),
     /** Pins the issue to its repository, as GitHub's "Pin issue" does: it is listed first. */
     PIN("Pin", "Pinning", "pinned"),
     /** Unpins the issue: it takes its place in the list again. */
@@ -176,6 +177,7 @@ public enum PullOperation {
                 || this == REACT
                 || this == COPILOT_REVIEW
                 || this == UPDATE_BRANCH
+                || this == TRANSFER
                 || this == CHANGE_BASE
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK

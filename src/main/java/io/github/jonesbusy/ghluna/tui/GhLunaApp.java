@@ -707,6 +707,13 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.RunPull run -> background("gh-luna-pull-change", () -> performPull(run));
             case AppModel.Effect.CheckOutPull run -> background("gh-luna-check-out", () -> checkOutPull(run));
             case AppModel.Effect.LoadIssue load -> loadIssue(load);
+            case AppModel.Effect.LoadTransferTargets load ->
+                background(
+                        "gh-luna-transfer-targets",
+                        () -> read(
+                                () -> issues.transferTargets(load.repo(), load.number()),
+                                targets -> model.onTransferTargets(load.requestId(), targets, Optional.empty()),
+                                message -> model.onTransferTargets(load.requestId(), List.of(), Optional.of(message))));
             case AppModel.Effect.RunIssue run -> background("gh-luna-issue-change", () -> performIssue(run));
             case AppModel.Effect.LoadProfile load ->
                 background(
@@ -1663,6 +1670,12 @@ public final class GhLunaApp extends ToolkitApp {
             case REOPEN -> {
                 issues.reopenIssue(run.repo(), run.number());
                 yield "Reopened #" + run.number();
+            }
+            case TRANSFER -> {
+                var target = chosen(run.change(), PullChange.Transfer.class, "No destination chosen")
+                        .target();
+                int number = issues.transfer(target);
+                yield "Transferred #" + run.number() + " to " + target.repo() + "#" + number;
             }
             case PIN, UNPIN -> {
                 issues.pin(run.repo(), run.number(), run.operation() == PullOperation.PIN);
@@ -3294,6 +3307,7 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.CopilotReview _ ->
                         throw new IllegalStateException("A Copilot review is not an edit");
                     case PullChange.UpdateBranch _ -> throw new IllegalStateException("A branch update is not an edit");
+                    case PullChange.Transfer _ -> throw new IllegalStateException("Only issues can be transferred");
                     case PullChange.Base _ -> throw new IllegalStateException("A new base is not an edit");
                     case PullChange.ApproveRuns _ ->
                         throw new IllegalStateException("Approving workflow runs is not an edit");
@@ -3324,6 +3338,7 @@ public final class GhLunaApp extends ToolkitApp {
                     APPROVE_RUNS,
                     RERUN_CHECK,
                     RELATE,
+                    TRANSFER,
                     PIN,
                     UNPIN -> throw new IllegalStateException("Not a shared change");
         };
@@ -3524,6 +3539,7 @@ public final class GhLunaApp extends ToolkitApp {
                         APPROVE_RUNS,
                         RERUN_CHECK,
                         RELATE,
+                        TRANSFER,
                         PIN,
                         UNPIN,
                         LOCK,

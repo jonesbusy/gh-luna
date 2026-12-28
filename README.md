@@ -86,7 +86,9 @@ confirm it.
   repository's stacks.
 - **Locked conversations:** a pull request or an issue says when its conversation is locked, and why. `z` locks it, with
   a reason (off-topic, too heated, resolved, spam) or none, or unlocks it.
-- **Issues:** read, comment (and edit your own comments), label (and create or delete the repository's labels from the label picker), assign yourself or others, close (as completed, not planned or a duplicate) or reopen, pin or unpin, and create new ones from the repository's templates, or as a
+- **Issues:** read, comment, edit your own comments, apply labels, create or delete repository labels from the label
+  picker, assign yourself or others, close (as completed, not planned or a duplicate), reopen, pin or unpin.
+  Use `T` to transfer an open issue to another repository. Create an issue from a repository template or as a
   sub-issue of the one on screen. `J` jumps between an issue, its parent and sub-issues, the issues it is blocked by or
   blocks, the issue it duplicates, and the pull requests that close it; `K` adds or removes any of those relationships.
   On a pull request or an issue, `J` also lists what mentions it and what its conversation mentions, as GitHub's
