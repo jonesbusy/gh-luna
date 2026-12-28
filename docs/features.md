@@ -1725,7 +1725,8 @@ gh-luna or from GitHub's site. What Copilot does for other people is not listed,
   - `cancelled`: Copilot is no longer asked, and gave no review.
 
 These rows come after the runs of this machine and count in no local limit. On opening Agents and on `r`, gh-luna
-reads up to two pages of 50 tasks of your account, and the reviews you asked for. Rows appear as they arrive.
+reads up to two pages of 50 tasks of your account, and the reviews you asked for. Tasks appear as they arrive, and
+the reviews together once all are read.
 The title shows `⋯ GitHub` during the read.
 
 While the filtered list includes queued or running work on GitHub, Agents checks again once a minute, up to three
