@@ -474,6 +474,7 @@ final class Herdr implements Terminal {
             throw refused(found);
         }
         JsonNode agent = found.result().path("agent");
+        if (!agent.isObject()) throw new IOException("Herdr did not report the agent state");
         if (!samePane(tab, agent) || agent.path("agent").asText("").isEmpty() || showsAnother(tab, agent)) {
             return GONE;
         }

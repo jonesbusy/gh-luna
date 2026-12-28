@@ -567,6 +567,13 @@ class AgentsTest {
     }
 
     @Test
+    void anUnreadableLookupDoesNotMeanTheTabIsGone() throws IOException {
+        herdr(inTurn("echo 'truncated'", agent("w1:p7", "term_7", "idle")), "exit 1", "exit 1");
+        assertThrows(IOException.class, () -> agents().tabState(TAB, clone));
+        assertEquals(Tab.State.READY, agents().tabState(TAB, clone).state());
+    }
+
+    @Test
     void howTheAgentStandsComesFromItsOwnPaneOnly() throws IOException {
         herdr(agent("w1:p7", "term_7", "blocked"), "exit 1", "exit 1");
         assertEquals(new Tab.Look(Tab.State.BLOCKED, false, 0), agents().tabState(TAB, clone));
