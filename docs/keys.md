@@ -43,7 +43,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `;` | Open the agents screen from any screen, over a popup of the repository too: this session’s runs and live Read-only and Write tabs recovered from Herdr (see [Agents screen](features.md#agents-screen)). On it, `n` asks a new question: pick the cloned repository (`↑` `↓`, `Enter`), on the one of the run under the cursor at first, then ask as from its overview. `Enter` reads the answer, also while it is written, `g` goes to the run's repository, `x` stops a run and `Space` marks a finished run, Write tasks included (their worktrees stay), `Ctrl+A` toggles all finished runs matching the filter, `Delete` asks to remove marked runs (or the selected finished run) and close their Herdr tabs (`x` in that confirmation switches to removing the worktrees of Write tasks too, asking again before uncommitted work is lost), `y` copies the answer, `/` filters, `S` sorts, `R` steers the selected agent in a Herdr tab or replies after the answer, starting with the message that did not go, if any, `r` checks again for agents and live tabs and `Esc` goes back to the screen it was opened from. `Tab` goes on to the repositories and `Shift+Tab` to the feed. Not under the help, a dialog, or a popup that can hold something not sent (one over a pull request or an issue, a form or a picker of the repository): only a popup that reads stays under it. `g` asks once before it drops the comments of a review not sent yet. In a filter or an editor, `;` is typed |
 | `q` | Quit, after a confirmation: `Enter` or `q` again quits, `Esc` stays |
 | `Ctrl+C` | Quit at once, even while typing |
-| `Ctrl+A` | Worktrees (`Y`): mark every worktree that can be removed, or unmark them when all are marked. Branch picker (`b`): mark every branch the filter shows, or unmark them when all are marked already. Skips what `space` refuses, such as the default branch or one with an agent at work, and keeps the marks made under another filter |
+| `Ctrl+A` | Inbox (`N`): mark every notification the filter shows, or unmark them when all are marked. Worktrees (`Y`): mark every worktree that can be removed, or unmark them when all are marked. Branch picker (`b`): mark every branch the filter shows, or unmark them when all are marked already. Skips what `space` refuses, such as the default branch or one with an agent at work, and keeps the marks made under another filter |
 
 ## Lists
 
@@ -92,7 +92,7 @@ on the marked items, or the one under the cursor.
 
 ## Inbox
 
-These act on the threads marked with `space`, or on the one under the cursor, and wait for `Enter` to confirm.
+These act on the threads marked with `space` (or `Ctrl+A` for every one listed), or on the one under the cursor, and wait for `Enter` to confirm.
 
 | Key | Action |
 | --- | --- |

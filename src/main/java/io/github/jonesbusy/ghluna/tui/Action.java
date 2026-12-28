@@ -46,7 +46,7 @@ public sealed interface Action {
         TOGGLE_STALE,
         SORT,
         COMPLETE,
-        /** Ctrl+A: in the branch picker, marks every branch shown, or unmarks them when all are marked. */
+        /** Ctrl+A: in the branch picker, the inbox and other lists with marks, marks every row shown, or unmarks them when all are marked. */
         MARK_ALL,
         /**
          * Ctrl+V: in an editor, a filter or a field typed, the system's clipboard, read and pasted as the terminal's own

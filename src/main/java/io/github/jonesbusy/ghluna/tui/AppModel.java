@@ -15624,6 +15624,13 @@ public final class AppModel {
                                 setInbox(inbox.withTriage(inbox.triage().toggled(thread))));
                 yield Effect.NONE;
             }
+            case MARK_ALL -> {
+                List<Notification> shown = inbox.rows();
+                if (!shown.isEmpty()) {
+                    setInbox(inbox.withTriage(inbox.triage().toggledAll(shown)));
+                }
+                yield Effect.NONE;
+            }
             // GitHub's own inbox keys: I marks read, E marks done, M unsubscribes; x closes as it does elsewhere
             case ASSIGN, ASSIGNEES -> proposeInbox(InboxOperation.READ);
             case EDIT_TITLE, CLOSE -> proposeInbox(InboxOperation.DONE);

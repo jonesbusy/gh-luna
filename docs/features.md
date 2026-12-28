@@ -90,7 +90,8 @@ the background.
   shows the kind's list and says the notification names no alert. A thread about one of GitHub's global advisories
   names no alert of the repository: `o` opens it. `o` opens any thread in your browser; Enter never does. Opening a thread changes nothing: it stays unread, as it was.
 - **Triage:** `e` (or `x`) marks a thread done, `I` marks it read, `M` unsubscribes from it. Each acts on the threads
-  marked with `space`, or on the one under the cursor, and asks for a confirmation first. A thread marked done leaves
+  marked with `space`, or on the one under the cursor, and asks for a confirmation first. `Ctrl+A` marks every thread
+  the filter shows, or unmarks them when all are marked, and keeps the marks made under another filter. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked
   read leaves the list too while only unread threads are listed. After a thread is marked read or done, the inbox is
   read again, so the list matches GitHub's. The line that counts what a change did goes when you leave the inbox.

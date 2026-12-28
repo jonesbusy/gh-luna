@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The inbox: reading it, opening a thread, and the changes it proposes before Enter confirms them. */
@@ -459,6 +460,53 @@ class InboxTest {
             model.update(new Action.Type(c));
         }
         assertEquals(List.of(MENTION), model.state().inbox().rows());
+    }
+
+    @Test
+    void ctrlAMarksEveryThreadForOneChangeThenUnmarksThem() {
+        AppModel model = inbox();
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+
+        assertEquals(Effect.NONE, model.update(Command.MARK_ALL));
+        assertEquals(
+                Set.of(REVIEW, MENTION, RELEASE),
+                Set.copyOf(model.state().inbox().triage().marked()));
+        assertEquals(3, model.state().inbox().triage().marked().size(), "one marked before is not marked twice");
+        assertEquals(MENTION, model.state().inbox().selected().orElseThrow());
+
+        model.update(Command.MARK_ALL);
+        assertTrue(model.state().inbox().triage().marked().isEmpty());
+
+        model.update(Command.MARK_ALL);
+        model.update(Command.EDIT_TITLE);
+        // While the change waits, Ctrl+A cannot change what the confirmation names
+        model.update(Command.MARK_ALL);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+        assertEquals(List.of(REVIEW, MENTION, RELEASE), run.threads());
+    }
+
+    @Test
+    void ctrlAMarksOnlyWhatTheFilterShowsAndKeepsTheOtherMarks() {
+        AppModel model = inbox();
+        model.update(Command.MARK);
+        model.update(Command.START_FILTER);
+        for (char c : "dotfiles".toCharArray()) {
+            model.update(new Action.Type(c));
+        }
+        // Still typing the keyword
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of(REVIEW, MENTION), model.state().inbox().triage().marked());
+
+        model.update(Command.MARK_ALL);
+        assertEquals(List.of(REVIEW), model.state().inbox().triage().marked());
+    }
+
+    @Test
+    void ctrlAOnAnEmptyInboxDoesNothing() {
+        AppModel model = inbox(List.of());
+        assertEquals(Effect.NONE, model.update(Command.MARK_ALL));
+        assertTrue(model.state().inbox().triage().marked().isEmpty());
     }
 
     @Test

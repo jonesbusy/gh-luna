@@ -256,7 +256,7 @@ class AppViewTest {
         AppModel model = picker(Optional.of(listed()));
         model.update(Action.Command.TOGGLE_HELP);
         // Taller than the list, so no row is scrolled out of sight
-        String frame = frame(model, 80, 45);
+        String frame = frame(model, 80, 46);
         assertTrue(frame.contains("Keyboard shortcuts · / filter"), frame);
         for (KeyMap.HelpSection section : KeyMap.SECTIONS) {
             assertTrue(frame.contains(section.title()), section.title() + "\n" + frame);
@@ -275,9 +275,9 @@ class AppViewTest {
         model.update(new Action.Type('n'));
         model.update(new Action.Type('b'));
         String frame = frame(model, 80, 24);
-        // "inbox" is in the dashboard's row and in the inbox's own; no other section has a match
+        // "inbox" is in the dashboard's row and in two of the inbox's own; no other section has a match
         assertTrue(frame.contains("/ inb▏"), frame);
-        assertTrue(frame.contains("Keyboard shortcuts · 2 of "), frame);
+        assertTrue(frame.contains("Keyboard shortcuts · 3 of "), frame);
         assertTrue(frame.contains("Inbox: done, read, unsubscribe"), frame);
         assertFalse(frame.contains("Pull requests and issues"), frame);
         assertFalse(frame.contains("Approve, review, merge"), frame);
