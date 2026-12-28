@@ -29,7 +29,7 @@ import java.util.function.Supplier;
 
 /**
  * The issues of a repository: one issue, its templates, and what it is linked to, with the links of a pull request.
- * The writes create, close, reopen, pin, transfer, rename, describe or relate an issue, each once the user confirmed it.
+ * The writes create, assign, close, reopen, pin, transfer, rename, describe or relate an issue, each once the user confirmed it.
  */
 @Singleton
 public class IssueClient {
@@ -88,6 +88,128 @@ public class IssueClient {
                 PullClient.tally(node.path("reactions")),
                 Optional.empty(),
                 PullClient.lock(node));
+    }
+
+    /** Blocking. Checks Copilot cloud availability and identifies the open issue and default branch. */
+    public CopilotTarget copilotTarget(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("number", number);
+        JsonNode repository = http.graphql("""
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    id nameWithOwner viewerPermission
+                    defaultBranchRef { name }
+                    issue(number: $number) { id }
+                    suggestedActors(capabilities: [CAN_BE_ASSIGNED], first: 100) {
+                      nodes { __typename login }
+                    }
+                  }
+                }""", variables, "Could not check Copilot cloud availability")
+                .path("data")
+                .path("repository");
+        String repositoryId = text(repository, "id");
+        String issueId = text(repository.path("issue"), "id");
+        String branch = text(repository.path("defaultBranchRef"), "name");
+        if (repositoryId.isBlank() || !repo.fullName().equalsIgnoreCase(text(repository, "nameWithOwner"))) {
+            throw new IOException("Could not verify repository " + repo.fullName());
+        }
+        if (issueId.isBlank() || branch.isBlank()) {
+            throw new IOException("Could not verify issue #" + number + " and its default branch");
+        }
+        // REST includes bot assignees as well as the human users.
+        JsonNode issue = issueNode(repo, number);
+        if (!issueId.equals(text(issue, "node_id"))
+                || issue.path("number").asInt() != number
+                || !"open".equals(text(issue, "state"))
+                || !issue.path("assignees").isArray()) {
+            throw new IOException("Could not verify open issue #" + number + " and its assignees");
+        }
+        boolean assigned = assignedToCopilot(issue);
+        if (!assigned) {
+            requireCopilot(repository);
+        }
+        return new CopilotTarget(branch, assigned, repositoryId, issueId);
+    }
+
+    private static void requireCopilot(JsonNode repository) throws IOException {
+        if (!List.of("WRITE", "MAINTAIN", "ADMIN").contains(text(repository, "viewerPermission"))) {
+            throw new IOException("Assigning Copilot cloud requires write access to the repository");
+        }
+        JsonNode actors = repository.path("suggestedActors").path("nodes");
+        if (!actors.isArray()) {
+            throw new IOException("Could not check Copilot cloud availability");
+        }
+        for (JsonNode actor : actors) {
+            if ("Bot".equals(text(actor, "__typename")) && CopilotTarget.LOGIN.equalsIgnoreCase(text(actor, "login"))) {
+                return;
+            }
+        }
+        throw new IOException("Copilot cloud is unavailable for this repository or account");
+    }
+
+    private static boolean assignedToCopilot(JsonNode issue) {
+        return logins(issue.path("assignees")).stream().anyMatch(CopilotTarget::isAgent);
+    }
+
+    /** Blocking. Adds only Copilot after confirmation, preserving even assignees added during the prompt. */
+    public void assignCopilot(RepoRef repo, int number, CopilotTarget confirmed, String instructions)
+            throws IOException {
+        CopilotTarget current = copilotTarget(repo, number);
+        if (current.assigned()) {
+            throw new IOException("Copilot is already assigned to #" + number);
+        }
+        if (!confirmed.branch().equals(current.branch())) {
+            throw new IOException("Default branch changed to " + current.branch() + ". Confirm the new target first.");
+        }
+        if (!confirmed.equals(current)) {
+            throw new IOException("The issue or repository changed. Check the target again.");
+        }
+        ObjectNode body = JSON.createObjectNode();
+        body.putArray("assignees").add(CopilotTarget.REST_LOGIN);
+        ObjectNode assignment = body.putObject("agent_assignment");
+        assignment.put("target_repo", repo.fullName());
+        assignment.put("base_branch", confirmed.branch());
+        if (!instructions.isBlank()) {
+            assignment.put("custom_instructions", instructions);
+        }
+        String path = "/repos/" + repo.fullName() + "/issues/" + number + "/assignees";
+        Token token = http.token();
+        GitHubHttp.Response response;
+        try {
+            response = http.exchange(token, "POST", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
+        } catch (ViewerClient.RejectedTokenException rejected) {
+            throw rejected;
+        } catch (IOException uncertain) {
+            verifyAssignment(repo, number, confirmed, uncertain);
+            return;
+        }
+        if (!response.ok()) {
+            IOException failure = GitHubHttp.failure(response, path);
+            if (response.status() < 500) {
+                throw failure;
+            }
+            verifyAssignment(repo, number, confirmed, failure);
+            return;
+        }
+        JsonNode result;
+        try {
+            result = response.json();
+        } catch (IOException uncertain) {
+            verifyAssignment(repo, number, confirmed, uncertain);
+            return;
+        }
+        if (!confirmed.issueId().equals(text(result, "node_id")) || !assignedToCopilot(result)) {
+            verifyAssignment(repo, number, confirmed, new IOException("GitHub did not confirm the Copilot assignment"));
+        }
+    }
+
+    // A lost reply can follow a successful write. Check the issue once and never repeat the POST.
+    private void verifyAssignment(RepoRef repo, int number, CopilotTarget confirmed, IOException failure)
+            throws IOException {
+        JsonNode issue = issueNode(repo, number);
+        if (!confirmed.issueId().equals(text(issue, "node_id")) || !assignedToCopilot(issue)) {
+            throw failure;
+        }
     }
 
     /**

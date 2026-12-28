@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.ReviewThread;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.util.Optional;
@@ -16,6 +17,33 @@ import java.util.OptionalInt;
  *     when what is asked about is open
  */
 record AgentTarget(String context, OptionalInt row) {
+
+    static Optional<Integer> cloudIssue(AppState state, int width) {
+        OpenRepo open = state.open();
+        if (state.screen() != Screen.REPOSITORY
+                || open == null
+                || covered(state, width)
+                || state.overlaid()
+                || open.proposed().isPresent()) {
+            return Optional.empty();
+        }
+        RepoWork work = open.work();
+        if (work.detail().isPresent()) {
+            return work.issue()
+                    .filter(issue -> issue.proposed().isEmpty()
+                            && issue.head()
+                                    .map(head -> head.state() == WorkItem.State.OPEN)
+                                    .orElse(true))
+                    .map(IssueScreen::number);
+        }
+        return work.pane()
+                .filter(_ -> work.section() == Section.ISSUES
+                        && work.bulk().proposed().isEmpty()
+                        && !state.filtering())
+                .flatMap(Pane::selected)
+                .filter(item -> item.state() == WorkItem.State.OPEN)
+                .map(WorkItem::number);
+    }
 
     /** Empty where there is nothing to ask about, without a clone, and under whatever takes the keys first. */
     static Optional<AgentTarget> on(AppState state, int width) {

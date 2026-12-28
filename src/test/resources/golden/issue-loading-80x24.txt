@@ -21,4 +21,4 @@
 
 
 
-  esc  back  ↑↓  comments  o  browser  O  copy  ?  help  q  quit      ⋯ loading
+  esc  back  :  ask agent  ↑↓  comments  o  browser  ?  help  q  quit ⋯ loading

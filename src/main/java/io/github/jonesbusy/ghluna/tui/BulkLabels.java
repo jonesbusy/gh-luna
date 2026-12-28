@@ -62,6 +62,7 @@ public record BulkLabels(
         Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER.thenComparing(Comparator.naturalOrder()));
         names.addAll(repository);
         items.forEach(item -> names.addAll(picking.of(item)));
+        names.removeIf(name -> !picking.editable(name));
         Map<String, Integer> merged = new HashMap<>(colors);
         merged.putAll(value);
         return new BulkLabels(
@@ -144,7 +145,10 @@ public record BulkLabels(
 
     /** The names {@code item} has that {@code target} leaves out. */
     static List<String> removed(Picking picking, WorkItem item, List<String> target) {
-        return picking.of(item).stream().filter(name -> !target.contains(name)).toList();
+        return picking.of(item).stream()
+                .filter(picking::editable)
+                .filter(name -> !target.contains(name))
+                .toList();
     }
 
     /**

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 0   Issues 1   Actions   Releases
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug                                                                │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰─╭ ✦ Assign to Copilot cloud? ──────────────────────────────────────────────╮─╯
+╭ │ octocat/gh-luna#7 → main                                                 │─╮
+│ │ Assign on GitHub to work on a pull request.                              │ │
+│ │ May use GitHub AI credits and Actions minutes.                           │ │
+│ │ Instructions (optional)                                                  │ │
+│ │ Add a regression test                                                    │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │ ! Enter assigns on GitHub · Esc edits                                    │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+  enter  assign  esc  edit                                              ✓ 13:00

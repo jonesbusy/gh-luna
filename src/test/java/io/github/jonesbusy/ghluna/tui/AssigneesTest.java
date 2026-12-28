@@ -87,6 +87,15 @@ class AssigneesTest {
     }
 
     @Test
+    void theAssigneePickerCannotDelegateToCopilot() {
+        AppModel model = openPull();
+        Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
+        model.onAssignees(load.requestId(), List.of("copilot-swe-agent", "Copilot-SWE-Agent[bot]", "alice"));
+
+        assertEquals(List.of("alice", "bob"), popup(model).available().orElseThrow());
+    }
+
+    @Test
     void untouchedAssigneesAreNotProposed() {
         AppModel model = openPull();
         Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
@@ -210,6 +219,37 @@ class AssigneesTest {
 
         List<WorkItem> rows = model.state().dashboard().rows(Dashboard.Group.MINE);
         assertTrue(rows.stream().allMatch(row -> row.assignees().equals(List.of("bob"))));
+    }
+
+    @Test
+    void bulkAssignmentNeitherSpreadsNorRemovesAnExistingCloudAssignment() {
+        String agent = "copilot-swe-agent[bot]";
+        AppModel model = dashboard(List.of(item(7, agent), item(8)));
+        Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
+        model.onAssignees(load.requestId(), List.of("alice", "copilot-swe-agent"));
+
+        BulkLabels picker = model.state().bulkLabels().orElseThrow();
+        assertEquals(List.of("alice"), picker.available().orElseThrow());
+        assertTrue(picker.changed().isEmpty());
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(List.of("alice"), run.labels());
+        assertEquals("add alice to 2", BulkLabels.summary(Picking.ASSIGNEES, picker.items(), run.labels()));
+
+        model.onBulkDone(
+                new BulkResult(
+                        run.requestId(),
+                        PullOperation.REASSIGN,
+                        List.of(
+                                new BulkResult.Outcome(GH_LUNA, 7, true, "Changed #7"),
+                                new BulkResult.Outcome(GH_LUNA, 8, true, "Changed #8"))),
+                run.labels());
+        List<WorkItem> rows = model.state().dashboard().rows(Dashboard.Group.MINE);
+        for (WorkItem row : rows) {
+            assertTrue(row.assigned("alice"));
+            assertEquals(row.number() == 7, row.assigned(agent));
+        }
     }
 
     @Test

@@ -269,7 +269,7 @@ of a [Write task](#herdr-write-tasks) takes over the trust of its clone, whose c
 
 ### Trusted for coding agents
 
-A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
+A local coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
 is asked about once, a plain one too: its `.claude`, `.codex`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json`,
 `opencode.json` and, for Copilot CLI, `hooks`, `copilot`, `skills`, `agents`, `extensions`, `mcp.json` and `lsp.json` in `.github` can all make an agent run something. A worktree is asked about on its
 own, except one gh-luna creates for a [Write task](#herdr-write-tasks).
@@ -342,7 +342,12 @@ gives it none of GitHub's tokens: it uses its own sign-in, or the one of `gh`. Y
 
 ### Copilot on GitHub
 
-The [agents screen](features.md#copilot-on-github) reads Copilot's tasks with GitHub's agent tasks API, a public preview
+To [assign an issue to Copilot cloud](features.md#copilot-on-github), enable Copilot cloud agent for your account
+and repository. [GitHub's preview API](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/cloud-agent/use-cloud-agent-via-the-api)
+requires a user token. A classic personal access token needs `repo`. A fine-grained token needs read access to Metadata
+and read and write access to Actions, Contents, Issues and Pull requests.
+
+Reading tasks requires separate access. The [agents screen](features.md#copilot-on-github) reads Copilot's tasks with GitHub's agent tasks API, a public preview
 that may change. The GitHub CLI login works. A fine-grained token needs the repository permission `Agent tasks: Read-only`,
 and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.
 
@@ -351,7 +356,10 @@ see them all again.
 
 ### What leaves the machine
 
-A question asked with `:` goes to the agent you chose, which sends it to its own provider on your account and at your
+When you confirm Copilot cloud, gh-luna sends GitHub the assignment, its target repository and branch and any
+instructions you typed. GitHub already has the issue. No files from your machine go with the request.
+
+A question asked with `:` goes to the local agent you chose, which sends it to its own provider on your account and at your
 cost: the question, the name of the repository, and the files of the clone the agent chooses to read. Asked from an
 issue, the issue goes too: its title, state, author, labels, link, description and comments (see
 [start from an issue](features.md#start-from-an-issue)). Asked in Read-only from a

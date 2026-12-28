@@ -523,6 +523,7 @@ public sealed interface PullPopup {
         Labels withAvailable(List<String> repository, Map<String, Integer> value) {
             Set<String> names = new LinkedHashSet<>(repository);
             names.addAll(current);
+            names.removeIf(name -> !picking.editable(name));
             return new Labels(
                     picking,
                     requestId,

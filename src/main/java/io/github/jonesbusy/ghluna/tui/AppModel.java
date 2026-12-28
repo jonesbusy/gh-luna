@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.github.DismissReason;
@@ -884,6 +885,11 @@ public final class AppModel {
          */
         record LoadAgentThread(long requestId, String threadId) implements Effect {}
 
+        record CheckCopilot(long requestId, RepoRef repo, int number) implements Effect {}
+
+        record AssignCopilot(long requestId, RepoRef repo, int number, CopilotTarget target, String instructions)
+                implements Effect {}
+
         /**
          * An issue and its comments, for a question asked from its row: {@link AgentModel#onAgentIssueHead}, {@link
          * AgentModel#onAgentIssueComments} or {@link AgentModel#onAgentIssueFailure}. Read-only.
@@ -1386,6 +1392,10 @@ public final class AppModel {
 
     /** What the agents and the security popup may do here, and nothing more. */
     private final class Host implements ModelHost {
+        @Override
+        public Effect refreshAssignment() {
+            return Effect.all(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadIssueList(), agents.checkAgents());
+        }
 
         @Override
         public AppState state() {
@@ -8086,7 +8096,16 @@ public final class AppModel {
 
     /** Gives each item the assignee change succeeded on the logins it now has on GitHub. */
     private static UnaryOperator<WorkItem> reassigned(BulkResult result, List<String> logins) {
-        return item -> result.succeeded(item.repo(), item.number()) ? item.withAssignees(logins) : item;
+        return item -> {
+            if (!result.succeeded(item.repo(), item.number())) {
+                return item;
+            }
+            List<String> next = new ArrayList<>(logins);
+            item.assignees().stream()
+                    .filter(login -> !Picking.ASSIGNEES.editable(login))
+                    .forEach(next::add);
+            return item.withAssignees(next);
+        };
     }
 
     /** Gives the user's login to each item {@code changed} holds, or takes it away. */

@@ -586,6 +586,17 @@ final class AgentView {
     /** What each step of the agent popup lets the keys do. */
     static List<KeyMap.Hint> agentHints(AppState state, AgentPopup popup, int width) {
         return switch (popup) {
+            case AgentPopup.Destination choice ->
+                choice.local()
+                        ? KeyMap.AGENT_CHOOSE_HINTS
+                        : List.of(new KeyMap.Hint("enter", "select"), new KeyMap.Hint("esc", "close"));
+            case AgentPopup.Checking _ -> KeyMap.agentLeaveHints("cancel");
+            case AgentPopup.Assigning _ -> List.of();
+            case AgentPopup.Assigned _ -> List.of(new KeyMap.Hint(";", "agents"), new KeyMap.Hint("esc", "close"));
+            case AgentPopup.Assignment draft ->
+                List.of(
+                        new KeyMap.Hint(draft.proposed() ? "enter" : "ctrl+s", draft.proposed() ? "assign" : "review"),
+                        new KeyMap.Hint("esc", draft.proposed() ? "edit" : "cancel"));
             case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
             case AgentPopup.Refused refused ->
                 refused.message().contains("https://")
@@ -694,6 +705,11 @@ final class AgentView {
     Element agentDialog(AppState state, AgentPopup popup, int width, int height, Instant now) {
         AgentState agents = state.agents();
         return switch (popup) {
+            case AgentPopup.Destination choice -> destinationDialog(choice, width);
+            case AgentPopup.Checking _ -> cloudNotice("Checking Copilot availability on GitHub…", width);
+            case AgentPopup.Assigning _ -> cloudNotice("Assigning to Copilot on GitHub…", width);
+            case AgentPopup.Assigned result -> cloudNotice(result.message(), width);
+            case AgentPopup.Assignment draft -> assignmentDialog(draft, width, height);
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
             case AgentPopup.Picking picking -> agentCloneDialog(picking, width, height);
@@ -741,6 +757,49 @@ final class AgentView {
                         })
                         .orElseGet(() -> agentRefusedDialog(new AgentPopup.Refused("This run is gone"), width));
         };
+    }
+
+    private Element cloudNotice(String text, int width) {
+        List<Element> rows = new ArrayList<>();
+        wrap(Line.from(Span.raw(text)), readerWidth(width) - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        return view.popup(" ✦ Copilot cloud ", rows).width(readerWidth(width)).length(rows.size() + 2);
+    }
+
+    private Element destinationDialog(AgentPopup.Destination choice, int width) {
+        List<Element> rows = new ArrayList<>();
+        if (choice.local()) {
+            rows.add(lineElement(line(
+                    (choice.cloud() ? "   " : " › ") + "Local agent · this clone",
+                    choice.cloud() ? theme.label() : Style.EMPTY.bold())));
+        }
+        rows.add(lineElement(line(
+                (choice.cloud() ? " › " : "   ") + "✦ Copilot cloud · GitHub",
+                choice.cloud() ? Style.EMPTY.bold() : theme.label())));
+        return view.popup(" Agent · " + choice.repo().fullName() + "#" + choice.number() + " ", rows)
+                .width(readerWidth(width))
+                .length(rows.size() + 2);
+    }
+
+    private Element assignmentDialog(AgentPopup.Assignment draft, int width, int height) {
+        int room = agentTextWidth(width);
+        List<Element> rows = new ArrayList<>();
+        for (String text : List.of(
+                draft.repo().fullName() + "#" + draft.number() + " → "
+                        + TerminalText.clean(draft.target().branch()),
+                "Assign on GitHub to work on a pull request.",
+                "May use GitHub AI credits and Actions minutes.",
+                "Instructions (optional)")) {
+            wrap(Line.from(Span.raw(text)), room - 2).forEach(row -> rows.add(lineElement(padded(row))));
+        }
+        AppView.EditorRows editor = view.editorRows(draft.edit(), room, !draft.proposed());
+        rows.add(lines(window(editor.rows(), editor.cursorRow(), Math.max(1, height - rows.size() - 5))));
+        rows.add(lineElement(view.warningLine(
+                draft.proposed() ? "Enter assigns on GitHub · Esc edits" : "Ctrl+S reviews · Esc cancels")));
+        return view.popup(draft.proposed() ? " ✦ Assign to Copilot cloud? " : " ✦ Copilot cloud ", rows)
+                .borderColor(theme.warning())
+                .width(readerWidth(width))
+                .length(Math.min(
+                        height - 2, rows.size() + Math.max(3, editor.rows().size()) + 1));
     }
 
     private Element agentLookingDialog(AgentPopup.Looking looking, int width) {

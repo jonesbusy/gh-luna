@@ -102,9 +102,18 @@ final class AgentFixtures {
         return inspection(true, List.of(), true);
     }
 
+    static Effect localAgent(AppModel model) {
+        Effect effect = model.update(Command.AGENT);
+        if (model.state().agents().popup().orElse(null) instanceof AgentPopup.Destination choice && choice.local()) {
+            effect = model.update(Command.OPEN);
+        }
+        return effect;
+    }
+
     /** {@code :} pressed, and the answer of the lookup given. */
     static void lookedUp(AppModel model, AgentLookup lookup) {
-        Effect.FindAgents find = (Effect.FindAgents) model.update(Command.AGENT);
+        Effect effect = localAgent(model);
+        Effect.FindAgents find = (Effect.FindAgents) effect;
         model.agents().onAgentsFound(find.requestId(), lookup);
     }
 

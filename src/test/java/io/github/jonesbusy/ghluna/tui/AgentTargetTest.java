@@ -49,7 +49,7 @@ class AgentTargetTest {
 
     /** {@code :}, up to the editor. */
     private static Effect asking(AppModel model, boolean tabs) {
-        Effect effect = model.update(Command.AGENT);
+        Effect effect = AgentFixtures.localAgent(model);
         Effect.FindAgents find =
                 effect instanceof Effect.FindAgents alone ? alone : in(effect, Effect.FindAgents.class);
         model.agents()
@@ -82,10 +82,12 @@ class AgentTargetTest {
     private static boolean works(AppModel model) {
         boolean shown = AppView.hintsFor(model.state()).stream()
                 .anyMatch(hint -> hint.key().equals(":"));
-        Effect effect = model.update(Command.AGENT);
+        Effect effect = AgentFixtures.localAgent(model);
         boolean opened = model.state().agents().popup().isPresent();
         assertEquals(shown, opened, "the bar and the key disagree");
-        assertEquals(opened, effect != Effect.NONE);
+        assertEquals(
+                opened,
+                effect != Effect.NONE || model.state().agents().popup().orElse(null) instanceof AgentPopup.Destination);
         if (opened) {
             model.update(Command.CLOSE_OVERLAY);
         }
@@ -256,6 +258,7 @@ class AgentTargetTest {
         model.update(Command.TAB_ISSUES);
 
         assertEquals(Effect.NONE, model.update(Command.AGENT));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
 
         assertEquals(
                 Optional.of(new AgentPopup.Refused(AgentModel.TOO_MANY)),
@@ -328,7 +331,7 @@ class AgentTargetTest {
     }
 
     @Test
-    void withoutACloneNothingWorks() {
+    void withoutACloneOnlyIssuesOfferCloud() {
         AppModel model = new AppModel(
                 new AppModel.Startup(CloneFixtures.ROOT, Optional.empty(), Optional.of(PullFixtures.GH_LUNA), false),
                 TestClock.FIXED);
@@ -338,11 +341,11 @@ class AgentTargetTest {
         model.onIssues(repo, new Items.Ready(List.of(IssueFixtures.item())));
         for (Command tab : List.of(Command.TAB_OVERVIEW, Command.TAB_PULLS, Command.TAB_ISSUES)) {
             model.update(tab);
-            assertFalse(works(model), tab.name());
+            assertEquals(tab == Command.TAB_ISSUES, works(model), tab.name());
         }
         model.update(Command.OPEN);
         assertTrue(model.state().issueOpen());
-        assertFalse(works(model), "issue");
+        assertTrue(works(model), "issue");
     }
 
     @Test

@@ -26,7 +26,9 @@ public record IssueTemplate(
 
     public IssueTemplate {
         labels = List.copyOf(labels);
-        assignees = List.copyOf(assignees);
+        assignees = assignees.stream()
+                .filter(login -> !CopilotTarget.isAgent(login))
+                .toList();
     }
 
     /** The blank issue: no title, no description, nothing set. */

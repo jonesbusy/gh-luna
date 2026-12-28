@@ -173,7 +173,7 @@ class LockTest {
                 KeyMap.withLock(hints, Optional.of(PullOperation.LOCK), true).get(1));
         AppModel model = issue(Lock.UNLOCKED);
         model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
-        assertTrue(bar(model, 100).contains(" z  lock "), bar(model, 100));
+        assertTrue(bar(model, 120).contains(" z  lock "), bar(model, 120));
     }
 
     @Test

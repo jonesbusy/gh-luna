@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.github.CloudSession;
+import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -21,6 +22,20 @@ import java.util.stream.Stream;
  * closes it, or goes back from the question to the agents, and a run goes on behind it.
  */
 public sealed interface AgentPopup {
+    record Destination(RepoRef repo, int number, boolean local, boolean cloud) implements AgentPopup {}
+
+    record Checking(RepoRef repo, int number, long requestId) implements AgentPopup {}
+
+    record Assignment(RepoRef repo, int number, CopilotTarget target, TextEdit edit, boolean proposed)
+            implements AgentPopup {
+        Assignment editing(TextEdit value) {
+            return new Assignment(repo, number, target, value, false);
+        }
+    }
+
+    record Assigned(String message) implements AgentPopup {}
+
+    record Assigning(long requestId) implements AgentPopup {}
 
     /**
      * The clone a new question is about, asked on the agents screen. The scan may still add some.

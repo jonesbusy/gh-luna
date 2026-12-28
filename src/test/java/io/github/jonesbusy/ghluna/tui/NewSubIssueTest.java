@@ -126,7 +126,7 @@ class NewSubIssueTest {
         AppModel model =
                 IssueFixtures.opened(IssueFixtures.issue(WorkItem.State.OPEN, "", List.of(), List.of(), ""), List.of());
         model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("octocat", "GH_TOKEN", List.of()));
-        String wide = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 160, 24), 160, 24));
+        String wide = Frames.toPlainText(Frames.render(VIEW.render(model.state(), 180, 24), 180, 24));
         assertTrue(wide.contains("sub-issue"), wide);
     }
 }

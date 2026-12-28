@@ -5923,7 +5923,8 @@ public final class AppView {
     }
 
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
-        boolean asks = AgentTarget.on(state, width).isPresent();
+        boolean asks = AgentTarget.on(state, width).isPresent()
+                || AgentTarget.cloudIssue(state, width).isPresent();
         if (state.quitAsked()) {
             return KeyMap.QUIT_HINTS;
         }

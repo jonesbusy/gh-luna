@@ -1256,7 +1256,7 @@ marks.
   ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
   as adds and removes per item, so a label added on GitHub since the list was read stays.
 - **Assignees:** `I` opens the assignee picker for the marked items, all of one repository, and works as the label
-  picker does: each item ends with exactly the ticked assignees.
+  picker does. Each item gets the ticked users. Existing Copilot cloud assignments stay on their original issues.
 - **The dashboard follows:** a change made from the dashboard, a repository tab, or a pull request or issue screen shows
   on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
   pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
@@ -1282,6 +1282,8 @@ confirmation shows the shell access before launch. What differs in a tab is unde
 `copilot login`. Its read-only questions run in the background in Herdr too, without a tab: its own interface would run
 the hooks and MCP servers of the repository. So they cannot be steered while they work, and they stop when gh-luna quits.
 Write opens a tab like the others. See [Copilot CLI](configuration.md#copilot-cli).
+
+On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The following steps apply to local agents.
 
 1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
    what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
@@ -1428,8 +1430,7 @@ item number when you start from an issue or pull request. From an issue it also 
 includes [the pull request and its diff](#ask-about-a-pull-request). Write includes neither, and does not check out its head.
 
 In a cloned repository, `:` is on the status bar of the overview, the issues and pull requests tabs, an issue, a pull
-request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Where the bar does not offer it,
-`:` does nothing: without a clone, on an empty list, on any other screen. The diff and the log show it on the last line of their popup too.
+request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Without a clone, only [Copilot cloud](#copilot-on-github) on an open issue is available. The diff and the log show it on the last line of their popup too.
 
 1. Choose Claude Code, OpenCode, pi, Codex or Copilot CLI from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
@@ -1481,14 +1482,15 @@ In Herdr, a Write task opens as a workspace on its worktree, under its repositor
 
 ### Start from an issue
 
-Press `:` on the screen of an issue, or on its row in the issues tab, in a cloned repository, to hand it to an agent. The popup names the issue, and
+Press `:` on an issue or its row in the issues tab. For an open issue, choose [Copilot cloud](#copilot-on-github)
+to delegate it on GitHub. In a clone, you can choose a local agent. The local popup names the issue, and
 `Tab` switches between two modes:
 
 - **Write: delegate**, where it opens in Herdr. The agent works on the issue in a new worktree.
 - **Read-only: explain.** The agent sums up the issue and says where in the clone the change belongs. It changes nothing.
   Herdr App offers this mode only.
 
-The agent gets the issue after your prompt.
+The local agent gets the issue after your prompt.
 
 - **What goes with it:** the title, state, author, labels and link, the description and the comments, as the screen read
   them. From the issues tab, gh-luna reads the issue and its comments when you press `:`. The question stays on that
@@ -1675,8 +1677,16 @@ it can be asked once the worktree is gone.
 
 ### Copilot on GitHub
 
-The agents screen also lists what Copilot does on GitHub, with no clone, Herdr or `copilot` command needed. gh-luna only
-reads it: it cannot start, answer or stop a session there.
+To ask Copilot to work on an open issue and open a pull request, press `:` on the issue or its row in the issues tab.
+Choose **Copilot cloud** with `Enter`. It runs on GitHub, even without a clone, Herdr or the `copilot` command.
+See [permissions](configuration.md#copilot-on-github).
+
+Add instructions if you wish and press `Ctrl+S`. Check the repository, issue and default branch before you press
+`Enter` to assign the issue or `Esc` to cancel. The work may use GitHub AI credits and Actions minutes. Other assignees
+stay, including anyone added while you were deciding. The assignee picker (`I`) leaves Copilot cloud alone.
+
+**Assigned to Copilot** confirms the assignment. It can take time for a task or pull request to appear. Press `;`
+to follow work on GitHub and `r` to check again. The agents screen shows two kinds of GitHub work:
 
 - **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out. A
   Copilot CLI session that syncs to GitHub is a task there too, and GitHub does not tell the two apart.
@@ -1806,6 +1816,10 @@ The full list of writes:
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, transfer an open issue to another repository (GraphQL `transferIssue`),
   add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
+- **[Copilot cloud](#copilot-on-github):** after confirmation, assign an open issue with
+  `POST /repos/{repo}/issues/{number}/assignees`. The only assignee sent is `copilot-swe-agent[bot]`.
+  The assignment includes the target repository, default branch and any instructions you typed.
+  gh-luna sends no separate request to start a task.
 - **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick

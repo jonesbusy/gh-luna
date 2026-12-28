@@ -21,4 +21,4 @@
 
 
 
-  esc  back  J  linked  x  close  i  assign me  ?  help  q  quit        ✓ 13:00
+  esc  back  J  linked  :  ask agent  x  close  ?  help  q  quit        ✓ 13:00
