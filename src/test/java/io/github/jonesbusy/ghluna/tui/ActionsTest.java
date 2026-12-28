@@ -1069,6 +1069,19 @@ class ActionsTest {
     }
 
     @Test
+    void selectionCursorShowsOnTheVisiblePartOfAWrappedLine() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 60, 16));
+        model.onJobLog(load.requestId(), LogText.clean(new JobLog(List.of("wide ".repeat(200)), 0, List.of())));
+        model.update(Command.MOVE_DOWN, 10, 60, 16);
+        model.update(Command.MARK, 10, 60, 16);
+        String frame = Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 60, 16), 60, 16));
+        assertTrue(frame.contains("│ │›"), frame);
+        assertTrue(frame.contains("esc clear"), frame);
+    }
+
+    @Test
     void logCopiesGroupsErrorsAndWarnsAboutTruncationAndLargeCopies() {
         AppModel model = onRun();
         Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));

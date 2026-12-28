@@ -3133,7 +3133,7 @@ public final class AppView {
                         && log.selection()
                                 .filter(range -> range.cursor() == row.line())
                                 .isPresent()
-                        && layout.lineStarts().get(row.line()) == index;
+                        && (index == start || layout.lineStarts().get(row.line()) == index);
                 text.add(Line.from(
                         Span.raw(cursor ? "›" : " "),
                         Span.styled(row.text(), selected ? theme.selected() : logStyle(row.kind()))));
@@ -3150,11 +3150,13 @@ public final class AppView {
         }
         List<String> choices = log.live().isPresent()
                 ? List.of(" ↑↓ scroll · end follow · o browser · esc back")
-                : agent
-                        ? List.of(
-                                " ↑↓ scroll · ←→ step · y copy · : explain or fix · esc back",
-                                " ↑↓ scroll · y copy · : explain or fix · esc back")
-                        : List.of(" ↑↓ scroll · ←→ step · y copy · esc back");
+                : log.selection().isPresent()
+                        ? List.of(" ↑↓ select · y copy · esc clear")
+                        : agent
+                                ? List.of(
+                                        " ↑↓ scroll · ←→ step · y copy · : explain or fix · esc back",
+                                        " ↑↓ scroll · y copy · : explain or fix · esc back")
+                                : List.of(" ↑↓ scroll · ←→ step · y copy · esc back");
         int room = readerTextWidth(width) - CharWidth.of(position);
         String keys = choices.stream()
                 .filter(choice -> CharWidth.of(choice) <= room)
