@@ -159,7 +159,7 @@ confirm it.
   Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
   Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
   outside the clone. Claude Code, OpenCode, pi and Copilot CLI have file reading tools only.
-  [Hermes](docs/configuration.md#hermes) answers from the supplied text alone. Hermes and Copilot CLI answer
+  [Hermes](docs/configuration.md#hermes) uses your active profile, including its plugins and hooks. Hermes and Copilot CLI answer
   read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
