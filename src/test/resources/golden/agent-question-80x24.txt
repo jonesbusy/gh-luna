@@ -2,9 +2,9 @@
 ╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
 │ │ Agent  Claude Code                                                       │ │
 │ │ Mode   Read-only · /work/gh-luna                                         │ │
-│ │ How is gh-luna built and tested?                                         │ │
-╰─│ Which command runs the native build?                                     │─╯
-╭ │                                                                          │─╮
+│ │ Model  Default model · ctrl+o to change                                  │ │
+╰─│ How is gh-luna built and tested?                                         │─╯
+╭ │ Which command runs the native build?                                     │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ctrl+s ask · enter new line · esc back                                   │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  ask  enter  new line  ↑↓←→  move  esc  back to agents         ✓ 13:00
+  ctrl+s  ask  ctrl+o  model  enter  new line  ↑↓←→  move  esc  back    ✓ 13:00

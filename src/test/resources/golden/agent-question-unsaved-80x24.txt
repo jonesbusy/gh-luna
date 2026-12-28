@@ -2,7 +2,7 @@
 ╭ ╭ Ask Claude Code about octocat/gh-luna ───────────────────────────────────╮─╮
 │ │ Agent  Claude Code                                                       │ │
 │ │ Mode   Read-only · /work/gh-luna                                         │ │
-│ │                                                                          │ │
+│ │ Model  Default model · ctrl+o to change                                  │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ! Trusted for this session only, not saved: Read-only file system        │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  ask  enter  new line  ↑↓←→  move  esc  cancel                 ✓ 13:00
+  ctrl+s  ask  ctrl+o  model  enter  new line  ↑↓←→  move  esc  cancel  ✓ 13:00

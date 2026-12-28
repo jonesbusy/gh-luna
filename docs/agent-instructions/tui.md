@@ -428,6 +428,10 @@
   A follow-up (`R`) keeps the run and its `id` but gets a new `turn`: events, `AskAgent` and `StopAgent` carry the turn, so
   what a stopped question still says is never taken for the reply's answer. It passes `Looking`, `Trusting` and `Asking`
   again with `follows` set.
+  Ctrl+O there (`Command.AGENT_MODEL`) opens `AgentPopup.Models`, which holds the `Asking` to go back to and is typed in as a
+  filter (`AgentState.filtering`). `AgentState.models` (`AgentModels`) keeps each agent's list, read once by
+  `Effect.ListModels` (`onAgentModels`, matched by the listing's own id), and the model chosen. The run takes it at Ctrl+S
+  (`AgentQuestion.model`), and every effect that starts its agent again carries the run's, never the one chosen since.
   Trust is checked again whenever an agent starts or gets a message. A new effect that starts one must report a
   `TrustNeeded` (`TrustNeeded.of` its failure) to `onUntrusted` with the effect to run again, never as a plain failure:
   the popup's `Resume` then runs it, or fails it on Esc.

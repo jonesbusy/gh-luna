@@ -3,8 +3,8 @@
 │ │ Job    test · failed at Run ./mvnw verify            │ │
 │ │ Mode   ○ Read-only: explain  ● Write: fix            │ │
 │ │        No sandbox · a new worktree and branch        │ │
+│ │ Model  Default model · ctrl+o to change              │ │
 │ │ Log    34 lines to its provider, may hold secrets    │ │
-│ │                                                      │ │
 │ │                                                      │ │
 │ │                                                      │ │
 ╰─│                                                      │─╯

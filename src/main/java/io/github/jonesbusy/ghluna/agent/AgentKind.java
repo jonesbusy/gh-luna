@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -180,6 +181,9 @@ public enum AgentKind {
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
 
+    /** OpenCode's variable for a configuration of its own, over the user's. */
+    private static final String OPENCODE_CONFIG = "OPENCODE_CONFIG_CONTENT";
+
     private final String program;
     private final String title;
     private final String signIn;
@@ -287,6 +291,31 @@ public enum AgentKind {
             return List.of("--no-daemon", "--sandbox", "workspace-write", "-c", CodexTab.TITLE_SETTING);
         }
         return List.of(begin, valid(session));
+    }
+
+    /** The arguments that choose {@code model} in a hidden run, none for the agent's own default. */
+    List<String> choosing(Optional<ModelChoice> model) {
+        return model.map(chosen -> List.of("--model", chosen.id())).orElse(List.of());
+    }
+
+    /** The same in its own interface. OpenCode's has no option for it: {@link #environment(Optional, boolean)} does it. */
+    List<String> choosingInTab(Optional<ModelChoice> model) {
+        return this == OPENCODE ? List.of() : choosing(model);
+    }
+
+    /**
+     * The variables of its own interface: its restrictions unless it may write, and OpenCode's model, which wins over
+     * the user's configuration as the restrictions do.
+     */
+    Map<String, String> environment(Optional<ModelChoice> model, boolean write) {
+        Map<String, String> variables = new HashMap<>(write ? Map.of() : environment);
+        if (this == OPENCODE && model.isPresent()) {
+            String restrictions = variables.getOrDefault(OPENCODE_CONFIG, "{}").substring(1);
+            variables.put(
+                    OPENCODE_CONFIG,
+                    "{\"model\":\"" + model.get().id() + "\"" + (restrictions.equals("}") ? "" : ",") + restrictions);
+        }
+        return variables;
     }
 
     /** A new id of a conversation, in the form the agent takes. */

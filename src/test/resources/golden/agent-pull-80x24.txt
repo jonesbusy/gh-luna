@@ -3,8 +3,8 @@
 │ │ PR     #42 Add the thing                                                 │ │
 │ │ Mode   ● Read-only: sum up  ○ Write: delegate                            │ │
 │ │        Changes nothing · reads /work/gh-luna                             │ │
+│ │ Model  Default model · ctrl+o to change                                  │ │
 │ │ Diff   2 files · 21 B                                                    │ │
-│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
   │                                                                          │
   │ ctrl+s sum up · tab to Write · prompt optional · esc cancel              │
   ╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  sum up  tab  mode  enter  new line  ↑↓←→  move  esc  cancel ⋯ loading
+  ctrl+s  sum up  tab  mode  ctrl+o  model  ↑↓←→  move  esc  cancel   ⋯ loading

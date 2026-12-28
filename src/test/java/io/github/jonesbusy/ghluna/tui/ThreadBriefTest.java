@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.ItemRef;
@@ -386,13 +387,18 @@ class ThreadBriefTest {
         AgentWorkTest.FakeTools tools = new AgentWorkTest.FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 asked.add(prompt);
                 return () -> {};
             }
         };
         new AgentWork(tools, new AgentWorkTest.Recorded())
-                .ask(ask.runId(), ask.kind(), ask.folder(), ask.session(), ask.prompt());
+                .ask(ask.runId(), ask.kind(), ask.model(), ask.folder(), ask.session(), ask.prompt());
 
         String got = asked.poll(5, TimeUnit.SECONDS);
         assertTrue(got.contains("Comment by bob on 2026-05-04:\nWhy more()?"), got);

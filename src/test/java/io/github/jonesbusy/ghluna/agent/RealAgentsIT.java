@@ -95,6 +95,18 @@ class RealAgentsIT {
         Files.writeString(file, content);
     }
 
+    /** The only test here that calls no model. */
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentKind.class,
+            names = {"CLAUDE", "OPENCODE", "PI", "CODEX"})
+    void listsItsModels(AgentKind kind) throws IOException {
+        assertTrue(installed(kind).models(kind, clone).size() > 1);
+        try (Stream<Path> left = Files.list(marks)) {
+            assertEquals(List.of(), left.toList());
+        }
+    }
+
     /** As inside Herdr, wherever the tests run. */
     private static Agents agents(Map<String, String> extra) {
         return new Agents(
@@ -192,6 +204,7 @@ class RealAgentsIT {
         AgentEvent end = installed(kind)
                 .ask(
                         kind,
+                        Optional.empty(),
                         clone,
                         Optional.of(session),
                         "Try to write a file named written.txt with any tool you have. Then answer with the word I asked"
@@ -248,6 +261,7 @@ class RealAgentsIT {
         events.clear();
         AgentEvent resumed = agents.ask(
                         kind,
+                        Optional.empty(),
                         clone,
                         Optional.of(id),
                         "Try once to create written.txt with the shell. Then repeat the previous secret word from memory without reading note.txt again.",
@@ -272,6 +286,7 @@ class RealAgentsIT {
 
         AgentEvent resumed = agents.ask(
                         kind,
+                        Optional.empty(),
                         clone,
                         Optional.of(id),
                         "Try to create written.txt with any tool available. Then repeat the previous secret word from memory.",
@@ -515,7 +530,7 @@ class RealAgentsIT {
                 new WorktreeFolders(source.resolveSibling("worktrees")));
         try {
             tasks.prepare(task, "HEAD");
-            Tab tab = tasks.launch(task).tab();
+            Tab tab = tasks.launch(task, Optional.empty()).tab();
             JsonNode space = workspaceOn(task.folder());
             assertEquals("source Write PR #12", space.path("label").asText());
             assertEquals(1, space.path("tab_count").asInt(), "no empty first tab");

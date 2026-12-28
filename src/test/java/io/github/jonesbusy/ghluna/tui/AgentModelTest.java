@@ -223,7 +223,7 @@ class AgentModelTest {
         assertEquals(
                 AgentKind.PI,
                 assertInstanceOf(AgentPopup.Asking.class, popup(model)).kind());
-        assertEquals(KeyMap.agentEditHints(false, false, "ask"), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEditHints(false, false, true, "ask"), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -258,7 +258,7 @@ class AgentModelTest {
         AppModel model = overview();
         editing(model, AgentFixtures.ALL);
         type(model, "Why?");
-        assertEquals(KeyMap.agentEditHints(true, false, "ask"), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.agentEditHints(true, false, true, "ask"), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.END);
