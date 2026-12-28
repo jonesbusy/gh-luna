@@ -14,8 +14,10 @@ import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,9 +34,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Copilot's work on GitHub: the tasks of its coding agent (a public preview API) and its reviews. GitHub
- * lists no review among the tasks: each one is a run of a workflow GitHub adds to the repository by itself. The API has
- * no call to archive, stop or delete a task: {@link #stop} cancels the workflow run behind it.
+ * Copilot's work on GitHub that the user started: the tasks of its coding agent (a public preview API) and the reviews
+ * asked of it. GitHub lists no review among the tasks, and the workflow run of a review names neither who asked for it
+ * nor always its pull request: the reviews are read from the requests on the pull requests. The API has no call to
+ * archive, stop or delete a task: {@link #stop} cancels the workflow run behind it.
  */
 @Singleton
 public class CloudAgentClient {
@@ -45,13 +48,48 @@ public class CloudAgentClient {
     /** Tasks per page, most recently changed first. */
     static final int TASKS_LIMIT = 50;
 
-    /** Reviews kept of one repository, the newest: GitHub lists everyone's. */
-    static final int REVIEWS_LIMIT = 10;
+    /** Reviews kept, the ones asked for last. */
+    static final int REVIEWS_LIMIT = 20;
 
-    /** Copilot's coding agent has workflow runs too, listed with the reviews. */
+    /** GitHub can leave a request pending for months without ever answering it: past this, it is not under way. */
+    static final Duration REVIEW_DEADLINE = Duration.ofDays(1);
+
     private static final int RUNS_READ = 50;
 
-    private static final String REVIEW_WORKFLOW = "copilot-pull-request-reviewer";
+    /** Copilot says that it failed in a review like any other. */
+    private static final String REVIEW_ERROR = "Copilot encountered an error and was unable to review";
+
+    /** GitHub's search and its {@code reviews(author:)} find nothing without the suffix. */
+    private static final String REVIEWER = "copilot-pull-request-reviewer[bot]";
+
+    private static final String REVIEW_FIELDS = """
+            fragment Asked on PullRequest {
+              number title state url headRefName repository { nameWithOwner }
+              timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 50) { nodes { ... on ReviewRequestedEvent {
+                createdAt actor { login } requestedReviewer { ... on Bot { login } } } } }
+              reviewRequests(first: 50) { nodes { requestedReviewer { ... on Bot { login } } } }
+              reviews(last: 20, author: "%s") { nodes { url submittedAt bodyText } }
+            }""".formatted(REVIEWER);
+
+    private static final String MY_REVIEWS = """
+            query($reviewed: String!, $asked: String!) {
+              viewer { login }
+              reviewed: search(query: $reviewed, type: ISSUE, first: 20) { nodes { ...Asked } }
+              asked: search(query: $asked, type: ISSUE, first: 20) { nodes { ...Asked } }
+            }
+            """ + REVIEW_FIELDS;
+
+    /** GitHub's search lags behind a request just made: the pull requests changed last are read without it too. */
+    private static final String REPOSITORY_REVIEWS = """
+            query($reviewed: String!, $asked: String!, $owner: String!, $name: String!) {
+              viewer { login }
+              reviewed: search(query: $reviewed, type: ISSUE, first: 10) { nodes { ...Asked } }
+              asked: search(query: $asked, type: ISSUE, first: 10) { nodes { ...Asked } }
+              repository(owner: $owner, name: $name) {
+                pullRequests(first: 10, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { ...Asked } }
+              }
+            }
+            """ + REVIEW_FIELDS;
 
     private static final String AGENT_WORKFLOW = "/copilot-swe-agent/copilot";
 
@@ -85,31 +123,33 @@ public class CloudAgentClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. The user's tasks, the current repository's tasks and the latest reviews in the repositories. */
+    /**
+     * Blocking. The user's tasks, and the reviews the user asked for: on the pull requests they take part in anywhere,
+     * and on any pull request of {@code repos}.
+     */
     public CloudRuns runs(List<RepoRef> repos) throws IOException {
         return runs(repos, _ -> {});
     }
 
-    /** Each task page makes a cumulative snapshot available before the rest of the read finishes. */
+    /** Each part makes a cumulative snapshot available before the rest of the read finishes, one at a time. */
     public CloudRuns runs(List<RepoRef> repos, Consumer<CloudRuns> progress) throws IOException {
         Token token = http.token();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Map<RepoRef, Future<List<CloudRun>>> asked = new LinkedHashMap<>();
-            repos.forEach(repo -> asked.put(repo, pool.submit(() -> reviews(repo))));
-
             Discovery discovery = new Discovery(token, progress, pool);
-            discovery.read("/agents/tasks", "tasks");
-            if (!repos.isEmpty() && !discovery.limited) {
-                String repo = repos.getFirst().fullName();
-                discovery.read("/agents/repos/" + repo + "/tasks", "tasks of " + repo);
-            }
+            Map<String, Future<?>> asked = new LinkedHashMap<>();
+            asked.put("your reviews", pool.submit(() -> discovery.reviewed(reviews(Optional.empty()))));
+            repos.forEach(repo -> asked.put(
+                    "reviews of " + repo.fullName(),
+                    pool.submit(() -> discovery.reviewed(reviews(Optional.of(repo))))));
+
+            discovery.readTasks();
             for (var each : asked.entrySet()) {
                 try {
-                    discovery.reviews.put(each.getKey(), GitHubHttp.join(each.getValue()));
+                    GitHubHttp.join(each.getValue());
                 } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
                     throw signedOut;
                 } catch (IOException | RuntimeException failure) {
-                    discovery.failures.add("reviews of " + each.getKey().fullName() + ": " + failure.getMessage());
+                    discovery.reviewsFailed(each.getKey() + ": " + failure.getMessage());
                 }
             }
             return discovery.snapshot();
@@ -122,10 +162,10 @@ public class CloudAgentClient {
         private final ExecutorService pool;
         private final Map<Long, RepoRef> repositories;
         private final Map<String, CloudRun> tasks = new LinkedHashMap<>();
-        private final Map<RepoRef, List<CloudRun>> reviews = new HashMap<>();
+        private final Map<String, CloudRun> reviews = new LinkedHashMap<>();
         private final List<String> failures = new ArrayList<>();
         private boolean answered;
-        private boolean limited;
+        private boolean reviewsWhole = true;
 
         Discovery(Token token, Consumer<CloudRuns> progress, ExecutorService pool) {
             this.token = token;
@@ -134,17 +174,52 @@ public class CloudAgentClient {
             this.repositories = names(token);
         }
 
-        CloudRuns snapshot() throws IOException {
+        synchronized CloudRuns snapshot() throws IOException {
             if (!token.equals(http.token())) {
                 throw new ViewerClient.RejectedTokenException("GitHub account changed. Refresh to read its tasks.");
             }
             return new CloudRuns(
-                    answered ? Optional.of(List.copyOf(tasks.values())) : Optional.empty(), reviews, failures);
+                    answered ? Optional.of(List.copyOf(tasks.values())) : Optional.empty(),
+                    reviews.values().stream()
+                            .sorted(Comparator.comparing(CloudRun::created).reversed())
+                            .limit(REVIEWS_LIMIT)
+                            .toList(),
+                    reviewsWhole,
+                    failures);
         }
 
-        void read(String path, String label) throws IOException {
+        /** The same pull request can come from several reads. */
+        synchronized Void reviewed(List<CloudRun> found) throws IOException {
+            found.forEach(run -> reviews.putIfAbsent(run.id(), run));
+            progress.accept(snapshot());
+            return null;
+        }
+
+        synchronized void reviewsFailed(String why) {
+            reviewsWhole = false;
+            failures.add(why);
+        }
+
+        private synchronized void listed(List<CloudRun> page) throws IOException {
+            for (CloudRun run : page) {
+                tasks.merge(
+                        run.id(), run, (before, after) -> after.updated().isAfter(before.updated()) ? after : before);
+            }
+            answered = true;
+            progress.accept(snapshot());
+        }
+
+        private synchronized void tasksFailed(String why) {
+            failures.add("tasks: " + why);
+        }
+
+        /** GitHub lists the tasks of the user alone here, those in the repositories of an organization included. */
+        void readTasks() throws IOException {
+            String path = "/agents/tasks";
             String query = "?is_archived=false&per_page=" + TASKS_LIMIT;
             for (int page = 0; page < TASK_PAGES; page++) {
+                List<CloudRun> found;
+                boolean limited;
                 try {
                     GitHubHttp.Response response =
                             http.exchange(token, "GET", path + query, Optional.empty(), PREVIEW, GitHubHttp.TIMEOUT);
@@ -171,21 +246,15 @@ public class CloudAgentClient {
                             fresh.add(node);
                         }
                     }
-                    for (CloudRun run : tasks(pool, fresh, repositories)) {
-                        tasks.merge(
-                                run.id(),
-                                run,
-                                (before, after) -> after.updated().isAfter(before.updated()) ? after : before);
-                    }
-                    answered = true;
+                    found = tasks(pool, fresh, repositories);
                     query = next(response.link().orElse(""));
                 } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
                     throw signedOut;
                 } catch (IOException | RuntimeException failure) {
-                    failures.add(label + ": " + failure.getMessage());
+                    tasksFailed(failure.getMessage());
                     return;
                 }
-                progress.accept(snapshot());
+                listed(found);
                 if (limited || query.isEmpty()) {
                     return;
                 }
@@ -434,80 +503,80 @@ public class CloudAgentClient {
                 Optional.empty());
     }
 
-    private List<CloudRun> reviews(RepoRef repo) throws IOException {
-        List<JsonNode> runs = new ArrayList<>();
-        http.send(
-                        "GET",
-                        "/repos/" + repo.fullName() + "/actions/runs?event=dynamic&actor=Copilot&per_page=" + RUNS_READ,
-                        Optional.empty())
-                .path("workflow_runs")
-                .forEach(run -> {
-                    if (text(run, "path").endsWith("/" + REVIEW_WORKFLOW) && runs.size() < REVIEWS_LIMIT) {
-                        runs.add(run);
-                    }
-                });
-        Map<Integer, CloudRun.Pull> pulls = reviewed(repo, runs);
-        return runs.stream().map(run -> review(repo, run, pulls)).toList();
-    }
-
-    /** Reused branches and timing alone cannot identify the pull request reviewed. */
-    private static int reviewedNumber(JsonNode run) {
-        JsonNode links = run.path("pull_requests");
-        return links.isArray() && links.size() == 1
-                ? links.path(0).path("number").asInt()
-                : 0;
-    }
-
-    private Map<Integer, CloudRun.Pull> reviewed(RepoRef repo, List<JsonNode> runs) throws IOException {
-        List<Integer> numbers = runs.stream()
-                .map(CloudAgentClient::reviewedNumber)
-                .filter(number -> number > 0)
-                .distinct()
-                .toList();
-        if (numbers.isEmpty()) {
-            return Map.of();
+    /** The reviews the user asked for in {@code repo}, or on the pull requests they take part in anywhere. */
+    private List<CloudRun> reviews(Optional<RepoRef> repo) throws IOException {
+        String scope = repo.map(name -> "repo:" + name.fullName()).orElse("involves:@me") + " is:pr sort:updated-desc ";
+        ObjectNode variables = repo.map(GitHubHttp::variables).orElseGet(GitHubHttp.JSON::createObjectNode);
+        variables.put("reviewed", scope + "reviewed-by:" + REVIEWER);
+        variables.put("asked", scope + "review-requested:" + REVIEWER);
+        String refused = "GitHub listed no review";
+        JsonNode reply = http.graphqlReply(repo.isPresent() ? REPOSITORY_REVIEWS : MY_REVIEWS, variables);
+        JsonNode data = reply.path("data");
+        String login = text(data.path("viewer"), "login");
+        List<JsonNode> lists = new ArrayList<>(
+                List.of(data.path("reviewed").path("nodes"), data.path("asked").path("nodes")));
+        if (repo.isPresent()) {
+            lists.add(data.path("repository").path("pullRequests").path("nodes"));
         }
-        StringBuilder query =
-                new StringBuilder("query($owner: String!, $name: String!) { repository(owner:$owner, name:$name) {");
-        numbers.forEach(number -> query.append(" p")
-                .append(number)
-                .append(": pullRequest(number: ")
-                .append(number)
-                .append(") { number title state }"));
-        Map<Integer, CloudRun.Pull> pulls = new HashMap<>();
-        try {
-            JsonNode found = http.partialGraphql(
-                            query.append(" } }").toString(), GitHubHttp.variables(repo), "GitHub named no pull request")
-                    .path("repository");
-            for (int number : numbers) {
-                JsonNode node = found.path("p" + number);
-                if (node.path("number").asInt() == number) {
-                    pulls.put(number, pull(repo, node));
-                }
+        // One pull request that cannot be read, as in an organization behind SSO, hides no other
+        if (login.isEmpty() || !lists.stream().allMatch(JsonNode::isArray)) {
+            GitHubHttp.refuseErrors(reply, refused);
+            throw new IOException(refused);
+        }
+        Instant now = Instant.now();
+        Map<String, CloudRun> found = new LinkedHashMap<>();
+        lists.forEach(list ->
+                list.forEach(node -> review(node, login, now).ifPresent(run -> found.putIfAbsent(run.id(), run))));
+        return List.copyOf(found.values());
+    }
+
+    /** The last review {@code login} asked of Copilot on a pull request; nothing for one that others or GitHub asked. */
+    private static Optional<CloudRun> review(JsonNode node, String login, Instant now) {
+        Optional<RepoRef> repo = RepoRef.parse(text(node.path("repository"), "nameWithOwner"));
+        Optional<Instant> asked = Optional.empty();
+        for (JsonNode event : node.path("timelineItems").path("nodes")) {
+            if (Review.copilot(text(event.path("requestedReviewer"), "login"))
+                    && text(event.path("actor"), "login").equalsIgnoreCase(login)) {
+                asked = time(event, "createdAt");
             }
-        } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
-            throw signedOut;
-        } catch (IOException | RuntimeException unreadable) {
-            // A review stays available on GitHub even when its pull request is unreadable.
         }
-        return pulls;
-    }
-
-    private static CloudRun review(RepoRef repo, JsonNode run, Map<Integer, CloudRun.Pull> pulls) {
-        Instant created = instant(run, "created_at");
-        String branch = text(run, "head_branch");
-        Optional<CloudRun.Pull> pull = Optional.ofNullable(pulls.get(reviewedNumber(run)));
-        return new CloudRun(
+        if (repo.isEmpty() || asked.isEmpty()) {
+            return Optional.empty();
+        }
+        Instant created = asked.get();
+        CloudRun.State state = CloudRun.State.CANCELLED;
+        Instant updated = created;
+        String url = text(node, "url");
+        for (JsonNode request : node.path("reviewRequests").path("nodes")) {
+            if (Review.copilot(text(request.path("requestedReviewer"), "login"))) {
+                boolean late = created.plus(REVIEW_DEADLINE).isBefore(now);
+                state = late ? CloudRun.State.TIMED_OUT : CloudRun.State.IN_PROGRESS;
+                updated = late ? created.plus(REVIEW_DEADLINE) : created;
+            }
+        }
+        for (JsonNode answer : node.path("reviews").path("nodes")) {
+            Instant submitted = instant(answer, "submittedAt");
+            if (submitted.isAfter(created)) {
+                state = text(answer, "bodyText").startsWith(REVIEW_ERROR)
+                        ? CloudRun.State.FAILED
+                        : CloudRun.State.COMPLETED;
+                updated = submitted;
+                url = text(answer, "url");
+                break;
+            }
+        }
+        CloudRun.Pull pull = pull(repo.get(), node);
+        return Optional.of(new CloudRun(
                 CloudRun.Kind.REVIEW,
-                String.valueOf(run.path("id").asLong()),
-                Optional.of(repo),
-                pull.map(CloudRun.Pull::title).orElse("Code review"),
-                CloudRun.State.ofRun(text(run, "status"), text(run, "conclusion")),
+                repo.get().fullName() + "#" + pull.ref().number(),
+                repo,
+                pull.title(),
+                state,
                 created,
-                time(run, "updated_at").orElse(created),
-                pull.isPresent() ? Optional.of(branch) : Optional.empty(),
-                pull,
-                text(run, "html_url"));
+                updated,
+                Optional.of(text(node, "headRefName")).filter(name -> !name.isEmpty()),
+                Optional.of(pull),
+                url));
     }
 
     private static Optional<Instant> time(JsonNode node, String field) {

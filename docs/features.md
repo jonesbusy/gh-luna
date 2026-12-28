@@ -1706,20 +1706,27 @@ stay, including anyone added while you were deciding. The assignee picker (`I`) 
 **Assigned to Copilot** confirms the assignment. It can take time for a task or pull request to appear. Press `;`
 to follow work on GitHub: until the new task shows, Agents looks for it again every 10 seconds, up to three times. If
 GitHub refuses the assignment or the connection drops, `Enter` checks the issue again and keeps your instructions. It
-never assigns an issue Copilot already has. The agents screen shows the work on GitHub:
+never assigns an issue Copilot already has. The agents screen shows the work on GitHub that **you** started, from
+gh-luna or from GitHub's site. What Copilot does for other people is not listed, even in a repository you visit:
 
 - **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out.
 - **`✦ task`** is a task with no branch and no pull request yet. A Copilot CLI session that syncs to GitHub is listed as
   a task too, and GitHub does not say which one it is. A task of the coding agent becomes `✦ cloud` once GitHub names
   its branch or its pull request.
-- **`✦ review`** is a [Copilot review](#pull-requests), such as one you asked for with `g`. GitHub lists reviews as
-  workflow runs of one repository, whoever asked, so the screen shows the 10 newest of each repository that was open when
-  you came to the screen (the last 5). GitHub often does not say which pull request a review is about: the row then says
-  `Code review`, and gh-luna does not guess.
+- **`✦ review`** is a [Copilot review](#pull-requests) you asked for, with `g` or on GitHub, on your own pull request or
+  someone else's. Each pull request has one row, for the last review you asked for there, and the 20 newest show.
+  gh-luna looks at the latest pull requests you take part in, in any repository, and at those of the last 5 repositories
+  that were open when you came to the screen. A review GitHub starts by itself has no row, even on your own pull
+  request.
+  - `working`: Copilot has not answered yet.
+  - `done`: its review is on the pull request.
+  - `failed`: Copilot answered that it met an error.
+  - `timed out`: Copilot has not answered for a day. GitHub can leave such a request pending for months.
+  - `cancelled`: Copilot is no longer asked, and gave no review.
 
 These rows come after the runs of this machine and count in no local limit. On opening Agents and on `r`, gh-luna
-reads up to two pages of 50 tasks each for your account and for the open repository. Pages appear as they arrive.
-A task listed in both places has one row. The title shows `⋯ GitHub` during the read.
+reads up to two pages of 50 tasks of your account, and the reviews you asked for. Rows appear as they arrive.
+The title shows `⋯ GitHub` during the read.
 
 While the filtered list includes queued or running work on GitHub, Agents checks again once a minute, up to three
 times. Leave the screen to stop, or press `r` to start again. A read error stops automatic checks. Local runs stay
@@ -1732,7 +1739,7 @@ usable. Signing out or changing accounts clears the cloud rows.
   reading only: the session goes on. It needs a GitHub CLI with `gh agent-task view --log --follow`, signed in to the
   same account as gh-luna. gh-luna saves no log to disk. Without the log, `o` opens the session on GitHub.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
-  and `y` copies its link.
+  (the review for a `✦ review` row, or its pull request while there is none) and `y` copies its link.
 - To ask for changes, press `R` on a **`✦ cloud`** task or in its details. GitHub must link the task to an open
   pull request by Copilot: one it opened, or one GitHub opened in your name and assigned to Copilot. The comment editor opens on that pull request with `@copilot` filled in. Describe the
   changes, press `Ctrl+S` and check the target and the comment. `Esc` returns to the editor. `Enter` posts the

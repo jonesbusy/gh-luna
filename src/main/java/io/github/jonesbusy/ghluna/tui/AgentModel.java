@@ -2319,10 +2319,7 @@ final class AgentModel {
         stopTyping();
         Optional<CloudRun.Pull> pull = row.run().pull();
         if (pull.isEmpty()) {
-            return noted(
-                    row.review()
-                            ? "GitHub does not say which pull request this review is about: o opens the review"
-                            : "This session has no pull request");
+            return noted("This session has no pull request");
         }
         return goTo(
                 row.id(),

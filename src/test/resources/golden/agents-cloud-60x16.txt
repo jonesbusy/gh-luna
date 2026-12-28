@@ -3,7 +3,7 @@
 │   ? needs you no repository ✦ Which one?              4h │
 │   ✓ done      octocat/gh... How is gh-luna b...      now │
 │   ⋯ working   octocat/gh... ✦ #42 Edit more      1:00:00 │
-│   ✓ done      octocat/gh... ✦ Code review             1h │
+│   ✓ done      octocat/gh... ✦ #41 Sort the i...       1h │
 │ › ✓ done      octocat/other ✦ #7 Fix the nat...       2h │
 │                                                          │
 │                                                          │

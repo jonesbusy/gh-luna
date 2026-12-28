@@ -245,7 +245,7 @@ final class AgentView {
         String link = run.pull()
                 .map(pull -> "PR #" + pull.ref().number() + " " + pull.state())
                 .or(() -> run.branch().map(name -> "branch " + name))
-                .orElse(row.review() ? "GitHub does not say which pull request" : "no pull request");
+                .orElse("no pull request");
         return view.tile(
                         "Run",
                         "",
@@ -304,9 +304,13 @@ final class AgentView {
         if (row.review()) {
             lines.addAll(wrap(
                     line(
-                            run.pull().isPresent()
-                                    ? "The review itself is on the pull request."
-                                    : "GitHub does not say which pull request this review is about.",
+                            switch (run.state()) {
+                                case COMPLETED -> "The review itself is on the pull request.";
+                                case FAILED -> "Copilot could not review it: g on the pull request asks again.";
+                                case TIMED_OUT -> "Copilot gave no review within a day.";
+                                case CANCELLED -> "Copilot gave no review and is no longer asked for one.";
+                                default -> "The review will be on the pull request.";
+                            },
                             theme.label()),
                     room));
         }

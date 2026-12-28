@@ -22,7 +22,11 @@ public record Review(String author, String state, Instant submittedAt, Optional<
 
     /** Whether Copilot wrote the review. */
     public boolean copilot() {
-        return COPILOT.contains(author);
+        return copilot(author);
+    }
+
+    static boolean copilot(String login) {
+        return COPILOT.contains(login);
     }
 
     Review withText(Comment value) {

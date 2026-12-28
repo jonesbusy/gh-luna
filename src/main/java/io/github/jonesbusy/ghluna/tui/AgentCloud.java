@@ -13,13 +13,15 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
  * Copilot's work on GitHub, as the agents screen read it last.
  *
  * @param all every row read, those hidden included
- * @param repos the repositories whose reviews are read, the one opened last first: GitHub lists reviews by repository only
+ * @param repos the repositories opened last, the newest first: the user may have asked for a review there on a pull request they
+ *     take no other part in
  * @param hidden when each row taken off the list had changed last, by {@link CloudRun#key}: it comes back once it changes
  * @param loading whether GitHub is asked now
  * @param failure why the last read is not whole
@@ -31,7 +33,7 @@ public record AgentCloud(
         boolean loading,
         Optional<String> failure) {
 
-    /** How many repositories are asked for their reviews at once: each costs two requests. */
+    /** How many repositories are asked for their reviews at once. */
     static final int MAX_REPOS = 5;
 
     static final AgentCloud NONE = new AgentCloud(List.of(), List.of(), Map.of(), false, Optional.empty());
@@ -81,15 +83,13 @@ public record AgentCloud(
         all.forEach(row -> known.put(row.run().key(), row.id()));
         List<CloudRun> next = new ArrayList<>();
         runs.tasks().ifPresent(next::addAll);
-        runs.reviews().values().forEach(next::addAll);
+        next.addAll(runs.reviews());
+        Set<String> read = runs.reviews().stream().map(CloudRun::key).collect(Collectors.toSet());
         all.stream()
                 .map(CloudRow::run)
                 .filter(run -> run.kind() == CloudRun.Kind.TASK
                         ? runs.tasks().isEmpty()
-                        : run.repo()
-                                .filter(repo ->
-                                        repos.contains(repo) && !runs.reviews().containsKey(repo))
-                                .isPresent())
+                        : !runs.reviewsWhole() && !read.contains(run.key()))
                 .forEach(next::add);
         List<CloudRow> rows = next.stream()
                 .map(run ->

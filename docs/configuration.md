@@ -347,13 +347,13 @@ and repository. [GitHub's preview API](https://docs.github.com/en/copilot/how-to
 requires a user token. A classic personal access token needs `repo`. A fine-grained token needs read access to Metadata
 and read and write access to Actions, Contents, Issues and Pull requests.
 
-Opening Agents or pressing `r` reads your tasks and the tasks of the current repository. While active work is
+Opening Agents or pressing `r` reads your tasks and the reviews you asked Copilot for. While active work is
 visible the screen checks GitHub up to three more times at one-minute intervals. A failed read stops automatic checks.
 Changing accounts or signing out clears the cloud rows when gh-luna detects the change.
 
 Reading tasks requires separate access. The [agents screen](features.md#copilot-on-github) reads Copilot's tasks with GitHub's agent tasks API, a public preview
 that may change. A session's log is read by GitHub CLI (`gh agent-task view`), which must be signed in to the same account. The GitHub CLI login works. A fine-grained token needs the repository permission `Agent tasks: Read-only`,
-and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.
+and `Pull requests: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.
 
 To ask for changes with `R` on a cloud task, you need write access to the repository and a token that can post
 a comment. Before posting, gh-luna checks your access and that Copilot's pull request is still open.

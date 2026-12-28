@@ -964,7 +964,7 @@ public final class AppModel {
          * Looks for the terminal backend and the coding agents installed, for the agents screen to say why none can
          * start: {@link AgentModel#onAgentsChecked}. Read-only, and of folders only whether {@code worktrees}, those of the write
          * tasks without a tab by run id, are still there: {@link AgentModel#onWorktreeGone}. Copilot's work on GitHub is
-         * read beside, with its reviews in {@code repos}: {@link AgentModel#onCloudRuns}.
+         * read beside, with the reviews asked for in {@code repos}: {@link AgentModel#onCloudRuns}.
          */
         record CheckAgents(long requestId, Map<Long, Path> worktrees, List<RepoRef> repos) implements Effect {
             public CheckAgents {

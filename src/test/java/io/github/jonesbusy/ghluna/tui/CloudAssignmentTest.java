@@ -13,7 +13,6 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -86,7 +85,7 @@ class CloudAssignmentTest {
         var write = assertInstanceOf(Effect.AssignCopilot.class, model.update(Command.OPEN));
         model.agents().onCopilotAssigned(write.requestId(), Optional.empty());
         var look = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
-        var none = new CloudRuns(Optional.of(List.of()), Map.of(), List.of());
+        var none = new CloudRuns(Optional.of(List.of()), List.of(), true, List.of());
         var soon = assertInstanceOf(Effect.WaitCloud.class, model.agents().onCloudRuns(look.requestId(), none));
         assertTrue(soon.delay().compareTo(Duration.ofMinutes(1)) < 0);
         var read = assertInstanceOf(Effect.ReadCloud.class, model.agents().onCloudPoll(soon.requestId()));
@@ -104,7 +103,9 @@ class CloudAssignmentTest {
         var later = assertInstanceOf(
                 Effect.WaitCloud.class,
                 model.agents()
-                        .onCloudRuns(read.requestId(), new CloudRuns(Optional.of(List.of(task)), Map.of(), List.of())));
+                        .onCloudRuns(
+                                read.requestId(),
+                                new CloudRuns(Optional.of(List.of(task)), List.of(), true, List.of())));
         assertEquals(Duration.ofMinutes(1), later.delay());
     }
 
@@ -115,7 +116,7 @@ class CloudAssignmentTest {
         model.update(Command.SAVE);
         var write = assertInstanceOf(Effect.AssignCopilot.class, model.update(Command.OPEN));
         model.agents().onCopilotAssigned(write.requestId(), Optional.empty());
-        var none = new CloudRuns(Optional.of(List.of()), Map.of(), List.of());
+        var none = new CloudRuns(Optional.of(List.of()), List.of(), true, List.of());
         long id = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS))
                 .requestId();
         for (int read = 0; read < 3; read++) {
