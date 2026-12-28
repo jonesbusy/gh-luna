@@ -2728,7 +2728,7 @@ public final class GhLunaApp extends ToolkitApp {
                 Backend backend = runner().tuiRunner().terminal().backend();
                 backend.writeRaw(Clipboard.osc52(copy.text(), env));
                 backend.flush();
-                model.onCopied(AppState.OpenRepo.Note.info("Sent " + copy.what() + " to the terminal's clipboard"));
+                model.onCopied(AppState.OpenRepo.Note.info(Clipboard.sent(copy.what(), copy.text())));
             } catch (IOException | RuntimeException failure) {
                 model.onCopied(
                         AppState.OpenRepo.Note.refused("Could not copy " + copy.what() + ": " + messageOf(failure)));

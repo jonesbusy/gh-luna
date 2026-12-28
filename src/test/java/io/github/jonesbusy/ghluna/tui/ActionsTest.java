@@ -1110,7 +1110,7 @@ class ActionsTest {
         assertEquals("after\noutside\n✗ broken\n" + big, error.text());
         Effect.Copy all = assertInstanceOf(Effect.Copy.class, model.update(Command.WORKTREES, 10, 80, 24));
         assertTrue(all.what().contains("12 lines omitted"));
-        assertTrue(all.what().contains("OSC 52"));
+        assertEquals("the whole log (12 lines omitted)", all.what(), "how it is copied is not known yet");
         model.onCopied(AppState.OpenRepo.Note.info("Copied " + all.what()));
         assertTrue(screen(model).contains("12 lines omitted"));
     }
@@ -1130,6 +1130,174 @@ class ActionsTest {
         model.onCopied(AppState.OpenRepo.Note.info("Copied group"));
         model.update(Command.MOVE_DOWN);
         assertTrue(runPopup(model).log().orElseThrow().note().isEmpty());
+    }
+
+    /** The log of the job under the cursor, read as {@code log} at 80×24. */
+    private static AppModel onLog(JobLog log) {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, press(model, Command.OPEN));
+        model.onJobLog(load.requestId(), LogText.clean(log));
+        return model;
+    }
+
+    private static Effect press(AppModel model, Command command) {
+        return model.update(command, 10, 80, 24);
+    }
+
+    private static String copied(AppModel model, Command command) {
+        return assertInstanceOf(Effect.Copy.class, press(model, command)).text();
+    }
+
+    private static LogView shownLog(AppModel model) {
+        return runPopup(model).log().orElseThrow();
+    }
+
+    private static List<String> numbered(int count) {
+        return IntStream.range(0, count).mapToObj(index -> "line " + index).toList();
+    }
+
+    @Test
+    void copyingAGroupOutsideOneSaysThereIsNone() {
+        AppModel model = onLog(new JobLog(List.of("outside", "##[group]one", "in", "##[endgroup]"), 0, List.of()));
+
+        assertEquals(Effect.NONE, press(model, Command.COPILOT));
+
+        assertEquals(
+                "No group at this line", shownLog(model).note().orElseThrow().text());
+        assertTrue(screen(model).contains("No group at this line"), screen(model));
+    }
+
+    @Test
+    void copyingTheFirstErrorOfALogWithoutOneSaysThereIsNone() {
+        AppModel model = onLog(new JobLog(numbered(3), 0, List.of()));
+
+        assertEquals(Effect.NONE, press(model, Command.EDIT_TITLE));
+
+        assertEquals(
+                "No error in this log", shownLog(model).note().orElseThrow().text());
+    }
+
+    @Test
+    void aGroupLeftOpenEndsAtTheNextOne() {
+        AppModel model = onLog(new JobLog(
+                List.of("##[group]one", "1", "##[group]two", "2", "##[group]three", "3", "##[endgroup]", "after"),
+                0,
+                List.of()));
+
+        assertEquals("▸ one\n1", copied(model, Command.COPILOT));
+        press(model, Command.MARK);
+        press(model, Command.MOVE_DOWN);
+        press(model, Command.MOVE_DOWN);
+        assertEquals("▸ two\n2", copied(model, Command.COPILOT));
+        press(model, Command.END);
+        assertEquals(Effect.NONE, press(model, Command.COPILOT), "the last group is closed before the last line");
+    }
+
+    @Test
+    void aGroupLeftOpenEndsWithItsStep() {
+        // The first group is never closed, and the step below starts with a line outside any group
+        List<String> open = new ArrayList<>(log().lines());
+        open.subList(2, 5).clear();
+        JobLog log = new JobLog(open, 0, log().steps());
+        List<LogText.Line> lines = LogText.parse(log);
+        int with = lines.indexOf(new LogText.Line("with:", LogText.Kind.TEXT, 1));
+        int plain = lines.indexOf(new LogText.Line("[INFO] Building module 1", LogText.Kind.TEXT, 0));
+        assertTrue(with >= 0 && plain > with + 1, lines.toString());
+        assertTrue(lines.get(plain - 1).text().startsWith("━━"), lines.toString());
+
+        AppModel model = onLog(log);
+        press(model, Command.HOME);
+        press(model, Command.MARK);
+        IntStream.range(0, with).forEach(_ -> press(model, Command.MOVE_DOWN));
+        assertEquals("▸ Run actions/checkout@v4\nwith:", copied(model, Command.COPILOT));
+        IntStream.range(with, plain).forEach(_ -> press(model, Command.MOVE_DOWN));
+        assertEquals(Effect.NONE, press(model, Command.COPILOT), "the group of the step above does not reach here");
+    }
+
+    private static String lineAtCursor(AppModel model) {
+        LogView log = shownLog(model);
+        return log.lines()
+                .orElseThrow()
+                .get(log.selection().orElseThrow().cursor())
+                .text();
+    }
+
+    /** Whether the line under the selection's cursor has its first row on screen. */
+    private static void assertCursorShown(AppModel model) {
+        LogView log = shownLog(model);
+        int row = log.layout(AppView.readerTextWidth(80))
+                .lineStarts()
+                .get(log.selection().orElseThrow().cursor());
+        assertTrue(row >= log.scroll() && row < log.scroll() + AppView.readerRows(24), row + " from " + log.scroll());
+    }
+
+    @Test
+    void pageHomeAndEndExtendTheSelection() {
+        AppModel model = onLog(new JobLog(numbered(100), 0, List.of()));
+        int page = AppView.readerRows(24) - 1;
+        press(model, Command.MARK);
+
+        press(model, Command.PAGE_DOWN);
+        assertEquals(new LineSelection(0, page), shownLog(model).selection().orElseThrow());
+        assertEquals(page, shownLog(model).scroll());
+        assertCursorShown(model);
+        assertEquals(String.join("\n", numbered(page + 1)), copied(model, Command.COPY_SHA));
+
+        press(model, Command.MOVE_DOWN);
+        assertEquals(page, shownLog(model).scroll(), "the next arrow does not jump the view back");
+
+        press(model, Command.END);
+        assertEquals(String.join("\n", numbered(100)), copied(model, Command.COPY_SHA));
+        assertCursorShown(model);
+
+        press(model, Command.PAGE_UP);
+        assertEquals(99 - page, shownLog(model).selection().orElseThrow().cursor());
+        assertCursorShown(model);
+
+        press(model, Command.HOME);
+        assertEquals("line 0", copied(model, Command.COPY_SHA));
+        assertEquals(0, shownLog(model).scroll());
+    }
+
+    @Test
+    void pageDownPassesALineLongerThanThePage() {
+        AppModel model = onLog(new JobLog(List.of("wide ".repeat(1000), "next", "last"), 0, List.of()));
+        press(model, Command.MARK);
+
+        press(model, Command.PAGE_DOWN);
+
+        assertEquals("next", lineAtCursor(model));
+        assertCursorShown(model);
+    }
+
+    @Test
+    void theStepKeysExtendTheSelection() {
+        AppModel model = onLog(log());
+        press(model, Command.HOME);
+        press(model, Command.MARK);
+
+        press(model, Command.UNFOLD);
+        assertTrue(lineAtCursor(model).startsWith("━━"), lineAtCursor(model));
+        assertTrue(shownLog(model).selection().orElseThrow().cursor() > 0);
+        assertCursorShown(model);
+
+        press(model, Command.FOLD);
+        assertEquals(0, shownLog(model).selection().orElseThrow().cursor());
+        assertCursorShown(model);
+    }
+
+    @Test
+    void theKeysShownFollowTheSelection() {
+        AppModel model = onLog(new JobLog(numbered(3), 0, List.of()));
+        AppView view = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
+        String wide = Frames.toPlainText(Frames.render(view.render(model.state(), 140, 24), 140, 24));
+        assertTrue(wide.contains("o browser · esc back"), wide);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "scroll")));
+
+        press(model, Command.MARK);
+
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "select")));
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "scroll")));
     }
 
     // Frames

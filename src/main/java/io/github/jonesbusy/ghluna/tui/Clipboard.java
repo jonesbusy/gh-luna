@@ -99,6 +99,16 @@ final class Clipboard {
         return powershell && text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
     }
 
+    /** Some terminals cut an OSC 52 sequence longer than this, or drop it. */
+    private static final int LARGE_BYTES = 100_000;
+
+    /** The note of a text sent as OSC 52; {@code what} names it. Short enough for a popup 80 columns wide. */
+    static String sent(String what, String text) {
+        return text.getBytes(StandardCharsets.UTF_8).length > LARGE_BYTES
+                ? "Sent " + what + ": the terminal may cut it"
+                : "Sent " + what + " to the terminal's clipboard";
+    }
+
     /**
      * The OSC 52 sequence that asks the terminal to copy {@code text}. Inside tmux it is sent twice: bare, for tmux's
      * {@code set-clipboard on}, and wrapped for {@code allow-passthrough}. Either setting is enough, and copying the

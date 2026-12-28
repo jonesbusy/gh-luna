@@ -11,6 +11,16 @@ import org.junit.jupiter.api.Test;
 class ClipboardTest {
 
     @Test
+    void onlyALargeTextSentToTheTerminalMayBeCut() {
+        assertEquals("Sent the whole log to the terminal's clipboard", Clipboard.sent("the whole log", "short"));
+
+        String large = Clipboard.sent("the whole log (123456 lines omitted)", "x".repeat(100_001));
+
+        assertEquals("Sent the whole log (123456 lines omitted): the terminal may cut it", large);
+        assertTrue(large.length() < AppView.readerTextWidth(80), "it shows whole in a popup at 80 columns");
+    }
+
+    @Test
     void eachSystemHasItsCommand() {
         assertEquals(List.of(List.of("pbcopy")), Clipboard.commands("Mac OS X", Map.of()));
         assertEquals(List.of(List.of(Executables.system("clip"))), Clipboard.commands("Windows 11", Map.of()));

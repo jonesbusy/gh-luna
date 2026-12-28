@@ -3151,12 +3151,15 @@ public final class AppView {
         List<String> choices = log.live().isPresent()
                 ? List.of(" ↑↓ scroll · end follow · o browser · esc back")
                 : log.selection().isPresent()
-                        ? List.of(" ↑↓ select · y copy · esc clear")
+                        ? List.of(" ↑↓ select · y copy · o browser · esc clear", " ↑↓ select · y copy · esc clear")
                         : agent
                                 ? List.of(
+                                        " ↑↓ scroll · ←→ step · y copy · : explain or fix · o browser · esc back",
                                         " ↑↓ scroll · ←→ step · y copy · : explain or fix · esc back",
                                         " ↑↓ scroll · y copy · : explain or fix · esc back")
-                                : List.of(" ↑↓ scroll · ←→ step · y copy · esc back");
+                                : List.of(
+                                        " ↑↓ scroll · ←→ step · y copy · o browser · esc back",
+                                        " ↑↓ scroll · ←→ step · y copy · esc back");
         int room = readerTextWidth(width) - CharWidth.of(position);
         String keys = choices.stream()
                 .filter(choice -> CharWidth.of(choice) <= room)
@@ -3174,11 +3177,7 @@ public final class AppView {
             return KeyMap.FOLLOW_HINTS;
         }
         List<KeyMap.Hint> hints = agent ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
-        return log.selection().isEmpty()
-                ? hints
-                : hints.stream()
-                        .map(hint -> hint.key().equals("esc") ? new KeyMap.Hint("esc", "clear selection") : hint)
-                        .toList();
+        return log.selection().isEmpty() ? hints : KeyMap.selecting(hints);
     }
 
     /**

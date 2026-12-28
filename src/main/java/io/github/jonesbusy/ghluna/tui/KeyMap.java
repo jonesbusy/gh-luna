@@ -338,6 +338,18 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** {@code hints} of a log while lines are selected: the arrows extend the selection, and space or Esc ends it. */
+    static List<Hint> selecting(List<Hint> hints) {
+        return hints.stream()
+                .map(hint -> switch (hint.key()) {
+                    case "↑↓" -> new Hint("↑↓", "select");
+                    case "space" -> new Hint("space", "end selection");
+                    case "esc" -> new Hint("esc", "clear selection");
+                    default -> hint;
+                })
+                .toList();
+    }
+
     /** The steps of a job that still runs: End follows the step that runs again. */
     public static final List<Hint> FOLLOW_HINTS = List.of(
             new Hint("↑↓", "scroll"),
