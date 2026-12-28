@@ -131,16 +131,18 @@ public class CloudAgentClient {
         return runs(repos, _ -> {});
     }
 
-    /** Each part makes a cumulative snapshot available before the rest of the read finishes, one at a time. */
+    /**
+     * Each page of tasks, then the reviews at once, makes a cumulative snapshot available before the rest of the read
+     * finishes, one at a time.
+     */
     public CloudRuns runs(List<RepoRef> repos, Consumer<CloudRuns> progress) throws IOException {
         Token token = http.token();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Discovery discovery = new Discovery(token, progress, pool);
+            Discovery discovery = new Discovery(token, progress, pool, repos.size() + 1);
             Map<String, Future<?>> asked = new LinkedHashMap<>();
-            asked.put("your reviews", pool.submit(() -> discovery.reviewed(reviews(Optional.empty()))));
+            asked.put("your reviews", pool.submit(() -> discovery.readReviews(Optional.empty())));
             repos.forEach(repo -> asked.put(
-                    "reviews of " + repo.fullName(),
-                    pool.submit(() -> discovery.reviewed(reviews(Optional.of(repo))))));
+                    "reviews of " + repo.fullName(), pool.submit(() -> discovery.readReviews(Optional.of(repo)))));
 
             discovery.readTasks();
             for (var each : asked.entrySet()) {
@@ -166,12 +168,14 @@ public class CloudAgentClient {
         private final List<String> failures = new ArrayList<>();
         private boolean answered;
         private boolean reviewsWhole = true;
+        private int reviewReads;
 
-        Discovery(Token token, Consumer<CloudRuns> progress, ExecutorService pool) {
+        Discovery(Token token, Consumer<CloudRuns> progress, ExecutorService pool, int reviewReads) {
             this.token = token;
             this.progress = progress;
             this.pool = pool;
             this.repositories = names(token);
+            this.reviewReads = reviewReads;
         }
 
         synchronized CloudRuns snapshot() throws IOException {
@@ -180,19 +184,41 @@ public class CloudAgentClient {
             }
             return new CloudRuns(
                     answered ? Optional.of(List.copyOf(tasks.values())) : Optional.empty(),
-                    reviews.values().stream()
-                            .sorted(Comparator.comparing(CloudRun::created).reversed())
-                            .limit(REVIEWS_LIMIT)
-                            .toList(),
+                    newestReviews(),
                     reviewsWhole,
                     failures);
         }
 
-        /** The same pull request can come from several reads. */
-        synchronized Void reviewed(List<CloudRun> found) throws IOException {
-            found.forEach(run -> reviews.putIfAbsent(run.id(), run));
-            progress.accept(snapshot());
+        Void readReviews(Optional<RepoRef> repo) throws IOException {
+            List<CloudRun> found;
+            try {
+                found = reviews(repo);
+            } catch (IOException | RuntimeException failure) {
+                reviewed(List.of());
+                throw failure;
+            }
+            reviewed(found);
             return null;
+        }
+
+        /** The same pull request can come from several reads. */
+        private synchronized void reviewed(List<CloudRun> found) throws IOException {
+            found.forEach(run -> reviews.putIfAbsent(run.id(), run));
+            reviewReads--;
+            if (reviewReads == 0) {
+                progress.accept(snapshot());
+            }
+        }
+
+        /** None until every read answered: an old review would show, then go once newer ones fill the limit. */
+        private List<CloudRun> newestReviews() {
+            if (reviewReads > 0) {
+                return List.of();
+            }
+            return reviews.values().stream()
+                    .sorted(Comparator.comparing(CloudRun::created).reversed())
+                    .limit(REVIEWS_LIMIT)
+                    .toList();
         }
 
         synchronized void reviewsFailed(String why) {

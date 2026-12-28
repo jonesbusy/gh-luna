@@ -324,6 +324,28 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
+    void aReviewPastTheLimitNeverShowsWhileTheOthersAreRead() throws IOException {
+        mine(IntStream.range(1, CloudAgentClient.REVIEWS_LIMIT)
+                .mapToObj(at -> pull(100 + at, asked("octocat", REVIEWER, ASKED.plusSeconds(at)), "", ""))
+                .toArray(String[]::new));
+        in(
+                REPO,
+                pull(1, asked("octocat", REVIEWER, ASKED.minusSeconds(2)), "", ""),
+                pull(2, asked("octocat", REVIEWER, ASKED.minusSeconds(1)), "", ""));
+        List<CloudRuns> partial = Collections.synchronizedList(new ArrayList<>());
+        List<CloudRun> last = client().runs(List.of(REPO), partial::add).reviews();
+        assertEquals(CloudAgentClient.REVIEWS_LIMIT, last.size());
+        assertEquals("octocat/gh-luna#2", last.getLast().id());
+        assertEquals(
+                List.of(last),
+                partial.stream()
+                        .map(CloudRuns::reviews)
+                        .filter(reviews -> !reviews.isEmpty())
+                        .distinct()
+                        .toList());
+    }
+
+    @Test
     void onePullRequestThatCannotBeReadHidesNoOther() throws IOException {
         String found = reviews("null", pull(4, asked("octocat", REVIEWER, ASKED), "", ""));
         graphqlWhen.add(Map.entry(
@@ -350,7 +372,7 @@ class CloudAgentClientTest extends FakeGitHub {
         List<CloudRuns> partial = Collections.synchronizedList(new ArrayList<>());
         CloudRuns result = client().runs(List.of(REPO), partial::add);
         assertTrue(result.failures().isEmpty());
-        assertEquals(4, partial.size(), "two pages of tasks and two reads of reviews, each shown as it arrives");
+        assertEquals(3, partial.size(), "each page of tasks as it arrives, and the reviews at once");
         assertEquals(
                 List.of(1, 2),
                 partial.stream()
