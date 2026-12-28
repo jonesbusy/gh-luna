@@ -576,13 +576,74 @@ class ActionsClientTest {
     void approvingARunPostsToItsApproveEndpoint() throws IOException {
         reply("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve", 201, "");
 
-        client().approve(REPO, 45979952124L);
+        client().approve(REPO, ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN)));
 
         assertTrue(
                 requests.contains("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve"), requests.toString());
         assertEquals(
                 Optional.of("Bearer fake-test-token"),
                 authorizations.get("/repos/octocat/gh-luna/actions/runs/45979952124/approve"));
+    }
+
+    private static final String COPILOT_RUN = """
+            {"id":901,"workflow_id":7,"name":"CI","run_number":12,"head_branch":"copilot/copy-log",
+             "event":"pull_request","status":"completed","conclusion":"action_required",
+             "actor":{"login":"octocat"},"repository":{"full_name":"octocat/gh-luna"},
+             "head_repository":{"full_name":"octocat/gh-luna"},
+             "head_commit":{"author":{"name":"octocat"},"message":"feat: copy\\n\\nCo-authored-by: \
+            copilot-swe-agent[bot] <198982749+Copilot@users.noreply.github.com>"}}""";
+
+    private static final String RERUN = "POST /repos/octocat/gh-luna/actions/runs/901/rerun";
+
+    private static WorkflowRun copilotRun() throws IOException {
+        return ActionsClient.run(GitHubHttp.JSON.readTree(COPILOT_RUN));
+    }
+
+    @Test
+    void theOriginOfARunTellsAForkFromCopilotAndFromTheRepository() throws IOException {
+        assertEquals(WorkflowRun.Origin.COPILOT, copilotRun().origin());
+        assertEquals(
+                WorkflowRun.Origin.REPOSITORY,
+                ActionsClient.run(GitHubHttp.JSON.readTree(COPILOT_RUN.replace("Co-authored-by", "Thanks")))
+                        .origin());
+        assertEquals(
+                WorkflowRun.Origin.FORK,
+                ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN)).origin());
+    }
+
+    @Test
+    void aRunHeldInTheRepositoryIsReRunSinceGitHubApprovesForksOnly() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/901", 200, COPILOT_RUN);
+        reply(RERUN, 201, "{}");
+
+        client().approve(REPO, copilotRun());
+
+        assertTrue(requests.contains(RERUN), requests.toString());
+        assertFalse(requests.stream().anyMatch(request -> request.endsWith("/approve")), requests.toString());
+    }
+
+    @Test
+    void aRunApprovedMeanwhileIsNotRunTwice() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/901", 200, COPILOT_RUN.replace("action_required", "success"));
+
+        WorkflowRun held = copilotRun();
+        IOException refused = assertThrows(IOException.class, () -> client().approve(REPO, held));
+
+        assertEquals("CI #12 no longer waits for approval", refused.getMessage());
+        assertFalse(requests.contains(RERUN), requests.toString());
+    }
+
+    @Test
+    void aRefusedReRunNamesThePageThatApproves() throws IOException {
+        reply("GET /repos/octocat/gh-luna/actions/runs/901", 200, COPILOT_RUN);
+        reply(RERUN, 403, "{\"message\":\"Unable to re-run\"}");
+
+        WorkflowRun held = copilotRun();
+        IOException refused = assertThrows(IOException.class, () -> client().approve(REPO, held));
+
+        assertEquals(
+                "Unable to re-run. GitHub may accept this approval only on the pull request's page",
+                refused.getMessage());
     }
 
     @Test

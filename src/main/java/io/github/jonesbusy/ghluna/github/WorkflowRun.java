@@ -19,6 +19,7 @@ import java.util.Optional;
  *     when GitHub did not say
  * @param sha the commit it ran on, empty when GitHub did not say
  * @param path the file of its workflow, empty when GitHub did not say
+ * @param origin whose code it runs, which decides how a held run is approved
  */
 public record WorkflowRun(
         long id,
@@ -37,7 +38,18 @@ public record WorkflowRun(
         String url,
         String headRepo,
         String sha,
-        String path) {
+        String path,
+        Origin origin) {
+
+    /** Where the code of a run comes from. */
+    public enum Origin {
+        /** Another repository, or GitHub did not say. */
+        FORK,
+        /** A branch of the repository itself. */
+        REPOSITORY,
+        /** A branch of the repository itself, its head commit written by Copilot cloud agent. */
+        COPILOT
+    }
 
     public WorkflowRun {
         headRepo = headRepo == null ? "" : headRepo;
@@ -45,9 +57,14 @@ public record WorkflowRun(
         path = path == null ? "" : path;
     }
 
+    /** Whether its code comes from another repository, as far as GitHub said. */
+    public boolean fromFork() {
+        return origin == Origin.FORK;
+    }
+
     /**
      * Whether the run waits for a maintainer to approve it, as GitHub holds a run from a fork whose author is new to
-     * the repository. It has no job and no check run until then.
+     * the repository, or one of Copilot cloud agent. It has no job and no check run until then.
      */
     public boolean awaitsApproval() {
         return ACTION_REQUIRED.equals(state);
@@ -78,7 +95,8 @@ public record WorkflowRun(
                 url,
                 headRepo,
                 sha,
-                path);
+                path,
+                origin);
     }
 
     /** Whether GitHub can still cancel it: it is queued or runs, and no cancel was asked for yet. */
@@ -110,7 +128,8 @@ public record WorkflowRun(
                 url,
                 headRepo,
                 sha,
-                path);
+                path,
+                origin);
     }
 
     /**

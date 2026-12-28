@@ -51,7 +51,9 @@ final class RunApprovalText {
         String of = approval.pull()
                 .map(number -> " of #" + number)
                 .orElse(" of " + runs.getFirst().branch());
-        String from = approval.source().isBlank() ? "" : " from " + approval.source();
+        String from = !approval.fromFork()
+                ? " from this repository"
+                : approval.source().isBlank() ? "" : " from " + approval.source();
         String by = approval.author().isBlank() ? "" : " by " + approval.author();
         return "Approve " + what + of + from + by + "?";
     }
@@ -81,6 +83,12 @@ final class RunApprovalText {
                 Level.WARNING,
                 "Approving runs code written by " + who + " on this repository's runners. Read "
                         + (diffKey ? "the diff (v)" : "the pull request's diff") + " first."));
+        if (!approval.fromFork()) {
+            cautions.add(new Caution(
+                    Level.WARNING,
+                    "Its branch is in this repository, not in a fork: the run may read the secrets and get write"
+                            + " access."));
+        }
         if (approval.pull().isEmpty()) {
             cautions.add(new Caution(
                     Level.WARNING,

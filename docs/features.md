@@ -794,16 +794,22 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   from some tokens only (not from a classic personal access token), and gh-luna shows GitHub's answer when it refuses.
   A commit status cannot be re-run, and a check still running is refused. The checks are read again a few seconds
   after GitHub accepts, once the new run has started.
-- **Workflow runs awaiting approval:** GitHub holds the workflow runs of a pull request from a fork until a maintainer
-  approves them, typically when the author is new to the repository. A held run has no check yet, so the checks tile
+- **Workflow runs awaiting approval:** GitHub holds the workflow runs of a pull request until a maintainer approves
+  them in two cases: it comes from a fork, typically when the author is new to the repository, or Copilot cloud agent
+  wrote it and the repository keeps *Require approval for workflow runs*. A held run has no check yet, so the checks tile
   says `! 1 workflow run awaits approval` where it would otherwise say no checks were reported. `C` lists the held runs
-  above the checks, with the fork their code comes from, and `a` there proposes to approve them all. The confirmation
+  above the checks, with the fork their code comes from or Copilot as their author, and `a` there proposes to approve them all. The confirmation
   names the runs, the fork and the author, and warns that approving runs the author's code on the repository's
   runners. It also reads the pull request's files: a change under `.github/` (workflows, actions, their settings) is
   named in red, since the run follows those files as the pull request wrote them. When the files cannot all be read,
   it says so rather than reporting no change. GitHub lists only the first 3000 files of a pull request: past them, the
   confirmation names the changes it found and says the other files were not checked. Approving needs `Actions: Read and write`. The checks are read again a
-  few seconds after GitHub accepts, once the approved runs have started.
+  few seconds after GitHub accepts, once the approved runs have started. GitHub's approve call takes runs from a fork
+  only, so a run held on a branch of the repository itself, as Copilot's are, is started with a re-run, after checking
+  that it still waits. The confirmation then also warns that the run may read the repository's secrets and get write
+  access. GitHub does not document this use of a re-run: when it refuses, the message says to approve on the page of the
+  pull request, which `o` opens while there is no check to open. `R` with no check to re-run says that the runs wait
+  and that `a` approves them.
 - **Merge popup:** `m` lists the merges the pull request accepts now, one row per method the repository allows
   (merge commit, squash, rebase). Where a required review or check is still missing and the repository allows
   auto-merge, it offers auto-merge with each method; where auto-merge is on, it offers to turn it off. An admin, or
@@ -1030,9 +1036,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   number, keeps the run from being proposed. The runs are read again a few seconds later; a tab narrowed to another
   workflow narrows to the one just started, so its new run shows.
 - **Approve a held run:** a run GitHub holds for a maintainer shows `✗ action required`. `a` on it finds its open pull
-  request from the fork's branch, then asks for confirmation with the same warning as the
+  request from the run's branch, then asks for confirmation with the same warning as the
   [pull request screen](#pull-requests): the fork, the author, and any change under `.github/`. When no open pull
-  request matches, the confirmation says so.
+  request matches, the confirmation says so. A run of Copilot cloud agent is started with a re-run, as there, and `o` in
+  the popup opens its pull request when GitHub refuses.
 - **Failed jobs:** `:` in the log of a failed job asks a coding agent to explain it or to fix it. See
   [start from a failed job](#start-from-a-failed-job).
 - **Job logs:** opened at the first error, of the job or of the step you chose. Each step of the job has a heading with
@@ -1885,8 +1892,9 @@ The full list of writes:
   /repos/{repo}/actions/jobs/{id}/rerun`), the failed jobs of a finished run (`POST
   /repos/{repo}/actions/runs/{id}/rerun-failed-jobs`) or all its jobs (`POST /repos/{repo}/actions/runs/{id}/rerun`),
   approve a workflow run
-  GitHub holds for a maintainer (from a fork's pull request), after a warning that names its author, its fork and any
-  change under `.github/`.
+  GitHub holds for a maintainer, after a warning that names its author, its fork and any change under `.github/`: `POST
+  /repos/{repo}/actions/runs/{id}/approve` for a fork's pull request, the `rerun` call above for one held in the
+  repository itself, as Copilot cloud agent's are.
 - **Cancel a workflow run:** cancel one queued or running run you confirm
   (`POST /repos/{repo}/actions/runs/{run_id}/cancel`), never a force-cancel.
 

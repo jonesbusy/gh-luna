@@ -79,7 +79,8 @@ class CancelRunTest {
                 run.url(),
                 run.headRepo(),
                 run.sha(),
-                run.path());
+                run.path(),
+                WorkflowRun.Origin.FORK);
     }
 
     /** The popup of the running run, cancelled from it and accepted: the reads that follow. */

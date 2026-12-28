@@ -3268,7 +3268,7 @@ public final class GhLunaApp extends ToolkitApp {
         List<WorkflowRun> runs = approval.runs();
         List<Optional<Exception>> refusals = throttledAll(runs, BULK_PARALLELISM, held -> {
             try {
-                actions.approve(repo, held.id());
+                actions.approve(repo, held);
                 return Optional.<Exception>empty();
             } catch (IOException | RuntimeException refused) {
                 return Optional.of(refused);
