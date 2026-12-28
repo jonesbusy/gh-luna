@@ -2,7 +2,7 @@
 ╭ Agents 4 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
 │   ? needs you ✦ task      no repository      Which one?                   4h │
 │   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
-│   ✓ done      ✦ review    octocat/gh-luna    Code review                  1h │
+│   ✓ done      ✦ review    octocat/gh-luna    #41 Sort the inbox           1h │
 │ › ✓ done      ✦ cloud     octocat/other      #7 Fix the native b...       2h │
 │                                                                              │
 │ ╭ ✦ Copilot cloud ─────────────────────────────────────────────────────────╮ │

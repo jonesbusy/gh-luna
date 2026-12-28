@@ -3,22 +3,22 @@
 │   ? needs you ✦ task      no repository      Which one?                   4h │
 │   ✓ done      Claude Code octocat/gh-luna    How is gh-luna built?       now │
 │   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
-│ › ✓ done      ✦ review    octocat/gh-luna    Code review                  1h │
+│ › ✓ done      ✦ review    octocat/gh-luna    #41 Sort the inbox           1h │
 │   ✓ done      ✦ cloud     octocat/other      #7 Fix the native b...       2h │
-│                                                                              │
 │ ╭ ✦ Copilot review ────────────────────────────────────────────────────────╮ │
-│ │ Code review                                                              │ │
+│ │ Sort the inbox                                                           │ │
 │ │ Repo    octocat/gh-luna                                                  │ │
+│ │ PR      #41 open                                                         │ │
+│ │ Branch  copilot/fix                                                      │ │
 │ │ State   ✓ done · started 2h ago · changed 1h ago                         │ │
-│ │ GitHub does not say which pull request this review is about.             │ │
+│ │ The review itself is on the pull request.                                │ │
 │ │                                                                          │ │
-│ │  o  GitHub    del  remove    g  repository    r  refresh    esc  close   │ │
+│ │  o  GitHub    J  pull request    del  remove    esc  close               │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Run ─────────────────────────────────────────────────────────────────────────╮
-│ Code review                                                                  │
+│ #41 Sort the inbox                                                           │
 │ Copilot review · octocat/gh-luna · runs on GitHub, not on this machine       │
-│ ✓ done · started 2h ago · changed 1h ago · GitHub does not say which pull... │
+│ ✓ done · started 2h ago · changed 1h ago · PR #41 open                       │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  close  o  GitHub  O  copy  del  remove  r  refresh  q  quit
+  esc  close  o  GitHub  O  copy  J  pull request  r  refresh  q  quit

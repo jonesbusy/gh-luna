@@ -8,11 +8,11 @@ import java.util.Optional;
 /**
  * Work of Copilot on GitHub's side, as GitHub lists it: gh-luna started no process for it and has no folder of it.
  *
- * @param id the task's id, or the id of the workflow run of a review
+ * @param id the task's id, or the pull request of a review: its last request is the one listed
  * @param repo empty for a task about no repository, or one whose name the token cannot read
  * @param branch the branch it works on, when GitHub names one of its own
  * @param pull the pull request it opened or reviews, when GitHub says which
- * @param url its page on GitHub
+ * @param url its page on GitHub: the pull request for a review not given
  */
 public record CloudRun(
         Kind kind,
@@ -26,7 +26,7 @@ public record CloudRun(
         Optional<Pull> pull,
         String url) {
 
-    /** The coding agent and the reviewer are distinct: GitHub lists the first as tasks, the second as workflow runs. */
+    /** The coding agent and the reviewer are distinct: GitHub lists the first as tasks, the second on pull requests. */
     public enum Kind {
         TASK,
         REVIEW
@@ -52,22 +52,6 @@ public record CloudRun(
             }
             return UNKNOWN;
         }
-
-        /** The state of a workflow run, which has a conclusion once it completed. */
-        static State ofRun(String status, String conclusion) {
-            return switch (status) {
-                case "completed" ->
-                    switch (conclusion) {
-                        case "success", "neutral", "skipped" -> COMPLETED;
-                        case "cancelled" -> CANCELLED;
-                        case "timed_out" -> TIMED_OUT;
-                        default -> FAILED;
-                    };
-                case "in_progress" -> IN_PROGRESS;
-                case "queued", "requested", "waiting", "pending" -> QUEUED;
-                default -> UNKNOWN;
-            };
-        }
     }
 
     /** @param state as GitHub writes it, in lower case: {@code open}, {@code closed} or {@code merged} */
@@ -79,7 +63,7 @@ public record CloudRun(
         Objects.requireNonNull(state, "state");
     }
 
-    /** What tells it from any other, a task and a workflow run included. */
+    /** What tells it from any other, a task and a review included. */
     public String key() {
         return kind.name() + ":" + id;
     }

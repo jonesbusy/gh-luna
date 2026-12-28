@@ -1,23 +1,27 @@
 package io.github.jonesbusy.ghluna.github;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** Copilot's work on GitHub, in the shapes GitHub answered with in December 2026. */
 class CloudAgentClientTest extends FakeGitHub {
 
     private static final String TASKS = "/agents/tasks";
-    private static final String REPO_TASKS = "/agents/repos/octocat/gh-luna/tasks";
     private static final String RUNS = "/repos/octocat/gh-luna/actions/runs";
 
     private CloudAgentClient client() {
@@ -39,7 +43,50 @@ class CloudAgentClientTest extends FakeGitHub {
                  "updated_at":"2026-12-15T11:53:28Z","html_url":"https://github.com/octocat/gh-luna/actions/runs/%d"}""".formatted(id, path, branch, status, conclusion, id);
     }
 
-    private static final String REVIEWER = "dynamic/agents/copilot-pull-request-reviewer";
+    private static final String REVIEWER = "copilot-pull-request-reviewer";
+    private static final String ERROR = "Copilot encountered an error and was unable to review this pull request.";
+
+    /** No review anywhere, unless a test says otherwise after it. */
+    @BeforeEach
+    void noReview() {
+        reply("POST", "/graphql", 200, reviews(""));
+    }
+
+    private static String reviews(String... pulls) {
+        return """
+                {"data":{"viewer":{"login":"octocat"},"reviewed":{"nodes":[%s]},"asked":{"nodes":[]},
+                 "repository":{"pullRequests":{"nodes":[]}}}}""".formatted(String.join(",", pulls));
+    }
+
+    /** What the search on the pull requests of the user finds, then the one on a repository. */
+    private void mine(String... pulls) {
+        graphqlWhen.add(Map.entry(List.of("involves:@me"), reviews(pulls)));
+    }
+
+    private void in(RepoRef repo, String... pulls) {
+        graphqlWhen.add(Map.entry(List.of("repo:" + repo.fullName() + " "), reviews(pulls)));
+    }
+
+    private static String pull(int number, String requests, String pending, String answers) {
+        return """
+                {"number":%d,"title":"Edit %d","state":"OPEN","url":"https://github.com/octocat/gh-luna/pull/%d",
+                 "headRefName":"feat/x","repository":{"nameWithOwner":"octocat/gh-luna"},
+                 "timelineItems":{"nodes":[%s]},"reviewRequests":{"nodes":[%s]},"reviews":{"nodes":[%s]}}""".formatted(number, number, number, requests, pending, answers);
+    }
+
+    private static String asked(String actor, String reviewer, Instant at) {
+        return """
+                {"createdAt":"%s","actor":{"login":"%s"},"requestedReviewer":{"login":"%s"}}""".formatted(at, actor, reviewer);
+    }
+
+    private static String answer(Instant at, String text) {
+        return """
+                {"url":"https://github.com/review/%d","submittedAt":"%s","bodyText":"%s"}""".formatted(at.getEpochSecond(), at, text);
+    }
+
+    private static final String PENDING = "{\"requestedReviewer\":{\"login\":\"" + REVIEWER + "\"}}";
+    private static final Instant ASKED = Instant.parse("2026-12-15T11:49:07Z");
+    private static final Instant ANSWERED = Instant.parse("2026-12-15T11:53:36Z");
 
     @Test
     void aTaskIsNamedByItsPullRequestAndItsRepositoryAndAnArchivedOneIsLeftOut() throws IOException {
@@ -59,9 +106,9 @@ class CloudAgentClientTest extends FakeGitHub {
                                 task("d", 8, "new_state", "null", ""))
                         + "]}");
         reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
-        reply("POST", "/graphql", 200, """
+        graphqlWhen.add(Map.entry(List.of("nodes(ids:"), """
                 {"data":{"nodes":[{"id":"PR_1","author":{"__typename":"Bot","login":"copilot-swe-agent"},"number":22,"title":"Fix it","state":"MERGED",
-                 "repository":{"nameWithOwner":"octocat/gh-luna"}},null]},"errors":[{"message":"one is gone"}]}""");
+                 "repository":{"nameWithOwner":"octocat/gh-luna"}},null]},"errors":[{"message":"one is gone"}]}"""));
 
         CloudRuns found = client().runs(List.of());
 
@@ -116,11 +163,12 @@ class CloudAgentClientTest extends FakeGitHub {
                  "title":"Fix it","state":"OPEN","repository":{"nameWithOwner":"octocat/gh-luna"},
                  "assignedActors":{"nodes":[{"__typename":"User"},{"__typename":"Bot","login":"copilot-swe-agent"}]}}]}}""";
         reply("GET", "/repos/octocat/gh-luna/pulls", 200, rest);
-        reply("POST", "/graphql", 200, graphql);
+        graphqlWhen.add(Map.entry(List.of("nodes(ids:"), graphql));
         assertEquals(List.of(true, true), byTheAgent());
 
         reply("GET", "/repos/octocat/gh-luna/pulls", 200, rest.replace("Copilot", "dependabot[bot]"));
-        reply("POST", "/graphql", 200, graphql.replace("copilot-swe-agent", "dependabot"));
+        graphqlWhen.clear();
+        graphqlWhen.add(Map.entry(List.of("nodes(ids:"), graphql.replace("copilot-swe-agent", "dependabot")));
         assertEquals(List.of(false, false), byTheAgent());
     }
 
@@ -142,7 +190,7 @@ class CloudAgentClientTest extends FakeGitHub {
                                 ",",
                                 run(1, agent, "copilot/fix", "completed", "\"success\""),
                                 run(2, agent, "copilot/other", "in_progress", "null"),
-                                run(3, REVIEWER, "copilot/fix", "in_progress", "null"),
+                                run(3, "dynamic/agents/" + REVIEWER, "copilot/fix", "in_progress", "null"),
                                 run(4, agent, "copilot/fix", "in_progress", "null"))
                         + "]}");
         reply("POST", RUNS + "/4/cancel", 202, "{}");
@@ -172,7 +220,7 @@ class CloudAgentClientTest extends FakeGitHub {
         reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
         assertTrue(
                 client().runs(List.of()).tasks().orElseThrow().getFirst().pull().isEmpty());
-        assertTrue(requests.stream().noneMatch(request -> request.contains("graphql")));
+        assertTrue(bodies.stream().noneMatch(body -> body.contains("nodes(ids:")));
     }
 
     @Test
@@ -187,36 +235,101 @@ class CloudAgentClientTest extends FakeGitHub {
         assertEquals(1, requests.stream().filter("GET /repositories/7"::equals).count());
     }
 
-    @Test
-    void onlyAReviewWithOneExplicitPullRequestLinksToIt() throws IOException {
+    private List<CloudRun> reviewed(List<RepoRef> repos) throws IOException {
         reply("GET", TASKS, 200, "{\"tasks\":[]}");
-        reply("GET", REPO_TASKS, 200, "{\"tasks\":[]}");
-        reply(
-                "GET",
-                RUNS,
-                200,
-                "{\"workflow_runs\":["
-                        + String.join(
-                                ",",
-                                run(4, REVIEWER, "main", "in_progress", "null"),
-                                run(3, REVIEWER, "feat/x", "completed", "\"success\"")
-                                        .replace("[]", "[{\"number\":27}]"),
-                                run(2, "dynamic/copilot-swe-agent/copilot", "copilot/y", "completed", "\"success\""),
-                                run(1, REVIEWER, "feat/x", "completed", "\"failure\"")
-                                        .replace("[]", "[{\"number\":27},{\"number\":28}]"))
-                        + "]}");
-        reply("POST", "/graphql", 200, """
-                {"data":{"repository":{"p27":{"number":27,"title":"Edit more","state":"MERGED"}}}}""");
+        CloudRuns found = client().runs(repos);
+        assertEquals(List.of(), found.failures());
+        assertTrue(found.reviewsWhole());
+        return found.reviews();
+    }
 
-        List<CloudRun> reviews = client().runs(List.of(REPO)).reviews().get(REPO);
+    @Test
+    void visitingARepositoryListsOnlyTheReviewsTheUserAskedForThere() throws IOException {
+        String done = answer(ANSWERED, "Changes recommended");
+        in(
+                REPO,
+                pull(1, asked("someone", REVIEWER, ASKED), "", done),
+                pull(2, "", "", done),
+                pull(3, asked("octocat", "someone", ASKED), "", done),
+                pull(4, asked("octocat", REVIEWER, ASKED), "", done));
 
-        assertEquals(List.of("4", "3", "1"), reviews.stream().map(CloudRun::id).toList());
-        assertEquals(CloudRun.State.IN_PROGRESS, reviews.get(0).state());
-        assertEquals(Optional.empty(), reviews.get(0).pull(), "never the pull request of the default branch's commit");
-        assertEquals(27, reviews.get(1).pull().orElseThrow().ref().number());
-        assertEquals("Edit more", reviews.get(1).title());
-        assertEquals(CloudRun.State.FAILED, reviews.get(2).state());
-        assertTrue(reviews.get(2).pull().isEmpty(), "the branch is the same but the link is ambiguous");
+        List<CloudRun> reviews = reviewed(List.of(REPO));
+
+        assertEquals(
+                List.of("octocat/gh-luna#4"),
+                reviews.stream().map(CloudRun::id).toList(),
+                "neither a review asked by someone else, nor an automatic one, nor a request to a person");
+        CloudRun review = reviews.getFirst();
+        assertEquals(CloudRun.State.COMPLETED, review.state());
+        assertEquals("Edit 4", review.title());
+        assertEquals(4, review.pull().orElseThrow().ref().number());
+        assertEquals(ASKED, review.created());
+        assertEquals(ANSWERED, review.updated());
+        assertEquals("https://github.com/review/" + ANSWERED.getEpochSecond(), review.url());
+        assertTrue(requests.stream()
+                .noneMatch(asked -> asked.contains("/actions/runs") || asked.contains("/agents/repos")));
+    }
+
+    @Test
+    void aReviewIsFoundWithoutVisitingItsRepositoryAndListedOnce() throws IOException {
+        String pull = pull(4, asked("octocat", REVIEWER, ASKED), "", answer(ANSWERED, "Fine"));
+        mine(pull);
+        assertEquals(1, reviewed(List.of()).size());
+        in(REPO, pull);
+        assertEquals(1, reviewed(List.of(REPO)).size());
+    }
+
+    @Test
+    void aRequestTheSearchDoesNotKnowYetIsFoundOnThePullRequestsChangedLast() throws IOException {
+        String fresh = pull(5, asked("octocat", REVIEWER, Instant.now()), PENDING, "");
+        graphqlWhen.add(Map.entry(
+                List.of("repo:octocat/gh-luna "),
+                reviews("").replace("\"pullRequests\":{\"nodes\":[]", "\"pullRequests\":{\"nodes\":[" + fresh + "]")));
+        CloudRun review = reviewed(List.of(REPO)).getFirst();
+        assertEquals(CloudRun.State.IN_PROGRESS, review.state());
+        assertEquals("https://github.com/octocat/gh-luna/pull/5", review.url());
+    }
+
+    @Test
+    void theStateOfAReviewComesFromWhatFollowedTheLastRequestOfTheUser() throws IOException {
+        Instant recent = Instant.now().minus(Duration.ofMinutes(5));
+        String again = asked("octocat", REVIEWER, ASKED) + "," + asked("octocat", REVIEWER, recent);
+        String old = answer(ANSWERED, "Fine");
+        for (Map.Entry<String, CloudRun.State> each : Map.of(
+                        pull(1, again, PENDING, old), CloudRun.State.IN_PROGRESS,
+                        pull(1, asked("octocat", REVIEWER, ASKED), PENDING, ""), CloudRun.State.TIMED_OUT,
+                        pull(1, again, "", old), CloudRun.State.CANCELLED,
+                        pull(1, again, "", old + "," + answer(recent.plusSeconds(60), ERROR)), CloudRun.State.FAILED,
+                        pull(
+                                        1,
+                                        asked("octocat", REVIEWER, ASKED) + "," + asked("someone", REVIEWER, recent),
+                                        PENDING,
+                                        old),
+                                CloudRun.State.COMPLETED)
+                .entrySet()) {
+            graphqlWhen.clear();
+            mine(each.getKey());
+            assertEquals(each.getValue(), reviewed(List.of()).getFirst().state(), each.getKey());
+        }
+    }
+
+    @Test
+    void theReviewsAskedForLastAreKept() throws IOException {
+        mine(IntStream.rangeClosed(1, CloudAgentClient.REVIEWS_LIMIT + 5)
+                .mapToObj(at -> pull(at, asked("octocat", REVIEWER, ASKED.plusSeconds(at)), "", ""))
+                .toArray(String[]::new));
+        List<CloudRun> reviews = reviewed(List.of());
+        assertEquals(CloudAgentClient.REVIEWS_LIMIT, reviews.size());
+        assertEquals("octocat/gh-luna#25", reviews.getFirst().id());
+    }
+
+    @Test
+    void onePullRequestThatCannotBeReadHidesNoOther() throws IOException {
+        String found = reviews("null", pull(4, asked("octocat", REVIEWER, ASKED), "", ""));
+        graphqlWhen.add(Map.entry(
+                List.of("involves:@me"),
+                found.substring(0, found.length() - 1) + ",\"errors\":[{\"message\":\"SSO\"}]}"));
+        assertEquals(1, reviewed(List.of()).size());
     }
 
     private static String tasks(String... tasks) {
@@ -224,51 +337,36 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
-    void cursorPagesAndTheCurrentRepositoryMergeByIdKeepingTheNewestAnswer() throws IOException {
+    void cursorPagesMergeByIdKeepingTheNewestAnswerAndOnlyTheTasksOfTheUserAreAsked() throws IOException {
         String first = task("a", 7, "queued", "null", "");
         String second = task("b", 7, "completed", "null", "");
         String latest = task("a", 7, "completed", "null", "").replace("03:57", "04:57");
-        String third = task("c", 7, "waiting_for_user", "null", "");
         reply("GET", TASKS, 200, tasks(first));
         links.put(
                 "GET " + TASKS,
                 "<https://api.github.com/agents/tasks?page=1>; rel=\"first\", <https://api.github.com/agents/tasks?cursor=K+2%2F.3&per_page=50>; rel=\"next\"");
         reply("GET", TASKS + "?cursor=K+2%2F.3&per_page=50&is_archived=false", 200, tasks(latest, second));
-        reply("GET", REPO_TASKS, 200, tasks(first, third));
         reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
-        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
-        List<CloudRuns> partial = new ArrayList<>();
+        List<CloudRuns> partial = Collections.synchronizedList(new ArrayList<>());
         CloudRuns result = client().runs(List.of(REPO), partial::add);
         assertTrue(result.failures().isEmpty());
+        assertEquals(4, partial.size(), "two pages of tasks and two reads of reviews, each shown as it arrives");
         assertEquals(
-                List.of(1, 2, 3),
-                partial.stream().map(page -> page.tasks().orElseThrow().size()).toList());
+                List.of(1, 2),
+                partial.stream()
+                        .flatMap(page -> page.tasks().stream())
+                        .map(List::size)
+                        .distinct()
+                        .toList());
         assertEquals(
-                CloudRun.State.QUEUED,
-                partial.getFirst().tasks().orElseThrow().getFirst().state());
-        assertEquals(
-                List.of("a", "b", "c"),
+                List.of("a", "b"),
                 result.tasks().orElseThrow().stream().map(CloudRun::id).toList());
         assertEquals(
                 CloudRun.State.COMPLETED,
                 result.tasks().orElseThrow().getFirst().state());
         assertEquals(2, requests.stream().filter(("GET " + TASKS)::equals).count());
         assertEquals(1, requests.stream().filter("GET /repositories/7"::equals).count());
-    }
-
-    @Test
-    void oneScopeCanBeUnavailableAndTheOtherStillShows() throws IOException {
-        String item = tasks(task("a", 0, "queued", "null", ""));
-        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
-        reply("GET", TASKS, 200, item);
-        CloudRuns result = client().runs(List.of(REPO));
-        assertEquals("a", result.tasks().orElseThrow().getFirst().id());
-        assertEquals(List.of("tasks of octocat/gh-luna: Not Found"), result.failures());
-        reply("GET", TASKS, 403, "{\"message\":\"Forbidden\"}");
-        reply("GET", REPO_TASKS, 200, item);
-        result = client().runs(List.of(REPO));
-        assertEquals("a", result.tasks().orElseThrow().getFirst().id());
-        assertEquals(List.of("tasks: Forbidden"), result.failures());
+        assertTrue(requests.stream().noneMatch(asked -> asked.contains("/agents/repos")));
     }
 
     @Test
@@ -280,11 +378,9 @@ class CloudAgentClientTest extends FakeGitHub {
                 TASKS + "?cursor=next&per_page=50&is_archived=false",
                 429,
                 "{\"message\":\"Rate limit exceeded\"}");
-        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
         CloudRuns result = client().runs(List.of(REPO));
         assertEquals("a", result.tasks().orElseThrow().getFirst().id());
         assertEquals(List.of("tasks: Rate limit exceeded"), result.failures());
-        assertTrue(requests.stream().noneMatch(request -> request.contains(REPO_TASKS)));
     }
 
     @Test
@@ -297,17 +393,20 @@ class CloudAgentClientTest extends FakeGitHub {
     void onePartThatFailsLeavesTheOthers() throws IOException {
         RepoRef gone = new RepoRef("octocat", "gone");
         reply("GET", TASKS, 403, "{\"message\":\"Resource not accessible by personal access token\"}");
-        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
+        mine(pull(4, asked("octocat", REVIEWER, ASKED), "", ""));
+        graphqlWhen.add(Map.entry(List.of("repo:octocat/gone "), """
+                {"data":{"viewer":{"login":"octocat"},"reviewed":{"nodes":[]},"asked":{"nodes":[]},"repository":null},
+                 "errors":[{"message":"Could not resolve to a Repository"}]}"""));
 
         CloudRuns found = client().runs(List.of(REPO, gone));
 
         assertEquals(Optional.empty(), found.tasks());
-        assertEquals(Map.of(REPO, List.of()), found.reviews());
+        assertEquals(1, found.reviews().size());
+        assertFalse(found.reviewsWhole());
         assertEquals(
                 List.of(
                         "tasks: Resource not accessible by personal access token",
-                        "tasks of octocat/gh-luna: Not Found",
-                        "reviews of octocat/gone: Not Found"),
+                        "reviews of octocat/gone: Could not resolve to a Repository"),
                 found.failures());
     }
 

@@ -108,6 +108,9 @@
   pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
   (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
+  Agents lists only the reviews the user asked for (`CloudAgentClient.reviews`), from the `REVIEW_REQUESTED_EVENT` of
+  the pull requests: the workflow run of a review names `Copilot` as its actor, whoever asked. GitHub's search and
+  `reviews(author:)` need the login with its `[bot]` suffix, while the answers come without it.
   Whether Copilot has reviewed before comes from the reviews already read (`Review.copilot`). Whether a comment is hidden, and whether the user may hide or delete it, comes from a GraphQL
   `nodes` query per hundred comments after they are read (`PullClient.moderated`); when it fails the comments still show. Comments
   are never edited, and none is posted on a pull request's diff. A new issue is `POST /repos/{repo}/issues` (`IssueClient.createIssue`)

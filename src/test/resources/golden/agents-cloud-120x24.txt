@@ -3,7 +3,7 @@
 │   ? needs you ✦ task      no repository             Which one?                                                    4h │
 │   ✓ done      Claude Code octocat/gh-luna           How is gh-luna built?                                        now │
 │   ⋯ working   ✦ review    octocat/gh-luna           #42 Edit more                                            1:00:00 │
-│   ✓ done      ✦ review    octocat/gh-luna           Code review                                                   1h │
+│   ✓ done      ✦ review    octocat/gh-luna           #41 Sort the inbox                                            1h │
 │ › ✓ done      ✦ cloud     octocat/other             #7 Fix the native build                                       2h │
 │                                                                                                                      │
 │                                                                                                                      │

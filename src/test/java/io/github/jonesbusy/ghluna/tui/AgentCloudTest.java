@@ -65,10 +65,10 @@ class AgentCloudTest {
     private static final CloudRun WORKING =
             run(CloudRun.Kind.REVIEW, "working", REPO, CloudRun.State.IN_PROGRESS, "Edit more", 1, 42);
     private static final CloudRun REVIEW =
-            run(CloudRun.Kind.REVIEW, "review", REPO, CloudRun.State.COMPLETED, "Code review", 2, 0);
+            run(CloudRun.Kind.REVIEW, "review", REPO, CloudRun.State.COMPLETED, "Sort the inbox", 2, 41);
 
     private static CloudRuns all() {
-        return new CloudRuns(Optional.of(List.of(TASK, WAITING)), Map.of(REPO, List.of(WORKING, REVIEW)), List.of());
+        return new CloudRuns(Optional.of(List.of(TASK, WAITING)), List.of(WORKING, REVIEW), true, List.of());
     }
 
     private static AgentState agents(AppModel model) {
@@ -115,7 +115,7 @@ class AgentCloudTest {
     }
 
     @Test
-    void theReviewsOfTheOpenRepositoryAreAskedForAndTheRowsMixWithLocalRuns() {
+    void theOpenRepositoryIsLookedAtForReviewsAndTheRowsMixWithLocalRuns() {
         AppModel model = overview();
         long local = askedClaude(model, "One?").runId();
         model.agents().onAgentEvents(local, List.of(new AgentEvent.Done()));
@@ -138,7 +138,7 @@ class AgentCloudTest {
         select(model, "task");
         long selected = selected(model).id();
         var read = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
-        var page = new CloudRuns(Optional.of(List.of(WAITING)), Map.of(), List.of());
+        var page = new CloudRuns(Optional.of(List.of(WAITING)), List.of(), true, List.of());
         model.agents().onCloudProgress(read.requestId(), page);
         assertTrue(agents(model).cloud().loading());
         assertEquals(selected, selected(model).id());
@@ -166,7 +166,7 @@ class AgentCloudTest {
                 model.agents()
                         .onCloudRuns(
                                 manual.requestId(),
-                                new CloudRuns(all().tasks(), all().reviews(), List.of("rate limit"))));
+                                new CloudRuns(all().tasks(), all().reviews(), true, List.of("rate limit"))));
         assertEquals(Effect.NONE, model.agents().onCloudPoll(manual.requestId()));
     }
 
@@ -265,9 +265,7 @@ class AgentCloudTest {
                 .onCloudRuns(
                         agents(model).list().checkId(),
                         new CloudRuns(
-                                Optional.of(List.of(elsewhere, task, WAITING)),
-                                Map.of(REPO, List.of(review)),
-                                List.of()));
+                                Optional.of(List.of(elsewhere, task, WAITING)), List.of(review), true, List.of()));
     }
 
     private static CloudRow shownTask(AppModel model) {
@@ -501,7 +499,7 @@ class AgentCloudTest {
         model.agents()
                 .onCloudRuns(
                         ((Effect.CheckAgents) model.update(Command.REFRESH)).requestId(),
-                        new CloudRuns(Optional.empty(), Map.of(REPO, List.of(REVIEW)), List.of("tasks: down")));
+                        new CloudRuns(Optional.empty(), List.of(REVIEW), true, List.of("tasks: down")));
         assertEquals(List.of("waiting", "review", "task"), rows(model));
         assertEquals(id, selected(model).id());
         assertEquals(Optional.of("tasks: down"), agents(model).cloud().failure());
@@ -510,6 +508,40 @@ class AgentCloudTest {
                 .onCloudFailure(((Effect.CheckAgents) model.update(Command.REFRESH)).requestId(), "No GitHub token");
         assertEquals(3, rows(model).size());
         assertEquals(Optional.of("No GitHub token"), agents(model).cloud().failure());
+    }
+
+    @Test
+    void aReviewOfAPlaceThatDidNotAnswerStaysAndOneNoLongerListedLeaves() {
+        AppModel model = listed();
+        long read = ((Effect.CheckAgents) model.update(Command.REFRESH)).requestId();
+        var partial = new CloudRuns(all().tasks(), List.of(REVIEW), false, List.of("reviews of octocat/other: down"));
+        model.agents().onCloudRuns(read, partial);
+        assertEquals(List.of("waiting", "working", "review", "task"), rows(model));
+
+        read = ((Effect.CheckAgents) model.update(Command.REFRESH)).requestId();
+        model.agents().onCloudRuns(read, new CloudRuns(all().tasks(), List.of(REVIEW), true, List.of()));
+        assertEquals(List.of("waiting", "review", "task"), rows(model));
+    }
+
+    @Test
+    void theDetailsOfAReviewSayWhatBecameOfIt() {
+        for (Map.Entry<CloudRun.State, String> each : Map.of(
+                        CloudRun.State.IN_PROGRESS, "will be on the pull request",
+                        CloudRun.State.FAILED, "could not review it",
+                        CloudRun.State.TIMED_OUT, "no review within a day",
+                        CloudRun.State.CANCELLED, "no longer asked")
+                .entrySet()) {
+            AppModel model = overview();
+            CloudRun review = run(CloudRun.Kind.REVIEW, "review", REPO, each.getKey(), "Sort the inbox", 2, 41);
+            model.agents()
+                    .onCloudRuns(
+                            opened(model).requestId(),
+                            new CloudRuns(Optional.of(List.of()), List.of(review), true, List.of()));
+            select(model, "review");
+            model.update(Command.OPEN);
+            String shown = frame(AppViewHolder.MONO, model.state(), 80, 24);
+            assertTrue(shown.contains(each.getValue()), shown);
+        }
     }
 
     @Test
@@ -544,7 +576,7 @@ class AgentCloudTest {
         next.agents()
                 .onCloudRuns(
                         ((Effect.CheckAgents) next.update(Command.REFRESH)).requestId(),
-                        new CloudRuns(Optional.empty(), Map.of(REPO, List.of(changed)), List.of()));
+                        new CloudRuns(Optional.empty(), List.of(changed), true, List.of()));
         assertTrue(rows(next).contains("review"));
     }
 
@@ -613,7 +645,7 @@ class AgentCloudTest {
 
     @Test
     void jOpensThePullRequestAndEscComesStraightBack() {
-        for (String id : List.of("working", "task")) {
+        for (String id : List.of("working", "review", "task")) {
             AppModel model = listed();
             select(model, id);
             model.update(Command.OPEN);
@@ -622,7 +654,7 @@ class AgentCloudTest {
             assertEquals(Screen.REPOSITORY, model.state().screen());
             assertEquals(id.equals("task") ? OTHER : REPO, model.state().open().repo());
             assertEquals(
-                    id.equals("task") ? 7 : 42,
+                    Map.of("task", 7, "review", 41, "working", 42).get(id),
                     model.state().open().work().pull().orElseThrow().number());
 
             model.update(Command.CLOSE_OVERLAY);
@@ -634,10 +666,9 @@ class AgentCloudTest {
     @Test
     void whereGitHubNamesNoPullRequestOrRepositoryTheKeySaysSo() {
         AppModel model = listed();
-        select(model, "review");
-        model.update(Command.LINKED);
-        assertTrue(note(model).startsWith("GitHub does not say which pull request"));
         select(model, "waiting");
+        model.update(Command.LINKED);
+        assertEquals("This session has no pull request", note(model));
         model.update(Command.COPILOT);
         assertEquals("This session is about no repository", note(model));
         assertEquals(Screen.AGENTS, model.state().screen());
@@ -647,7 +678,7 @@ class AgentCloudTest {
     void xStopsARunningTaskOnceConfirmedAndLooksAgainSoon() throws IOException {
         AppModel model = overview();
         CloudRun going = run(CloudRun.Kind.TASK, "going", OTHER, CloudRun.State.IN_PROGRESS, "Fix it", 1, 8);
-        CloudRuns runs = new CloudRuns(Optional.of(List.of(TASK, going)), Map.of(REPO, List.of(WORKING)), List.of());
+        CloudRuns runs = new CloudRuns(Optional.of(List.of(TASK, going)), List.of(WORKING), true, List.of());
         long read = opened(model).requestId();
         model.agents().onCloudRuns(read, runs);
 
