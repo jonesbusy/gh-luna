@@ -6307,6 +6307,7 @@ public final class AppView {
                                     AgentTarget.thread(state, width).isPresent())
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
+                case PullPopup.CleanUp cleanUp -> KeyMap.cleanUpHints(cleanUp);
                 case PullPopup.Base _ -> KeyMap.BASE_PICK_HINTS;
                 case PullPopup.Transfer transfer ->
                     transfer.filter().isEmpty()
@@ -7230,6 +7231,7 @@ public final class AppView {
             case PullPopup.Stack stack -> stackDialog(stack, (PullScreen) detail, open, width, height);
             case PullPopup.StackMerge merge -> stackMergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
+            case PullPopup.CleanUp cleanUp -> agentView.cleanUpDialog(cleanUp, detail.number(), width, height);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
             case PullPopup.React react -> reactDialog(react, detail, width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);

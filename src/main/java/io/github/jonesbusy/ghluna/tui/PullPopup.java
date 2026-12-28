@@ -2198,6 +2198,84 @@ public sealed interface PullPopup {
     }
 
     /**
+     * What a merge leaves behind, asked right after it: the head branch on GitHub and the agent sessions of the pull
+     * request, each ticked at first. It is its own confirmation: Enter deletes what is ticked.
+     *
+     * @param branch the branch, named with its repository when that is a fork; empty when it cannot be deleted
+     * @param sessions the finished sessions as they were when the popup opened
+     * @param ticked the rows to delete: the branch first when there is one, then the sessions
+     * @param worktree what goes with a ticked Write task
+     */
+    record CleanUp(
+            Optional<String> branch,
+            List<AgentQuestion> sessions,
+            Set<Integer> ticked,
+            int cursor,
+            WorktreeChoice worktree)
+            implements PullPopup {
+
+        public CleanUp {
+            sessions = List.copyOf(sessions);
+            ticked = Set.copyOf(ticked);
+            cursor = Clamp.index(cursor, branch.map(_ -> 1).orElse(0) + sessions.size());
+        }
+
+        /** Empty when there is nothing to delete. */
+        static Optional<CleanUp> of(Optional<String> branch, List<AgentQuestion> sessions) {
+            int rows = branch.map(_ -> 1).orElse(0) + sessions.size();
+            return rows == 0
+                    ? Optional.empty()
+                    : Optional.of(new CleanUp(
+                            branch,
+                            sessions,
+                            IntStream.range(0, rows).boxed().collect(Collectors.toSet()),
+                            0,
+                            WorktreeChoice.KEEP));
+        }
+
+        int rows() {
+            return firstSession() + sessions.size();
+        }
+
+        /** The row of the first session, below the branch. */
+        int firstSession() {
+            return branch.isPresent() ? 1 : 0;
+        }
+
+        boolean branchTicked() {
+            return branch.isPresent() && ticked.contains(0);
+        }
+
+        List<AgentQuestion> sessionsTicked() {
+            return IntStream.range(0, sessions.size())
+                    .filter(index -> ticked.contains(firstSession() + index))
+                    .mapToObj(sessions::get)
+                    .toList();
+        }
+
+        /** Whether x has a worktree to keep or remove. */
+        boolean worktreeOffered() {
+            return WorktreeChoice.offered(sessionsTicked(), worktree);
+        }
+
+        CleanUp moved(int delta) {
+            return new CleanUp(branch, sessions, ticked, cursor + delta, worktree);
+        }
+
+        CleanUp toggled() {
+            Set<Integer> next = new HashSet<>(ticked);
+            if (!next.remove(cursor)) {
+                next.add(cursor);
+            }
+            return new CleanUp(branch, sessions, next, cursor, worktree);
+        }
+
+        CleanUp worktreeToggled() {
+            return worktreeOffered() ? new CleanUp(branch, sessions, ticked, cursor, worktree.toggled()) : this;
+        }
+    }
+
+    /**
      * The update popup: one row per way to bring the base branch into the pull request's branch. Enter on a row only
      * proposes it, and the popup waits behind the confirmation.
      */

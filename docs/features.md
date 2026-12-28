@@ -850,6 +850,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   to its repository. It is refused for the repository's default branch, a branch that branch protection or a ruleset
   keeps from deletion, a branch another open pull request comes from or goes into, and a branch with commits pushed
   after the pull request was read. GitHub can restore the branch from the pull request page.
+- **Clean up after a merge:** right after `m` merged the pull request on screen (a stacked one too), once it is read
+  again and shows as merged, a popup asks what to delete: its branch, under the same rules as `b`, and its finished
+  [agent sessions](#sessions-issues-and-pull-requests), under the same rules as `Delete` on the agents screen. Those are
+  the sessions asked about the pull request, and the Write task whose branch it is; one about an issue it closes is not
+  offered, nor is a Copilot task on GitHub. Everything is ticked: `space` unticks a row, `Enter` deletes what is ticked,
+  and `Esc` deletes nothing. The popup says when a Herdr tab closes too. The worktree of a Write task stays unless `x`
+  asks to remove it, and one with uncommitted work always stays, with its session. The pull request then says what went
+  and what did not. With nothing to delete there is no popup, nor when you left the pull request or opened something
+  over it before it was read again. It never comes back later: `b` and `Delete` still delete what you kept. An
+  auto-merge, or a merge from a list, does not show it.
 - **Approve, close, draft:** `a` approves, `x` closes without merging, `t` marks a draft ready for review or converts
   it back to a draft.
 - **Reopen:** on a closed pull request, `x` reopens it. A merged pull request cannot be reopened, and GitHub refuses
@@ -1857,7 +1867,8 @@ The full list of writes:
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you sent (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
   key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
-  `Delete` in the answer popup or on the agents screen for one run or several marked runs (`pane close`). For a Write
+  `Delete` in the answer popup or on the agents screen for one run or several marked runs, or `Enter` in the popup right
+  after a merge (`pane close`). For a Write
   task, open a workspace on its worktree (`worktree open --no-focus`) and close its empty first tab. Remove that
   workspace with its worktree when you confirm it (`worktree remove`), and close the one of a worktree you removed on `Y`
   (`workspace close`).
@@ -1880,7 +1891,7 @@ The full list of writes:
   then `GET .../merge-async/{uuid}` until GitHub says it merged, queued or failed; never the merge call above, and never
   as an admin or with auto-merge, which GitHub does not support for a stack), turn auto-merge on or off, update its branch with its base branch (merge commit or rebase), change its base
   branch to another branch of its repository (`PATCH /repos/{repo}/pulls/{number}` with `base`), delete the
-  branch of a merged one (never the default branch, a protected one, or one another open pull request uses), mark a draft
+  branch of a merged one with `b` or in the popup right after its merge (never the default branch, a protected one, or one another open pull request uses), mark a draft
   ready or convert to a draft, close without merging, reopen a closed one that was not merged, open a pull request
   that reverts a merged one (GraphQL `revertPullRequest`: a new branch and pull request on GitHub), ask Copilot
   for a review (it uses your Copilot credits), ask users and teams to review it or withdraw their request

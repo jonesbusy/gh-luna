@@ -110,19 +110,32 @@ final class AgentModel {
     /** Asynchronous closes from one confirmation can finish in any order. */
     private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed, int kept) {
         Note summary() {
-            String text = "Removed " + removed + (waiting.isEmpty() ? "" : " · closing " + waiting.size())
+            return summary("", "");
+        }
+
+        /** As the pull request says it, where no list shows what was removed. */
+        Note onPull() {
+            return summary(removed == 1 ? " agent session" : " agent sessions", " (;)");
+        }
+
+        private Note summary(String what, String where) {
+            String text = "Removed " + removed + what + (waiting.isEmpty() ? "" : " · closing " + waiting.size())
                     + (skipped == 0 ? "" : " · skipped " + skipped);
             if (failed > 0) {
                 text += " · could not close " + failed + (failed == 1 ? " tab" : " tabs");
             }
             if (kept > 0) {
-                text += " · kept " + kept + (kept == 1 ? " worktree" : " worktrees") + ": Delete on its row says why";
+                text += " · kept " + kept + (kept == 1 ? " worktree" : " worktrees") + ": Delete on its row" + where
+                        + " says why";
             }
             return failed + kept == 0 ? Note.info(text) : Note.refused(text);
         }
     }
 
     private Optional<AgentCleanup> cleanup = Optional.empty();
+
+    /** Whether the removal under way was asked right after a merge: the pull request then says how it went. */
+    private boolean cleanupAfterMerge;
 
     AgentModel(ModelHost host, Path cloneRoot, WorktreeFolders worktreeFolders, Clock clock) {
         this.host = host;
@@ -1938,6 +1951,34 @@ final class AgentModel {
     private void reportCleanup(AgentCleanup progress) {
         cleanup = progress.waiting().isEmpty() ? Optional.empty() : Optional.of(progress);
         setAgentList(agents.list().withNote(Optional.of(progress.summary())));
+        if (cleanupAfterMerge && cleanup.isEmpty()) {
+            cleanupAfterMerge = false;
+            host.sessionsCleanedUp(progress.onPull());
+        }
+    }
+
+    /**
+     * The sessions of a merged pull request that {@code Delete} would remove now: those asked about it, and the Write
+     * task whose branch it is. One about an issue it closes is not its own, so it is left out.
+     */
+    List<AgentQuestion> removableSessions(RepoRef repo, PullRequest pull) {
+        return cleanup.isPresent()
+                ? List.of()
+                : agents
+                        .sessions(new ItemRef(repo, pull.number()), Optional.of(AgentState.Head.of(pull)), List.of())
+                        .stream()
+                        .filter(AgentQuestion::removable)
+                        .toList();
+    }
+
+    /** Removes {@code sessions} as the agents screen does, once confirmed right after a merge. */
+    Effect removeAfterMerge(List<AgentQuestion> sessions, WorktreeChoice worktree) {
+        if (cleanup.isPresent()) {
+            host.sessionsCleanedUp(Note.refused("Other agent sessions are being removed: try again from ;"));
+            return Effect.NONE;
+        }
+        cleanupAfterMerge = true;
+        return removeAgents(sessions, worktree);
     }
 
     /**
@@ -2882,7 +2923,7 @@ final class AgentModel {
             }
         }
         int skipped = targets.size() - removed - closes.size();
-        if (targets.size() > 1 || skipped > 0) {
+        if (targets.size() > 1 || skipped > 0 || cleanupAfterMerge) {
             reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0, 0));
             if (skipped > 0) {
                 noteInRun("The conversation changed, so it was kept");
