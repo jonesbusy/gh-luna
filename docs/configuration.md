@@ -347,6 +347,10 @@ and repository. [GitHub's preview API](https://docs.github.com/en/copilot/how-to
 requires a user token. A classic personal access token needs `repo`. A fine-grained token needs read access to Metadata
 and read and write access to Actions, Contents, Issues and Pull requests.
 
+Opening Agents or pressing `r` reads your tasks and the tasks of the current repository. While active work is
+visible the screen checks GitHub up to three more times at one-minute intervals. A failed read stops automatic checks.
+Changing accounts or signing out clears the cloud rows when gh-luna detects the change.
+
 Reading tasks requires separate access. The [agents screen](features.md#copilot-on-github) reads Copilot's tasks with GitHub's agent tasks API, a public preview
 that may change. The GitHub CLI login works. A fine-grained token needs the repository permission `Agent tasks: Read-only`,
 and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.

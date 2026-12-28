@@ -6,6 +6,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,6 +84,15 @@ public record AgentCloud(
         Optional<String> why =
                 runs.failures().isEmpty() ? Optional.empty() : Optional.of(String.join(" · ", runs.failures()));
         return new AgentCloud(rows, repos, hidden, false, why);
+    }
+
+    /** A page may precede the page holding the selected run. Keep old rows until the read finishes. */
+    AgentCloud progress(CloudRuns page, LongSupplier ids) {
+        AgentCloud updated = found(page, ids);
+        Map<Long, CloudRow> rows = new LinkedHashMap<>();
+        all.forEach(row -> rows.put(row.id(), row));
+        updated.all.forEach(row -> rows.put(row.id(), row));
+        return new AgentCloud(List.copyOf(rows.values()), repos, hidden, true, failure);
     }
 
     AgentCloud failed(String why) {

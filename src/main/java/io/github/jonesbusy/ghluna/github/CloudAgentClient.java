@@ -26,7 +26,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Copilot's work on GitHub, read only: the tasks of its coding agent (a public preview API) and its reviews. GitHub
@@ -36,7 +39,10 @@ import java.util.function.Supplier;
 @Singleton
 public class CloudAgentClient {
 
-    /** Tasks read: the ones changed last. */
+    /** The preview has a separate, small request allowance. */
+    static final int TASK_PAGES = 2;
+
+    /** Tasks per page, most recently changed first. */
     static final int TASKS_LIMIT = 50;
 
     /** Reviews kept of one repository, the newest: GitHub lists everyone's. */
@@ -55,7 +61,18 @@ public class CloudAgentClient {
     private final GitHubHttp http;
 
     /** The names behind the ids of repositories: a task gives the id only. */
-    private final Map<Long, RepoRef> names = new ConcurrentHashMap<>();
+    private Map<Long, RepoRef> names = new ConcurrentHashMap<>();
+
+    private String account = "";
+
+    private synchronized Map<Long, RepoRef> names(Token token) {
+        String key = ListCache.hash(token.value());
+        if (!account.equals(key)) {
+            names = new ConcurrentHashMap<>();
+            account = key;
+        }
+        return names;
+    }
 
     @Inject
     public CloudAgentClient(TokenSource tokens) {
@@ -66,31 +83,125 @@ public class CloudAgentClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
-    /** Blocking. The user's tasks that are not archived, and the latest reviews in {@code repos}, read side by side. */
+    /** Blocking. The user's tasks, the current repository's tasks and the latest reviews in the repositories. */
     public CloudRuns runs(List<RepoRef> repos) throws IOException {
-        http.token();
+        return runs(repos, _ -> {});
+    }
+
+    /** Each task page makes a cumulative snapshot available before the rest of the read finishes. */
+    public CloudRuns runs(List<RepoRef> repos, Consumer<CloudRuns> progress) throws IOException {
+        Token token = http.token();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<List<CloudRun>> tasks = pool.submit(() -> tasks(pool));
             Map<RepoRef, Future<List<CloudRun>>> asked = new LinkedHashMap<>();
             repos.forEach(repo -> asked.put(repo, pool.submit(() -> reviews(repo))));
 
-            List<String> failures = new ArrayList<>();
-            Optional<List<CloudRun>> foundTasks = Optional.empty();
-            try {
-                foundTasks = Optional.of(GitHubHttp.join(tasks));
-            } catch (IOException | RuntimeException failure) {
-                failures.add("tasks: " + failure.getMessage());
+            Discovery discovery = new Discovery(token, progress, pool);
+            discovery.read("/agents/tasks", "tasks");
+            if (!repos.isEmpty() && !discovery.limited) {
+                String repo = repos.getFirst().fullName();
+                discovery.read("/agents/repos/" + repo + "/tasks", "tasks of " + repo);
             }
-            Map<RepoRef, List<CloudRun>> reviews = new HashMap<>();
-            asked.forEach((repo, answer) -> {
+            for (var each : asked.entrySet()) {
                 try {
-                    reviews.put(repo, GitHubHttp.join(answer));
+                    discovery.reviews.put(each.getKey(), GitHubHttp.join(each.getValue()));
+                } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+                    throw signedOut;
                 } catch (IOException | RuntimeException failure) {
-                    failures.add("reviews of " + repo.fullName() + ": " + failure.getMessage());
+                    discovery.failures.add("reviews of " + each.getKey().fullName() + ": " + failure.getMessage());
                 }
-            });
-            return new CloudRuns(foundTasks, reviews, failures);
+            }
+            return discovery.snapshot();
         }
+    }
+
+    private final class Discovery {
+        private final Token token;
+        private final Consumer<CloudRuns> progress;
+        private final ExecutorService pool;
+        private final Map<Long, RepoRef> repositories;
+        private final Map<String, CloudRun> tasks = new LinkedHashMap<>();
+        private final Map<RepoRef, List<CloudRun>> reviews = new HashMap<>();
+        private final List<String> failures = new ArrayList<>();
+        private boolean answered;
+        private boolean limited;
+
+        Discovery(Token token, Consumer<CloudRuns> progress, ExecutorService pool) {
+            this.token = token;
+            this.progress = progress;
+            this.pool = pool;
+            this.repositories = names(token);
+        }
+
+        CloudRuns snapshot() throws IOException {
+            if (!token.equals(http.token())) {
+                throw new ViewerClient.RejectedTokenException("GitHub account changed. Refresh to read its tasks.");
+            }
+            return new CloudRuns(
+                    answered ? Optional.of(List.copyOf(tasks.values())) : Optional.empty(), reviews, failures);
+        }
+
+        void read(String path, String label) throws IOException {
+            String query = "?is_archived=false&per_page=" + TASKS_LIMIT;
+            for (int page = 0; page < TASK_PAGES; page++) {
+                try {
+                    GitHubHttp.Response response =
+                            http.exchange(token, "GET", path + query, Optional.empty(), PREVIEW, GitHubHttp.TIMEOUT);
+                    limited =
+                            response.status() == 429 || response.limitResetAt().isPresent();
+                    if (!response.ok()) {
+                        throw GitHubHttp.failure(response, path);
+                    }
+                    JsonNode items = response.json().path("tasks");
+                    if (!items.isArray()) {
+                        throw new IOException("GitHub returned no task list");
+                    }
+                    List<JsonNode> fresh = new ArrayList<>();
+                    for (JsonNode node : items) {
+                        String id = text(node, "id");
+                        if (id.isEmpty() || node.hasNonNull("archived_at")) {
+                            continue;
+                        }
+                        CloudRun previous = tasks.get(id);
+                        if (previous == null
+                                || time(node, "updated_at")
+                                        .orElse(instant(node, "created_at"))
+                                        .isAfter(previous.updated())) {
+                            fresh.add(node);
+                        }
+                    }
+                    for (CloudRun run : tasks(pool, fresh, repositories)) {
+                        tasks.merge(
+                                run.id(),
+                                run,
+                                (before, after) -> after.updated().isAfter(before.updated()) ? after : before);
+                    }
+                    answered = true;
+                    query = next(response.link().orElse(""));
+                } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+                    throw signedOut;
+                } catch (IOException | RuntimeException failure) {
+                    failures.add(label + ": " + failure.getMessage());
+                    return;
+                }
+                progress.accept(snapshot());
+                if (limited || query.isEmpty()) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static final Pattern PAGE = Pattern.compile("[?&](cursor=[A-Za-z0-9._~%+=/-]+|page=[0-9]+)(?=&|>)");
+
+    /** Only take the opaque cursor from GitHub's Link header, keeping the original endpoint and filters. */
+    private static String next(String link) {
+        for (String part : link.split(",")) {
+            Matcher page = PAGE.matcher(part);
+            if (GitHubHttp.hasNext(part) && page.find()) {
+                return "?" + page.group(1) + "&per_page=" + TASKS_LIMIT + "&is_archived=false";
+            }
+        }
+        return "";
     }
 
     /** Blocking. The sessions of one task, oldest first. */
@@ -118,16 +229,8 @@ public class CloudAgentClient {
         return response.json();
     }
 
-    private List<CloudRun> tasks(ExecutorService pool) throws IOException {
-        List<JsonNode> tasks = new ArrayList<>();
-        // Without is_archived, GitHub lists the archived ones too, whatever its documentation says
-        preview("/agents/tasks?is_archived=false&per_page=" + TASKS_LIMIT)
-                .path("tasks")
-                .forEach(task -> {
-                    if (!task.hasNonNull("archived_at")) {
-                        tasks.add(task);
-                    }
-                });
+    private List<CloudRun> tasks(ExecutorService pool, List<JsonNode> tasks, Map<Long, RepoRef> names)
+            throws IOException {
         Map<String, CloudRun.Pull> pulls = pulls(tasks);
         Map<Long, Future<RepoRef>> asked = new HashMap<>();
         for (JsonNode task : tasks) {
@@ -139,6 +242,8 @@ public class CloudAgentClient {
         for (Map.Entry<Long, Future<RepoRef>> each : asked.entrySet()) {
             try {
                 names.put(each.getKey(), GitHubHttp.join(each.getValue()));
+            } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+                throw signedOut;
             } catch (IOException | RuntimeException unreadable) {
                 // The task shows without its repository
             }
@@ -157,11 +262,13 @@ public class CloudAgentClient {
             if (answer != null) {
                 try {
                     pull = GitHubHttp.join(answer);
+                } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+                    throw signedOut;
                 } catch (IOException | RuntimeException unreadable) {
                     // The task shows without its pull request
                 }
             }
-            runs.add(task(task, pull));
+            runs.add(task(task, pull, names));
         }
         return runs;
     }
@@ -200,13 +307,13 @@ public class CloudAgentClient {
         return artifact(task, "branch").map(data -> text(data, "head_ref")).filter(name -> !name.isEmpty());
     }
 
-    private CloudRun task(JsonNode task, Optional<CloudRun.Pull> pull) {
+    private static CloudRun task(JsonNode task, Optional<CloudRun.Pull> pull, Map<Long, RepoRef> names) {
         Optional<RepoRef> repo = Optional.ofNullable(
                         names.get(task.path("repository").path("id").asLong()))
                 .or(() -> pull.map(found -> found.ref().repo()));
         String id = text(task, "id");
         String page = text(task, "html_url");
-        if (page.isEmpty()) {
+        if (!page.startsWith("https://github.com/")) {
             page = repo.map(name -> "https://github.com/" + name.fullName() + "/tasks/" + id)
                     .orElse(TASKS_PAGE);
         }
@@ -242,7 +349,7 @@ public class CloudAgentClient {
     }
 
     /** The pull requests of the tasks, by GraphQL id. A task without its pull request still shows, so nothing is refused. */
-    private Map<String, CloudRun.Pull> pulls(List<JsonNode> tasks) {
+    private Map<String, CloudRun.Pull> pulls(List<JsonNode> tasks) throws IOException {
         List<String> ids =
                 tasks.stream().flatMap(task -> pullId(task).stream()).distinct().toList();
         Map<String, CloudRun.Pull> pulls = new HashMap<>();
@@ -264,6 +371,8 @@ public class CloudAgentClient {
                                     .path("nameWithOwner")
                                     .asText(""))
                             .ifPresent(repo -> pulls.put(text(node, "id"), pull(repo, node))));
+        } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+            throw signedOut;
         } catch (IOException | RuntimeException unreadable) {
             return pulls;
         }
@@ -294,69 +403,57 @@ public class CloudAgentClient {
                         runs.add(run);
                     }
                 });
-        Map<String, List<JsonNode>> pulls = reviewed(repo, runs);
+        Map<Integer, CloudRun.Pull> pulls = reviewed(repo, runs);
         return runs.stream().map(run -> review(repo, run, pulls)).toList();
     }
 
-    /**
-     * The pull requests of each branch a review ran on, the newest first. A review of a run on the default branch is
-     * missing: GitHub does not say which pull request it is about, and the pull request of that commit is another one.
-     */
-    private Map<String, List<JsonNode>> reviewed(RepoRef repo, List<JsonNode> runs) {
-        List<String> branches = runs.stream()
-                .map(run -> text(run, "head_branch"))
-                .filter(name -> !name.isEmpty())
+    /** Reused branches and timing alone cannot identify the pull request reviewed. */
+    private static int reviewedNumber(JsonNode run) {
+        JsonNode links = run.path("pull_requests");
+        return links.isArray() && links.size() == 1
+                ? links.path(0).path("number").asInt()
+                : 0;
+    }
+
+    private Map<Integer, CloudRun.Pull> reviewed(RepoRef repo, List<JsonNode> runs) throws IOException {
+        List<Integer> numbers = runs.stream()
+                .map(CloudAgentClient::reviewedNumber)
+                .filter(number -> number > 0)
                 .distinct()
                 .toList();
-        Map<String, List<JsonNode>> pulls = new HashMap<>();
-        if (branches.isEmpty()) {
-            return pulls;
+        if (numbers.isEmpty()) {
+            return Map.of();
         }
-        ObjectNode variables = GitHubHttp.variables(repo);
-        StringBuilder declared = new StringBuilder("query($owner: String!, $name: String!");
-        StringBuilder asked = new StringBuilder();
-        for (int at = 0; at < branches.size(); at++) {
-            variables.put("b" + at, branches.get(at));
-            declared.append(", $b").append(at).append(": String!");
-            asked.append(" b")
-                    .append(at)
-                    .append(": pullRequests(headRefName: $b")
-                    .append(at)
-                    .append(", first: 10, orderBy: {field: CREATED_AT, direction: DESC})")
-                    .append(" { nodes { number title state createdAt isCrossRepository } }");
-        }
-        String query =
-                declared + ") { repository(owner: $owner, name: $name) { defaultBranchRef { name }" + asked + " } }";
+        StringBuilder query =
+                new StringBuilder("query($owner: String!, $name: String!) { repository(owner:$owner, name:$name) {");
+        numbers.forEach(number -> query.append(" p")
+                .append(number)
+                .append(": pullRequest(number: ")
+                .append(number)
+                .append(") { number title state }"));
+        Map<Integer, CloudRun.Pull> pulls = new HashMap<>();
         try {
-            JsonNode found = http.partialGraphql(query, variables, "GitHub named no pull request")
+            JsonNode found = http.partialGraphql(
+                            query.append(" } }").toString(), GitHubHttp.variables(repo), "GitHub named no pull request")
                     .path("repository");
-            String main = found.path("defaultBranchRef").path("name").asText("");
-            for (int at = 0; at < branches.size(); at++) {
-                if (main.isEmpty() || branches.get(at).equals(main)) {
-                    continue;
+            for (int number : numbers) {
+                JsonNode node = found.path("p" + number);
+                if (node.path("number").asInt() == number) {
+                    pulls.put(number, pull(repo, node));
                 }
-                List<JsonNode> own = new ArrayList<>();
-                found.path("b" + at).path("nodes").forEach(node -> {
-                    if (!node.path("isCrossRepository").asBoolean()) {
-                        own.add(node);
-                    }
-                });
-                pulls.put(branches.get(at), own);
             }
+        } catch (SignInRequired | ViewerClient.RejectedTokenException signedOut) {
+            throw signedOut;
         } catch (IOException | RuntimeException unreadable) {
-            return pulls;
+            // A review stays available on GitHub even when its pull request is unreadable.
         }
         return pulls;
     }
 
-    private static CloudRun review(RepoRef repo, JsonNode run, Map<String, List<JsonNode>> pulls) {
+    private static CloudRun review(RepoRef repo, JsonNode run, Map<Integer, CloudRun.Pull> pulls) {
         Instant created = instant(run, "created_at");
         String branch = text(run, "head_branch");
-        // A branch used again has several pull requests: the one open then was not created after the review
-        Optional<CloudRun.Pull> pull = pulls.getOrDefault(branch, List.of()).stream()
-                .filter(node -> !instant(node, "createdAt").isAfter(created))
-                .findFirst()
-                .map(node -> pull(repo, node));
+        Optional<CloudRun.Pull> pull = Optional.ofNullable(pulls.get(reviewedNumber(run)));
         return new CloudRun(
                 CloudRun.Kind.REVIEW,
                 String.valueOf(run.path("id").asLong()),

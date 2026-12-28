@@ -83,6 +83,7 @@ import io.github.jonesbusy.ghluna.github.SignInRequired;
 import io.github.jonesbusy.ghluna.github.StackClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.Tag;
+import io.github.jonesbusy.ghluna.github.ViewerClient.RejectedTokenException;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.github.WorkflowBadge;
@@ -997,11 +998,18 @@ public final class GhLunaApp extends ToolkitApp {
                         post(() -> model.agents().onHiddenUnsaved(messageOf(failure)));
                     }
                 });
+            case AppModel.Effect.WaitCloud wait ->
+                background("gh-luna-cloud-wait", () -> {
+                    try {
+                        Thread.sleep(wait.delay());
+                        post(() -> run(model.agents().onCloudPoll(wait.requestId())));
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            case AppModel.Effect.ReadCloud read -> readCloud(read.requestId(), read.repos());
             case AppModel.Effect.CheckAgents check -> {
-                part(
-                        () -> cloud.runs(check.repos()),
-                        found -> model.agents().onCloudRuns(check.requestId(), found),
-                        message -> model.agents().onCloudFailure(check.requestId(), message));
+                readCloud(check.requestId(), check.repos());
                 background("gh-luna-agents-check", () -> {
                     agents.check(check.requestId());
                     agents.checkWorktrees(check.worktrees());
@@ -1676,6 +1684,19 @@ public final class GhLunaApp extends ToolkitApp {
         } else if (parts.contains(PullScreen.Part.CHECKS)) {
             background("gh-luna-pull", () -> loadChecks(load, load.headSha().orElse(""), load.base()));
         }
+    }
+
+    private void readCloud(long id, List<RepoRef> repos) {
+        background("gh-luna-cloud", () -> {
+            try {
+                var found = cloud.runs(repos, page -> post(() -> model.agents().onCloudProgress(id, page)));
+                post(() -> run(model.agents().onCloudRuns(id, found)));
+            } catch (SignInRequired | RejectedTokenException missing) {
+                post(() -> model.agents().onCloudSignOut(id, messageOf(missing)));
+            } catch (IOException | RuntimeException failure) {
+                post(() -> model.agents().onCloudFailure(id, messageOf(failure)));
+            }
+        });
     }
 
     /** The issue, its comments and its timeline, each on its own thread and reported as soon as it arrives. */

@@ -39,6 +39,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -68,7 +69,18 @@ final class AgentModel {
     /** Where the worktree of a Write task goes. */
     private final WorktreeFolders worktreeFolders;
 
+    /** How often work that goes on is read again, and how many times: the preview API allows few requests. */
+    private static final Duration CLOUD_POLL = Duration.ofMinutes(1);
+
+    private static final int CLOUD_POLLS = 3;
+
     private final Clock clock;
+
+    /** The read of Copilot's work on GitHub that counts, or 0 for none. */
+    private long cloudRead;
+
+    private int cloudPolls;
+    private Optional<String> cloudLogin = Optional.empty();
 
     /** The write task whose worktree is being made or asked about: Esc then cancels its launch. 0 for none. */
     private long preparing;
@@ -1972,8 +1984,8 @@ final class AgentModel {
         agents.runs().stream()
                 .filter(run -> run.hasWorktree() && !run.running() && !run.tabOpen())
                 .forEach(run -> worktrees.put(run.id(), run.folder()));
-        agents = agents.withCloud(
-                agents.cloud().asking(Optional.ofNullable(host.state().open()).map(OpenRepo::repo)));
+        beginCloud(id);
+        cloudPolls = CLOUD_POLLS;
         return new Effect.CheckAgents(id, worktrees, agents.cloud().repos());
     }
 
@@ -2314,9 +2326,9 @@ final class AgentModel {
     }
 
     /** Copilot's work on GitHub, for the look of the agents screen that still counts. */
-    public void onCloudRuns(long requestId, CloudRuns found) {
-        if (agents.list().checkId() != requestId) {
-            return;
+    public Effect onCloudRuns(long requestId, CloudRuns found) {
+        if (!currentCloud(requestId) || !agents.cloud().loading()) {
+            return Effect.NONE;
         }
         // The first row is under the cursor until a key moves it: a row that comes before must not take its place
         Optional<Long> cursor =
@@ -2325,10 +2337,78 @@ final class AgentModel {
         Set<Long> marks = new HashSet<>(agents.list().marked());
         marks.retainAll(agents.allRows().stream().map(AgentRow::id).toList());
         setAgentList(agents.list().withCursor(cursor).withMarked(marks));
+        return canPollCloud() ? new Effect.WaitCloud(requestId, CLOUD_POLL) : Effect.NONE;
+    }
+
+    private void beginCloud(long id) {
+        cloudRead = id;
+        agents = agents.withCloud(
+                agents.cloud().asking(Optional.ofNullable(host.state().open()).map(OpenRepo::repo)));
+    }
+
+    private boolean currentCloud(long id) {
+        return id != 0 && id == cloudRead;
+    }
+
+    void onCloudProgress(long id, CloudRuns page) {
+        if (currentCloud(id) && agents.cloud().loading()) {
+            Optional<Long> cursor =
+                    agents.list().cursor().or(() -> agents.selectedRow().map(AgentRow::id));
+            agents = agents.withCloud(agents.cloud().progress(page, host::nextId));
+            setAgentList(agents.list().withCursor(cursor));
+        }
+    }
+
+    private boolean canPollCloud() {
+        return cloudPolls > 0
+                && host.state().screen() == Screen.AGENTS
+                && agents.cloud().failure().isEmpty()
+                && agents.rows().stream().anyMatch(row -> row instanceof CloudRow cloud && cloud.running());
+    }
+
+    Effect onCloudPoll(long id) {
+        if (!currentCloud(id) || !canPollCloud() || agents.cloud().loading()) {
+            return Effect.NONE;
+        }
+        // The rows must not change under a question about them: look again later
+        if (agents.list().proposed().isPresent()) {
+            return new Effect.WaitCloud(id, CLOUD_POLL);
+        }
+        cloudPolls--;
+        beginCloud(host.nextId());
+        return new Effect.ReadCloud(cloudRead, agents.cloud().repos());
+    }
+
+    void cloudAccount(Optional<String> login) {
+        if (login.isEmpty() || cloudLogin.isPresent() && !cloudLogin.equals(login)) {
+            cloudRead = 0;
+            agents = agents.withCloud(AgentCloud.NONE.withHidden(agents.cloud().hidden()));
+            if (agents.popup().orElse(null) instanceof AgentPopup.Cloud) {
+                closeAgentPopup();
+            }
+            Set<Long> marks = new HashSet<>(agents.list().marked());
+            marks.retainAll(agents.runs().stream().map(AgentQuestion::id).toList());
+            AgentList list = agents.list()
+                    .withMarked(marks)
+                    .withCursor(
+                            agents.list().cursor().filter(id -> agents.run(id).isPresent()));
+            if (list.proposed().filter(change -> !change.hidden().isEmpty()).isPresent()) {
+                list = list.withProposed(Optional.empty());
+            }
+            setAgentList(list);
+        }
+        cloudLogin = login;
+    }
+
+    void onCloudSignOut(long id, String message) {
+        if (currentCloud(id)) {
+            cloudAccount(Optional.empty());
+            agents = agents.withCloud(agents.cloud().failed(message));
+        }
     }
 
     public void onCloudFailure(long requestId, String message) {
-        if (agents.list().checkId() == requestId) {
+        if (currentCloud(requestId) && agents.cloud().loading()) {
             agents = agents.withCloud(agents.cloud().failed(message));
         }
     }

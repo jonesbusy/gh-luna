@@ -973,6 +973,10 @@ public final class AppModel {
             }
         }
 
+        record WaitCloud(long requestId, Duration delay) implements Effect {}
+
+        record ReadCloud(long requestId, List<RepoRef> repos) implements Effect {}
+
         /** Reads the sessions of one of Copilot's tasks: {@link AgentModel#onCloudSessions}. */
         record LoadCloudSessions(long requestId, String taskId) implements Effect {}
 
@@ -6750,6 +6754,7 @@ public final class AppModel {
     public void onOwners(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId() && listing instanceof RepoListing.Owners owners) {
+            agents.cloudAccount(Optional.of(owners.login()));
             // The organisations join the scope dialog above "Everything": its cursor stays on the option it was on
             RepoScope chosen = picker.chosenOption();
             PickerState found = picker.withOwners(owners);
@@ -6769,6 +6774,11 @@ public final class AppModel {
     public void onRemote(long requestId, RepoListing listing) {
         PickerState picker = state.picker();
         if (requestId == picker.requestId()) {
+            if (listing instanceof RepoListing.NoToken || listing instanceof RepoListing.Rejected) {
+                agents.cloudAccount(Optional.empty());
+            } else if (listing instanceof RepoListing.Found found) {
+                agents.cloudAccount(Optional.of(found.login()));
+            }
             answerList(current -> current.withRemote(listing));
         }
     }
