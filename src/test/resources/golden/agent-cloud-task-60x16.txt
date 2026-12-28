@@ -2,15 +2,15 @@
 ╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps ╮
 │ ╭ ✦ Copilot cloud ─────────────────────────────────────╮ │
 │ │ Fix the native build                                 │ │
-│ │ octocat/other · runs on GitHub, not on this machine  │ │
-│ │ PR #7 open                                           │ │
-│ │ Branch copilot/fix                                   │ │
-│ │ ✓ done · started 3h ago · changed 2h ago             │ │
+│ │ Repo    octocat/other                                │ │
+│ │ PR      #7 open                                      │ │
+│ │ Branch  copilot/fix                                  │ │
+│ │ State   ✓ done · started 3h ago · changed 2h ago     │ │
 │ │                                                      │ │
-╰─│ › ✓ done in 2:30 · 2h ago                            │─╯
-╭ │     Try again                                        │─╮
-│ │   ✗ failed in 1:01 · 3h ago · gpt-5.4                │ │
-│ │ … o shows them all on GitHub                         │ │
+╰─│ › ✓ done in 2:30 · started 2h ago                    │─╯
+╭ │ … o shows them all on GitHub                         │─╮
+│ │                                                      │ │
+│ │  enter  log    R  ask for changes    esc  close      │ │
 │ ╰──────────────────────────────────────────────────────╯ │
 ╰──────────────────────────────────────────────────────────╯
   esc  close  enter  log  r  refresh  q  quit

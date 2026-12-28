@@ -644,6 +644,59 @@ class AgentCloudTest {
     }
 
     @Test
+    void xStopsARunningTaskOnceConfirmedAndLooksAgainSoon() throws IOException {
+        AppModel model = overview();
+        CloudRun going = run(CloudRun.Kind.TASK, "going", OTHER, CloudRun.State.IN_PROGRESS, "Fix it", 1, 8);
+        CloudRuns runs = new CloudRuns(Optional.of(List.of(TASK, going)), Map.of(REPO, List.of(WORKING)), List.of());
+        long read = opened(model).requestId();
+        model.agents().onCloudRuns(read, runs);
+
+        for (String kept : List.of("task", "working")) {
+            select(model, kept);
+            assertEquals(Effect.NONE, model.update(Command.CLOSE));
+            assertTrue(agents(model).list().proposed().isEmpty(), kept);
+        }
+        select(model, "going");
+        assertEquals(Effect.NONE, model.update(Command.CLOSE));
+        assertFrame("agents-cloud-stop-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).list().proposed().isEmpty());
+
+        // From the details too
+        model.update(Command.OPEN);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE));
+        assertEquals(new Effect.StopCloud(OTHER, "copilot/fix"), model.update(Command.OPEN));
+        assertEquals(3, rows(model).size(), "a stopped task stays listed");
+
+        assertEquals(Effect.NONE, model.agents().onCloudStopped(Optional.of("Not Found")));
+        assertEquals("Copilot was not stopped: Not Found", note(model));
+        var soon = assertInstanceOf(Effect.WaitCloud.class, model.agents().onCloudStopped(Optional.empty()));
+        assertEquals(read, soon.requestId());
+        assertTrue(soon.delay().compareTo(Duration.ofMinutes(1)) < 0);
+        assertInstanceOf(Effect.ReadCloud.class, model.agents().onCloudPoll(soon.requestId()));
+    }
+
+    @Test
+    void theOnlySessionOfATaskIsNotSaidTwice() throws IOException {
+        AppModel model = listed();
+        select(model, "task");
+        var load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.OPEN));
+        model.agents()
+                .onCloudSessions(
+                        load.requestId(),
+                        List.of(new CloudSession(
+                                SESSION,
+                                TASK.title(),
+                                CloudRun.State.COMPLETED,
+                                TASK.created(),
+                                Optional.of(TASK.updated()),
+                                "auto",
+                                "")));
+        assertFrame("agent-cloud-one-session-80x24.txt", model.state(), 80, 24);
+        assertInstanceOf(Effect.FollowCloudLog.class, model.update(Command.OPEN));
+    }
+
+    @Test
     void theFilterTellsWhereTheWorkRuns() {
         AppModel model = overview();
         long local = askedClaude(model, "One?").runId();

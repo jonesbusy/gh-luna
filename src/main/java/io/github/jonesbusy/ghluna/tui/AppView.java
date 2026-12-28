@@ -7281,7 +7281,7 @@ public final class AppView {
             List<AgentQuestion> removals = proposal.get().removals();
             List<CloudRow> hidden = proposal.get().hidden();
             if (removals.isEmpty() && !hidden.isEmpty()) {
-                return Optional.of(agentView.cloudConfirmation(hidden, width));
+                return Optional.of(agentView.cloudConfirmation(proposal.get().change(), hidden, width));
             }
             Optional<AgentQuestion> run = state.agents()
                     .run(proposal.get().runId())

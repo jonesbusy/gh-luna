@@ -977,6 +977,9 @@ public final class AppModel {
 
         record ReadCloud(long requestId, List<RepoRef> repos) implements Effect {}
 
+        /** Stops the coding agent on the branch of a task, once confirmed: {@link AgentModel#onCloudStopped}. */
+        record StopCloud(RepoRef repo, String branch) implements Effect {}
+
         /** Reads the sessions of one of Copilot's tasks: {@link AgentModel#onCloudSessions}. */
         record LoadCloudSessions(long requestId, String taskId) implements Effect {}
 
@@ -14680,8 +14683,8 @@ public final class AppModel {
                 && pull.popup().orElse(null) instanceof PullPopup.Compose compose
                 && compose.followUp()
                 && pull.head()
-                        .filter(head ->
-                                head.state() != WorkItem.State.OPEN || !CopilotTarget.codingAgent(head.author()))
+                        .filter(head -> head.state() != WorkItem.State.OPEN
+                                || !CopilotTarget.worksOn(head.author(), head.assignees()))
                         .isPresent()) {
             return Optional.of("Only an open pull request by Copilot cloud can receive this request");
         }

@@ -90,7 +90,7 @@ class AssigneesTest {
     void theAssigneePickerCannotDelegateToCopilot() {
         AppModel model = openPull();
         Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
-        model.onAssignees(load.requestId(), List.of("copilot-swe-agent", "Copilot-SWE-Agent[bot]", "alice"));
+        model.onAssignees(load.requestId(), List.of("copilot-swe-agent", "Copilot-SWE-Agent[bot]", "Copilot", "alice"));
 
         assertEquals(List.of("alice", "bob"), popup(model).available().orElseThrow());
     }
@@ -223,7 +223,7 @@ class AssigneesTest {
 
     @Test
     void bulkAssignmentNeitherSpreadsNorRemovesAnExistingCloudAssignment() {
-        String agent = "copilot-swe-agent[bot]";
+        String agent = "Copilot";
         AppModel model = dashboard(List.of(item(7, agent), item(8)));
         Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
         model.onAssignees(load.requestId(), List.of("alice", "copilot-swe-agent"));

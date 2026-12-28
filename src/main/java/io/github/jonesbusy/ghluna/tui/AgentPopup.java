@@ -24,7 +24,8 @@ import java.util.stream.Stream;
 public sealed interface AgentPopup {
     record Destination(RepoRef repo, int number, boolean local, boolean cloud) implements AgentPopup {}
 
-    record Checking(RepoRef repo, int number, long requestId) implements AgentPopup {}
+    /** @param instructions those of an assignment that failed, empty at first */
+    record Checking(RepoRef repo, int number, String instructions, long requestId) implements AgentPopup {}
 
     record Assignment(RepoRef repo, int number, CopilotTarget target, TextEdit edit, boolean proposed)
             implements AgentPopup {
@@ -35,7 +36,10 @@ public sealed interface AgentPopup {
 
     record Assigned(String message) implements AgentPopup {}
 
-    record Assigning(long requestId) implements AgentPopup {}
+    record Assigning(RepoRef repo, int number, String instructions, long requestId) implements AgentPopup {}
+
+    /** An assignment GitHub refused or did not confirm: Enter checks the issue again with the same instructions. */
+    record Unassigned(RepoRef repo, int number, String instructions, String message) implements AgentPopup {}
 
     /**
      * The clone a new question is about, asked on the agents screen. The scan may still add some.

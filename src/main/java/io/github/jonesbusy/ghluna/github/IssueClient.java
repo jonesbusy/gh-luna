@@ -199,7 +199,11 @@ public class IssueClient {
             return;
         }
         if (!confirmed.issueId().equals(text(result, "node_id")) || !assignedToCopilot(result)) {
-            verifyAssignment(repo, number, confirmed, new IOException("GitHub did not confirm the Copilot assignment"));
+            verifyAssignment(
+                    repo,
+                    number,
+                    confirmed,
+                    new IOException("GitHub took the request but does not show Copilot on #" + number + " yet"));
         }
     }
 

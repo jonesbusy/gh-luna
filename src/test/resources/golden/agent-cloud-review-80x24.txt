@@ -6,14 +6,14 @@
 │ › ✓ done      ✦ review    octocat/gh-luna    Code review                  1h │
 │   ✓ done      ✦ cloud     octocat/other      #7 Fix the native b...       2h │
 │                                                                              │
-│                                                                              │
 │ ╭ ✦ Copilot review ────────────────────────────────────────────────────────╮ │
 │ │ Code review                                                              │ │
-│ │ octocat/gh-luna · runs on GitHub, not on this machine                    │ │
-│ │ ✓ done · started 2h ago · changed 1h ago                                 │ │
+│ │ Repo    octocat/gh-luna                                                  │ │
+│ │ State   ✓ done · started 2h ago · changed 1h ago                         │ │
 │ │ GitHub does not say which pull request this review is about.             │ │
+│ │                                                                          │ │
+│ │  o  GitHub    del  remove    g  repository    r  refresh    esc  close   │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Run ─────────────────────────────────────────────────────────────────────────╮

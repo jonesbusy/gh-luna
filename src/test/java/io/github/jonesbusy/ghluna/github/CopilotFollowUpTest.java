@@ -15,7 +15,8 @@ class CopilotFollowUpTest extends FakeGitHub {
     private static final String BODY = "@copilot Fix the tests\n\nKeep \"this\" intact.";
     private static final String TARGET = """
             {"data":{"repository":{"nameWithOwner":"octocat/gh-luna","viewerPermission":"WRITE",
-                "pullRequest":{"number":42,"state":"OPEN","author":{"__typename":"Bot","login":"copilot-swe-agent"}}}}}
+                "pullRequest":{"number":42,"state":"OPEN","author":{"__typename":"User","login":"octocat"},
+                "assignedActors":{"nodes":[{"__typename":"User"},{"__typename":"Bot","login":"copilot-swe-agent"}]}}}}}
             """;
 
     private PullClient client() {
@@ -24,10 +25,10 @@ class CopilotFollowUpTest extends FakeGitHub {
 
     @Test
     void theCodingAgentAndReviewerHaveDistinctAuthorLogins() {
-        assertTrue(CopilotTarget.codingAgent("Copilot"));
-        assertTrue(CopilotTarget.codingAgent("copilot-swe-agent"));
-        assertFalse(CopilotTarget.codingAgent("copilot-pull-request-reviewer[bot]"));
-        assertFalse(CopilotTarget.codingAgent("copilot-pull-request-reviewer"));
+        assertTrue(CopilotTarget.isAgent("Copilot"));
+        assertTrue(CopilotTarget.isAgent("copilot-swe-agent"));
+        assertFalse(CopilotTarget.isAgent("copilot-pull-request-reviewer[bot]"));
+        assertFalse(CopilotTarget.isAgent("copilot-pull-request-reviewer"));
     }
 
     @Test
@@ -43,16 +44,28 @@ class CopilotFollowUpTest extends FakeGitHub {
     }
 
     @Test
+    void aPullRequestTheBotOpenedInItsOwnNameIsStillItsOwn() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"nameWithOwner":"octocat/gh-luna","viewerPermission":"WRITE",
+                    "pullRequest":{"number":42,"state":"OPEN","author":{"__typename":"Bot","login":"copilot-swe-agent"},
+                    "assignedActors":{"nodes":[]}}}}}
+                """);
+        reply("POST", COMMENTS, 201, "{\"id\":1}");
+        client().copilotFollowUp(REPO, 42, BODY);
+        assertEquals("POST " + COMMENTS, requests.getLast());
+    }
+
+    @Test
     void refusesChangedTargetsMissingAccessAndUnverifiedAuthors() {
         for (String stale : List.of(
-                TARGET.replace("octocat", "other"),
+                TARGET.replace("octocat/", "other/"),
                 TARGET.replace("42", "43"),
                 TARGET.replace("OPEN", "MERGED"),
                 TARGET.replace("OPEN", "CLOSED"),
                 TARGET.replace("Bot", "User"),
                 TARGET.replace("copilot-swe-agent", "copilot-pull-request-reviewer"),
                 TARGET.replace("WRITE", "TRIAGE"),
-                TARGET.replace("author", "missing"),
+                TARGET.replace("assignedActors", "missing"),
                 "{\"data\":{\"repository\":null}}")) {
             reply("POST", "/graphql", 200, stale);
             assertThrows(IOException.class, () -> client().copilotFollowUp(REPO, 42, BODY));

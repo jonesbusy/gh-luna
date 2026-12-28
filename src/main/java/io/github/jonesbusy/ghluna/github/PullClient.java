@@ -994,18 +994,20 @@ public class PullClient {
                 query($owner: String!, $name: String!, $number: Int!) {
                   repository(owner: $owner, name: $name) {
                     nameWithOwner viewerPermission
-                    pullRequest(number: $number) { number state author { __typename login } }
+                    pullRequest(number: $number) {
+                      number state author { __typename login }
+                      assignedActors(first: 20) { nodes { __typename ... on Bot { login } } }
+                    }
                   }
                 }""", variables, "Could not verify Copilot's pull request")
                 .path("data")
                 .path("repository");
         JsonNode pull = repository.path("pullRequest");
-        JsonNode author = pull.path("author");
         if (!repo.fullName().equalsIgnoreCase(text(repository, "nameWithOwner"))
                 || pull.path("number").asInt() != number
                 || !"OPEN".equals(text(pull, "state"))
-                || !"Bot".equals(text(author, "__typename"))
-                || !CopilotTarget.LOGIN.equalsIgnoreCase(text(author, "login"))) {
+                || !CloudAgentClient.codingAgent(
+                        pull.path("author"), pull.path("assignedActors").path("nodes"), "__typename")) {
             throw new IOException(
                     "Could not verify an open Copilot cloud pull request at " + repo.fullName() + "#" + number);
         }

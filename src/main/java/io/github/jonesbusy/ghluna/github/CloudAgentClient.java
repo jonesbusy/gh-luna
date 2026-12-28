@@ -32,9 +32,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Copilot's work on GitHub, read only: the tasks of its coding agent (a public preview API) and its reviews. GitHub
+ * Copilot's work on GitHub: the tasks of its coding agent (a public preview API) and its reviews. GitHub
  * lists no review among the tasks: each one is a run of a workflow GitHub adds to the repository by itself. The API has
- * no call to archive, stop or delete a task.
+ * no call to archive, stop or delete a task: {@link #stop} cancels the workflow run behind it.
  */
 @Singleton
 public class CloudAgentClient {
@@ -52,6 +52,8 @@ public class CloudAgentClient {
     private static final int RUNS_READ = 50;
 
     private static final String REVIEW_WORKFLOW = "copilot-pull-request-reviewer";
+
+    private static final String AGENT_WORKFLOW = "/copilot-swe-agent/copilot";
 
     /** The version of GitHub's API that has the agent tasks. */
     private static final Map<String, String> PREVIEW = Map.of("X-GitHub-Api-Version", "2026-03-10");
@@ -298,7 +300,7 @@ public class CloudAgentClient {
                         new ItemRef(repo, pull.path("number").asInt()),
                         text(pull, "title"),
                         state,
-                        codingAgent(pull.path("user"), "type")));
+                        codingAgent(pull.path("user"), pull.path("assignees"), "type")));
             }
         }
         return Optional.empty();
@@ -364,7 +366,8 @@ public class CloudAgentClient {
             http.partialGraphql("""
                             query($ids: [ID!]!) {
                               nodes(ids: $ids) {
-                                ... on PullRequest { id number title state author { __typename login } repository { nameWithOwner } }
+                                ... on PullRequest { id number title state author { __typename login } repository { nameWithOwner }
+                                  assignedActors(first: 20) { nodes { __typename ... on Bot { login } } } }
                               }
                             }""", variables, "GitHub named no pull request")
                     .path("nodes")
@@ -385,11 +388,50 @@ public class CloudAgentClient {
                 new ItemRef(repo, node.path("number").asInt()),
                 text(node, "title"),
                 text(node, "state").toLowerCase(Locale.ROOT),
-                codingAgent(node.path("author"), "__typename"));
+                codingAgent(node.path("author"), node.path("assignedActors").path("nodes"), "__typename"));
     }
 
-    private static boolean codingAgent(JsonNode author, String type) {
-        return "Bot".equals(text(author, type)) && CopilotTarget.codingAgent(text(author, "login"));
+    /** Whether the pull request of {@code author} and {@code assignees} is the coding agent's. {@code type} names a bot. */
+    static boolean codingAgent(JsonNode author, JsonNode assignees, String type) {
+        List<String> bots = new ArrayList<>();
+        assignees.forEach(assignee -> bots.add(bot(assignee, type)));
+        return CopilotTarget.worksOn(bot(author, type), bots);
+    }
+
+    private static String bot(JsonNode actor, String type) {
+        return "Bot".equals(text(actor, type)) ? text(actor, "login") : "";
+    }
+
+    /**
+     * Blocking. Stops the coding agent on {@code branch}, once the user confirmed it. The agent tasks have no call for
+     * it: GitHub's own button ends the workflow run of the session, which is cancelled here. The commits pushed, the pull
+     * request and the assignment stay. Nothing is cancelled unless exactly one such run is active.
+     */
+    public void stop(RepoRef repo, String branch) throws IOException {
+        List<Long> active = new ArrayList<>();
+        http.send(
+                        "GET",
+                        "/repos/" + repo.fullName() + "/actions/runs?event=dynamic&branch="
+                                + URLEncoder.encode(branch, StandardCharsets.UTF_8) + "&per_page=" + RUNS_READ,
+                        Optional.empty())
+                .path("workflow_runs")
+                .forEach(run -> {
+                    if (text(run, "path").endsWith(AGENT_WORKFLOW)
+                            && text(run, "head_branch").equals(branch)
+                            && !"completed".equals(text(run, "status"))) {
+                        active.add(run.path("id").asLong());
+                    }
+                });
+        if (active.isEmpty()) {
+            throw new IOException("GitHub lists no active run of Copilot on " + branch);
+        }
+        if (active.size() > 1) {
+            throw new IOException("Copilot has several active runs on " + branch + ": stop one on GitHub");
+        }
+        http.send(
+                "POST",
+                "/repos/" + repo.fullName() + "/actions/runs/" + active.getFirst() + "/cancel",
+                Optional.empty());
     }
 
     private List<CloudRun> reviews(RepoRef repo) throws IOException {

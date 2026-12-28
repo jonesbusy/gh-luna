@@ -18,7 +18,7 @@
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-│ │                                                                          │ │
 │ │ ⋯ Following                                                              │ │
+│ │  ↑↓  scroll    end  follow    o  GitHub    esc  back                     │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   esc  back  ↑↓  scroll  end  follow  o  GitHub  O  copy  q  quit

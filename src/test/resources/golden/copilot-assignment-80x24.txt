@@ -13,7 +13,7 @@
 │ │ Add a regression test                                                    │ │
 │ │                                                                          │ │
 ╰─│                                                                          │─╯
-  │ ! Enter assigns on GitHub · Esc edits                                    │
+  │  enter  assign    esc  edit                                              │
   ╰──────────────────────────────────────────────────────────────────────────╯
 
 

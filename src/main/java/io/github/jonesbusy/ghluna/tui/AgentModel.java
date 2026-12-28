@@ -72,6 +72,9 @@ final class AgentModel {
     /** How often work that goes on is read again, and how many times: the preview API allows few requests. */
     private static final Duration CLOUD_POLL = Duration.ofMinutes(1);
 
+    /** The wait for what GitHub does within seconds: the task of a new assignment, or the end of a stopped one. */
+    private static final Duration CLOUD_SOON = Duration.ofSeconds(10);
+
     private static final int CLOUD_POLLS = 3;
 
     private final Clock clock;
@@ -80,6 +83,10 @@ final class AgentModel {
     private long cloudRead;
 
     private int cloudPolls;
+
+    /** The repository of an issue just assigned to Copilot, until its task shows: GitHub creates it seconds later. */
+    private Optional<RepoRef> awaitedTask = Optional.empty();
+
     private Optional<String> cloudLogin = Optional.empty();
 
     /** The write task whose worktree is being made or asked about: Esc then cancels its launch. 0 for none. */
@@ -545,6 +552,12 @@ final class AgentModel {
             case AgentPopup.Checking _ -> command == Command.CLOSE_OVERLAY ? closeAgentPopup() : Effect.NONE;
             case AgentPopup.Assignment assignment -> assignmentCommand(assignment, command);
             case AgentPopup.Assigning _ -> Effect.NONE;
+            case AgentPopup.Unassigned failed ->
+                switch (command) {
+                    case OPEN -> checkCopilot(failed.repo(), failed.number(), failed.instructions());
+                    case CLOSE_OVERLAY -> closeAgentPopup();
+                    default -> Effect.NONE;
+                };
             case AgentPopup.Assigned _ ->
                 switch (command) {
                     case OPEN, CLOSE_OVERLAY -> closeAgentPopup();
@@ -605,9 +618,13 @@ final class AgentModel {
         if (!choice.cloud()) {
             return openLocal();
         }
+        return checkCopilot(choice.repo(), choice.number(), "");
+    }
+
+    private Effect checkCopilot(RepoRef repo, int number, String instructions) {
         long id = host.nextId();
-        setAgentPopup(new AgentPopup.Checking(choice.repo(), choice.number(), id));
-        return new Effect.CheckCopilot(id, choice.repo(), choice.number());
+        setAgentPopup(new AgentPopup.Checking(repo, number, instructions, id));
+        return new Effect.CheckCopilot(id, repo, number);
     }
 
     void onCopilotTarget(long id, CopilotTarget target) {
@@ -616,14 +633,18 @@ final class AgentModel {
                 setAgentPopup(
                         new AgentPopup.Assigned("Already assigned to Copilot. Press ; to check GitHub sessions."));
             } else {
-                setAgentPopup(new AgentPopup.Assignment(check.repo(), check.number(), target, TextEdit.of(""), false));
+                setAgentPopup(new AgentPopup.Assignment(
+                        check.repo(), check.number(), target, TextEdit.of(check.instructions()), false));
             }
         }
     }
 
     void onCopilotUnavailable(long id, String message) {
         if (agents.popup().orElse(null) instanceof AgentPopup.Checking check && check.requestId() == id) {
-            setAgentPopup(new AgentPopup.Refused(message));
+            setAgentPopup(
+                    check.instructions().isEmpty()
+                            ? new AgentPopup.Refused(message)
+                            : new AgentPopup.Unassigned(check.repo(), check.number(), check.instructions(), message));
         }
     }
 
@@ -641,7 +662,8 @@ final class AgentModel {
                     return Effect.NONE;
                 }
                 long id = host.nextId();
-                setAgentPopup(new AgentPopup.Assigning(id));
+                setAgentPopup(new AgentPopup.Assigning(
+                        draft.repo(), draft.number(), draft.edit().text(), id));
                 return new Effect.AssignCopilot(
                         id,
                         draft.repo(),
@@ -665,7 +687,11 @@ final class AgentModel {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Assigning sending) || sending.requestId() != id) {
             return Effect.NONE;
         }
-        setAgentPopup(failure.<AgentPopup>map(AgentPopup.Refused::new)
+        if (failure.isEmpty()) {
+            awaitedTask = Optional.of(sending.repo());
+        }
+        setAgentPopup(failure.<AgentPopup>map(
+                        why -> new AgentPopup.Unassigned(sending.repo(), sending.number(), sending.instructions(), why))
                 .orElseGet(() ->
                         new AgentPopup.Assigned("Assigned to Copilot. A session or pull request may appear later.")));
         return host.refreshAssignment();
@@ -2245,9 +2271,37 @@ final class AgentModel {
             case LINKED -> Optional.of(openCloudPull(row));
             case COPY_SHA -> Optional.of(new Effect.Copy(row.run().url(), "the link"));
             case REPLY -> Optional.of(followUp(row));
-            case CLOSE -> Optional.of(noted(CLOUD_READ_ONLY));
+            case CLOSE -> Optional.of(proposeCloudStop(row));
             default -> Optional.empty();
         };
+    }
+
+    private Effect proposeCloudStop(CloudRow row) {
+        stopTyping();
+        if (!row.stoppable()) {
+            return noted(
+                    row.review()
+                            ? CLOUD_READ_ONLY
+                            : row.running()
+                                    ? "GitHub names no branch for this task yet: r checks again"
+                                    : "It does not run: there is nothing to stop");
+        }
+        setAgentList(agents.list()
+                .withCursor(Optional.of(row.id()))
+                .withNote(Optional.empty())
+                .withProposed(
+                        Optional.of(new AgentList.Proposal(AgentList.Change.STOP, row.id(), List.of(), List.of(row)))));
+        return Effect.NONE;
+    }
+
+    /** GitHub ends the run a few seconds after it accepts, so the row is read again shortly after. */
+    Effect onCloudStopped(Optional<String> failure) {
+        if (failure.isPresent()) {
+            return noted("Copilot was not stopped: " + failure.get());
+        }
+        setAgentList(agents.list().withNote(Optional.of(Note.info("GitHub is stopping Copilot"))));
+        cloudPolls = CLOUD_POLLS;
+        return new Effect.WaitCloud(cloudRead, CLOUD_SOON);
     }
 
     private Effect followUp(CloudRow row) {
@@ -2328,7 +2382,7 @@ final class AgentModel {
                     return agentsReachable() ? showAgents(Optional.of(row.id())) : Effect.NONE;
                 }
                 // They answer on the agents screen, which is not on view
-                case COPILOT, DELETE -> {
+                case COPILOT, DELETE, CLOSE -> {
                     return Effect.NONE;
                 }
                 default -> {}
@@ -2349,6 +2403,10 @@ final class AgentModel {
                 }
                 closeAgentPopup();
                 yield followUp(row);
+            }
+            case CLOSE -> {
+                closeAgentPopup();
+                yield proposeCloudStop(row);
             }
             // These leave the popup: a refusal is a note of the list under it
             case LINKED -> {
@@ -2452,7 +2510,18 @@ final class AgentModel {
         Set<Long> marks = new HashSet<>(agents.list().marked());
         marks.retainAll(agents.allRows().stream().map(AgentRow::id).toList());
         setAgentList(agents.list().withCursor(cursor).withMarked(marks));
-        return canPollCloud() ? new Effect.WaitCloud(requestId, CLOUD_POLL) : Effect.NONE;
+        boolean listed = awaitedTask.isPresent()
+                && agents.cloud().all().stream()
+                        .anyMatch(row -> !row.review()
+                                && row.running()
+                                && row.run().repo().equals(awaitedTask));
+        // One that never shows is looked for until the reads run out, not each time the screen opens
+        if (listed || cloudPolls == 0) {
+            awaitedTask = Optional.empty();
+        }
+        return canPollCloud()
+                ? new Effect.WaitCloud(requestId, awaitedTask.isPresent() ? CLOUD_SOON : CLOUD_POLL)
+                : Effect.NONE;
     }
 
     private void beginCloud(long id) {
@@ -2478,7 +2547,8 @@ final class AgentModel {
         return cloudPolls > 0
                 && host.state().screen() == Screen.AGENTS
                 && agents.cloud().failure().isEmpty()
-                && agents.rows().stream().anyMatch(row -> row instanceof CloudRow cloud && cloud.running());
+                && (awaitedTask.isPresent()
+                        || agents.rows().stream().anyMatch(row -> row instanceof CloudRow cloud && cloud.running()));
     }
 
     Effect onCloudPoll(long id) {
@@ -2497,6 +2567,7 @@ final class AgentModel {
     void cloudAccount(Optional<String> login) {
         if (login.isEmpty() || cloudLogin.isPresent() && !cloudLogin.equals(login)) {
             cloudRead = 0;
+            awaitedTask = Optional.empty();
             agents = agents.withCloud(AgentCloud.NONE.withHidden(agents.cloud().hidden()));
             if (agents.popup()
                     .filter(popup -> popup instanceof AgentPopup.Cloud || popup instanceof AgentPopup.CloudLog)
@@ -2720,6 +2791,11 @@ final class AgentModel {
             return proposal.removals().isEmpty()
                     ? hiding
                     : Effect.all(hiding, removeAgents(proposal.removals(), proposal.worktree()));
+        }
+        if (!proposal.hidden().isEmpty()) {
+            CloudRun task = proposal.hidden().getFirst().run();
+            setAgentList(list.withNote(Optional.of(Note.info("Asking GitHub to stop Copilot"))));
+            return new Effect.StopCloud(task.repo().orElseThrow(), task.branch().orElseThrow());
         }
         Optional<AgentQuestion> named = agents.run(proposal.runId());
         if (named.isEmpty()) {

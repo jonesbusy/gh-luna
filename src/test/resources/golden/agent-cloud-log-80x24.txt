@@ -1,7 +1,6 @@
  ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ ╭ ✦ Session log ───────────────────────────────────────────────────────────╮─╮
 │ │ working · Try again                                                      │ │
-│ │ line 23                                                                  │ │
 │ │ line 24                                                                  │ │
 │ │ line 25                                                                  │ │
 │ │ line 26                                                                  │ │
@@ -15,10 +14,11 @@
 │ │ line 34                                                                  │ │
 │ │ line 35                                                                  │ │
 │ │ line 36                                                                  │ │
-╰─│ line 37                                                                  │─╯
-╭ │ line 38                                                                  │─╮
-│ │ line 39                                                                  │ │
+│ │ line 37                                                                  │ │
+╰─│ line 38                                                                  │─╯
+╭ │ line 39                                                                  │─╮
 │ │ line 40                                                                  │ │
-│ │ ⋯ Following · lines 23–40 of 40                                          │ │
+│ │ ⋯ Following · lines 24–40 of 40                                          │ │
+│ │  ↑↓  scroll    end  follow    o  GitHub    esc  back                     │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   esc  back  ↑↓  scroll  end  follow  o  GitHub  O  copy  q  quit

@@ -1683,6 +1683,8 @@ it can be asked once the worktree is gone.
 
 To ask Copilot to work on an open issue and open a pull request, press `:` on the issue or its row in the issues tab.
 Choose **Copilot cloud** with `Enter`. It runs on GitHub, even without a clone, Herdr or the `copilot` command.
+In a clone, the list also offers **Local agent**, which runs on this machine: there, `Ctrl+S` starts the agent at once. For
+Copilot cloud, `Ctrl+S` only shows what will be sent, and `Enter` assigns the issue on GitHub.
 See [permissions](configuration.md#copilot-on-github).
 
 Add instructions if you wish and press `Ctrl+S`. Check the repository, issue and default branch before you press
@@ -1690,7 +1692,9 @@ Add instructions if you wish and press `Ctrl+S`. Check the repository, issue and
 stay, including anyone added while you were deciding. The assignee picker (`I`) leaves Copilot cloud alone.
 
 **Assigned to Copilot** confirms the assignment. It can take time for a task or pull request to appear. Press `;`
-to follow work on GitHub and `r` to check again. The agents screen shows the work on GitHub:
+to follow work on GitHub: until the new task shows, Agents looks for it again every 10 seconds, up to three times. If
+GitHub refuses the assignment or the connection drops, `Enter` checks the issue again and keeps your instructions. It
+never assigns an issue Copilot already has. The agents screen shows the work on GitHub:
 
 - **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out.
 - **`✦ task`** is a task with no branch and no pull request yet. A Copilot CLI session that syncs to GitHub is listed as
@@ -1709,7 +1713,8 @@ While the filtered list includes queued or running work on GitHub, Agents checks
 times. Leave the screen to stop, or press `r` to start again. A read error stops automatic checks. Local runs stay
 usable. Signing out or changing accounts clears the cloud rows.
 
-- `Enter` shows the details, with the sessions of a task: how each ended, its model and its error.
+- `Enter` shows the details: the repository, the pull request, the branch, and how the work stands, with its model and its
+  error. A task with several sessions lists each of them, the newest first.
 - **The log of a session:** in the details, choose a session with `↑` `↓` (the newest at first) and press `Enter`. The
   last 300 lines show and follow the work. Scroll up to read, `End` goes back to the newest lines. `Esc` stops the
   reading only: the session goes on. It needs a GitHub CLI with `gh agent-task view --log --follow`, signed in to the
@@ -1717,13 +1722,17 @@ usable. Signing out or changing accounts clears the cloud rows.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
   and `y` copies its link.
 - To ask for changes, press `R` on a **`✦ cloud`** task or in its details. GitHub must link the task to an open
-  pull request by Copilot. The comment editor opens on that pull request with `@copilot` filled in. Describe the
+  pull request by Copilot: one it opened, or one GitHub opened in your name and assigned to Copilot. The comment editor opens on that pull request with `@copilot` filled in. Describe the
   changes, press `Ctrl+S` and check the target and the comment. `Esc` returns to the editor. `Enter` posts the
   comment where everyone with access to the pull request can read it. The work may use GitHub AI credits and
   Actions minutes. A **`✦ review`** row has no such action.
 - gh-luna refreshes the conversation and the agents list after posting. A posted comment confirms only that GitHub
   received it. Check `;` and press `r` to see whether Copilot started work. If posting fails, the draft stays in
   the editor. Check the conversation before trying again if you lost the connection.
+- `x` stops a queued or running **`✦ cloud`** task, in the list or in its details there. `Enter` confirms. gh-luna
+  cancels the workflow run of Copilot on the branch of the task, as *Stop session* does on GitHub. It cancels nothing
+  unless exactly one such run is active. The commits pushed, the pull request and the assignment stay: close the pull
+  request with `x` on it, and remove Copilot from the assignees on GitHub. `Delete` then takes the task off the list.
 - `Delete` takes a session that ended off the list, alone or with the marked rows, once you confirm. **Nothing changes on
   GitHub**, whose API cannot archive or delete a task: do that on its page (`o`). gh-luna remembers what you removed, and
   shows it again if it changes on GitHub.
@@ -1844,6 +1853,8 @@ The full list of writes:
   The assignment includes the target repository, default branch and any instructions you typed.
   To request changes, confirm an `@copilot` comment on the task's pull request
   (`POST /repos/{repo}/issues/{number}/comments`). gh-luna sends no separate request to start a task.
+  To stop a running task, confirm `x` on it: gh-luna cancels its workflow run
+  (`POST /repos/{repo}/actions/runs/{id}/cancel`).
 - **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick
