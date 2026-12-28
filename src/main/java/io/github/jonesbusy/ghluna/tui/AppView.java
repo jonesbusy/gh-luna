@@ -3115,13 +3115,28 @@ public final class AppView {
                     : " · step " + (at.getAsInt() + 1) + " of " + log.steps().size() + ": "
                             + log.steps().get(at.getAsInt());
             int count = log.lines().get().size() - layout.stepStarts().size();
-            elements.add(lineElement(line(
-                    fit(" " + plural(String.valueOf(count), "line") + errors + dropped + step, readerTextWidth(width)),
-                    theme.label())));
+            elements.add(lineElement(log.note()
+                    .map(note -> line(fit(" " + note.text(), readerTextWidth(width)), theme.label()))
+                    .orElseGet(() -> line(
+                            fit(
+                                    " " + plural(String.valueOf(count), "line") + errors + dropped + step,
+                                    readerTextWidth(width)),
+                            theme.label()))));
             int end = Math.min(rows.size(), start + visible);
             List<Line> text = new ArrayList<>();
-            for (LogText.Row row : rows.subList(start, end)) {
-                text.add(Line.from(Span.raw(" "), Span.styled(row.text(), logStyle(row.kind()))));
+            for (int index = start; index < end; index++) {
+                LogText.Row row = rows.get(index);
+                boolean selected = log.selection()
+                        .filter(range -> range.contains(row.line()))
+                        .isPresent();
+                boolean cursor = row.line() >= 0
+                        && log.selection()
+                                .filter(range -> range.cursor() == row.line())
+                                .isPresent()
+                        && layout.lineStarts().get(row.line()) == index;
+                text.add(Line.from(
+                        Span.raw(cursor ? "›" : " "),
+                        Span.styled(row.text(), selected ? theme.selected() : logStyle(row.kind()))));
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -3137,10 +3152,9 @@ public final class AppView {
                 ? List.of(" ↑↓ scroll · end follow · o browser · esc back")
                 : agent
                         ? List.of(
-                                " ↑↓ scroll · ←→ step · : explain or fix · o browser · esc back",
-                                " ↑↓ scroll · ←→ step · : explain or fix · esc back",
-                                " ↑↓ scroll · : explain or fix · esc back")
-                        : List.of(" ↑↓ scroll · ←→ step · o browser · esc back");
+                                " ↑↓ scroll · ←→ step · y copy · : explain or fix · esc back",
+                                " ↑↓ scroll · y copy · : explain or fix · esc back")
+                        : List.of(" ↑↓ scroll · ←→ step · y copy · esc back");
         int room = readerTextWidth(width) - CharWidth.of(position);
         String keys = choices.stream()
                 .filter(choice -> CharWidth.of(choice) <= room)
@@ -3157,7 +3171,12 @@ public final class AppView {
         if (log.live().isPresent()) {
             return KeyMap.FOLLOW_HINTS;
         }
-        return agent ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
+        List<KeyMap.Hint> hints = agent ? KeyMap.FAILED_LOG_HINTS : KeyMap.LOG_HINTS;
+        return log.selection().isEmpty()
+                ? hints
+                : hints.stream()
+                        .map(hint -> hint.key().equals("esc") ? new KeyMap.Hint("esc", "clear selection") : hint)
+                        .toList();
     }
 
     /**

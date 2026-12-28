@@ -45,6 +45,11 @@ class KeyMapTest {
 
     @Test
     void mapsKeysInBrowseMode() {
+        assertEquals(Command.COPY_SHA, KeyMap.actionFor(KeyEvent.ofChar('y'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.WORKTREES, KeyMap.actionFor(KeyEvent.ofChar('Y'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.MARK, KeyMap.actionFor(KeyEvent.ofChar(' '), KeyMap.Mode.BROWSE));
+        assertEquals(Command.COPILOT, KeyMap.actionFor(KeyEvent.ofChar('g'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.EDIT_TITLE, KeyMap.actionFor(KeyEvent.ofChar('e'), KeyMap.Mode.BROWSE));
         assertEquals(Command.QUIT, KeyMap.actionFor(KeyEvent.ofChar('q'), KeyMap.Mode.BROWSE));
         assertEquals(Command.EXIT, KeyMap.actionFor(KeyEvent.ofChar('c', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.REFRESH, KeyMap.actionFor(KeyEvent.ofChar('r'), KeyMap.Mode.BROWSE));

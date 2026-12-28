@@ -696,6 +696,14 @@ class ActionsTest {
         PullPopup.Checks checks = assertInstanceOf(
                 PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
         assertTrue(checks.log().orElseThrow().lines().isPresent());
+        assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA));
+        model.onCopied(AppState.OpenRepo.Note.info("Copied visible lines"));
+        checks = assertInstanceOf(
+                PullPopup.Checks.class, model.state().detailPopup().orElseThrow());
+        assertEquals(
+                "Copied visible lines",
+                checks.log().orElseThrow().note().orElseThrow().text());
+        assertTrue(screen(model).contains("Copied visible lines"));
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().detailPopup().isEmpty());
@@ -1022,13 +1030,92 @@ class ActionsTest {
     void theLogLosesItsTimestampsColoursAndCommands() {
         List<LogText.Line> lines = LogText.parse(new JobLog(log().lines(), 0, List.of()));
 
-        assertEquals(new LogText.Line("▸ Run actions/checkout@v4", LogText.Kind.GROUP), lines.getFirst());
-        assertEquals(new LogText.Line("with:", LogText.Kind.TEXT), lines.get(1));
-        assertEquals(new LogText.Line("▸ Run ./mvnw verify", LogText.Kind.GROUP), lines.get(2));
-        assertEquals(new LogText.Line("$ /usr/bin/bash -e script.sh", LogText.Kind.COMMAND), lines.get(3));
-        assertEquals(new LogText.Line("[INFO] Building module 1", LogText.Kind.TEXT), lines.get(4));
-        assertEquals(new LogText.Line("✗ Process completed with exit code 1.", LogText.Kind.ERROR), lines.getLast());
+        assertEquals(new LogText.Line("▸ Run actions/checkout@v4", LogText.Kind.GROUP, 1), lines.getFirst());
+        assertEquals(new LogText.Line("with:", LogText.Kind.TEXT, 1), lines.get(1));
+        assertEquals(new LogText.Line("▸ Run ./mvnw verify", LogText.Kind.GROUP, 1), lines.get(2));
+        assertEquals(new LogText.Line("$ /usr/bin/bash -e script.sh", LogText.Kind.COMMAND, 1), lines.get(3));
+        assertEquals(new LogText.Line("[INFO] Building module 1", LogText.Kind.TEXT, 1), lines.get(4));
+        assertEquals(new LogText.Line("✗ Process completed with exit code 1.", LogText.Kind.ERROR, 1), lines.getLast());
         assertFalse(lines.stream().anyMatch(line -> line.text().contains("endgroup")));
+    }
+
+    @Test
+    void logCopiesOriginalLinesAndSelectsAcrossWrappedRows() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 40, 12));
+        String longLine = "wide ".repeat(30);
+        model.onJobLog(
+                load.requestId(),
+                LogText.clean(new JobLog(
+                        List.of("2026-12-12T12:55:00Z \u001b[31m" + longLine + "\u001b[m", "second", "third"),
+                        0,
+                        List.of())));
+
+        Effect.Copy visible = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA, 10, 40, 12));
+        assertTrue(visible.text().startsWith(longLine + "\n"));
+        assertFalse(visible.text().contains("\u001b"));
+        assertFalse(visible.text().contains("2026-"));
+        model.update(Command.MARK, 10, 40, 12);
+        model.update(Command.MOVE_DOWN, 10, 40, 12);
+        Effect.Copy selection = assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA, 10, 40, 12));
+        assertEquals(longLine + "\nsecond", selection.text());
+        model.update(Command.MOVE_UP, 10, 40, 12);
+        assertEquals(
+                longLine,
+                assertInstanceOf(Effect.Copy.class, model.update(Command.COPY_SHA, 10, 40, 12))
+                        .text());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(runPopup(model).log().orElseThrow().selection().isEmpty());
+    }
+
+    @Test
+    void logCopiesGroupsErrorsAndWarnsAboutTruncationAndLargeCopies() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        String big = "x".repeat(100_001);
+        model.onJobLog(
+                load.requestId(),
+                LogText.clean(new JobLog(
+                        List.of(
+                                "##[group]outer",
+                                "before",
+                                "##[group]inner",
+                                "inside",
+                                "##[endgroup]",
+                                "after",
+                                "##[endgroup]",
+                                "outside",
+                                "##[error]broken",
+                                big),
+                        12,
+                        List.of())));
+        model.update(Command.HOME, 10, 80, 24);
+        Effect.Copy group = assertInstanceOf(Effect.Copy.class, model.update(Command.COPILOT, 10, 80, 24));
+        assertEquals("▸ outer\nbefore\n▸ inner\ninside\nafter", group.text());
+        Effect.Copy error = assertInstanceOf(Effect.Copy.class, model.update(Command.EDIT_TITLE, 10, 80, 24));
+        assertEquals("after\noutside\n✗ broken\n" + big, error.text());
+        Effect.Copy all = assertInstanceOf(Effect.Copy.class, model.update(Command.WORKTREES, 10, 80, 24));
+        assertTrue(all.what().contains("12 lines omitted"));
+        assertTrue(all.what().contains("OSC 52"));
+        model.onCopied(AppState.OpenRepo.Note.info("Copied " + all.what()));
+        assertTrue(screen(model).contains("12 lines omitted"));
+    }
+
+    @Test
+    void copyingAGroupStopsAtTheNextSiblingGroup() {
+        AppModel model = onRun();
+        Effect.LoadJobLog load = assertInstanceOf(Effect.LoadJobLog.class, model.update(Command.OPEN, 10, 80, 24));
+        model.onJobLog(
+                load.requestId(),
+                LogText.clean(new JobLog(
+                        List.of("##[group]first", "one", "##[endgroup]", "##[group]second", "two", "##[endgroup]"),
+                        0,
+                        List.of())));
+        Effect.Copy copy = assertInstanceOf(Effect.Copy.class, model.update(Command.COPILOT, 10, 80, 24));
+        assertEquals("▸ first\none", copy.text());
+        model.onCopied(AppState.OpenRepo.Note.info("Copied group"));
+        model.update(Command.MOVE_DOWN);
+        assertTrue(runPopup(model).log().orElseThrow().note().isEmpty());
     }
 
     // Frames

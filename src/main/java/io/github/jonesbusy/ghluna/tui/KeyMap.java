@@ -318,8 +318,13 @@ public final class KeyMap {
     /** The log of a job: ← and → jump between its steps. */
     public static final List<Hint> LOG_HINTS = List.of(
             new Hint("↑↓", "scroll"),
+            new Hint("y", "copy"),
             new Hint("←→", "step"),
             new Hint("pgup/dn", "page"),
+            new Hint("space", "select lines"),
+            new Hint("g", "copy group"),
+            new Hint("e", "copy first error"),
+            new Hint("Y", "copy all"),
             new Hint("o", "browser"),
             new Hint("esc", "back"),
             new Hint("q", "quit"));
