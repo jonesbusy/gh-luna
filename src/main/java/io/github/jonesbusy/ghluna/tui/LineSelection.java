@@ -5,9 +5,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** A range of original lines, independent of how a popup wraps them on screen. */
-record TextSelection(int anchor, int cursor) {
-    TextSelection moved(int delta, int size) {
-        return new TextSelection(anchor, Clamp.to(cursor + delta, size - 1));
+record LineSelection(int anchor, int cursor) {
+    LineSelection to(int line) {
+        return new LineSelection(anchor, line);
     }
 
     int first() {

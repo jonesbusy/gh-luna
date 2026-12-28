@@ -3,7 +3,10 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.JobLog;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Deque;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.regex.Pattern;
@@ -31,6 +34,7 @@ public final class LogText {
         TEXT
     }
 
+    /** {@code groupDepth} is 0 outside a group, and 1 more for each group the line is in. */
     public record Line(String text, Kind kind, int groupDepth) {
         public Line(String text, Kind kind) {
             this(text, kind, 0);
@@ -115,33 +119,60 @@ public final class LogText {
     public static List<Line> parse(JobLog log) {
         List<String> raw = log.lines();
         int[] starts = LogSteps.starts(raw, log.steps(), log.dropped() > 0);
+        List<String> texts = raw.stream().map(LogText::cleaned).toList();
+        BitSet closed = closedGroups(texts, starts);
         List<Line> lines = new ArrayList<>(raw.size() + starts.length);
         int step = 0;
         int depth = 0;
+        boolean unclosed = false;
         for (int index = 0; index < raw.size(); index++) {
             while (step < starts.length && starts[step] == index) {
-                Line heading = heading(log.steps().get(step++));
-                lines.add(new Line(heading.text(), heading.kind(), depth));
+                lines.add(heading(log.steps().get(step++)));
+                depth = 0;
             }
-            String original = raw.get(index);
-            String text = TerminalText.withoutEscapes(
-                            TIMESTAMP.matcher(original.replace("﻿", "")).replaceFirst(""))
-                    .replace("\t", "    ");
+            String text = texts.get(index);
             if (text.startsWith("##[endgroup]")) {
                 depth = Math.max(0, depth - 1);
                 continue;
             }
             if (text.startsWith("##[group]")) {
-                depth++;
+                // A group left open ends where the next one starts, rather than taking it in
+                depth = unclosed ? 1 : depth + 1;
+                unclosed = !closed.get(index);
             }
-            Line cleaned = line(text);
-            lines.add(new Line(cleaned.text(), cleaned.kind(), depth));
+            Line line = line(text);
+            lines.add(new Line(line.text(), line.kind(), depth));
         }
         while (step < starts.length) {
             lines.add(heading(log.steps().get(step++)));
         }
         // Kept as it is by LogView: the layout is remembered by the list it is made from
         return List.copyOf(lines);
+    }
+
+    private static String cleaned(String raw) {
+        return TerminalText.withoutEscapes(
+                        TIMESTAMP.matcher(raw.replace("﻿", "")).replaceFirst(""))
+                .replace("\t", "    ");
+    }
+
+    /** The lines that start a group which an {@code ##[endgroup]} of the same step closes. */
+    private static BitSet closedGroups(List<String> texts, int[] starts) {
+        BitSet closed = new BitSet(texts.size());
+        Deque<Integer> open = new ArrayDeque<>();
+        int step = 0;
+        for (int index = 0; index < texts.size(); index++) {
+            while (step < starts.length && starts[step] == index) {
+                open.clear();
+                step++;
+            }
+            if (texts.get(index).startsWith("##[group]")) {
+                open.push(index);
+            } else if (texts.get(index).startsWith("##[endgroup]") && !open.isEmpty()) {
+                closed.set(open.pop());
+            }
+        }
+        return closed;
     }
 
     private static Line heading(RunJob.Step step) {

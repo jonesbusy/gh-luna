@@ -103,7 +103,6 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -12883,29 +12882,29 @@ public final class AppModel {
         List<LogText.Line> lines = log.lines().orElse(List.of());
         if (!lines.isEmpty()) {
             int current = log.selection()
-                    .map(TextSelection::cursor)
+                    .map(LineSelection::cursor)
                     .orElse(layout.rows()
                             .get(Clamp.to(scroll, layout.rows().size() - 1))
                             .line());
             if (command == Command.MARK) {
-                Optional<TextSelection> selected = log.selection().isPresent()
+                Optional<LineSelection> selected = log.selection().isPresent()
                         ? Optional.empty()
-                        : Optional.of(new TextSelection(current, current));
+                        : Optional.of(new LineSelection(current, current));
                 return set.apply(Optional.of(log.selecting(selected, scroll, last)));
             }
-            if (log.selection().isPresent() && (command == Command.MOVE_UP || command == Command.MOVE_DOWN)) {
-                TextSelection selected = log.selection().get().moved(command == Command.MOVE_UP ? -1 : 1, lines.size());
-                int row = layout.lineStarts().get(selected.cursor());
-                int next = row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll;
-                return set.apply(Optional.of(log.selecting(Optional.of(selected), next, last)));
+            if (log.selection().isPresent()) {
+                Optional<LogView> extended = extended(log, log.selection().get(), layout, scroll, command, visible);
+                if (extended.isPresent()) {
+                    return set.apply(extended);
+                }
             }
             if (command == Command.COPY_SHA) {
                 int first = log.selection()
-                        .map(TextSelection::first)
+                        .map(LineSelection::first)
                         .orElse(layout.rows().get(scroll).line());
                 int endRow = Math.min(layout.rows().size() - 1, scroll + visible - 1);
                 int end = log.selection()
-                        .map(TextSelection::last)
+                        .map(LineSelection::last)
                         .orElse(layout.rows().get(endRow).line());
                 return copyLog(
                         lines,
@@ -12935,9 +12934,12 @@ public final class AppModel {
                     }
                     return copyLog(lines, first, end, "the log group", 0);
                 }
-                return Effect.NONE;
+                return set.apply(Optional.of(log.withNote(Note.refused("No group at this line"))));
             }
-            if (command == Command.EDIT_TITLE && !layout.errors().isEmpty()) {
+            if (command == Command.EDIT_TITLE) {
+                if (layout.errors().isEmpty()) {
+                    return set.apply(Optional.of(log.withNote(Note.refused("No error in this log"))));
+                }
                 int error = layout.rows().get(layout.errors().getFirst()).line();
                 return copyLog(
                         lines,
@@ -12959,13 +12961,56 @@ public final class AppModel {
         };
     }
 
+    /**
+     * The selection taken where {@code command} moves, with its cursor kept on screen; empty for a key that moves
+     * nothing. The arrows go line by line, the other keys by the rows on screen, as they scroll without a selection.
+     */
+    private static Optional<LogView> extended(
+            LogView log, LineSelection selection, LogText.Layout layout, int scroll, Command command, int visible) {
+        List<LogText.Row> rows = layout.rows();
+        int lastLine = layout.lineStarts().size() - 1;
+        int cursor = selection.cursor();
+        int from = layout.lineStarts().get(cursor);
+        int line;
+        int top = scroll;
+        switch (command) {
+            case MOVE_UP -> line = cursor - 1;
+            case MOVE_DOWN -> line = cursor + 1;
+            case HOME -> line = 0;
+            case END -> line = lastLine;
+            case PAGE_UP, PAGE_DOWN -> {
+                int step = scrollStep(command, Math.max(1, visible - 1)).orElseThrow();
+                line = rows.get(Clamp.index(from + step, rows.size())).line();
+                if (command == Command.PAGE_DOWN) {
+                    // A line longer than the page would hold the cursor for ever
+                    line = Math.max(line, cursor + 1);
+                }
+                top = scroll + step;
+            }
+            case FOLD -> {
+                top = layout.previousStep(from);
+                line = rows.get(top).line();
+            }
+            case UNFOLD -> {
+                top = layout.nextStep(from);
+                line = rows.get(top).line();
+            }
+            default -> {
+                return Optional.empty();
+            }
+        }
+        line = Clamp.to(line, lastLine);
+        int last = rows.size() - visible;
+        top = Clamp.to(top, last);
+        int row = layout.lineStarts().get(line);
+        int shown = row < top ? row : row >= top + visible ? row - visible + 1 : top;
+        return Optional.of(log.selecting(Optional.of(selection.to(line)), shown, last));
+    }
+
     private static Effect copyLog(List<LogText.Line> lines, int first, int last, String what, int dropped) {
-        String text = TextSelection.copy(lines, first, last, LogText.Line::text);
+        String text = LineSelection.copy(lines, first, last, LogText.Line::text);
         if (dropped > 0) {
             what += " (" + dropped + " lines omitted)";
-        }
-        if (text.getBytes(StandardCharsets.UTF_8).length > 100_000) {
-            what += " (large; OSC 52 may truncate)";
         }
         return new Effect.Copy(text, what);
     }
