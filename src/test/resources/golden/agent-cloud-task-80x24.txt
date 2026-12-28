@@ -2,21 +2,21 @@
 ╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
 │   ? needs you ✦ task      no repository      Which one?                   4h │
 │   ✓ done      Claude Code octocat/gh-luna    How is gh-luna built?       now │
-│   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
 │ ╭ ✦ Copilot cloud ─────────────────────────────────────────────────────────╮ │
 │ │ Fix the native build                                                     │ │
-│ │ octocat/other · runs on GitHub, not on this machine                      │ │
-│ │ PR #7 open                                                               │ │
-│ │ Branch copilot/fix                                                       │ │
-│ │ ✓ done · started 3h ago · changed 2h ago                                 │ │
+│ │ Repo    octocat/other                                                    │ │
+│ │ PR      #7 open                                                          │ │
+│ │ Branch  copilot/fix                                                      │ │
+│ │ State   ✓ done · started 3h ago · changed 2h ago                         │ │
 │ │                                                                          │ │
-│ │ › ✓ done in 2:30 · 2h ago                                                │ │
+│ │ 2 sessions, newest first                                                 │ │
+│ │ › ✓ done in 2:30 · started 2h ago                                        │ │
 │ │     Try again                                                            │ │
-│ │   ✗ failed in 1:01 · 3h ago · gpt-5.4                                    │ │
-│ │     Fix the native build                                                 │ │
+│ │   ✗ failed in 1:01 · started 3h ago · model gpt-5.4                      │ │
 │ │     The runner stopped                                                   │ │
-╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ │                                                                          │ │
+╰─│  enter  log    R  ask for changes    o  GitHub    esc  close             │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
 │ #7 Fix the native build                                                      │
 │ Copilot cloud · octocat/other · runs on GitHub, not on this machine          │
 │ ✓ done · started 3h ago · changed 2h ago · PR #7 open                        │

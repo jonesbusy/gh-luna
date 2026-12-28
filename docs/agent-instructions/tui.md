@@ -2,6 +2,8 @@
 
 ## Screens
 
+- **A popup shows its keys inside**, on its last row and Esc last, as well as in the status bar. For an agent popup,
+  `AgentView.popupKeys` builds that row from the hints of the status bar, so both say the same.
 - Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), agents (`;`), repository list (`p`), and repository tabs (overview, pull
   requests, issues, actions, releases).
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning

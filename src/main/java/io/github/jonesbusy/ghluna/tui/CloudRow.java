@@ -28,6 +28,11 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
                         .isPresent();
     }
 
+    /** Whether x can stop it: the coding agent's workflow run is found by its branch. */
+    boolean stoppable() {
+        return !review() && running() && run.repo().isPresent() && run.branch().isPresent();
+    }
+
     public boolean review() {
         return run.kind() == CloudRun.Kind.REVIEW;
     }

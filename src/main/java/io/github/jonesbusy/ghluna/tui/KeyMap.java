@@ -953,6 +953,9 @@ public final class KeyMap {
         if (row.followUp()) {
             hints.add(new Hint("R", "ask for changes"));
         }
+        if (row.stoppable()) {
+            hints.add(new Hint("x", "stop"));
+        }
         hints.add(new Hint("esc", escapable ? "clear" : "back to " + back));
         hints.add(new Hint("o", "GitHub"));
         if (row.run().pull().isPresent()) {
@@ -1010,6 +1013,9 @@ public final class KeyMap {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (row.followUp()) {
             hints.add(new Hint("R", "ask for changes"));
+        }
+        if (listed && row.stoppable()) {
+            hints.add(new Hint("x", "stop"));
         }
         hints.add(new Hint("o", "GitHub"));
         if (row.run().pull().isPresent()) {

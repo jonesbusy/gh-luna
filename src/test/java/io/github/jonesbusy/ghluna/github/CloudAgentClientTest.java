@@ -97,6 +97,73 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
+    void aPullRequestOpenedInTheNameOfTheUserIsTheAgentsWhenAssignedToIt() throws IOException {
+        String artifacts = """
+                {"provider":"github","type":"pull","data":{"global_id":"%s","id":9}},
+                {"provider":"github","type":"branch","data":{"base_ref":"main","head_ref":"copilot/fix"}}""";
+        reply(
+                "GET",
+                TASKS,
+                200,
+                "{\"tasks\":[" + task("a", 7, "in_progress", "null", artifacts.formatted("")) + ","
+                        + task("b", 7, "in_progress", "null", artifacts.formatted("PR_1")) + "]}");
+        reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
+        String rest = """
+                [{"id":9,"user":{"type":"User","login":"octocat"},"assignees":[{"type":"User","login":"octocat"},
+                 {"type":"Bot","login":"Copilot"}],"number":30,"title":"Fix it","state":"open","merged_at":null}]""";
+        String graphql = """
+                {"data":{"nodes":[{"id":"PR_1","author":{"__typename":"User","login":"octocat"},"number":31,
+                 "title":"Fix it","state":"OPEN","repository":{"nameWithOwner":"octocat/gh-luna"},
+                 "assignedActors":{"nodes":[{"__typename":"User"},{"__typename":"Bot","login":"copilot-swe-agent"}]}}]}}""";
+        reply("GET", "/repos/octocat/gh-luna/pulls", 200, rest);
+        reply("POST", "/graphql", 200, graphql);
+        assertEquals(List.of(true, true), byTheAgent());
+
+        reply("GET", "/repos/octocat/gh-luna/pulls", 200, rest.replace("Copilot", "dependabot[bot]"));
+        reply("POST", "/graphql", 200, graphql.replace("copilot-swe-agent", "dependabot"));
+        assertEquals(List.of(false, false), byTheAgent());
+    }
+
+    private List<Boolean> byTheAgent() throws IOException {
+        return client().runs(List.of()).tasks().orElseThrow().stream()
+                .map(run -> run.pull().orElseThrow().codingAgent())
+                .toList();
+    }
+
+    @Test
+    void stoppingCancelsTheOneActiveRunOfTheAgentOnTheBranch() throws IOException {
+        String agent = "dynamic/copilot-swe-agent/copilot";
+        reply(
+                "GET",
+                RUNS,
+                200,
+                "{\"workflow_runs\":["
+                        + String.join(
+                                ",",
+                                run(1, agent, "copilot/fix", "completed", "\"success\""),
+                                run(2, agent, "copilot/other", "in_progress", "null"),
+                                run(3, REVIEWER, "copilot/fix", "in_progress", "null"),
+                                run(4, agent, "copilot/fix", "in_progress", "null"))
+                        + "]}");
+        reply("POST", RUNS + "/4/cancel", 202, "{}");
+        client().stop(REPO, "copilot/fix");
+        assertEquals(List.of("GET " + RUNS, "POST " + RUNS + "/4/cancel"), requests);
+    }
+
+    @Test
+    void nothingIsCancelledWithoutExactlyOneActiveRun() {
+        String agent = "dynamic/copilot-swe-agent/copilot";
+        for (String listed : List.of(
+                run(1, agent, "copilot/fix", "completed", "\"cancelled\""),
+                run(1, agent, "copilot/fix", "queued", "null") + ","
+                        + run(2, agent, "copilot/fix", "in_progress", "null"))) {
+            reply("GET", RUNS, 200, "{\"workflow_runs\":[" + listed + "]}");
+            assertThrows(IOException.class, () -> client().stop(REPO, "copilot/fix"));
+        }
+        assertTrue(requests.stream().noneMatch(asked -> asked.startsWith("POST")));
+    }
+
+    @Test
     void twoPullArtifactsGiveNoUnambiguousTarget() throws IOException {
         String artifacts = """
                 {"provider":"github","type":"pull","data":{"global_id":"PR_1"}},

@@ -27,7 +27,7 @@ class CopilotAssignmentTest extends FakeGitHub {
     private static final String OPEN = """
             {"node_id":"I7","number":7,"state":"open","assignees":[{"login":"alice"}]}
             """;
-    private static final String ASSIGNED = OPEN.replace("alice", "copilot-swe-agent[bot]");
+    private static final String ASSIGNED = OPEN.replace("alice", "Copilot");
     private static final CopilotTarget CONFIRMED = new CopilotTarget("main", false, "R1", "I7");
 
     private IssueClient client() {
@@ -46,7 +46,7 @@ class CopilotAssignmentTest extends FakeGitHub {
                 ,{"login":"bob"}]""");
         reply("GET", ISSUE, 200, changed);
         reply("POST", ADD, 201, changed.replace("]", """
-                ,{"login":"copilot-swe-agent[bot]"}]"""));
+                ,{"login":"Copilot","type":"Bot"}]"""));
         client.assignCopilot(REPO, 7, target, "Fix the tests");
         assertEquals(
                 List.of("POST /graphql", "GET " + ISSUE, "POST /graphql", "GET " + ISSUE, "POST " + ADD), requests);

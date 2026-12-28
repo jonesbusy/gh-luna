@@ -358,6 +358,8 @@ and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the
 To ask for changes with `R` on a cloud task, you need write access to the repository and a token that can post
 a comment. Before posting, gh-luna checks your access and that Copilot's pull request is still open.
 
+To stop a task with `x`, you need write access to the repository. A fine-grained token needs `Actions: Read and write`.
+
 The sessions you removed from the list are in `hidden-sessions`, in gh-luna's configuration folder. Delete that file to
 see them all again.
 

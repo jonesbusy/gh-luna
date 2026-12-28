@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 3 · 2 running · 3 on GitHub · keeps 20 ───────────────────────────────╮
+│ › ⋯ working   ✦ cloud     octocat/other      #8 Fix it               1:00:00 │
+│   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
+│   ✓ done      ✦ cloud     octocat/other      #7 Fix the native b...       2h │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Stop Copilot on GitHub, in octocat/other?                  │       │
+│       │ Branch copilot/fix                                           │       │
+│       │ Pushed commits, the pull request and the assignment stay.    │       │
+│       │ “#8 Fix it”                                                  │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  keep running                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ #8 Fix it                                                                    │
+│ Copilot cloud · octocat/other · runs on GitHub, not on this machine          │
+│ ⋯ working · started 1h ago · PR #8 open                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  keep running  q  quit

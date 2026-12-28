@@ -991,6 +991,14 @@ public final class GhLunaApp extends ToolkitApp {
                         () -> cloud.sessions(load.taskId()),
                         sessions -> model.agents().onCloudSessions(load.requestId(), sessions),
                         message -> model.agents().onCloudSessionsFailure(load.requestId(), message));
+            case AppModel.Effect.StopCloud stop ->
+                part(
+                        () -> {
+                            cloud.stop(stop.repo(), stop.branch());
+                            return true;
+                        },
+                        _ -> run(model.agents().onCloudStopped(Optional.empty())),
+                        message -> run(model.agents().onCloudStopped(Optional.of(message))));
             case AppModel.Effect.SaveHiddenSessions save ->
                 background("gh-luna-hidden-sessions", () -> {
                     try {

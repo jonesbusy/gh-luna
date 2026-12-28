@@ -274,19 +274,33 @@ final class AgentView {
     }
 
     /** Copilot's work on GitHub in full: what it is about, then its sessions, the newest that fit. */
-    private Element cloudDialog(CloudRow row, AgentPopup.Cloud popup, int width, int height, Instant now) {
+    private Element cloudDialog(
+            CloudRow row, AgentPopup.Cloud popup, List<KeyMap.Hint> hints, int width, int height, Instant now) {
         int dialogWidth = trustWidth(width);
         int room = dialogWidth - 5;
         CloudRun run = row.run();
         List<Line> lines = new ArrayList<>();
         lines.addAll(wrap(Line.from(Span.styled(agentText(run.title()), Style.EMPTY.bold())), room));
-        lines.add(line(agentText(row.subject()) + origin(row), theme.label()));
+        List<CloudSession> listed = popup.newestFirst();
+        // The one session of a task says the same as the task: they share a row
+        Optional<CloudSession> only = Optional.of(listed)
+                .filter(all -> all.size() == 1 && all.getFirst().state() == run.state())
+                .map(List::getFirst);
+        lines.add(fact("Repo", Span.styled(agentText(row.subject()), Style.EMPTY.fg(theme.reference()))));
         run.pull()
-                .ifPresent(pull -> lines.add(Line.from(
-                        Span.styled("PR #" + pull.ref().number(), Style.EMPTY.fg(theme.reference())),
-                        Span.styled(" " + pull.state(), theme.label()))));
-        run.branch().ifPresent(name -> lines.add(line("Branch " + agentText(name), theme.label())));
-        lines.add(line(cloudState(row, now), agentStyle(row.status())));
+                .ifPresent(pull -> lines.add(fact(
+                        "PR",
+                        Span.styled("#" + pull.ref().number(), Style.EMPTY.fg(theme.reference())),
+                        Span.raw(" " + pull.state()))));
+        run.branch().ifPresent(name -> lines.add(fact("Branch", Span.raw(agentText(name)))));
+        lines.add(
+                only.isPresent()
+                        ? fact("State", sessionState(only.get(), now))
+                        : fact("State", Span.styled(cloudState(row, now), agentStyle(row.status()))));
+        if (!row.originKnown()) {
+            lines.addAll(wrap(line("On GitHub, or a synced Copilot CLI session.", theme.label()), room));
+        }
+        only.ifPresent(session -> lines.addAll(sessionText(session, run.title(), room)));
         if (row.review()) {
             lines.addAll(wrap(
                     line(
@@ -305,13 +319,12 @@ final class AgentView {
             sessions.add(line("⋯ Reading its sessions", theme.label()));
         }
         int first = 0;
-        List<CloudSession> listed = popup.newestFirst();
-        for (int at = 0; at < listed.size(); at++) {
+        for (int at = 0; only.isEmpty() && at < listed.size(); at++) {
             boolean selected = listed.size() > 1 && at == popup.cursor();
             if (selected) {
                 first = sessions.size();
             }
-            List<Line> rows = cloudSession(listed.get(at), room - (listed.size() > 1 ? 2 : 0), now);
+            List<Line> rows = cloudSession(listed.get(at), run.title(), room - (listed.size() > 1 ? 2 : 0), now);
             for (int part = 0; part < rows.size(); part++) {
                 sessions.add(
                         listed.size() == 1
@@ -322,7 +335,11 @@ final class AgentView {
         }
         if (!sessions.isEmpty()) {
             lines.add(Line.empty());
-            int fits = Math.max(1, height - 6 - lines.size());
+            // A short screen keeps its rows for the sessions themselves
+            if (listed.size() > 1 && sessions.size() < height - 8 - lines.size()) {
+                lines.add(line(listed.size() + " sessions, newest first", theme.label()));
+            }
+            int fits = Math.max(1, height - 8 - lines.size());
             if (sessions.size() > fits) {
                 // The session under the cursor stays in sight
                 int start = Math.clamp(first, 0, sessions.size() - fits + 1);
@@ -333,6 +350,8 @@ final class AgentView {
             }
         }
         List<Element> rows = new ArrayList<>();
+        lines.add(Line.empty());
+        lines.add(popupKeys(hints, room));
         lines.forEach(each -> rows.add(lineElement(padded(each))));
         return view.popup(" ✦ " + row.place() + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
@@ -345,13 +364,13 @@ final class AgentView {
                         .isPresent();
     }
 
-    /** Rows of a session's log: the popup less its borders, the session and the footer. */
+    /** Rows of a session's log: the popup less its borders, the session, where it stands and the keys. */
     static int cloudLogRows(int height) {
-        return Math.max(1, height - 6);
+        return Math.max(1, height - 7);
     }
 
     /** What a session writes, on its last lines until the user scrolls up. */
-    private Element cloudLogDialog(AgentPopup.CloudLog log, int width, int height) {
+    private Element cloudLogDialog(AgentPopup.CloudLog log, List<KeyMap.Hint> hints, int width, int height) {
         int room = agentTextWidth(width);
         int visible = cloudLogRows(height);
         CloudSession session = log.session();
@@ -388,22 +407,44 @@ final class AgentView {
                 fit(CloudRow.word(session.state()) + " · " + agentText(session.name()), room), Style.EMPTY.bold()))));
         elements.add(lines(text, visible));
         elements.add(lineElement(padded(line(fit(stands + position, room), theme.label()))));
+        elements.add(lineElement(padded(popupKeys(hints, room))));
         return view.popup(" ✦ Session log ", elements).width(readerWidth(width)).length(height - 2);
     }
 
-    private List<Line> cloudSession(CloudSession session, int room, Instant now) {
+    /** One row of a session's details, its name in the label column. */
+    private Line fact(String label, Span... value) {
+        List<Span> spans = new ArrayList<>();
+        spans.add(Span.styled(pad(label, 8), theme.label()));
+        spans.addAll(List.of(value));
+        return Line.from(spans);
+    }
+
+    private List<Line> cloudSession(CloudSession session, String task, int room, Instant now) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.from(sessionState(session, now)));
+        lines.addAll(sessionText(session, task, room));
+        return lines;
+    }
+
+    /** How a session stands or ended, in how long, when it started and its model. */
+    private Span[] sessionState(CloudSession session, Instant now) {
         AgentQuestion.Status status = CloudRow.status(session.state());
         String took = session.completed()
                 .map(end -> " in " + AgentQuestion.clock(Duration.between(session.created(), end)))
                 .orElse("");
+        return new Span[] {
+            Span.styled(status.symbol() + " " + CloudRow.word(session.state()) + took, agentStyle(status)),
+            Span.styled(
+                    " · started " + since(session.created(), now)
+                            + (session.model().isEmpty() ? "" : " · model " + agentText(session.model())),
+                    theme.label())
+        };
+    }
+
+    /** The name of a session, unless it is the one of its task, then why it failed. */
+    private List<Line> sessionText(CloudSession session, String task, int room) {
         List<Line> lines = new ArrayList<>();
-        lines.add(Line.from(
-                Span.styled(status.symbol() + " " + CloudRow.word(session.state()) + took, agentStyle(status)),
-                Span.styled(
-                        " · " + since(session.created(), now)
-                                + (session.model().isEmpty() ? "" : " · " + agentText(session.model())),
-                        theme.label())));
-        if (!session.name().isBlank()) {
+        if (!session.name().isBlank() && !session.name().strip().equals(task.strip())) {
             lines.add(line("  " + cut(agentText(session.name()), room - 2), Style.EMPTY));
         }
         if (!session.error().isBlank()) {
@@ -445,9 +486,17 @@ final class AgentView {
                 + (files.size() > LOST_NAMES ? " and " + (files.size() - LOST_NAMES) + " more" : "");
     }
 
-    /** Copilot's sessions off the list: nothing changes on GitHub, which has no call for it. */
-    Element cloudConfirmation(List<CloudRow> hidden, int width) {
+    /** A task to stop on GitHub, or Copilot's sessions off the list, which changes nothing there. */
+    Element cloudConfirmation(AgentList.Change change, List<CloudRow> hidden, int width) {
         List<Line> question = new ArrayList<>();
+        if (change == AgentList.Change.STOP) {
+            CloudRow row = hidden.getFirst();
+            question.add(view.questionLine("Stop Copilot on GitHub, in " + agentText(row.subject()) + "?"));
+            question.add(line("Branch " + agentText(row.run().branch().orElse("")), theme.label()));
+            question.add(line("Pushed commits, the pull request and the assignment stay.", theme.label()));
+            question.add(line("“" + agentText(row.firstLine()) + "”", theme.label()));
+            return view.confirmation(question, List.of(), KeyMap.KEEP_RUNNING, false, width);
+        }
         question.add(view.questionLine(
                 hidden.size() == 1
                         ? "Remove this Copilot session from the list?"
@@ -664,10 +713,15 @@ final class AgentView {
                         : List.of(new KeyMap.Hint("enter", "select"), new KeyMap.Hint("esc", "close"));
             case AgentPopup.Checking _ -> KeyMap.agentLeaveHints("cancel");
             case AgentPopup.Assigning _ -> List.of();
+            case AgentPopup.Unassigned _ ->
+                List.of(
+                        new KeyMap.Hint("enter", "check again"),
+                        new KeyMap.Hint("esc", "close"),
+                        new KeyMap.Hint("q", "quit"));
             case AgentPopup.Assigned _ -> List.of(new KeyMap.Hint(";", "agents"), new KeyMap.Hint("esc", "close"));
             case AgentPopup.Assignment draft ->
                 List.of(
-                        new KeyMap.Hint(draft.proposed() ? "enter" : "ctrl+s", draft.proposed() ? "assign" : "review"),
+                        new KeyMap.Hint(draft.proposed() ? "enter" : "ctrl+s", draft.proposed() ? "assign" : "next"),
                         new KeyMap.Hint("esc", draft.proposed() ? "edit" : "cancel"));
             case AgentPopup.Looking looking -> KeyMap.agentLeaveHints(leaving(looking.follows(), looking.requestId()));
             case AgentPopup.Refused refused ->
@@ -780,22 +834,30 @@ final class AgentView {
 
     Element agentDialog(AppState state, AgentPopup popup, int width, int height, Instant now) {
         AgentState agents = state.agents();
+        List<KeyMap.Hint> hints = popup instanceof AgentPopup.Showing ? List.of() : agentHints(state, popup, width);
         return switch (popup) {
-            case AgentPopup.Destination choice -> destinationDialog(choice, width);
-            case AgentPopup.Checking _ -> cloudNotice("Checking Copilot availability on GitHub…", width);
-            case AgentPopup.Assigning _ -> cloudNotice("Assigning to Copilot on GitHub…", width);
-            case AgentPopup.Assigned result -> cloudNotice(result.message(), width);
-            case AgentPopup.Assignment draft -> assignmentDialog(draft, width, height);
+            case AgentPopup.Destination choice -> destinationDialog(choice, hints, width);
+            case AgentPopup.Checking _ -> cloudNotice("Checking Copilot availability on GitHub…", hints, width);
+            case AgentPopup.Assigning _ -> cloudNotice("Assigning to Copilot on GitHub…", hints, width);
+            case AgentPopup.Assigned result -> cloudNotice(result.message(), hints, width);
+            case AgentPopup.Unassigned failed ->
+                cloudNotice(
+                        List.of(
+                                line("✗ " + agentText(failed.message()), Style.EMPTY.fg(theme.error())),
+                                line("Enter checks the issue again and keeps your instructions.", theme.label())),
+                        hints,
+                        width);
+            case AgentPopup.Assignment draft -> assignmentDialog(draft, hints, width, height);
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
             case AgentPopup.Picking picking -> agentCloneDialog(picking, width, height);
             case AgentPopup.Cloud cloud ->
                 agents.cloud()
                         .row(cloud.rowId())
-                        .map(row -> cloudDialog(row, cloud, width, height, now))
+                        .map(row -> cloudDialog(row, cloud, hints, width, height, now))
                         .orElseGet(() ->
                                 agentRefusedDialog(new AgentPopup.Refused("GitHub lists this session no more"), width));
-            case AgentPopup.CloudLog log -> cloudLogDialog(log, width, height);
+            case AgentPopup.CloudLog log -> cloudLogDialog(log, hints, width, height);
             case AgentPopup.TrustingGit trusting -> gitTrustDialog(trusting, width);
             case AgentPopup.Trusting trusting ->
                 agentTrustDialog(
@@ -836,28 +898,71 @@ final class AgentView {
         };
     }
 
-    private Element cloudNotice(String text, int width) {
+    /**
+     * The keys of a popup on its last row, as the status bar gives them: Esc comes last and q is left out. Those that do
+     * not fit go from the end, and the bar still has them.
+     */
+    private Line popupKeys(List<KeyMap.Hint> hints, int room) {
+        List<KeyMap.Hint> keys = new ArrayList<>(
+                hints.stream().filter(hint -> !hint.key().equals("q")).toList());
+        keys.stream().filter(hint -> hint.key().equals("esc")).findFirst().ifPresent(esc -> {
+            keys.remove(esc);
+            keys.add(esc);
+        });
+        while (keys.size() > 1 && keysWidth(keys) > room) {
+            keys.remove(keys.size() - 2);
+        }
+        List<Span> spans = new ArrayList<>();
+        for (int at = 0; at < keys.size(); at++) {
+            KeyMap.Hint hint = keys.get(at);
+            spans.add(Span.styled(" " + hint.key() + " ", theme.keyChip()));
+            spans.add(Span.styled(" " + hint.label() + (at < keys.size() - 1 ? "   " : ""), theme.keyLabel()));
+        }
+        return Line.from(spans);
+    }
+
+    private static int keysWidth(List<KeyMap.Hint> keys) {
+        return keys.stream()
+                        .mapToInt(hint -> CharWidth.of(hint.key()) + CharWidth.of(hint.label()) + 6)
+                        .sum()
+                - 3;
+    }
+
+    private Element cloudNotice(String text, List<KeyMap.Hint> hints, int width) {
+        return cloudNotice(List.of(Line.from(Span.raw(text))), hints, width);
+    }
+
+    private Element cloudNotice(List<Line> lines, List<KeyMap.Hint> hints, int width) {
+        int room = readerWidth(width) - 5;
         List<Element> rows = new ArrayList<>();
-        wrap(Line.from(Span.raw(text)), readerWidth(width) - 5).forEach(row -> rows.add(lineElement(padded(row))));
+        lines.forEach(line -> wrap(line, room).forEach(row -> rows.add(lineElement(padded(row)))));
+        if (!hints.isEmpty()) {
+            rows.add(lineElement(Line.empty()));
+            rows.add(lineElement(padded(popupKeys(hints, room))));
+        }
         return view.popup(" ✦ Copilot cloud ", rows).width(readerWidth(width)).length(rows.size() + 2);
     }
 
-    private Element destinationDialog(AgentPopup.Destination choice, int width) {
+    private Element destinationDialog(AgentPopup.Destination choice, List<KeyMap.Hint> hints, int width) {
         List<Element> rows = new ArrayList<>();
         if (choice.local()) {
             rows.add(lineElement(line(
                     (choice.cloud() ? "   " : " › ") + "Local agent · this clone",
                     choice.cloud() ? theme.label() : Style.EMPTY.bold())));
+            rows.add(lineElement(line("     Runs on this machine · Ctrl+S starts it", theme.label())));
         }
         rows.add(lineElement(line(
                 (choice.cloud() ? " › " : "   ") + "✦ Copilot cloud · GitHub",
                 choice.cloud() ? Style.EMPTY.bold() : theme.label())));
+        rows.add(lineElement(line("     Runs on GitHub, opens a pull request · Enter confirms", theme.label())));
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(popupKeys(hints, readerWidth(width) - 5))));
         return view.popup(" Agent · " + choice.repo().fullName() + "#" + choice.number() + " ", rows)
                 .width(readerWidth(width))
                 .length(rows.size() + 2);
     }
 
-    private Element assignmentDialog(AgentPopup.Assignment draft, int width, int height) {
+    private Element assignmentDialog(AgentPopup.Assignment draft, List<KeyMap.Hint> hints, int width, int height) {
         int room = agentTextWidth(width);
         List<Element> rows = new ArrayList<>();
         for (String text : List.of(
@@ -870,8 +975,7 @@ final class AgentView {
         }
         AppView.EditorRows editor = view.editorRows(draft.edit(), room, !draft.proposed());
         rows.add(lines(window(editor.rows(), editor.cursorRow(), Math.max(1, height - rows.size() - 5))));
-        rows.add(lineElement(view.warningLine(
-                draft.proposed() ? "Enter assigns on GitHub · Esc edits" : "Ctrl+S reviews · Esc cancels")));
+        rows.add(lineElement(padded(popupKeys(hints, room))));
         return view.popup(draft.proposed() ? " ✦ Assign to Copilot cloud? " : " ✦ Copilot cloud ", rows)
                 .borderColor(theme.warning())
                 .width(readerWidth(width))
