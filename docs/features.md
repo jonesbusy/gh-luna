@@ -1310,8 +1310,10 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    show. What you type yourself in the tab as a command, such as `!` in Claude Code or pi, is yours and runs. When the agent asks you something first,
    such as Claude Code asking whether to trust the folder, the run shows `? needs you` and gh-luna waits: `t` goes
    there, and gh-luna never answers for you. The one exception is Codex asking to open the folder without its settings:
-   gh-luna confirms it, and Codex saves nothing. A Codex tab that shows no conversation within 30 seconds, for example
-   because Codex asks to sign in, is closed, and the run says what to do. GitHub's tokens are blanked in the tab. In Herdr App, the question runs
+   gh-luna confirms it, and Codex saves nothing. The tab stays open while you decide, even before Codex names its
+   conversation. After you answer, gh-luna sends your waiting request once the agent is ready. Press `x` in gh-luna
+   to cancel the waiting request without answering the agent's question. This also works for Write tasks.
+   GitHub's tokens are blanked in the tab. In Herdr App, the question runs
    hidden behind gh-luna, without a terminal: the confirmation says so, and so does `background` beside its state.
 6. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
    pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`

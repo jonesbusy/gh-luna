@@ -1172,7 +1172,7 @@ final class AgentModel {
             return noteInRun("Its Herdr tab is opening: t goes there once it is open");
         }
         // Its tab never opened: there is no conversation to go to
-        if (run.session().isEmpty()) {
+        if (!run.tabOpen() && run.session().isEmpty()) {
             return noteInRun(NOT_CONTINUABLE);
         }
         setAgentPopup(showing.withNote(run.tabOpen() ? GOING_TO_TAB : REOPENING_TAB));

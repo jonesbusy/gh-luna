@@ -332,6 +332,42 @@ final class Herdr implements Terminal {
         List<String> start = new ArrayList<>(List.of("agent", "start", tab.name(), "--kind", kind.program()));
         start.addAll(List.of("--pane", tab.pane(), "--timeout", String.valueOf(ready.toMillis()), "--"));
         start.addAll(arguments);
+        Answer started;
+        try {
+            started = launch(tab, folder, start);
+        } catch (Unanswered timeout) {
+            if (waiting(tab, kind)) return new Started(tab, false);
+            throw timeout;
+        }
+        if (started.ok()) {
+            return new Started(tab, true);
+        }
+        // Not ready is open all the same: the agent asks something first, such as whether to trust the folder
+        if (started.code().equals("agent_not_ready") || started.code().equals("agent_blocked")) {
+            return new Started(tab, false);
+        }
+        if ((started.code().equals("timeout") || started.code().equals("agent_start_failed")) && waiting(tab, kind)) {
+            return new Started(tab, false);
+        }
+        if (tab.owner().isPresent()) {
+            throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
+                    + ": " + started.message());
+        }
+        throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+    }
+
+    /** A startup timeout can leave the expected agent waiting at a dialog. */
+    private boolean waiting(Tab tab, AgentKind kind) throws IOException {
+        Answer found = agent(tab.name());
+        JsonNode live = found.result().path("agent");
+        if (!found.ok()
+                || !samePane(tab, live)
+                || !kind.program().equalsIgnoreCase(live.path("agent").asText())) return false;
+        verifyOwner(tab, live);
+        return state(live) != State.READY;
+    }
+
+    private Answer launch(Tab tab, Path folder, List<String> start) throws IOException {
         Answer started = run(ready.plus(answer), folder, start);
         // Refused before anything was typed: the tab's shell is still running its startup files
         long deadline = System.nanoTime() + SHELL.toNanos();
@@ -345,18 +381,7 @@ final class Herdr implements Terminal {
             verifyPane(tab, folder);
             started = run(ready.plus(answer), folder, start);
         }
-        if (started.ok()) {
-            return new Started(tab, true);
-        }
-        // Not ready is open all the same: the agent asks something first, such as whether to trust the folder
-        if (started.code().equals("agent_not_ready")) {
-            return new Started(tab, false);
-        }
-        if (tab.owner().isPresent()) {
-            throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
-                    + ": " + started.message());
-        }
-        throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+        return started;
     }
 
     @Override
@@ -445,10 +470,7 @@ final class Herdr implements Terminal {
             throw refused(found);
         }
         JsonNode agent = found.result().path("agent");
-        if (!agent.path("pane_id").asText("").equals(tab.pane())
-                || !agent.path("terminal_id").asText("").equals(tab.terminal())
-                || agent.path("agent").asText("").isEmpty()
-                || showsAnother(tab, agent)) {
+        if (!samePane(tab, agent) || agent.path("agent").asText("").isEmpty() || showsAnother(tab, agent)) {
             return GONE;
         }
         return look(tab, agent);
@@ -457,7 +479,8 @@ final class Herdr implements Terminal {
     private static Tab.Look look(Tab tab, JsonNode agent) throws IOException {
         if (tab.owner().isPresent()) {
             verifyOwner(tab, agent);
-            if (tab.thread().isPresent()
+            if (!tab.awaitingThread()
+                    && tab.thread().isPresent()
                     && !CodexTab.shows(title(agent), tab.thread().get()))
                 throw new IOException("Cannot verify Codex thread");
             var identity = PaneIdentity.decode(tab).identity();
@@ -471,7 +494,7 @@ final class Herdr implements Terminal {
             }
         }
         return new Tab.Look(
-                state(agent),
+                tab.awaitingThread() ? State.BLOCKED : state(agent),
                 agent.path("agent_status").asText().equals("working"),
                 agent.path("state_change_seq").asLong(0));
     }
@@ -498,48 +521,60 @@ final class Herdr implements Terminal {
         return agent.path("terminal_title").asText("");
     }
 
-    /**
-     * Waits until Codex, just started in {@code tab}, shows its thread: {@code session}, or the new one it chose. Herdr
-     * calls it ready on its first screens too, where a message would be typed into a menu. The one that asks to open the
-     * folder without its settings is confirmed, once; any other is for the user, and the tab closes.
-     */
+    /** Herdr can report Codex ready on a menu. Only its title identifies the conversation. */
     @Override
-    public Tab shown(Tab tab, Optional<String> session, Optional<PaneIdentity> identity) throws IOException {
-        long deadline = System.nanoTime() + ready.toNanos();
+    public Tab shown(Tab tab, Optional<String> session) throws IOException {
+        Tab pending = tab.awaiting(session);
         boolean confirmed = false;
-        try {
-            while (System.nanoTime() < deadline) {
-                Answer found = agent(tab.name());
-                if (!found.ok()) {
-                    break;
-                }
-                JsonNode agent = found.result().path("agent");
-                verifyOwner(tab, agent);
-                String title = title(agent);
-                Optional<String> thread =
-                        session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
-                if (thread.isPresent()) {
-                    Tab shown = tab.showing(thread.get());
-                    if (identity.isEmpty()) return shown;
-                    Tab marked = mark(shown, identity.get());
-                    verifyPane(marked, identity.get().folder());
-                    return marked;
-                }
-                if (!confirmed && CodexTab.asksToOpenRestricted(screen(tab))) {
-                    confirmed = true;
-                    keys(tab, List.of("enter"));
-                }
-                Thread.sleep(SHELL_LOOK);
+        long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+        while (true) {
+            Answer found = agent(tab.name());
+            if (!found.ok()) {
+                if (!tab.awaitingThread() && found.code().equals("agent_not_found")) closeQuietly(tab);
+                throw new IOException(
+                        "Codex opened no conversation in its Herdr tab. Run codex in a terminal to check startup");
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (IOException failed) {
-            closeQuietly(tab);
-            throw failed;
+            JsonNode agent = found.result().path("agent");
+            verifyOwner(pending, agent);
+            if (!samePane(pending, agent)
+                    || !"codex".equalsIgnoreCase(agent.path("agent").asText())
+                    || showsAnother(pending, agent)) {
+                throw new IOException("Codex tab changed during startup");
+            }
+            String title = title(agent);
+            Optional<String> thread =
+                    session.isPresent() ? session.filter(id -> CodexTab.shows(title, id)) : CodexTab.thread(title);
+            if (thread.isPresent()) {
+                Tab shown = tab.showing(thread.get());
+                if (tab.owner().isEmpty()) return shown;
+                PaneIdentity identity = PaneIdentity.decode(pending).identity();
+                verifyPane(pending, identity.folder());
+                Tab marked = mark(shown, identity);
+                verifyPane(marked, identity.folder());
+                return marked;
+            }
+            if (tab.awaitingThread()) return pending;
+            String screen = screen(tab);
+            if (!confirmed && CodexTab.asksToOpenRestricted(screen)) {
+                confirmed = true;
+                keys(tab, List.of("enter"));
+            } else if (state(agent) == State.BLOCKED
+                    || screen.contains("Trust and continue")
+                    || System.nanoTime() >= deadline) {
+                return pending;
+            }
+            try {
+                Thread.sleep(SHELL_LOOK);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while waiting for Codex", interrupted);
+            }
         }
-        closeQuietly(tab);
-        throw new IOException("Codex opened no conversation in its Herdr tab. Run codex in a terminal, answer what it"
-                + " asks first, such as to sign in, then ask again");
+    }
+
+    private static boolean samePane(Tab tab, JsonNode agent) {
+        return tab.pane().equals(agent.path("pane_id").asText(""))
+                && tab.terminal().equals(agent.path("terminal_id").asText(""));
     }
 
     private void closeQuietly(Tab tab) {
@@ -557,9 +592,10 @@ final class Herdr implements Terminal {
     }
 
     private static State state(JsonNode agent) {
-        if (agent.path("agent_status").asText().equals("blocked")) {
-            return State.BLOCKED;
-        }
+        String status = agent.path("agent_status").asText();
+        if (status.equals("blocked")) return State.BLOCKED;
+        // Herdr also accepts steering while an agent is working.
+        if (!status.equals("working") && !agent.path("interactive_ready").asBoolean(true)) return State.BLOCKED;
         return agent.path("launch_pending").asBoolean(false) ? State.STARTING : State.READY;
     }
 
@@ -569,9 +605,13 @@ final class Herdr implements Terminal {
      */
     @Override
     public Sent prompt(Tab tab, String text) throws IOException {
-        requireTask(tab);
-        if (tab.owner().isPresent())
+        if (tab.awaitingThread()) return Sent.BLOCKED;
+        if (tab.owner().isPresent()) {
+            State current = look(tab).state();
+            if (current == State.GONE) throw new IOException("Task pane is gone");
+            if (current != State.READY) return Sent.BLOCKED;
             verifyPane(tab, PaneIdentity.decode(tab).identity().folder());
+        }
         if (moved(tab)) {
             return Sent.GONE;
         }
@@ -588,7 +628,7 @@ final class Herdr implements Terminal {
             return Sent.UNCERTAIN;
         }
         return switch (sent.code()) {
-            case "agent_blocked" -> Sent.BLOCKED;
+            case "agent_blocked", "agent_not_ready", "agent_launch_pending" -> Sent.BLOCKED;
             case "agent_not_found" -> Sent.GONE;
             default -> throw refused(sent);
         };
@@ -597,6 +637,7 @@ final class Herdr implements Terminal {
     /** Presses the stop keys in the agent of {@code tab}. */
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
+        if (tab.awaitingThread()) return;
         requireTask(tab);
         if (!moved(tab)) {
             keys(tab, kind.stopKeys());

@@ -717,6 +717,14 @@ class AgentTabTest {
         assertEquals(AgentKind.CODEX, ask.kind());
         assertEquals(Optional.empty(), ask.session());
         assertFalse(ask.focus());
+        Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.empty(), Optional.empty(), true);
+        model.agents().onTabOpened(ask.runId(), new Agents.Opened(pending, "launch", false));
+        assertEquals(Status.NEEDS_YOU, run(model).status());
+        assertTrue(run(model).session().isEmpty());
+        Effect.TabAgent focus = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
+        assertTrue(focus.focus());
+        assertEquals(Optional.of(pending), focus.tab());
+        assertTrue(focus.message().isEmpty());
         model.agents().onTabOpened(ask.runId(), new Agents.Opened(TAB, "c1", true));
         model.agents().onTabSubmitted(ask.runId(), ask.message().orElseThrow(), true);
         assertTrue(run(model).steerable());

@@ -197,6 +197,37 @@ class AgentTasksTest {
     }
 
     @Test
+    void aWriteTaskCanWaitForCodexBeforeItHasARecoverableThread() throws IOException {
+        AgentTask task = AgentTask.plan(
+                new RepoRef("octo", "repo"),
+                source,
+                AgentKind.CODEX,
+                "Issue #5",
+                new WorktreeFolders(root.resolve("worktrees")));
+        trust.trust(tasks.prepare(task, "main"));
+        program("codex", "exit 1");
+        String fake = fakeHerdr(task).replace("\"claude\"", "\"codex\"");
+        program("herdr", fake.replace("\"done\"", "\"blocked\""));
+        Tab pending = tasks.launch(task).tab();
+        assertTrue(pending.awaitingThread());
+        assertTrue(tasks.recover().isEmpty());
+        assertTrue(agents.focusTab(pending, task.folder()));
+        assertEquals(Tab.Sent.BLOCKED, tasks.send(pending, task.folder(), "go"));
+        String thread = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
+        String ready = fake.replace(
+                "\"done\"", "\"done\",\"terminal_title\":\"⠋ " + thread.substring(0, 29) + "... | " + thread + "\"");
+        program("herdr", ready);
+        Tab shown = agents.checkThread(pending, task.folder());
+        assertEquals(Optional.of(thread), shown.thread());
+        assertEquals(shown, tasks.recover().getFirst().tab());
+        program("herdr", ready.replace("\"done\"", "\"blocked\""));
+        assertEquals(Tab.Sent.BLOCKED, tasks.send(shown, task.folder(), "go"));
+        assertFalse(calls().contains("agent prompt"));
+        program("herdr", ready);
+        assertEquals(Tab.Sent.SENT, tasks.send(shown, task.folder(), "go"));
+    }
+
+    @Test
     void restartChecksTheTokenAndCloseKeepsTheCheckout() throws IOException {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));

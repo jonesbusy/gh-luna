@@ -647,7 +647,8 @@ public record AgentQuestion(
 
     /** Herdr opened the tab, with the agent's id of the conversation, or found it open still. */
     AgentQuestion tabOpened(Tab tab, String id, boolean ready, Instant now) {
-        return withSession(Optional.of(id)).fromTab(inTab.orElseThrow().opened(tab, ready), now);
+        return withSession(tab.awaitingThread() ? tab.thread() : Optional.of(id))
+                .fromTab(inTab.orElseThrow().opened(tab, ready), now);
     }
 
     /** How Herdr says the agent stands: it waits for the user, or not; or its tab is gone. */
