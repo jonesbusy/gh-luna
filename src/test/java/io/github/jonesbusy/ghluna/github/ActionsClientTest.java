@@ -564,7 +564,7 @@ class ActionsClientTest {
                 "GET /repos/octocat/gh-luna/pulls?state=open&per_page=1&head=newcomer%3Afeature",
                 200, "[{\"number\":196}]");
         reply(FILES, 200, "[{\"filename\":\"src/Main.java\"}]");
-        WorkflowRun run = ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN));
+        WorkflowRun run = ActionsClient.run(REPO, GitHubHttp.JSON.readTree(HELD_RUN));
 
         RunApproval approval = client().approval(REPO, run);
 
@@ -576,7 +576,7 @@ class ActionsClientTest {
     void approvingARunPostsToItsApproveEndpoint() throws IOException {
         reply("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve", 201, "");
 
-        client().approve(REPO, ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN)));
+        client().approve(REPO, ActionsClient.run(REPO, GitHubHttp.JSON.readTree(HELD_RUN)));
 
         assertTrue(
                 requests.contains("POST /repos/octocat/gh-luna/actions/runs/45979952124/approve"), requests.toString());
@@ -596,7 +596,7 @@ class ActionsClientTest {
     private static final String RERUN = "POST /repos/octocat/gh-luna/actions/runs/901/rerun";
 
     private static WorkflowRun copilotRun() throws IOException {
-        return ActionsClient.run(GitHubHttp.JSON.readTree(COPILOT_RUN));
+        return ActionsClient.run(REPO, GitHubHttp.JSON.readTree(COPILOT_RUN));
     }
 
     @Test
@@ -604,11 +604,30 @@ class ActionsClientTest {
         assertEquals(WorkflowRun.Origin.COPILOT, copilotRun().origin());
         assertEquals(
                 WorkflowRun.Origin.REPOSITORY,
-                ActionsClient.run(GitHubHttp.JSON.readTree(COPILOT_RUN.replace("Co-authored-by", "Thanks")))
+                ActionsClient.run(REPO, GitHubHttp.JSON.readTree(COPILOT_RUN.replace("Co-authored-by", "Thanks")))
                         .origin());
         assertEquals(
                 WorkflowRun.Origin.FORK,
-                ActionsClient.run(GitHubHttp.JSON.readTree(HELD_RUN)).origin());
+                ActionsClient.run(REPO, GitHubHttp.JSON.readTree(HELD_RUN)).origin());
+    }
+
+    @Test
+    void theRequestedRepositoryIdentifiesACopilotRunWhenTheRunOmitsItsRepository() throws IOException {
+        String run = COPILOT_RUN.replace("\"repository\":{\"full_name\":\"octocat/gh-luna\"},", "");
+        reply("GET /repos/octocat/gh-luna/actions/runs?per_page=30", 200, "{\"workflow_runs\":[" + run + "]}");
+        reply("GET /repos/octocat/gh-luna/actions/runs/901", 200, run);
+        reply(RERUN, 201, "{}");
+
+        reply(HELD_RUNS, 200, "{\"workflow_runs\":[" + run + "]}");
+        reply(FILES, 200, "[]");
+        RunApproval approval = client().approval(REPO, 196, "abc123").orElseThrow();
+        assertEquals("Copilot", approval.author());
+
+        WorkflowRun held = client().runs(REPO, Optional.empty()).getFirst();
+        assertEquals(approval.runs().getFirst(), held);
+        assertEquals(WorkflowRun.Origin.COPILOT, held.origin());
+        client().approve(REPO, held);
+        assertTrue(requests.contains(RERUN), requests.toString());
     }
 
     @Test
