@@ -2223,16 +2223,29 @@ final class AgentModel {
     }
 
     /** Said for work on GitHub that gh-luna only shows. */
-    static final String CLOUD_READ_ONLY = "gh-luna only shows Copilot's work on GitHub: o opens it there";
+    static final String CLOUD_READ_ONLY =
+            "This action is unavailable for this GitHub session. Press o to open it there.";
 
     /** The keys that do something else on Copilot's work on GitHub than on a run of this machine. */
     private Optional<Effect> cloudCommand(CloudRow row, Command command) {
         return switch (command) {
             case LINKED -> Optional.of(openCloudPull(row));
             case COPY_SHA -> Optional.of(new Effect.Copy(row.run().url(), "the link"));
-            case CLOSE, REPLY -> Optional.of(noted(CLOUD_READ_ONLY));
+            case REPLY -> Optional.of(followUp(row));
+            case CLOSE -> Optional.of(noted(CLOUD_READ_ONLY));
             default -> Optional.empty();
         };
+    }
+
+    private Effect followUp(CloudRow row) {
+        if (!row.followUp()) {
+            return noted(CLOUD_READ_ONLY);
+        }
+        Effect read = openCloudPull(row);
+        if (host.state().screen() == Screen.REPOSITORY) {
+            host.composeFollowUp();
+        }
+        return read;
     }
 
     private Effect openCloudPull(CloudRow row) {
@@ -2272,7 +2285,14 @@ final class AgentModel {
             case OPEN_BROWSER -> browse(row.run().url());
             case COPY_SHA -> new Effect.Copy(row.run().url(), "the link");
             case REFRESH -> Effect.all(checkAgents(), showCloud(row, popup.sessions()));
-            // Both leave the popup: a refusal is a note of the list under it
+            case REPLY -> {
+                if (!row.followUp()) {
+                    yield Effect.NONE;
+                }
+                closeAgentPopup();
+                yield followUp(row);
+            }
+            // These leave the popup: a refusal is a note of the list under it
             case LINKED -> {
                 closeAgentPopup();
                 yield openCloudPull(row);

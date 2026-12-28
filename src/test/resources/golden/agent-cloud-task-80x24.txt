@@ -21,4 +21,4 @@
 │ Copilot cloud · octocat/other · runs on GitHub, not on this machine          │
 │ ✓ done · started 3h ago · changed 2h ago · PR #7 open                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  close  o  GitHub  O  copy  J  pull request  r  refresh  q  quit
+  esc  close  o  GitHub  O  copy  R  ask for changes  r  refresh  q  quit

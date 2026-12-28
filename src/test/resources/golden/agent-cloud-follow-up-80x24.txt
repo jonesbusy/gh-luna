@@ -1,0 +1,24 @@
+ ◆ octocat/other    Overview   Pulls …   Issues …   Actions   Releases   v1.2.3
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #7  Fix the native build                                                     │
+│ octocat/other · by Copilot · copilot/fix into main                           │
+│ https://github.com/octocat/other/pull/7                                      │
+│ Merge     ◌ Draft: mark it ready for review to merge                         │
+│ Reviews   ⋯ asking GitHub                                                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Checks╭ Confirm ─────────────────────────────────────────────────────╮───────╮
+│ ⋯ Aski│ ? Post this visible comment on octocat/other#7?              │       │
+╰───────│ ✦ Copilot cloud may use GitHub AI credits and Actions        │───────╯
+╭ Conver│ minutes.                                                     │───────╮
+│ › ✦ Co│ @copilot Add a regression test                               │────── │
+│   │   │                                                              │       │
+│   │ (n│  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│ ⋯ Asking GitHub for the comments                                             │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+  enter  confirm  esc  cancel  q  quit                                ⋯ loading

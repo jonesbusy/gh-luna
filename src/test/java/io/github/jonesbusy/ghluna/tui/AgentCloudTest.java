@@ -12,6 +12,8 @@ import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudRuns;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -27,7 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
-/** Copilot's work on GitHub on the agents screen: beside the local runs, shown and hidden, never changed. */
+/** Copilot's work on GitHub on the agents screen: beside the local runs, with confirmed follow-ups. */
 class AgentCloudTest {
 
     private static final RepoRef REPO = PullFixtures.GH_LUNA;
@@ -46,7 +48,10 @@ class AgentCloudTest {
                 created,
                 created.plus(Duration.ofMinutes(4)),
                 pull == 0 ? Optional.empty() : Optional.of("copilot/fix"),
-                pull == 0 ? Optional.empty() : Optional.of(new CloudRun.Pull(new ItemRef(repo, pull), title, "open")),
+                pull == 0
+                        ? Optional.empty()
+                        : Optional.of(
+                                new CloudRun.Pull(new ItemRef(repo, pull), title, "open", kind == CloudRun.Kind.TASK)),
                 "https://github.com/" + id);
     }
 
@@ -334,6 +339,123 @@ class AgentCloudTest {
         assertEquals(Files.readString(golden, StandardCharsets.UTF_8).replace("\r\n", "\n"), actual);
         assertEquals(actual, frame(AppViewHolder.COLOUR, state, width, height), "colour adds nothing the text lacks");
         assertFalse(actual.contains("\u001b"), "the title is cleaned");
+    }
+
+    @Test
+    void onlyAnOpenPullByTheCodingBotInTheTaskRepositoryOffersChanges() {
+        var ref = new ItemRef(OTHER, 7);
+        for (var pull : List.of(
+                new CloudRun.Pull(ref, "Fix", "open", false),
+                new CloudRun.Pull(ref, "Fix", "merged", true),
+                new CloudRun.Pull(ref, "Fix", "closed", true),
+                new CloudRun.Pull(new ItemRef(REPO, 7), "Fix", "open", true))) {
+            CloudRun task = new CloudRun(
+                    TASK.kind(),
+                    TASK.id(),
+                    TASK.repo(),
+                    TASK.title(),
+                    TASK.state(),
+                    TASK.created(),
+                    TASK.updated(),
+                    TASK.branch(),
+                    Optional.of(pull),
+                    TASK.url());
+            CloudRow row = new CloudRow(1, task);
+            assertFalse(row.followUp());
+            assertFalse(
+                    KeyMap.cloudHints(row).stream().anyMatch(hint -> hint.key().equals("R")));
+        }
+        assertFalse(new CloudRow(2, WAITING).followUp());
+        assertFalse(new CloudRow(3, WORKING).followUp());
+    }
+
+    private static AppModel followUp(boolean details) {
+        AppModel model = listed();
+        select(model, "task");
+        assertTrue(KeyMap.cloudRowHints(selected(model), false, "home", false)
+                .contains(new KeyMap.Hint("R", "ask for changes")));
+        if (details) {
+            model.update(Command.OPEN);
+        }
+        long id = PullFixtures.openedPull(model.update(Command.REPLY));
+        model.onPullHead(
+                id,
+                new PullRequest(
+                        OTHER,
+                        7,
+                        "Fix the native build",
+                        "Copilot",
+                        WorkItem.State.OPEN,
+                        true,
+                        "main",
+                        "copilot/fix",
+                        "abc",
+                        Optional.of(true),
+                        "clean",
+                        false,
+                        "https://github.com/octocat/other/pull/7"));
+        return model;
+    }
+
+    @Test
+    void requestChangesShowsTheExactCommentAndPostsOnce() throws IOException {
+        AppModel model = followUp(false);
+        assertEquals(Effect.NONE, model.update(Command.SAVE));
+        assertTrue(model.state().editingText());
+        AgentFixtures.type(model, "Add a regression test");
+        model.update(Command.SAVE);
+        assertFrame("agent-cloud-follow-up-80x24.txt", model.state(), 80, 24);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().editingText());
+        model.update(Command.SAVE);
+        var send = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(OTHER, send.repo());
+        assertEquals(7, send.number());
+        assertEquals(
+                Optional.of(new PullChange.Comment("@copilot Add a regression test", Optional.empty(), true)),
+                send.change());
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        var refresh = assertInstanceOf(
+                Effect.Batch.class,
+                model.onPullActionDone(
+                        new PullActionResult(send.requestId(), PullOperation.COMMENT, 7, true, "Posted")));
+        assertTrue(refresh.effects().stream().anyMatch(Effect.CheckAgents.class::isInstance));
+        assertTrue(refresh.effects().stream()
+                .anyMatch(effect ->
+                        effect instanceof Effect.LoadPull load && load.parts().contains(PullScreen.Part.COMMENTS)));
+        assertTrue(model.state().detailPopup().isEmpty());
+    }
+
+    @Test
+    void fromDetailsAFailedFollowUpKeepsTheDraft() {
+        AppModel model = followUp(true);
+        AgentFixtures.type(model, "Fix CI");
+        model.update(Command.SAVE);
+        var send = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        model.onPullActionDone(new PullActionResult(send.requestId(), PullOperation.COMMENT, 7, false, "Denied"));
+        assertEquals(
+                "@copilot Fix CI",
+                assertInstanceOf(
+                                PullPopup.Compose.class,
+                                model.state().detailPopup().orElseThrow())
+                        .edit()
+                        .text());
+        assertTrue(model.state().editingText());
+    }
+
+    @Test
+    void aLongRequestCanBeReadToTheEndBeforeConfirming() {
+        AppModel model = followUp(false);
+        for (int i = 0; i < 18; i++) {
+            AgentFixtures.type(model, "Change " + i);
+            model.update(Command.OPEN);
+        }
+        model.update(Command.SAVE, 10, 80, 24);
+        assertFalse(frame(AppViewHolder.MONO, model.state(), 80, 24).contains("Change 17"));
+        model.update(Command.END, 10, 80, 24);
+        assertTrue(frame(AppViewHolder.MONO, model.state(), 80, 24).contains("Change 17"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().editingText());
     }
 
     @Test

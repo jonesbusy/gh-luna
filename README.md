@@ -161,8 +161,9 @@ confirm it.
   outside the clone. The other agents have file reading tools only. Copilot CLI answers read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
-  `;` also lists [Copilot's tasks and reviews on GitHub](docs/features.md#copilot-on-github), read-only: `Enter` shows one,
-  `J` opens its pull request and `Delete` hides it from the list.
+  `;` also lists [Copilot's tasks and reviews on GitHub](docs/features.md#copilot-on-github). `Enter` shows details,
+  `J` opens the pull request and `Delete` hides the session from the list. On a cloud task with an open pull request
+  by Copilot, press `R` to ask for changes. Review the `@copilot` comment with `Ctrl+S` and press `Enter` to post it.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. `Ctrl+S`
   sends the question, under a line that names the agent, what it may do and its folder. It runs only inside

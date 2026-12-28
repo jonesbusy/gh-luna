@@ -1393,6 +1393,11 @@ public final class AppModel {
     /** What the agents and the security popup may do here, and nothing more. */
     private final class Host implements ModelHost {
         @Override
+        public void composeFollowUp() {
+            setPopup(PullPopup.Compose.forCopilot());
+        }
+
+        @Override
         public Effect refreshAssignment() {
             return Effect.all(loadIssue(EnumSet.of(IssueScreen.Part.HEAD)), loadIssueList(), agents.checkAgents());
         }
@@ -2503,6 +2508,21 @@ public final class AppModel {
         if (state.reader().isPresent()) {
             return readerCommand(command);
         }
+        if (pullOpen()
+                && state.open().work().detail().orElse(null) instanceof PullScreen current
+                && current.proposed().orElse(null) == PullOperation.COMMENT
+                && current.popup().orElse(null) instanceof PullPopup.Compose draft
+                && draft.followUp()) {
+            int visible = AppView.followUpRows(height);
+            OptionalInt step = scrollStep(command, visible);
+            if (step.isPresent()) {
+                int size = AppView.followUpLines(draft.edit().text().stripTrailing(), width)
+                        .size();
+                int next =
+                        Clamp.to(draft.followUpScroll().orElseThrow() + step.getAsInt(), Math.max(0, size - visible));
+                return setPopup(draft.scrolledTo(next));
+            }
+        }
         if (state.detailPopup().isPresent()) {
             return popupCommand(state.detailPopup().get(), command);
         }
@@ -3593,6 +3613,9 @@ public final class AppModel {
         if (compose.change().isEmpty()) {
             updateDetail(detail -> detail.withNote(Optional.of(Note.refused(compose.nothingToPost()))));
             return Effect.NONE;
+        }
+        if (compose.followUp()) {
+            setPopup(compose.scrolledTo(0));
         }
         return proposeDetail(PullOperation.COMMENT);
     }
@@ -14617,6 +14640,15 @@ public final class AppModel {
     /** Why {@code operation} must wait on the open pull request: a check-out depends on the clone too. */
     private Optional<String> pullRefusal(OpenRepo open, PullOperation operation) {
         PullScreen pull = open.work().pull().orElseThrow();
+        if (operation == PullOperation.COMMENT
+                && pull.popup().orElse(null) instanceof PullPopup.Compose compose
+                && compose.followUp()
+                && pull.head()
+                        .filter(head ->
+                                head.state() != WorkItem.State.OPEN || !CopilotTarget.codingAgent(head.author()))
+                        .isPresent()) {
+            return Optional.of("Only an open pull request by Copilot cloud can receive this request");
+        }
         return PullPlan.refusal(pull.detail(), operation, state.picker().login())
                 .or(() -> operation == PullOperation.CHECK_OUT
                         ? RepoPlan.checkOutRefusal(open, pull.head().orElseThrow())
@@ -14920,6 +14952,10 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
+        boolean followUp = result.operation() == PullOperation.COMMENT
+                && state.open().work().pull().flatMap(PullScreen::popup).orElse(null)
+                        instanceof PullPopup.Compose compose
+                && compose.followUp();
         updatePullNumbered(result.number(), pull -> (PullScreen) commented(
                 pull.withRunning(Optional.empty()).withNote(Optional.of(new Note(result.ok(), result.message()))),
                 result));
@@ -14951,7 +14987,8 @@ public final class AppModel {
         if (!result.ok()) {
             return loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS));
         }
-        return Effect.all(readAfter(result), stackAfter(result.operation()));
+        return Effect.all(
+                readAfter(result), stackAfter(result.operation()), followUp ? agents.checkAgents() : Effect.NONE);
     }
 
     /** What a change made on the open pull request, read again: only the parts it touched, so the rest stays on screen. */

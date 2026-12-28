@@ -13,4 +13,4 @@
 │ Copilot cloud · octocat/other · runs on GitHub, not o... │
 │ ✓ done · started 3h ago · changed 2h ago · PR #7 open    │
 ╰──────────────────────────────────────────────────────────╯
-  enter  details  esc  back  o  GitHub  ?  help  q  quit
+  enter  details  R  ask for changes  ?  help  q  quit

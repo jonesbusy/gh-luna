@@ -1701,6 +1701,14 @@ and shows `⋯ GitHub` in its title meanwhile. When a part cannot be read, a lin
 - `Enter` shows the details, with the sessions of a task: how each ended, its model and its error.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
   and `y` copies its link.
+- To ask for changes, press `R` on a **`✦ cloud`** task or in its details. GitHub must link the task to an open
+  pull request by Copilot. The comment editor opens on that pull request with `@copilot` filled in. Describe the
+  changes, press `Ctrl+S` and check the target and the comment. `Esc` returns to the editor. `Enter` posts the
+  comment where everyone with access to the pull request can read it. The work may use GitHub AI credits and
+  Actions minutes. A **`✦ review`** row has no such action.
+- gh-luna refreshes the conversation and the agents list after posting. A posted comment confirms only that GitHub
+  received it. Check `;` and press `r` to see whether Copilot started work. If posting fails, the draft stays in
+  the editor. Check the conversation before trying again if you lost the connection.
 - `Delete` takes a session that ended off the list, alone or with the marked rows, once you confirm. **Nothing changes on
   GitHub**, whose API cannot archive or delete a task: do that on its page (`o`). gh-luna remembers what you removed, and
   shows it again if it changes on GitHub.
@@ -1819,7 +1827,8 @@ The full list of writes:
 - **[Copilot cloud](#copilot-on-github):** after confirmation, assign an open issue with
   `POST /repos/{repo}/issues/{number}/assignees`. The only assignee sent is `copilot-swe-agent[bot]`.
   The assignment includes the target repository, default branch and any instructions you typed.
-  gh-luna sends no separate request to start a task.
+  To request changes, confirm an `@copilot` comment on the task's pull request
+  (`POST /repos/{repo}/issues/{number}/comments`). gh-luna sends no separate request to start a task.
 - **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick

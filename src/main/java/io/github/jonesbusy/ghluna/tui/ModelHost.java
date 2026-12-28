@@ -34,6 +34,8 @@ interface ModelHost {
 
     Effect refreshAssignment();
 
+    void composeFollowUp();
+
     /** Reads the pull request or the issue on screen. */
     Effect loadItem();
 

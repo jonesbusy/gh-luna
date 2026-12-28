@@ -311,7 +311,7 @@ public final class AppView {
         if (state.repoAction().isPresent()) {
             return stack(screen, repoActionDialog(state.repoAction().get(), width, height));
         }
-        Optional<Element> confirm = confirmDialog(state, width);
+        Optional<Element> confirm = confirmDialog(state, width, height);
         if (confirm.isPresent()) {
             return stack(screen, confirm.get());
         }
@@ -7230,11 +7230,28 @@ public final class AppView {
         return Math.min(CONFIRM_WIDTH, width - 4);
     }
 
+    static int followUpRows(int height) {
+        return Math.max(1, height - 12);
+    }
+
+    static List<String> followUpLines(String body, int width) {
+        int room = Math.max(1, confirmWidth(width) - 5);
+        List<String> rows = new ArrayList<>();
+        body.lines().forEach(raw -> {
+            String text = TerminalText.clean(raw);
+            List<Integer> starts = TextEdit.starts(text, room);
+            for (int i = 0; i < starts.size(); i++) {
+                rows.add(text.substring(starts.get(i), i + 1 < starts.size() ? starts.get(i + 1) : text.length()));
+            }
+        });
+        return rows;
+    }
+
     /**
      * The confirmation of a proposed change, over the screen it changes: the question naming the exact change, then
      * Enter and Esc. Empty when nothing waits for Enter.
      */
-    private Optional<Element> confirmDialog(AppState state, int width) {
+    private Optional<Element> confirmDialog(AppState state, int width, int height) {
         List<Line> question = new ArrayList<>();
         List<Span> middle = List.of();
         // Esc on the cancel of a run leaves the run alone: "cancel" there would read as the opposite
@@ -7413,12 +7430,31 @@ public final class AppView {
                 }
                 PullOperation proposed = pull.proposed().get();
                 danger = proposed == PullOperation.DELETE_COMMENT;
-                question.add(questionLine(pull.change()
-                        .filter(_ -> proposed.edit())
-                        .map(change -> PullPlan.question(pull.detail().get(), change))
-                        .orElseGet(() -> proposed == PullOperation.CHECK_OUT
-                                ? RepoPlan.checkOutWords(open, pull.head().get()) + "?"
-                                : PullPlan.question(pull.detail().get(), proposed))));
+                if (proposed == PullOperation.COMMENT
+                        && pull.change().orElse(null) instanceof PullChange.Comment comment
+                        && comment.followUp()) {
+                    question.add(questionLine(
+                            "Post this visible comment on " + open.repo().fullName() + "#" + pull.number() + "?"));
+                    question.add(line("✦ Copilot cloud may use GitHub AI credits and Actions minutes.", theme.label()));
+                    List<String> rows = followUpLines(comment.body(), width);
+                    int visible = followUpRows(height);
+                    int from = 0;
+                    if (rows.size() > visible && pull.popup().orElse(null) instanceof PullPopup.Compose compose) {
+                        from = Math.min(compose.followUpScroll().orElse(0), rows.size() - visible);
+                        question.add(line(
+                                "↑↓ scroll · " + (from + 1) + "–" + (from + visible) + " of " + rows.size(),
+                                theme.label()));
+                    }
+                    rows.subList(from, Math.min(from + visible, rows.size()))
+                            .forEach(text -> question.add(Line.from(Span.raw(text))));
+                } else {
+                    question.add(questionLine(pull.change()
+                            .filter(_ -> proposed.edit())
+                            .map(change -> PullPlan.question(pull.detail().get(), change))
+                            .orElseGet(() -> proposed == PullOperation.CHECK_OUT
+                                    ? RepoPlan.checkOutWords(open, pull.head().get()) + "?"
+                                    : PullPlan.question(pull.detail().get(), proposed))));
+                }
                 if (pull.change().orElse(null) instanceof PullChange.ApproveRuns runs
                         && proposed == PullOperation.APPROVE_RUNS) {
                     question.addAll(approvalCautions(runs.approval(), true));
@@ -8152,6 +8188,9 @@ public final class AppView {
         String what = compose.replyTo()
                 .map(author -> " Reply to " + author + " on #" + detail.number())
                 .orElse(" New comment on #" + detail.number());
+        if (compose.followUp()) {
+            what = " ✦ Copilot cloud · PR #" + detail.number() + " · visible PR comment";
+        }
         Line footer;
         if (compose.discarding()) {
             footer = warningLine("Esc again drops your comment; ctrl+s keeps it");

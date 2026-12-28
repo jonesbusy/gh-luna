@@ -351,13 +351,18 @@ Reading tasks requires separate access. The [agents screen](features.md#copilot-
 that may change. The GitHub CLI login works. A fine-grained token needs the repository permission `Agent tasks: Read-only`,
 and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.
 
+To ask for changes with `R` on a cloud task, you need write access to the repository and a token that can post
+a comment. Before posting, gh-luna checks your access and that Copilot's pull request is still open.
+
 The sessions you removed from the list are in `hidden-sessions`, in gh-luna's configuration folder. Delete that file to
 see them all again.
 
 ### What leaves the machine
 
-When you confirm Copilot cloud, gh-luna sends GitHub the assignment, its target repository and branch and any
-instructions you typed. GitHub already has the issue. No files from your machine go with the request.
+When you assign an issue to Copilot cloud, gh-luna sends GitHub the assignment, its target repository and branch
+and any instructions you typed. GitHub already has the issue. When you confirm a request for changes, gh-luna
+posts the `@copilot` comment to the pull request. Anyone who can read the pull request can see the comment.
+No files from your machine go with either request.
 
 A question asked with `:` goes to the local agent you chose, which sends it to its own provider on your account and at your
 cost: the question, the name of the repository, and the files of the clone the agent chooses to read. Asked from an
