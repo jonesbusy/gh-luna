@@ -556,6 +556,33 @@ class AgentTasksTest {
     }
 
     @Test
+    void copilotWriteTabSurvivesRestartWithItsOriginalSessionAndWorktree() throws IOException {
+        program("copilot", "exit 1");
+        AgentTask task = AgentTask.plan(
+                plan().repo(), source, AgentKind.COPILOT, "Issue #5", new WorktreeFolders(root.resolve("worktrees")));
+        trust.trust(tasks.prepare(task, "main"));
+        String fake = fakeHerdr(task).replace("\"claude\"", "\"copilot\"");
+        program("herdr", fake);
+        var opened = tasks.launch(task, Optional.empty());
+        assertTrue(calls().contains("--kind copilot"));
+        assertTrue(calls().contains("-- --session-id " + task.session()));
+
+        var env = Map.of("HERDR_ENV", "1", "PATH", root + ":" + System.getenv("PATH"));
+        var restarted = new AgentTasks(
+                git, trust, new Agents(trust::require, env::get, false, Duration.ofSeconds(10), Map.of()));
+        program("herdr", fake.replace("\"done\"", "\"blocked\""));
+        assertEquals(
+                List.of(new AgentTasks.Recovered(task, true, opened.tab(), new Tab.Look(Tab.State.BLOCKED, false, 0))),
+                restarted.recover());
+        assertEquals(
+                1,
+                calls().lines().filter(line -> line.startsWith("agent start")).count());
+        assertFalse(calls().contains("agent prompt"));
+        program("herdr", fake.replace("term7", "replacement"));
+        assertTrue(restarted.recover().isEmpty());
+    }
+
+    @Test
     void codexRecoversTheActualThread() throws IOException {
         program("codex", "exit 1");
         AgentTask task = AgentTask.plan(
