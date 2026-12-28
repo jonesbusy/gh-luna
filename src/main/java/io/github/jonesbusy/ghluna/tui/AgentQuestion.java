@@ -37,9 +37,10 @@ import java.util.stream.Stream;
  * @param earlier the questions before this one in the conversation, oldest first
  * @param session the agent's own id of the conversation, which continues it; empty until the agent gave it
  * @param question what the user typed last
- * @param started when that question was asked
+ * @param started when that question was asked; empty for a conversation found again until its record says
  * @param answer its answer so far, Markdown
  * @param doing what the agent does now, such as {@code reading pom.xml}; empty when it writes or once it ended
+ * @param ended when its answer ended; empty while it runs, and when a conversation found again does not say
  * @param message why it failed or stopped, empty otherwise
  * @param seen whether its end was on screen in the popup: until then, the status line says it ended
  * @param inTab the conversation's tab in Herdr, where it runs in the agent's own interface; empty for a question run
@@ -57,7 +58,7 @@ public record AgentQuestion(
         List<Exchange> earlier,
         Optional<String> session,
         String question,
-        Instant started,
+        Optional<Instant> started,
         Status status,
         String answer,
         String doing,
@@ -427,7 +428,7 @@ public record AgentQuestion(
                 List.of(),
                 Optional.empty(),
                 question,
-                now,
+                Optional.of(now),
                 Status.STARTING,
                 "",
                 "",
@@ -465,7 +466,10 @@ public record AgentQuestion(
                 Optional.of(InTab.opening(prompt)));
     }
 
-    /** A conversation found again: how it stands comes from its pane until its record is read. */
+    /**
+     * A conversation found again: how it stands comes from its pane until its record is read. Only the record knows when
+     * it was asked and when it ended.
+     */
     static AgentQuestion recovered(long id, AgentTasks.Recovered saved, Instant now) {
         AgentTask task = saved.task();
         AgentQuestion run = saved.write()
@@ -483,10 +487,11 @@ public record AgentQuestion(
                 };
         return run.copy(next -> {
             next.session = tab.thread().or(() -> Optional.of(task.session()));
+            next.started = Optional.empty();
             next.status = status;
             next.answer = "";
             next.doing = "";
-            next.ended = status == Status.DONE ? Optional.of(now) : Optional.empty();
+            next.ended = Optional.empty();
             next.message = "";
             next.seen = true;
             next.inTab = Optional.of(InTab.found(tab, status == Status.NEEDS_YOU));
@@ -632,7 +637,7 @@ public record AgentQuestion(
             next.turn = nextTurn;
             next.earlier = before;
             next.question = asked;
-            next.started = now;
+            next.started = Optional.of(now);
             next.status = Status.STARTING;
             next.answer = "";
             next.doing = "";
@@ -776,6 +781,7 @@ public record AgentQuestion(
         Status value;
         String why = "";
         String doingNow = "";
+        Optional<Instant> finished = Optional.empty();
         if (next.failure().isPresent()) {
             value = Status.FAILED;
             why = next.failure().get();
@@ -810,6 +816,7 @@ public record AgentQuestion(
                 case STOPPED -> Status.STOPPED;
                 case FAILED -> Status.FAILED;
             };
+            finished = turn.finished();
             if (value == Status.WORKING) {
                 doingNow = turn.tool().map(AgentQuestion::doing).orElse("");
             } else if (value == Status.FAILED) {
@@ -826,12 +833,17 @@ public record AgentQuestion(
                 .isPresent();
         boolean wasRunning = running();
         boolean isRunning = value == Status.STARTING || value == Status.WORKING || value == Status.NEEDS_YOU;
-        Instant begun = newQuestion ? now : started;
+        // A question first seen in the record of a conversation found again was not asked now
+        Optional<Instant> noticed =
+                newQuestion && !(found && unrecorded.isEmpty()) ? Optional.of(now) : Optional.empty();
+        Optional<Instant> begun = newQuestion || started.isEmpty()
+                ? last.flatMap(Conversation.Turn::asked).or(() -> noticed)
+                : started;
         Optional<Instant> end;
         if (isRunning) {
             end = Optional.empty();
         } else if (wasRunning || newQuestion || ended.isEmpty()) {
-            end = Optional.of(now);
+            end = finished.or(() -> wasRunning ? Optional.of(now) : noticed);
         } else {
             end = ended;
         }
@@ -915,10 +927,11 @@ public record AgentQuestion(
         return id;
     }
 
-    /** How long it ran, or has run until {@code now}. */
-    public Duration elapsed(Instant now) {
-        Duration spent = Duration.between(started, ended.orElse(now));
-        return spent.isNegative() ? Duration.ZERO : spent;
+    /** How long it ran, or has run until {@code now}; empty when its start or its end is not known. */
+    public Optional<Duration> elapsed(Instant now) {
+        Optional<Instant> until = running() ? Optional.of(now) : ended;
+        return started.flatMap(from -> until.map(to -> Duration.between(from, to)))
+                .map(spent -> spent.isNegative() ? Duration.ZERO : spent);
     }
 
     /** The events received, in order. Nothing changes once the run ended: a late event of a stopped run is dropped. */
@@ -985,7 +998,7 @@ public record AgentQuestion(
         List<Exchange> earlier = AgentQuestion.this.earlier;
         Optional<String> session = AgentQuestion.this.session;
         String question = AgentQuestion.this.question;
-        Instant started = AgentQuestion.this.started;
+        Optional<Instant> started = AgentQuestion.this.started;
         Status status = AgentQuestion.this.status;
         String answer = AgentQuestion.this.answer;
         String doing = AgentQuestion.this.doing;
@@ -1064,7 +1077,8 @@ public record AgentQuestion(
         String about = " about " + repo.fullName();
         return switch (status) {
             case STARTING, WORKING ->
-                "⋯ " + kind.title() + " is answering" + about + " · " + clock(elapsed(now))
+                "⋯ " + kind.title() + " is answering" + about
+                        + elapsed(now).map(spent -> " · " + clock(spent)).orElse("")
                         + (doing.isEmpty() ? "" : " · " + doing) + " · ; agents";
             case NEEDS_YOU -> "? " + kind.title() + " needs you" + about + " · ; agents";
             case DONE -> "✓ " + kind.title() + " answered" + about + " · ; reads it";

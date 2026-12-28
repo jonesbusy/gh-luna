@@ -282,7 +282,7 @@ class AgentsScreenTest {
                 List.of(),
                 Optional.empty(),
                 "Waiting",
-                TestClock.NOW,
+                Optional.of(TestClock.NOW),
                 AgentQuestion.Status.NEEDS_YOU,
                 "",
                 "",

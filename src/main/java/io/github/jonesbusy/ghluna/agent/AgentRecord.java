@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -20,10 +22,13 @@ abstract class AgentRecord {
     private final List<Conversation.Turn> turns = new ArrayList<>();
     private boolean open;
 
-    /** Whether the record's start is missing, and the question asked last as an earlier read showed it. */
+    /** Whether the record's start is missing, and the turn read last as an earlier read showed it. */
     private boolean cut;
 
-    private String known = "";
+    private Optional<Conversation.Turn> known = Optional.empty();
+
+    /** When the entry being read was written; empty when it does not say. */
+    private Optional<Instant> at = Optional.empty();
 
     /** Whether the open turn is one whose question is in the missing part. */
     private boolean resumed;
@@ -33,18 +38,21 @@ abstract class AgentRecord {
     private Ending ending = Ending.ANSWERING;
     private Optional<AgentEvent.ToolUsed> tool = Optional.empty();
     private String message = "";
+    private Optional<Instant> asked = Optional.empty();
+    private Optional<Instant> finished = Optional.empty();
     private Optional<String> refusal = Optional.empty();
 
     /**
      * Reads lines that hold one JSON object each. When the record is {@code cut} and holds no question any more, the
-     * turn it goes on with is the one of {@code known}, the question asked last: how it ends must not be missed.
+     * turn it goes on with is {@code known}, the one read last: how it ends must not be missed.
      */
-    final Conversation lines(List<String> lines, boolean cut, String known) {
+    final Conversation lines(List<String> lines, boolean cut, Optional<Conversation.Turn> known) {
         this.cut = cut;
         this.known = known;
         for (String line : lines) {
             JsonNode entry = parse(line);
             if (entry.isObject()) {
+                at(instant(entry.path("timestamp").asText("")));
                 read(entry);
             }
         }
@@ -61,6 +69,19 @@ abstract class AgentRecord {
     }
 
     abstract void read(JsonNode entry);
+
+    /** Says when what is read next was written. */
+    final void at(Optional<Instant> time) {
+        at = time;
+    }
+
+    private static Optional<Instant> instant(String text) {
+        try {
+            return text.isEmpty() ? Optional.empty() : Optional.of(Instant.parse(text));
+        } catch (DateTimeException notATime) {
+            return Optional.empty();
+        }
+    }
 
     private static JsonNode parse(String text) {
         if (text.isBlank()) {
@@ -86,6 +107,7 @@ abstract class AgentRecord {
         close();
         open = true;
         question = text.strip();
+        asked = at;
     }
 
     /** Whether a turn is open for what the agent did, once the one the cut went through is taken up. */
@@ -93,7 +115,8 @@ abstract class AgentRecord {
         if (!open && cut && turns.isEmpty()) {
             open = true;
             resumed = true;
-            question = known;
+            question = known.map(Conversation.Turn::question).orElse("");
+            asked = known.flatMap(Conversation.Turn::asked);
         }
         return open;
     }
@@ -105,6 +128,7 @@ abstract class AgentRecord {
         }
         blocks.add(text.strip());
         ending = Ending.ANSWERING;
+        finished = Optional.empty();
         tool = Optional.empty();
     }
 
@@ -114,6 +138,7 @@ abstract class AgentRecord {
         }
         tool = Optional.of(Transcript.toolUsed(name, input));
         ending = Ending.ANSWERING;
+        finished = Optional.empty();
     }
 
     /** The turn so far ends as {@code value}; a later text or tool takes it up again. */
@@ -122,6 +147,7 @@ abstract class AgentRecord {
             return;
         }
         ending = value;
+        finished = value == Ending.ANSWERING ? Optional.empty() : at;
         message = value == Ending.FAILED ? Transcript.oneLine(why) : "";
         if (value != Ending.ANSWERING) {
             tool = Optional.empty();
@@ -141,7 +167,8 @@ abstract class AgentRecord {
 
     private void close() {
         if (open) {
-            turns.add(new Conversation.Turn(question, String.join("\n\n", blocks), ending, tool, message));
+            turns.add(new Conversation.Turn(
+                    question, String.join("\n\n", blocks), ending, tool, message, asked, finished));
         }
         open = false;
         resumed = false;
@@ -150,6 +177,8 @@ abstract class AgentRecord {
         ending = Ending.ANSWERING;
         tool = Optional.empty();
         message = "";
+        asked = Optional.empty();
+        finished = Optional.empty();
     }
 
     private Conversation conversation(boolean cut) {

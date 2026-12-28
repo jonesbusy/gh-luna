@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -248,7 +249,7 @@ public record AgentState(
     /** Of several runs in one place, the one that shows: needs you first, then working, then the newest that ended. */
     private static final Comparator<AgentQuestion> TELLING = Comparator.comparing(AgentQuestion::needsYou)
             .thenComparing(AgentQuestion::running)
-            .thenComparing(run -> run.ended().orElse(run.started()))
+            .thenComparing(run -> run.ended().or(run::started).orElse(Instant.MIN))
             .thenComparing(AgentQuestion::id);
 
     /** The runs in {@code folder}, a real folder, the one that shows first. */

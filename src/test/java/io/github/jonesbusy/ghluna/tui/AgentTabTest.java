@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -1096,7 +1097,9 @@ class AgentTabTest {
         model.agents().recovered(model.state().agents().list().checkId(), List.of(live(task, TAB)));
         long id = idOf(model, task);
         model.agents().onTabState(id, Tab.State.READY, false);
-        model.agents().onAgentRecorded(id, record(turn("Fix it", "Fixed", Ending.DONE)));
+        Optional<Instant> now = Optional.of(TestClock.NOW);
+        model.agents()
+                .onAgentRecorded(id, record(new Turn("Fix it", "Fixed", Ending.DONE, Optional.empty(), "", now, now)));
         return model;
     }
 
@@ -1391,6 +1394,93 @@ class AgentTabTest {
 
         assertEquals(Effect.NONE, model.update(Command.DRAFT));
         assertEquals(Optional.of(AgentModel.NOT_CONTINUABLE), note(model));
+    }
+
+    /** Three tasks found again together, {@code working} or idle. */
+    private static AppModel threeFoundAgain(boolean working) {
+        AppModel model = overview();
+        var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        List<AgentTasks.Recovered> saved = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            Tab tab = new Tab("w" + i + ":p1", "term_" + i, "luna-" + i);
+            saved.add(new AgentTasks.Recovered(task(), true, tab, new Tab.Look(Tab.State.READY, working, 1)));
+        }
+        model.agents().recovered(check.requestId(), saved);
+        return model;
+    }
+
+    /** The record of a question asked {@code ago} seconds before now, which took 10 seconds once it ended. */
+    private static Conversation timed(String question, Ending ending, int ago) {
+        Instant asked = TestClock.NOW.minusSeconds(ago);
+        return record(new Turn(
+                question,
+                "Said",
+                ending,
+                Optional.empty(),
+                "",
+                Optional.of(asked),
+                ending == Ending.ANSWERING ? Optional.empty() : Optional.of(asked.plusSeconds(10))));
+    }
+
+    private static List<String> states(AppModel model) {
+        return model.state().agents().runs().stream()
+                .map(run -> AgentView.agentState(run, TestClock.NOW))
+                .toList();
+    }
+
+    @Test
+    void workingTasksFoundAgainCountFromTheirOwnQuestions() {
+        AppModel model = threeFoundAgain(true);
+        assertEquals(List.of("⋯ Working", "⋯ Working", "⋯ Working"), states(model));
+
+        int ago = 90;
+        for (AgentQuestion each : model.state().agents().runs()) {
+            model.agents().onAgentRecorded(each.id(), timed("Fix it", Ending.ANSWERING, ago));
+            ago -= 30;
+        }
+        assertEquals(List.of("⋯ Working · 1:30", "⋯ Working · 1:00", "⋯ Working · 0:30"), states(model));
+    }
+
+    @Test
+    void finishedTasksFoundAgainSayWhenTheyReallyEnded() {
+        AppModel model = threeFoundAgain(false);
+        assertEquals(List.of("✓ Answered", "✓ Answered", "✓ Answered"), states(model));
+
+        AgentQuestion first = model.state().agents().runs().getFirst();
+        model.agents().onAgentRecorded(first.id(), timed("Fix it", Ending.DONE, 90));
+        first = model.state().agents().runs().getFirst();
+        assertEquals("✓ Answered in 0:10", states(model).getFirst());
+        assertEquals(Optional.of(TestClock.NOW.minusSeconds(80)), first.ended());
+    }
+
+    @Test
+    void aFollowUpFoundInTheRecordCountsFromItself() {
+        AppModel model = threeFoundAgain(true);
+        long id = run(model).id();
+        Turn before = timed("Fix it", Ending.DONE, 300).turns().getFirst();
+        Turn next = timed("Now the tests", Ending.ANSWERING, 20).turns().getFirst();
+        model.agents().onAgentRecorded(id, record(before, next));
+        assertEquals("⋯ Working · 0:20", states(model).getLast());
+        // Typed in the tab while gh-luna watches
+        Turn typed = timed("And the docs", Ending.ANSWERING, 5).turns().getFirst();
+        model.agents().onAgentRecorded(id, record(before, next, typed));
+        assertEquals("⋯ Working · 0:05", states(model).getLast());
+    }
+
+    @Test
+    void aRecordWithoutTimesInventsNoneForATaskFoundAgain() {
+        AppModel model = threeFoundAgain(false);
+        long id = run(model).id();
+        Conversation untimed = record(turn("Fix it", "Fixed", Ending.DONE));
+        model.agents().onAgentRecorded(id, untimed);
+        model.agents().onAgentRecorded(id, untimed);
+        assertEquals("✓ Answered", states(model).getLast());
+        assertEquals(Optional.empty(), run(model).ended());
+
+        // What gh-luna sees itself has a time all the same
+        model.agents()
+                .onAgentRecorded(id, record(turn("Fix it", "Fixed", Ending.DONE), turn("More", "", Ending.ANSWERING)));
+        assertEquals("⋯ Working · 0:00", states(model).getLast());
     }
 
     /** The agents screen, with {@code task} found again there, its agent idle; its id. */
