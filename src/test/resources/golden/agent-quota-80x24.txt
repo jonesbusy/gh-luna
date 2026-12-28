@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ ╭ Choose the agent ────────────────────────────────────────────────────────╮─╮
+│ │ Ask about octocat/gh-luna                                                │ │
+│ │                                                                          │ │
+│ │› Claude Code 5h █████░░  82%    week ████░░░  61%                        │ │
+│ │  Codex       5h ░░░░░░░   0% ✗  week █░░░░░░   9% !  resets in 42 min    │ │
+╰─│  Copilot CLI credits ████░░░ 1,050 of 1,500                              │─╯
+╭ │  OpenCode                                                                │─╮
+│ │  pi                                                                      │ │
+│ │                                                                          │ │
+│ │  ↑↓  agent    enter  choose    esc  cancel                               │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  agent  enter  choose  esc  cancel  q  quit                        ✓ 13:00

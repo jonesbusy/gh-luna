@@ -15,6 +15,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.agent.UntrustedForAgentsException;
@@ -108,6 +109,20 @@ class AgentWorkTest {
                 throw modelsFailure;
             }
             return List.of(new ModelChoice("opus", "Opus 5.6"));
+        }
+
+        final CountDownLatch claudeAnswers = new CountDownLatch(1);
+
+        @Override
+        public Quota quota(AgentKind kind, Path folder) {
+            if (kind == AgentKind.CLAUDE) {
+                try {
+                    claudeAnswers.await();
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return new Quota.Unlimited();
         }
 
         @Override
@@ -262,6 +277,20 @@ class AgentWorkTest {
         assertEquals(new Models(4, AgentKind.CLAUDE, Optional.empty()), recorded.answers.poll(5, TimeUnit.SECONDS));
     }
 
+    @Test
+    void aSlowQuotaDoesNotHoldTheOthersBack() throws Exception {
+        FakeTools tools = new FakeTools();
+        Recorded recorded = new Recorded();
+        new AgentWork(tools, recorded).quotas(5, List.of(AgentKind.CLAUDE, AgentKind.CODEX), CLONE);
+        assertEquals(
+                new QuotaRead(5, AgentKind.CODEX, new Quota.Unlimited()), recorded.answers.poll(5, TimeUnit.SECONDS));
+        tools.claudeAnswers.countDown();
+        assertEquals(
+                new QuotaRead(5, AgentKind.CLAUDE, new Quota.Unlimited()), recorded.answers.poll(5, TimeUnit.SECONDS));
+    }
+
+    record QuotaRead(long requestId, AgentKind kind, Quota quota) {}
+
     record Models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {}
 
     record Failed(String message) {}
@@ -290,6 +319,11 @@ class AgentWorkTest {
         @Override
         public void found(long requestId, AgentLookup lookup) {
             answers.add(lookup);
+        }
+
+        @Override
+        public void quota(long requestId, AgentKind kind, Quota quota) {
+            answers.add(new QuotaRead(requestId, kind, quota));
         }
 
         @Override

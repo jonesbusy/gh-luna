@@ -51,6 +51,8 @@ public final class LiveCommand {
      * @param environment variables set over those of gh-luna
      * @param withheld the names of gh-luna's own variables that the command must not get
      * @param input its whole standard input
+     * @param held whether its input stays open after that, until {@link LiveCommand#endInput}: some commands leave
+     *     without an answer once it closes
      */
     public record Request(
             List<String> command,
@@ -58,7 +60,18 @@ public final class LiveCommand {
             Map<String, String> environment,
             Predicate<String> withheld,
             String input,
+            boolean held,
             Duration timeout) {
+
+        public Request(
+                List<String> command,
+                Path directory,
+                Map<String, String> environment,
+                Predicate<String> withheld,
+                String input,
+                Duration timeout) {
+            this(command, directory, environment, withheld, input, false, timeout);
+        }
 
         public Request {
             if (command.isEmpty()) {
@@ -137,7 +150,7 @@ public final class LiveCommand {
     private void supervise(Request request, Consumer<String> lines) {
         CompletableFuture<Void> output = new CompletableFuture<>();
         CompletableFuture<String> errors = new CompletableFuture<>();
-        Thread.startVirtualThread(() -> feed(request.input()));
+        Thread.startVirtualThread(() -> feed(request));
         Thread.startVirtualThread(() -> {
             try {
                 readLines(lines);
@@ -213,11 +226,25 @@ public final class LiveCommand {
         }
     }
 
-    private void feed(String input) {
-        try (OutputStream in = process.getOutputStream()) {
-            in.write(input.getBytes(StandardCharsets.UTF_8));
+    private void feed(Request request) {
+        try {
+            OutputStream in = process.getOutputStream();
+            in.write(request.input().getBytes(StandardCharsets.UTF_8));
+            in.flush();
         } catch (IOException closed) {
             // The command ended, or does not read its input: its exit code and its output tell what happened
+        }
+        if (!request.held()) {
+            endInput();
+        }
+    }
+
+    /** Closes a standard input that was held open. */
+    public void endInput() {
+        try {
+            process.getOutputStream().close();
+        } catch (IOException closed) {
+            // The command ended
         }
     }
 

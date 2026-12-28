@@ -72,7 +72,7 @@ final class DoctorText {
         for (Diagnosis.Tool tool : diagnosis.tools()) {
             rows.add(tool(tool));
         }
-        agents(diagnosis.agents(), rows);
+        agents(diagnosis.agents(), now, rows);
         Diagnosis.Environment environment = diagnosis.environment();
         rows.add(Row.heading("Environment"));
         rows.add(Row.of("gh-luna", Status.FACT, environment.version()));
@@ -230,14 +230,16 @@ final class DoctorText {
     }
 
     /** Agents are optional: one that is not installed, or no backend to run them in, is a note and not a failure. */
-    private static void agents(Diagnosis.Agents agents, List<Row> rows) {
+    private static void agents(Diagnosis.Agents agents, Instant now, List<Row> rows) {
         rows.add(Row.heading("Coding agents"));
         rows.add(agents.backend()
                 .map(backend -> Row.of("Runs in", Status.PASSED, backend))
                 .orElseGet(() -> Row.of("Runs in", Status.MUTED, "neither Herdr nor Herdr App: agents need one")));
-        for (Diagnosis.Tool agent : agents.known()) {
+        for (Diagnosis.Agent known : agents.known()) {
+            Diagnosis.Tool agent = known.tool();
             if (agent.found()) {
                 rows.add(tool(agent));
+                known.quota().ifPresent(quota -> rows.addAll(QuotaText.rows(quota, now)));
             } else {
                 String why = agent.usedFor().isEmpty() ? "" : ": " + agent.usedFor();
                 rows.add(Row.of(agent.name(), Status.MUTED, "not installed" + why));

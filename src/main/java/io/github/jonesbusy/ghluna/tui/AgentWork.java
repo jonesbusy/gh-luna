@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
@@ -96,6 +97,9 @@ final class AgentWork {
         /** The models the agent offers, empty when it has no way to list them. */
         List<ModelChoice> models(AgentKind kind, Path folder) throws IOException;
 
+        /** What is left of the agent's plan, or why it could not be read: it never fails. */
+        Quota quota(AgentKind kind, Path folder);
+
         /** Opens the conversation in the agent's own interface, and returns once it is there. */
         void open(AgentKind kind, Path folder, String session, String title) throws IOException;
 
@@ -149,6 +153,9 @@ final class AgentWork {
 
         /** The models of an agent, or empty when they could not be read. */
         void models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found);
+
+        /** What is left of an agent's plan. */
+        void quota(long requestId, AgentKind kind, Quota quota);
 
         void trusted(long requestId, Optional<String> unsaved);
 
@@ -313,6 +320,11 @@ final class AgentWork {
             }
 
             @Override
+            public Quota quota(AgentKind kind, Path folder) {
+                return agents.quota(kind, Optional.of(folder), false);
+            }
+
+            @Override
             public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
                 agents.open(kind, folder, session, title);
             }
@@ -394,6 +406,13 @@ final class AgentWork {
             }
             answers.models(requestId, kind, found);
         });
+    }
+
+    /** Side by side, each answering as soon as it can. */
+    void quotas(long requestId, List<AgentKind> kinds, Path folder) {
+        for (AgentKind kind : kinds) {
+            background("gh-luna-agent-quota", () -> answers.quota(requestId, kind, tools.quota(kind, folder)));
+        }
     }
 
     /** Says whether an agent can start. Blocking, so that what is looked for next answers after it. */

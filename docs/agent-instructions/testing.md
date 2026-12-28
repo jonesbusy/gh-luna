@@ -70,4 +70,5 @@
   recovers it, focuses it and removes it. It sends no message, so it calls no model: run it with a new version of Herdr.
 - A test that needs a real agent belongs in `RealAgentsIT`, never in a test CI runs. The others put scripts in place of the
   agents and of `herdr`, so they pass on a machine that has none.
-- The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so.
+- The lines in `src/test/resources/agents/` are recorded from real runs, without usage, account or paths. Keep them so. The numbers and
+  dates of the `*-quota*` files are made up.

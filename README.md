@@ -148,7 +148,7 @@ confirm it.
   [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests). The worktrees (`Y`) and the
   branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
   [agents in the worktrees and branches](docs/features.md#agents-in-the-worktrees-and-branches).
-- **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi, Codex or Copilot CLI about the repository.
+- **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi, Codex or Copilot CLI about the repository, and shows how much of each plan is left.
   With several installed, you choose one from a list first. `Ctrl+O` in the question chooses its model
   (see [the model](docs/features.md#the-model-of-an-agent)).
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna

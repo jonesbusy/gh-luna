@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.github;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.Agents;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -26,7 +27,7 @@ import org.eclipse.microprofile.config.ConfigProvider;
 
 /**
  * Reads what the doctor popup shows. Read-only: {@code GET /user} for the account and the token's scopes, {@code GET
- * /rate_limit}, which does not count against a limit, and {@code --version} of the local tools.
+ * /rate_limit}, which does not count against a limit, {@code --version} of the local tools, and the quotas the agents say.
  */
 @Singleton
 public class DoctorClient {
@@ -48,7 +49,7 @@ public class DoctorClient {
     private final Function<String, String> environment;
     private final VersionRunner versions;
     private final Supplier<String> version;
-    private final Supplier<Diagnosis.Agents> agents;
+    private final Function<Boolean, Diagnosis.Agents> agents;
 
     @Inject
     public DoctorClient(TokenSource tokens, Agents agents) {
@@ -61,7 +62,7 @@ public class DoctorClient {
                 () -> ConfigProvider.getConfig()
                         .getOptionalValue("quarkus.application.version", String.class)
                         .orElse("unknown"),
-                () -> agents(agents));
+                fresh -> agents(agents, fresh));
     }
 
     DoctorClient(
@@ -71,7 +72,7 @@ public class DoctorClient {
             Function<String, String> environment,
             VersionRunner versions,
             Supplier<String> version,
-            Supplier<Diagnosis.Agents> agents) {
+            Function<Boolean, Diagnosis.Agents> agents) {
         this.tokens = tokens;
         this.http = new GitHubHttp(tokens, rejected, endpoint);
         this.environment = environment;
@@ -80,8 +81,12 @@ public class DoctorClient {
         this.agents = agents;
     }
 
-    /** Blocking. Never throws: what could not be read is said in the diagnosis. */
-    public Diagnosis diagnose() {
+    /**
+     * Blocking. Never throws: what could not be read is said in the diagnosis.
+     *
+     * @param fresh whether to ask the agents for their quotas again even when they were a moment ago
+     */
+    public Diagnosis diagnose(boolean fresh) {
         Optional<Token> token = tokens.get();
         Diagnosis.Account account = token.map(this::account).orElseGet(Diagnosis.Account.NoToken::new);
         List<Diagnosis.RateLimit> limits = List.of();
@@ -93,7 +98,7 @@ public class DoctorClient {
                 limitsProblem = Optional.of(safe(failure, token.get()));
             }
         }
-        return new Diagnosis(account, limits, limitsProblem, tools(), agents.get(), environment());
+        return new Diagnosis(account, limits, limitsProblem, tools(), agents.apply(fresh), environment());
     }
 
     private Diagnosis.Account account(Token token) {
@@ -151,22 +156,29 @@ public class DoctorClient {
                 tool("herdr", "interactive agent tabs"));
     }
 
-    /** Side by side: an agent takes up to a second to say its version. */
-    static Diagnosis.Agents agents(Agents agents) {
-        List<CompletableFuture<Diagnosis.Tool>> known = Arrays.stream(AgentKind.values())
-                .map(kind -> CompletableFuture.supplyAsync(() -> agent(agents, kind), Thread::startVirtualThread))
+    /** Side by side: an agent takes up to a second to say its version, and more for its quota. */
+    static Diagnosis.Agents agents(Agents agents, boolean fresh) {
+        List<CompletableFuture<Diagnosis.Agent>> known = Arrays.stream(AgentKind.values())
+                .map(kind -> agent(agents, kind, fresh))
                 .toList();
         return new Diagnosis.Agents(
                 agents.backend().map(TerminalBackend::title),
                 known.stream().map(CompletableFuture::join).toList());
     }
 
-    private static Diagnosis.Tool agent(Agents agents, AgentKind kind) {
-        return new Diagnosis.Tool(
-                kind.title(),
-                agents.find(kind).map(Path::toString),
-                agents.version(kind),
-                Executables.windows() ? "no " + kind.program() + ".exe on the PATH; a .cmd does not count" : "");
+    private static CompletableFuture<Diagnosis.Agent> agent(Agents agents, AgentKind kind, boolean fresh) {
+        Optional<Path> found = agents.find(kind);
+        CompletableFuture<Optional<Quota>> quota = CompletableFuture.supplyAsync(
+                () -> found.map(_ -> agents.quota(kind, Optional.empty(), fresh)), Thread::startVirtualThread);
+        return CompletableFuture.supplyAsync(() -> agents.version(kind), Thread::startVirtualThread)
+                .thenApply(version -> new Diagnosis.Tool(
+                        kind.title(),
+                        found.map(Path::toString),
+                        version,
+                        Executables.windows()
+                                ? "no " + kind.program() + ".exe on the PATH; a .cmd does not count"
+                                : ""))
+                .thenCombine(quota, Diagnosis.Agent::new);
     }
 
     private Diagnosis.Tool tool(String name, String usedFor) {

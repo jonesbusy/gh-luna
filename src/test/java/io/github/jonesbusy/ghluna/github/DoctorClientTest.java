@@ -85,7 +85,7 @@ class DoctorClientTest {
                     return Optional.of(tool.getFileName() + " version 9.9.9\nmore\n");
                 },
                 () -> "1.2.3",
-                () -> AGENTS);
+                _ -> AGENTS);
     }
 
     @Test
@@ -95,7 +95,7 @@ class DoctorClientTest {
                 new Reply(200, "{\"login\":\"octocat\"}", Map.of("X-OAuth-Scopes", "repo, read:org, gist")));
         replies.put("GET /rate_limit", new Reply(200, RATE_LIMIT, Map.of()));
 
-        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose();
+        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose(false);
 
         Diagnosis.Account.SignedIn signedIn = assertInstanceOf(Diagnosis.Account.SignedIn.class, diagnosis.account());
         assertEquals("octocat", signedIn.login());
@@ -123,7 +123,7 @@ class DoctorClientTest {
         replies.put("GET /rate_limit", new Reply(200, RATE_LIMIT, Map.of()));
 
         Diagnosis diagnosis = client(Optional.of(new Token("github_pat_fake", "gh auth token")))
-                .diagnose();
+                .diagnose(false);
 
         Diagnosis.Account.SignedIn signedIn = assertInstanceOf(Diagnosis.Account.SignedIn.class, diagnosis.account());
         assertEquals(Diagnosis.TokenKind.FINE_GRAINED, signedIn.kind());
@@ -133,7 +133,7 @@ class DoctorClientTest {
 
     @Test
     void withoutATokenNothingIsAskedOfGitHub() {
-        Diagnosis diagnosis = client(Optional.empty()).diagnose();
+        Diagnosis diagnosis = client(Optional.empty()).diagnose(false);
 
         assertInstanceOf(Diagnosis.Account.NoToken.class, diagnosis.account());
         assertEquals(List.of(), diagnosis.limits());
@@ -144,7 +144,7 @@ class DoctorClientTest {
     void aRejectedTokenIsSaidSoAndItsLimitsAreNotRead() {
         replies.put("GET /user", new Reply(401, "{\"message\":\"Bad credentials\"}", Map.of()));
 
-        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose();
+        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose(false);
 
         Diagnosis.Account.Rejected rejected = assertInstanceOf(Diagnosis.Account.Rejected.class, diagnosis.account());
         assertEquals("GH_TOKEN", rejected.source());
@@ -155,7 +155,7 @@ class DoctorClientTest {
     void aFailureNeverShowsTheToken() {
         replies.put("GET /user", new Reply(500, "{\"message\":\"broken for " + CLASSIC.value() + "\"}", Map.of()));
 
-        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose();
+        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose(false);
 
         Diagnosis.Account.Failed failed = assertInstanceOf(Diagnosis.Account.Failed.class, diagnosis.account());
         assertFalse(failed.message().contains(CLASSIC.value()), failed.message());
@@ -167,7 +167,7 @@ class DoctorClientTest {
         replies.put("GET /user", new Reply(200, "{\"login\":\"octocat\"}", Map.of("X-OAuth-Scopes", "repo")));
         replies.put("GET /rate_limit", new Reply(503, "{\"message\":\"Unavailable\"}", Map.of()));
 
-        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose();
+        Diagnosis diagnosis = client(Optional.of(CLASSIC)).diagnose(false);
 
         assertEquals(Optional.of("Unavailable"), diagnosis.limitsProblem());
     }
@@ -183,7 +183,7 @@ class DoctorClientTest {
         environment.put("PATH", bin.toString());
         environment.put("GH_LUNA_THEME", "dracula");
 
-        Diagnosis diagnosis = client(Optional.empty()).diagnose();
+        Diagnosis diagnosis = client(Optional.empty()).diagnose(false);
 
         Diagnosis.Tool foundGit = diagnosis.tools().get(0);
         assertEquals(Optional.of(git.toString()), foundGit.path());

@@ -1320,6 +1320,7 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    the next question or message there asks.
 3. **The agent.** With several agents installed, a popup lists them: `↑` `↓` move, `Enter` chooses, `Esc` starts
    nothing. The cursor starts on the agent chosen last in the session. With one agent installed, this step is skipped.
+   Beside each agent is [what is left of its plan](#what-is-left-of-an-agents-plan).
 4. **The question.** The popup names the agent and the folder it reads. With several agents installed, `Esc` goes back
    to the list with the text kept; `Esc` there asks once more before it drops the text. The popup
    shows both modes with what each does, `●` before the one that is on (`● Read-only: ask  ○ Write: delegate`), and the
@@ -1413,6 +1414,28 @@ Up to 4 questions run at once; past that the popup says so, and nothing waits in
 when `Ctrl+S` sends the question. An agent that is not signed in says so with the
 command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
 cleaned before they are drawn or copied, never run, and never posted anywhere.
+
+### What is left of an agent's plan
+
+The list of agents and the [doctor](#doctor) show what is **left**, never what is used:
+
+| Agent | Shown |
+| --- | --- |
+| Claude Code | the 5-hour window (`5h`) and the weekly total (`week`) |
+| Codex, on a ChatGPT plan | the same, or the windows your plan has |
+| Copilot CLI | the AI credits left this month (`credits`) |
+| OpenCode, pi, Hermes | nothing: it depends on the provider behind them |
+
+- The list can be used at once: each agent's numbers appear when it answers, and no row moves.
+- `!` marks a window with less than 20% left, and `✗` an exhausted one, with the time until its reset. You can still choose that
+  agent: extra usage may be enabled, or the numbers out of date.
+- On a narrow terminal the bars go and the percentages stay.
+- A quota that cannot be read (signed out, an API key instead of a plan, an older version, offline, no answer within
+  8 seconds) says so, without a number. An unlimited plan says `unlimited`.
+
+gh-luna asks the installed command, which uses its own login: it reads no credentials of an agent and calls no
+provider. No model is asked anything, no quota is used and no conversation is left behind. An answer is reused for a
+minute (10 seconds when it could not be read); `r` in the doctor asks again.
 
 ### The model of an agent
 
@@ -1784,7 +1807,9 @@ the token:
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode,
-  pi, Codex, Copilot CLI and Hermes are installed, with their version. See [coding agents](#coding-agents).
+  pi, Codex, Copilot CLI and Hermes are installed, with their version. Under each installed one is
+  [what is left of its plan](#what-is-left-of-an-agents-plan) and when it resets (`!` when low, `✗` when exhausted), or
+  why it could not be read. The copied report holds no account, email or organization.
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 

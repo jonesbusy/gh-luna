@@ -2,9 +2,7 @@
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ › ● #42    Change 42          ✓ 4/4   enhancement        octocat         ✓ approved octocat/gh-luna               3h │
 │   ● #43    Change 43          ✗ 3/12                     octocat         ○ awaiting octocat/gh-luna               3h │
-│   ● #5     Change 5                                      octocat                    octocat/dotfiles              3h │
-│                                                                                                                      │
-│                 ╭ Doctor ──────────────────────────────────────────────────────────────────────────╮                 │
+│   ● #5     Chang╭ Doctor ──────────────────────────────────────────────────────────────────────────╮              3h │
 │                 │Account                                                                           │                 │
 │                 │Token          from gh auth token · OAuth token · ***                             │                 │
 │                 │Login          ✓ octocat                                                          │                 │
@@ -19,20 +17,22 @@
 │                 │GraphQL        ✓ 5,000 of 5,000 left · resets in 60 min                           │                 │
 │                 │Tools                                                                             │                 │
 │                 │git            ✓ git version 2.47.0 · /usr/bin/git                                │                 │
-╰─────────────────│gh             ! not found on the PATH: needed for the token, when GH_TOKEN i...  │─────────────────╯
-╭ Review requested│Coding agents                                                                     │─────────────────╮
-│ None            │Runs in        ✓ Herdr                                                            │                 │
-╰─────────────────│Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                          │─────────────────╯
+│                 │gh             ! not found on the PATH: needed for the token, when GH_TOKEN i...  │                 │
+│                 │Coding agents                                                                     │                 │
+╰─────────────────│Runs in        ✓ Herdr                                                            │─────────────────╯
+╭ Review requested│Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                          │─────────────────╮
+│ None            │               ✓ 5h: 82% left · resets in 3h 20m                                  │                 │
+╰─────────────────│               ✓ week: 61% left · resets in 4d 2h                                 │─────────────────╯
 ╭ Assigned to you │OpenCode       not installed                                                      │─────────────────╮
 │   ● #7     Probl│pi             ! no answer to --version · /usr/bin/pi                             │              1d │
-│   ● #8     Probl│Environment                                                                       │              1d │
-│   ● #9     Probl│gh-luna        1.2.3                                                              │              1d │
-│   … 1 more      │System         Linux 6.1 (amd64)                                                  │                 │
-╰─────────────────│Terminal       120×40                                                             │─────────────────╯
-╭ Reviewed by you │GH_LUNA_THEME  dracula                                                            │─────────────────╮
-│   ● #100   Chang│NO_COLOR       not set                                                            │              3h │
-╰─────────────────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────╯
-╭ Selected ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ● #8     Probl│               quota: depends on the provider                                     │              1d │
+│   ● #9     Probl│Environment                                                                       │              1d │
+│   … 1 more      │gh-luna        1.2.3                                                              │                 │
+╰─────────────────│System         Linux 6.1 (amd64)                                                  │─────────────────╯
+╭ Reviewed by you │Terminal       120×40                                                             │─────────────────╮
+│   ● #100   Chang│GH_LUNA_THEME  dracula                                                            │              3h │
+╰─────────────────│NO_COLOR       not set                                                            │─────────────────╯
+╭ Selected ───────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────╮
 │ #42  Change 42  enhancement                                                                                          │
 │ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago                                               │
 │ https://github.com/octocat/gh-luna/pull/42                                                                           │

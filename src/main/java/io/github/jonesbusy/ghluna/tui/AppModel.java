@@ -844,8 +844,12 @@ public final class AppModel {
          */
         record ReadClipboard(boolean selection) implements Effect {}
 
-        /** Reads the account, the token's scopes, the rate limits and the tools for the doctor popup. */
-        record Diagnose(long requestId) implements Effect {}
+        /**
+         * Reads the account, the token's scopes, the rate limits, the tools and the agents' quotas for the doctor popup.
+         *
+         * @param fresh whether the quotas are asked again even when they were a moment ago
+         */
+        record Diagnose(long requestId, boolean fresh) implements Effect {}
 
         record PrepareTask(long id, AgentTask task) implements Effect {}
 
@@ -869,6 +873,12 @@ public final class AppModel {
 
         /** The models {@code kind} offers, which no model is asked for: {@link AgentModel#onAgentModels}. Read-only. */
         record ListModels(long requestId, AgentKind kind, Path folder) implements Effect {}
+
+        /**
+         * What is left of the plan of each of {@code kinds}, one answer each: {@link AgentModel#onAgentQuota}. No model
+         * is asked anything. Read-only.
+         */
+        record ReadQuotas(long requestId, List<AgentKind> kinds, Path folder) implements Effect {}
 
         /** The changed files of a pull request, for a question about it: {@link AgentModel#onAgentPullFiles}. Read-only. */
         record LoadAgentPull(long requestId, RepoRef repo, int number) implements Effect {}
@@ -2443,7 +2453,7 @@ public final class AppModel {
                 }
                 long id = nextId();
                 state = state.withDoctor(Optional.of(doctor.rereading(id)));
-                yield new Effect.Diagnose(id);
+                yield new Effect.Diagnose(id, true);
             }
             case COPY_SHA ->
                 doctor.diagnosis().isEmpty()
@@ -2496,7 +2506,7 @@ public final class AppModel {
         if (command == Command.DOCTOR) {
             long id = nextId();
             state = state.withDoctor(Optional.of(Doctor.opening(id)));
-            return new Effect.Diagnose(id);
+            return new Effect.Diagnose(id, false);
         }
         // The agent popup opens over any screen and takes every key but the doctor's
         if (agents.state().popup().isPresent()) {
