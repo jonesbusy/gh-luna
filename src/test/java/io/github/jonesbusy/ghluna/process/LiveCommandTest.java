@@ -1,7 +1,6 @@
 package io.github.jonesbusy.ghluna.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -98,7 +97,10 @@ class LiveCommandTest {
         command.stop();
 
         assertEquals(End.STOPPED, command.await().end());
-        assertFalse(ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false));
+        // The system may list the child a moment longer than its parent; left alone, it would sleep past this wait
+        eventually(
+                "the child stopped",
+                () -> !ProcessHandle.of(child).map(ProcessHandle::isAlive).orElse(false));
         assertTrue(LiveCommand.running().contains(other));
         other.stop();
         other.await();
