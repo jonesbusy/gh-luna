@@ -96,7 +96,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`, `is:generic` (a generic secret: a private key, an authentication header, a connection string, a password), `is:open`, `is:resolved`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
-| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`, `copilot`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write` |
+| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`, `copilot`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write`, and where the work runs: `is:local`, `is:cloud`, `is:review` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -114,7 +114,7 @@ default order, then to the alert's number, so the list never jumps between reads
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
 | Inbox | Newest, oldest, unread first, repository, reason |
-| Agents screen | Needs you (then newest), newest, oldest, running first, repository, agent |
+| Agents screen | Needs you (then newest), newest, oldest, running first, repository, agent; the runs of this machine before those on GitHub |
 | Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest, EPSS (highest first, unrated last) |
 | Security popup, code scanning | Severity, newest, oldest, rule, file (then line), tool |
 | Security popup, secret scanning | Validity (the severity gh-luna gives a secret), newest, oldest, kind of secret, provider |
@@ -339,6 +339,15 @@ gives it none of GitHub's tokens: it uses its own sign-in, or the one of `gh`. Y
 - **Your own hooks and MCP servers**, in `~/.copilot`, still start. The model cannot call the tools of those servers.
 - **Write tasks** run in a Herdr tab with your Copilot settings and permissions. Copilot asks whether to trust the new
   worktree first: the run shows `? needs you`, and `t` goes there.
+
+### Copilot on GitHub
+
+The [agents screen](features.md#copilot-on-github) reads Copilot's tasks with GitHub's agent tasks API, a public preview
+that may change. The GitHub CLI login works. A fine-grained token needs the repository permission `Agent tasks: Read-only`,
+and `Actions: Read-only` for the reviews. This is GitHub's coding agent, not the `copilot` command above.
+
+The sessions you removed from the list are in `hidden-sessions`, in gh-luna's configuration folder. Delete that file to
+see them all again.
 
 ### What leaves the machine
 

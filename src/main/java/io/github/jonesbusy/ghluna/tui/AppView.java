@@ -7249,16 +7249,25 @@ public final class AppView {
             middle = bulkReason(proposal.get());
         } else if (state.screen() == Screen.AGENTS) {
             Optional<AgentList.Proposal> proposal = state.agents().list().proposed();
-            Optional<AgentQuestion> run =
-                    proposal.flatMap(named -> state.agents().run(named.runId()));
-            if (run.isEmpty()) {
+            if (proposal.isEmpty()) {
                 return Optional.empty();
             }
             List<AgentQuestion> removals = proposal.get().removals();
+            List<CloudRow> hidden = proposal.get().hidden();
+            if (removals.isEmpty() && !hidden.isEmpty()) {
+                return Optional.of(agentView.cloudConfirmation(hidden, width));
+            }
+            Optional<AgentQuestion> run = state.agents()
+                    .run(proposal.get().runId())
+                    .or(() -> removals.stream().findFirst());
+            if (run.isEmpty()) {
+                return Optional.empty();
+            }
             return Optional.of(agentView.agentConfirmation(
                     removals.isEmpty() ? run.get() : removals.getFirst(),
                     removals,
                     proposal.get().worktree(),
+                    hidden.size(),
                     width));
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();

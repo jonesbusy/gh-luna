@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.BranchClient;
+import io.github.jonesbusy.ghluna.github.CloudAgentClient;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
@@ -27,6 +28,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel;
 import io.github.jonesbusy.ghluna.tui.AppView;
 import io.github.jonesbusy.ghluna.tui.FeedFilterFile;
 import io.github.jonesbusy.ghluna.tui.GhLunaApp;
+import io.github.jonesbusy.ghluna.tui.HiddenSessionsFile;
 import io.github.jonesbusy.ghluna.tui.Theme;
 import io.quarkus.picocli.runtime.annotations.TopCommand;
 import jakarta.inject.Inject;
@@ -117,6 +119,9 @@ public class GhLunaCommand implements Callable<Integer> {
     DoctorClient doctor;
 
     @Inject
+    CloudAgentClient cloud;
+
+    @Inject
     Agents agents;
 
     @Inject
@@ -171,6 +176,7 @@ public class GhLunaCommand implements Callable<Integer> {
                 CloneFinder.cloneRoot(scanRoot),
                 WorktreeFolders.user()));
         model.restoreFeedFilter(FeedFilterFile.user().read());
+        model.restoreHiddenSessions(HiddenSessionsFile.user().read());
         new GhLunaApp(
                         model,
                         finder,
@@ -193,6 +199,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         contents,
                         activity,
                         doctor,
+                        cloud,
                         agents,
                         agentTrust,
                         new AppView(Theme.detect(System::getenv), VersionProvider.version()))

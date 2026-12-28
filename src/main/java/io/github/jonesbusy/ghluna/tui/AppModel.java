@@ -957,11 +957,23 @@ public final class AppModel {
         /**
          * Looks for the terminal backend and the coding agents installed, for the agents screen to say why none can
          * start: {@link AgentModel#onAgentsChecked}. Read-only, and of folders only whether {@code worktrees}, those of the write
-         * tasks without a tab by run id, are still there: {@link AgentModel#onWorktreeGone}.
+         * tasks without a tab by run id, are still there: {@link AgentModel#onWorktreeGone}. Copilot's work on GitHub is
+         * read beside, with its reviews in {@code repos}: {@link AgentModel#onCloudRuns}.
          */
-        record CheckAgents(long requestId, Map<Long, Path> worktrees) implements Effect {
+        record CheckAgents(long requestId, Map<Long, Path> worktrees, List<RepoRef> repos) implements Effect {
             public CheckAgents {
                 worktrees = Map.copyOf(worktrees);
+                repos = List.copyOf(repos);
+            }
+        }
+
+        /** Reads the sessions of one of Copilot's tasks: {@link AgentModel#onCloudSessions}. */
+        record LoadCloudSessions(long requestId, String taskId) implements Effect {}
+
+        /** Remembers the sessions taken off the agents screen, on this machine only. */
+        record SaveHiddenSessions(Map<String, Instant> hidden) implements Effect {
+            public SaveHiddenSessions {
+                hidden = Map.copyOf(hidden);
             }
         }
 
@@ -1671,6 +1683,11 @@ public final class AppModel {
         return Effect.all(effect, save);
     }
 
+    /** The sessions on GitHub taken off the agents screen in earlier runs, given before the screen starts. */
+    public void restoreHiddenSessions(Map<String, Instant> hidden) {
+        agents.restoreHidden(hidden);
+    }
+
     /** The keyword an earlier run saved: the feed starts filtered with it, and it is not saved again unchanged. */
     public void restoreFeedFilter(String keyword) {
         setFeed(state.feed().withFilter(ListFilter.initial().withKeyword(keyword.strip(), false)));
@@ -2267,7 +2284,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> {
-                List<AgentQuestion> rows = agents.state().rows();
+                List<AgentRow> rows = agents.state().rows();
                 if (agents.state().list().proposed().isPresent() || pick.index() >= rows.size()) {
                     yield Effect.NONE;
                 }
@@ -6238,7 +6255,11 @@ public final class AppModel {
         }
         Optional<RepoRef> repo = switch (state.screen()) {
             case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> agents.state().selected().map(AgentQuestion::repo);
+            case AGENTS ->
+                agents.state().selectedRow().flatMap(row -> switch (row) {
+                    case AgentQuestion run -> Optional.of(run.repo());
+                    case CloudRow cloud -> cloud.run().repo();
+                });
             case PICKER ->
                 state.picker().context().open()
                         ? Optional.empty()
@@ -7430,7 +7451,11 @@ public final class AppModel {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
             case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> agents.state().selected().map(run -> "https://github.com/" + run.subject());
+            case AGENTS ->
+                agents.state().selectedRow().map(row -> switch (row) {
+                    case AgentQuestion run -> "https://github.com/" + run.subject();
+                    case CloudRow cloud -> cloud.run().url();
+                });
             case FEED -> state.feed().selected().map(group -> group.newest().url());
             case REPOSITORY -> openedUrl(state.open());
             case PICKER ->

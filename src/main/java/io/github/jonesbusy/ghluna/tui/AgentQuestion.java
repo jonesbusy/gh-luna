@@ -65,7 +65,8 @@ public record AgentQuestion(
         String message,
         boolean seen,
         Optional<InTab> inTab,
-        Optional<ModelChoice> model) {
+        Optional<ModelChoice> model)
+        implements AgentRow {
 
     private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})(?: review thread)?");
 
@@ -645,7 +646,8 @@ public record AgentQuestion(
         return fromTab(inTab.orElseThrow().withTab(Optional.empty(), true), now);
     }
 
-    boolean removable() {
+    @Override
+    public boolean removable() {
         return !running() && inTab.filter(tab -> tab.closing() || tab.opening()).isEmpty();
     }
 
@@ -878,18 +880,36 @@ public record AgentQuestion(
     }
 
     /** Whether the agent may still answer: it counts against {@link AgentState#MAX_RUNNING}. */
+    @Override
     public boolean running() {
         return status == Status.STARTING || status == Status.WORKING || status == Status.NEEDS_YOU;
     }
 
     /** Whether the run waits for the user: such runs come first on the agents screen. */
+    @Override
     public boolean needsYou() {
         return status == Status.NEEDS_YOU;
     }
 
     /** What the run works on, as the agents screen names it: {@code owner/name}. */
+    @Override
     public String subject() {
         return repo.fullName();
+    }
+
+    @Override
+    public String stateWord() {
+        return status.word();
+    }
+
+    @Override
+    public String agentName() {
+        return kind.title();
+    }
+
+    @Override
+    public long age() {
+        return id;
     }
 
     /** How long it ran, or has run until {@code now}. */
@@ -1014,6 +1034,7 @@ public record AgentQuestion(
     }
 
     /** The first line of the question, for a title or the status line. */
+    @Override
     public String firstLine() {
         return question.strip().lines().findFirst().orElse("");
     }

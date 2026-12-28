@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
+│   ? needs you ✦ cloud     no repository      Which one?                   4h │
+│   ✓ done      Claude Code octocat/gh-luna    How is gh-luna built?       now │
+│   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
+│ › ✓ done      ✦ review    octocat/gh-luna    Code review                  1h │
+│   ✓ done      ✦ cloud     octocat/other      #7 Fix the native b...       2h │
+│                                                                              │
+│                                                                              │
+│ ╭ ✦ Copilot review ────────────────────────────────────────────────────────╮ │
+│ │ Code review                                                              │ │
+│ │ octocat/gh-luna · runs on GitHub, not on this machine                    │ │
+│ │ ✓ done · started 2h ago · changed 1h ago                                 │ │
+│ │ GitHub does not say which pull request this review is about.             │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ Code review                                                                  │
+│ Copilot review · octocat/gh-luna · runs on GitHub, not on this machine       │
+│ ✓ done · started 2h ago · changed 1h ago · GitHub does not say which pull... │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  close  o  GitHub  O  copy  del  remove  r  refresh  q  quit

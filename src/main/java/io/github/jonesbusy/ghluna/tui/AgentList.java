@@ -13,14 +13,14 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The agents screen: every run gh-luna started in the session, in all repositories. The cursor is a run's id, not a row
+ * The agents screen: every run gh-luna started in the session, in all repositories, and Copilot's work on GitHub. The cursor is a run's id, not a row
  * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A confirmation names the runs
  * it acts on, whatever the cursor is on once confirmed.
  *
  * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the question, the
  * repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
  * {@code is:} ({@code working}, {@code needs-you}, {@code done}, {@code failed}, {@code stopped}, {@code running},
- * {@code ended}, {@code question}, {@code write}). A leading {@code -} excludes.
+ * {@code ended}, {@code question}, {@code write}, {@code local}, {@code cloud}, {@code review}). A leading {@code -} excludes.
  *
  * @param cursor the run under the cursor; the first row when that run is not listed
  * @param marked ids of runs selected for cleanup
@@ -56,7 +56,10 @@ public record AgentList(
             "is:running",
             "is:ended",
             "is:question",
-            "is:write");
+            "is:write",
+            "is:local",
+            "is:cloud",
+            "is:review");
 
     /** What a confirmation does to a run. */
     public enum Change {
@@ -69,22 +72,34 @@ public record AgentList(
     /**
      * A stop names a run. A removal keeps snapshots of the runs the user is about to confirm, and what becomes of the
      * worktrees of the Write tasks among them.
+     *
+     * @param hidden Copilot's sessions on GitHub that leave the list with them: GitHub keeps them
      */
-    public record Proposal(Change change, long runId, List<AgentQuestion> removals, WorktreeChoice worktree) {
+    public record Proposal(
+            Change change, long runId, List<AgentQuestion> removals, WorktreeChoice worktree, List<CloudRow> hidden) {
         Proposal(Change change, long runId) {
             this(change, runId, List.of());
         }
 
         Proposal(Change change, long runId, List<AgentQuestion> removals) {
-            this(change, runId, removals, WorktreeChoice.KEEP);
+            this(change, runId, removals, List.of());
+        }
+
+        Proposal(Change change, long runId, List<AgentQuestion> removals, List<CloudRow> hidden) {
+            this(change, runId, removals, WorktreeChoice.KEEP, hidden);
         }
 
         Proposal toggled() {
-            return new Proposal(change, runId, removals, worktree.toggled());
+            return new Proposal(change, runId, removals, worktree.toggled(), hidden);
+        }
+
+        Proposal(Change change, long runId, List<AgentQuestion> removals, WorktreeChoice worktree) {
+            this(change, runId, removals, worktree, List.of());
         }
 
         public Proposal {
             removals = List.copyOf(removals);
+            hidden = List.copyOf(hidden);
         }
     }
 
@@ -131,7 +146,7 @@ public record AgentList(
     }
 
     /** The runs the keyword keeps, in the chosen order. */
-    public List<AgentQuestion> rows(List<AgentQuestion> runs) {
+    public List<AgentRow> rows(List<AgentRow> runs) {
         FilterQuery query = FilterQuery.parse(filter.keyword());
         return sort.sorted(runs.stream()
                 .filter(run -> query.matches(run, AgentList::matchesText, AgentList::matchesQualifier))
@@ -139,7 +154,7 @@ public record AgentList(
     }
 
     /** The run under the cursor among {@code rows}: the one of its id, else the first. */
-    public Optional<AgentQuestion> selected(List<AgentQuestion> rows) {
+    public Optional<AgentRow> selected(List<AgentRow> rows) {
         if (rows.isEmpty()) {
             return Optional.empty();
         }
@@ -148,7 +163,7 @@ public record AgentList(
     }
 
     /** The row of the cursor in {@code rows}, zero when its run is not listed. */
-    public int index(List<AgentQuestion> rows) {
+    public int index(List<AgentRow> rows) {
         return selected(rows).map(rows::indexOf).orElse(0);
     }
 
@@ -162,7 +177,7 @@ public record AgentList(
     }
 
     /** The cursor {@code delta} rows away among {@code rows}, kept inside the list. */
-    AgentList moved(List<AgentQuestion> rows, int delta) {
+    AgentList moved(List<AgentRow> rows, int delta) {
         if (rows.isEmpty()) {
             return this;
         }
@@ -232,22 +247,29 @@ public record AgentList(
         return copy(next -> next.unavailable = value);
     }
 
-    private static boolean matchesText(AgentQuestion run, FilterQuery.Term term) {
+    private static boolean matchesText(AgentRow run, FilterQuery.Term term) {
         String needle = term.text();
-        return contains(run.question(), needle)
+        return contains(run instanceof AgentQuestion asked ? asked.question() : run.firstLine(), needle)
                 || contains(run.subject(), needle)
-                || contains(run.kind().title(), needle)
-                || contains(run.status().word(), needle);
+                || contains(agent(run), needle)
+                || contains(run.stateWord(), needle);
+    }
+
+    /** The names an agent goes by, one per line. */
+    private static String agent(AgentRow run) {
+        return switch (run) {
+            case AgentQuestion asked ->
+                asked.kind().title() + "\n" + asked.kind().name().toLowerCase(Locale.ROOT);
+            case CloudRow row -> row.place();
+        };
     }
 
     /** A qualified term, or empty when the key or the value is not one this list knows. */
-    private static Optional<Boolean> matchesQualifier(AgentQuestion run, FilterQuery.Term term) {
+    private static Optional<Boolean> matchesQualifier(AgentRow run, FilterQuery.Term term) {
         String value = term.value();
         return switch (term.key().orElseThrow()) {
             case "repo" -> Optional.of(contains(run.subject(), value));
-            case "agent" ->
-                Optional.of(contains(run.kind().title(), value)
-                        || contains(run.kind().name().toLowerCase(Locale.ROOT), value));
+            case "agent" -> Optional.of(contains(agent(run), value));
             case "is" ->
                 switch (value) {
                     case "working" ->
@@ -259,8 +281,15 @@ public record AgentList(
                     case "stopped" -> Optional.of(run.status() == AgentQuestion.Status.STOPPED);
                     case "running" -> Optional.of(run.running());
                     case "ended" -> Optional.of(!run.running());
-                    case "question" -> Optional.of(run.task().isEmpty());
-                    case "write" -> Optional.of(run.task().isPresent());
+                    case "question" ->
+                        Optional.of(run instanceof AgentQuestion asked
+                                && asked.task().isEmpty());
+                    case "write" ->
+                        Optional.of(run instanceof AgentQuestion asked
+                                && asked.task().isPresent());
+                    case "local" -> Optional.of(run instanceof AgentQuestion);
+                    case "cloud" -> Optional.of(run instanceof CloudRow);
+                    case "review" -> Optional.of(run instanceof CloudRow row && row.review());
                     default -> Optional.empty();
                 };
             default -> Optional.empty();

@@ -943,6 +943,56 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** {@link #agentsHints} on Copilot's work on GitHub, which gh-luna only shows. */
+    static List<Hint> cloudRowHints(CloudRow row, boolean escapable, String back, boolean marked) {
+        List<Hint> hints = new ArrayList<>();
+        if (marked) {
+            hints.add(new Hint("del", "remove marked"));
+        }
+        hints.add(new Hint("enter", "details"));
+        hints.add(new Hint("esc", escapable ? "clear" : "back to " + back));
+        hints.add(new Hint("o", "GitHub"));
+        if (row.run().pull().isPresent()) {
+            hints.add(new Hint("J", "pull request"));
+        }
+        if (row.removable()) {
+            if (!marked) {
+                hints.add(new Hint("del", "remove"));
+            }
+            hints.add(new Hint("space", "mark"));
+        }
+        hints.add(new Hint("ctrl+a", "mark ended"));
+        if (row.run().repo().isPresent()) {
+            hints.add(new Hint("g", "repository"));
+        }
+        hints.addAll(List.of(
+                new Hint("r", "refresh"),
+                new Hint("n", "new question"),
+                new Hint("/", "filter"),
+                new Hint("S", "sort"),
+                new Hint("tab", "repos"),
+                new Hint("?", "help"),
+                new Hint("q", "quit")));
+        return List.copyOf(hints);
+    }
+
+    /** The popup of Copilot's work on GitHub. */
+    static List<Hint> cloudHints(CloudRow row) {
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close"), new Hint("o", "GitHub")));
+        if (row.run().pull().isPresent()) {
+            hints.add(new Hint("J", "pull request"));
+        }
+        if (row.removable()) {
+            hints.add(new Hint("del", "remove"));
+        }
+        if (row.run().repo().isPresent()) {
+            hints.add(new Hint("g", "repository"));
+        }
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("q", "quit"));
+        return List.copyOf(hints);
+    }
+
     /**
      * A run that ended.
      *

@@ -1,0 +1,384 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.askedClaude;
+import static io.github.jonesbusy.ghluna.tui.AgentFixtures.overview;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.github.CloudRun;
+import io.github.jonesbusy.ghluna.github.CloudRuns;
+import io.github.jonesbusy.ghluna.github.CloudSession;
+import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** Copilot's work on GitHub on the agents screen: beside the local runs, shown and hidden, never changed. */
+class AgentCloudTest {
+
+    private static final RepoRef REPO = PullFixtures.GH_LUNA;
+    private static final RepoRef OTHER = new RepoRef("octocat", "other");
+    private static final Instant NOW = TestClock.NOW;
+
+    private static CloudRun run(
+            CloudRun.Kind kind, String id, RepoRef repo, CloudRun.State state, String title, int hours, int pull) {
+        Instant created = NOW.minus(Duration.ofHours(hours));
+        return new CloudRun(
+                kind,
+                id,
+                Optional.ofNullable(repo),
+                title,
+                state,
+                created,
+                created.plus(Duration.ofMinutes(4)),
+                pull == 0 ? Optional.empty() : Optional.of("copilot/fix"),
+                pull == 0 ? Optional.empty() : Optional.of(new CloudRun.Pull(new ItemRef(repo, pull), title, "open")),
+                "https://github.com/" + id);
+    }
+
+    private static final CloudRun TASK =
+            run(CloudRun.Kind.TASK, "task", OTHER, CloudRun.State.COMPLETED, "Fix the native build", 3, 7);
+    private static final CloudRun WAITING =
+            run(CloudRun.Kind.TASK, "waiting", null, CloudRun.State.WAITING_FOR_USER, "Which\u001b[31m one?", 5, 0);
+    private static final CloudRun WORKING =
+            run(CloudRun.Kind.REVIEW, "working", REPO, CloudRun.State.IN_PROGRESS, "Edit more", 1, 42);
+    private static final CloudRun REVIEW =
+            run(CloudRun.Kind.REVIEW, "review", REPO, CloudRun.State.COMPLETED, "Code review", 2, 0);
+
+    private static CloudRuns all() {
+        return new CloudRuns(Optional.of(List.of(TASK, WAITING)), Map.of(REPO, List.of(WORKING, REVIEW)), List.of());
+    }
+
+    private static AgentState agents(AppModel model) {
+        return model.state().agents();
+    }
+
+    private static Effect.CheckAgents opened(AppModel model) {
+        Effect.CheckAgents check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        model.agents().onAgentsChecked(check.requestId(), Optional.empty());
+        return check;
+    }
+
+    private static AppModel listed() {
+        AppModel model = overview();
+        model.agents().onCloudRuns(opened(model).requestId(), all());
+        return model;
+    }
+
+    private static List<String> rows(AppModel model) {
+        return agents(model).rows().stream()
+                .map(row -> row instanceof CloudRow cloud ? cloud.run().id() : "local")
+                .toList();
+    }
+
+    private static CloudRow selected(AppModel model) {
+        return (CloudRow) agents(model).selectedRow().orElseThrow();
+    }
+
+    private static void select(AppModel model, String id) {
+        model.update(Command.HOME);
+        for (int at = rows(model).indexOf(id); at > 0; at--) {
+            model.update(Command.MOVE_DOWN);
+        }
+        assertEquals(id, selected(model).run().id());
+    }
+
+    private static String note(AppModel model) {
+        return agents(model).list().note().orElseThrow().text();
+    }
+
+    private static void filter(AppModel model, String keyword) {
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, keyword);
+    }
+
+    @Test
+    void theReviewsOfTheOpenRepositoryAreAskedForAndTheRowsMixWithLocalRuns() {
+        AppModel model = overview();
+        long local = askedClaude(model, "One?").runId();
+        model.agents().onAgentEvents(local, List.of(new AgentEvent.Done()));
+        model.update(Command.CLOSE_OVERLAY);
+
+        Effect.CheckAgents check = opened(model);
+        assertEquals(List.of(REPO), check.repos());
+        assertTrue(agents(model).cloud().loading());
+        model.agents().onCloudRuns(check.requestId(), all());
+
+        assertEquals(List.of("waiting", "local", "working", "review", "task"), rows(model));
+        assertEquals(local, agents(model).selected().orElseThrow().id(), "the late rows leave the cursor on its run");
+        assertEquals(0, agents(model).running(), "work on GitHub takes no place of a run here");
+        assertFalse(agents(model).cloud().loading());
+    }
+
+    @Test
+    void anAnswerOfAnOlderLookIsDropped() {
+        AppModel model = overview();
+        Effect.CheckAgents old = opened(model);
+        Effect.CheckAgents now = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
+
+        model.agents().onCloudRuns(old.requestId(), all());
+        model.agents().onCloudFailure(old.requestId(), "old");
+        assertEquals(List.of(), rows(model));
+        assertEquals(Optional.empty(), agents(model).cloud().failure());
+
+        model.agents().onCloudRuns(now.requestId(), all());
+        assertEquals(4, rows(model).size());
+    }
+
+    @Test
+    void aReadThatFailsKeepsWhatWasShownAndRowsKeepTheirIds() {
+        AppModel model = listed();
+        select(model, "task");
+        long id = selected(model).id();
+
+        model.agents()
+                .onCloudRuns(
+                        ((Effect.CheckAgents) model.update(Command.REFRESH)).requestId(),
+                        new CloudRuns(Optional.empty(), Map.of(REPO, List.of(REVIEW)), List.of("tasks: down")));
+        assertEquals(List.of("waiting", "review", "task"), rows(model));
+        assertEquals(id, selected(model).id());
+        assertEquals(Optional.of("tasks: down"), agents(model).cloud().failure());
+
+        model.agents()
+                .onCloudFailure(((Effect.CheckAgents) model.update(Command.REFRESH)).requestId(), "No GitHub token");
+        assertEquals(3, rows(model).size());
+        assertEquals(Optional.of("No GitHub token"), agents(model).cloud().failure());
+    }
+
+    @Test
+    void deleteHidesASessionUntilItChangesOnGitHub() {
+        AppModel model = listed();
+        select(model, "review");
+
+        assertEquals(Effect.NONE, model.update(Command.DELETE));
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        Effect.SaveHiddenSessions save = assertInstanceOf(Effect.SaveHiddenSessions.class, model.update(Command.OPEN));
+
+        assertEquals(Map.of("REVIEW:review", REVIEW.updated()), save.hidden());
+        assertEquals(List.of("waiting", "working", "task"), rows(model));
+        assertEquals("task", selected(model).run().id(), "the cursor goes to the next row");
+
+        AppModel next = overview();
+        next.restoreHiddenSessions(save.hidden());
+        next.agents().onCloudRuns(opened(next).requestId(), all());
+        assertFalse(rows(next).contains("review"), "it stays hidden the next time");
+
+        CloudRun changed = new CloudRun(
+                REVIEW.kind(),
+                REVIEW.id(),
+                REVIEW.repo(),
+                REVIEW.title(),
+                REVIEW.state(),
+                REVIEW.created(),
+                NOW,
+                REVIEW.branch(),
+                REVIEW.pull(),
+                REVIEW.url());
+        next.agents()
+                .onCloudRuns(
+                        ((Effect.CheckAgents) next.update(Command.REFRESH)).requestId(),
+                        new CloudRuns(Optional.empty(), Map.of(REPO, List.of(changed)), List.of()));
+        assertTrue(rows(next).contains("review"));
+    }
+
+    @Test
+    void escKeepsTheSession() {
+        AppModel model = listed();
+        select(model, "review");
+        model.update(Command.DELETE);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(4, rows(model).size());
+        assertTrue(agents(model).list().proposed().isEmpty());
+    }
+
+    @Test
+    void markedLocalRunsAndSessionsLeaveTogetherButNotOneThatRuns() {
+        AppModel model = overview();
+        long local = askedClaude(model, "One?").runId();
+        model.agents().onAgentEvents(local, List.of(new AgentEvent.Done()));
+        model.update(Command.CLOSE_OVERLAY);
+        model.agents().onCloudRuns(opened(model).requestId(), all());
+
+        model.update(Command.MARK_ALL);
+        assertEquals(4, agents(model).list().marked().size());
+        model.update(Command.DELETE);
+        String asked = frame(AppViewHolder.MONO, model.state(), 80, 24);
+        assertTrue(asked.contains("3 Copilot sessions"), asked);
+        model.update(Command.OPEN);
+
+        assertEquals(List.of("working"), rows(model));
+        assertTrue(agents(model).runs().isEmpty());
+
+        model.update(Command.DELETE);
+        assertTrue(agents(model).list().proposed().isEmpty());
+        assertTrue(note(model).startsWith("It still runs on GitHub"));
+    }
+
+    @Test
+    void theKeysThatWouldChangeWorkOnGitHubSayWhyTheyDoNot() {
+        AppModel model = listed();
+        select(model, "working");
+        for (Command key : List.of(Command.CLOSE, Command.REPLY)) {
+            assertEquals(Effect.NONE, model.update(key));
+            assertEquals(AgentModel.CLOUD_READ_ONLY, note(model));
+        }
+        assertEquals(new Effect.OpenUrl("https://github.com/working"), model.update(Command.OPEN_BROWSER));
+        assertEquals(new Effect.Copy("https://github.com/working", "the link"), model.update(Command.COPY_SHA));
+    }
+
+    @Test
+    void enterReadsTheSessionsOfATaskAndNoneOfAReview() {
+        AppModel model = listed();
+        select(model, "task");
+        Effect.LoadCloudSessions load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.OPEN));
+        assertEquals("task", load.taskId());
+        model.agents().onCloudSessions(load.requestId() - 1, List.of());
+        assertTrue(frame(AppViewHolder.MONO, model.state(), 80, 24).contains("Reading its sessions"));
+        model.agents().onCloudSessionsFailure(load.requestId(), "down");
+        assertTrue(frame(AppViewHolder.MONO, model.state(), 80, 24).contains("could not be read: down"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("task", selected(model).run().id());
+
+        select(model, "review");
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+        assertTrue(agents(model).popup().isPresent());
+    }
+
+    @Test
+    void jOpensThePullRequestAndEscComesStraightBack() {
+        for (String id : List.of("working", "task")) {
+            AppModel model = listed();
+            select(model, id);
+            model.update(Command.OPEN);
+
+            assertTrue(model.update(Command.LINKED) != Effect.NONE);
+            assertEquals(Screen.REPOSITORY, model.state().screen());
+            assertEquals(id.equals("task") ? OTHER : REPO, model.state().open().repo());
+            assertEquals(
+                    id.equals("task") ? 7 : 42,
+                    model.state().open().work().pull().orElseThrow().number());
+
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals(Screen.AGENTS, model.state().screen());
+            assertEquals(id, selected(model).run().id());
+        }
+    }
+
+    @Test
+    void whereGitHubNamesNoPullRequestOrRepositoryTheKeySaysSo() {
+        AppModel model = listed();
+        select(model, "review");
+        model.update(Command.LINKED);
+        assertTrue(note(model).startsWith("GitHub does not say which pull request"));
+        select(model, "waiting");
+        model.update(Command.COPILOT);
+        assertEquals("This session is about no repository", note(model));
+        assertEquals(Screen.AGENTS, model.state().screen());
+    }
+
+    @Test
+    void theFilterTellsWhereTheWorkRuns() {
+        AppModel model = overview();
+        long local = askedClaude(model, "One?").runId();
+        model.agents().onAgentEvents(local, List.of(new AgentEvent.Done()));
+        model.update(Command.CLOSE_OVERLAY);
+        model.agents().onCloudRuns(opened(model).requestId(), all());
+        for (Map.Entry<String, List<String>> each : Map.of(
+                        "is:local", List.of("local"),
+                        "is:review", List.of("working", "review"),
+                        "is:cloud is:done", List.of("review", "task"),
+                        "agent:copilot is:needs-you", List.of("waiting"),
+                        "repo:other", List.of("task"),
+                        "native", List.of("task"))
+                .entrySet()) {
+            filter(model, each.getKey());
+            assertEquals(each.getValue(), rows(model), each.getKey());
+            model.update(Command.CLOSE_OVERLAY);
+            while (agents(model).list().filter().active()) {
+                model.update(Command.CLOSE_OVERLAY);
+            }
+        }
+    }
+
+    /** The views, built once: the frames of this class are drawn with both. */
+    private static final class AppViewHolder {
+        static final AppView MONO = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
+        static final AppView COLOUR = new AppView(Theme.RGB, "1.2.3", TestClock.FIXED);
+    }
+
+    private static String frame(AppView view, AppState state, int width, int height) {
+        return Frames.toPlainText(Frames.render(view.render(state, width, height), width, height))
+                .replace('\\', '/');
+    }
+
+    private static void assertFrame(String name, AppState state, int width, int height) throws IOException {
+        String actual = frame(AppViewHolder.MONO, state, width, height);
+        Path golden = Path.of("src/test/resources/golden", name);
+        if (Boolean.getBoolean("golden.update")) {
+            Files.writeString(golden, actual);
+        }
+        assertEquals(Files.readString(golden, StandardCharsets.UTF_8).replace("\r\n", "\n"), actual);
+        assertEquals(actual, frame(AppViewHolder.COLOUR, state, width, height), "colour adds nothing the text lacks");
+        assertFalse(actual.contains("\u001b"), "the title is cleaned");
+    }
+
+    @Test
+    void frames() throws IOException {
+        AppModel model = overview();
+        long local = askedClaude(model, "How is gh-luna built?").runId();
+        model.agents().onAgentEvents(local, List.of(new AgentEvent.Done()));
+        model.update(Command.CLOSE_OVERLAY);
+        model.agents().onCloudRuns(opened(model).requestId(), all());
+        select(model, "task");
+        assertFrame("agents-cloud-120x24.txt", model.state(), 120, 24);
+        assertFrame("agents-cloud-80x24.txt", model.state(), 80, 24);
+        assertFrame("agents-cloud-60x16.txt", model.state(), 60, 16);
+
+        Effect.LoadCloudSessions load = (Effect.LoadCloudSessions) model.update(Command.OPEN);
+        model.agents()
+                .onCloudSessions(
+                        load.requestId(),
+                        List.of(
+                                new CloudSession(
+                                        "Fix the native build",
+                                        CloudRun.State.FAILED,
+                                        TASK.created(),
+                                        Optional.of(TASK.created().plusSeconds(61)),
+                                        "gpt-5.4",
+                                        "The runner stopped"),
+                                new CloudSession(
+                                        "Try again",
+                                        CloudRun.State.COMPLETED,
+                                        TASK.created().plusSeconds(90),
+                                        Optional.of(TASK.updated()),
+                                        "",
+                                        "")));
+        assertFrame("agent-cloud-task-80x24.txt", model.state(), 80, 24);
+        assertFrame("agent-cloud-task-60x16.txt", model.state(), 60, 16);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.DELETE);
+        assertFrame("agents-cloud-remove-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        select(model, "review");
+        model.update(Command.OPEN);
+        assertFrame("agent-cloud-review-80x24.txt", model.state(), 80, 24);
+
+        AppModel unread = overview();
+        unread.agents().onCloudFailure(opened(unread).requestId(), "No GitHub token");
+        assertFrame("agents-cloud-unread-80x24.txt", unread.state(), 80, 24);
+    }
+}
