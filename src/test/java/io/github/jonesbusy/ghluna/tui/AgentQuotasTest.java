@@ -85,6 +85,45 @@ class AgentQuotasTest {
     }
 
     @Test
+    void theAgentsWithAQuotaComeFirstWhateverTheOrderFound() {
+        AppModel model = overview();
+        Effect.ReadQuotas read = assertInstanceOf(
+                Effect.ReadQuotas.class,
+                opened(model, List.of(AgentKind.OPENCODE, AgentKind.PI, AgentKind.CODEX, AgentKind.COPILOT)));
+        assertEquals(
+                List.of(AgentKind.CODEX, AgentKind.COPILOT, AgentKind.OPENCODE, AgentKind.PI),
+                list(model).choices());
+        assertEquals(0, list(model).cursor());
+
+        model.agents().onAgentQuota(read.requestId(), AgentKind.CODEX, new Quota.Unread("offline"));
+        assertEquals(AgentKind.CODEX, list(model).choices().getFirst(), "an answer moves no row");
+    }
+
+    @Test
+    void theBarsAndTheNumbersOfEveryAgentLineUpOnTheRight() {
+        AppModel model = overview();
+        answer(model, reading(model), QuotaFixtures.CLAUDE, QuotaFixtures.CODEX, QuotaFixtures.COPILOT);
+        for (int width : List.of(60, 80, 120)) {
+            String claude = row(model, width, "Claude Code");
+            String heading = rows(model, width).stream()
+                    .filter(line -> line.contains("What is left of each plan"))
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(claude.lastIndexOf('%') + 1, heading.indexOf("each plan") + "each plan".length());
+            for (String agent : List.of("Codex", "Copilot CLI")) {
+                String row = row(model, width, agent);
+                assertEquals(claude.lastIndexOf('%'), row.lastIndexOf('%'), agent + " at " + width);
+                assertEquals(lastBar(claude), lastBar(row), agent + " at " + width);
+            }
+        }
+    }
+
+    /** The column after the last bar of a row, 0 without one. */
+    private static int lastBar(String row) {
+        return Math.max(row.lastIndexOf('█'), row.lastIndexOf('░')) + 1;
+    }
+
+    @Test
     void openingItAgainKeepsTheNumbersAndDropsOlderAnswers() {
         AppModel model = overview();
         Effect.ReadQuotas first = reading(model);

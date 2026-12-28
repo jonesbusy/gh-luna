@@ -1323,18 +1323,22 @@ final class AgentView {
 
     private static final int QUOTA_BAR_MIN = 4;
 
+    /** The label of a window, so the bars line up: {@code week}. A longer one, alone on its row, extends to the left. */
+    private static final int QUOTA_LABEL = 4;
+
     /**
-     * What two windows and the reset of one take beside the name, without their bars: {@code 5h} and {@code week} with
-     * a number and a mark each, then {@code resets in 23h 59m}.
+     * What two windows and the reset of one take beside the name, without their bars: {@code resets in 23h 59m}, then
+     * {@code 5h} and {@code week} with a mark and a number each.
      */
     private static final int QUOTA_COLUMNS = 43;
+
+    private static final String QUOTA_HEADING = "What is left of each plan";
 
     /** The agents installed, one per row, with what is left of their plans once each answered. */
     private Element agentChooseDialog(AgentPopup.Choosing choosing, AgentQuotas quotas, int width, Instant now) {
         // Known before any answer, so none moves the list
-        int dialogWidth = choosing.choices().stream().anyMatch(AgentKind::hasQuota)
-                ? Math.min(AGENT_CHOOSE_WIDTH, width - 4)
-                : confirmWidth(width);
+        boolean measured = choosing.choices().stream().anyMatch(AgentKind::hasQuota);
+        int dialogWidth = measured ? Math.min(AGENT_CHOOSE_WIDTH, width - 4) : confirmWidth(width);
         int room = dialogWidth - 4;
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
@@ -1346,14 +1350,17 @@ final class AgentView {
                                         : editor.switchable() ? "Delegate work on " : "Ask about ")
                         + editor.repo().fullName(),
                 theme.label()))));
-        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(measured ? line(padLeft(QUOTA_HEADING, room), theme.label()) : Line.empty()));
         for (int index = 0; index < choosing.choices().size(); index++) {
             boolean selected = index == choosing.cursor();
             AgentKind kind = choosing.choices().get(index);
             List<Span> row = new ArrayList<>(List.of(view.marker(selected), Span.raw(kind.title())));
             if (kind.hasQuota()) {
-                row.add(Span.raw(" ".repeat(Math.max(1, AGENT_NAME_WIDTH - CharWidth.of(kind.title())))));
-                row.addAll(quotaSpans(quotas.of(kind), room - 2 - AGENT_NAME_WIDTH, now));
+                int free = room - 2 - AGENT_NAME_WIDTH;
+                List<Span> quota = quotaSpans(quotas.of(kind), free, now);
+                int gap = AGENT_NAME_WIDTH - CharWidth.of(kind.title()) + free - columns(quota);
+                row.add(Span.raw(" ".repeat(Math.max(1, gap))));
+                row.addAll(quota);
             }
             rows.add(lineElement(view.selectable(row, selected, room)));
         }
@@ -1365,7 +1372,14 @@ final class AgentView {
         return view.popup(" Choose the agent ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
-    /** What is left of a plan in {@code room} columns: the bars go when they do not fit, the numbers stay. */
+    private static int columns(List<Span> spans) {
+        return spans.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
+    }
+
+    /**
+     * What is left of a plan in at most {@code room} columns. The row is aligned on the right, so what only some agents
+     * have (a reset, an amount) comes first and moves no bar. The bars go when they do not fit, the numbers stay.
+     */
     private List<Span> quotaSpans(Optional<Quota> read, int room, Instant now) {
         if (read.isEmpty()) {
             return List.of(Span.styled("⋯ reading its quota", theme.label()));
@@ -1377,15 +1391,11 @@ final class AgentView {
                 for (Quota.Window window : left.windows()) {
                     spans.addAll(gauge(window, bar >= QUOTA_BAR_MIN ? bar : 0));
                 }
-                left.back().ifPresent(reset -> {
-                    String until = QuotaText.until(reset, now);
-                    int free = room
-                            - spans.stream()
-                                    .mapToInt(span -> CharWidth.of(span.content()))
-                                    .sum();
-                    String text = "resets " + until;
-                    spans.add(Span.raw(cut(CharWidth.of(text) <= free ? text : text.replace("in ", ""), free)));
-                });
+                int free = room - columns(spans);
+                quotaNotes(left, now).stream()
+                        .filter(note -> CharWidth.of(note) <= free)
+                        .findFirst()
+                        .ifPresent(note -> spans.addFirst(Span.raw(note)));
                 yield spans;
             }
             case Quota.Unlimited _ -> List.of(Span.raw("unlimited"));
@@ -1395,21 +1405,27 @@ final class AgentView {
         };
     }
 
-    /** {@code 5h ████████░░  82%}, then a mark when little or nothing is left, and a space. */
+    /** What to say beside the windows, the longest wording first: when an exhausted plan is back, else its amount. */
+    private static List<String> quotaNotes(Quota.Left left, Instant now) {
+        return left.back()
+                .map(reset -> "resets " + QuotaText.until(reset, now))
+                .map(text -> List.of(text, text.replace("in ", "")))
+                .orElseGet(() -> left.windows().stream()
+                        .flatMap(window -> window.amount().stream())
+                        .map(QuotaText::amount)
+                        .toList());
+    }
+
+    /** {@code 5h ████████░░   82%}, the label padded to line up, with a mark before the number when little or nothing is left. */
     private List<Span> gauge(Quota.Window window, int bar) {
         Style style = window.exhausted()
                 ? Style.EMPTY.fg(theme.error()).bold()
                 : Style.EMPTY.fg(window.low() ? theme.warning() : theme.success());
-        // The amount takes the room of a second window, which an agent that gives one does not have
-        String number = window.amount()
-                .filter(_ -> bar > 0)
-                .map(QuotaText::amount)
-                .orElseGet(() -> padLeft(window.percent() + "%", 4));
         return List.of(
-                Span.styled(window.label() + " ", theme.label()),
+                Span.styled("  " + padLeft(window.label(), QUOTA_LABEL) + " ", theme.label()),
                 Span.styled(bar > 0 ? QuotaText.bar(window.percent(), bar) + " " : "", style),
-                Span.raw(number + " "),
-                Span.styled(QuotaText.mark(window) + "  ", style));
+                Span.styled(QuotaText.mark(window), style),
+                Span.raw(padLeft(window.percent() + "%", 4)));
     }
 
     /** The models of an agent, the list scrolled to keep the cursor in view. */

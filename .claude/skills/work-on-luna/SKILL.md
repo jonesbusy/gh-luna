@@ -63,6 +63,29 @@ Check how Esc gets back before adding a screen, a popup or a jump from one scree
   apart from the list (`ReleasesTab.including`).
 - **Test the whole way back:** in the model, press Esc down to home and check `AppView.hintsFor(state)` at each step.
 
+### Popups
+
+Compare a new or changed popup with this list, then look at its golden frames as the user will see them.
+
+- **Rows line up in columns.** The name is on the left, padded to one width for every row (`AppView.pad`, or `fit` when
+  it can be long). Numbers, ages, sizes and bars are on the right: `padLeft` each to a fixed width and fill the gap from
+  the name, so the last column ends at the same place on every row.
+- **What only some rows have never shifts the others.** A reset, an amount or a note goes between the name and the
+  aligned columns, and a mark (`!`, `✗`) has its column kept empty when there is none. `AgentView.quotaSpans` is the
+  example. Measure with `CharWidth.of`, never `length()`.
+- **A number says what it measures.** "82%" with a bar can mean used or left: say which in a heading over the column or
+  in the row (`What is left of each plan`), in the popup itself and not only in the docs.
+- **The most useful rows come first**, in an order known before any answer: an answer that arrives late fills its row
+  and moves none. The order is set in the model, so the cursor and the view agree.
+- **The keys are inside, on the last row, after an empty one, Esc last**, and say the same as the status bar:
+  `AppView.chooseKeys` for a list to pick from, `AgentView.popupKeys` for an agent popup.
+- **Use the shared pieces:** `popup(...)` for the border, `padded` for text, `marker` and `selectable` for a row, so the
+  text starts in one column and the selection covers the whole row.
+- **It fits at 60x16, 80x24 and 120x24.** Decide what goes first when it is narrow (the bars, then the notes), and never
+  the number or the keys. Loading, failed, empty and long values keep the same alignment.
+- **Test it:** a golden frame per width, plus one for loading and one for a failure, and an assertion that the aligned
+  column ends at the same index on every row (`AgentQuotasTest.theBarsAndTheNumbersOfEveryAgentLineUpOnTheRight`).
+
 ## 3. Test through the model
 
 Tests are offline and drive `AppModel` directly: `model.update(Command.X)` returns the effect, then call the `on*`

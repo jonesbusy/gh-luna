@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1516,7 +1517,10 @@ final class AgentModel {
             setAgentPopup(new AgentPopup.Refused(lookup.refusal().orElse("No coding agent found"), looking.follows()));
             return Effect.NONE;
         }
-        List<AgentKind> installed = lookup.installed();
+        // Those that say what is left of their plan come first, in their usual order
+        List<AgentKind> installed = lookup.installed().stream()
+                .sorted(Comparator.comparing(kind -> !kind.hasQuota()))
+                .toList();
         if (looking.follows().isPresent()) {
             Optional<AgentQuestion> run = agents.run(looking.follows().get());
             if (run.isEmpty() || !installed.contains(run.get().kind())) {

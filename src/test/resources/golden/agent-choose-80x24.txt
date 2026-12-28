@@ -7,8 +7,8 @@
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ ╭ Choose the agent ────────────────────────────────────────────────────────╮ │
 │ │ Ask about octocat/gh-luna                                                │ │
-│ │                                                                          │ │
-│ │  Claude Code ⋯ reading its quota                                         │ │
+│ │                                               What is left of each plan  │ │
+│ │  Claude Code                                        ⋯ reading its quota  │ │
 ╰─│› OpenCode                                                                │─╯
 ╭ │  pi                                                                      │─╮
 │ │                                                                          │ │

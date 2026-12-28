@@ -2,10 +2,10 @@
 ╭ Local clone ─────────────────────────────────────────────╮
 │ ╭ Choose the agent ────────────────────────────────────╮ │
 │ │ Ask about octocat/gh-luna                            │ │
-│ │                                                      │ │
-╰─│› Claude Code 5h  82%    week  61%                    │─╯
-╭ │  Codex       5h   0% ✗  week   9% !  resets 42 min   │─╮
-│ │  Copilot CLI credits  70%                            │ │
+│ │                           What is left of each plan  │ │
+╰─│› Claude Code                   5h   82%  week   61%  │─╯
+╭ │  Codex        resets 42 min    5h ✗  0%  week !  9%  │─╮
+│ │  Copilot CLI          1,050 of 1,500  credits   70%  │ │
 │ │  OpenCode                                            │ │
 │ │  pi                                                  │ │
 ╰─│                                                      │─╯

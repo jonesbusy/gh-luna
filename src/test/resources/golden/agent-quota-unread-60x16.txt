@@ -2,10 +2,10 @@
 ╭ Local clone ─────────────────────────────────────────────╮
 │ ╭ Choose the agent ────────────────────────────────────╮ │
 │ │ Ask about octocat/gh-luna                            │ │
-│ │                                                      │ │
+│ │                           What is left of each plan  │ │
 ╰─│› Claude Code quota not read: signed out, or on a...  │─╯
-╭ │  Codex       quota not read: no answer in time       │─╮
-│ │  Copilot CLI unlimited                               │ │
+╭ │  Codex            quota not read: no answer in time  │─╮
+│ │  Copilot CLI                              unlimited  │ │
 │ │  OpenCode                                            │ │
 │ │  pi                                                  │ │
 ╰─│                                                      │─╯
