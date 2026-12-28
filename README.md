@@ -158,7 +158,9 @@ confirm it.
   A message that did not go comes back in the editor on `R`, and none is sent twice by itself.
   Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
   Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
-  outside the clone. The other agents have file reading tools only. Copilot CLI answers read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
+  outside the clone. Claude Code, OpenCode, pi and Copilot CLI have file reading tools only.
+  [Hermes](docs/configuration.md#hermes) answers from the supplied text alone. Hermes and Copilot CLI answer
+  read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
   `;` also lists [Copilot's tasks and reviews on GitHub](docs/features.md#copilot-on-github) that you started, not those of other people. It refreshes active work up to three times. `Enter` shows details, `Enter` there follows the log of a session,

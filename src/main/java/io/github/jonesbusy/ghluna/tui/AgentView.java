@@ -1592,9 +1592,11 @@ final class AgentView {
     /** What the agent may do, and where: the last thing said before Ctrl+S sends the question. */
     private Line agentModeLine(AgentPopup.Asking asking, int room) {
         String mode = asking.write() ? "Write" : "Read-only";
-        String where = asking.write() && asking.follows().isEmpty()
-                ? "a new worktree"
-                : asking.folder().toString();
+        String where = asking.kind() == AgentKind.HERMES
+                ? "supplied text only · no file access"
+                : asking.write() && asking.follows().isEmpty()
+                        ? "a new worktree"
+                        : asking.folder().toString();
         boolean codex = asking.kind() == AgentKind.CODEX;
         String limits = asking.write()
                 ? codex ? "Codex's workspace sandbox · " : "no sandbox · "

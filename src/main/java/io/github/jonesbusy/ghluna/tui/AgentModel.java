@@ -1063,8 +1063,11 @@ final class AgentModel {
                 .using(model);
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
-        return new Effect.AskAgent(
-                id, asking.kind(), model, asking.folder(), Optional.empty(), prompt(asking.repo(), question + added));
+        String sent = asking.kind() == AgentKind.HERMES
+                ? AgentQuestion.PROMPT_START + asking.repo().fullName()
+                        + ". Use only the supplied text. Answer in Markdown.\n\nQuestion:\n" + question + added + "\n"
+                : prompt(asking.repo(), question + added);
+        return new Effect.AskAgent(id, asking.kind(), model, asking.folder(), Optional.empty(), sent);
     }
 
     /** Why the question typed cannot start now. A follow-up needs no new place in the list, but its conversation. */

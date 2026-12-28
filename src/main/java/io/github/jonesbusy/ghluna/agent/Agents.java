@@ -217,6 +217,19 @@ public class Agents {
         List<String> command = new ArrayList<>();
         command.add(program.toString());
         command.addAll(kind.arguments());
+        if (kind == AgentKind.HERMES) {
+            if (model.isEmpty()) {
+                String id = environment.apply("GH_LUNA_HERMES_MODEL");
+                model = ModelChoice.of(id == null ? "" : id, "");
+                if (model.isEmpty()) {
+                    throw new IOException("Set GH_LUNA_HERMES_MODEL to a model ID for Hermes safe mode");
+                }
+            }
+            String provider = environment.apply("GH_LUNA_HERMES_PROVIDER");
+            if (provider != null && !provider.isBlank()) {
+                command.add("--provider=" + provider);
+            }
+        }
         command.addAll(kind.choosing(model));
         if (session.isPresent()) {
             command.addAll(kind.resuming(session.get()));

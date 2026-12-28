@@ -350,7 +350,7 @@ public sealed interface AgentPopup {
 
         /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with, a thread is read-only. */
         boolean switchable() {
-            return tabs && delegation.isPresent() && follows.isEmpty() && !onThread();
+            return kind.supportsWrite() && tabs && delegation.isPresent() && follows.isEmpty() && !onThread();
         }
 
         /** Whether this is about an issue, rather than replies in a conversation that began on one. */
@@ -412,7 +412,7 @@ public sealed interface AgentPopup {
         }
 
         boolean write() {
-            return delegation.filter(Delegation::write).isPresent();
+            return kind.supportsWrite() && delegation.filter(Delegation::write).isPresent();
         }
 
         /** Whether it runs in a tab: in Herdr, unless the agent only reads hidden. A follow-up stays where it is. */

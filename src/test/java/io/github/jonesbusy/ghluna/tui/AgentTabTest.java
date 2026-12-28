@@ -120,6 +120,22 @@ class AgentTabTest {
     }
 
     @Test
+    void hermesStaysReadOnlyInTheBackgroundInHerdr() {
+        AppModel model = overview();
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.HERMES), AgentFixtures.trusted(), true));
+        type(model, "Explain this text");
+        AgentPopup.Asking asking = assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
+        assertFalse(asking.switchable());
+        assertFalse(asking.delegate(new AgentPopup.Delegation(true, "issue")).write());
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
+        assertEquals(AgentKind.HERMES, ask.kind());
+        assertTrue(ask.prompt().contains("Use only the supplied text"));
+        assertTrue(ask.prompt().contains("Explain this text"));
+        assertFalse(run(model).tabbed());
+    }
+
+    @Test
     void copilotReadsHiddenInHerdrTooAndWritesInATab() {
         AppModel model = overview();
         AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.COPILOT), AgentFixtures.trusted(), true));

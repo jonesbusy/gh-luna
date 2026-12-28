@@ -51,6 +51,7 @@ class AgentsTest {
         bin = Files.createDirectory(root.resolve("bin"));
         clone = Files.createDirectory(root.resolve("clone"));
         environment.put("HERDR_ENV", "1");
+        environment.put("GH_LUNA_HERMES_MODEL", "example");
         environment.put("PATH", bin + File.pathSeparator + System.getenv("PATH"));
     }
 
@@ -74,10 +75,30 @@ class AgentsTest {
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ pwd; echo \"$*\"; cat; } > " + seen + "\n");
             ask(kind, "what is this?");
-            assertEquals(
-                    List.of(clone.toString(), String.join(" ", kind.arguments()), "what is this?"),
-                    Files.readAllLines(seen));
+            assertEquals(List.of(clone.toString(), readArguments(kind), "what is this?"), Files.readAllLines(seen));
         }
+    }
+
+    private static String readArguments(AgentKind kind) {
+        return String.join(" ", kind.arguments()) + (kind == AgentKind.HERMES ? " --model example" : "");
+    }
+
+    @Test
+    void hermesUsesSafeModeAndNeedsAnExplicitModel() throws IOException {
+        assertEquals(
+                "chat --safe-mode --toolsets= --in . --format stream-json --oneshot --query-file -",
+                String.join(" ", AgentKind.HERMES.arguments()));
+        assertFalse(AgentKind.HERMES.readsInTab());
+        assertThrows(IOException.class, () -> AgentKind.HERMES.writable("s1"));
+        Path seen = root.resolve("seen");
+        script(bin, "hermes", "echo \"$*\" > " + seen + "; cat >/dev/null\n");
+        environment.put("GH_LUNA_HERMES_PROVIDER", "custom");
+        ask(AgentKind.HERMES, "hi");
+        assertTrue(Files.readString(seen).strip().endsWith("--provider=custom --model example"));
+        environment.remove("GH_LUNA_HERMES_MODEL");
+        assertTrue(assertThrows(IOException.class, () -> ask(AgentKind.HERMES, "hi"))
+                .getMessage()
+                .contains("GH_LUNA_HERMES_MODEL"));
     }
 
     @Test
@@ -294,15 +315,15 @@ class AgentsTest {
                 "--session s-1",
                 AgentKind.CODEX,
                 "resume s-1",
+                AgentKind.HERMES,
+                "--resume s-1",
                 AgentKind.COPILOT,
                 "--resume s-1");
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
             agents().ask(kind, Optional.empty(), clone, Optional.of("s-1"), "and then?", events::add)
                     .await();
-            assertEquals(
-                    List.of(String.join(" ", kind.arguments()) + " " + resumed.get(kind), "and then?"),
-                    Files.readAllLines(seen));
+            assertEquals(List.of(readArguments(kind) + " " + resumed.get(kind), "and then?"), Files.readAllLines(seen));
         }
     }
 
