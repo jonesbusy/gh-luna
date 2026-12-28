@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ ╭ ✦ Session log ───────────────────────────────────────╮ ╮
+│ │ working · Try again                                  │ │
+│ │ line 31                                              │ │
+│ │ line 32                                              │ │
+│ │ line 33                                              │ │
+│ │ line 34                                              │ │
+│ │ line 35                                              │ │
+│ │ line 36                                              │ │
+╰─│ line 37                                              │─╯
+╭ │ line 38                                              │─╮
+│ │ line 39                                              │ │
+│ │ line 40                                              │ │
+│ │ ⋯ Following · lines 31–40 of 40                      │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  esc  back  ↑↓  scroll  end  follow  O  copy  q  quit

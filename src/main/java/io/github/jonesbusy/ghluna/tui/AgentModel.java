@@ -572,6 +572,7 @@ final class AgentModel {
                 };
             case AgentPopup.Picking picking -> pickingCommand(picking, command, pageRows);
             case AgentPopup.Cloud cloud -> cloudPopupCommand(cloud, command);
+            case AgentPopup.CloudLog log -> cloudLogCommand(log, command);
             case AgentPopup.Trusting trusting -> trustCommand(trusting, command);
             case AgentPopup.TrustingGit trusting -> trustGitCommand(trusting, command);
             case AgentPopup.Choosing choosing -> choosingCommand(choosing, command);
@@ -2294,12 +2295,17 @@ final class AgentModel {
 
     /** The row in full; a task's sessions are read for it. {@code shown} stays until the new answer. */
     private Effect showCloud(CloudRow row, Optional<List<CloudSession>> shown) {
+        return showCloud(row, shown, Optional.empty());
+    }
+
+    private Effect showCloud(CloudRow row, Optional<List<CloudSession>> shown, Optional<String> chosen) {
         if (row.review()) {
-            setAgentPopup(new AgentPopup.Cloud(row.id(), 0, Optional.of(List.of()), Optional.empty()));
+            setAgentPopup(
+                    new AgentPopup.Cloud(row.id(), 0, Optional.of(List.of()), Optional.empty(), Optional.empty()));
             return Effect.NONE;
         }
         long id = host.nextId();
-        setAgentPopup(new AgentPopup.Cloud(row.id(), id, shown, Optional.empty()));
+        setAgentPopup(new AgentPopup.Cloud(row.id(), id, shown, Optional.empty(), chosen));
         return new Effect.LoadCloudSessions(id, row.run().id());
     }
 
@@ -2329,9 +2335,14 @@ final class AgentModel {
             }
         }
         return switch (command) {
+            case MOVE_UP -> setCloudPopup(popup.moved(-1));
+            case MOVE_DOWN -> setCloudPopup(popup.moved(1));
+            case HOME -> setCloudPopup(popup.moved(-FAR));
+            case END -> setCloudPopup(popup.moved(FAR));
+            case OPEN -> followLog(row, popup);
             case OPEN_BROWSER -> browse(row.run().url());
             case COPY_SHA -> new Effect.Copy(row.run().url(), "the link");
-            case REFRESH -> Effect.all(checkAgents(), showCloud(row, popup.sessions()));
+            case REFRESH -> Effect.all(checkAgents(), showCloud(row, popup.sessions(), popup.chosen()));
             case REPLY -> {
                 if (!row.followUp()) {
                     yield Effect.NONE;
@@ -2354,6 +2365,75 @@ final class AgentModel {
             }
             default -> Effect.NONE;
         };
+    }
+
+    private Effect setCloudPopup(AgentPopup.Cloud popup) {
+        setAgentPopup(popup);
+        return Effect.NONE;
+    }
+
+    /** Enter in the details: what the session under the cursor writes. */
+    private Effect followLog(CloudRow row, AgentPopup.Cloud popup) {
+        Optional<CloudSession> session = popup.selected();
+        if (!AgentView.logReadable(row, popup)) {
+            return Effect.NONE;
+        }
+        long id = host.nextId();
+        setAgentPopup(AgentPopup.CloudLog.of(popup, session.orElseThrow(), id));
+        String login = cloudLogin.or(() -> host.state().picker().login()).orElse("");
+        return new Effect.FollowCloudLog(
+                id, row.run().repo().orElseThrow(), session.orElseThrow().id(), login);
+    }
+
+    private Effect cloudLogCommand(AgentPopup.CloudLog log, Command command) {
+        int visible = AgentView.cloudLogRows(host.height());
+        int last = Math.max(
+                0,
+                LogText.layout(log.lines(), AgentView.agentTextWidth(host.width()))
+                                .rows()
+                                .size()
+                        - visible);
+        int from = log.following() ? last : Math.min(log.scroll(), last);
+        return switch (command) {
+            case CLOSE_OVERLAY -> setCloudPopup(log.details());
+            case MOVE_UP -> scrollLog(log, from - 1, last);
+            case MOVE_DOWN -> scrollLog(log, from + 1, last);
+            case PAGE_UP -> scrollLog(log, from - Math.max(1, visible - 1), last);
+            case PAGE_DOWN -> scrollLog(log, from + Math.max(1, visible - 1), last);
+            case HOME -> scrollLog(log, 0, last);
+            case END -> scrollLog(log, last, last);
+            case OPEN_BROWSER ->
+                agents.cloud()
+                        .row(log.details().rowId())
+                        .map(row -> browse(row.run().url()))
+                        .orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /** On the last row, the log follows what is written again. */
+    private Effect scrollLog(AgentPopup.CloudLog log, int row, int last) {
+        setAgentPopup(log.scrolled(row, row >= last));
+        return Effect.NONE;
+    }
+
+    /** The follower whose lines the screen shows, or 0: any other must stop. */
+    long followedLog() {
+        return agents.popup().orElse(null) instanceof AgentPopup.CloudLog log && log.running() ? log.requestId() : 0;
+    }
+
+    void onCloudLog(long requestId, List<String> lines) {
+        updateLog(requestId, log -> log.received(lines));
+    }
+
+    void onCloudLogEnded(long requestId, Optional<String> failure) {
+        updateLog(requestId, log -> log.ended(failure));
+    }
+
+    private void updateLog(long requestId, UnaryOperator<AgentPopup.CloudLog> change) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.CloudLog log && log.requestId() == requestId) {
+            setAgentPopup(change.apply(log));
+        }
     }
 
     void restoreHidden(Map<String, Instant> hidden) {
@@ -2418,7 +2498,9 @@ final class AgentModel {
         if (login.isEmpty() || cloudLogin.isPresent() && !cloudLogin.equals(login)) {
             cloudRead = 0;
             agents = agents.withCloud(AgentCloud.NONE.withHidden(agents.cloud().hidden()));
-            if (agents.popup().orElse(null) instanceof AgentPopup.Cloud) {
+            if (agents.popup()
+                    .filter(popup -> popup instanceof AgentPopup.Cloud || popup instanceof AgentPopup.CloudLog)
+                    .isPresent()) {
                 closeAgentPopup();
             }
             Set<Long> marks = new HashSet<>(agents.list().marked());
@@ -2458,7 +2540,8 @@ final class AgentModel {
 
     private void updateCloudPopup(long requestId, Optional<List<CloudSession>> sessions, Optional<String> failure) {
         if (agents.popup().orElse(null) instanceof AgentPopup.Cloud popup && popup.requestId() == requestId) {
-            setAgentPopup(new AgentPopup.Cloud(popup.rowId(), requestId, sessions.or(popup::sessions), failure));
+            setAgentPopup(new AgentPopup.Cloud(
+                    popup.rowId(), requestId, sessions.or(popup::sessions), failure, popup.chosen()));
         }
     }
 

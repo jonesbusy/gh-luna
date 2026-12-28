@@ -980,6 +980,9 @@ public final class AppModel {
         /** Reads the sessions of one of Copilot's tasks: {@link AgentModel#onCloudSessions}. */
         record LoadCloudSessions(long requestId, String taskId) implements Effect {}
 
+        /** Follows what a session writes, through GitHub CLI, until {@link AgentModel#followedLog} names another. */
+        record FollowCloudLog(long requestId, RepoRef repo, String sessionId, String login) implements Effect {}
+
         /** Remembers the sessions taken off the agents screen, on this machine only. */
         record SaveHiddenSessions(Map<String, Instant> hidden) implements Effect {
             public SaveHiddenSessions {
