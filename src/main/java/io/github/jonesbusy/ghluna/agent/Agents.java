@@ -162,6 +162,9 @@ public class Agents {
         }
         Path real = folder.toRealPath();
         trust.require(real);
+        if (kind == AgentKind.COPILOT) {
+            CopilotTrust.requireNothingToRun(real, RecordReader.copilotHome(environment));
+        }
         String path = pathOutside(real);
         Path program = program(kind, path);
         List<String> command = new ArrayList<>();
@@ -174,7 +177,7 @@ public class Agents {
         variables.put("PATH", path);
         variables.putAll(extra);
 
-        Transcript transcript = kind.transcript();
+        Transcript transcript = kind.transcript(session);
         CompletableFuture<AgentEvent> last = new CompletableFuture<>();
         LiveCommand started;
         try {
@@ -198,7 +201,7 @@ public class Agents {
     }
 
     /**
-     * In Herdr App, which has no tabs for gh-luna yet: the command that continues the conversation {@code session} in
+     * In Herdr App, which has no tabs for gh-luna yet, and for an agent that reads hidden: the command that continues the conversation {@code session} in
      * the agent's own interface, which the user runs. Nothing starts.
      *
      * @throws IOException always, with the command in its message, or why there is none
@@ -206,11 +209,17 @@ public class Agents {
     public void open(AgentKind kind, Path folder, String session, String title) throws IOException {
         backend().orElseThrow(() -> new IOException(TerminalBackend.NEEDED));
         List<String> resuming = kind.resuming(session);
-        throw new IOException("gh-luna opens a conversation in Herdr only for now. In a terminal in " + folder
-                + ", run: " + kind.program() + " " + String.join(" ", resuming));
+        String why = kind.readsInTab()
+                ? "gh-luna opens a conversation in Herdr only for now"
+                : "gh-luna opens no tab on a question to " + kind.title();
+        throw new IOException(
+                why + ". In a terminal in " + folder + ", run: " + kind.program() + " " + String.join(" ", resuming));
     }
 
-    /** Whether a conversation runs in a tab, in the agent's own interface: in Herdr. In Herdr App it runs hidden. */
+    /**
+     * Whether a conversation runs in a tab, in the agent's own interface: in Herdr. In Herdr App it runs hidden, and so
+     * does a question to an agent that does not {@linkplain AgentKind#readsInTab read in a tab}.
+     */
     public boolean tabs() {
         return backend().flatMap(TerminalBackend::tabs).isPresent();
     }
@@ -484,6 +493,10 @@ public class Agents {
             variables.put(
                     "CODEX_HOME",
                     Optional.ofNullable(environment.apply("CODEX_HOME")).orElse(""));
+        }
+        if (kind == AgentKind.COPILOT) {
+            // As for Codex
+            variables.put("COPILOT_HOME", RecordReader.copilotHome(environment).toString());
         }
         variables.putAll(kind.environment());
         variables.put("PATH", path);

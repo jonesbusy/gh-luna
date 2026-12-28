@@ -103,6 +103,39 @@ class RecordReaderTest {
                 read.turns());
     }
 
+    @Test
+    void copilotsRecordEndsAnAnswerAfterItsToolsAndSkipsItsOwnNotes() throws IOException {
+        Path elsewhere = home.resolve("copilot");
+        Path file = elsewhere.resolve("session-state/g1/events.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, resource("copilot-record.jsonl"));
+        assertEquals(Optional.empty(), reader(AgentKind.COPILOT, "g1").changed());
+        environment.put("COPILOT_HOME", elsewhere.toString());
+
+        Conversation read = reader(AgentKind.COPILOT, "g1").changed().orElseThrow();
+
+        assertEquals(
+                List.of(
+                        turn(
+                                "What does it build?",
+                                "I'll read the build file.\n\nA **native** terminal UI.",
+                                Ending.DONE),
+                        turn("Count to 600", "", Ending.STOPPED),
+                        new Turn(
+                                "And now?",
+                                "",
+                                Ending.FAILED,
+                                Optional.empty(),
+                                "Copilot CLI could not complete this turn"),
+                        new Turn(
+                                "Find the tests",
+                                "",
+                                Ending.ANSWERING,
+                                Optional.of(new AgentEvent.ToolUsed("grep", "@Test")),
+                                "")),
+                read.turns());
+    }
+
     private static final String THREAD = "01a2af30-25ff-7a13-9d2e-5b1f0c7e4a10";
 
     /** The record of {@link #THREAD}, in the folder of the day its id says, moved by {@code days}. */

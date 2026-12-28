@@ -117,6 +117,7 @@ public final class RecordReader {
         Tail tail = tail(file.get());
         AgentRecord record = switch (kind) {
             case CLAUDE -> new ClaudeRecord();
+            case COPILOT -> new CopilotRecord();
             case CODEX -> new CodexRecord(write);
             case PI, OPENCODE -> new PiRecord();
         };
@@ -170,6 +171,12 @@ public final class RecordReader {
                 Optional<Path> found = inside(expected, each -> each.endsWith(suffix));
                 yield found.isPresent() ? found : search(sessions, each -> each.endsWith(suffix));
             }
+            case COPILOT ->
+                Optional.of(copilotHome(environment)
+                                .resolve("session-state")
+                                .resolve(session)
+                                .resolve("events.jsonl"))
+                        .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS));
             case CODEX -> codexRollout();
             case OPENCODE -> Optional.empty();
         };
@@ -200,6 +207,12 @@ public final class RecordReader {
             }
         }
         return newest;
+    }
+
+    /** Copilot CLI's folder of settings and records. */
+    static Path copilotHome(Function<String, String> environment) {
+        return configured(environment, "COPILOT_HOME")
+                .orElseGet(() -> home(environment).resolve(".copilot"));
     }
 
     /** Codex's folder of settings, credentials and records. */

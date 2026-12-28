@@ -1,0 +1,22 @@
+{"type":"session.start","data":{"sessionId":"g1","version":1,"producer":"copilot-agent"}}
+{"type":"user.message","data":{"content":"A note of its own","source":"memory","interactionId":"i0"}}
+{"type":"user.message","data":{"content":"What does it build?\n","delivery":"idle","interactionId":"i1"}}
+{"type":"assistant.turn_start","data":{"turnId":"0","interactionId":"i1"}}
+{"type":"assistant.message","data":{"messageId":"m1","content":"I'll read the build file.","toolRequests":[{"toolCallId":"t1","name":"view","arguments":{"path":"pom.xml"}}]}}
+{"type":"tool.execution_start","data":{"toolCallId":"t1","toolName":"view","arguments":{"path":"pom.xml"},"turnId":"0"}}
+{"type":"tool.execution_complete","data":{"toolCallId":"t1","success":true,"result":{"content":"<project>"}}}
+{"type":"assistant.turn_end","data":{"turnId":"0"}}
+{"type":"assistant.turn_start","data":{"turnId":"1","interactionId":"i1"}}
+{"type":"assistant.message","data":{"messageId":"m2","content":"A **native** terminal UI.","toolRequests":[]}}
+{"type":"assistant.turn_end","data":{"turnId":"1"}}
+{"type":"user.message","data":{"content":"Count to 600","delivery":"idle","interactionId":"i2"}}
+{"type":"assistant.turn_start","data":{"turnId":"0","interactionId":"i2"}}
+{"type":"assistant.turn_end","data":{"turnId":"0"}}
+{"type":"abort","data":{"reason":"user_abort"}}
+{"type":"user.message","data":{"content":"And now?","delivery":"idle","interactionId":"i3"}}
+{"type":"session.error","data":{"errorType":"quota","message":"private-value"}}
+{"type":"user.message","data":{"content":"Find the tests","delivery":"idle","interactionId":"i4"}}
+{"type":"assistant.message","data":{"messageId":"m3","content":"","toolRequests":[{"toolCallId":"t2","name":"grep","arguments":{"pattern":"@Test"}}]}}
+{"type":"tool.execution_start","data":{"toolCallId":"t2","toolName":"grep","arguments":{"pattern":"@Test"},"turnId":"0"}}
+{"type":"assistant.turn_end","data":{"turnId":"0"}}
+{"type":"assistant.mess

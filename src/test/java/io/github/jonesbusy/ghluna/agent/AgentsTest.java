@@ -115,6 +115,57 @@ class AgentsTest {
     }
 
     @Test
+    void copilotReadsWithThreeToolsAndNeverInItsInterface() throws IOException {
+        assertEquals(
+                "--available-tools view glob grep --disable-builtin-mcps --no-custom-instructions --disallow-temp-dir"
+                        + " --sync-session=off --no-ask-user --output-format json",
+                String.join(" ", AgentKind.COPILOT.arguments()));
+        assertEquals("false", AgentKind.COPILOT.environment().get("COPILOT_ALLOW_ALL"));
+        assertFalse(AgentKind.COPILOT.readsInTab());
+        assertThrows(IOException.class, () -> AgentKind.COPILOT.interactive("g1", false));
+        assertEquals(List.of("esc", "esc"), AgentKind.COPILOT.stopKeys());
+        assertEquals(List.of("--session-id", "g1"), AgentKind.COPILOT.writable("g1"));
+
+        Path calls = herdr("echo '{}'", "echo '{}'", "echo '{}'");
+        assertThrows(IOException.class, () -> agents().openTab(AgentKind.COPILOT, clone, Optional.empty(), "t", false));
+        assertFalse(Files.exists(calls));
+        IOException command = assertThrows(IOException.class, () -> agents().open(AgentKind.COPILOT, clone, "g1", "t"));
+        assertTrue(command.getMessage().startsWith("gh-luna opens no tab"), command.getMessage());
+        assertTrue(command.getMessage().endsWith("run: copilot --resume g1"), command.getMessage());
+    }
+
+    @Test
+    void copilotIsNotAskedWhereItTrustsTheHooksOfTheRepository() throws IOException {
+        Path home = Files.createDirectory(root.resolve("copilot-home"));
+        Path config = home.resolve("config.json");
+        environment.put("COPILOT_HOME", home.toString());
+        script(bin, "copilot", "cat > /dev/null; touch " + root.resolve("ran") + "\n");
+        String trusted = "// Managed automatically.\n{\"trustedFolders\":[\"/gone\",\"%s\"]}\n";
+
+        // Trusted, with nothing to run
+        Files.writeString(config, trusted.formatted(root));
+        ask(AgentKind.COPILOT, "hi");
+        assertTrue(Files.deleteIfExists(root.resolve("ran")));
+
+        Files.createDirectories(clone.resolve(".github/hooks"));
+        IOException refused = assertThrows(IOException.class, () -> ask(AgentKind.COPILOT, "hi"));
+        assertTrue(refused.getMessage().contains(".github/hooks"), refused.getMessage());
+        assertTrue(refused.getMessage().contains(config.toString()), refused.getMessage());
+        Files.writeString(config, "{ not json private-value");
+        refused = assertThrows(IOException.class, () -> ask(AgentKind.COPILOT, "hi"));
+        assertFalse(refused.getMessage().contains("private-value"), refused.getMessage());
+        assertFalse(Files.exists(root.resolve("ran")));
+
+        // Hooks Copilot skips, in a folder it does not trust
+        Files.writeString(config, trusted.formatted(root.resolve("clone-of-another")));
+        ask(AgentKind.COPILOT, "hi");
+        assertTrue(Files.deleteIfExists(root.resolve("ran")));
+        Files.delete(config);
+        ask(AgentKind.COPILOT, "hi");
+        assertTrue(Files.exists(root.resolve("ran")));
+    }
+
+    @Test
     void givesTheEventsInOrderAndTheLastOneOnce() throws IOException {
         script(bin, "pi", "cat > /dev/null\n" + ANSWER);
         assertEquals(new AgentEvent.Done(), ask(AgentKind.PI, "hi"));
@@ -242,7 +293,9 @@ class AgentsTest {
                 AgentKind.PI,
                 "--session s-1",
                 AgentKind.CODEX,
-                "resume s-1");
+                "resume s-1",
+                AgentKind.COPILOT,
+                "--resume s-1");
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
             agents().ask(kind, clone, Optional.of("s-1"), "and then?", events::add)

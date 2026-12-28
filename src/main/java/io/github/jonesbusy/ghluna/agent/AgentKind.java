@@ -7,8 +7,9 @@ import java.util.Collections;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 /**
@@ -54,7 +55,7 @@ public enum AgentKind {
                     "--disallowedTools=mcp__*"),
             1,
             Map.of(),
-            ClaudeTranscript::new),
+            _ -> new ClaudeTranscript()),
     /**
      * It has no read-only flag: an agent of our own denies every tool but the reading ones. It is passed in a variable
      * that wins over the user's configuration, and nothing is written. It is the default agent, and the two others an
@@ -78,7 +79,7 @@ public enum AgentKind {
                             + "\"plan\":{\"disable\":true},\"gh-luna\":{\"mode\":\"primary\",\"permission\":{"
                             + "\"*\":\"deny\",\"read\":\"allow\",\"grep\":\"allow\",\"glob\":\"allow\","
                             + "\"list\":\"allow\",\"external_directory\":\"deny\"}}}}"),
-            OpenCodeTranscript::new),
+            _ -> new OpenCodeTranscript()),
     /** Unlike the other two, it can read files outside the folder: it has no flag against it. */
     PI(
             "pi",
@@ -90,7 +91,7 @@ public enum AgentKind {
             List.of("--tools", "read,grep,find,ls", "--no-mcp", "--no-approve"),
             1,
             Map.of(),
-            PiTranscript::new),
+            _ -> new PiTranscript()),
     /**
      * Codex chooses its own thread id, and only {@code exec} can ignore the user's settings: {@link CodexTab} has the
      * arguments of its interface.
@@ -134,7 +135,47 @@ public enum AgentKind {
             List.of(),
             1,
             Map.of(),
-            CodexTranscript::new);
+            _ -> new CodexTranscript()),
+    /**
+     * Read-only runs hidden only: its interface wants the folder trusted first, then starts the hooks and MCP servers of
+     * the repository, with no option against it. {@link CopilotTrust} covers a folder it trusts already. The question
+     * goes without {@code -p}, which would take it as an argument.
+     */
+    COPILOT(
+            "copilot",
+            "Copilot CLI",
+            "copilot login",
+            "--session-id",
+            "--resume",
+            List.of(
+                    "--available-tools",
+                    "view",
+                    "glob",
+                    "grep",
+                    "--disable-builtin-mcps",
+                    "--no-custom-instructions",
+                    "--disallow-temp-dir",
+                    "--sync-session=off",
+                    "--no-ask-user",
+                    "--output-format",
+                    "json"),
+            List.of(),
+            2,
+            // The first two would approve tools, and the first trusts the folder too
+            Map.of(
+                    "COPILOT_ALLOW_ALL",
+                    "false",
+                    "COPILOT_ASSISTED_APPROVAL",
+                    "false",
+                    "COPILOT_PLUGIN_DIR_ONLY",
+                    "true",
+                    "COPILOT_DISABLE_RESUME_AUTO_CD",
+                    "1",
+                    "COPILOT_DISABLE_LOGIN_SHELL_ENV",
+                    "1",
+                    "COPILOT_AUTO_UPDATE",
+                    "false"),
+            CopilotTranscript::new);
 
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
@@ -148,12 +189,13 @@ public enum AgentKind {
     private final List<String> interactive;
     private final int escapes;
     private final Map<String, String> environment;
-    private final Supplier<Transcript> transcript;
+    private final Function<Optional<String>, Transcript> transcript;
 
     /**
      * @param begin the option that starts a conversation under an id gh-luna chose, empty when the agent chooses it
      * @param interactive the restricting arguments of its own interface, when they are always the same
-     * @param escapes how many presses of Escape stop an answer in its interface: OpenCode asks for a second
+     * @param escapes how many presses of Escape stop an answer in its interface: OpenCode and Copilot CLI ask
+     *     for a second
      */
     AgentKind(
             String program,
@@ -165,7 +207,7 @@ public enum AgentKind {
             List<String> interactive,
             int escapes,
             Map<String, String> environment,
-            Supplier<Transcript> transcript) {
+            Function<Optional<String>, Transcript> transcript) {
         this.program = program;
         this.title = title;
         this.signIn = signIn;
@@ -181,6 +223,11 @@ public enum AgentKind {
     /** Whether the agent gives a new conversation its id, which is only known once its interface is open. */
     boolean namesItsSessions() {
         return begin.isEmpty();
+    }
+
+    /** Whether a read-only question can run in the agent's own interface; otherwise it runs hidden, in Herdr too. */
+    public boolean readsInTab() {
+        return !interactive.isEmpty() || namesItsSessions();
     }
 
     /** The name of its program on the {@code PATH}. */
@@ -268,7 +315,7 @@ public enum AgentKind {
     }
 
     /** Reads the output of one run. */
-    Transcript transcript() {
-        return transcript.get();
+    Transcript transcript(Optional<String> session) {
+        return transcript.apply(session);
     }
 }

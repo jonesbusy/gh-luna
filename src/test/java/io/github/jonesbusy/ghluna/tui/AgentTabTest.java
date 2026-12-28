@@ -119,6 +119,34 @@ class AgentTabTest {
     }
 
     @Test
+    void copilotReadsHiddenInHerdrTooAndWritesInATab() {
+        AppModel model = overview();
+        AgentFixtures.lookedUp(model, AgentLookup.found(List.of(AgentKind.COPILOT), AgentFixtures.trusted(), true));
+        type(model, "How is it built?");
+        AgentPopup.Asking asking = assertInstanceOf(
+                AgentPopup.Asking.class, model.state().agents().popup().orElseThrow());
+        assertFalse(asking.inTab());
+        assertTrue(asking.switchable());
+        assertTrue(asking.toggleMode().inTab());
+
+        Effect.AskAgent ask = assertInstanceOf(Effect.AskAgent.class, model.update(Command.SAVE));
+        assertEquals(AgentKind.COPILOT, ask.kind());
+        assertFalse(run(model).tabbed());
+        model.agents()
+                .onAgentEvents(
+                        ask.runId(),
+                        List.of(
+                                new AgentEvent.SessionStarted("g1"),
+                                new AgentEvent.TextAdded("With Maven."),
+                                new AgentEvent.Done()));
+        String frame = ScreensGoldenTest.frame(model, 100, 30);
+        assertTrue(frame.contains("t command"), frame);
+        model.update(Command.DRAFT);
+        frame = ScreensGoldenTest.frame(model, 100, 30);
+        assertTrue(frame.contains("Show the command that goes on with Copilot CLI"), frame);
+    }
+
+    @Test
     void anAgentThatAsksTheUserFirstNeedsYouAndTSaysWhere() {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");

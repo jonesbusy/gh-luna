@@ -127,7 +127,7 @@ confirm it.
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
 - **Delegate work** with `:` in Herdr from a clone’s overview, or from an issue or a pull request, open or under the cursor of its tab. Choose an agent and press `Tab` for Write. This starts Claude Code,
-  OpenCode, pi or Codex in a new worktree and branch, in [a folder of its own](docs/configuration.md#worktrees). From an issue, the agent gets the
+  OpenCode, pi, Codex or Copilot CLI in a new worktree and branch, in [a folder of its own](docs/configuration.md#worktrees). From an issue, the agent gets the
   description and comments, and your prompt is optional. In Write, the agent has its normal permissions and can run shell commands.
   In Herdr the task has a workspace of its own, under its repository.
   The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you press `x` in the
@@ -145,7 +145,7 @@ confirm it.
   [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests). The worktrees (`Y`) and the
   branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
   [agents in the worktrees and branches](docs/features.md#agents-in-the-worktrees-and-branches).
-- **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi or Codex about the repository.
+- **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi, Codex or Copilot CLI about the repository.
   With several installed, you choose one from a list first.
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
   (`]` chooses it, `J` lists them all), and `Esc` comes back to the answer. In [Herdr](https://herdr.dev) each
@@ -154,7 +154,7 @@ confirm it.
   A message that did not go comes back in the editor on `R`, and none is sent twice by itself.
   Quit and reopen gh-luna in the same Herdr session, then press `;` to find live Read-only and Write tabs.
   Herdr App runs questions locally, so they stop on quit. Codex reads files using shell commands in its read-only sandbox, and can read
-  outside the clone. The other agents have file reading tools only. On `;`, mark finished runs with `Space` or all matching
+  outside the clone. The other agents have file reading tools only. Copilot CLI answers read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
   Up to 4 questions run at once. Every clone is trusted for agents

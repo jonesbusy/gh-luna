@@ -15,6 +15,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,7 +28,7 @@ class TranscriptTest {
 
     private static List<AgentEvent> events(AgentKind kind, String output, Ending ending) {
         List<AgentEvent> events = new ArrayList<>();
-        Transcript transcript = kind.transcript();
+        Transcript transcript = kind.transcript(Optional.empty());
         output.lines().forEach(line -> transcript.read(line, events::add));
         events.add(transcript.end(kind, ending));
         return events;
@@ -51,6 +52,49 @@ class TranscriptTest {
 
     private static Failed failure(List<AgentEvent> events) {
         return assertInstanceOf(Failed.class, events.getLast());
+    }
+
+    @Test
+    void copilotStreamsOnceAndSkipsToolOutput() {
+        List<AgentEvent> result = events(AgentKind.COPILOT, """
+            {"type":"session.start","data":{"sessionId":"abc"}}
+            {"type":"assistant.message_delta","data":{"deltaContent":"Looking"}}
+            {"type":"assistant.message","data":{"content":"Looking"}}
+            {"type":"tool.execution_start","data":{"toolName":"view","arguments":{"path":"note.txt"}}}
+            {"type":"tool.execution_complete","data":{"result":"private"}}
+            {"type":"assistant.message","data":{"content":"Answer"}}
+            {"type":"result","exitCode":0}
+            """, OK);
+        assertEquals(new AgentEvent.SessionStarted("abc"), result.getFirst());
+        assertEquals(List.of(new ToolUsed("view", "note.txt")), only(result, ToolUsed.class));
+        assertEquals("Looking\n\nAnswer", text(result));
+        assertEquals(new AgentEvent.Done(), result.getLast());
+    }
+
+    /** A resumed session starts without its id, and a signed-out one says why on its error output only. */
+    @Test
+    void copilotNamesTheSessionItResumesAndSaysHowToSignIn() {
+        List<AgentEvent> resumed = new ArrayList<>();
+        AgentKind.COPILOT
+                .transcript(Optional.of("g1"))
+                .read("{\"type\":\"session.resume\",\"data\":{\"eventCount\":23}}", resumed::add);
+        assertEquals(List.of(new AgentEvent.SessionStarted("g1")), resumed);
+
+        Ending signedOut = new Ending(End.FINISHED, 1, "Error: No authentication information found.");
+        Failed end = failure(events(AgentKind.COPILOT, "{\"type\":\"result\",\"exitCode\":1}", signedOut));
+        assertEquals(Reason.NOT_SIGNED_IN, end.reason());
+        assertTrue(end.message().endsWith("run copilot login"), end.message());
+    }
+
+    @Test
+    void copilotKeepsErrorsPrivateEvenAfterPartialText() {
+        Failed end = failure(events(AgentKind.COPILOT, """
+            {"type":"assistant.message","data":{"content":"Looking"}}
+            {"type":"session.error","data":{"message":"authentication failed private-value"}}
+            {"type":"result","exitCode":0}
+            """, OK));
+        assertEquals(Reason.NOT_SIGNED_IN, end.reason());
+        assertFalse(end.toString().contains("private-value"));
     }
 
     @Test

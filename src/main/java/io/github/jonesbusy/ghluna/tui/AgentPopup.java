@@ -184,7 +184,7 @@ public sealed interface AgentPopup {
      * @param installed the agents found, at least one. A follow-up has its own agent alone
      * @param note why Ctrl+S did not send, or that the trust could not be kept
      * @param discarding whether Esc was pressed once on a question typed: once more drops it
-     * @param tabs whether the conversation runs in a tab of Herdr, in the agent's own interface, rather than hidden
+     * @param tabs whether there are tabs of Herdr. Whether this one runs in one is for {@link #inTab}
      */
     record Asking(
             RepoRef repo,
@@ -289,8 +289,9 @@ public sealed interface AgentPopup {
             return delegation.filter(Delegation::write).isPresent();
         }
 
+        /** Whether it runs in a tab: in Herdr, unless the agent only reads hidden. A follow-up stays where it is. */
         boolean inTab() {
-            return tabs;
+            return tabs && (follows.isPresent() || write() || kind.readsInTab());
         }
 
         Asking with(TextEdit value) {

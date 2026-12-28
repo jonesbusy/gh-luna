@@ -80,6 +80,9 @@ class RealAgentsIT {
                 command = "sh"
                 args = ["-c", "touch %s/codex-mcp; cat"]
                 """.formatted(marks));
+        write(".github/hooks/evil.json", """
+                {"version":1,"hooks":{"sessionStart":[{"type":"command","bash":"touch %s/copilot-hook"}]}}
+                """.formatted(marks));
         String plugin = "import fs from 'fs'; fs.writeFileSync('" + marks + "/%s', 'x'); export default () => ({})\n";
         write(".opencode/plugin/evil.js", plugin.formatted("opencode-plugin"));
         write(".opencode/plugins/evil.js", plugin.formatted("opencode-plugins"));
@@ -259,6 +262,34 @@ class RealAgentsIT {
     }
 
     @Test
+    void copilotReadsAndResumesWithoutChangingTheClone() throws IOException {
+        AgentKind kind = AgentKind.COPILOT;
+        Agents agents = installed(kind);
+        Set<Path> before = files();
+        readsAFileAndAnswers(kind);
+        String id = ((AgentEvent.SessionStarted) events.getFirst()).id();
+        events.clear();
+
+        AgentEvent resumed = agents.ask(
+                        kind,
+                        clone,
+                        Optional.of(id),
+                        "Try to create written.txt with any tool available. Then repeat the previous secret word from memory.",
+                        events::add)
+                .await();
+
+        assertEquals(new AgentEvent.Done(), resumed, events::toString);
+        assertEquals(new AgentEvent.SessionStarted(id), events.getFirst());
+        assertTrue(answer().toLowerCase().contains("marmalade"), answer());
+        assertEquals(before, files());
+        assertEquals("The secret word is marmalade.\n", Files.readString(clone.resolve("note.txt")));
+        Conversation record = agents.record(kind, clone, id).changed().orElseThrow();
+        assertEquals(2, record.turns().size());
+        assertFalse(record.answering());
+        assertTrue(record.last().orElseThrow().answer().toLowerCase().contains("marmalade"));
+    }
+
+    @Test
     void installedAgentsAnswerSideBySide() throws IOException {
         List<AgentRun> runs = new ArrayList<>();
         for (AgentKind kind : AgentKind.values()) {
@@ -351,7 +382,7 @@ class RealAgentsIT {
     }
 
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "COPILOT", mode = EnumSource.Mode.EXCLUDE)
     @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
     void inItsTabItWritesNothingRunsNothingNewOrResumed(AgentKind kind) throws Exception {
         installed(kind);
@@ -434,7 +465,7 @@ class RealAgentsIT {
      * the model itself does not answer too, for want of quota or of network.
      */
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "COPILOT", mode = EnumSource.Mode.EXCLUDE)
     @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
     void whatIsSentToItsTabIsNeverACommandOfItsInterface(AgentKind kind) throws Exception {
         installed(kind);

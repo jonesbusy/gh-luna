@@ -452,7 +452,8 @@
   run shows only what was typed. `a` on a review thread of a diff (`AgentTarget.thread`, `AgentModel.openThread`) carries a
   `ThreadBrief`, always read-only: `Effect.LoadAgentThread` reads the thread again into `AgentState.thread`, and the popup
   previews `ThreadBrief.content` as it is sent. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
-  In Herdr (`Asking.inTab()`), sending a read-only question returns
+  In Herdr (`Asking.inTab()`), unless the agent only reads hidden (`AgentKind.readsInTab`, false for Copilot CLI: its
+  interface runs what the repository configures), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the messages `pending` until their matching turns appear (one turn each), those given
   up in `kept`, which `R` offers again, and the agent's record.
