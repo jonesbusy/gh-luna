@@ -562,7 +562,7 @@ final class AgentWork {
                 exports.remove(runId);
             } catch (IOException | RuntimeException failed) {
                 failure = Optional.of(messageOf(failed, "Herdr did not close the tab"));
-                if (session.isPresent()) {
+                if (session.isPresent() || closing.filter(Tab::awaitingThread).isPresent()) {
                     talk(runId, kind, folder, session, closing, Optional.empty(), title, false);
                 }
             }

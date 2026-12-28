@@ -862,6 +862,25 @@ class AgentWorkTest {
         work.forget(1);
     }
 
+    @Test
+    void aRefusedCloseKeepsWatchingEvenBeforeCodexHasAThread() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.of("token"), Optional.empty(), true);
+        tools.state = Tab.State.BLOCKED;
+        work.talk(1, AgentKind.CODEX, CLONE, Optional.empty(), Optional.of(pending), Optional.empty(), "t", false);
+        answers.until(Tab.State.class);
+        work.closeTab(1, AgentKind.CODEX, CLONE, Optional.empty(), Optional.of(pending), "t");
+        assertEquals(Optional.of(AgentTasks.BUSY), answers.until(Closed.class).failure());
+        assertTrue(work.watching(1));
+        tools.connected = new Tab("w1:p4", "term_1", "luna-1", Optional.of("updated"), Optional.of("thread"));
+        assertEquals("thread", answers.until(Agents.Opened.class).session());
+        assertTrue(tools.sent.isEmpty());
+        work.forget(1);
+    }
+
+    @Test
     void anAgentThatAsksTheUserFirstGetsTheQuestionOnlyOnceAnswered() throws InterruptedException {
         FakeTools tools = new FakeTools();
         tools.ready = false;
