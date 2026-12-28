@@ -15,6 +15,7 @@
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Coding agents](#coding-agents)
+  - [The model of an agent](#the-model-of-an-agent)
   - [Delegate work in Herdr](#delegate-work-in-herdr)
   - [Start from an issue](#start-from-an-issue)
   - [Sessions, issues and pull requests](#sessions-issues-and-pull-requests)
@@ -1308,7 +1309,8 @@ Write opens a tab like the others. See [Copilot CLI](configuration.md#copilot-cl
    shows both modes with what each does, `●` before the one that is on (`● Read-only: ask  ○ Write: delegate`), and the
    line under them says what the agent may do and where. `Read-only` is green. `Write` is orange, as is the popup's
    border then. `Tab` switches, and the last line names what `Ctrl+S` starts. Herdr App shows Read-only alone. `Enter` breaks the
-   line and `Ctrl+S` sends the question at once.
+   line and `Ctrl+S` sends the question at once. The `Model` line names the model that answers, and `Ctrl+O` chooses
+   [another one](#the-model-of-an-agent).
 5. **Herdr tabs.** In Herdr, except for a read-only question to Copilot CLI, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
@@ -1395,6 +1397,28 @@ Up to 4 questions run at once; past that the popup says so, and nothing waits in
 when `Ctrl+S` sends the question. An agent that is not signed in says so with the
 command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
 cleaned before they are drawn or copied, never run, and never posted anywhere.
+
+### The model of an agent
+
+A new question, Read-only or Write, uses the agent's own default model unless you choose another. `Ctrl+O` in the
+question lists the models: `↑` `↓` move, letters filter by name or id, `Enter` chooses and goes back to your text, `Esc`
+drops the filter, then goes back. `Default model` is always first, and passes no model at all.
+
+- **Where the list comes from:** the agent itself, on your account, without asking a model anything.
+
+  | Agent | List |
+  | --- | --- |
+  | Claude Code | the start of its `stream-json` protocol, as it has no command for it |
+  | OpenCode | `opencode models` |
+  | pi | `pi --list-models` |
+  | Codex | `codex debug models`, without the hidden ones |
+  | Copilot CLI | none: `Default model` alone. Its one way to list them would add an empty session to your history each time |
+
+- **How long it is kept:** each list is read once, and the model chosen is kept for that agent until gh-luna quits. A
+  list that could not be read leaves `Default model`, and `Ctrl+O` asks again.
+- **A conversation keeps its model:** a reply (`R`) and a tab opened again (`t`) use the one it began with, which the title of
+  the answer names. A conversation found again after a restart no longer has it in gh-luna: if you close its tab, it
+  opens again without naming a model.
 
 ### Delegate work in Herdr
 

@@ -34,6 +34,7 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import java.time.Duration;
@@ -493,15 +494,26 @@ final class AgentView {
         if (asking.onThread()) {
             return Math.clamp(threadRows(height) / 3, 1, 4);
         }
-        return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() || asking.sumsUp() ? 1 : 0));
+        return Math.max(
+                1,
+                height
+                        - 7
+                        - modelRows(asking)
+                        - (asking.switchable() ? 1 : 0)
+                        - (asking.onJob() || asking.sumsUp() ? 1 : 0));
     }
 
     /**
      * Rows the question and the preview of a review thread share: the popup less its borders, the thread, its revision,
-     * what goes, the mode, the preview's heading and the footer.
+     * what goes, the mode, the model, the preview's heading and the footer.
      */
     private static int threadRows(int height) {
-        return Math.max(2, height - 10);
+        return Math.max(2, height - 11);
+    }
+
+    /** A new question names its model; a reply keeps that of its conversation. */
+    private static int modelRows(AgentPopup.Asking asking) {
+        return asking.follows().isEmpty() ? 1 : 0;
     }
 
     /** Rows of the preview of a review thread, under the question. */
@@ -600,7 +612,9 @@ final class AgentView {
                         .orElseGet(() -> KeyMap.agentLeaveHints("close"));
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
-                KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
+                KeyMap.agentEditHints(
+                        asking.several(), asking.switchable(), asking.follows().isEmpty(), asking.verb(asking.write()));
+            case AgentPopup.Models _ -> KeyMap.AGENT_MODEL_HINTS;
             case AgentPopup.Showing showing -> {
                 if (showing.removal().isPresent()) {
                     yield removalHints(List.of(showing.removal().get()), showing.worktree());
@@ -705,6 +719,7 @@ final class AgentView {
                                         .isPresent());
             case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
             case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
+            case AgentPopup.Models picking -> agentModelDialog(picking, agents.models(), width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
                         .map(run -> {
@@ -1019,6 +1034,79 @@ final class AgentView {
         return view.popup(" Choose the agent ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
+    /** The models of an agent, the list scrolled to keep the cursor in view. */
+    private Element agentModelDialog(AgentPopup.Models picking, AgentModels models, int width, int height) {
+        int dialogWidth = trustWidth(width);
+        int room = dialogWidth - 4;
+        AgentKind kind = picking.editor().kind();
+        List<Optional<ModelChoice>> choices = picking.rows(models);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(padded(
+                picking.filter().isEmpty()
+                        ? line("type to filter", theme.label())
+                        : Line.from(
+                                Span.styled("filter ", theme.label()),
+                                Span.styled(cut(picking.filter(), room - 8), Style.EMPTY.bold())))));
+        rows.add(lineElement(Line.empty()));
+        int visible = Math.max(1, height - 11);
+        int start = AppView.windowStart(choices.size(), picking.cursor(), visible);
+        for (int index = start; index < Math.min(choices.size(), start + visible); index++) {
+            boolean selected = index == picking.cursor();
+            Optional<ModelChoice> choice = choices.get(index);
+            String name = cut(modelName(choice), room - 2);
+            String about = choice.map(ModelChoice::id)
+                    .filter(id -> !id.equals(name))
+                    .or(() -> choice.isEmpty() ? Optional.of("as " + kind.title() + " is set up") : Optional.empty())
+                    .orElse("");
+            rows.add(lineElement(view.selectable(
+                    List.of(
+                            view.marker(selected),
+                            Span.raw(name),
+                            Span.styled("  " + cut(about, Math.max(0, room - 4 - CharWidth.of(name))), theme.label())),
+                    selected,
+                    room)));
+        }
+        if (choices.isEmpty()) {
+            rows.add(lineElement(padded(line("No model matches", theme.label()))));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(padded(modelsNote(kind, models))));
+        rows.add(lineElement(view.chooseKeys("model", "choose")));
+        return view.popup(" Model of " + kind.title() + " ", rows)
+                .width(dialogWidth)
+                .length(rows.size() + 2);
+    }
+
+    /** Why the list is only the default, or how many models it has. */
+    private Line modelsNote(AgentKind kind, AgentModels models) {
+        Optional<AgentModels.Listing> listing = models.listing(kind);
+        if (listing.filter(AgentModels.Listing::failed).isPresent()) {
+            return view.warningLine("Its models could not be read: esc, then ctrl+o asks again");
+        }
+        if (listing.filter(AgentModels.Listing::pending).isPresent()) {
+            return view.pending("Asking " + kind.title() + " for its models");
+        }
+        int count = models.of(kind).size();
+        return line(
+                count == 0
+                        ? kind.title() + " gives no list of its models"
+                        : plural(String.valueOf(count), "model") + ", kept until gh-luna quits",
+                theme.label());
+    }
+
+    private static String modelName(Optional<ModelChoice> model) {
+        return model.map(chosen -> TerminalText.clean(chosen.name())).orElse(AgentModels.DEFAULT);
+    }
+
+    private Line agentModelLine(Optional<ModelChoice> model, int room) {
+        String key = " · ctrl+o to change";
+        String name = cut(modelName(model), room - 8 - key.length());
+        return Line.from(
+                Span.styled(" Model  ", theme.label()),
+                model.isPresent() ? Span.styled(name, Style.EMPTY.bold()) : Span.raw(name),
+                Span.styled(key, theme.label()));
+    }
+
     /** The question being typed: which agent, the folder it reads, and the text. */
     private Element agentAskDialog(AppState state, AgentPopup.Asking asking, int width, int height) {
         AppView.EditorRows editor = view.editorRows(asking.edit(), agentTextWidth(width), true);
@@ -1060,6 +1148,9 @@ final class AgentView {
                     asking.write() ? Style.EMPTY.fg(theme.warning()) : theme.label())));
         } else {
             elements.add(lineElement(agentModeLine(asking, room)));
+        }
+        if (modelRows(asking) > 0) {
+            elements.add(lineElement(agentModelLine(state.agents().models().chosen(asking.kind()), room)));
         }
         if (asking.onJob()) {
             elements.add(lineElement(agentLogLine(job, agent, room)));
@@ -1404,7 +1495,8 @@ final class AgentView {
             footer = line(keys + position, theme.label());
         }
         elements.add(lineElement(footer));
-        return view.popup(" " + run.kind().title() + " · " + run.repo().fullName() + " ", elements)
+        String model = run.model().map(_ -> " · " + modelName(run.model())).orElse("");
+        return view.popup(" " + run.kind().title() + model + " · " + run.repo().fullName() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
     }

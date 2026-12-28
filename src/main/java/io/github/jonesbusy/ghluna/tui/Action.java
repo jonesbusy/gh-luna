@@ -60,6 +60,8 @@ public sealed interface Action {
         SAVE,
         /** Ctrl+P: in the comment composer, switches between the Markdown source and the laid-out comment. */
         PREVIEW,
+        /** Opens the models of the coding agent a question is typed for. */
+        AGENT_MODEL,
         EDIT_TITLE,
         /** L: on the overview, the topics; elsewhere, the labels. */
         EDIT_LABELS,

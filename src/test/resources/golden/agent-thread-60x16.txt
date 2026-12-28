@@ -4,7 +4,7 @@
 │ │ Rev    abc123 (head)                                 │ │
 │ │ Sent   2 comments                                    │ │
 │ │ Mode   Read-only · /work/gh-luna                     │ │
-│ │                                                      │ │
+│ │ Model  Default model · ctrl+o to change              │ │
 ╰─│                                                      │─╯
 ╭ │ Preview · lines 1–4 of 12 · pgup/pgdn                │─╮
 │ │ Diff it started on (> marks its lines):              │ │
@@ -13,4 +13,4 @@
 │ │   -    old();                                        │ │
 │ │ ctrl+s explain · prompt optional · esc cancel        │ │
 ╰─╰──────────────────────────────────────────────────────╯─╯
-  ctrl+s  explain  ↑↓←→  move  esc  cancel                 ⋯
+  ctrl+s  explain  ctrl+o  model  ↑↓←→  move  esc  cancel  ⋯

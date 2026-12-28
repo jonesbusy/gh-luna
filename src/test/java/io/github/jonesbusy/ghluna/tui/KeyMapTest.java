@@ -876,6 +876,9 @@ class KeyMapTest {
         }
         assertEquals(Command.SAVE, KeyMap.actionFor(KeyEvent.ofChar('s', KeyModifiers.CTRL), KeyMap.Mode.AGENT_EDIT));
         assertEquals(Command.NEXT_TAB, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.TAB), KeyMap.Mode.AGENT_EDIT));
+        assertEquals(
+                Command.AGENT_MODEL, KeyMap.actionFor(KeyEvent.ofChar('o', KeyModifiers.CTRL), KeyMap.Mode.AGENT_EDIT));
+        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('o', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('d', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
     }

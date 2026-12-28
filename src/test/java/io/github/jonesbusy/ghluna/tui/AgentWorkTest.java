@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.agent.UntrustedForAgentsException;
@@ -89,9 +90,24 @@ class AgentWorkTest {
 
         @Override
         public Runnable ask(
-                AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                AgentKind kind,
+                Optional<ModelChoice> model,
+                Path folder,
+                Optional<String> session,
+                String prompt,
+                Consumer<AgentEvent> events)
                 throws IOException {
             throw new IOException("not expected");
+        }
+
+        IOException modelsFailure;
+
+        @Override
+        public List<ModelChoice> models(AgentKind kind, Path folder) throws IOException {
+            if (modelsFailure != null) {
+                throw modelsFailure;
+            }
+            return List.of(new ModelChoice("opus", "Opus 5.6"));
         }
 
         @Override
@@ -135,6 +151,7 @@ class AgentWorkTest {
         @Override
         public Agents.Opened openTab(
                 AgentKind kind,
+                Optional<ModelChoice> model,
                 Path folder,
                 Optional<String> session,
                 String title,
@@ -231,6 +248,22 @@ class AgentWorkTest {
         }
     }
 
+    @Test
+    void theModelsAnswerOrSayTheyCouldNotBeRead() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        Recorded recorded = new Recorded();
+        AgentWork work = new AgentWork(tools, recorded);
+        work.models(3, AgentKind.CLAUDE, CLONE);
+        assertEquals(
+                new Models(3, AgentKind.CLAUDE, Optional.of(List.of(new ModelChoice("opus", "Opus 5.6")))),
+                recorded.answers.poll(5, TimeUnit.SECONDS));
+        tools.modelsFailure = new IOException("not signed in");
+        work.models(4, AgentKind.CLAUDE, CLONE);
+        assertEquals(new Models(4, AgentKind.CLAUDE, Optional.empty()), recorded.answers.poll(5, TimeUnit.SECONDS));
+    }
+
+    record Models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {}
+
     record Failed(String message) {}
 
     record Untrusted(TrustNeeded needed, AppModel.Effect again) {}
@@ -257,6 +290,11 @@ class AgentWorkTest {
         @Override
         public void found(long requestId, AgentLookup lookup) {
             answers.add(lookup);
+        }
+
+        @Override
+        public void models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {
+            answers.add(new Models(requestId, kind, found));
         }
 
         @Override
@@ -438,7 +476,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events)
                     throws IOException {
                 throw changed();
             }
@@ -451,9 +494,11 @@ class AgentWorkTest {
         Recorded answers = new Recorded();
         AgentWork work = new AgentWork(tools, answers);
 
-        work.ask(1, AgentKind.PI, CLONE, Optional.empty(), "Why?");
+        work.ask(1, AgentKind.PI, Optional.empty(), CLONE, Optional.empty(), "Why?");
         Untrusted asked = answers.until(Untrusted.class);
-        assertEquals(new AppModel.Effect.AskAgent(1, AgentKind.PI, CLONE, Optional.empty(), "Why?"), asked.again());
+        assertEquals(
+                new AppModel.Effect.AskAgent(1, AgentKind.PI, Optional.empty(), CLONE, Optional.empty(), "Why?"),
+                asked.again());
         assertEquals(changed().seen(), asked.needed().seen().orElseThrow());
 
         work.open(2, AgentKind.PI, CLONE, "s1", "gh-luna pi");
@@ -523,7 +568,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 Thread.ofVirtual().start(() -> {
                     for (int word = 0; word < 500; word++) {
                         events.accept(new AgentEvent.TextAdded(word + " "));
@@ -536,7 +586,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(200), Duration.ofSeconds(10));
 
-        work.ask(7, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
+        work.ask(7, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "prompt");
 
         List<AgentEvent> all = new ArrayList<>();
         int groups = 0;
@@ -564,7 +614,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 starting.countDown();
                 try {
                     release.await();
@@ -576,7 +631,7 @@ class AgentWorkTest {
         };
         AgentWork work = new AgentWork(tools, new Recorded());
 
-        work.ask(3, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
+        work.ask(3, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "prompt");
         assertTrue(starting.await(10, TimeUnit.SECONDS));
         work.stop(3);
         release.countDown();
@@ -591,14 +646,19 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 asked.incrementAndGet();
                 return done::countDown;
             }
         };
         AgentWork work = new AgentWork(tools, new Recorded());
 
-        work.ask(4, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
+        work.ask(4, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "prompt");
         work.stop(4);
 
         // Either it never started, or it started and was stopped at once
@@ -610,7 +670,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events)
                     throws IOException {
                 throw new IOException("Agents may not run in this folder: trust it first");
             }
@@ -618,7 +683,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded);
 
-        work.ask(5, AgentKind.PI, CLONE, Optional.empty(), "prompt");
+        work.ask(5, AgentKind.PI, Optional.empty(), CLONE, Optional.empty(), "prompt");
 
         assertEquals("Agents may not run in this folder: trust it first", recorded.next());
         assertFalse(work.running(5));
@@ -631,7 +696,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 Thread.ofVirtual().start(() -> {
                     try {
                         end.await();
@@ -646,7 +716,7 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofMillis(10));
 
-        work.ask(6, AgentKind.CLAUDE, CLONE, Optional.empty(), "prompt");
+        work.ask(6, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "prompt");
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (recorded.ticks.get() < 3 && System.nanoTime() < deadline) {
             Thread.sleep(5);
@@ -680,7 +750,12 @@ class AgentWorkTest {
         FakeTools tools = new FakeTools() {
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events) {
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events) {
                 long id = Long.parseLong(prompt);
                 outputs.add(events);
                 started.countDown();
@@ -690,9 +765,9 @@ class AgentWorkTest {
         Recorded recorded = new Recorded();
         AgentWork work = new AgentWork(tools, recorded, Duration.ofMillis(10), Duration.ofSeconds(10));
 
-        work.ask(11, AgentKind.CLAUDE, CLONE, Optional.empty(), "11");
-        work.ask(12, AgentKind.PI, CLONE, Optional.empty(), "12");
-        work.ask(13, AgentKind.CLAUDE, CLONE, Optional.empty(), "13");
+        work.ask(11, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "11");
+        work.ask(12, AgentKind.PI, Optional.empty(), CLONE, Optional.empty(), "12");
+        work.ask(13, AgentKind.CLAUDE, Optional.empty(), CLONE, Optional.empty(), "13");
         assertTrue(started.await(10, TimeUnit.SECONDS));
         work.stop(12);
 

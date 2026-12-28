@@ -834,12 +834,22 @@ public final class KeyMap {
     public static final List<Hint> AGENT_CHOOSE_HINTS = List.of(
             new Hint("↑↓", "agent"), new Hint("enter", "choose"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** The agent popup's question being typed, {@code verb} saying what Ctrl+S starts: Esc goes back to the agents when several are installed. */
-    public static List<Hint> agentEditHints(boolean several, boolean switchable, String verb) {
+    /** The models of an agent: letters filter them. */
+    public static final List<Hint> AGENT_MODEL_HINTS =
+            List.of(new Hint("↑↓", "model"), new Hint("enter", "choose"), new Hint("esc", "back"));
+
+    /**
+     * The agent popup's question being typed, {@code verb} saying what Ctrl+S starts: Esc goes back to the agents when
+     * several are installed. {@code fresh} is whether it begins a conversation, whose model can be chosen.
+     */
+    public static List<Hint> agentEditHints(boolean several, boolean switchable, boolean fresh, String verb) {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint("ctrl+s", verb));
         if (switchable) {
             hints.add(new Hint("tab", "mode"));
+        }
+        if (fresh) {
+            hints.add(new Hint("ctrl+o", "model"));
         }
         hints.add(new Hint("enter", "new line"));
         hints.add(new Hint("↑↓←→", "move"));
@@ -2296,7 +2306,7 @@ public final class KeyMap {
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
                             new Hint(": ; n a", "Ask in a clone; agents (n asks); diff thread"),
-                            new Hint("tab", "Switch read/write in the Herdr agent popup"))),
+                            new Hint("tab ctrl+o", "Agent popup: read/write (Herdr); model"))),
             new HelpSection(
                     "Open and change",
                     List.of(
@@ -2429,6 +2439,9 @@ public final class KeyMap {
             }
             if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('p')) {
                 return Command.PREVIEW;
+            }
+            if (mode == Mode.AGENT_EDIT && event.hasCtrl() && event.isCharIgnoreCase('o')) {
+                return Command.AGENT_MODEL;
             }
             if (event.isKey(KeyCode.PAGE_UP)) {
                 return Command.PAGE_UP;

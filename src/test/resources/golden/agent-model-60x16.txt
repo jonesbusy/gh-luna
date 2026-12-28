@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ Local clone ─────────────────────────────────────────────╮
+│ ╭ Model of Claude Code ────────────────────────────────╮ │
+│ │ type to filter                                       │ │
+│ │                                                      │ │
+╰─│  Default model  as Claude Code is set up             │─╯
+╭ │› Opus 5.6  opus                                      │─╮
+│ │  Haiku 5.5  haiku                                    │ │
+│ │  Opus 5.5  claude-opus-5-5                           │ │
+│ │                                                      │ │
+╰─│ 3 models, kept until gh-luna quits                   │─╯
+╭ │  ↑↓  model    enter  choose    esc  cancel           │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ↑↓  model  enter  choose  esc  back                      ✓

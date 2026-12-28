@@ -9,7 +9,8 @@
   children at the deadline. Never read a process's output before waiting for it with a timeout.
 - Run a command that answers over minutes through `LiveCommand`: lines as they arrive, a stop, a deadline.
 - Start a coding agent through `Agents` only. It is what checks `AgentTrust`, and what keeps GitHub's token, the terminal's variables and programs
-  from inside the repository away from the agent. A new agent is a constant of `AgentKind` with its `Transcript`.
+  from inside the repository away from the agent. A new agent is a constant of `AgentKind` with its `Transcript`,
+  and its `ModelListing`: a command that calls no model and leaves nothing behind, or none.
 - Put a new class in the package that owns its concern. Do not add a package without a clear new concern.
 
 ## State and views

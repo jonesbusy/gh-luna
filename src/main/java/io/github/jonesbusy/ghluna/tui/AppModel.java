@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
@@ -847,7 +848,7 @@ public final class AppModel {
 
         record PrepareTask(long id, AgentTask task) implements Effect {}
 
-        record LaunchTask(long id, AgentTask task) implements Effect {}
+        record LaunchTask(long id, AgentTask task, Optional<ModelChoice> model) implements Effect {}
 
         record CleanTask(long id, AgentTask task) implements Effect {}
 
@@ -864,6 +865,9 @@ public final class AppModel {
          * {@link AgentModel#onAgentsFound}. Read-only.
          */
         record FindAgents(long requestId, Path folder) implements Effect {}
+
+        /** The models {@code kind} offers, which no model is asked for: {@link AgentModel#onAgentModels}. Read-only. */
+        record ListModels(long requestId, AgentKind kind, Path folder) implements Effect {}
 
         /** The changed files of a pull request, for a question about it: {@link AgentModel#onAgentPullFiles}. Read-only. */
         record LoadAgentPull(long requestId, RepoRef repo, int number) implements Effect {}
@@ -906,7 +910,13 @@ public final class AppModel {
          *     it is never taken for one of its answer
          * @param session the conversation a follow-up continues
          */
-        record AskAgent(long runId, AgentKind kind, Path folder, Optional<String> session, String prompt)
+        record AskAgent(
+                long runId,
+                AgentKind kind,
+                Optional<ModelChoice> model,
+                Path folder,
+                Optional<String> session,
+                String prompt)
                 implements Effect {}
 
         /**
@@ -927,6 +937,7 @@ public final class AppModel {
                 AgentSubject subject,
                 long runId,
                 AgentKind kind,
+                Optional<ModelChoice> model,
                 Path folder,
                 Optional<String> session,
                 Optional<Tab> tab,
@@ -2674,7 +2685,7 @@ public final class AppModel {
             case SORT -> popupAllowed() && pullOpen() ? openStack() : sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();

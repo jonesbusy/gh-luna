@@ -16,6 +16,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.CloudRun;
@@ -200,6 +201,8 @@ final class AgentModel {
     static final String NOT_SENT = "This was not sent: ctrl+s sends it";
 
     static final String STAYS_READ_ONLY = "Stays read-only. For changes, press : on the overview for Write";
+
+    static final String KEEPS_MODEL = "A conversation keeps its model: n on the answer asks a new question";
 
     /** Said while {@code t} moves the focus to a conversation's tab, or opens the tab again first. */
     static final String GOING_TO_TAB = "Going to its Herdr tab";
@@ -536,6 +539,7 @@ final class AgentModel {
             case AgentPopup.TrustingGit trusting -> trustGitCommand(trusting, command);
             case AgentPopup.Choosing choosing -> choosingCommand(choosing, command);
             case AgentPopup.Asking asking -> askingCommand(asking, command);
+            case AgentPopup.Models picking -> modelsCommand(picking, command, pageRows);
             case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
         };
     }
@@ -697,6 +701,51 @@ final class AgentModel {
         return Effect.NONE;
     }
 
+    /** Ctrl+O on a new question: the models of its agent, read once in the session, or again after a failure. */
+    private Effect openModels(AgentPopup.Asking asking) {
+        if (asking.follows().isPresent()) {
+            setAgentPopup(asking.withNote(KEEPS_MODEL));
+            return Effect.NONE;
+        }
+        AgentKind kind = asking.kind();
+        setAgentPopup(AgentPopup.Models.of(asking.settled(), agents.models()));
+        if (agents.models().listing(kind).filter(listing -> !listing.failed()).isPresent()) {
+            return Effect.NONE;
+        }
+        long id = host.nextId();
+        agents = agents.withModels(agents.models().asking(kind, id));
+        return new Effect.ListModels(id, kind, asking.folder());
+    }
+
+    /** The models of an agent, empty when they could not be read: kept even if their popup closed meanwhile. */
+    public void onAgentModels(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {
+        agents = agents.withModels(agents.models().answered(kind, requestId, found));
+    }
+
+    /** Enter chooses the model for the next questions to its agent, Esc drops the filter, then goes back. */
+    private Effect modelsCommand(AgentPopup.Models picking, Command command, int pageRows) {
+        AgentModels models = agents.models();
+        switch (command) {
+            case MOVE_UP -> setAgentPopup(picking.moved(-1, models));
+            case MOVE_DOWN -> setAgentPopup(picking.moved(1, models));
+            case PAGE_UP -> setAgentPopup(picking.moved(-pageRows, models));
+            case PAGE_DOWN -> setAgentPopup(picking.moved(pageRows, models));
+            case HOME -> setAgentPopup(picking.moved(-FAR, models));
+            case END -> setAgentPopup(picking.moved(FAR, models));
+            case BACKSPACE -> setAgentPopup(picking.withFilter(AppModel.withoutLast(picking.filter())));
+            case OPEN -> {
+                List<Optional<ModelChoice>> rows = picking.rows(models);
+                if (!rows.isEmpty()) {
+                    agents = agents.withModels(models.choosing(picking.editor().kind(), rows.get(picking.cursor())));
+                    setAgentPopup(picking.editor());
+                }
+            }
+            case CLOSE_OVERLAY -> setAgentPopup(picking.filter().isEmpty() ? picking.editor() : picking.withFilter(""));
+            default -> {}
+        }
+        return Effect.NONE;
+    }
+
     /** The question's editor: Ctrl+S sends it, Tab switches the mode, Esc goes back to the agents or closes. */
     private Effect askingCommand(AgentPopup.Asking asking, Command command) {
         if (command == Command.NEXT_TAB || command == Command.PREVIOUS_TAB) {
@@ -706,6 +755,9 @@ final class AgentModel {
                 setAgentPopup(asking.withNote(STAYS_READ_ONLY));
             }
             return Effect.NONE;
+        }
+        if (command == Command.AGENT_MODEL) {
+            return openModels(asking);
         }
         if (asking.onThread() && (command == Command.PAGE_UP || command == Command.PAGE_DOWN)) {
             return scrollThread(asking, command == Command.PAGE_DOWN);
@@ -768,10 +820,13 @@ final class AgentModel {
         };
     }
 
-    /** Text typed or pasted while the question is written; dropped at any other step. */
+    /** Text typed or pasted while the question or the filter of the models is written; dropped at any other step. */
     Effect typeQuestion(String text) {
         if (agents.popup().orElse(null) instanceof AgentPopup.Asking asking) {
             setAgentPopup(asking.with(asking.edit().typed(text)));
+        } else if (agents.popup().orElse(null) instanceof AgentPopup.Models picking) {
+            setAgentPopup(picking.withFilter(
+                    picking.filter() + TerminalText.clean(text).replaceAll("\\s+", " ")));
         }
         return Effect.NONE;
     }
@@ -804,11 +859,12 @@ final class AgentModel {
             AgentQuestion next = before.followedUp(id, question, now());
             agents = agents.with(next);
             setAgentPopup(AgentPopup.Showing.of(next.id()));
-            return new Effect.AskAgent(id, next.kind(), next.folder(), next.session(), question + "\n");
+            return new Effect.AskAgent(id, next.kind(), next.model(), next.folder(), next.session(), question + "\n");
         }
         if (question.isEmpty()) {
             question = asking.unwritten();
         }
+        Optional<ModelChoice> model = agents.models().chosen(asking.kind());
         String added = brief.map(value -> "\n\n" + value).orElse("");
         String context = asking.delegation().map(AgentPopup.Delegation::context).orElse("");
         if (asking.delegation().isPresent()) {
@@ -826,7 +882,8 @@ final class AgentModel {
             if (asking.write()) {
                 AgentTask task =
                         AgentTask.plan(asking.repo(), asking.folder(), asking.kind(), plan.context(), worktreeFolders);
-                AgentQuestion run = AgentQuestion.task(id, task, question, question + added, now());
+                AgentQuestion run = AgentQuestion.task(id, task, question, question + added, now())
+                        .using(model);
                 agents = agents.started(run).withChosen(asking.kind());
                 preparing = id;
                 setAgentPopup(
@@ -838,17 +895,19 @@ final class AgentModel {
             String sent = prompt(asking.repo(), question + added);
             AgentQuestion run = AgentQuestion.inTab(
                             id, asking.repo(), asking.folder(), asking.kind(), question, sent, now())
-                    .about(context);
+                    .about(context)
+                    .using(model);
             agents = agents.started(run).withChosen(asking.kind());
             setAgentPopup(AgentPopup.Showing.of(id));
             return talk(run, Optional.of(sent), false);
         }
         AgentQuestion run = AgentQuestion.asked(id, asking.repo(), asking.folder(), asking.kind(), question, now())
-                .about(context);
+                .about(context)
+                .using(model);
         agents = agents.started(run).withChosen(asking.kind());
         setAgentPopup(AgentPopup.Showing.of(id));
         return new Effect.AskAgent(
-                id, asking.kind(), asking.folder(), Optional.empty(), prompt(asking.repo(), question + added));
+                id, asking.kind(), model, asking.folder(), Optional.empty(), prompt(asking.repo(), question + added));
     }
 
     /** Why the question typed cannot start now. A follow-up needs no new place in the list, but its conversation. */
@@ -888,6 +947,7 @@ final class AgentModel {
                 new AgentSubject(run.repo(), run.runKind().context()),
                 run.id(),
                 run.kind(),
+                run.model(),
                 run.folder(),
                 run.session(),
                 run.inTab().flatMap(AgentQuestion.InTab::tab),
@@ -1432,7 +1492,7 @@ final class AgentModel {
     private Effect launchTask(AgentQuestion run) {
         preparing = 0;
         setAgentPopup(AgentPopup.Showing.of(run.id()));
-        return new Effect.LaunchTask(run.id(), run.task().orElseThrow());
+        return new Effect.LaunchTask(run.id(), run.task().orElseThrow(), run.model());
     }
 
     /** A write task whose worktree could not be made, or whose agent did not start. */

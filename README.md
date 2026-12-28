@@ -146,7 +146,8 @@ confirm it.
   branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
   [agents in the worktrees and branches](docs/features.md#agents-in-the-worktrees-and-branches).
 - **Coding agents:** `:` on a clone's overview asks Claude Code, OpenCode, pi, Codex or Copilot CLI about the repository.
-  With several installed, you choose one from a list first.
+  With several installed, you choose one from a list first. `Ctrl+O` in the question chooses its model
+  (see [the model](docs/features.md#the-model-of-an-agent)).
   Press `Esc` to keep browsing, `;` to see the answer and `R` to follow up. A `#12` in an answer opens in gh-luna
   (`]` chooses it, `J` lists them all), and `Esc` comes back to the answer. In [Herdr](https://herdr.dev) each
   question runs in a tab of its own, where `R` can also steer the agent while it works and `t` focuses the tab.

@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TabMessage;
 import io.github.jonesbusy.ghluna.github.ItemRef;
@@ -43,6 +44,8 @@ import java.util.stream.Stream;
  * @param seen whether its end was on screen in the popup: until then, the status line says it ended
  * @param inTab the conversation's tab in Herdr, where it runs in the agent's own interface; empty for a question run
  *     hidden behind gh-luna, as in Herdr App
+ * @param model the model it was asked with, kept through its follow-ups; empty for the agent's own default, and for a
+ *     conversation found again, whose model is not known
  */
 public record AgentQuestion(
         long id,
@@ -61,7 +64,8 @@ public record AgentQuestion(
         Optional<Instant> ended,
         String message,
         boolean seen,
-        Optional<InTab> inTab)
+        Optional<InTab> inTab,
+        Optional<ModelChoice> model)
         implements AgentRow {
 
     private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})(?: review thread)?");
@@ -430,7 +434,8 @@ public record AgentQuestion(
                 Optional.empty(),
                 "",
                 false,
-                inTab);
+                inTab,
+                Optional.empty());
     }
 
     /** A question run hidden behind gh-luna. */
@@ -522,6 +527,10 @@ public record AgentQuestion(
     /** The question asked about {@code context}, as {@link RunKind#context} has it. */
     AgentQuestion about(String context) {
         return withRunKind(new RunKind(task(), runKind.worktreeGone(), context));
+    }
+
+    AgentQuestion using(Optional<ModelChoice> value) {
+        return copy(next -> next.model = value);
     }
 
     private AgentQuestion withRunKind(RunKind value) {
@@ -981,11 +990,12 @@ public record AgentQuestion(
         String message = AgentQuestion.this.message;
         boolean seen = AgentQuestion.this.seen;
         Optional<InTab> inTab = AgentQuestion.this.inTab;
+        Optional<ModelChoice> model = AgentQuestion.this.model;
 
         AgentQuestion made() {
             return new AgentQuestion(
                     id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
-                    ended, message, seen, inTab);
+                    ended, message, seen, inTab, model);
         }
     }
 

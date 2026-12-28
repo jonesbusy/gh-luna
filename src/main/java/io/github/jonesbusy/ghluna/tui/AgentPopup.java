@@ -2,15 +2,18 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The agent popup, over any screen, one step at a time: the agents are looked for and the folder checked, the folder
@@ -329,6 +332,49 @@ public sealed interface AgentPopup {
 
         Asking withKind(AgentKind value) {
             return new Asking(repo, folder, installed, value, follows, edit, false, note, tabs, delegation);
+        }
+    }
+
+    /**
+     * The models of the agent asked, over its question: the default first, then what the agent lists. Letters filter.
+     *
+     * @param editor the question to go back to
+     * @param cursor the row, 0 for the default while nothing is filtered
+     */
+    record Models(Asking editor, String filter, int cursor) implements AgentPopup {
+
+        /** The cursor on the model chosen for the agent. */
+        static Models of(Asking editor, AgentModels models) {
+            Models all = new Models(editor, "", 0);
+            return all.at(all.rows(models).indexOf(models.chosen(editor.kind())));
+        }
+
+        /** The rows shown, empty standing for the default, by every word of the filter in the id or the name. */
+        List<Optional<ModelChoice>> rows(AgentModels models) {
+            String[] words = filter.toLowerCase(Locale.ROOT).strip().split("\\s+");
+            return Stream.concat(
+                            Stream.of(Optional.<ModelChoice>empty()),
+                            models.of(editor.kind()).stream().map(Optional::of))
+                    .filter(row -> {
+                        String text = row.map(model -> model.id() + " " + model.name())
+                                .orElse(AgentModels.DEFAULT)
+                                .toLowerCase(Locale.ROOT);
+                        return Arrays.stream(words).allMatch(text::contains);
+                    })
+                    .toList();
+        }
+
+        Models moved(int delta, AgentModels models) {
+            return at(Clamp.index(cursor + delta, rows(models).size()));
+        }
+
+        /** Another filter: the cursor goes to its first row. */
+        Models withFilter(String value) {
+            return new Models(editor, value, 0);
+        }
+
+        private Models at(int row) {
+            return new Models(editor, filter, Math.max(0, row));
         }
     }
 

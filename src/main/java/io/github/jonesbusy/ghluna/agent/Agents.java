@@ -136,6 +136,46 @@ public class Agents {
     }
 
     /**
+     * The models {@code kind} offers, empty when it has no way to list them. No model is asked anything. Blocking.
+     *
+     * @param folder the clone on screen: nothing in it runs, nor is read
+     * @throws IOException when the agent did not list them
+     */
+    public List<ModelChoice> models(AgentKind kind, Path folder) throws IOException {
+        Optional<ModelListing> found = ModelListing.of(kind);
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        ModelListing listing = found.get();
+        String path = pathOutside(folder.toRealPath());
+        Path program = program(kind, path);
+        List<String> command = new ArrayList<>(List.of(program.toString()));
+        command.addAll(listing.arguments());
+        Map<String, String> variables = new HashMap<>(kind.environment());
+        variables.put("PATH", path);
+        variables.putAll(extra);
+        StringBuilder output = new StringBuilder();
+        // Beside the program, as for its version
+        LiveCommand.Ending ending = LiveCommand.start(
+                        new LiveCommand.Request(
+                                ofItsOwn(command, path),
+                                program.getParent(),
+                                variables,
+                                Agents::withheld,
+                                listing.input(),
+                                EXPORT_TIMEOUT),
+                        line -> output.append(line).append('\n'))
+                .await();
+        List<ModelChoice> models = ending.end() == LiveCommand.End.FINISHED && ending.exitCode() == 0
+                ? listing.parser().apply(output.toString())
+                : List.of();
+        if (models.isEmpty()) {
+            throw new IOException(kind.title() + " did not list its models");
+        }
+        return models;
+    }
+
+    /**
      * Asks {@code kind} a question about {@code folder}, which the user must have {@linkplain AgentTrust trusted}, and
      * returns once it started. {@code events} gets what it does,
      * on another thread and in order; the last one is {@link AgentEvent.Done} or {@link AgentEvent.Failed}.
@@ -144,15 +184,22 @@ public class Agents {
      * @throws IOException when nothing was started, with a message for the user
      */
     public AgentRun ask(AgentKind kind, Path folder, String prompt, Consumer<AgentEvent> events) throws IOException {
-        return ask(kind, folder, Optional.empty(), prompt, events);
+        return ask(kind, Optional.empty(), folder, Optional.empty(), prompt, events);
     }
 
     /**
      * As {@link #ask(AgentKind, Path, String, Consumer)}, in the conversation {@code session} when there is one, which
      * started in the same folder. The read-only arguments are passed again: a conversation does not keep them.
+     *
+     * @param model the model to use, empty for the agent's own default
      */
     public AgentRun ask(
-            AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+            AgentKind kind,
+            Optional<ModelChoice> model,
+            Path folder,
+            Optional<String> session,
+            String prompt,
+            Consumer<AgentEvent> events)
             throws IOException {
         if (backend().isEmpty()) {
             throw new IOException(TerminalBackend.NEEDED);
@@ -170,6 +217,7 @@ public class Agents {
         List<String> command = new ArrayList<>();
         command.add(program.toString());
         command.addAll(kind.arguments());
+        command.addAll(kind.choosing(model));
         if (session.isPresent()) {
             command.addAll(kind.resuming(session.get()));
         }
@@ -242,11 +290,13 @@ public class Agents {
      */
     public Opened openTab(AgentKind kind, Path folder, Optional<String> session, String title, boolean focus)
             throws IOException {
-        return openTab(kind, folder, session, title, focus, Optional.empty());
+        return openTab(kind, Optional.empty(), folder, session, title, focus, Optional.empty());
     }
 
+    /** As {@link #openTab(AgentKind, Path, Optional, String, boolean)}, with {@code model} rather than the default. */
     public Opened openTab(
             AgentKind kind,
+            Optional<ModelChoice> model,
             Path folder,
             Optional<String> session,
             String title,
@@ -259,17 +309,18 @@ public class Agents {
         Terminal terminal = terminal(path);
         Path program = program(kind, path);
         if (kind.namesItsSessions()) {
-            return openCodex(terminal, program, real, path, session, title, focus, subject);
+            return openCodex(terminal, program, model, real, path, session, title, focus, subject);
         }
         String id = session.orElseGet(kind::newSession);
-        List<String> arguments = kind.interactive(id, session.isPresent());
+        List<String> arguments = new ArrayList<>(kind.interactive(id, session.isPresent()));
+        arguments.addAll(kind.choosingInTab(model));
         Terminal.Started started = terminal.start(
                 kind,
                 real,
                 id,
                 arguments,
                 title,
-                tabEnvironment(kind, path),
+                tabEnvironment(kind, model, false, path),
                 focus,
                 subject.map(about -> PaneIdentity.question(about, real, kind, id)));
         return new Opened(started.tab(), id, started.ready());
@@ -279,6 +330,7 @@ public class Agents {
     private Opened openCodex(
             Terminal terminal,
             Path program,
+            Optional<ModelChoice> model,
             Path folder,
             String path,
             Optional<String> session,
@@ -289,8 +341,10 @@ public class Agents {
         if (session.isPresent()) {
             AgentKind.CODEX.resuming(session.get());
         }
-        List<String> arguments = CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session);
-        Map<String, String> variables = tabEnvironment(AgentKind.CODEX, path);
+        List<String> arguments =
+                new ArrayList<>(CodexTab.arguments(folder, codexHome(), codexServers(program, folder, path), session));
+        arguments.addAll(AgentKind.CODEX.choosingInTab(model));
+        Map<String, String> variables = tabEnvironment(AgentKind.CODEX, model, false, path);
         String id = AgentKind.CODEX.newSession();
         var identity = subject.map(about -> PaneIdentity.question(about, folder, AgentKind.CODEX, id));
         Terminal.Started started =
@@ -334,7 +388,7 @@ public class Agents {
      * Opens the tab of a write task in the workspace of its worktree, with the agent's normal tools: none of the
      * read-only restrictions, and GitHub's tokens blanked all the same.
      */
-    Opened delegate(AgentTask task) throws IOException {
+    Opened delegate(AgentTask task, Optional<ModelChoice> model) throws IOException {
         Path real = task.folder().toRealPath();
         if (!real.equals(task.folder())) {
             throw new IOException("Task folder changed");
@@ -344,13 +398,14 @@ public class Agents {
         AgentKind kind = task.kind();
         // Herdr starts it by its name: said here, a missing one opens no tab
         program(kind, path);
-        Map<String, String> variables = tabEnvironment(kind, path);
-        kind.environment().keySet().forEach(variables::remove);
+        Map<String, String> variables = tabEnvironment(kind, model, true, path);
         variables.remove("OPENCODE_PERMISSION");
+        List<String> arguments = new ArrayList<>(kind.writable(task.session()));
+        arguments.addAll(kind.choosingInTab(model));
         Terminal terminal = terminal(path);
         var identity = Optional.of(PaneIdentity.writable(task));
-        Terminal.Started started = terminal.start(
-                kind, real, task.session(), kind.writable(task.session()), kind.title(), variables, false, identity);
+        Terminal.Started started =
+                terminal.start(kind, real, task.session(), arguments, kind.title(), variables, false, identity);
         if (kind.namesItsSessions()) {
             Tab tab = terminal.shown(started.tab(), Optional.empty());
             return new Opened(tab, tab.thread().orElse(task.session()), !tab.awaitingThread());
@@ -481,9 +536,10 @@ public class Agents {
 
     /**
      * The variables of a tab's shell, over those of Herdr's server, which gh-luna does not choose: GitHub's tokens and
-     * what would widen OpenCode's permissions are blanked, and the agent's own restrictions set.
+     * what would widen OpenCode's permissions are blanked, and the agent's own restrictions set unless it may write.
      */
-    private Map<String, String> tabEnvironment(AgentKind kind, String path) {
+    private Map<String, String> tabEnvironment(
+            AgentKind kind, Optional<ModelChoice> model, boolean write, String path) {
         Map<String, String> variables = new HashMap<>();
         TOKENS.forEach(token -> variables.put(token, ""));
         variables.put("OPENCODE_PERMISSION", "");
@@ -498,7 +554,7 @@ public class Agents {
             // As for Codex
             variables.put("COPILOT_HOME", RecordReader.copilotHome(environment).toString());
         }
-        variables.putAll(kind.environment());
+        variables.putAll(kind.environment(model, write));
         variables.put("PATH", path);
         variables.putAll(extra);
         return variables;
