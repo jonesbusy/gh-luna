@@ -130,6 +130,118 @@ class AgentCloudTest {
     }
 
     @Test
+    void aPageLeavesTheCursorAndTheRemainingTasksUntilTheLastAnswer() {
+        AppModel model = listed();
+        select(model, "task");
+        long selected = selected(model).id();
+        var read = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
+        var page = new CloudRuns(Optional.of(List.of(WAITING)), Map.of(), List.of());
+        model.agents().onCloudProgress(read.requestId(), page);
+        assertTrue(agents(model).cloud().loading());
+        assertEquals(selected, selected(model).id());
+        assertEquals(4, rows(model).size());
+        model.agents().onCloudRuns(read.requestId(), all());
+        assertEquals(selected, selected(model).id());
+        assertFalse(agents(model).cloud().loading());
+    }
+
+    @Test
+    void pollingStopsAfterThreeReadsOrAnErrorAndNeverChecksLocalAgents() {
+        AppModel model = overview();
+        long id = opened(model).requestId();
+        for (int i = 0; i < 3; i++) {
+            var wait = assertInstanceOf(Effect.WaitCloud.class, model.agents().onCloudRuns(id, all()));
+            assertEquals(Duration.ofMinutes(1), wait.delay());
+            var read = assertInstanceOf(Effect.ReadCloud.class, model.agents().onCloudPoll(wait.requestId()));
+            assertEquals(Effect.NONE, model.agents().onCloudPoll(wait.requestId()));
+            id = read.requestId();
+        }
+        assertEquals(Effect.NONE, model.agents().onCloudRuns(id, all()));
+        var manual = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
+        assertEquals(
+                Effect.NONE,
+                model.agents()
+                        .onCloudRuns(
+                                manual.requestId(),
+                                new CloudRuns(all().tasks(), all().reviews(), List.of("rate limit"))));
+        assertEquals(Effect.NONE, model.agents().onCloudPoll(manual.requestId()));
+    }
+
+    @Test
+    void leavingAgentsOrFilteringOutActiveWorkStopsPolling() {
+        AppModel model = overview();
+        var wait = assertInstanceOf(
+                Effect.WaitCloud.class, model.agents().onCloudRuns(opened(model).requestId(), all()));
+        filter(model, "is:done");
+        assertEquals(Effect.NONE, model.agents().onCloudPoll(wait.requestId()));
+        model.update(Command.CLOSE_OVERLAY);
+        var refresh = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
+        model.agents().onCloudRuns(refresh.requestId(), all());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Effect.NONE, model.agents().onCloudPoll(refresh.requestId()));
+    }
+
+    @Test
+    void openingAnotherRepositoryReadsAgainAndOnlyThatAnswerCounts() {
+        AppModel model = overview();
+        long old = opened(model).requestId();
+        model.agents().onCloudProgress(old, all());
+        select(model, "task");
+        var read = Effects.find(model.update(Command.LINKED), Effect.CheckAgents.class);
+        assertEquals(List.of(OTHER, REPO), read.repos());
+        model.agents().onCloudRuns(old, all());
+        assertTrue(agents(model).cloud().loading());
+        assertEquals(Effect.NONE, model.agents().onCloudRuns(read.requestId(), all()), "no polling off the screen");
+        assertFalse(agents(model).cloud().loading());
+    }
+
+    @Test
+    void aQuestionAboutARowPutsTheNextCheckOff() {
+        AppModel model = overview();
+        long id = opened(model).requestId();
+        model.agents().onCloudRuns(id, all());
+        select(model, "task");
+        model.update(Command.DELETE);
+        assertInstanceOf(Effect.WaitCloud.class, model.agents().onCloudPoll(id));
+        assertFalse(agents(model).cloud().loading());
+        model.update(Command.CLOSE_OVERLAY);
+        assertInstanceOf(Effect.ReadCloud.class, model.agents().onCloudPoll(id));
+    }
+
+    @Test
+    void signingOutKeepsWhatWasTakenOffTheList() {
+        AppModel model = listed();
+        select(model, "task");
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        var hidden = agents(model).cloud().hidden();
+        assertEquals(1, hidden.size());
+        model.agents().cloudAccount(Optional.empty());
+        assertEquals(hidden, agents(model).cloud().hidden());
+    }
+
+    @Test
+    void changingAccountClearsCloudRowsAndRejectsInFlightPages() {
+        AppModel model = overview();
+        model.agents().cloudAccount(Optional.of("first"));
+        long id = opened(model).requestId();
+        model.agents().onCloudProgress(id, all());
+        select(model, "task");
+        model.update(Command.OPEN);
+        model.agents().cloudAccount(Optional.of("second"));
+        model.agents().onCloudRuns(id, all());
+        assertTrue(agents(model).popup().isEmpty());
+        assertTrue(rows(model).isEmpty());
+        long next = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH))
+                .requestId();
+        model.agents().onCloudProgress(next, all());
+        model.agents().onCloudSignOut(next, "Sign in");
+        model.agents().onCloudProgress(next, all());
+        assertTrue(rows(model).isEmpty());
+        assertEquals(Optional.of("Sign in"), agents(model).cloud().failure());
+    }
+
+    @Test
     void anAnswerOfAnOlderLookIsDropped() {
         AppModel model = overview();
         Effect.CheckAgents old = opened(model);

@@ -1695,8 +1695,13 @@ to follow work on GitHub and `r` to check again. The agents screen shows two kin
   you came to the screen (the last 5). GitHub often does not say which pull request a review is about: the row then says
   `Code review`, and gh-luna does not guess.
 
-These rows come after the runs of this machine, and count in no limit. The screen reads them when it opens and on `r`,
-and shows `⋯ GitHub` in its title meanwhile. When a part cannot be read, a line says why and the rows before stay.
+These rows come after the runs of this machine and count in no local limit. On opening Agents and on `r`, gh-luna
+reads up to two pages of 50 tasks each for your account and for the open repository. Pages appear as they arrive.
+A task listed in both places has one row. The title shows `⋯ GitHub` during the read.
+
+While the filtered list includes queued or running work on GitHub, Agents checks again once a minute, up to three
+times. Leave the screen to stop, or press `r` to start again. A read error stops automatic checks. Local runs stay
+usable. Signing out or changing accounts clears the cloud rows.
 
 - `Enter` shows the details, with the sessions of a task: how each ended, its model and its error.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 class CloudAgentClientTest extends FakeGitHub {
 
     private static final String TASKS = "/agents/tasks";
+    private static final String REPO_TASKS = "/agents/repos/octocat/gh-luna/tasks";
     private static final String RUNS = "/repos/octocat/gh-luna/actions/runs";
 
     private CloudAgentClient client() {
@@ -119,8 +121,9 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
-    void aReviewIsAWorkflowRunAndOnTheDefaultBranchItsPullRequestIsUnknown() throws IOException {
+    void onlyAReviewWithOneExplicitPullRequestLinksToIt() throws IOException {
         reply("GET", TASKS, 200, "{\"tasks\":[]}");
+        reply("GET", REPO_TASKS, 200, "{\"tasks\":[]}");
         reply(
                 "GET",
                 RUNS,
@@ -129,21 +132,14 @@ class CloudAgentClientTest extends FakeGitHub {
                         + String.join(
                                 ",",
                                 run(4, REVIEWER, "main", "in_progress", "null"),
-                                run(3, REVIEWER, "feat/x", "completed", "\"success\""),
+                                run(3, REVIEWER, "feat/x", "completed", "\"success\"")
+                                        .replace("[]", "[{\"number\":27}]"),
                                 run(2, "dynamic/copilot-swe-agent/copilot", "copilot/y", "completed", "\"success\""),
-                                run(1, REVIEWER, "feat/x", "completed", "\"failure\""))
+                                run(1, REVIEWER, "feat/x", "completed", "\"failure\"")
+                                        .replace("[]", "[{\"number\":27},{\"number\":28}]"))
                         + "]}");
         reply("POST", "/graphql", 200, """
-                {"data":{"repository":{"defaultBranchRef":{"name":"main"},
-                 "b0":{"nodes":[{"number":99,"title":"Wrong","state":"MERGED","createdAt":"2026-12-01T00:00:00Z",
-                   "isCrossRepository":false}]},
-                 "b1":{"nodes":[
-                   {"number":30,"title":"Later","state":"OPEN","createdAt":"2026-12-20T00:00:00Z",
-                    "isCrossRepository":false},
-                   {"number":29,"title":"A fork's","state":"OPEN","createdAt":"2026-12-10T00:00:00Z",
-                    "isCrossRepository":true},
-                   {"number":27,"title":"Edit more","state":"MERGED","createdAt":"2026-12-14T00:00:00Z",
-                    "isCrossRepository":false}]}}}}""");
+                {"data":{"repository":{"p27":{"number":27,"title":"Edit more","state":"MERGED"}}}}""");
 
         List<CloudRun> reviews = client().runs(List.of(REPO)).reviews().get(REPO);
 
@@ -153,6 +149,81 @@ class CloudAgentClientTest extends FakeGitHub {
         assertEquals(27, reviews.get(1).pull().orElseThrow().ref().number());
         assertEquals("Edit more", reviews.get(1).title());
         assertEquals(CloudRun.State.FAILED, reviews.get(2).state());
+        assertTrue(reviews.get(2).pull().isEmpty(), "the branch is the same but the link is ambiguous");
+    }
+
+    private static String tasks(String... tasks) {
+        return "{\"tasks\":[" + String.join(",", tasks) + "]}";
+    }
+
+    @Test
+    void cursorPagesAndTheCurrentRepositoryMergeByIdKeepingTheNewestAnswer() throws IOException {
+        String first = task("a", 7, "queued", "null", "");
+        String second = task("b", 7, "completed", "null", "");
+        String latest = task("a", 7, "completed", "null", "").replace("03:57", "04:57");
+        String third = task("c", 7, "waiting_for_user", "null", "");
+        reply("GET", TASKS, 200, tasks(first));
+        links.put(
+                "GET " + TASKS,
+                "<https://api.github.com/agents/tasks?page=1>; rel=\"first\", <https://api.github.com/agents/tasks?cursor=K+2%2F.3&per_page=50>; rel=\"next\"");
+        reply("GET", TASKS + "?cursor=K+2%2F.3&per_page=50&is_archived=false", 200, tasks(latest, second));
+        reply("GET", REPO_TASKS, 200, tasks(first, third));
+        reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
+        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
+        List<CloudRuns> partial = new ArrayList<>();
+        CloudRuns result = client().runs(List.of(REPO), partial::add);
+        assertTrue(result.failures().isEmpty());
+        assertEquals(
+                List.of(1, 2, 3),
+                partial.stream().map(page -> page.tasks().orElseThrow().size()).toList());
+        assertEquals(
+                CloudRun.State.QUEUED,
+                partial.getFirst().tasks().orElseThrow().getFirst().state());
+        assertEquals(
+                List.of("a", "b", "c"),
+                result.tasks().orElseThrow().stream().map(CloudRun::id).toList());
+        assertEquals(
+                CloudRun.State.COMPLETED,
+                result.tasks().orElseThrow().getFirst().state());
+        assertEquals(2, requests.stream().filter(("GET " + TASKS)::equals).count());
+        assertEquals(1, requests.stream().filter("GET /repositories/7"::equals).count());
+    }
+
+    @Test
+    void oneScopeCanBeUnavailableAndTheOtherStillShows() throws IOException {
+        String item = tasks(task("a", 0, "queued", "null", ""));
+        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
+        reply("GET", TASKS, 200, item);
+        CloudRuns result = client().runs(List.of(REPO));
+        assertEquals("a", result.tasks().orElseThrow().getFirst().id());
+        assertEquals(List.of("tasks of octocat/gh-luna: Not Found"), result.failures());
+        reply("GET", TASKS, 403, "{\"message\":\"Forbidden\"}");
+        reply("GET", REPO_TASKS, 200, item);
+        result = client().runs(List.of(REPO));
+        assertEquals("a", result.tasks().orElseThrow().getFirst().id());
+        assertEquals(List.of("tasks: Forbidden"), result.failures());
+    }
+
+    @Test
+    void aRateLimitOnTheNextPageKeepsProgressAndStopsTaskDiscovery() throws IOException {
+        reply("GET", TASKS, 200, tasks(task("a", 0, "queued", "null", "")));
+        links.put("GET " + TASKS, "<https://api.github.com/agents/tasks?cursor=next>; rel=\"next\"");
+        reply(
+                "GET",
+                TASKS + "?cursor=next&per_page=50&is_archived=false",
+                429,
+                "{\"message\":\"Rate limit exceeded\"}");
+        reply("GET", RUNS, 200, "{\"workflow_runs\":[]}");
+        CloudRuns result = client().runs(List.of(REPO));
+        assertEquals("a", result.tasks().orElseThrow().getFirst().id());
+        assertEquals(List.of("tasks: Rate limit exceeded"), result.failures());
+        assertTrue(requests.stream().noneMatch(request -> request.contains(REPO_TASKS)));
+    }
+
+    @Test
+    void rejectedTokensInvalidateTheWholeRead() {
+        reply("GET", TASKS, 401, "{}");
+        assertThrows(ViewerClient.RejectedTokenException.class, () -> client().runs(List.of(REPO)));
     }
 
     @Test
@@ -168,6 +239,7 @@ class CloudAgentClientTest extends FakeGitHub {
         assertEquals(
                 List.of(
                         "tasks: Resource not accessible by personal access token",
+                        "tasks of octocat/gh-luna: Not Found",
                         "reviews of octocat/gone: Not Found"),
                 found.failures());
     }
