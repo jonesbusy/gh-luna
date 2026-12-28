@@ -956,7 +956,7 @@ final class AgentView {
             rows.add(lineElement(line("     Runs on this machine · Ctrl+S starts it", theme.label())));
         }
         rows.add(lineElement(line(
-                (choice.cloud() ? " › " : "   ") + "✦ Copilot cloud · GitHub",
+                (choice.cloud() ? " › " : "   ") + "Copilot cloud · GitHub",
                 choice.cloud() ? Style.EMPTY.bold() : theme.label())));
         rows.add(lineElement(line("     Runs on GitHub, opens a pull request · Enter confirms", theme.label())));
         rows.add(lineElement(Line.empty()));

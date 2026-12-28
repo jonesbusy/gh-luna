@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Issues 1 ────────────────────────────────────────────────────────────────────╮
+│ › ● #7     Crash on start                          bug         open      11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ╭ Agent · octocat/gh-luna#7 ───────────────────────────────────────────────╮ │
+│ │   Local agent · this clone                                               │ │
+│ │     Runs on this machine · Ctrl+S starts it                              │ │
+│ │ › Copilot cloud · GitHub                                                 │ │
+│ │     Runs on GitHub, opens a pull request · Enter confirms                │ │
+│ │                                                                          │ │
+│ │  ↑↓  agent    enter  choose    esc  cancel                               │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start  bug                                                      │
+│ open · issue · octocat/gh-luna · by bob · 11d ago                            │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  agent  enter  choose  esc  cancel  q  quit                        ✓ 13:00

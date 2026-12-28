@@ -50,6 +50,16 @@ class CloudAssignmentTest {
     }
 
     @Test
+    void theLocalAndCloudChoicesLineUp() throws Exception {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        assertSame(Effect.NONE, model.update(Command.AGENT));
+        assertGolden("copilot-destination-local-80x24.txt", model, 80, 24);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("copilot-destination-cloud-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void aFailedAssignmentKeepsTheInstructionsAndChecksTheIssueAgain() throws Exception {
         AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
         model.agents().onCopilotTarget(check(model).requestId(), TARGET);

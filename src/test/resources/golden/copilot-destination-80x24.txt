@@ -8,7 +8,7 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Conversation 0 comments ─────────────────────────────────────────────────────╮
 │ ╭ Agent · octocat/gh-luna#7 ───────────────────────────────────────────────╮ │
-│ │ › ✦ Copilot cloud · GitHub                                               │ │
+│ │ › Copilot cloud · GitHub                                                 │ │
 │ │     Runs on GitHub, opens a pull request · Enter confirms                │ │
 │ │                                                                          │ │
 │ │  enter  select    esc  close                                             │ │
