@@ -63,7 +63,7 @@ final class AgentWork {
     static final Duration SETTLED = Duration.ofSeconds(10);
 
     static final String NONE_INSTALLED = "No coding agent found on the PATH. gh-luna works with Claude Code (claude),"
-            + " OpenCode (opencode), pi (pi) and Codex (codex): install one and sign in to it, then ask again";
+            + " OpenCode (opencode), pi (pi), Codex (codex) and Copilot CLI (copilot): install one and sign in to it, then ask again";
 
     /** The parts of the agent package used here: tests give fakes, never a real agent. */
     interface Tools {

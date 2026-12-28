@@ -32,10 +32,25 @@ public record AgentFiles(Map<String, String> runnable, List<String> instructions
     static final int MAX_FILES = 5_000;
     static final long MAX_BYTES = 64L * 1024 * 1024;
 
-    private static final List<String> RUNNABLE =
-            List.of(".claude", ".codex", ".opencode", ".pi", ".agents", ".mcp.json", "opencode.json", "opencode.jsonc");
+    private static final List<String> RUNNABLE = List.of(
+            ".claude",
+            ".codex",
+            ".github/copilot",
+            ".github/hooks",
+            ".github/skills",
+            ".github/agents",
+            ".github/extensions",
+            ".github/lsp.json",
+            ".github/mcp.json",
+            ".opencode",
+            ".pi",
+            ".agents",
+            ".mcp.json",
+            "opencode.json",
+            "opencode.jsonc");
 
-    private static final List<String> INSTRUCTIONS = List.of("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md");
+    private static final List<String> INSTRUCTIONS =
+            List.of("AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", ".github/copilot-instructions.md");
 
     public AgentFiles {
         runnable = Collections.unmodifiableMap(new TreeMap<>(runnable));

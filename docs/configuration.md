@@ -96,7 +96,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`, `is:generic` (a generic secret: a private key, an authentication header, a connection string, a password), `is:open`, `is:resolved`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
-| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write` |
+| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`, `copilot`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -270,13 +270,13 @@ of a [Write task](#herdr-write-tasks) takes over the trust of its clone, whose c
 ### Trusted for coding agents
 
 A coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone
-is asked about once, a plain one too: its `.claude`, `.codex`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json` and
-`opencode.json` can all make an agent run something. A worktree is asked about on its
+is asked about once, a plain one too: its `.claude`, `.codex`, `.opencode`, `.pi` and `.agents` folders, `.mcp.json`,
+`opencode.json` and, for Copilot CLI, `hooks`, `copilot`, `skills`, `agents`, `extensions`, `mcp.json` and `lsp.json` in `.github` can all make an agent run something. A worktree is asked about on its
 own, except one gh-luna creates for a [Write task](#herdr-write-tasks).
 
 The folders are kept in `trusted-agents`, beside `trusted-folders`: one line of JSON per folder, with its repository and
 a digest of each of those files, never their content. gh-luna asks again, naming the files, when one is added, changed
-or removed, and when the folder holds another repository. A change to `AGENTS.md`, `CLAUDE.md` or `.claude/rules` is not
+or removed, and when the folder holds another repository. A change to `AGENTS.md`, `CLAUDE.md`, `.claude/rules` or `.github/copilot-instructions.md` is not
 asked about: they instruct an agent but run nothing. Delete a line to be asked again.
 
 The question comes in a popup the first time you ask an agent about the clone, and wherever one would start or get a
@@ -325,6 +325,21 @@ interface has no option for that, so gh-luna closes each part it can for that la
 - **Permissions changed in the tab**, such as with `/permissions`: gh-luna sends nothing more to that conversation once
   a turn ran with them.
 
+### Copilot CLI
+
+Install `copilot` on the `PATH` and run `copilot login`. The integration was tested with Copilot CLI 1.0.125. gh-luna
+gives it none of GitHub's tokens: it uses its own sign-in, or the one of `gh`. Your Copilot plan pays for each question.
+
+- **Read-only questions** run in the background, in Herdr too, with Copilot's tools to view, find and search files only.
+  Files outside the clone, the built-in MCP servers, custom instructions and plugins are off, and nothing is approved for
+  you, whatever `COPILOT_ALLOW_ALL` says.
+- **Folders Copilot trusts:** in a folder you told Copilot to remember, or one inside it, Copilot runs the hooks and MCP
+  servers of the repository, and has no option against it. When the clone has such files, gh-luna asks nothing and names
+  the first one. Take the folder out of `trustedFolders` in `~/.copilot/config.json` to ask there.
+- **Your own hooks and MCP servers**, in `~/.copilot`, still start. The model cannot call the tools of those servers.
+- **Write tasks** run in a Herdr tab with your Copilot settings and permissions. Copilot asks whether to trust the new
+  worktree first: the run shows `? needs you`, and `t` goes there.
+
 ### What leaves the machine
 
 A question asked with `:` goes to the agent you chose, which sends it to its own provider on your account and at your
@@ -342,7 +357,7 @@ gh-luna sends nothing else, passes on none of GitHub's tokens, and writes nothin
 variables from Herdr's server, so gh-luna blanks `GH_TOKEN`, `GITHUB_TOKEN`, `GH_ENTERPRISE_TOKEN` and
 `GITHUB_ENTERPRISE_TOKEN` for it (a shell startup file that sets them again wins). The agent keeps its own history of
 the session on disk, as it does for any run (Claude Code under `~/.claude/projects`, pi under
-`~/.pi/agent/sessions`, Codex under `~/.codex/sessions`, OpenCode in its own data folder); gh-luna reads it there to show the conversation, and never
+`~/.pi/agent/sessions`, Codex under `~/.codex/sessions`, Copilot CLI under `~/.copilot/session-state`, OpenCode in its own data folder); gh-luna reads it there to show the conversation, and never
 deletes it. This history stays on disk when you confirm `Delete` in an answer popup or on the agents screen.
 
 ## Blocked remotes

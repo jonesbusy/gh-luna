@@ -96,6 +96,8 @@ class AgentTrustTest {
         for (String name : List.of(
                 ".claude/settings.json",
                 ".claude/hooks/deep/run.sh",
+                ".github/copilot/settings.json",
+                ".github/hooks/test.json",
                 ".claude/worktrees/other/.claude/settings.json",
                 ".claude/CLAUDE.md",
                 ".claude/rules/java.md",
@@ -107,6 +109,7 @@ class AgentTrustTest {
                 ".agents/skills/s/SKILL.md",
                 "AGENTS.md",
                 "CLAUDE.md",
+                ".github/copilot-instructions.md",
                 "src/Main.java")) {
             write(name, "x");
         }
@@ -115,6 +118,8 @@ class AgentTrustTest {
                 Set.of(
                         ".claude/settings.json",
                         ".claude/hooks/deep/run.sh",
+                        ".github/copilot/settings.json",
+                        ".github/hooks/test.json",
                         ".mcp.json",
                         "opencode.jsonc",
                         ".opencode/plugin/x.js",
@@ -122,7 +127,12 @@ class AgentTrustTest {
                         ".agents/skills/s/SKILL.md"),
                 files.runnable().keySet());
         assertEquals(
-                Set.of("AGENTS.md", "CLAUDE.md", ".claude/CLAUDE.md", ".claude/rules/java.md"),
+                Set.of(
+                        "AGENTS.md",
+                        "CLAUDE.md",
+                        ".claude/CLAUDE.md",
+                        ".claude/rules/java.md",
+                        ".github/copilot-instructions.md"),
                 Set.copyOf(files.instructions()));
     }
 

@@ -1111,7 +1111,10 @@ final class AgentView {
         String agent = run.kind().title();
         return agentConfirm(
                 List.of(
-                        view.questionLine("Open this conversation with " + agent + " in a Herdr tab?"),
+                        view.questionLine(
+                                run.kind().readsInTab()
+                                        ? "Open this conversation with " + agent + " in a Herdr tab?"
+                                        : "Show the command that goes on with " + agent + " in a terminal?"),
                         line(
                                 agent + " runs there as you set it up, with its normal tools: it may change files in "
                                         + run.folder() + ".",
@@ -1225,7 +1228,9 @@ final class AgentView {
             } else {
                 keys = run.running()
                         ? " x stop · y copy · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply · t open in Herdr" : " y copy")
+                        : (run.continuable()
+                                        ? " R reply · " + (run.kind().readsInTab() ? "t open in Herdr" : "t command")
+                                        : " y copy")
                                 + " · n new question · esc close";
             }
             if (run.removable()) {

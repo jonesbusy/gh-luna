@@ -1265,9 +1265,9 @@ marks.
 
 ## Coding agents
 
-`:` on the overview of a clone asks Claude Code, OpenCode, pi or Codex about it. gh-luna starts the installed
+`:` on the overview of a clone asks Claude Code, OpenCode, pi, Codex or Copilot CLI about it. gh-luna starts the installed
 command using the agent's own login and billing. The default mode is Read-only. See [Write mode](#delegate-work-in-herdr)
-for delegation. For read-only questions, Claude Code, OpenCode and pi get only file reading tools,
+for delegation. For read-only questions, Claude Code, OpenCode, pi and Copilot CLI get only file reading tools,
 with no shell, edit, web or MCP tool.
 
 **Codex** uses shell commands in its read-only sandbox. It may read files outside the clone. Sign in with
@@ -1275,6 +1275,11 @@ with no shell, edit, web or MCP tool.
 `codex exec --json`. Both disable approval prompts, web search, apps, hooks, plugins, subagents and MCP servers. The
 confirmation shows the shell access before launch. What differs in a tab is under
 [Codex CLI](configuration.md#codex-cli).
+
+**Copilot CLI** is the `copilot` command on your machine, not the Copilot coding agent that works on GitHub. Sign in with
+`copilot login`. Its read-only questions run in the background in Herdr too, without a tab: its own interface would run
+the hooks and MCP servers of the repository. So they cannot be steered while they work, and they stop when gh-luna quits.
+Write opens a tab like the others. See [Copilot CLI](configuration.md#copilot-cli).
 
 1. **Looking.** gh-luna looks for [Herdr](https://herdr.dev) or Herdr App, then for the agents on the `PATH`, then reads
    what the clone holds for agents, all off the screen's thread. Outside Herdr and Herdr App nothing starts, and the
@@ -1284,8 +1289,10 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    asks about it first, `Enter` trusts it and goes on, `Esc` starts nothing.
 2. **Trust.** The first time, and again when a file that can make an agent run something was added, changed or removed,
    a popup names the folder, its repository and the agent files found in it: those that can run something (hooks, MCP
-   servers, plugins, `.claude`, `.codex`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`), each marked `!`, and apart
-   from them those that only instruct an agent (`AGENTS.md`, `CLAUDE.md`). Asked again, it says what changed. `Enter`
+   servers, plugins, `.claude`, `.codex`, `.opencode`, `.pi`, `.agents`, `.mcp.json`, `opencode.json`, and Copilot's
+   folders and files in `.github`), each marked `!`, and apart
+   from them those that only instruct an agent (`AGENTS.md`, `CLAUDE.md`,
+   `.github/copilot-instructions.md`). Asked again, it says what changed. `Enter`
    trusts the folder as it was shown, `Esc` starts nothing. A plain clone is asked about too. When the answer cannot be
    saved, it still counts until gh-luna quits, and the popup says so (see
    [trusted for coding agents](configuration.md#trusted-for-coding-agents)). The folder is checked again each time an
@@ -1301,7 +1308,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    line under them says what the agent may do and where. `Read-only` is green. `Write` is orange, as is the popup's
    border then. `Tab` switches, and the last line names what `Ctrl+S` starts. Herdr App shows Read-only alone. `Enter` breaks the
    line and `Ctrl+S` sends the question at once.
-5. **Herdr tabs.** In Herdr, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
+5. **Herdr tabs.** In Herdr, except for a read-only question to Copilot CLI, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
    record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, Codex under
@@ -1319,7 +1326,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
    gh-luna confirms it, and Codex saves nothing. The tab stays open while you decide, even before Codex names its
    conversation. After you answer, gh-luna sends your waiting request once the agent is ready. Press `x` in gh-luna
    to cancel the waiting request without answering the agent's question. This also works for Write tasks.
-   GitHub's tokens are blanked in the tab. In Herdr App, the question runs
+   GitHub's tokens are blanked in the tab. In Herdr App, and with Copilot CLI, the question runs
    hidden behind gh-luna, without a terminal: the confirmation says so, and so does `background` beside its state.
 6. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
    pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
@@ -1354,7 +1361,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
      message, remove the run or quit.
    - A reply keeps the mode of its conversation. To have the changes of a read-only review made, start a Write task with
      `:` on the overview, the issue or the pull request.
-   - In Herdr App, an agent runs in the background without a terminal, so it cannot be steered: wait until the answer
+   - In Herdr App, or with Copilot CLI, a read-only agent runs in the background without a terminal, so it cannot be steered: wait until the answer
      finishes or stop it before replying.
    - What each agent does with a message is its own choice, and none is interrupted at once:
 
@@ -1363,6 +1370,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
      | Claude Code | It queues the message and takes it between two steps. |
      | pi | It takes the message once the tools of its current step ended. |
      | Codex | Nothing goes to a tab that shows another conversation. |
+     | Copilot CLI | Only a Write task has a tab to steer in. |
      | OpenCode | gh-luna reads its record less often, so “awaiting agent record” shows for longer. Nothing goes to a read-only conversation another OpenCode agent answered. |
 
    - `t` moves the focus to the conversation's Herdr tab, also while the agent answers or needs you. If you closed the
@@ -1379,7 +1387,7 @@ confirmation shows the shell access before launch. What differs in a tab is unde
      restores the terminal and asks local agents and their children to stop, waiting up to three seconds for
      commands. A crash, forced kill or closing a Windows console can bypass cleanup. Windows may terminate
      processes immediately. Detached children can survive on any platform.
-   - In Herdr App, `t` gives the command that continues the conversation in a terminal, after a confirmation. It is no
+   - In Herdr App, and for a read-only question to Copilot CLI, `t` gives the command that continues the conversation in a terminal, after a confirmation. It is no
      longer read-only there.
 
 Up to 4 questions run at once; past that the popup says so, and nothing waits in a queue. The limit is checked again
@@ -1398,7 +1406,7 @@ In a cloned repository, `:` is on the status bar of the overview, the issues and
 request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Where the bar does not offer it,
 `:` does nothing: without a clone, on an empty list, on any other screen. The diff and the log show it on the last line of their popup too.
 
-1. Choose Claude Code, OpenCode, pi or Codex from the list. The default is Read-only in the original clone.
+1. Choose Claude Code, OpenCode, pi, Codex or Copilot CLI from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
 2. Type your instructions and press `Ctrl+S`. In Write, this creates the worktree and starts the agent.
 3. Git creates a linked worktree in [gh-luna's own `worktrees` folder](configuration.md#worktrees) on a fresh `luna/<id>` branch, from the commit checked out in the
@@ -1659,7 +1667,7 @@ the token:
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode,
-  pi and Codex are installed, with their version. See [coding agents](#coding-agents).
+  pi, Codex and Copilot CLI are installed, with their version. See [coding agents](#coding-agents).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 
