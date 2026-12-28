@@ -54,7 +54,8 @@ class ActionsTest {
                 "https://github.com/octocat/gh-luna/actions/runs/" + id,
                 "octocat/gh-luna",
                 "abc1234def5678",
-                ".github/workflows/" + workflow.toLowerCase(Locale.ROOT) + ".yml");
+                ".github/workflows/" + workflow.toLowerCase(Locale.ROOT) + ".yml",
+                WorkflowRun.Origin.FORK);
     }
 
     static List<WorkflowRun> runs() {

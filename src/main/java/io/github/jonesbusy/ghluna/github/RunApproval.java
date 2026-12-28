@@ -32,9 +32,22 @@ public record RunApproval(
         this(runs, pull, workflowFiles, true);
     }
 
-    /** Who started the runs: the author of the pull request, for a run held for approval. */
+    /**
+     * Who wrote the code, empty when unknown. The actor of a fork's run is its author, but the actor of a run held in
+     * the repository itself is the user who asked Copilot for the change.
+     */
     public String author() {
-        return runs.getFirst().actor();
+        WorkflowRun run = runs.getFirst();
+        return switch (run.origin()) {
+            case FORK -> run.actor();
+            case REPOSITORY -> "";
+            case COPILOT -> "Copilot";
+        };
+    }
+
+    /** Whether the code comes from another repository: its runs then get no secret and a read-only token. */
+    public boolean fromFork() {
+        return runs.getFirst().fromFork();
     }
 
     /** The repository the code comes from, {@code owner/name}; empty when GitHub did not say. */

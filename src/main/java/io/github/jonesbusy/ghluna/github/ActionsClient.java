@@ -208,7 +208,26 @@ public class ActionsClient {
                 text(node, "html_url"),
                 node.path("head_repository").path("full_name").asText(""),
                 text(node, "head_sha"),
-                text(node, "path"));
+                text(node, "path"),
+                origin(node));
+    }
+
+    /** Copilot cloud agent commits in the name of the user who asked, and names itself as co-author. */
+    private static WorkflowRun.Origin origin(JsonNode node) {
+        String head = node.path("head_repository").path("full_name").asText("");
+        if (head.isEmpty()
+                || !head.equalsIgnoreCase(
+                        node.path("repository").path("full_name").asText(""))) {
+            return WorkflowRun.Origin.FORK;
+        }
+        JsonNode commit = node.path("head_commit");
+        boolean copilot = CopilotTarget.isAgent(node.path("actor").path("login").asText(""))
+                || CopilotTarget.isAgent(commit.path("author").path("name").asText(""))
+                || commit.path("message")
+                        .asText("")
+                        .toLowerCase(Locale.ROOT)
+                        .contains("co-authored-by: " + CopilotTarget.REST_LOGIN);
+        return copilot ? WorkflowRun.Origin.COPILOT : WorkflowRun.Origin.REPOSITORY;
     }
 
     /**
@@ -299,10 +318,27 @@ public class ActionsClient {
 
     /**
      * Blocking. Approves a run GitHub holds for a maintainer, after the user confirmed it: its jobs then start, with
-     * the code of the pull request.
+     * the code of the pull request. GitHub's approve call takes runs from a fork only. A run held in the repository
+     * itself, as Copilot cloud agent's are, is re-run instead: GitHub does not document that this starts it, so a
+     * refusal also names the page that can.
      */
-    public void approve(RepoRef repo, long runId) throws IOException {
-        http.send("POST", "/repos/" + repo.fullName() + "/actions/runs/" + runId + "/approve", Optional.empty());
+    public void approve(RepoRef repo, WorkflowRun held) throws IOException {
+        if (held.fromFork()) {
+            http.send(
+                    "POST", "/repos/" + repo.fullName() + "/actions/runs/" + held.id() + "/approve", Optional.empty());
+            return;
+        }
+        // Unlike an approval, a re-run is also accepted once the run has finished: it would then run twice
+        if (!run(repo, held.id()).awaitsApproval()) {
+            throw new IOException(held.workflow() + " #" + held.number() + " no longer waits for approval");
+        }
+        String path = "/repos/" + repo.fullName() + "/actions/runs/" + held.id() + "/rerun";
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "POST", path, Optional.empty(), Map.of(), GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            throw new IOException(GitHubHttp.failure(response, path).getMessage()
+                    + ". GitHub may accept this approval only on the pull request's page");
+        }
     }
 
     /**

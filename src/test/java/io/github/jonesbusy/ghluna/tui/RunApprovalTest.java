@@ -48,7 +48,36 @@ class RunApprovalTest {
                 "https://github.com/octocat/gh-luna/actions/runs/" + id,
                 "newcomer/gh-luna",
                 "",
-                "");
+                "",
+                WorkflowRun.Origin.FORK);
+    }
+
+    /** As GitHub answers for Copilot cloud agent: the actor is the user who asked, the branch is not in a fork. */
+    private static WorkflowRun heldInRepository(WorkflowRun.Origin origin) {
+        return new WorkflowRun(
+                901,
+                7,
+                "CI",
+                "Copy the log",
+                12,
+                1,
+                "copilot/copy-log",
+                "pull_request",
+                "octocat",
+                Check.Outcome.FAILING,
+                "action required",
+                AT,
+                AT,
+                "https://github.com/octocat/gh-luna/actions/runs/901",
+                "octocat/gh-luna",
+                "",
+                "",
+                origin);
+    }
+
+    private static RunApproval copilotApproval() {
+        return new RunApproval(
+                List.of(heldInRepository(WorkflowRun.Origin.COPILOT)), Optional.of(42), Optional.of(List.of()));
     }
 
     static RunApproval approval(Optional<List<String>> workflowFiles) {
@@ -56,12 +85,16 @@ class RunApprovalTest {
     }
 
     private static AppModel pullHeld(Optional<List<String>> workflowFiles) {
+        return pullWith(approval(workflowFiles));
+    }
+
+    private static AppModel pullWith(RunApproval approval) {
         PullDetail detail = PullFixtures.detail(PullFixtures.clean());
         return PullFixtures.openPull(new PullDetail(
                 detail.pull(),
                 List.of(),
                 List.of(),
-                new PullDetail.Checks(List.of(), Optional.empty(), Optional.of(approval(workflowFiles)))));
+                new PullDetail.Checks(List.of(), Optional.empty(), Optional.of(approval))));
     }
 
     private static PullScreen pull(AppModel model) {
@@ -261,6 +294,81 @@ class RunApprovalTest {
         assertEquals(Effect.NONE, model.update(Command.APPROVE));
         assertTrue(model.state().open().work().popup().isEmpty());
         assertTrue(model.state().open().work().actions().notice().orElseThrow().endsWith("does not wait for approval"));
+    }
+
+    // Runs held in the repository itself, as Copilot cloud agent's
+
+    @Test
+    void aCopilotRunNamesCopilotRatherThanTheUserWhoAsked() {
+        AppModel model = pullWith(copilotApproval());
+        model.update(Command.CHECKS);
+        String popup = frame(model, 100, 30);
+        assertTrue(popup.contains("by Copilot"), popup);
+
+        model.update(Command.APPROVE);
+        assertEquals(Optional.of(PullOperation.APPROVE_RUNS), pull(model).proposed());
+        assertEquals(
+                "Approve the workflow run “CI” of #42 from this repository by Copilot?",
+                RunApprovalText.question(copilotApproval()));
+        List<String> cautions = RunApprovalText.cautions(copilotApproval(), true).stream()
+                .map(RunApprovalText.Caution::text)
+                .toList();
+        assertTrue(cautions.getFirst().contains("code written by Copilot"), cautions.toString());
+        assertTrue(cautions.get(1).contains("may read the secrets"), cautions.toString());
+        assertTrue(
+                RunApprovalText.cautions(approval(Optional.of(List.of())), true).stream()
+                        .noneMatch(caution -> caution.text().contains("secrets")),
+                "a fork's run gets none");
+    }
+
+    @Test
+    void anUnknownAuthorInTheRepositoryIsNotPassedOffAsTheActor() {
+        RunApproval approval = new RunApproval(
+                List.of(heldInRepository(WorkflowRun.Origin.REPOSITORY)), Optional.of(42), Optional.of(List.of()));
+        assertEquals("Approve the workflow run “CI” of #42 from this repository?", RunApprovalText.question(approval));
+        assertTrue(RunApprovalText.cautions(approval, true).getFirst().text().contains("written by the author"));
+    }
+
+    @Test
+    void rOnHeldRunsWithoutACheckSaysWhichKeyApprovesThem() {
+        AppModel one = pullWith(copilotApproval());
+        one.update(Command.CHECKS);
+        assertEquals(Effect.NONE, one.update(Command.REPLY));
+        assertTrue(pull(one).proposed().isEmpty());
+        assertEquals(
+                "CI waits for approval: a approves it",
+                pull(one).note().orElseThrow().text());
+
+        AppModel two = pullHeld(Optional.of(List.of()));
+        two.update(Command.CHECKS);
+        two.update(Command.REPLY);
+        assertEquals(
+                "2 workflow runs wait for approval: a approves them",
+                pull(two).note().orElseThrow().text());
+    }
+
+    @Test
+    void rOnAHeldRunOfTheActionsTabSaysWhichKeyApprovesIt() {
+        AppModel model = actionsWithHeldRun();
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        assertEquals(
+                Optional.of("CI #12 waits for approval: a on the actions tab approves it"),
+                model.state().open().work().actions().notice());
+    }
+
+    @Test
+    void oOpensThePullRequestWhereGitHubApprovesTheRun() {
+        String page = "https://github.com/octocat/gh-luna/pull/42";
+        AppModel checks = pullWith(copilotApproval());
+        checks.update(Command.CHECKS);
+        assertEquals(new Effect.OpenUrl(page), checks.update(Command.OPEN_BROWSER));
+
+        AppModel tab = actionsWithHeldRun();
+        Effect.LoadRunApproval load = assertInstanceOf(Effect.LoadRunApproval.class, tab.update(Command.APPROVE));
+        tab.onRunApproval(load.requestId(), copilotApproval());
+        Effect.ApproveRuns approve = assertInstanceOf(Effect.ApproveRuns.class, tab.update(Command.OPEN));
+        tab.onRunsApproveRefused(approve.requestId(), "Refused");
+        assertEquals(new Effect.OpenUrl(page), tab.update(Command.OPEN_BROWSER));
     }
 
     // Frames

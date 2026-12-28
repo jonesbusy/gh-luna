@@ -3758,7 +3758,9 @@ public final class AppView {
     private List<Line> heldRuns(RunApproval approval, int inner) {
         List<Line> rows = new ArrayList<>();
         rows.add(warning(heldCount(approval) + ": a approves after a warning"));
-        String from = approval.source().isBlank() ? "" : "from " + approval.source();
+        String from = approval.fromFork()
+                ? approval.source().isBlank() ? "" : "from " + approval.source()
+                : approval.author().isBlank() ? "from this repository" : "by " + approval.author();
         for (WorkflowRun run : approval.runs()) {
             rows.add(Line.from(
                     Span.raw("  "),

@@ -179,7 +179,9 @@
   the first side by side (`GitHubHttp.every` with the list's field). One write runs a workflow by hand (`POST
   .../actions/workflows/{id}/dispatches`), only from Enter on the confirmation of the dispatch form. The form comes from
   the workflow file (`GET .../contents/{path}`), parsed by `WorkflowDispatch`. The other approves a run GitHub holds for
-  a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`), from the checks popup of a pull request
+  a maintainer (`POST .../actions/runs/{id}/approve`, `ActionsClient.approve`; for a run whose
+  `WorkflowRun.origin` is the repository itself, as Copilot cloud agent's, `POST .../actions/runs/{id}/rerun` after
+  reading that it still waits, since GitHub approves forks only), from the checks popup of a pull request
   or the actions tab, only after a confirmation built by `RunApprovalText`. The held runs of a pull request are read
   with its checks (`.../actions/runs?head_sha={sha}&status=action_required`, in `ActionsClient.approval`, silently
   dropped when unreadable), and with them its files (`.../pulls/{n}/files`, every page side by side; GitHub lists the

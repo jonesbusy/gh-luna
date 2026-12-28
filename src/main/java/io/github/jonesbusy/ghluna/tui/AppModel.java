@@ -12248,7 +12248,7 @@ public final class AppModel {
     private static Optional<String> rerunRefusal(WorkflowRun run) {
         String name = run.workflow() + " #" + run.number();
         if (run.awaitsApproval()) {
-            return Optional.of(name + " waits for approval: it has never run");
+            return Optional.of(name + " waits for approval: a on the actions tab approves it");
         }
         if (run.outcome() == Check.Outcome.PENDING) {
             return Optional.of(name + " is still running: it can run again once it has finished");
@@ -12676,7 +12676,13 @@ public final class AppModel {
                 yield new Effect.ApproveRuns(
                         id, state.open().repo(), approve.approval().orElseThrow());
             }
-            case OPEN_BROWSER -> browse(approve.run().url());
+            // GitHub has its approve button on the pull request, not on the run
+            case OPEN_BROWSER ->
+                browse(approve.approval()
+                        .filter(approval -> !approval.fromFork())
+                        .flatMap(RunApproval::pull)
+                        .map(this::pullUrl)
+                        .orElse(approve.run().url()));
             case CLOSE_OVERLAY -> setRepoPopup(Optional.empty());
             default -> Effect.NONE;
         };
@@ -12816,10 +12822,17 @@ public final class AppModel {
                                     id, state.open().repo(), check.jobId().get(), List.of());
                         })
                         .orElse(Effect.NONE);
-            case OPEN_BROWSER -> selected.map(check -> browse(check.url())).orElse(Effect.NONE);
+            // A held run has no check to open: GitHub approves it on the page of the pull request
+            case OPEN_BROWSER ->
+                selected.map(check -> browse(check.url()))
+                        .orElseGet(() -> pull.checks()
+                                        .flatMap(PullDetail.Checks::approval)
+                                        .isPresent()
+                                ? browse(pullUrl(pull.number()))
+                                : Effect.NONE);
             case APPROVE -> proposeApproveRuns(checks, pull);
             case REPLY ->
-                selected.map(check -> proposeRerunCheck(checks, check)).orElse(Effect.NONE);
+                selected.map(check -> proposeRerunCheck(checks, check)).orElseGet(() -> refuseRerun(pull));
             case REFRESH ->
                 pull.busy() || pull.head().isEmpty() ? Effect.NONE : loadPull(Set.of(PullScreen.Part.CHECKS));
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
@@ -12839,6 +12852,26 @@ public final class AppModel {
         }
         setPopup(checks.withChange(Optional.of(new PullChange.ApproveRuns(approval.get()))));
         return proposePull(PullOperation.APPROVE_RUNS);
+    }
+
+    private String pullUrl(int number) {
+        return "https://github.com/" + state.open().repo().fullName() + "/pull/" + number;
+    }
+
+    /** The key R in the checks popup without a check under the cursor: why nothing runs again. */
+    private Effect refuseRerun(PullScreen pull) {
+        if (pull.checks().isEmpty()) {
+            return Effect.NONE;
+        }
+        String reason = pull.checks()
+                .flatMap(PullDetail.Checks::approval)
+                .map(RunApproval::runs)
+                .map(runs -> runs.size() == 1
+                        ? runs.getFirst().workflow() + " waits for approval: a approves it"
+                        : runs.size() + " workflow runs wait for approval: a approves them")
+                .orElse("No check to run again");
+        updatePull(current -> current.withNote(Optional.of(Note.refused(reason))));
+        return Effect.NONE;
     }
 
     /**
