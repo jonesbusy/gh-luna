@@ -26,6 +26,7 @@ public record Conversation(List<Turn> turns, boolean cut, Optional<String> refus
     /**
      * One question and what came back.
      *
+     * @param question empty when it is in the part of a cut record that was never read
      * @param tool the tool used last while it answers; empty otherwise
      * @param message why it failed, empty otherwise
      */

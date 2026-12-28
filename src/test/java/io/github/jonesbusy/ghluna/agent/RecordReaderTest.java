@@ -190,7 +190,7 @@ class RecordReaderTest {
     void aCodexTurnThatMayDoMoreEndsTheConversationHere() throws IOException {
         String record = resource("codex-record.jsonl");
         assertTrue(new CodexRecord(true)
-                .lines(record.replace("read-only", "workspace-write").lines().toList(), false)
+                .lines(record.replace("read-only", "workspace-write").lines().toList(), false, "")
                 .refusal()
                 .isEmpty());
         // A hidden run names no profile
@@ -206,7 +206,7 @@ class RecordReaderTest {
     }
 
     private static Conversation codex(String record) {
-        return new CodexRecord(false).lines(record.lines().toList(), false);
+        return new CodexRecord(false).lines(record.lines().toList(), false, "");
     }
 
     @Test
@@ -330,6 +330,47 @@ class RecordReaderTest {
     }
 
     @Test
+    void anAnswerLongerThanWhatIsReadStillEnds() throws IOException {
+        Path file = home.resolve(".claude/projects/-work-gh-luna/c1.jsonl");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, claudeQuestion("Look at the screens") + claudeAnswer("Looking.", "tool_use"));
+        RecordReader reader = reader(AgentKind.CLAUDE, "c1");
+        assertTrue(reader.changed().orElseThrow().answering());
+
+        // Large tool results, such as images, push the question out of the part that is read
+        String image = "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\""
+                + "x".repeat(1024 * 1024) + "\"}]}}\n";
+        Files.writeString(
+                file,
+                image.repeat(RecordReader.MAX_BYTES / image.length() + 1) + claudeAnswer("All good.", "end_turn"),
+                StandardOpenOption.APPEND);
+
+        Conversation read = reader.changed().orElseThrow();
+        assertTrue(read.cut());
+        assertEquals(List.of(turn("Look at the screens", "All good.", Ending.DONE)), read.turns());
+        // Read for the first time, such as after a restart, nothing names the question
+        assertEquals(
+                List.of(turn("", "All good.", Ending.DONE)),
+                reader(AgentKind.CLAUDE, "c1").changed().orElseThrow().turns());
+
+        // Once the record holds a question again, the turn that was cut is left out
+        Files.writeString(
+                file, claudeQuestion("Open a PR") + claudeAnswer("Opened.", "end_turn"), StandardOpenOption.APPEND);
+        assertEquals(
+                List.of(turn("Open a PR", "Opened.", Ending.DONE)),
+                reader.changed().orElseThrow().turns());
+    }
+
+    private static String claudeQuestion(String text) {
+        return "{\"type\":\"user\",\"message\":{\"content\":\"" + text + "\"}}\n";
+    }
+
+    private static String claudeAnswer(String text, String stop) {
+        return "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"}],\"stop_reason\":\"" + stop + "\"}}\n";
+    }
+
+    @Test
     void theFoldersAreNamedAsTheAgentsNameThem() {
         assertEquals("-home-me--pi-agent-gh-luna", RecordReader.claudeFolder(Path.of("/home/me/.pi/agent/gh-luna")));
         assertEquals("--home-me-.pi-agent-gh-luna--", RecordReader.piFolder(Path.of("/home/me/.pi/agent/gh-luna")));
@@ -351,7 +392,7 @@ class RecordReaderTest {
                 {"type":"user","message":{"content":"<pasted_content id=\\"c1c7\\">\\nQuestion: !hello\\n</pasted_content id=\\"c1c7\\">"}}
                 """, """
                 {"type":"user","message":{"content":"<pasted_content id=\\"aaaa\\">example</pasted_content id=\\"bbbb\\">"}}
-                """), false);
+                """), false, "");
         assertEquals("Question: !hello", read.turns().getFirst().question());
         assertTrue(read.turns().getLast().question().contains("example</pasted_content"));
     }
@@ -369,7 +410,8 @@ class RecordReaderTest {
 
         assertEquals(
                 expected,
-                new PiRecord().lines(List.of("""
+                new PiRecord()
+                        .lines(List.of("""
                 {"type":"message","message":{"role":"user","content":"Review it"}}
                 """, """
                 {"type":"message","message":{"role":"assistant","content":[{"type":"toolCall","name":"read","arguments":{"path":"README.md"}}],"stopReason":"toolUse"}}
@@ -379,7 +421,8 @@ class RecordReaderTest {
                 {"type":"message","message":{"role":"user","content":"Include the tests"}}
                 """, """
                 {"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"All reviewed."}],"stopReason":"stop"}}
-                """), false).turns());
+                """), false, "")
+                        .turns());
         assertEquals(expected, new OpenCodeRecord().document("""
                 {"messages":[
                   {"type":"user","text":"Review it"},
