@@ -1436,6 +1436,8 @@ The list of agents and the [doctor](#doctor) show what is **left**, never what i
 | Copilot CLI | the AI credits left this month (`credits`) |
 | OpenCode, pi, Hermes | nothing: it depends on the provider behind them |
 
+- The agents that say what is left come first. Under `What is left of each plan`, the bars and the numbers line up on
+  the right: a full bar is an untouched plan, an empty one an exhausted plan.
 - The list can be used at once: each agent's numbers appear when it answers, and no row moves.
 - `!` marks a window with less than 20% left, and `✗` an exhausted one, with the time until its reset. You can still choose that
   agent: extra usage may be enabled, or the numbers out of date.

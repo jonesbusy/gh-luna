@@ -988,7 +988,7 @@ class AgentTabTest {
         model.update(Command.MOVE_DOWN);
         model.update(Command.OPEN);
         var prepare = assertInstanceOf(Effect.PrepareTask.class, model.update(Command.SAVE));
-        assertEquals(AgentKind.CODEX, prepare.task().kind());
+        assertEquals(AgentKind.PI, prepare.task().kind());
         assertEquals("Fix the build", run(model).question());
     }
 

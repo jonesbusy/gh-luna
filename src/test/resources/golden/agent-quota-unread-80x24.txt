@@ -6,10 +6,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ ╭ Choose the agent ────────────────────────────────────────────────────────╮─╮
 │ │ Ask about octocat/gh-luna                                                │ │
-│ │                                                                          │ │
-│ │› Claude Code quota not read: signed out, or on an API key                │ │
-│ │  Codex       quota not read: no answer in time                           │ │
-╰─│  Copilot CLI unlimited                                                   │─╯
+│ │                                               What is left of each plan  │ │
+│ │› Claude Code               quota not read: signed out, or on an API key  │ │
+│ │  Codex                                quota not read: no answer in time  │ │
+╰─│  Copilot CLI                                                  unlimited  │─╯
 ╭ │  OpenCode                                                                │─╮
 │ │  pi                                                                      │ │
 │ │                                                                          │ │
