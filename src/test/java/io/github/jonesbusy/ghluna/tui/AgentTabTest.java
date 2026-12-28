@@ -543,6 +543,18 @@ class AgentTabTest {
     }
 
     @Test
+    void aTabLostBeforeCodexHasAThreadCannotBeResumed() throws IOException {
+        AppModel model = overview();
+        var ask = assertInstanceOf(Effect.TabAgent.class, askedCodex(model, true, "agent-codex-tab-80x24.txt"));
+        Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.empty(), Optional.empty(), true);
+        model.agents().onTabOpened(ask.runId(), new Agents.Opened(pending, "launch", false));
+        model.agents().onTabState(ask.runId(), Tab.State.GONE, false);
+        assertFalse(run(model).continuable());
+        assertEquals(ask.message().orElseThrow().strip(), run(model).draft());
+        assertTrue(run(model).message().contains("n asks a new question"));
+    }
+
+    @Test
     void aTabClosedBeforeItsAnswerSaysHowToGoOn() {
         AppModel model = overview();
         Effect.TabAgent ask = asked(model, "How is it built?");

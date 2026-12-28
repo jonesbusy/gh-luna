@@ -682,7 +682,9 @@ public record AgentQuestion(
 
     private String tabLost() {
         if (task().isEmpty()) {
-            return TAB_CLOSED;
+            return session.isPresent()
+                    ? TAB_CLOSED
+                    : "Its Herdr tab closed before the conversation started. n asks a new question";
         }
         return hasWorktree() ? "Task tab lost. Worktree retained" : "Task tab lost";
     }
