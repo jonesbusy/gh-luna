@@ -234,7 +234,11 @@ final class AgentView {
                 .length(DETAIL_ROWS);
     }
 
-    private static final String ON_GITHUB = " · runs on GitHub, not on this machine";
+    private static String origin(CloudRow row) {
+        return row.originKnown()
+                ? " · runs on GitHub, not on this machine"
+                : " · on GitHub, or a synced Copilot CLI session";
+    }
 
     private Element cloudDetail(CloudRow row, Instant now) {
         CloudRun run = row.run();
@@ -251,7 +255,7 @@ final class AgentView {
                                 Line.from(
                                         Span.styled(row.place() + " · ", theme.label()),
                                         Span.styled(agentText(row.subject()), Style.EMPTY.fg(theme.reference())),
-                                        Span.styled(ON_GITHUB, theme.label())),
+                                        Span.styled(origin(row), theme.label())),
                                 Line.from(
                                         Span.styled(cloudState(row, now), agentStyle(row.status())),
                                         Span.styled(" · " + agentText(link), theme.label())))))
@@ -276,7 +280,7 @@ final class AgentView {
         CloudRun run = row.run();
         List<Line> lines = new ArrayList<>();
         lines.addAll(wrap(Line.from(Span.styled(agentText(run.title()), Style.EMPTY.bold())), room));
-        lines.add(line(agentText(row.subject()) + ON_GITHUB, theme.label()));
+        lines.add(line(agentText(row.subject()) + origin(row), theme.label()));
         run.pull()
                 .ifPresent(pull -> lines.add(Line.from(
                         Span.styled("PR #" + pull.ref().number(), Style.EMPTY.fg(theme.reference())),

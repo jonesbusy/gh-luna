@@ -1422,6 +1422,33 @@ class AgentTabTest {
     }
 
     @Test
+    void agentsReattachesToACopilotWriteTaskOnceWithoutSendingAnotherPrompt() {
+        AppModel model = overview();
+        AgentTask task = AgentTask.plan(
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.COPILOT,
+                "Issue #7",
+                new WorktreeFolders(CloneFixtures.ROOT.resolve("worktrees")));
+        var saved = new AgentTasks.Recovered(task, true, TAB, new Tab.Look(Tab.State.BLOCKED, false, 1));
+        var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));
+        var watch = Effects.find(model.agents().recovered(check.requestId(), List.of(saved)), Effect.TabAgent.class);
+        assertEquals(AgentKind.COPILOT, watch.kind());
+        assertEquals(Optional.of(task.session()), watch.session());
+        assertEquals(Optional.of(TAB), watch.tab());
+        assertEquals(task.folder(), watch.folder());
+        assertTrue(watch.message().isEmpty());
+        assertEquals(Status.NEEDS_YOU, run(model).status());
+        assertEquals(Optional.of(task), run(model).task());
+        assertEquals(Optional.of(run(model)), model.state().agents().selected());
+
+        var refresh = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.REFRESH));
+        model.agents().recovered(refresh.requestId(), List.of(saved));
+        assertEquals(List.of(run(model)), model.state().agents().runs());
+        assertEquals(watch.runId(), run(model).id());
+    }
+
+    @Test
     void readOnlyRecoveryTracksHerdrWithoutATranscriptAndNeverResends() {
         AppModel model = overview();
         var check = assertInstanceOf(Effect.CheckAgents.class, model.update(Command.SHOW_AGENTS));

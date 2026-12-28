@@ -1686,10 +1686,12 @@ Add instructions if you wish and press `Ctrl+S`. Check the repository, issue and
 stay, including anyone added while you were deciding. The assignee picker (`I`) leaves Copilot cloud alone.
 
 **Assigned to Copilot** confirms the assignment. It can take time for a task or pull request to appear. Press `;`
-to follow work on GitHub and `r` to check again. The agents screen shows two kinds of GitHub work:
+to follow work on GitHub and `r` to check again. The agents screen shows the work on GitHub:
 
-- **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out. A
-  Copilot CLI session that syncs to GitHub is a task there too, and GitHub does not tell the two apart.
+- **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out.
+- **`✦ task`** is a task with no branch and no pull request yet. A Copilot CLI session that syncs to GitHub is listed as
+  a task too, and GitHub does not say which one it is. A task of the coding agent becomes `✦ cloud` once GitHub names
+  its branch or its pull request.
 - **`✦ review`** is a [Copilot review](#pull-requests), such as one you asked for with `g`. GitHub lists reviews as
   workflow runs of one repository, whoever asked, so the screen shows the 10 newest of each repository that was open when
   you came to the screen (the last 5). GitHub often does not say which pull request a review is about: the row then says
