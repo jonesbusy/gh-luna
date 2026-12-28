@@ -33,7 +33,9 @@ public record LogView(
         Optional<String> failure,
         int scroll,
         Optional<RunJob> live,
-        boolean tracking) {
+        boolean tracking,
+        Optional<TextSelection> selection,
+        Optional<AppState.OpenRepo.Note> note) {
 
     public LogView {
         steps = List.copyOf(steps);
@@ -52,7 +54,9 @@ public record LogView(
                 Optional.empty(),
                 0,
                 Optional.empty(),
-                false);
+                false,
+                Optional.empty(),
+                Optional.empty());
     }
 
     /** The log, shown from the first error of the job, or of the chosen step: where a failure is read from. */
@@ -75,24 +79,96 @@ public record LogView(
                 Optional.empty(),
                 Math.min(start, Math.max(0, last)),
                 Optional.empty(),
-                false);
+                false,
+                Optional.empty(),
+                Optional.empty());
     }
 
     LogView withFailure(String message) {
         return new LogView(
-                requestId, title, url, step, steps, lines, dropped, Optional.of(message), scroll, live, tracking);
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                Optional.of(message),
+                scroll,
+                live,
+                tracking,
+                selection,
+                note);
     }
 
     LogView scrolledTo(int row, int last) {
         return new LogView(
-                requestId, title, url, step, steps, lines, dropped, failure, Clamp.to(row, last), live, false);
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                failure,
+                Clamp.to(row, last),
+                live,
+                false,
+                selection,
+                Optional.empty());
+    }
+
+    LogView selecting(Optional<TextSelection> value, int row, int last) {
+        return new LogView(
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                failure,
+                Clamp.to(row, last),
+                live,
+                false,
+                value,
+                Optional.empty());
+    }
+
+    LogView withNote(AppState.OpenRepo.Note value) {
+        return new LogView(
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                failure,
+                scroll,
+                live,
+                tracking,
+                selection,
+                Optional.of(value));
     }
 
     /** The job as read while it runs: its steps are shown, and the cursor follows the step that runs when tracking. */
     LogView following(RunJob job, int visible) {
         boolean follow = tracking || live.isEmpty();
         LogView view = new LogView(
-                requestId, title, url, step, steps, lines, dropped, failure, scroll, Optional.of(job), follow);
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                failure,
+                scroll,
+                Optional.of(job),
+                follow,
+                selection,
+                note);
         return follow ? view.followed(visible) : view;
     }
 
@@ -100,13 +176,28 @@ public record LogView(
     LogView resumed(int visible) {
         return live.isEmpty()
                 ? this
-                : new LogView(requestId, title, url, step, steps, lines, dropped, failure, scroll, live, true)
+                : new LogView(
+                                requestId, title, url, step, steps, lines, dropped, failure, scroll, live, true,
+                                selection, note)
                         .followed(visible);
     }
 
     /** The job's log is asked: the steps are no longer shown as live. */
     LogView asking() {
-        return new LogView(requestId, title, url, step, steps, lines, dropped, failure, 0, Optional.empty(), false);
+        return new LogView(
+                requestId,
+                title,
+                url,
+                step,
+                steps,
+                lines,
+                dropped,
+                failure,
+                0,
+                Optional.empty(),
+                false,
+                Optional.empty(),
+                note);
     }
 
     /** The first row of the steps that keeps the step that runs in view, one row above it. */
@@ -135,7 +226,9 @@ public record LogView(
                 failure,
                 Math.min(Math.max(row - 1, 0), last),
                 live,
-                tracking);
+                tracking,
+                selection,
+                note);
     }
 
     LogText.Layout layout(int width) {

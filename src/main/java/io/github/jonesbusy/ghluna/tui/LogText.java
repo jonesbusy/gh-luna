@@ -31,18 +31,28 @@ public final class LogText {
         TEXT
     }
 
-    public record Line(String text, Kind kind) {}
+    public record Line(String text, Kind kind, int groupDepth) {
+        public Line(String text, Kind kind) {
+            this(text, kind, 0);
+        }
+    }
 
-    public record Row(String text, Kind kind) {}
+    public record Row(String text, Kind kind, int line) {}
 
     /** The rows, the row each step and each group starts at, and the row each error is on. */
-    public record Layout(List<Row> rows, List<Integer> stepStarts, List<Integer> groupStarts, List<Integer> errors) {
+    public record Layout(
+            List<Row> rows,
+            List<Integer> stepStarts,
+            List<Integer> groupStarts,
+            List<Integer> errors,
+            List<Integer> lineStarts) {
 
         public Layout {
             rows = List.copyOf(rows);
             stepStarts = List.copyOf(stepStarts);
             groupStarts = List.copyOf(groupStarts);
             errors = List.copyOf(errors);
+            lineStarts = List.copyOf(lineStarts);
         }
 
         /** The first step below {@code row}, or {@code row} when there is none. */
@@ -107,18 +117,25 @@ public final class LogText {
         int[] starts = LogSteps.starts(raw, log.steps(), log.dropped() > 0);
         List<Line> lines = new ArrayList<>(raw.size() + starts.length);
         int step = 0;
+        int depth = 0;
         for (int index = 0; index < raw.size(); index++) {
             while (step < starts.length && starts[step] == index) {
-                lines.add(heading(log.steps().get(step++)));
+                Line heading = heading(log.steps().get(step++));
+                lines.add(new Line(heading.text(), heading.kind(), depth));
             }
             String original = raw.get(index);
             String text = TerminalText.withoutEscapes(
                             TIMESTAMP.matcher(original.replace("﻿", "")).replaceFirst(""))
                     .replace("\t", "    ");
             if (text.startsWith("##[endgroup]")) {
+                depth = Math.max(0, depth - 1);
                 continue;
             }
-            lines.add(line(text));
+            if (text.startsWith("##[group]")) {
+                depth++;
+            }
+            Line cleaned = line(text);
+            lines.add(new Line(cleaned.text(), cleaned.kind(), depth));
         }
         while (step < starts.length) {
             lines.add(heading(log.steps().get(step++)));
@@ -178,11 +195,14 @@ public final class LogText {
         List<Integer> steps = new ArrayList<>();
         List<Integer> groups = new ArrayList<>();
         List<Integer> errors = new ArrayList<>();
+        List<Integer> lineStarts = new ArrayList<>();
         if (lines.isEmpty()) {
-            rows.add(new Row("The log is empty.", Kind.COMMAND));
-            return new Layout(rows, steps, groups, errors);
+            rows.add(new Row("The log is empty.", Kind.COMMAND, -1));
+            return new Layout(rows, steps, groups, errors, lineStarts);
         }
-        for (Line line : lines) {
+        for (int index = 0; index < lines.size(); index++) {
+            Line line = lines.get(index);
+            lineStarts.add(rows.size());
             if (line.kind() == Kind.STEP || line.kind() == Kind.FAILED_STEP) {
                 steps.add(rows.size());
             }
@@ -193,9 +213,9 @@ public final class LogText {
                 errors.add(rows.size());
             }
             for (String part : CommentText.split(line.text().isEmpty() ? " " : line.text(), room)) {
-                rows.add(new Row(part, line.kind()));
+                rows.add(new Row(part, line.kind(), index));
             }
         }
-        return new Layout(rows, steps, groups, errors);
+        return new Layout(rows, steps, groups, errors, lineStarts);
     }
 }

@@ -103,6 +103,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import io.github.jonesbusy.ghluna.tui.PickerState.Context;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -12863,6 +12864,9 @@ public final class AppModel {
         if (command == Command.QUIT) {
             return Effect.QUIT;
         }
+        if (command == Command.CLOSE_OVERLAY && log.selection().isPresent()) {
+            return set.apply(Optional.of(log.selecting(Optional.empty(), log.scroll(), Integer.MAX_VALUE)));
+        }
         if (command == Command.CLOSE_OVERLAY || command == Command.OPEN) {
             return set.apply(Optional.empty());
         }
@@ -12875,16 +12879,95 @@ public final class AppModel {
         }
         LogText.Layout layout = log.layout(AppView.readerTextWidth(width));
         int last = layout.rows().size() - visible;
-        int scroll = log.scroll();
+        int scroll = Clamp.to(log.scroll(), last);
+        List<LogText.Line> lines = log.lines().orElse(List.of());
+        if (!lines.isEmpty()) {
+            int current = log.selection()
+                    .map(TextSelection::cursor)
+                    .orElse(layout.rows()
+                            .get(Clamp.to(scroll, layout.rows().size() - 1))
+                            .line());
+            if (command == Command.MARK) {
+                Optional<TextSelection> selected = log.selection().isPresent()
+                        ? Optional.empty()
+                        : Optional.of(new TextSelection(current, current));
+                return set.apply(Optional.of(log.selecting(selected, scroll, last)));
+            }
+            if (log.selection().isPresent() && (command == Command.MOVE_UP || command == Command.MOVE_DOWN)) {
+                TextSelection selected = log.selection().get().moved(command == Command.MOVE_UP ? -1 : 1, lines.size());
+                int row = layout.lineStarts().get(selected.cursor());
+                int next = row < scroll ? row : row >= scroll + visible ? row - visible + 1 : scroll;
+                return set.apply(Optional.of(log.selecting(Optional.of(selected), next, last)));
+            }
+            if (command == Command.COPY_SHA) {
+                int first = log.selection()
+                        .map(TextSelection::first)
+                        .orElse(layout.rows().get(scroll).line());
+                int endRow = Math.min(layout.rows().size() - 1, scroll + visible - 1);
+                int end = log.selection()
+                        .map(TextSelection::last)
+                        .orElse(layout.rows().get(endRow).line());
+                return copyLog(
+                        lines,
+                        first,
+                        end,
+                        log.selection().isPresent() ? "the selected log lines" : "the visible log lines",
+                        0);
+            }
+            if (command == Command.WORKTREES) {
+                return copyLog(lines, 0, lines.size() - 1, "the whole log", log.dropped());
+            }
+            if (command == Command.COPILOT) {
+                int depth = lines.get(current).groupDepth();
+                if (depth > 0) {
+                    int first = current;
+                    while (first > 0
+                            && !(lines.get(first).kind() == LogText.Kind.GROUP
+                                    && lines.get(first).groupDepth() == depth)) {
+                        first--;
+                    }
+                    int end = current;
+                    while (end + 1 < lines.size()
+                            && lines.get(end + 1).groupDepth() >= depth
+                            && !(lines.get(end + 1).kind() == LogText.Kind.GROUP
+                                    && lines.get(end + 1).groupDepth() == depth)) {
+                        end++;
+                    }
+                    return copyLog(lines, first, end, "the log group", 0);
+                }
+                return Effect.NONE;
+            }
+            if (command == Command.EDIT_TITLE && !layout.errors().isEmpty()) {
+                int error = layout.rows().get(layout.errors().getFirst()).line();
+                return copyLog(
+                        lines,
+                        Math.max(0, error - 2),
+                        Math.min(lines.size() - 1, error + 2),
+                        "the first error and its context",
+                        0);
+            }
+        }
         OptionalInt step = scrollStep(command, Math.max(1, visible - 1));
         if (step.isPresent()) {
             return set.apply(Optional.of(log.scrolledTo(scroll + step.getAsInt(), last)));
         }
+
         return switch (command) {
             case FOLD -> set.apply(Optional.of(log.scrolledTo(layout.previousStep(scroll), last)));
             case UNFOLD -> set.apply(Optional.of(log.scrolledTo(layout.nextStep(scroll), last)));
             default -> Effect.NONE;
         };
+    }
+
+    private static Effect copyLog(List<LogText.Line> lines, int first, int last, String what, int dropped) {
+        String text = TextSelection.copy(lines, first, last, LogText.Line::text);
+        if (dropped > 0) {
+            what += " (" + dropped + " lines omitted)";
+        }
+        if (text.getBytes(StandardCharsets.UTF_8).length > 100_000) {
+            what += " (large; OSC 52 may truncate)";
+        }
+        return new Effect.Copy(text, what);
     }
 
     /** The steps of a job that runs: End follows the step that runs again, the other keys scroll them. */
@@ -13406,6 +13489,14 @@ public final class AppModel {
     public void onCopied(Note note) {
         if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing showing) {
             agents.setAgentPopup(showing.withNote(note.text()));
+        } else if (state.screen() == Screen.REPOSITORY
+                && state.open().work().popup().orElse(null) instanceof RepoPopup.Run run
+                && run.log().isPresent()) {
+            setRepoPopup(run.withLog(run.log().map(log -> log.withNote(note))));
+        } else if (state.screen() == Screen.REPOSITORY
+                && state.open().work().pull().flatMap(PullScreen::popup).orElse(null) instanceof PullPopup.Checks checks
+                && checks.log().isPresent()) {
+            setPopup(checks.withLog(checks.log().map(log -> log.withNote(note))));
         } else if (state.screen() == Screen.REPOSITORY
                 && state.open().work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
             setRepoPopup(page.withNote(Optional.of(note)));

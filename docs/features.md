@@ -1039,7 +1039,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   its outcome and how long it took (`━━ ✓ Check out · 2s`), `←` `→` jump between them, and the line on top says which
   step you are in. GitHub's log does not name the steps: gh-luna places them by their times, so a heading can be a few
   lines off when two steps share a second. Timestamps, terminal colours and every other escape sequence are removed, a
-  group starts with `▸`, an error with `✗` and a warning with `!`. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
+  group starts with `▸`, an error with `✗` and a warning with `!`. `y` copies the cleaned lines visible without
+  wrapping, including a whole line when only part is visible; `space` starts a line selection, `↑` `↓` extend it and `y` copies it. `g` copies the group at the
+  selected line (or the top line), `e` the first error and two lines on either side, and `Y` the whole retained log.
+  The copy note reports omitted lines and warns when large text may exceed OSC 52 terminal limits. Copies use the
+  system clipboard command or OSC 52 if none works. `o` opens the job on GitHub. GitHub serves a log once the job has finished, and keeps it for a limited time; a very long log keeps its
   last 50,000 lines. Enter on a job that runs shows its steps instead, with the one that runs in view: gh-luna reads the job again every 10 seconds while that view is open, and the log opens by itself once the job has finished. GitHub serves no log of a job that still runs, so the steps are all there is to follow until then. Scrolling stops following the step that runs; `End` follows it again. A read that fails shows its error and stops, and nothing is read after the view closes. gh-luna cancels only the run you confirm, and re-runs only the job, the jobs or the check you confirm.
 
 ## Releases

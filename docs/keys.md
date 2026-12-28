@@ -156,6 +156,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `a` | Actions tab: approve the run under the cursor when GitHub holds it for a maintainer (`action required`). Its pull request is read first, for the warning |
 | `x` | Actions tab or a run's popup, its jobs and steps too: cancel the run while it is queued or runs. Offered only then; `Enter` confirms |
 | `←` `→` | In the jobs and steps of a run: hide or show the steps of the job under the cursor. In a job log: jump between steps |
+| `y`, `space`, `g`, `e`, `Y` | In a job log, `y` copies the visible cleaned lines, including a whole line if only part is visible. `space` starts a line selection at the top line, `↑` `↓` extend it and `y` copies it; `space` or `Esc` ends the selection. `g` copies the group containing the selected line, or the top line without a selection; `e` copies the first error and two lines of context on either side; `Y` copies the whole retained log. |
 | `End` | In the steps of a job that runs (see [features](features.md#github-actions)): follow the step that runs again, after scrolling away from it |
 
 ## Enter in detail
