@@ -87,7 +87,7 @@ class AgentsScreenTest {
         assertEquals(Screen.AGENTS, model.state().screen());
         assertEquals(
                 List.of(three, two, one),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                agents(model).rows().stream().map(AgentRow::id).toList());
         assertEquals(one, selected(model));
         assertTrue(run(model, one).seen(), "the list shows how it ended");
         assertTrue(agents(model).reported().isEmpty());
@@ -219,15 +219,14 @@ class AgentsScreenTest {
         model.update(Command.SHOW_AGENTS);
         assertEquals(
                 List.of(three, two, one),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                agents(model).rows().stream().map(AgentRow::id).toList());
         assertEquals(one, selected(model));
 
         // A keyword that hides it puts the cursor on the first row kept, and clearing it comes back
         model.update(Command.START_FILTER);
         AgentFixtures.type(model, "tests");
         assertEquals(
-                List.of(two),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                List.of(two), agents(model).rows().stream().map(AgentRow::id).toList());
         assertEquals(two, selected(model));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(agents(model).list().filter().keyword().isEmpty());
@@ -241,7 +240,7 @@ class AgentsScreenTest {
         assertEquals(AgentSort.OLDEST, agents(model).list().sort());
         assertEquals(
                 List.of(one, two, three),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                agents(model).rows().stream().map(AgentRow::id).toList());
         assertEquals(one, selected(model));
     }
 
@@ -256,14 +255,12 @@ class AgentsScreenTest {
 
         AgentFixtures.type(model, "is:done");
         assertEquals(
-                List.of(one),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                List.of(one), agents(model).rows().stream().map(AgentRow::id).toList());
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.START_FILTER);
         AgentFixtures.type(model, "is:running agent:claude repo:gh-luna");
         assertEquals(
-                List.of(two),
-                agents(model).rows().stream().map(AgentQuestion::id).toList());
+                List.of(two), agents(model).rows().stream().map(AgentRow::id).toList());
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.START_FILTER);
         AgentFixtures.type(model, "-is:question");
@@ -295,9 +292,9 @@ class AgentsScreenTest {
                 Optional.empty());
         AgentQuestion recent = AgentQuestion.asked(3, repo, folder, AgentKind.OPENCODE, "Recent", TestClock.NOW);
 
-        List<AgentQuestion> rows = AgentList.INITIAL.rows(List.of(old, waiting, recent));
+        List<AgentRow> rows = AgentList.INITIAL.rows(List.of(old, waiting, recent));
 
-        assertEquals(List.of(2L, 3L, 1L), rows.stream().map(AgentQuestion::id).toList());
+        assertEquals(List.of(2L, 3L, 1L), rows.stream().map(AgentRow::id).toList());
         assertTrue(waiting.running(), "a run that waits for you still counts against the limit");
     }
 

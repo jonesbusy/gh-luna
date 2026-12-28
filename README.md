@@ -157,6 +157,8 @@ confirm it.
   outside the clone. The other agents have file reading tools only. Copilot CLI answers read-only questions in the background, in Herdr too. On `;`, mark finished runs with `Space` or all matching
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
+  `;` also lists [Copilot's tasks and reviews on GitHub](docs/features.md#copilot-on-github), read-only: `Enter` shows one,
+  `J` opens its pull request and `Delete` hides it from the list.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. `Ctrl+S`
   sends the question, under a line that names the agent, what it may do and its folder. It runs only inside
@@ -225,7 +227,7 @@ Then:
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | In a clone, ask about the repository from its overview, the row under the cursor of the pull requests and issues tabs, an open issue, PR or its diff, or the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). The status bar shows it where it works; elsewhere it does nothing |
-| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr. `n` there picks a clone and asks a new question about it, Read-only or Write |
+| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, and Copilot's tasks and reviews on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `5` | Overview, pull requests, issues, actions, releases |
 | `/` / `S` | Filter / sort |

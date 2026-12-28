@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps ╮
+│ ╭ ✦ Copilot cloud ─────────────────────────────────────╮ │
+│ │ Fix the native build                                 │ │
+│ │ octocat/other · runs on GitHub, not on this machine  │ │
+│ │ PR #7 open                                           │ │
+│ │ Branch copilot/fix                                   │ │
+│ │ ✓ done · started 3h ago · changed 2h ago             │ │
+│ │                                                      │ │
+╰─│ ✓ done in 2:30 · 2h ago                              │─╯
+╭ │   Try again                                          │─╮
+│ │ ✗ failed in 1:01 · 3h ago · gpt-5.4                  │ │
+│ │ … o shows them all on GitHub                         │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
+  esc  close  o  GitHub  O  copy  r  refresh  q  quit

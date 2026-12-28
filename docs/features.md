@@ -20,6 +20,7 @@
   - [Sessions, issues and pull requests](#sessions-issues-and-pull-requests)
   - [Agents in the worktrees and branches](#agents-in-the-worktrees-and-branches)
   - [Agents screen](#agents-screen)
+  - [Copilot on GitHub](#copilot-on-github)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
 - [What gh-luna writes](#what-gh-luna-writes)
@@ -1596,7 +1597,8 @@ The worktrees (`Y`) and the branch picker (`b`) show how the agent in each one s
 ### Agents screen
 
 `;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
-`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories. It waits
+`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories, then
+[Copilot's work on GitHub](#copilot-on-github). It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` never
 opens it.
@@ -1646,6 +1648,29 @@ it can be asked once the worktree is gone.
 - **On every screen** the status bar counts the runs that go (`⋯ 2 agents · 1 needs you`). A run that ended says so on
   the row above the status bar, without taking the keys, until the agents screen or its answer showed it: the row
   takes a line of the screen only then.
+
+### Copilot on GitHub
+
+The agents screen also lists what Copilot does on GitHub, with no clone, Herdr or `copilot` command needed. gh-luna only
+reads it: it cannot start, answer or stop a session there.
+
+- **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out. A
+  Copilot CLI session that syncs to GitHub is a task there too, and GitHub does not tell the two apart.
+- **`✦ review`** is a [Copilot review](#pull-requests), such as one you asked for with `g`. GitHub lists reviews as
+  workflow runs of one repository, whoever asked, so the screen shows the 10 newest of each repository that was open when
+  you came to the screen (the last 5). GitHub often does not say which pull request a review is about: the row then says
+  `Code review`, and gh-luna does not guess.
+
+These rows come after the runs of this machine, and count in no limit. The screen reads them when it opens and on `r`,
+and shows `⋯ GitHub` in its title meanwhile. When a part cannot be read, a line says why and the rows before stay.
+
+- `Enter` shows the details, with the sessions of a task: how each ended, its model and its error.
+- `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
+  and `y` copies its link.
+- `Delete` takes a session that ended off the list, alone or with the marked rows, once you confirm. **Nothing changes on
+  GitHub**, whose API cannot archive or delete a task: do that on its page (`o`). gh-luna remembers what you removed, and
+  shows it again if it changes on GitHub.
+- `is:cloud`, `is:review` and `is:local` filter by where the work runs.
 
 ## Doctor
 
@@ -1705,7 +1730,8 @@ The full list of writes:
   only when GitHub answers "not found" for every repository its remotes name; a link
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust, for git or for coding agents, in your own configuration folder (see
-  [trusted folders](configuration.md#trusted-folders)).
+  [trusted folders](configuration.md#trusted-folders)). The [Copilot sessions](#copilot-on-github) you remove from the
+  agents screen are remembered in `hidden-sessions` there: nothing is removed on GitHub.
 - **Write tasks** create a local Git branch and linked worktree. Both Write and Read-only tabs carry
   [recovery metadata](configuration.md) in Herdr. Removing a task closes its verified idle tab.
   Its files stay in the worktree until you remove it, with the task or on `Y`. The branch stays. Removing the worktree with the task

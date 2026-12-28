@@ -20,7 +20,7 @@
   Do not build another HTTP client.
 - A repository's data has one client per area: `PullClient` (a pull request, and what an issue shares with it: comments,
   reactions, labels on the item, assignees, lock, subscription), `CommitClient`, `BranchClient` (branches and tags),
-  `IssueClient` (issues, templates, linked items), `LabelClient` (the repository's labels), `ActionsClient`,
+  `IssueClient` (issues, templates, linked items), `LabelClient` (the repository's labels), `CloudAgentClient` (Copilot's tasks and reviews), `ActionsClient`,
   `ReleasesClient`, `SecurityClient` and `StackClient`. What several of them need is shared, never copied: calls in
   `GitHubHttp` (`graphql`, `posted`, `write`, `patch`), readers in `Json`, and the checks of a commit in `CheckReader`.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.

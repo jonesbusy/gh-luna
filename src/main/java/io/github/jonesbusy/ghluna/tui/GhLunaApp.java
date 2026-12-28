@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.github.AsyncMerge;
 import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.CloseReason;
+import io.github.jonesbusy.ghluna.github.CloudAgentClient;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
 import io.github.jonesbusy.ghluna.github.CommitClient;
@@ -164,9 +165,11 @@ public final class GhLunaApp extends ToolkitApp {
     private final ContentClient contents;
     private final ActivityClient activity;
     private final DoctorClient doctor;
+    private final CloudAgentClient cloud;
     private final AppView view;
     private final Editor editor = Editor.system();
     private final FeedFilterFile feedFilter = FeedFilterFile.user();
+    private final HiddenSessionsFile hiddenSessions = HiddenSessionsFile.user();
     private final AgentWork agents;
     private final AgentTasks tasks;
     private final AgentCheckouts checkouts;
@@ -212,6 +215,7 @@ public final class GhLunaApp extends ToolkitApp {
             ContentClient contents,
             ActivityClient activity,
             DoctorClient doctor,
+            CloudAgentClient cloud,
             Agents agents,
             AgentTrust trust,
             AppView view) {
@@ -242,6 +246,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.contents = contents;
         this.activity = activity;
         this.doctor = doctor;
+        this.cloud = cloud;
         this.view = view;
     }
 
@@ -954,7 +959,24 @@ public final class GhLunaApp extends ToolkitApp {
                     Map<Path, AgentState.Checkout> found = checkouts.read(read.folders());
                     post(() -> run(model.agents().onCheckouts(read.requestId(), found)));
                 });
-            case AppModel.Effect.CheckAgents check ->
+            case AppModel.Effect.LoadCloudSessions load ->
+                part(
+                        () -> cloud.sessions(load.taskId()),
+                        sessions -> model.agents().onCloudSessions(load.requestId(), sessions),
+                        message -> model.agents().onCloudSessionsFailure(load.requestId(), message));
+            case AppModel.Effect.SaveHiddenSessions save ->
+                background("gh-luna-hidden-sessions", () -> {
+                    try {
+                        hiddenSessions.write(save.hidden());
+                    } catch (IOException | RuntimeException failure) {
+                        post(() -> model.agents().onHiddenUnsaved(messageOf(failure)));
+                    }
+                });
+            case AppModel.Effect.CheckAgents check -> {
+                part(
+                        () -> cloud.runs(check.repos()),
+                        found -> model.agents().onCloudRuns(check.requestId(), found),
+                        message -> model.agents().onCloudFailure(check.requestId(), message));
                 background("gh-luna-agents-check", () -> {
                     agents.check(check.requestId());
                     agents.checkWorktrees(check.worktrees());
@@ -966,6 +988,7 @@ public final class GhLunaApp extends ToolkitApp {
                                 run(model.agents().onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
                     }
                 });
+            }
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose();

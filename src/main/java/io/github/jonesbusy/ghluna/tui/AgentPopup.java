@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -51,6 +52,15 @@ public sealed interface AgentPopup {
             return new Picking(choices, cursor + delta, scanned);
         }
     }
+
+    /**
+     * Copilot's work on GitHub under the cursor of the agents screen, in full.
+     *
+     * @param requestId the read of its sessions, or 0 for a review, which has none
+     * @param sessions empty until GitHub gave them
+     */
+    record Cloud(long rowId, long requestId, Optional<List<CloudSession>> sessions, Optional<String> failure)
+            implements AgentPopup {}
 
     /**
      * The agents are looked for and the clone checked, off the screen's thread.

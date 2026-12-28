@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
+│   ? needs you ✦ cloud     no repository      Which one?                   4h │
+│   ✓ done      Claude Code octocat/gh-luna    How is gh-luna built?       now │
+│   ⋯ working   ✦ review    octocat/gh-luna    #42 Edit more           1:00:00 │
+│ ╭ ✦ Copilot cloud ─────────────────────────────────────────────────────────╮ │
+│ │ Fix the native build                                                     │ │
+│ │ octocat/other · runs on GitHub, not on this machine                      │ │
+│ │ PR #7 open                                                               │ │
+│ │ Branch copilot/fix                                                       │ │
+│ │ ✓ done · started 3h ago · changed 2h ago                                 │ │
+│ │                                                                          │ │
+│ │ ✓ done in 2:30 · 2h ago                                                  │ │
+│ │   Try again                                                              │ │
+│ │ ✗ failed in 1:01 · 3h ago · gpt-5.4                                      │ │
+│ │   Fix the native build                                                   │ │
+│ │   The runner stopped                                                     │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ #7 Fix the native build                                                      │
+│ Copilot cloud · octocat/other · runs on GitHub, not on this machine          │
+│ ✓ done · started 3h ago · changed 2h ago · PR #7 open                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  close  o  GitHub  O  copy  J  pull request  r  refresh  q  quit

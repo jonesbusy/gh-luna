@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps ╮
+│   ? needs you no repository ✦ Which one?              4h │
+│   ✓ done      octocat/gh... How is gh-luna b...      now │
+│   ⋯ working   octocat/gh... ✦ #42 Edit more      1:00:00 │
+│   ✓ done      octocat/gh... ✦ Code review             1h │
+│ › ✓ done      octocat/other ✦ #7 Fix the nat...       2h │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────╮
+│ #7 Fix the native build                                  │
+│ Copilot cloud · octocat/other · runs on GitHub, not o... │
+│ ✓ done · started 3h ago · changed 2h ago · PR #7 open    │
+╰──────────────────────────────────────────────────────────╯
+  enter  details  esc  back  o  GitHub  ?  help  q  quit

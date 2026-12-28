@@ -34,6 +34,9 @@ import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.github.CloudRun;
+import io.github.jonesbusy.ghluna.github.CloudSession;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -89,20 +92,24 @@ final class AgentView {
                     Span.raw(list.unavailable().get())));
             status.add(line("   No agent can start here. The runs before and their answers stay.", theme.label()));
         }
+        agents.cloud()
+                .failure()
+                .ifPresent(why -> status.add(
+                        line(cut(" ✦ Copilot on GitHub could not be read: " + agentText(why), inner), theme.label())));
         int free = bodyRows;
         for (Line line : status) {
             parts.add(lineElement(line));
             free--;
         }
-        List<AgentQuestion> rows = agents.rows();
-        Optional<AgentQuestion> selected = list.selected(rows);
+        List<AgentRow> rows = agents.rows();
+        Optional<AgentRow> selected = list.selected(rows);
         boolean showDetail = selected.isPresent() && free - DETAIL_ROWS >= 1 + TILE_ROWS;
         int room = Math.max(1, free - (showDetail ? DETAIL_ROWS : 0) - TILE_ROWS);
         List<Line> lines = new ArrayList<>();
         ListFilter filter = list.filter();
         if (rows.isEmpty()) {
             lines.add(
-                    agents.runs().isEmpty()
+                    agents.allRows().isEmpty()
                             ? line("No agent asked yet. n asks one about a cloned repository.", theme.label())
                             : line("Nothing matches \"" + filter.keyword() + "\".", theme.label()));
         } else {
@@ -123,17 +130,28 @@ final class AgentView {
         parts.add(view.tile("Agents", agentsNote(agents, rows), true, lines(lines))
                 .fill());
         if (showDetail) {
-            parts.add(agentDetail(selected.get(), now));
+            parts.add(
+                    switch (selected.get()) {
+                        case AgentQuestion run -> agentDetail(run, now);
+                        case CloudRow row -> cloudDetail(row, now);
+                    });
         }
         return column(parts.toArray(Element[]::new)).fill();
     }
 
     /** The count after the tile's title, how many the screen keeps at most, and the order when not the default. */
-    private static String agentsNote(AgentState agents, List<AgentQuestion> rows) {
-        int all = agents.runs().size();
+    private static String agentsNote(AgentState agents, List<AgentRow> rows) {
+        int all = agents.allRows().size();
         String count = agents.list().filter().keyword().isEmpty() ? String.valueOf(all) : rows.size() + " of " + all;
-        String needing = (agents.running() == 0 ? "" : " · " + agents.running() + " running")
-                + (agents.needingYou() == 0 ? "" : " · " + agents.needingYou() + " needs you");
+        List<CloudRow> cloud = agents.cloud().rows();
+        long running =
+                agents.running() + cloud.stream().filter(CloudRow::running).count();
+        long waiting =
+                agents.needingYou() + cloud.stream().filter(CloudRow::needsYou).count();
+        String needing = (running == 0 ? "" : " · " + running + " running")
+                + (waiting == 0 ? "" : " · " + waiting + " needs you")
+                + (cloud.isEmpty() ? "" : " · " + cloud.size() + " on GitHub")
+                + (agents.cloud().loading() ? " · ⋯ GitHub" : "");
         AgentSort sort = agents.list().sort();
         String marked = agents.list().marked().isEmpty()
                 ? ""
@@ -146,7 +164,7 @@ final class AgentView {
      * The cursor, the state in a symbol and a word, the agent, what it works on, the question, and how long it has run
      * or how long ago it ended. Every part reads without colour.
      */
-    private Line agentRow(AgentQuestion run, boolean selected, Set<Long> marks, int inner, Instant now) {
+    private Line agentRow(AgentRow run, boolean selected, Set<Long> marks, int inner, Instant now) {
         boolean named = inner >= AGENT_NAME_FROM;
         int repoWidth = Math.min(26, Math.max(12, inner / 4));
         int fixed = 2
@@ -156,9 +174,18 @@ final class AgentView {
                 + repoWidth
                 + AGENT_TIME_WIDTH;
         int questionWidth = Math.max(1, inner - fixed);
-        String time = run.running()
-                ? AgentQuestion.clock(run.elapsed(now))
-                : age(run.ended().orElse(now), now);
+        String time = switch (run) {
+            case AgentQuestion asked ->
+                asked.running()
+                        ? AgentQuestion.clock(asked.elapsed(now))
+                        : age(asked.ended().orElse(now), now);
+            case CloudRow row ->
+                row.running()
+                        ? AgentQuestion.clock(Duration.between(row.run().created(), now))
+                        : age(row.run().updated(), now);
+        };
+        // Where it runs always shows, also when the column of the agent goes
+        String title = !named && run instanceof CloudRow ? "✦ " + run.firstLine() : run.firstLine();
         List<Span> spans = new ArrayList<>();
         spans.add(view.marker(selected));
         if (!marks.isEmpty()) {
@@ -166,15 +193,14 @@ final class AgentView {
                     Span.styled(marks.contains(run.id()) ? "[x] " : run.removable() ? "[ ] " : "    ", theme.label()));
         }
         spans.add(Span.styled(
-                pad(run.status().symbol() + " " + run.status().word(), AGENT_STATE_WIDTH), agentStyle(run.status())));
+                pad(run.status().symbol() + " " + run.stateWord(), AGENT_STATE_WIDTH), agentStyle(run.status())));
         if (named) {
-            spans.add(Span.styled(pad(fit(run.kind().title(), AGENT_NAME_WIDTH - 1), AGENT_NAME_WIDTH), theme.label()));
+            spans.add(Span.styled(pad(fit(run.agentName(), AGENT_NAME_WIDTH - 1), AGENT_NAME_WIDTH), theme.label()));
         }
         spans.add(Span.styled(
                 fit(TerminalText.clean(run.subject()), repoWidth - 1) + " ", Style.EMPTY.fg(theme.reference())));
         spans.add(Span.styled(
-                fit(agentText(run.firstLine()), questionWidth - 1) + " ",
-                run.running() ? Style.EMPTY.bold() : Style.EMPTY));
+                fit(agentText(title), questionWidth - 1) + " ", run.running() ? Style.EMPTY.bold() : Style.EMPTY));
         spans.add(Span.styled(padLeft(time, AGENT_TIME_WIDTH), theme.label()));
         return view.selectable(spans, selected, inner);
     }
@@ -205,6 +231,112 @@ final class AgentView {
         }
         return view.tile("Run", "", false, cut(Text.from(lines.toArray(Line[]::new))))
                 .length(DETAIL_ROWS);
+    }
+
+    private static final String ON_GITHUB = " · runs on GitHub, not on this machine";
+
+    private Element cloudDetail(CloudRow row, Instant now) {
+        CloudRun run = row.run();
+        String link = run.pull()
+                .map(pull -> "PR #" + pull.ref().number() + " " + pull.state())
+                .or(() -> run.branch().map(name -> "branch " + name))
+                .orElse(row.review() ? "GitHub does not say which pull request" : "no pull request");
+        return view.tile(
+                        "Run",
+                        "",
+                        false,
+                        cut(Text.from(
+                                Line.from(Span.styled(agentText(row.firstLine()), Style.EMPTY.bold())),
+                                Line.from(
+                                        Span.styled(row.place() + " · ", theme.label()),
+                                        Span.styled(agentText(row.subject()), Style.EMPTY.fg(theme.reference())),
+                                        Span.styled(ON_GITHUB, theme.label())),
+                                Line.from(
+                                        Span.styled(cloudState(row, now), agentStyle(row.status())),
+                                        Span.styled(" · " + agentText(link), theme.label())))))
+                .length(DETAIL_ROWS);
+    }
+
+    private static String cloudState(CloudRow row, Instant now) {
+        return row.status().symbol() + " " + row.stateWord() + " · started "
+                + since(row.run().created(), now)
+                + (row.running() ? "" : " · changed " + since(row.run().updated(), now));
+    }
+
+    private static String since(Instant at, Instant now) {
+        String age = age(at, now);
+        return age.equals("now") ? age : age + " ago";
+    }
+
+    /** Copilot's work on GitHub in full: what it is about, then its sessions, the newest that fit. */
+    private Element cloudDialog(CloudRow row, AgentPopup.Cloud popup, int width, int height, Instant now) {
+        int dialogWidth = trustWidth(width);
+        int room = dialogWidth - 5;
+        CloudRun run = row.run();
+        List<Line> lines = new ArrayList<>();
+        lines.addAll(wrap(Line.from(Span.styled(agentText(run.title()), Style.EMPTY.bold())), room));
+        lines.add(line(agentText(row.subject()) + ON_GITHUB, theme.label()));
+        run.pull()
+                .ifPresent(pull -> lines.add(Line.from(
+                        Span.styled("PR #" + pull.ref().number(), Style.EMPTY.fg(theme.reference())),
+                        Span.styled(" " + pull.state(), theme.label()))));
+        run.branch().ifPresent(name -> lines.add(line("Branch " + agentText(name), theme.label())));
+        lines.add(line(cloudState(row, now), agentStyle(row.status())));
+        if (row.review()) {
+            lines.addAll(wrap(
+                    line(
+                            run.pull().isPresent()
+                                    ? "The review itself is on the pull request."
+                                    : "GitHub does not say which pull request this review is about.",
+                            theme.label()),
+                    room));
+        }
+        List<Line> sessions = new ArrayList<>();
+        popup.failure()
+                .ifPresent(why -> sessions.addAll(wrap(
+                        line("✗ Its sessions could not be read: " + agentText(why), Style.EMPTY.fg(theme.error())),
+                        room)));
+        if (popup.sessions().isEmpty() && popup.failure().isEmpty()) {
+            sessions.add(line("⋯ Reading its sessions", theme.label()));
+        }
+        popup.sessions()
+                .orElse(List.of())
+                .reversed()
+                .forEach(session -> sessions.addAll(cloudSession(session, room, now)));
+        if (!sessions.isEmpty()) {
+            lines.add(Line.empty());
+            int fits = Math.max(1, height - 6 - lines.size());
+            if (sessions.size() > fits) {
+                lines.addAll(sessions.subList(0, fits - 1));
+                lines.add(line("… o shows them all on GitHub", theme.label()));
+            } else {
+                lines.addAll(sessions);
+            }
+        }
+        List<Element> rows = new ArrayList<>();
+        lines.forEach(each -> rows.add(lineElement(padded(each))));
+        return view.popup(" ✦ " + row.place() + " ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
+    private List<Line> cloudSession(CloudSession session, int room, Instant now) {
+        AgentQuestion.Status status = CloudRow.status(session.state());
+        String took = session.completed()
+                .map(end -> " in " + AgentQuestion.clock(Duration.between(session.created(), end)))
+                .orElse("");
+        List<Line> lines = new ArrayList<>();
+        lines.add(Line.from(
+                Span.styled(status.symbol() + " " + CloudRow.word(session.state()) + took, agentStyle(status)),
+                Span.styled(
+                        " · " + since(session.created(), now)
+                                + (session.model().isEmpty() ? "" : " · " + agentText(session.model())),
+                        theme.label())));
+        if (!session.name().isBlank()) {
+            lines.add(line("  " + cut(agentText(session.name()), room - 2), Style.EMPTY));
+        }
+        if (!session.error().isBlank()) {
+            lines.addAll(wrap(line("  " + agentText(session.error()), Style.EMPTY.fg(theme.error())), room));
+        }
+        return lines;
     }
 
     /** Text from outside on one row of the agents screen: escape sequences go whole, then what is left unsafe. */
@@ -240,7 +372,23 @@ final class AgentView {
                 + (files.size() > LOST_NAMES ? " and " + (files.size() - LOST_NAMES) + " more" : "");
     }
 
-    Element agentConfirmation(AgentQuestion named, List<AgentQuestion> removals, WorktreeChoice choice, int width) {
+    /** Copilot's sessions off the list: nothing changes on GitHub, which has no call for it. */
+    Element cloudConfirmation(List<CloudRow> hidden, int width) {
+        List<Line> question = new ArrayList<>();
+        question.add(view.questionLine(
+                hidden.size() == 1
+                        ? "Remove this Copilot session from the list?"
+                        : "Remove " + hidden.size() + " Copilot sessions from the list?"));
+        question.add(line("Kept on GitHub. One that changes there shows again.", theme.label()));
+        if (hidden.size() == 1) {
+            question.add(line("“" + agentText(hidden.getFirst().firstLine()) + "”", theme.label()));
+        }
+        return view.confirmation(question, List.of(), "cancel", false, width);
+    }
+
+    /** @param hidden how many of Copilot's sessions on GitHub leave the list with the runs */
+    Element agentConfirmation(
+            AgentQuestion named, List<AgentQuestion> removals, WorktreeChoice choice, int hidden, int width) {
         List<Line> question = new ArrayList<>();
         String esc = "cancel";
         String agent = named.kind().title();
@@ -315,6 +463,11 @@ final class AgentView {
             question.add(line(
                     "\u201c" + agentText(named.firstLine())
                             + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
+                    theme.label()));
+        }
+        if (hidden > 0) {
+            question.add(line(
+                    "Also off the list: " + plural(String.valueOf(hidden), "Copilot session") + ", kept on GitHub.",
                     theme.label()));
         }
         List<Span> middle = WorktreeChoice.offered(removals, choice)
@@ -439,6 +592,12 @@ final class AgentView {
                         : KeyMap.AGENT_TRUST_HINTS;
             case AgentPopup.Picking picking ->
                 picking.choices().isEmpty() ? KeyMap.agentLeaveHints("close") : KeyMap.AGENT_CLONE_HINTS;
+            case AgentPopup.Cloud cloud ->
+                state.agents()
+                        .cloud()
+                        .row(cloud.rowId())
+                        .map(KeyMap::cloudHints)
+                        .orElseGet(() -> KeyMap.agentLeaveHints("close"));
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 KeyMap.agentEditHints(asking.several(), asking.switchable(), asking.verb(asking.write()));
@@ -524,6 +683,12 @@ final class AgentView {
             case AgentPopup.Looking looking -> agentLookingDialog(looking, width);
             case AgentPopup.Refused refused -> agentRefusedDialog(refused, width);
             case AgentPopup.Picking picking -> agentCloneDialog(picking, width, height);
+            case AgentPopup.Cloud cloud ->
+                agents.cloud()
+                        .row(cloud.rowId())
+                        .map(row -> cloudDialog(row, cloud, width, height, now))
+                        .orElseGet(() ->
+                                agentRefusedDialog(new AgentPopup.Refused("GitHub lists this session no more"), width));
             case AgentPopup.TrustingGit trusting -> gitTrustDialog(trusting, width);
             case AgentPopup.Trusting trusting ->
                 agentTrustDialog(
@@ -547,7 +712,7 @@ final class AgentView {
                             if (showing.removal().isPresent()) {
                                 AgentQuestion named = showing.removal().get();
                                 return stack(
-                                        answer, agentConfirmation(named, List.of(named), showing.worktree(), width));
+                                        answer, agentConfirmation(named, List.of(named), showing.worktree(), 0, width));
                             }
                             if (showing.links().list().isPresent()) {
                                 return stack(
@@ -1268,6 +1433,13 @@ final class AgentView {
             return proposal.change() == AgentList.Change.STOP
                     ? KeyMap.CANCEL_RUN_HINTS
                     : removalHints(proposal.removals(), proposal.worktree());
+        }
+        if (agents.selectedRow().orElse(null) instanceof CloudRow row) {
+            return KeyMap.cloudRowHints(
+                    row,
+                    list.escapable(),
+                    backName(list.back(), state),
+                    !list.marked().isEmpty());
         }
         Optional<AgentQuestion> selected = agents.selected();
         return KeyMap.agentsHints(
