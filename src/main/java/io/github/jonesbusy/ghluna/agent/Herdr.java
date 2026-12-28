@@ -612,9 +612,7 @@ final class Herdr implements Terminal {
     public Sent prompt(Tab tab, String text) throws IOException {
         if (tab.awaitingThread()) return Sent.BLOCKED;
         if (tab.owner().isPresent()) {
-            State current = look(tab).state();
-            if (current == State.GONE) throw new IOException("Task pane is gone");
-            if (current != State.READY) return Sent.BLOCKED;
+            if (taskState(tab) != State.READY) return Sent.BLOCKED;
             verifyPane(tab, PaneIdentity.decode(tab).identity().folder());
         }
         if (moved(tab)) {
@@ -643,17 +641,19 @@ final class Herdr implements Terminal {
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
         if (tab.awaitingThread()) return;
-        requireTask(tab);
-        if (!moved(tab)) {
+        // Escape could answer a dialog that appeared since the watch last checked.
+        if (tab.owner().isPresent()) {
+            if (taskState(tab) == State.READY) keys(tab, kind.stopKeys());
+        } else if (!moved(tab)) {
             keys(tab, kind.stopKeys());
         }
     }
 
     /** A write task whose pane is gone is never typed into: another agent may have taken its name. */
-    private void requireTask(Tab tab) throws IOException {
-        if (tab.owner().isPresent() && look(tab).state() == State.GONE) {
-            throw new IOException("Task pane is gone");
-        }
+    private State taskState(Tab tab) throws IOException {
+        State current = look(tab).state();
+        if (current == State.GONE) throw new IOException("Task pane is gone");
+        return current;
     }
 
     private void keys(Tab tab, List<String> keys) throws IOException {
@@ -668,7 +668,7 @@ final class Herdr implements Terminal {
     /** Moves the focus to {@code tab}; false when it is gone. */
     @Override
     public boolean focus(Tab tab) throws IOException {
-        requireTask(tab);
+        if (tab.owner().isPresent()) taskState(tab);
         if (moved(tab)) {
             return false;
         }
@@ -700,7 +700,7 @@ final class Herdr implements Terminal {
             return false;
         }
         verifyOwner(tab, found.result().path("pane"));
-        requireTask(tab);
+        if (tab.owner().isPresent()) taskState(tab);
         Answer closed = ask(List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;
