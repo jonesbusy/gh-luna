@@ -842,6 +842,26 @@ class AgentWorkTest {
     }
 
     @Test
+    void theResolvedThreadReachesTheScreenEvenIfItsFirstLookupFails() throws InterruptedException {
+        FakeTools tools = new FakeTools() {
+            @Override
+            public Tab.Look tabState(Tab tab, Path folder) throws IOException {
+                if (!tab.awaitingThread() && reads.get() == 0) throw new IOException("Herdr unavailable");
+                return super.tabState(tab, folder);
+            }
+        };
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.of("token"), Optional.empty(), true);
+        tools.connected = new Tab("w1:p4", "term_1", "luna-1", Optional.of("updated"), Optional.of("thread"));
+        work.talk(1, AgentKind.CODEX, CLONE, Optional.empty(), Optional.of(pending), Optional.of("what?"), "t", false);
+        assertEquals(new Agents.Opened(tools.connected, "thread", false), answers.next());
+        assertEquals("Herdr unavailable", answers.until(Failed.class).message());
+        assertEquals(Tab.State.READY, answers.until(Tab.State.class));
+        assertTrue(tools.sent.isEmpty());
+        work.forget(1);
+    }
+
     void anAgentThatAsksTheUserFirstGetsTheQuestionOnlyOnceAnswered() throws InterruptedException {
         FakeTools tools = new FakeTools();
         tools.ready = false;
