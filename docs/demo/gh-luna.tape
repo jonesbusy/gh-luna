@@ -1,13 +1,16 @@
 # Demo of gh-luna, recorded with VHS (https://github.com/charmbracelet/vhs).
 #
 # It writes to GitHub: it comments on and merges the newest pull request of jonesbusy/demo-luna, then opens an issue.
-# Prepare the demo repository first, then record from the repository root:
+# It also asks three coding agents, on your own accounts: Codex, OpenCode and Claude Code must be installed and signed
+# in, and Herdr on the PATH. From the repository root:
 #
 #   docs/demo/prepare.sh
-#   DEMO_DIR=~/git/github/jenkinsci vhs docs/demo/gh-luna.tape
+#   vhs docs/demo/gh-luna.tape
+#   docs/demo/prepare.sh --clean
 #
-# DEMO_DIR is any folder without a clone of the demo repository. The waits for GitHub are cut from the video (Hide,
-# then Show once the answer is on screen), so its length does not depend on the network.
+# It runs the gh-luna on the PATH: check that `gh-luna --version` is the release to show. The waits for GitHub and the
+# agents are cut from the video (Hide, then Show once the answer is on screen), so its length does not depend on them.
+# Nothing personal may show: keep off the dashboard, the inbox, the feed and the repositories, which list your own work.
 
 Output "docs/demo/gh-luna.mp4"
 Output "docs/demo/gh-luna.gif"
@@ -20,14 +23,34 @@ Set Padding 20
 Set TypingSpeed 55ms
 Set WaitTimeout 30s
 
-# Start off camera on the pull requests of the demo repository. An empty cache keeps a saved list from showing a pull
-# request merged in an earlier recording.
+# Start off camera, in the throwaway folder of prepare.sh. Trust it for agents, and let OpenCode answer a question: its
+# answer is read here, so that no note about it takes a line of the screen later.
 Hide
-Type 'cd "${DEMO_DIR:-$HOME}" && clear && XDG_CACHE_HOME=$(mktemp -d) gh-luna --repo jonesbusy/demo-luna' Enter
+Type '. /tmp/luna-demo/env && clear && gh-luna --repo jonesbusy/demo-luna' Enter
 Wait+Screen /Pull requests \d/
-Type "2"
-Wait+Screen /Name the phase of the moon/
+Wait+Screen /tiny moon phase/
+Type ":"
+Wait+Screen /Trust for agents/
+Enter
+Wait+Screen /Choose the agent/
+Down
+Sleep 200ms
+Enter
+Wait+Screen /Ask OpenCode/
+Type@5ms "Say hello world in five languages"
+Ctrl+S
+Wait+Screen@60s /Answered in/
+Escape
 Sleep 500ms
+Wait+Screen /Local clone/
+Show
+
+# The overview: the clone, GitHub, the commits, the files and the README.
+Sleep 2.5s
+Type "2"
+Sleep 100ms
+Hide
+Wait+Screen /Name the phase of the moon/
 Show
 
 # The pull requests of the repository.
@@ -51,7 +74,7 @@ Sleep 1.2s
 Enter
 Sleep 100ms
 Hide
-Wait+Screen /Comments 1/
+Wait+Screen /✓ Commented on #/
 Show
 Sleep 1.5s
 
@@ -66,7 +89,8 @@ Wait+Screen /✓ \d\d:\d\d/
 Show
 Sleep 1.5s
 
-# The Actions tab: the merge started a run on main. Open the run of the pull request, then the log of its first job.
+# The Actions tab: the merge started a run on main. Open the run of the pull request, then its first job, then the log
+# from its third step.
 Escape
 Sleep 500ms
 Type "4"
@@ -80,17 +104,25 @@ Sleep 600ms
 Enter
 Sleep 100ms
 Hide
+Wait+Screen /Jobs \d/
+Show
+Sleep 1.2s
+Enter
+Sleep 100ms
+Hide
 Wait+Screen /Set up job/
 Show
-Sleep 1.5s
+Sleep 800ms
+Down@400ms 3
+Sleep 600ms
 Enter
 Sleep 100ms
 Hide
 Wait+Screen /lines \d/
 Show
-Sleep 1.2s
-Right@600ms 3
-Sleep 1.2s
+Sleep 2.5s
+Escape
+Sleep 300ms
 Escape
 Sleep 300ms
 Escape
@@ -120,11 +152,65 @@ Sleep 100ms
 Hide
 Wait+Screen /opened just now/
 Show
-Sleep 3s
+Sleep 1.5s
+
+# Delegate it to Claude Code, in a worktree of its own.
+Type ":"
+Sleep 100ms
+Hide
+Wait+Screen /Choose the agent/
+Show
+Sleep 1s
+Up
+Sleep 800ms
+Enter
+Sleep 1.2s
+Type "Add age_hours() with a test."
+Sleep 1s
+Ctrl+S
+Sleep 1.5s
+Hide
+Wait+Screen@60s /Needs you/
+Show
+Sleep 1.5s
+Escape
+Sleep 500ms
+
+# Off camera, give Codex something long enough to be still at work while the agents screen shows.
+Hide
+Type ";"
+Wait+Screen /✓ done/
+Type "n"
+Sleep 1s
+Enter
+Wait+Screen /Choose the agent/
+Down@200ms 3
+Enter
+Wait+Screen /Ask Codex/
+Type@5ms "Say hello world in 50 languages, with the story of each"
+Ctrl+S
+Wait+Screen@60s /⋯ Working/
+Escape
+Sleep 500ms
+Wait+Screen /⋯ working/
+Show
+
+# The agents screen: Claude Code asks whether to trust its new worktree, Codex works, OpenCode is done.
+Sleep 3.5s
+Up 3
+Sleep 300ms
+Down@900ms 2
+Sleep 800ms
+Enter
+Sleep 4s
 
 # Help screen, off camera.
 Hide
+Escape
+Sleep 500ms
 Type "?"
 Sleep 1s
 Screenshot "docs/demo/help.png"
 Type "q"
+Sleep 500ms
+Enter
