@@ -804,6 +804,7 @@ class KeyMapTest {
         List<KeyMap.Hint> elsewhere = KeyMap.inboxHints(false, false, false, false);
         assertEquals("e", elsewhere.getFirst().key(), "Enter never opens the browser: the bar does not offer it");
         assertTrue(elsewhere.contains(new KeyMap.Hint("o", "browser")), elsewhere.toString());
+        assertTrue(hints.contains(new KeyMap.Hint("ctrl+a", "mark all")), hints.toString());
         assertTrue(KeyMap.inboxHints(false, true, true, false).contains(new KeyMap.Hint("c", "show read")));
         assertTrue(KeyMap.inboxHints(true, true, false, true).contains(new KeyMap.Hint("esc", "clear")));
     }

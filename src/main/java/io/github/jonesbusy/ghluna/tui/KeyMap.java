@@ -1057,6 +1057,7 @@ public final class KeyMap {
         hints.add(new Hint("I", "read"));
         hints.add(new Hint("M", "unsubscribe"));
         hints.add(new Hint("space", "mark"));
+        hints.add(new Hint("ctrl+a", "mark all"));
         if (escapable) {
             hints.add(new Hint("esc", marked ? "clear" : "dismiss"));
         }
@@ -2283,6 +2284,7 @@ public final class KeyMap {
                     "Inbox and feed",
                     List.of(
                             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
+                            new Hint("ctrl+a", "Inbox: mark or unmark every thread shown"),
                             new Hint("c A", "Feed: choose a source; overview: its feed"))));
 
     /** The number of shortcuts in {@code sections}. */
@@ -2408,7 +2410,7 @@ public final class KeyMap {
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
         }
-        // Ctrl+A marks every row that can be marked: the branch picker and the worktrees popup; the others ignore it
+        // Ctrl+A marks every row that can be marked: the branch picker, the inbox and others; the rest ignore it
         if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('a')) {
             return Command.MARK_ALL;
         }

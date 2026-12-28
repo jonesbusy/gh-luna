@@ -9,8 +9,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * The inbox: the signed-in user's GitHub notifications, one list. It is read once at start, so the header can count the
@@ -97,6 +99,20 @@ public record Inbox(
             List<Notification> next = new ArrayList<>(marked);
             if (!next.removeIf(other -> other.id().equals(thread.id()))) {
                 next.add(thread);
+            }
+            return new Triage(next, Optional.empty(), running, Optional.empty());
+        }
+
+        /** Marks every thread shown, or unmarks them when all are marked; the marks on other threads stay. */
+        Triage toggledAll(List<Notification> shown) {
+            List<Notification> missing =
+                    shown.stream().filter(thread -> !isMarked(thread)).toList();
+            List<Notification> next = new ArrayList<>(marked);
+            if (missing.isEmpty()) {
+                Set<String> ids = shown.stream().map(Notification::id).collect(Collectors.toSet());
+                next.removeIf(thread -> ids.contains(thread.id()));
+            } else {
+                next.addAll(missing);
             }
             return new Triage(next, Optional.empty(), running, Optional.empty());
         }
