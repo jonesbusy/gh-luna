@@ -218,7 +218,7 @@ public class Agents {
     /**
      * A conversation's tab: the agent's own interface in Herdr, read-only, beside gh-luna.
      *
-     * @param session the agent's id of the conversation, which gh-luna chose, or Codex
+     * @param session the conversation id, or the launch id while waiting for Codex
      * @param ready whether the agent takes a message now; otherwise it asks the user something first, in its tab
      */
     public record Opened(Tab tab, String session, boolean ready) {}
@@ -286,8 +286,8 @@ public class Agents {
         var identity = subject.map(about -> PaneIdentity.question(about, folder, AgentKind.CODEX, id));
         Terminal.Started started =
                 terminal.start(AgentKind.CODEX, folder, id, arguments, title, variables, focus, identity);
-        Tab tab = terminal.shown(started.tab(), session, identity);
-        return new Opened(tab, tab.thread().orElseThrow(), true);
+        Tab tab = terminal.shown(started.tab(), session);
+        return new Opened(tab, tab.thread().orElse(id), !tab.awaitingThread());
     }
 
     private Path codexHome() {
@@ -343,8 +343,8 @@ public class Agents {
         Terminal.Started started = terminal.start(
                 kind, real, task.session(), kind.writable(task.session()), kind.title(), variables, false, identity);
         if (kind.namesItsSessions()) {
-            Tab tab = terminal.shown(started.tab(), Optional.empty(), identity);
-            return new Opened(tab, tab.thread().orElseThrow(), true);
+            Tab tab = terminal.shown(started.tab(), Optional.empty());
+            return new Opened(tab, tab.thread().orElse(task.session()), !tab.awaitingThread());
         }
         return new Opened(started.tab(), task.session(), started.ready());
     }
@@ -378,6 +378,11 @@ public class Agents {
 
     // Following a tab, stopping its agent and closing it need no trust, and no folder: a pull that changed the agent
     // files, or a clone deleted since, must not leave an agent that cannot be stopped
+
+    /** Check a pending Codex tab without blocking the watch while the user answers. */
+    public Tab checkThread(Tab tab, Path folder) throws IOException {
+        return terminalBeside(folder).shown(tab, tab.thread());
+    }
 
     /** How the agent of {@code tab} stands, by Herdr. Not proof of a message's arrival nor of an answer's end. */
     public Tab.Look tabState(Tab tab, Path folder) throws IOException {

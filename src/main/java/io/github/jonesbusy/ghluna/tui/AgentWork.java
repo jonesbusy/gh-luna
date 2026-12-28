@@ -103,6 +103,8 @@ final class AgentWork {
 
         Tab.Sent send(Tab tab, Path folder, String text) throws IOException;
 
+        Tab checkThread(Tab tab, Path folder) throws IOException;
+
         Tab.Look tabState(Tab tab, Path folder) throws IOException;
 
         void stopTab(AgentKind kind, Tab tab, Path folder) throws IOException;
@@ -311,6 +313,11 @@ final class AgentWork {
             @Override
             public Tab.Sent send(Tab tab, Path folder, String text) throws IOException {
                 return tasks.send(tab, folder, text);
+            }
+
+            @Override
+            public Tab checkThread(Tab tab, Path folder) throws IOException {
+                return agents.checkThread(tab, folder);
             }
 
             @Override
@@ -884,7 +891,19 @@ final class AgentWork {
             Tab.State now;
             try {
                 Tab.Look look = tools.tabState(tab, folder);
-                now = look.state();
+                if (tab.awaitingThread() && look.state() != Tab.State.GONE) {
+                    Tab checked = tools.checkThread(tab, folder);
+                    if (!checked.awaitingThread()) {
+                        tab = checked;
+                        session = checked.thread();
+                        record = null;
+                        look = tools.tabState(tab, folder);
+                        answers.tabOpened(
+                                runId, new Agents.Opened(tab, session.orElseThrow(), look.state() == Tab.State.READY));
+                    }
+                }
+                // A launch still pending after Herdr returned needs the same focus hint as a blocked dialog.
+                now = look.state() == Tab.State.STARTING && !outbox.isEmpty() ? Tab.State.BLOCKED : look.state();
                 working = look.working();
                 if (look.changes() != changes) {
                     changes = look.changes();
@@ -920,7 +939,7 @@ final class AgentWork {
                     awaitExport();
                 }
                 read(true);
-                if (tab.owner().isPresent()) {
+                if (tab.owner().isPresent() || tab.awaitingThread()) {
                     if (tab.writable() && tools.gone(folder)) {
                         answers.worktreeGone(runId);
                     }
@@ -944,7 +963,7 @@ final class AgentWork {
             }
             if (lost) {
                 lost = false;
-                if (!dropped) {
+                if (!dropped && session.isPresent()) {
                     answers.tabOpened(runId, new Agents.Opened(tab, session.orElseThrow(), now != Tab.State.BLOCKED));
                 }
                 dropped = false;
@@ -1051,6 +1070,7 @@ final class AgentWork {
 
         /** Reads the record, unless reading it costs an export that is not due; {@code last} asks for one all the same. */
         private void read(boolean last) {
+            if (tab.awaitingThread()) return;
             if (!kind.exportsRecord()) {
                 readNow();
                 return;

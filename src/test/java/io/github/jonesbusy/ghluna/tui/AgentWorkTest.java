@@ -162,6 +162,13 @@ class AgentWorkTest {
             return result == null ? Tab.Sent.SENT : result;
         }
 
+        volatile Tab connected;
+
+        @Override
+        public Tab checkThread(Tab tab, Path folder) {
+            return connected == null ? tab : connected;
+        }
+
         @Override
         public Tab.Look tabState(Tab tab, Path folder) throws IOException {
             if (unavailable) throw new IOException("Herdr unavailable");
@@ -808,6 +815,30 @@ class AgentWorkTest {
         Thread.sleep(100);
         assertEquals(List.of("what?"), tools.sent);
         assertEquals(List.of("open new"), tools.calls);
+    }
+
+    @Test
+    void aPendingThreadCanBeFocusedAndCancelledBeforeApproval() throws InterruptedException {
+        for (boolean cancel : List.of(false, true)) {
+            FakeTools tools = new FakeTools();
+            Recorded answers = new Recorded();
+            AgentWork work = quick(tools, answers);
+            Tab pending = new Tab("w1:p4", "term_1", "luna-1", Optional.of("token"), Optional.empty(), true);
+            tools.state = Tab.State.BLOCKED;
+            work.talk(
+                    1, AgentKind.CODEX, CLONE, Optional.empty(), Optional.of(pending), Optional.of("what?"), "t", true);
+            eventually(() -> tools.calls.contains("focus w1:p4"));
+            assertTrue(tools.sent.isEmpty());
+            assertEquals(0, tools.reads.get());
+            if (cancel) work.stopTab(1);
+            tools.connected = new Tab("w1:p4", "term_1", "luna-1", Optional.of("updated"), Optional.of("thread"));
+            assertEquals("thread", answers.until(Agents.Opened.class).session());
+            tools.state = Tab.State.READY;
+            eventually(() -> tools.reads.get() > 0 && (cancel || !tools.sent.isEmpty()));
+            assertEquals(cancel ? List.of() : List.of("what?"), tools.sent);
+            assertFalse(tools.calls.contains("stop w1:p4"));
+            work.forget(1);
+        }
     }
 
     @Test

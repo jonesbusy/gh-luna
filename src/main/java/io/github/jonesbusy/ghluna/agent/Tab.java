@@ -11,9 +11,24 @@ import java.util.regex.Pattern;
  * @param terminal Herdr's id of the terminal in that pane, such as {@code term_66377bd538b1a2}
  * @param name the agent's name in Herdr, which gh-luna gave it
  * @param owner the identity on a managed pane, which says that it is gh-luna's
+ * @param awaitingThread whether Codex still has to show its new or requested conversation
  * @param thread the conversation the tab must show, for an agent whose title says which one it shows
  */
-public record Tab(String pane, String terminal, String name, Optional<String> owner, Optional<String> thread) {
+public record Tab(
+        String pane,
+        String terminal,
+        String name,
+        Optional<String> owner,
+        Optional<String> thread,
+        boolean awaitingThread) {
+
+    public Tab(String pane, String terminal, String name, Optional<String> owner, Optional<String> thread) {
+        this(pane, terminal, name, owner, thread, false);
+    }
+
+    Tab awaiting(Optional<String> resume) {
+        return new Tab(pane, terminal, name, owner, resume, true);
+    }
 
     /** How the agent of a tab stands, by Herdr: never proof that a message arrived or that an answer ended. */
     public enum State {

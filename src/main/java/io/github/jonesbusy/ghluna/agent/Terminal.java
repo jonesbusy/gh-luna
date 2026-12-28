@@ -33,10 +33,9 @@ interface Terminal {
             throws IOException;
 
     /**
-     * Wait for an agent that names its own conversations to show one: {@code session}, or a new one. The answer keeps it
-     * in {@link Tab#thread}. Close the tab when none shows.
+     * Bind the Codex thread once visible. A live startup dialog leaves a focusable tab for the watcher.
      */
-    Tab shown(Tab tab, Optional<String> session, Optional<PaneIdentity> identity) throws IOException;
+    Tab shown(Tab tab, Optional<String> session) throws IOException;
 
     /** Only agents with a Luna token are candidates for recovery. */
     List<AgentTasks.Recovered> owned() throws IOException;

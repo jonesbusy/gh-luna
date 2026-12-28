@@ -396,6 +396,16 @@ class AgentsTest {
     }
 
     @Test
+    void aStartupTimeoutKeepsOnlyTheExpectedAgentWaitingInItsOriginalPane() throws IOException {
+        Path calls = herdr(
+                inTurn(refusal("agent_not_found"), agent("w1:p7", "term_7", "blocked")), refusal("timeout"), PANE);
+        Agents.Opened opened = agents().openTab(AgentKind.CLAUDE, clone, Optional.empty(), "t", false);
+        assertFalse(opened.ready());
+        assertEquals(Tab.State.BLOCKED, agents().tabState(opened.tab(), clone).state());
+        assertFalse(Files.readString(calls).contains("pane close"));
+    }
+
+    @Test
     void anAgentWaitsForTheShellOfItsTab() throws IOException {
         Path tried = root.resolve("tried");
         Path calls = herdr(
@@ -420,7 +430,7 @@ class AgentsTest {
                 IOException.class, () -> agents().openTab(AgentKind.PI, clone, Optional.empty(), "t", false));
         assertEquals("pi did not start in its Herdr tab: it said no", refused.getMessage());
         List<String> seen = Files.readAllLines(calls);
-        assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(3, 5));
+        assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(seen.size() - 2, seen.size()));
     }
 
     @Test
@@ -533,6 +543,12 @@ class AgentsTest {
             assertEquals(5, Files.readAllLines(calls).size());
         }
         assertFalse(Files.exists(root.resolve("ran")));
+    }
+
+    @Test
+    void aClaudeStartupDialogCanStillBeIdle() throws IOException {
+        herdr(agent("w1:p7", "term_7", "idle").replace("}}}", ",\"interactive_ready\":false}}}"), "exit 1", "exit 1");
+        assertEquals(Tab.State.BLOCKED, agents().tabState(TAB, clone).state());
     }
 
     @Test
@@ -715,6 +731,30 @@ class AgentsTest {
     }
 
     @Test
+    void aTrustPromptKeepsTheTabUntilTheRequestedThreadAppears() throws IOException {
+        Path calls = herdr(
+                inTurn(refusal("agent_not_found"), codexAgent("Codex")),
+                refusal("agent_not_ready"),
+                "echo 'Folder access · Trust and continue'");
+        codexListing("echo '[]'");
+        Agents.Opened opened = agents().openTab(AgentKind.CODEX, clone, Optional.of(THREAD), "t", false);
+        Tab pending = opened.tab();
+        assertFalse(opened.ready());
+        assertEquals(Tab.State.BLOCKED, agents().tabState(pending, clone).state());
+        assertEquals(Tab.Sent.BLOCKED, agents().send(pending, clone, "question"));
+        assertEquals(pending, agents().checkThread(pending, clone));
+        assertTrue(Files.readAllLines(calls).stream()
+                .noneMatch(line ->
+                        line.contains("send-keys") || line.contains("pane close") || line.contains("agent prompt")));
+        herdr(codexAgent(title(OTHER, OTHER)), "exit 1", PANE);
+        assertEquals(Tab.State.GONE, agents().tabState(pending, clone).state());
+        herdr(codexAgent(title(THREAD, THREAD)).replace("term_7", "term_9"), "exit 1", PANE);
+        assertEquals(Tab.State.GONE, agents().tabState(pending, clone).state());
+        herdr(codexAgent(title(THREAD, "resumed")), "exit 1", PANE);
+        assertEquals(pending.showing(THREAD), agents().checkThread(pending, clone));
+    }
+
+    @Test
     void aCodexThatShowsNoThreadLeavesNoTabBehind() throws IOException {
         // It left on its own, as when its settings cannot be read
         Path calls = herdr(refusal("agent_not_found"), "echo '{}'", PANE);
@@ -818,6 +858,6 @@ class AgentsTest {
                 () -> herdr.start(AgentKind.PI, clone, "p1", List.of(), "t", Map.of(), false, Optional.empty()));
         assertEquals("Herdr did not answer in time", late.getMessage());
         List<String> seen = Files.readAllLines(calls);
-        assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(3, 5));
+        assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(seen.size() - 2, seen.size()));
     }
 }
