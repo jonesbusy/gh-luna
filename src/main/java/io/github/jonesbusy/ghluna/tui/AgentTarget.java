@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.util.Optional;
@@ -54,6 +55,34 @@ record AgentTarget(String context, OptionalInt row) {
                                 OptionalInt.of(item.number())));
             case ACTIONS, RELEASES -> Optional.empty();
         };
+    }
+
+    /**
+     * The review thread under the cursor of a pull request's diff, or of one of its commits': {@code a} asks about it
+     * alone, and is offered exactly where this is present.
+     */
+    static Optional<ReviewThread> thread(AppState state, int width) {
+        OpenRepo open = state.open();
+        if (state.screen() != Screen.REPOSITORY || open == null || open.path().isEmpty() || covered(state, width)) {
+            return Optional.empty();
+        }
+        Optional<PullPopup.Diff> diff = switch (state.detailPopup().orElse(null)) {
+            case PullPopup.Diff whole -> Optional.of(whole);
+            case PullPopup.Commits commits -> commits.diff();
+            case null, default -> Optional.empty();
+        };
+        return diff.filter(_ -> open.work().pull().flatMap(PullScreen::head).isPresent())
+                .filter(shown -> shown.files().isPresent() && !proposing(shown))
+                .flatMap(shown ->
+                        AppModel.threadAt(shown, DiffText.layout(shown, AppView.readerTextWidth(width), true)));
+    }
+
+    private static boolean proposing(PullPopup.Diff diff) {
+        return diff.threads()
+                        .filter(threads -> threads.deletion().isPresent()
+                                || threads.resolution().isPresent())
+                        .isPresent()
+                || diff.viewed().flatMap(PullPopup.Viewed::toggle).isPresent();
     }
 
     private static Optional<AgentTarget> opened(String context) {

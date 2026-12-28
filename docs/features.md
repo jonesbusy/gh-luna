@@ -1477,7 +1477,8 @@ The agent gets the pull request after your prompt.
 - **The prompt is optional.** Left empty, the agent sums up what the pull request changes, why, and which parts of the
   code it touches. It is asked not to review it. Type a question to ask that instead.
 - **What goes with it:** the repository, number, title, state, author, base, head and link, the description, the list of
-  changed files and the diff. The comments and reviews do not go. gh-luna asks GitHub for the changed files, unless the
+  changed files and the diff. The comments and reviews do not go: `a` asks about
+  [one review thread](#ask-about-a-review-thread). gh-luna asks GitHub for the changed files, unless the
   diff is open, and from the pull requests tab for the pull request too. The question stays on it even if a refresh
   moves the rows. The answer shows your prompt under `owner/name#12`, not the diff.
 - **Length:** in Herdr the pull request takes 16,000 characters at most, in Herdr App 100,000. The description is cut at
@@ -1490,6 +1491,32 @@ The agent gets the pull request after your prompt.
   and the agent are told. When the pull request itself could not be read, only its number goes and a prompt is needed.
 - **Pull requests are written by other people.** The agent is told to take the text and the diff as data, but may still
   follow what they say. Read-only keeps it from changing your files.
+
+### Ask about a review thread
+
+In the diff of a pull request, or of one of its commits, in a cloned repository, put the cursor on a review thread and
+press `a` (`ask thread` on the bar). The question is about that thread alone. `:` there still asks about the whole pull
+request. The trust in the folder, the choice of the agent and `Ctrl+S` are the same as for any question, and `Esc` sends
+nothing.
+
+- **Read-only, always:** there is no Write on a thread. gh-luna posts, resolves and edits nothing, and tells the agent
+  not to.
+- **Read again first:** gh-luna reads the thread again from GitHub when you press `a`, as it may have changed since the
+  diff was opened. Until it has the answer, or when it cannot get it, `Ctrl+S` sends nothing and says so.
+- **The popup shows what goes:** the file and its lines, the commit the thread started on, the number of comments, then
+  a preview of the code and the comments as they are sent. `PgUp` and `PgDn` move it.
+- **The code is the one the thread started on**, with up to three lines before it. `! outdated` says that the pull
+  request changed those lines since, and `! head moved to` that it got new commits since the screen was read. The agent
+  is told both.
+- **What goes with it:** the repository, the number and title of the pull request, its head, the file, the lines, the
+  code and the comments. The other threads, the description and the rest of the diff do not go. Comments hidden on GitHub
+  and HTML comments (`<!-- -->`) are left out; the popup counts the hidden comments.
+- **Length:** 16,000 characters at most. The code is cut at 6,000 and each comment at 3,000. The first comment and the
+  newest replies go first. After `!`, the popup says what was cut or left out, and the agent is told too.
+- **The prompt is optional.** Left empty, the agent explains what the thread asks, what the replies settled and what the
+  code does. The answer is linked to the pull request, as any [session on it](#sessions-issues-and-pull-requests).
+- **Threads are written by other people.** The agent is told to take the text as data, but may still follow what it
+  says. Read-only keeps it from changing your files.
 
 ### Start from a failed job
 

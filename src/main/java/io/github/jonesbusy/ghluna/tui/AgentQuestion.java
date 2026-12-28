@@ -63,7 +63,7 @@ public record AgentQuestion(
         boolean seen,
         Optional<InTab> inTab) {
 
-    private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})");
+    private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})(?: review thread)?");
 
     /** A previous question and the answer so far, including a turn still in progress when the user steered. */
     public record Exchange(String question, String answer) {}
@@ -855,7 +855,7 @@ public record AgentQuestion(
         if (text.startsWith(PROMPT_START) && at >= 0) {
             text = text.substring(at + QUESTION_MARK.length() + 3).strip();
         }
-        for (String mark : List.of(IssueBrief.MARK, JobBrief.MARK, PullBrief.MARK)) {
+        for (String mark : List.of(IssueBrief.MARK, JobBrief.MARK, PullBrief.MARK, ThreadBrief.MARK)) {
             int added = text.indexOf("\n" + mark);
             if (added >= 0) {
                 text = text.substring(0, added).strip();

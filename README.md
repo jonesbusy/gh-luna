@@ -75,7 +75,7 @@ confirm it.
   add, open and remove worktrees, several at once (`Y`). Pick any of a repository's forks in a popup (`F`, yours and your organisations' first). From the list, sync forks, delete your forks or the clones of
   repositories GitHub no longer has, archive, change visibility, star or unstar, on one repository or up to 20 marked
   ones.
-- **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments (`e` edits your own), and the issues they close (`K` links or unlinks one by hand, as GitHub's Development sidebar does). Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
+- **Pull requests:** the author's association with the repository (first-time contributor, member, ...), reviews and who is asked for one, checks, diff (with the files in conflict with the base branch, and a cursor that opens a line or a range on GitHub with `o`, review threads under their lines, `c` to post a review comment on a line or a range, or `e` and `Delete` on your own, `R` to reply in a thread, `x` to resolve it, `a` to ask a coding agent about it in a clone, and `v` to mark a file as viewed), commits (each with its own diff and whether GitHub verifies its signature), comments (`e` edits your own), and the issues they close (`K` links or unlinks one by hand, as GitHub's Development sidebar does). Write a review (`w`: comment, approve or request changes, with a summary and the line comments kept for it), approve (or withdraw your approval or change request), merge (with auto-merge),
   ask users and teams to review it or withdraw a request (`Q`), check it out in your clone, from a fork too (`s`), update the branch (merge commit or rebase), move it onto another base branch (`B`), delete it once merged, revert it once merged, toggle draft, close or reopen, re-run a flaky check, or ask Copilot
   for a review.
 - **Stacked pull requests:** a pull request in a GitHub stack shows its place in the lists (`⧉ 3/5`), and its stack
@@ -133,6 +133,9 @@ confirm it.
 - **Sum up a pull request** with `:` on it, on its row or in its diff, or ask your own question about it. The agent gets its
   description and its diff, reads the clone and changes nothing. See
   [ask about a pull request](docs/features.md#ask-about-a-pull-request).
+- **Ask about a review thread** with `a` on it in the diff: the agent gets that thread alone, with its code and its
+  comments, and the popup previews them. See
+  [ask about a review thread](docs/features.md#ask-about-a-review-thread).
 - **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
 - **Follow the agents:** the issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it

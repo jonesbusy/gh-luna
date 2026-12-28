@@ -337,7 +337,27 @@ final class AgentView {
      * say what a mode does and which log or diff goes.
      */
     static int agentEditorRows(AgentPopup.Asking asking, int height) {
+        if (asking.onThread()) {
+            return Math.clamp(threadRows(height) / 3, 1, 4);
+        }
         return Math.max(1, height - 7 - (asking.switchable() ? 1 : 0) - (asking.onJob() || asking.sumsUp() ? 1 : 0));
+    }
+
+    /**
+     * Rows the question and the preview of a review thread share: the popup less its borders, the thread, its revision,
+     * what goes, the mode, the preview's heading and the footer.
+     */
+    private static int threadRows(int height) {
+        return Math.max(2, height - 10);
+    }
+
+    /** Rows of the preview of a review thread, under the question. */
+    static int agentPreviewRows(int height) {
+        return Math.max(1, threadRows(height) - Math.clamp(threadRows(height) / 3, 1, 4));
+    }
+
+    static int agentPreviewWidth(int width) {
+        return Math.max(8, agentTextWidth(width) - 1);
     }
 
     /** Rows of the answer: the popup less its borders, the state, the question and the footer. */
@@ -552,7 +572,10 @@ final class AgentView {
                 theme.label());
         wrap(text, dialogWidth - 5).forEach(row -> rows.add(lineElement(padded(row))));
         String title = looking.context()
-                .filter(context -> IssueBrief.about(context) || JobBrief.about(context) || PullBrief.about(context))
+                .filter(context -> IssueBrief.about(context)
+                        || JobBrief.about(context)
+                        || PullBrief.about(context)
+                        || ThreadBrief.about(context))
                 .map(context -> "Ask an agent · " + context)
                 .orElse(preparing ? "Delegate" : "Ask an agent");
         return view.popup(" " + title + " ", rows).width(dialogWidth).length(rows.size() + 2);
@@ -806,7 +829,7 @@ final class AgentView {
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
-                (editor.onIssue() || editor.sumsUp()
+                (editor.onIssue() || editor.sumsUp() || editor.onThread()
                                 ? editor.delegation().orElseThrow().context() + " of "
                                 : editor.onJob()
                                         ? "A failed job of "
@@ -841,6 +864,7 @@ final class AgentView {
         Optional<JobBrief> job = JobBrief.of(state, asking);
         Optional<PullBrief> pull = PullBrief.of(state, asking);
         boolean reading = PullBrief.pending(state, asking);
+        Optional<ThreadBrief.Read> thread = ThreadBrief.of(state.agents(), asking);
         String agent = asking.kind().title();
         int room = agentTextWidth(width);
         if (asking.onIssue()) {
@@ -850,6 +874,8 @@ final class AgentView {
             elements.add(lineElement(agentJobLine(job, room)));
         } else if (asking.sumsUp()) {
             elements.add(lineElement(agentPullLine(context, pull, room)));
+        } else if (asking.onThread()) {
+            threadLines(thread, room).forEach(row -> elements.add(lineElement(row)));
         } else {
             String about = context.isEmpty() ? "" : " · " + context;
             elements.add(lineElement(Line.from(
@@ -857,7 +883,10 @@ final class AgentView {
                     Span.styled(agent, Style.EMPTY.bold()),
                     Span.styled(cut(about, room - agent.length() - 8), theme.label()))));
         }
-        boolean optional = (brief.isPresent() || job.isPresent() || pull.isPresent())
+        boolean optional = (brief.isPresent()
+                        || job.isPresent()
+                        || pull.isPresent()
+                        || thread.flatMap(ThreadBrief.Read::brief).isPresent())
                 && asking.edit().text().isBlank();
         if (asking.switchable()) {
             elements.add(lineElement(agentModesLine(asking)));
@@ -872,7 +901,13 @@ final class AgentView {
         } else if (asking.sumsUp()) {
             elements.add(lineElement(agentDiffLine(pull, reading, room)));
         }
-        elements.add(lines(window(editor.rows(), editor.cursorRow(), agentEditorRows(asking, height))));
+        List<Line> typed = window(editor.rows(), editor.cursorRow(), agentEditorRows(asking, height));
+        if (asking.onThread()) {
+            elements.add(lines(typed, agentEditorRows(asking, height)));
+            addPreview(elements, thread, width, height);
+        } else {
+            elements.add(lines(typed));
+        }
         Line footer;
         if (asking.discarding()) {
             footer = view.warningLine("Esc again drops your question; ctrl+s sends it");
@@ -893,6 +928,9 @@ final class AgentView {
                     + asking.repo().fullName() + " ";
         } else if (asking.sumsUp()) {
             title = " Ask " + agent + " about " + PullBrief.named(asking.repo(), context) + " ";
+        } else if (asking.onThread()) {
+            title = " Explain a review thread with " + agent + " · "
+                    + asking.repo().fullName() + " ";
         } else if (asking.write()) {
             title = " Delegate · " + asking.repo().fullName() + " ";
         }
@@ -972,6 +1010,63 @@ final class AgentView {
         return Line.from(
                 Span.styled(" PR     ", theme.label()),
                 Span.styled(cut(context.substring("PR ".length()) + " " + title, room - 8), Style.EMPTY.bold()));
+    }
+
+    /** The review thread: its file and lines, the commit it started on, and what of it goes. */
+    private List<Line> threadLines(Optional<ThreadBrief.Read> thread, int room) {
+        Optional<ThreadBrief> brief = thread.flatMap(ThreadBrief.Read::brief);
+        if (brief.isEmpty()) {
+            String why = thread.flatMap(ThreadBrief.Read::failure)
+                    .map(message -> "✗ " + TerminalText.clean(message).strip())
+                    .orElse("⋯ reading it");
+            return List.of(
+                    Line.from(Span.styled(" Thread ", theme.label()), Span.raw(cut(why, room - 8))),
+                    line(" Rev", theme.label()),
+                    line(" Sent", theme.label()));
+        }
+        ThreadBrief read = brief.get();
+        Style warning = Style.EMPTY.fg(theme.warning());
+        String state = " · " + read.state();
+        return List.of(
+                Line.from(
+                        Span.styled(" Thread ", theme.label()),
+                        Span.styled(cutStart(read.place(), room - 8 - state.length()), Style.EMPTY.bold()),
+                        Span.styled(state, theme.label())),
+                Line.from(
+                        Span.styled(" Rev    ", theme.label()),
+                        Span.styled(
+                                cut(read.revision(), room - 8),
+                                read.outdated() || read.moved() ? warning : theme.label())),
+                Line.from(
+                        Span.styled(" Sent   ", theme.label()),
+                        Span.styled(cut(read.sent(), room - 8), read.whole() ? theme.label() : warning)));
+    }
+
+    /** A long path keeps its end, which names the file and the lines. */
+    private static String cutStart(String text, int room) {
+        int from = 0;
+        while (from < text.length() && CharWidth.of(text.substring(from)) + (from > 0 ? 1 : 0) > room) {
+            from = text.offsetByCodePoints(from, 1);
+        }
+        return from == 0 ? text : "…" + text.substring(from);
+    }
+
+    /** The code and the comments of the thread as they are sent, under the question. */
+    private void addPreview(List<Element> elements, Optional<ThreadBrief.Read> thread, int width, int height) {
+        int visible = agentPreviewRows(height);
+        List<String> rows = thread.flatMap(ThreadBrief.Read::brief)
+                .map(brief -> brief.preview(agentPreviewWidth(width)))
+                .orElse(List.of());
+        int start = Math.min(thread.map(ThreadBrief.Read::scroll).orElse(0), Math.max(0, rows.size() - visible));
+        int end = Math.min(rows.size(), start + visible);
+        String position =
+                rows.size() > visible ? " · lines %d–%d of %d · pgup/pgdn".formatted(start + 1, end, rows.size()) : "";
+        elements.add(lineElement(line(" Preview" + position, theme.label())));
+        elements.add(lines(
+                rows.subList(start, end).stream()
+                        .map(row -> Line.from(Span.raw(" " + row)))
+                        .toList(),
+                visible));
     }
 
     /** How much of the diff goes with the question, and which files do not. */

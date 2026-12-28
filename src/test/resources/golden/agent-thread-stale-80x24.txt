@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ Explain a review thread with Claude Code · octocat/gh-luna ──────────────╮─╮
+│ │ Thread src/App.java lines 11–12 · unresolved                             │ │
+│ │ Rev    abc123 · ! outdated · ! head moved to def4567                     │ │
+│ │ Sent   2 comments                                                        │ │
+│ │ Mode   Read-only · /work/gh-luna                                         │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│ Preview · lines 1–10 of 12 · pgup/pgdn                                   │─╯
+╭ │ Diff it started on (> marks its lines):                                  │─╮
+│ │    two();                                                                │ │
+│ │        void run() {                                                      │ │
+│ │   -    old();                                                            │ │
+│ │ > +    thing();                                                          │ │
+│ │ > +    more();                                                           │ │
+╰─│                                                                          │─╯
+  │ Comment by bob on 2026-05-04:                                            │
+  │ Why more()?                                                              │
+  │                                                                          │
+  │ ctrl+s explain · prompt optional · esc cancel                            │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ctrl+s  explain  enter  new line  ↑↓←→  move  esc  cancel           ⋯ loading

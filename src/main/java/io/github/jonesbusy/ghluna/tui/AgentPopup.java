@@ -222,9 +222,9 @@ public sealed interface AgentPopup {
             return new Asking(repo, folder, installed, kind, follows, edit, false, note, tabs, Optional.of(plan));
         }
 
-        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with. */
+        /** Whether Tab switches the mode: a follow-up keeps the one its conversation began with, a thread is read-only. */
         boolean switchable() {
-            return tabs && delegation.isPresent() && follows.isEmpty();
+            return tabs && delegation.isPresent() && follows.isEmpty() && !onThread();
         }
 
         /** Whether this is about an issue, rather than replies in a conversation that began on one. */
@@ -240,6 +240,11 @@ public sealed interface AgentPopup {
         /** Whether this is a read-only question about a pull request, which carries it with its diff. Write does not. */
         boolean sumsUp() {
             return !write() && about(PullBrief::about);
+        }
+
+        /** Whether this is about a review thread: always read-only, as Write has no use for a conversation. */
+        boolean onThread() {
+            return about(ThreadBrief::about);
         }
 
         private boolean about(Predicate<String> kind) {
@@ -258,13 +263,16 @@ public sealed interface AgentPopup {
             if (about(PullBrief::about)) {
                 return "sum up";
             }
-            return onIssue() || onJob() ? "explain" : "ask";
+            return onIssue() || onJob() || onThread() ? "explain" : "ask";
         }
 
-        /** What an empty prompt asks for, on an issue, a failed job or a pull request. */
+        /** What an empty prompt asks for, on an issue, a failed job, a pull request or a review thread. */
         String unwritten() {
             if (sumsUp()) {
                 return PullBrief.READ;
+            }
+            if (onThread()) {
+                return ThreadBrief.READ;
             }
             if (onJob()) {
                 return write() ? JobBrief.WRITE : JobBrief.READ;

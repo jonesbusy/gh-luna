@@ -28,6 +28,7 @@ import java.util.stream.Stream;
  * @param pull the changed files of the pull request the popup was opened on, dropped when it closes
  * @param item the pull request or the issue of the row the popup was opened on, read for the question; empty when it was
  *     opened on the item's own screen. Dropped with the popup
+ * @param thread the review thread read for a question about it. Dropped with the popup
  * @param checkouts what git said of the folder of each run, by that folder: read off the screen's thread
  */
 public record AgentState(
@@ -37,6 +38,7 @@ public record AgentState(
         AgentList list,
         Optional<PullBrief.Files> pull,
         Optional<DetailScreen> item,
+        Optional<ThreadBrief.Read> thread,
         Map<Path, Checkout> checkouts) {
 
     /** How many runs may go at once. Past it gh-luna says so, and queues nothing. */
@@ -53,6 +55,7 @@ public record AgentState(
             Optional.empty(),
             Optional.empty(),
             AgentList.INITIAL,
+            Optional.empty(),
             Optional.empty(),
             Optional.empty(),
             Map.of());
@@ -319,15 +322,20 @@ public record AgentState(
                 list,
                 value.isEmpty() ? Optional.empty() : pull,
                 value.isEmpty() ? Optional.empty() : item,
+                value.isEmpty() ? Optional.empty() : thread,
                 checkouts);
     }
 
     AgentState withPull(PullBrief.Files value) {
-        return new AgentState(runs, popup, chosen, list, Optional.of(value), item, checkouts);
+        return new AgentState(runs, popup, chosen, list, Optional.of(value), item, thread, checkouts);
     }
 
     AgentState withItem(DetailScreen value) {
-        return new AgentState(runs, popup, chosen, list, pull, Optional.of(value), checkouts);
+        return new AgentState(runs, popup, chosen, list, pull, Optional.of(value), thread, checkouts);
+    }
+
+    AgentState withThread(ThreadBrief.Read value) {
+        return new AgentState(runs, popup, chosen, list, pull, item, Optional.of(value), checkouts);
     }
 
     <T extends DetailScreen> Optional<T> item(Class<T> kind) {
@@ -335,7 +343,7 @@ public record AgentState(
     }
 
     AgentState withChosen(AgentKind value) {
-        return new AgentState(runs, popup, Optional.of(value), list, pull, item, checkouts);
+        return new AgentState(runs, popup, Optional.of(value), list, pull, item, thread, checkouts);
     }
 
     /** {@code found} replaces what git said before of the same folders; those of runs off the list are dropped. */
@@ -343,31 +351,38 @@ public record AgentState(
         Map<Path, Checkout> next = new HashMap<>(checkouts);
         next.putAll(found);
         next.keySet().retainAll(runs.stream().map(AgentQuestion::folder).toList());
-        return new AgentState(runs, popup, chosen, list, pull, item, next);
+        return new AgentState(runs, popup, chosen, list, pull, item, thread, next);
     }
 
     AgentState withList(AgentList value) {
-        return new AgentState(runs, popup, chosen, value, pull, item, checkouts);
+        return new AgentState(runs, popup, chosen, value, pull, item, thread, checkouts);
     }
 
     /** {@code run} replaces the run of the same id; a run removed meanwhile stays removed. */
     AgentState with(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.replaceAll(each -> each.id() == run.id() ? run : each);
-        return new AgentState(kept, popup, chosen, list, pull, item, checkouts);
+        return new AgentState(kept, popup, chosen, list, pull, item, thread, checkouts);
     }
 
     /** A new run, beside the others: the runs that ended stay, with their answers. */
     AgentState started(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.add(run);
-        return new AgentState(kept, popup, chosen, list, pull, item, checkouts);
+        return new AgentState(kept, popup, chosen, list, pull, item, thread, checkouts);
     }
 
     /** The run of {@code id} off the list, with its answer. */
     AgentState without(long id) {
         return new AgentState(
-                runs.stream().filter(run -> run.id() != id).toList(), popup, chosen, list, pull, item, checkouts);
+                runs.stream().filter(run -> run.id() != id).toList(),
+                popup,
+                chosen,
+                list,
+                pull,
+                item,
+                thread,
+                checkouts);
     }
 
     /** Every run that ended counts as seen: the agents screen shows how each one ended. */
@@ -381,6 +396,7 @@ public record AgentState(
                 list,
                 pull,
                 item,
+                thread,
                 checkouts);
     }
 }

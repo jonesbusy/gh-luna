@@ -418,18 +418,23 @@ public final class KeyMap {
      * resolves or unresolves), a file GitHub said is viewed or not ({@code v}), and whether {@code w} writes a review.
      *
      * @param thread whether the thread is resolved, when the cursor is on one
+     * @param asks whether {@code a} asks a coding agent about that thread
      * @param viewed whether the file is viewed, when the cursor is on one
      */
-    public record DiffSpot(Optional<Boolean> thread, Optional<Boolean> viewed, boolean review) {
-        public static final DiffSpot NONE = new DiffSpot(Optional.empty(), Optional.empty(), false);
+    public record DiffSpot(Optional<Boolean> thread, boolean asks, Optional<Boolean> viewed, boolean review) {
+        public static final DiffSpot NONE = new DiffSpot(Optional.empty(), false, Optional.empty(), false);
 
-        /** The keys of the spot, in words: reply and resolve on a thread, viewed on a file, review anywhere. */
+        /** The keys of the spot, in words: ask about, reply and resolve on a thread, viewed on a file, review anywhere. */
         public List<Hint> hints() {
             List<Hint> result = new ArrayList<>();
+            if (asks) {
+                result.add(ASK_THREAD_HINT);
+            }
             thread.ifPresent(resolved -> {
                 result.add(new Hint("R", "reply"));
                 result.add(new Hint("x", resolved ? "unresolve" : "resolve"));
             });
+
             viewed.ifPresent(seen -> result.add(new Hint("v", seen ? "unview" : "viewed")));
             return result;
         }
@@ -480,13 +485,17 @@ public final class KeyMap {
                 result.add(new Hint("w", "review"));
             }
             result.add(marked && hint.key().equals("esc") ? new Hint("esc", "drop range") : hint);
+            // Beside the question about the whole pull request, where a narrow bar keeps it
+            if (spot.asks() && hint.equals(AGENT_HINT)) {
+                result.add(ASK_THREAD_HINT);
+            }
             if (comments && hint.key().equals("space")) {
                 result.add(new Hint("c", "comment"));
                 if (onOwnComment) {
                     result.add(new Hint("e", "edit"));
                     result.add(new Hint("del", "delete"));
                 }
-                result.addAll(spot.hints());
+                spot.hints().stream().filter(each -> !result.contains(each)).forEach(result::add);
             }
         }
         return List.copyOf(result);
@@ -504,6 +513,8 @@ public final class KeyMap {
             new Hint("q", "quit"));
 
     private static final Hint AGENT_HINT = new Hint(":", "ask agent");
+
+    private static final Hint ASK_THREAD_HINT = new Hint("a", "ask thread");
 
     /**
      * The diff of a pull request of a cloned repository: : asks a coding agent about it. It comes before the comment
@@ -2230,7 +2241,7 @@ public final class KeyMap {
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
-                            new Hint(": ; n", "Ask an agent in a clone; agents (n asks)"),
+                            new Hint(": ; n a", "Ask in a clone; agents (n asks); diff thread"),
                             new Hint("tab", "Switch read/write in the Herdr agent popup"))),
             new HelpSection(
                     "Open and change",

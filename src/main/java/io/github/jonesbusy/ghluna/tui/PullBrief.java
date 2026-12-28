@@ -88,7 +88,7 @@ final class PullBrief {
 
     /** Whether {@code context} is a pull request's {@link #label}. */
     static boolean about(String context) {
-        return context.startsWith(LABEL);
+        return context.startsWith(LABEL) && !ThreadBrief.about(context);
     }
 
     /** The pull request in a question, from its {@link #label}: {@code owner/name#12}. */

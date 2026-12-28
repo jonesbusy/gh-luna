@@ -331,7 +331,9 @@ cost: the question, the name of the repository, and the files of the clone the a
 issue, the issue goes too: its title, state, author, labels, link, description and comments (see
 [start from an issue](features.md#start-from-an-issue)). Asked in Read-only from a
 pull request or its diff, the pull request goes too: its title, state, author, base, head, link, description, changed
-files and diff, cut to a limit (see [ask about a pull request](features.md#ask-about-a-pull-request)). Asked from the log of a failed job, the end of the failed
+files and diff, cut to a limit (see [ask about a pull request](features.md#ask-about-a-pull-request)). Asked with `a` from a review
+thread, that thread goes: its file, lines, code, commits and visible comments, with the number and title of the pull
+request, cut to a limit (see [ask about a review thread](features.md#ask-about-a-review-thread)). Asked from the log of a failed job, the end of the failed
 step's log goes, with any secret GitHub did not mask in it, and the names of the workflow, job, step, branch and pull
 request (see [start from a failed job](features.md#start-from-a-failed-job)). Steering instructions and
 replies (`R`) go to the same agent, which keeps the conversation. In Herdr, what you type in the conversation's tab goes the same way.
