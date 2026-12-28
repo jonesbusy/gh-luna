@@ -88,13 +88,13 @@ public class ActionsClient {
                 + workflowId.map(id -> "workflows/" + id + "/runs").orElse("runs");
         JsonNode answer = http.send("GET", base + "?per_page=" + RUNS_LIMIT, Optional.empty());
         List<WorkflowRun> runs = new ArrayList<>();
-        answer.path("workflow_runs").forEach(node -> runs.add(run(node)));
+        answer.path("workflow_runs").forEach(node -> runs.add(run(repo, node)));
         return runs;
     }
 
     /** Blocking. One run as it is now, also when it is too old to be among the latest ones. */
     public WorkflowRun run(RepoRef repo, long runId) throws IOException {
-        return run(http.send("GET", "/repos/" + repo.fullName() + "/actions/runs/" + runId, Optional.empty()));
+        return run(repo, http.send("GET", "/repos/" + repo.fullName() + "/actions/runs/" + runId, Optional.empty()));
     }
 
     /**
@@ -187,7 +187,7 @@ public class ActionsClient {
         return text(http.send("GET", "/repos/" + repo.fullName(), Optional.empty()), "default_branch");
     }
 
-    static WorkflowRun run(JsonNode node) {
+    static WorkflowRun run(RepoRef repo, JsonNode node) {
         String status = text(node, "status");
         String conclusion = text(node, "conclusion");
         Instant started = instant(node, "run_started_at");
@@ -209,15 +209,14 @@ public class ActionsClient {
                 node.path("head_repository").path("full_name").asText(""),
                 text(node, "head_sha"),
                 text(node, "path"),
-                origin(node));
+                origin(repo, node));
     }
 
     /** Copilot cloud agent commits in the name of the user who asked, and names itself as co-author. */
-    private static WorkflowRun.Origin origin(JsonNode node) {
+    private static WorkflowRun.Origin origin(RepoRef repo, JsonNode node) {
         String head = node.path("head_repository").path("full_name").asText("");
-        if (head.isEmpty()
-                || !head.equalsIgnoreCase(
-                        node.path("repository").path("full_name").asText(""))) {
+        String base = node.path("repository").path("full_name").asText("");
+        if (head.isEmpty() || !head.equalsIgnoreCase(base.isBlank() ? repo.fullName() : base)) {
             return WorkflowRun.Origin.FORK;
         }
         JsonNode commit = node.path("head_commit");
@@ -244,7 +243,7 @@ public class ActionsClient {
                         + "&status=action_required&per_page=" + PAGE_LIMIT,
                 Optional.empty());
         List<WorkflowRun> runs = new ArrayList<>();
-        answer.path("workflow_runs").forEach(node -> runs.add(run(node)));
+        answer.path("workflow_runs").forEach(node -> runs.add(run(repo, node)));
         if (runs.isEmpty()) {
             return Optional.empty();
         }

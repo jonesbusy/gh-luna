@@ -224,10 +224,14 @@ class RunApprovalTest {
     // The actions tab
 
     private static AppModel actionsWithHeldRun() {
+        return actionsWithHeldRun(held(901, "CI"));
+    }
+
+    private static AppModel actionsWithHeldRun(WorkflowRun run) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadRuns load = assertInstanceOf(Effect.LoadRuns.class, model.update(Command.TAB_ACTIONS));
         List<WorkflowRun> runs = new ArrayList<>(ActionsTest.runs());
-        runs.addFirst(held(901, "CI"));
+        runs.addFirst(run);
         model.onRuns(load.requestId(), runs);
         return model;
     }
@@ -319,6 +323,9 @@ class RunApprovalTest {
                 RunApprovalText.cautions(approval(Optional.of(List.of())), true).stream()
                         .noneMatch(caution -> caution.text().contains("secrets")),
                 "a fork's run gets none");
+
+        Effect.RunPull run = assertInstanceOf(Effect.RunPull.class, model.update(Command.OPEN));
+        assertEquals(Optional.of(new PullChange.ApproveRuns(copilotApproval())), run.change());
     }
 
     @Test
@@ -363,10 +370,12 @@ class RunApprovalTest {
         checks.update(Command.CHECKS);
         assertEquals(new Effect.OpenUrl(page), checks.update(Command.OPEN_BROWSER));
 
-        AppModel tab = actionsWithHeldRun();
+        AppModel tab = actionsWithHeldRun(copilotApproval().runs().getFirst());
         Effect.LoadRunApproval load = assertInstanceOf(Effect.LoadRunApproval.class, tab.update(Command.APPROVE));
+        assertEquals(WorkflowRun.Origin.COPILOT, load.run().origin());
         tab.onRunApproval(load.requestId(), copilotApproval());
         Effect.ApproveRuns approve = assertInstanceOf(Effect.ApproveRuns.class, tab.update(Command.OPEN));
+        assertEquals(copilotApproval(), approve.approval());
         tab.onRunsApproveRefused(approve.requestId(), "Refused");
         assertEquals(new Effect.OpenUrl(page), tab.update(Command.OPEN_BROWSER));
     }
