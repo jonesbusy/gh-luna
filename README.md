@@ -12,7 +12,7 @@
 
 </div>
 
-![gh-luna demo: comment on and merge a pull request, then open an issue](docs/demo/gh-luna.gif)
+![gh-luna demo: merge a pull request, read a job log, open an issue, hand it to a coding agent, then follow three agents](docs/demo/gh-luna.gif)
 
 gh-luna shows your own work across every repository, then lets you dive into any repository's pull requests, issues,
 workflow runs and releases without leaving the terminal. It reads freely and changes something only after you
