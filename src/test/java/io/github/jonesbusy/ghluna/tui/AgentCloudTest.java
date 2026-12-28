@@ -242,6 +242,18 @@ class AgentCloudTest {
     }
 
     @Test
+    void aTaskWithoutABranchOrAPullRequestMayBeASyncedCliSession() {
+        AppModel model = listed();
+        select(model, "waiting");
+        assertEquals("✦ task", selected(model).agentName());
+        assertEquals("Copilot task", selected(model).place());
+        select(model, "task");
+        assertEquals("✦ cloud", selected(model).agentName());
+        select(model, "review");
+        assertEquals("✦ review", selected(model).agentName(), "a review is never a session of the CLI");
+    }
+
+    @Test
     void anAnswerOfAnOlderLookIsDropped() {
         AppModel model = overview();
         Effect.CheckAgents old = opened(model);

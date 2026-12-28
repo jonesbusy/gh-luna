@@ -8,7 +8,15 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
 
     /** What it runs as, in full: the coding agent and the reviewer are not the same. */
     public String place() {
-        return review() ? "Copilot review" : "Copilot cloud";
+        if (review()) {
+            return "Copilot review";
+        }
+        return originKnown() ? "Copilot cloud" : "Copilot task";
+    }
+
+    /** GitHub lists a synced Copilot CLI session as a task too: only a branch or a pull request shows the coding agent. */
+    boolean originKnown() {
+        return review() || run.pull().isPresent() || run.branch().isPresent();
     }
 
     boolean followUp() {
@@ -78,7 +86,10 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
 
     @Override
     public String agentName() {
-        return review() ? "✦ review" : "✦ cloud";
+        if (review()) {
+            return "✦ review";
+        }
+        return originKnown() ? "✦ cloud" : "✦ task";
     }
 
     @Override
