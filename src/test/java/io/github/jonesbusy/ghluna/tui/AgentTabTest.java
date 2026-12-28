@@ -163,6 +163,23 @@ class AgentTabTest {
     }
 
     @Test
+    void anAnswerWhoseQuestionWasCutFromTheRecordKeepsItsNameAndEnds() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.agents()
+                .onAgentRecorded(
+                        id, new Conversation(List.of(turn("", "Still.", Ending.ANSWERING)), true, Optional.empty()));
+        assertEquals(Status.WORKING, run(model).status());
+
+        model.agents()
+                .onAgentRecorded(
+                        id, new Conversation(List.of(turn("", "All good.", Ending.DONE)), true, Optional.empty()));
+        assertEquals(Status.DONE, run(model).status());
+        assertEquals("How is it built?", run(model).question());
+        assertEquals("All good.", run(model).answer());
+    }
+
+    @Test
     void messagesTypedInTheTabShowHereWithTheirAnswers() {
         AppModel model = answered();
         long id = run(model).id();

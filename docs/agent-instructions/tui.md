@@ -469,6 +469,8 @@
   read when `Tab.Look.changes`, Herdr's counter, moved, no closer than `EXPORT_GAP` and at least every `BACKSTOP`; `onAgentRecorded` rebuilds the question, the answer and the state from
   it (`AgentQuestion.fromTab`), so the messages typed in the tab show too. Herdr's state only sets `blocked`
   (`Status.NEEDS_YOU`) or a tab `GONE`: never resend because of it.
+  Only the last `RecordReader.MAX_BYTES` of a record are read. When no question is left in them, `AgentRecord` goes on
+  with the turn of the question known last, so a very long answer still ends.
   Once the agent is idle for `SETTLED` after a message, `onTabSettled`
   fails a run with a message still `pending`: its delivery is unknown, until its turn shows. Anything that ends a wait goes
   through `InTab.givenUp`, so no text is lost. `Terminal.prompt` throws only when nothing was typed, else it answers

@@ -121,7 +121,10 @@ public final class RecordReader {
             case CODEX -> new CodexRecord(write);
             case PI, OPENCODE -> new PiRecord();
         };
-        Conversation read = record.lines(tail.text().lines().toList(), tail.cut());
+        String asked = last.flatMap(Conversation::last)
+                .map(Conversation.Turn::question)
+                .orElse("");
+        Conversation read = record.lines(tail.text().lines().toList(), tail.cut(), asked);
         stamp = Optional.of(now);
         return Optional.of(read);
     }

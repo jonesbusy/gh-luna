@@ -766,7 +766,10 @@ public record AgentQuestion(
         } else if (!turns.isEmpty()) {
             turns.subList(0, turns.size() - 1).forEach(each -> before.add(exchange(each)));
             last = Optional.of(turns.getLast());
-            asked = shown(last.get().question());
+            // Empty when a long record was cut after it: what named the run so far stays
+            if (!last.get().question().isBlank()) {
+                asked = shown(last.get().question());
+            }
             said = TerminalText.clean(last.get().answer());
         }
         String asks = "it asks you in its Herdr tab: t goes there";

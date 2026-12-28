@@ -19,6 +19,15 @@ abstract class AgentRecord {
 
     private final List<Conversation.Turn> turns = new ArrayList<>();
     private boolean open;
+
+    /** Whether the record's start is missing, and the question asked last as an earlier read showed it. */
+    private boolean cut;
+
+    private String known = "";
+
+    /** Whether the open turn is one whose question is in the missing part. */
+    private boolean resumed;
+
     private String question = "";
     private final List<String> blocks = new ArrayList<>();
     private Ending ending = Ending.ANSWERING;
@@ -26,8 +35,13 @@ abstract class AgentRecord {
     private String message = "";
     private Optional<String> refusal = Optional.empty();
 
-    /** Reads lines that hold one JSON object each. */
-    final Conversation lines(List<String> lines, boolean cut) {
+    /**
+     * Reads lines that hold one JSON object each. When the record is {@code cut} and holds no question any more, the
+     * turn it goes on with is the one of {@code known}, the question asked last: how it ends must not be missed.
+     */
+    final Conversation lines(List<String> lines, boolean cut, String known) {
+        this.cut = cut;
+        this.known = known;
         for (String line : lines) {
             JsonNode entry = parse(line);
             if (entry.isObject()) {
@@ -65,14 +79,28 @@ abstract class AgentRecord {
         if (text.isBlank()) {
             return;
         }
+        if (resumed) {
+            // Cut short, and older than a question the record holds: left out like the turns before it
+            open = false;
+        }
         close();
         open = true;
         question = text.strip();
     }
 
+    /** Whether a turn is open for what the agent did, once the one the cut went through is taken up. */
+    private boolean inTurn() {
+        if (!open && cut && turns.isEmpty()) {
+            open = true;
+            resumed = true;
+            question = known;
+        }
+        return open;
+    }
+
     /** A block of the answer: blocks are paragraphs apart. */
     final void text(String text) {
-        if (!open || text.isBlank()) {
+        if (text.isBlank() || !inTurn()) {
             return;
         }
         blocks.add(text.strip());
@@ -81,7 +109,7 @@ abstract class AgentRecord {
     }
 
     final void tool(String name, JsonNode input) {
-        if (!open) {
+        if (!inTurn()) {
             return;
         }
         tool = Optional.of(Transcript.toolUsed(name, input));
@@ -90,7 +118,7 @@ abstract class AgentRecord {
 
     /** The turn so far ends as {@code value}; a later text or tool takes it up again. */
     final void ended(Ending value, String why) {
-        if (!open) {
+        if (!inTurn()) {
             return;
         }
         ending = value;
@@ -116,6 +144,7 @@ abstract class AgentRecord {
             turns.add(new Conversation.Turn(question, String.join("\n\n", blocks), ending, tool, message));
         }
         open = false;
+        resumed = false;
         question = "";
         blocks.clear();
         ending = Ending.ANSWERING;
