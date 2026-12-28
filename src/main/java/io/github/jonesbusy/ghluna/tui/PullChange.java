@@ -31,7 +31,11 @@ public sealed interface PullChange {
      *
      * @param replyTo the author of the comment it quotes, when it is a reply
      */
-    record Comment(String body, Optional<String> replyTo) implements PullChange {}
+    record Comment(String body, Optional<String> replyTo, boolean followUp) implements PullChange {
+        Comment(String body, Optional<String> replyTo) {
+            this(body, replyTo, false);
+        }
+    }
 
     /**
      * The new text of one of the user's own comments, by its REST id: in the conversation, or on the diff when {@code

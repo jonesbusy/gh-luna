@@ -981,6 +981,40 @@ public class PullClient {
         return new PullDraft.Created(node.path("number").asInt(), text(node, "html_url"));
     }
 
+    /** Blocking. Checks the target again before posting the confirmed comment to Copilot's own pull request. */
+    public void copilotFollowUp(RepoRef repo, int number, String body) throws IOException {
+        if (body == null
+                || !(body.startsWith("@copilot ") || body.startsWith("@copilot\n"))
+                || body.substring("@copilot".length()).isBlank()) {
+            throw new IllegalArgumentException("Mention @copilot and describe the changes to make");
+        }
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("number", number);
+        JsonNode repository = http.graphql("""
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    nameWithOwner viewerPermission
+                    pullRequest(number: $number) { number state author { __typename login } }
+                  }
+                }""", variables, "Could not verify Copilot's pull request")
+                .path("data")
+                .path("repository");
+        JsonNode pull = repository.path("pullRequest");
+        JsonNode author = pull.path("author");
+        if (!repo.fullName().equalsIgnoreCase(text(repository, "nameWithOwner"))
+                || pull.path("number").asInt() != number
+                || !"OPEN".equals(text(pull, "state"))
+                || !"Bot".equals(text(author, "__typename"))
+                || !CopilotTarget.LOGIN.equalsIgnoreCase(text(author, "login"))) {
+            throw new IOException(
+                    "Could not verify an open Copilot cloud pull request at " + repo.fullName() + "#" + number);
+        }
+        if (!List.of("WRITE", "MAINTAIN", "ADMIN").contains(text(repository, "viewerPermission"))) {
+            throw new IOException("Asking Copilot cloud for changes requires write access to the repository");
+        }
+        comment(repo, number, body);
+    }
+
     /**
      * Blocking. Adds a comment to the conversation of a pull request or an issue: GitHub keeps both conversations under
      * the issue. Nothing else changes, and no comment is ever edited.

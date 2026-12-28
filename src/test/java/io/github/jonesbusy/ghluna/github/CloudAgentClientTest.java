@@ -58,7 +58,7 @@ class CloudAgentClientTest extends FakeGitHub {
                         + "]}");
         reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
         reply("POST", "/graphql", 200, """
-                {"data":{"nodes":[{"id":"PR_1","number":22,"title":"Fix it","state":"MERGED",
+                {"data":{"nodes":[{"id":"PR_1","author":{"__typename":"Bot","login":"copilot-swe-agent"},"number":22,"title":"Fix it","state":"MERGED",
                  "repository":{"nameWithOwner":"octocat/gh-luna"}},null]},"errors":[{"message":"one is gone"}]}""");
 
         CloudRuns found = client().runs(List.of());
@@ -68,7 +68,7 @@ class CloudAgentClientTest extends FakeGitHub {
         CloudRun first = tasks.getFirst();
         assertEquals(Optional.of(REPO), first.repo());
         assertEquals(Optional.of("copilot/fix"), first.branch());
-        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 22), "Fix it", "merged")), first.pull());
+        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 22), "Fix it", "merged", true)), first.pull());
         assertEquals("https://github.com/octocat/gh-luna/tasks/a", first.url());
         assertEquals(CloudRun.State.WAITING_FOR_USER, tasks.get(1).state());
         assertEquals(Optional.empty(), tasks.get(1).repo(), "GitHub gives 0 for a task about no repository");
@@ -87,11 +87,23 @@ class CloudAgentClientTest extends FakeGitHub {
         reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
         reply("GET", "/repos/octocat/gh-luna/pulls", 200, """
                 [{"id":10,"number":31,"title":"Another","state":"open","merged_at":null},
-                 {"id":9,"number":30,"title":"Fix it","state":"closed","merged_at":"2026-11-19T00:00:00Z"}]""");
+                 {"id":9,"user":{"type":"Bot","login":"Copilot"},"number":30,"title":"Fix it","state":"closed","merged_at":"2026-11-19T00:00:00Z"}]""");
 
         CloudRun found = client().runs(List.of()).tasks().orElseThrow().getFirst();
 
-        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 30), "Fix it", "merged")), found.pull());
+        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 30), "Fix it", "merged", true)), found.pull());
+    }
+
+    @Test
+    void twoPullArtifactsGiveNoUnambiguousTarget() throws IOException {
+        String artifacts = """
+                {"provider":"github","type":"pull","data":{"global_id":"PR_1"}},
+                {"provider":"github","type":"pull","data":{"global_id":"PR_2"}}""";
+        reply("GET", TASKS, 200, "{\"tasks\":[" + task("a", 7, "completed", "null", artifacts) + "]}");
+        reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
+        assertTrue(
+                client().runs(List.of()).tasks().orElseThrow().getFirst().pull().isEmpty());
+        assertTrue(requests.stream().noneMatch(request -> request.contains("graphql")));
     }
 
     @Test

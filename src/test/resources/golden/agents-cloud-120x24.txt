@@ -21,4 +21,4 @@
 │ Copilot cloud · octocat/other · runs on GitHub, not on this machine                                                  │
 │ ✓ done · started 3h ago · changed 2h ago · PR #7 open                                                                │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter  details  esc  back  o  GitHub  O  copy  J  pull request  del  remove  space  mark  ?  help  q  quit
+  enter  details  R  ask for changes  esc  back  o  GitHub  O  copy  J  pull request  del  remove  ?  help  q  quit

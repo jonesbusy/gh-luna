@@ -15,4 +15,9 @@ public record CopilotTarget(String branch, boolean assigned, String repositoryId
     public static boolean isAgent(String login) {
         return LOGIN.equalsIgnoreCase(login) || REST_LOGIN.equalsIgnoreCase(login);
     }
+
+    /** The coding agent as a PR author. REST calls it Copilot, GraphQL uses its app login. */
+    public static boolean codingAgent(String login) {
+        return isAgent(login) || "Copilot".equalsIgnoreCase(login);
+    }
 }

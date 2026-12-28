@@ -3257,6 +3257,10 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case COMMENT -> {
                 PullChange.Comment comment = chosen(change, PullChange.Comment.class, "Nothing to post on #" + number);
+                if (comment.followUp()) {
+                    pulls.copilotFollowUp(repo, number, comment.body());
+                    yield "Posted on #" + number + ". Check Agents for Copilot activity.";
+                }
                 pulls.comment(repo, number, comment.body());
                 yield comment.replyTo().isPresent() ? "Replied on #" + number : "Commented on #" + number;
             }

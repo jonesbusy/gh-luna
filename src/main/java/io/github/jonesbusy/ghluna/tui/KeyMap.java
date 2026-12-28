@@ -943,13 +943,16 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    /** {@link #agentsHints} on Copilot's work on GitHub, which gh-luna only shows. */
+    /** {@link #agentsHints} on Copilot's work on GitHub. */
     static List<Hint> cloudRowHints(CloudRow row, boolean escapable, String back, boolean marked) {
         List<Hint> hints = new ArrayList<>();
         if (marked) {
             hints.add(new Hint("del", "remove marked"));
         }
         hints.add(new Hint("enter", "details"));
+        if (row.followUp()) {
+            hints.add(new Hint("R", "ask for changes"));
+        }
         hints.add(new Hint("esc", escapable ? "clear" : "back to " + back));
         hints.add(new Hint("o", "GitHub"));
         if (row.run().pull().isPresent()) {
@@ -979,6 +982,9 @@ public final class KeyMap {
     /** The popup of Copilot's work on GitHub. */
     static List<Hint> cloudHints(CloudRow row) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close"), new Hint("o", "GitHub")));
+        if (row.followUp()) {
+            hints.add(new Hint("R", "ask for changes"));
+        }
         if (row.run().pull().isPresent()) {
             hints.add(new Hint("J", "pull request"));
         }

@@ -71,7 +71,7 @@ public record CloudRun(
     }
 
     /** @param state as GitHub writes it, in lower case: {@code open}, {@code closed} or {@code merged} */
-    public record Pull(ItemRef ref, String title, String state) {}
+    public record Pull(ItemRef ref, String title, String state, boolean codingAgent) {}
 
     public CloudRun {
         Objects.requireNonNull(kind, "kind");

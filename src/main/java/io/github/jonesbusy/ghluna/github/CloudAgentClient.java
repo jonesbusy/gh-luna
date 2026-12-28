@@ -186,8 +186,11 @@ public class CloudAgentClient {
         for (JsonNode pull : found) {
             if (pull.path("id").asLong() == id) {
                 String state = pull.hasNonNull("merged_at") ? "merged" : text(pull, "state");
-                return Optional.of(
-                        new CloudRun.Pull(new ItemRef(repo, pull.path("number").asInt()), text(pull, "title"), state));
+                return Optional.of(new CloudRun.Pull(
+                        new ItemRef(repo, pull.path("number").asInt()),
+                        text(pull, "title"),
+                        state,
+                        codingAgent(pull.path("user"), "type")));
             }
         }
         return Optional.empty();
@@ -222,12 +225,16 @@ public class CloudAgentClient {
     }
 
     private static Optional<JsonNode> artifact(JsonNode task, String type) {
+        Optional<JsonNode> found = Optional.empty();
         for (JsonNode artifact : task.path("artifacts")) {
             if (text(artifact, "type").equals(type)) {
-                return Optional.of(artifact.path("data"));
+                if (found.isPresent()) {
+                    return Optional.empty();
+                }
+                found = Optional.of(artifact.path("data"));
             }
         }
-        return Optional.empty();
+        return found;
     }
 
     private static Optional<String> pullId(JsonNode task) {
@@ -249,7 +256,7 @@ public class CloudAgentClient {
             http.partialGraphql("""
                             query($ids: [ID!]!) {
                               nodes(ids: $ids) {
-                                ... on PullRequest { id number title state repository { nameWithOwner } }
+                                ... on PullRequest { id number title state author { __typename login } repository { nameWithOwner } }
                               }
                             }""", variables, "GitHub named no pull request")
                     .path("nodes")
@@ -267,7 +274,12 @@ public class CloudAgentClient {
         return new CloudRun.Pull(
                 new ItemRef(repo, node.path("number").asInt()),
                 text(node, "title"),
-                text(node, "state").toLowerCase(Locale.ROOT));
+                text(node, "state").toLowerCase(Locale.ROOT),
+                codingAgent(node.path("author"), "__typename"));
+    }
+
+    private static boolean codingAgent(JsonNode author, String type) {
+        return "Bot".equals(text(author, type)) && CopilotTarget.codingAgent(text(author, "login"));
     }
 
     private List<CloudRun> reviews(RepoRef repo) throws IOException {

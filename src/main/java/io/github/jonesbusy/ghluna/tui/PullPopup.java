@@ -282,6 +282,7 @@ public sealed interface PullPopup {
      * @param discarding whether Esc was pressed once with unsent text: a second Esc drops it
      * @param preview the first row of the laid-out comment on view while Ctrl+P shows it, or empty for the source
      * @param completion the mentions and references offered as they are typed
+     * @param followUpScroll the first row in the Copilot cloud confirmation, empty for ordinary comments
      */
     record Compose(
             Optional<String> replyTo,
@@ -289,15 +290,37 @@ public sealed interface PullPopup {
             TextEdit edit,
             boolean discarding,
             OptionalInt preview,
-            Completion completion)
+            Completion completion,
+            OptionalInt followUpScroll)
             implements PullPopup, Completing {
 
         Compose(Optional<String> replyTo, String start, TextEdit edit, boolean discarding, OptionalInt preview) {
-            this(replyTo, start, edit, discarding, preview, Completion.NONE);
+            this(replyTo, start, edit, discarding, preview, Completion.NONE, OptionalInt.empty());
         }
 
         /** A reply quotes this many lines at most, so a long comment does not bury the answer. */
         static final int QUOTED_LINES = 8;
+
+        private static final String MENTION = "@copilot ";
+
+        boolean followUp() {
+            return followUpScroll.isPresent();
+        }
+
+        Compose scrolledTo(int row) {
+            return new Compose(replyTo, start, edit, discarding, preview, completion, OptionalInt.of(row));
+        }
+
+        static Compose forCopilot() {
+            return new Compose(
+                    Optional.empty(),
+                    MENTION,
+                    TextEdit.of("").typed(MENTION),
+                    false,
+                    OptionalInt.empty(),
+                    Completion.NONE,
+                    OptionalInt.of(0));
+        }
 
         static Compose blank() {
             return new Compose(Optional.empty(), "", TextEdit.of(""), false, OptionalInt.empty());
@@ -341,16 +364,16 @@ public sealed interface PullPopup {
 
         /** An edit of the text, which shows the source again. */
         Compose with(TextEdit value) {
-            return new Compose(replyTo, start, value, false, OptionalInt.empty(), completion.edited());
+            return new Compose(replyTo, start, value, false, OptionalInt.empty(), completion.edited(), followUpScroll);
         }
 
         Compose askingToDiscard() {
-            return new Compose(replyTo, start, edit, true, preview, completion);
+            return new Compose(replyTo, start, edit, true, preview, completion, followUpScroll);
         }
 
         @Override
         public Compose withCompletion(Completion value) {
-            return new Compose(replyTo, start, edit, discarding, preview, value);
+            return new Compose(replyTo, start, edit, discarding, preview, value, followUpScroll);
         }
 
         /** The source, not the preview: nothing is typed there. */
@@ -361,7 +384,7 @@ public sealed interface PullPopup {
 
         @Override
         public Compose completed(TextEdit text, Completion value) {
-            return new Compose(replyTo, start, text, false, OptionalInt.empty(), value);
+            return new Compose(replyTo, start, text, false, OptionalInt.empty(), value, followUpScroll);
         }
 
         /** Whether the laid-out comment is on view instead of its Markdown source. */
@@ -372,12 +395,19 @@ public sealed interface PullPopup {
         /** Ctrl+P: the laid-out comment from its top, or the source again. */
         Compose previewToggled() {
             return new Compose(
-                    replyTo, start, edit, false, previewing() ? OptionalInt.empty() : OptionalInt.of(0), completion);
+                    replyTo,
+                    start,
+                    edit,
+                    false,
+                    previewing() ? OptionalInt.empty() : OptionalInt.of(0),
+                    completion,
+                    followUpScroll);
         }
 
         /** The preview scrolled to {@code row}, kept between its top and {@code last}. */
         Compose previewAt(int row, int last) {
-            return new Compose(replyTo, start, edit, false, OptionalInt.of(Clamp.to(row, last)), completion);
+            return new Compose(
+                    replyTo, start, edit, false, OptionalInt.of(Clamp.to(row, last)), completion, followUpScroll);
         }
 
         /**
@@ -387,11 +417,19 @@ public sealed interface PullPopup {
         @Override
         public Optional<PullChange> change() {
             String text = edit.text().replaceFirst("^(\\h*\\n)+", "").stripTrailing();
-            return text.isBlank() || !changed() ? Optional.empty() : Optional.of(new PullChange.Comment(text, replyTo));
+            if (followUp() && !(text.startsWith(MENTION) || text.startsWith("@copilot\n"))) {
+                return Optional.empty();
+            }
+            return text.isBlank() || !changed()
+                    ? Optional.empty()
+                    : Optional.of(new PullChange.Comment(text, replyTo, followUp()));
         }
 
         /** Why {@link #change()} is empty, in words. */
         String nothingToPost() {
+            if (followUp()) {
+                return "Start with @copilot followed by the changes you want";
+            }
             return replyTo.isPresent() && !edit.text().isBlank()
                     ? "Write your reply below the quote"
                     : "The comment is empty";

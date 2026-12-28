@@ -3,12 +3,21 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 
-/** Copilot's work on GitHub on the agents screen: no folder, no process and no tab, so gh-luna only shows it. */
+/** Copilot's work on GitHub on the agents screen: no folder, no process and no tab, with a link to the pull request. */
 public record CloudRow(long id, CloudRun run) implements AgentRow {
 
     /** What it runs as, in full: the coding agent and the reviewer are not the same. */
     public String place() {
         return review() ? "Copilot review" : "Copilot cloud";
+    }
+
+    boolean followUp() {
+        return !review()
+                && run.pull()
+                        .filter(pull -> pull.codingAgent()
+                                && pull.state().equals("open")
+                                && run.repo().filter(pull.ref().repo()::equals).isPresent())
+                        .isPresent();
     }
 
     public boolean review() {
