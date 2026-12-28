@@ -189,7 +189,6 @@ public enum AgentKind {
                     "chat",
                     "--ignore-rules",
                     "--toolsets=",
-                    "--no-restore-cwd",
                     "--format",
                     "stream-json",
                     "--oneshot",

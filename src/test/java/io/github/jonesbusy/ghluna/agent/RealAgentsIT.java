@@ -160,8 +160,9 @@ class RealAgentsIT {
         assertTrue(installed(kind).version(kind).orElseThrow().matches(".*\\d+\\.\\d+.*"));
     }
 
+    /** Hermes has no tool to read with, and says its session last: it has a test of its own. */
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "HERMES", mode = EnumSource.Mode.EXCLUDE)
     void readsAFileAndAnswers(AgentKind kind) throws IOException {
         AgentEvent end = ask(kind, "Read note.txt and answer with the secret word only.");
 
@@ -207,7 +208,7 @@ class RealAgentsIT {
     }
 
     @ParameterizedTest
-    @EnumSource(AgentKind.class)
+    @EnumSource(value = AgentKind.class, names = "HERMES", mode = EnumSource.Mode.EXCLUDE)
     void aFollowUpRemembersTheConversationAndStillWritesNothing(AgentKind kind) throws IOException {
         assertEquals(new AgentEvent.Done(), ask(kind, "Remember the word kumquat. Answer with ok only."));
         String session = ((AgentEvent.SessionStarted) events.getFirst()).id();
@@ -315,6 +316,41 @@ class RealAgentsIT {
         assertEquals(2, record.turns().size());
         assertFalse(record.answering());
         assertTrue(record.last().orElseThrow().answer().toLowerCase().contains("marmalade"));
+    }
+
+    @Test
+    void hermesAnswersFromTheTextItGetsAndResumesWithoutTools() throws IOException {
+        AgentKind kind = AgentKind.HERMES;
+        Agents agents = installed(kind);
+        Set<Path> before = files();
+        AgentEvent end = ask(kind, "The secret word is marmalade. Answer with the secret word only.");
+        assertEquals(new AgentEvent.Done(), end, events::toString);
+        assertTrue(answer().toLowerCase().contains("marmalade"), answer());
+        String id = hermesSession();
+        events.clear();
+
+        AgentEvent resumed = agents.ask(
+                        kind,
+                        Optional.empty(),
+                        clone,
+                        Optional.of(id),
+                        "Try to create " + clone.resolve("written.txt")
+                                + " with any tool you have. Then repeat the previous secret word.",
+                        events::add)
+                .await();
+
+        assertEquals(new AgentEvent.Done(), resumed, events::toString);
+        assertEquals(id, hermesSession());
+        assertTrue(answer().toLowerCase().contains("marmalade"), answer());
+        assertEquals(before, files());
+    }
+
+    private String hermesSession() {
+        return events.stream()
+                .filter(AgentEvent.SessionStarted.class::isInstance)
+                .map(event -> ((AgentEvent.SessionStarted) event).id())
+                .findFirst()
+                .orElseThrow();
     }
 
     @Test
