@@ -2,8 +2,8 @@
 ╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
 │ │ Agent  Codex                                                             │ │
 │ │ Mode   Read-only · shell in a read-only sandbox · /work/gh-luna          │ │
-│ │ How is it built?                                                         │ │
-╰─│                                                                          │─╯
+│ │ Model  Default model · ctrl+o to change                                  │ │
+╰─│ How is it built?                                                         │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ctrl+s ask · enter new line · esc back                                   │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  ask  enter  new line  ↑↓←→  move  esc  back to agents         ✓ 13:00
+  ctrl+s  ask  ctrl+o  model  enter  new line  ↑↓←→  move  esc  back    ✓ 13:00

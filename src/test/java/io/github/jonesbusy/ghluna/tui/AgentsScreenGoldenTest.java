@@ -111,6 +111,7 @@ class AgentsScreenGoldenTest {
                 Optional.empty(),
                 "",
                 false,
+                Optional.empty(),
                 Optional.empty());
         return model.state().withAgents(agents.with(needing));
     }

@@ -298,7 +298,7 @@ class AgentsTest {
                 "--resume s-1");
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
-            agents().ask(kind, clone, Optional.of("s-1"), "and then?", events::add)
+            agents().ask(kind, Optional.empty(), clone, Optional.of("s-1"), "and then?", events::add)
                     .await();
             assertEquals(
                     List.of(String.join(" ", kind.arguments()) + " " + resumed.get(kind), "and then?"),
@@ -312,7 +312,9 @@ class AgentsTest {
         script(bin, "herdr", "touch " + root.resolve("ran") + "\n");
         for (String id : List.of("", "--yolo", "a b", "a;touch x", "$(id)", "../a")) {
             assertThrows(
-                    IOException.class, () -> agents().ask(AgentKind.PI, clone, Optional.of(id), "hi", events::add), id);
+                    IOException.class,
+                    () -> agents().ask(AgentKind.PI, Optional.empty(), clone, Optional.of(id), "hi", events::add),
+                    id);
             assertThrows(IOException.class, () -> agents().open(AgentKind.PI, clone, id, "title"), id);
             assertThrows(
                     IOException.class, () -> agents().openTab(AgentKind.PI, clone, Optional.of(id), "t", false), id);
@@ -439,6 +441,125 @@ class AgentsTest {
         assertTrue(seen.get(1).contains("--env OPENCODE_CONFIG_CONTENT={\"default_agent\":\"gh-luna\""), seen.get(1));
         assertTrue(seen.get(1).contains("--env OPENCODE_PERMISSION= "), seen.get(1));
         assertTrue(seen.get(2).endsWith("-- --standalone --session ses_1"), seen.get(2));
+    }
+
+    private static final Optional<ModelChoice> MODEL = Optional.of(new ModelChoice("acme/big-1", "Big"));
+
+    @Test
+    void theModelChosenIsPassedBesideTheRestrictions() throws IOException {
+        Path seen = root.resolve("seen");
+        for (AgentKind kind : AgentKind.values()) {
+            script(bin, kind.program(), "{ echo \"$*\"; cat; } > " + seen + "\n");
+            agents().ask(kind, MODEL, clone, Optional.empty(), "why?", events::add)
+                    .await();
+            assertEquals(
+                    String.join(" ", kind.arguments()) + " --model acme/big-1",
+                    Files.readAllLines(seen).getFirst());
+        }
+    }
+
+    @Test
+    void theModelChosenIsPassedInATabWithTheRestrictions() throws IOException {
+        for (AgentKind kind : List.of(AgentKind.CLAUDE, AgentKind.PI)) {
+            Path calls = herdr(refusal("agent_not_found"), "echo '{}'", "echo '{}'");
+            agents().openTab(kind, MODEL, clone, Optional.of("s1"), "t", false, Optional.empty());
+            String start = Files.readAllLines(calls).get(2);
+            assertTrue(start.endsWith(String.join(" ", kind.interactive("s1", true)) + " --model acme/big-1"), start);
+        }
+    }
+
+    /** Its interface has no option for the model. */
+    @Test
+    void openCodesModelGoesInItsConfigurationWithoutWeakeningIt() throws IOException {
+        Path calls = herdr(refusal("agent_not_found"), "echo '{}'", "echo '{}'");
+        agents().openTab(AgentKind.OPENCODE, MODEL, clone, Optional.of("ses_1"), "t", false, Optional.empty());
+        List<String> seen = Files.readAllLines(calls);
+        assertTrue(seen.get(2).endsWith("-- --standalone --session ses_1"), seen.get(2));
+
+        String restricted = AgentKind.OPENCODE.environment().get("OPENCODE_CONFIG_CONTENT");
+        assertTrue(
+                seen.get(1)
+                        .contains("--env OPENCODE_CONFIG_CONTENT={\"model\":\"acme/big-1\"," + restricted.substring(1)),
+                seen.get(1));
+        assertEquals(
+                Map.of("OPENCODE_CONFIG_CONTENT", "{\"model\":\"acme/big-1\"}"),
+                AgentKind.OPENCODE.environment(MODEL, true));
+        assertEquals(Map.of(), AgentKind.OPENCODE.environment(Optional.empty(), true));
+        assertEquals(AgentKind.OPENCODE.environment(), AgentKind.OPENCODE.environment(Optional.empty(), false));
+    }
+
+    @Test
+    void aModelIsNeverReadAsAnOption() {
+        for (String id : List.of("--yolo", "-m", "", " ", "a b", "a\"b", "a\\b", "$(id)", "a;b", "a\nb")) {
+            assertThrows(IllegalArgumentException.class, () -> new ModelChoice(id, "x"), id);
+            assertTrue(ModelChoice.of(id, "x").isEmpty(), id);
+        }
+        for (String id : List.of("opus[1m]", "openrouter/~acme/big-latest:tee", "acme/big#high")) {
+            assertEquals(id, new ModelChoice(id, "").name());
+        }
+    }
+
+    private List<ModelChoice> listed(AgentKind kind, String output) throws IOException {
+        Path answer = Files.writeString(root.resolve("answer"), output);
+        script(bin, kind.program(), "{ pwd; echo \"$*\"; cat; } > " + root.resolve("seen") + "\ncat " + answer + "\n");
+        return agents().models(kind, clone);
+    }
+
+    @Test
+    void theModelsOfClaudeCodeComeFromItsProtocolWithoutItsOwnDefault() throws IOException {
+        assertEquals(
+                List.of(new ModelChoice("opus", "Opus 5.6"), new ModelChoice("claude-haiku-5-5", "Haiku 5.5")),
+                listed(AgentKind.CLAUDE, """
+                        {"type":"system"}
+                        not json
+                        {"type":"control_response","response":{"subtype":"success","response":{"models":[\
+                        {"value":"default","displayName":"Default (recommended)"},\
+                        {"value":"opus","displayName":"Opus 5.6"},{"value":"--evil","displayName":"Evil"},\
+                        {"value":"claude-haiku-5-5","displayName":"Haiku 5.5"}]}}}
+                        """));
+        List<String> seen = Files.readAllLines(root.resolve("seen"));
+        assertEquals(bin.toString(), seen.getFirst(), "never in the clone");
+        assertTrue(seen.get(1).contains("--no-session-persistence"), seen.get(1));
+        assertTrue(seen.get(1).contains("\"disableAllHooks\":true"), seen.get(1));
+        assertTrue(seen.get(2).contains("\"subtype\":\"initialize\""), seen.get(2));
+        assertEquals(3, seen.size(), "nothing is asked of a model");
+    }
+
+    @Test
+    void theModelsOfTheOthersComeFromTheirCommands() throws IOException {
+        assertEquals(List.of(new ModelChoice("gpt-6.2-sol", "GPT-6.2-Sol")), listed(AgentKind.CODEX, """
+                        {"models":[{"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list"},\
+                        {"slug":"gpt-reserve","display_name":"GPT-Reserve","visibility":"hide"}]}
+                        """));
+        assertEquals("debug models", Files.readAllLines(root.resolve("seen")).get(1));
+        assertEquals(
+                List.of(new ModelChoice("acme/big-1", ""), new ModelChoice("openrouter/~acme/big", "")),
+                listed(AgentKind.OPENCODE, "acme/big-1\nWarning\nopenrouter/~acme/big\n"));
+        assertEquals(
+                "models --standalone", Files.readAllLines(root.resolve("seen")).get(1));
+        assertEquals(List.of(new ModelChoice("acme/big-1", "")), listed(AgentKind.PI, """
+                        Some notice
+                        provider  model   context  max-out
+                        acme      big-1   1M       128K
+                        """));
+    }
+
+    @Test
+    void anAgentWithoutAListIsNotRunAndOneThatFailsSaysSo() throws IOException {
+        script(bin, "copilot", "touch " + root.resolve("ran") + "\n");
+        assertEquals(List.of(), agents().models(AgentKind.COPILOT, clone));
+        assertFalse(Files.exists(root.resolve("ran")));
+
+        assertThrows(IOException.class, () -> listed(AgentKind.PI, "No models available\n"));
+        assertThrows(IOException.class, () -> listed(AgentKind.CODEX, "{ not json"));
+        script(bin, "opencode", "echo acme/big-1; exit 1\n");
+        assertThrows(IOException.class, () -> agents().models(AgentKind.OPENCODE, clone));
+        // One of the repository is never run
+        Files.delete(bin.resolve("pi"));
+        script(clone, "pi", "touch " + root.resolve("ran") + "\n");
+        environment.put("PATH", clone + File.pathSeparator + bin);
+        assertThrows(IOException.class, () -> agents().models(AgentKind.PI, clone));
+        assertFalse(Files.exists(root.resolve("ran")));
     }
 
     @Test

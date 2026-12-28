@@ -51,10 +51,11 @@ public final class AgentTasks {
         return trust.inherit(task.source(), trust.inspect(task.folder()));
     }
 
-    public Agents.Opened launch(AgentTask task) throws IOException {
+    /** @param model the model to use, empty for the agent's own default */
+    public Agents.Opened launch(AgentTask task, Optional<ModelChoice> model) throws IOException {
         git.verifyTask(task.source(), task.folder(), Optional.of(task.branch()));
         trust.require(task.folder());
-        return agents.delegate(task);
+        return agents.delegate(task, model);
     }
 
     /** Check the checkout again before steering a writable task. Stopping and closing need no checkout. */

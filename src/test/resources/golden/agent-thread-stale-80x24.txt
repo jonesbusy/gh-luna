@@ -4,21 +4,21 @@
 │ │ Rev    abc123 · ! outdated · ! head moved to def4567                     │ │
 │ │ Sent   2 comments                                                        │ │
 │ │ Mode   Read-only · /work/gh-luna                                         │ │
-│ │                                                                          │ │
+│ │ Model  Default model · ctrl+o to change                                  │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
-╰─│ Preview · lines 1–10 of 12 · pgup/pgdn                                   │─╯
-╭ │ Diff it started on (> marks its lines):                                  │─╮
+╰─│                                                                          │─╯
+╭ │ Preview · lines 1–9 of 12 · pgup/pgdn                                    │─╮
+│ │ Diff it started on (> marks its lines):                                  │ │
 │ │    two();                                                                │ │
 │ │        void run() {                                                      │ │
 │ │   -    old();                                                            │ │
 │ │ > +    thing();                                                          │ │
-│ │ > +    more();                                                           │ │
-╰─│                                                                          │─╯
+╰─│ > +    more();                                                           │─╯
+  │                                                                          │
   │ Comment by bob on 2026-05-04:                                            │
   │ Why more()?                                                              │
-  │                                                                          │
   │ ctrl+s explain · prompt optional · esc cancel                            │
   ╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  explain  enter  new line  ↑↓←→  move  esc  cancel           ⋯ loading
+  ctrl+s  explain  ctrl+o  model  ↑↓←→  move  esc  cancel             ⋯ loading

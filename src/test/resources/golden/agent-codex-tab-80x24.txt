@@ -3,8 +3,8 @@
 │ │ Agent  Codex                                                             │ │
 │ │ Mode   ● Read-only: ask  ○ Write: delegate                               │ │
 │ │        Changes nothing · shell in a read-only sandbox · /work/gh-luna    │ │
-╰─│ How is it built?                                                         │─╯
-╭ │                                                                          │─╮
+╰─│ Model  Default model · ctrl+o to change                                  │─╯
+╭ │ How is it built?                                                         │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 ╰─│ ctrl+s ask · tab to Write · enter new line · esc back                    │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  ask  tab  mode  enter  new line  ↑↓←→  move  esc  back        ✓ 13:00
+  ctrl+s  ask  tab  mode  ctrl+o  model  ↑↓←→  move  esc  back          ✓ 13:00

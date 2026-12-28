@@ -14,10 +14,12 @@ import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
 import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
+import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.Git;
@@ -319,6 +321,11 @@ public final class GhLunaApp extends ToolkitApp {
         @Override
         public void found(long requestId, AgentLookup lookup) {
             post(() -> run(model.agents().onAgentsFound(requestId, lookup)));
+        }
+
+        @Override
+        public void models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {
+            post(() -> model.agents().onAgentModels(requestId, kind, found));
         }
 
         @Override
@@ -661,7 +668,9 @@ public final class GhLunaApp extends ToolkitApp {
         }
         // The agent popup covers every screen: its question is the only text the keys can be
         if (state.agents().popup().isPresent()) {
-            return state.agents().writing() ? KeyMap.Mode.AGENT_EDIT : KeyMap.Mode.BROWSE;
+            return state.agents().writing()
+                    ? KeyMap.Mode.AGENT_EDIT
+                    : state.agents().filtering() ? KeyMap.Mode.FILTER : KeyMap.Mode.BROWSE;
         }
         // The help covers everything under it: its keyword takes the keys only while it is typed
         if (state.helpVisible()) {
@@ -874,6 +883,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
             case AppModel.Effect.FindAgents find -> agents.find(find.requestId(), find.folder());
+            case AppModel.Effect.ListModels list -> agents.models(list.requestId(), list.kind(), list.folder());
             case AppModel.Effect.LoadAgentPull load ->
                 background(
                         "gh-luna-agent-pull",
@@ -906,7 +916,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.TrustAgentFolder trust -> agents.trust(trust.requestId(), trust.seen());
             case AppModel.Effect.TrustGitFolder trust -> agents.trustGit(trust.requestId(), trust.folder());
             case AppModel.Effect.AskAgent ask ->
-                agents.ask(ask.runId(), ask.kind(), ask.folder(), ask.session(), ask.prompt());
+                agents.ask(ask.runId(), ask.kind(), ask.model(), ask.folder(), ask.session(), ask.prompt());
             case AppModel.Effect.OpenAgent open ->
                 agents.open(open.runId(), open.kind(), open.folder(), open.session(), open.title());
             case AppModel.Effect.StopAgent stop -> agents.stop(stop.runId());
@@ -914,6 +924,7 @@ public final class GhLunaApp extends ToolkitApp {
                 agents.talk(
                         talk.runId(),
                         talk.kind(),
+                        talk.model(),
                         talk.folder(),
                         talk.session(),
                         talk.tab(),
@@ -937,7 +948,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LaunchTask launch ->
                 background("gh-luna-launch", () -> {
                     try {
-                        var opened = tasks.launch(launch.task());
+                        var opened = tasks.launch(launch.task(), launch.model());
                         post(() -> run(model.agents().onLaunched(launch.id(), opened)));
                     } catch (IOException | RuntimeException error) {
                         taskFailed(launch.id(), error, launch);

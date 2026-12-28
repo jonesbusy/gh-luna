@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTasks;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
+import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
@@ -83,8 +84,17 @@ final class AgentWork {
          * Starts the agent, in the conversation {@code session} when there is one, and returns once it runs;
          * {@code events} gets what it does, the last one ending it.
          */
-        Runnable ask(AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+        Runnable ask(
+                AgentKind kind,
+                Optional<ModelChoice> model,
+                Path folder,
+                Optional<String> session,
+                String prompt,
+                Consumer<AgentEvent> events)
                 throws IOException;
+
+        /** The models the agent offers, empty when it has no way to list them. */
+        List<ModelChoice> models(AgentKind kind, Path folder) throws IOException;
 
         /** Opens the conversation in the agent's own interface, and returns once it is there. */
         void open(AgentKind kind, Path folder, String session, String title) throws IOException;
@@ -94,6 +104,7 @@ final class AgentWork {
 
         Agents.Opened openTab(
                 AgentKind kind,
+                Optional<ModelChoice> model,
                 Path folder,
                 Optional<String> session,
                 String title,
@@ -135,6 +146,9 @@ final class AgentWork {
     interface Answers {
 
         void found(long requestId, AgentLookup lookup);
+
+        /** The models of an agent, or empty when they could not be read. */
+        void models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found);
 
         void trusted(long requestId, Optional<String> unsaved);
 
@@ -282,10 +296,20 @@ final class AgentWork {
 
             @Override
             public Runnable ask(
-                    AgentKind kind, Path folder, Optional<String> session, String prompt, Consumer<AgentEvent> events)
+                    AgentKind kind,
+                    Optional<ModelChoice> model,
+                    Path folder,
+                    Optional<String> session,
+                    String prompt,
+                    Consumer<AgentEvent> events)
                     throws IOException {
-                AgentRun run = agents.ask(kind, folder, session, prompt, events);
+                AgentRun run = agents.ask(kind, model, folder, session, prompt, events);
                 return run::stop;
+            }
+
+            @Override
+            public List<ModelChoice> models(AgentKind kind, Path folder) throws IOException {
+                return agents.models(kind, folder);
             }
 
             @Override
@@ -301,13 +325,14 @@ final class AgentWork {
             @Override
             public Agents.Opened openTab(
                     AgentKind kind,
+                    Optional<ModelChoice> model,
                     Path folder,
                     Optional<String> session,
                     String title,
                     boolean focus,
                     Optional<AgentSubject> subject)
                     throws IOException {
-                return agents.openTab(kind, folder, session, title, focus, subject);
+                return agents.openTab(kind, model, folder, session, title, focus, subject);
             }
 
             @Override
@@ -357,6 +382,18 @@ final class AgentWork {
 
     void find(long requestId, Path folder) {
         background("gh-luna-agents", () -> answers.found(requestId, lookup(folder)));
+    }
+
+    void models(long requestId, AgentKind kind, Path folder) {
+        background("gh-luna-agent-models", () -> {
+            Optional<List<ModelChoice>> found = Optional.empty();
+            try {
+                found = Optional.of(tools.models(kind, folder));
+            } catch (IOException | RuntimeException unread) {
+                // The popup says so, and the default model stays
+            }
+            answers.models(requestId, kind, found);
+        });
     }
 
     /** Says whether an agent can start. Blocking, so that what is looked for next answers after it. */
@@ -440,7 +477,13 @@ final class AgentWork {
         });
     }
 
-    void ask(long runId, AgentKind kind, Path folder, Optional<String> session, String prompt) {
+    void ask(
+            long runId,
+            AgentKind kind,
+            Optional<ModelChoice> model,
+            Path folder,
+            Optional<String> session,
+            String prompt) {
         Handle handle = new Handle();
         handles.put(runId, handle);
         startTicking();
@@ -451,7 +494,7 @@ final class AgentWork {
             }
             Group group = new Group(runId);
             try {
-                handle.started(tools.ask(kind, folder, session, prompt, group::add));
+                handle.started(tools.ask(kind, model, folder, session, prompt, group::add));
             } catch (IOException | RuntimeException failed) {
                 handles.remove(runId);
                 TrustNeeded.of(failed)
@@ -459,7 +502,7 @@ final class AgentWork {
                                 needed -> answers.untrusted(
                                         runId,
                                         needed,
-                                        new AppModel.Effect.AskAgent(runId, kind, folder, session, prompt)),
+                                        new AppModel.Effect.AskAgent(runId, kind, model, folder, session, prompt)),
                                 () -> answers.notStarted(
                                         runId, messageOf(failed, kind.title() + " could not be started")));
             }
@@ -491,12 +534,13 @@ final class AgentWork {
             Optional<String> message,
             String title,
             boolean focus) {
-        talk(runId, kind, folder, session, tab, message, title, focus, Optional.empty());
+        talk(runId, kind, Optional.empty(), folder, session, tab, message, title, focus, Optional.empty());
     }
 
     void talk(
             long runId,
             AgentKind kind,
+            Optional<ModelChoice> model,
             Path folder,
             Optional<String> session,
             Optional<Tab> tab,
@@ -507,7 +551,7 @@ final class AgentWork {
         // A watch that is ending takes nothing more: a new one opens the tab again
         watches.compute(runId, (id, running) -> {
             boolean start = running == null || !running.alive;
-            TabWatch watch = start ? new TabWatch(id, kind, folder, title, session, tab, subject) : running;
+            TabWatch watch = start ? new TabWatch(id, kind, model, folder, title, session, tab, subject) : running;
             message.ifPresent(watch.outbox::add);
             if (focus) {
                 watch.focus = true;
@@ -747,6 +791,7 @@ final class AgentWork {
 
         private final long runId;
         private final AgentKind kind;
+        private final Optional<ModelChoice> model;
         private final Path folder;
         private final Optional<AgentSubject> subject;
         private final String title;
@@ -794,6 +839,7 @@ final class AgentWork {
         TabWatch(
                 long runId,
                 AgentKind kind,
+                Optional<ModelChoice> model,
                 Path folder,
                 String title,
                 Optional<String> session,
@@ -802,6 +848,7 @@ final class AgentWork {
             this.subject = subject;
             this.runId = runId;
             this.kind = kind;
+            this.model = model;
             this.folder = folder;
             this.title = title;
             this.session = session;
@@ -852,6 +899,7 @@ final class AgentWork {
                     talk(
                             runId,
                             kind,
+                            model,
                             folder,
                             session,
                             Optional.empty(),
@@ -868,7 +916,7 @@ final class AgentWork {
             boolean focused = focus;
             focus = false;
             try {
-                Agents.Opened opened = tools.openTab(kind, folder, session, title, focused, subject);
+                Agents.Opened opened = tools.openTab(kind, model, folder, session, title, focused, subject);
                 session = Optional.of(opened.session());
                 tab = opened.tab();
                 record = null;

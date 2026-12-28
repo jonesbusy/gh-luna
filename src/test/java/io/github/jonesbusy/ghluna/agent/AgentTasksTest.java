@@ -139,7 +139,7 @@ class AgentTasksTest {
         trust.trust(trust.inspect(source));
         AgentTask other = plan();
         assertFalse(tasks.prepare(other, "HEAD").trusted());
-        assertThrows(IOException.class, () -> tasks.launch(other));
+        assertThrows(IOException.class, () -> tasks.launch(other, Optional.empty()));
     }
 
     @Test
@@ -180,7 +180,7 @@ class AgentTasksTest {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
         program("herdr", "exit 1");
-        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertTrue(Files.exists(task.folder()));
         assertTrue(Files.exists(source));
     }
@@ -190,7 +190,7 @@ class AgentTasksTest {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
         program("herdr", fakeHerdr(task));
-        Tab tab = tasks.launch(task).tab();
+        Tab tab = tasks.launch(task, Optional.empty()).tab();
         git(source, "worktree", "remove", task.folder().toString());
         git(source, "worktree", "add", task.folder().toString(), task.branch());
         assertThrows(IOException.class, () -> tasks.send(tab, task.folder(), "continue"));
@@ -208,7 +208,7 @@ class AgentTasksTest {
         program("codex", "exit 1");
         String fake = fakeHerdr(task).replace("\"claude\"", "\"codex\"");
         program("herdr", fake.replace("\"done\"", "\"blocked\""));
-        Tab pending = tasks.launch(task).tab();
+        Tab pending = tasks.launch(task, Optional.empty()).tab();
         assertTrue(pending.awaitingThread());
         assertTrue(tasks.recover().isEmpty());
         assertTrue(agents.focusTab(pending, task.folder()));
@@ -228,12 +228,25 @@ class AgentTasksTest {
     }
 
     @Test
+    void aWriteTaskGetsItsModelAndNoRestriction() throws IOException {
+        AgentTask task = plan();
+        trust.trust(tasks.prepare(task, "main"));
+        program("herdr", fakeHerdr(task));
+        tasks.launch(task, Optional.of(new ModelChoice("opus", "Opus 5.6")));
+        String start = calls().lines()
+                .filter(call -> call.contains("agent start"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(start.endsWith("--session-id " + task.session() + " --model opus"), start);
+    }
+
+    @Test
     void aDialogThatAppearedSinceTheLastPollReceivesNoStopKeys() throws IOException {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));
         String fake = fakeHerdr(task);
         program("herdr", fake.replace("\"done\"", "\"working\""));
-        Tab tab = tasks.launch(task).tab();
+        Tab tab = tasks.launch(task, Optional.empty()).tab();
         assertTrue(agents.tabState(tab, task.folder()).working());
         program("herdr", fake.replace("\"done\"", "\"blocked\""));
         agents.stopTab(task.kind(), tab, task.folder());
@@ -246,13 +259,13 @@ class AgentTasksTest {
         trust.trust(tasks.prepare(task, "main"));
         String fake = fakeHerdr(task);
         program("herdr", fake);
-        var opened = tasks.launch(task);
+        var opened = tasks.launch(task, Optional.empty());
         var restarted = new AgentTasks(git, trust, agents);
         assertEquals(opened.tab(), restarted.recover().getFirst().tab());
         tasks.send(opened.tab(), task.folder(), "continue");
         git(source, "update-ref", "refs/remotes/origin/main", "main");
         git(task.folder(), "switch", "-c", "feat/worktrees-data-folder", "origin/main");
-        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertEquals(
                 Tab.Sent.SENT, restarted.send(restarted.recover().getFirst().tab(), task.folder(), "continue"));
         program("herdr", fake.replace("term7", "replacement"));
@@ -289,6 +302,7 @@ class AgentTasksTest {
         program("herdr", fake);
         var opened = agents.openTab(
                 task.kind(),
+                Optional.empty(),
                 source,
                 Optional.of(task.session()),
                 "Review",
@@ -387,7 +401,7 @@ class AgentTasksTest {
         AgentTask task = plan();
         tasks.prepare(task, "HEAD");
         program("herdr", fakeHerdr(task));
-        tasks.launch(task);
+        tasks.launch(task, Optional.empty());
         List<String> calls = calls().lines().toList();
         String tab = calls.stream()
                 .filter(call -> call.startsWith("tab create"))
@@ -424,7 +438,7 @@ class AgentTasksTest {
                 fake.replace(
                         "'agent start')",
                         "'agent start') echo '{\"error\":{\"code\":\"agent_start_failed\",\"message\":\"no\"}}' >&2; exit 1;"));
-        IOException failed = assertThrows(IOException.class, () -> tasks.launch(task));
+        IOException failed = assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertTrue(failed.getMessage().contains("Inspect Herdr pane p7"), failed.getMessage());
         assertTrue(calls().contains("pane close p1"));
         assertFalse(calls().contains("pane close p7"));
@@ -436,7 +450,7 @@ class AgentTasksTest {
                 fake.replace(
                         "'agent start')",
                         "'tab create') echo '{\"error\":{\"code\":\"x\",\"message\":\"no\"}}' >&2; exit 1 ;;\n'agent start')"));
-        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertTrue(calls().contains("pane close p1"));
         assertTrue(Files.isDirectory(task.folder()));
     }
@@ -447,13 +461,13 @@ class AgentTasksTest {
         tasks.prepare(task, "HEAD");
         String fake = fakeHerdr(task);
         program("herdr", fake.replace("\"already_open\":false", "\"already_open\":true"));
-        tasks.launch(task);
+        tasks.launch(task, Optional.empty());
         assertFalse(calls().contains("pane close"));
 
         Files.delete(root.resolve("calls"));
         Files.delete(root.resolve("started"));
         program("herdr", fake.replace("\"checkout_path\":\"" + task.folder(), "\"checkout_path\":\"" + source));
-        assertThrows(IOException.class, () -> tasks.launch(task));
+        assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertFalse(calls().contains("tab create"));
         assertTrue(calls().contains("pane close p1"));
     }
@@ -555,7 +569,7 @@ class AgentTasksTest {
                         .replace(
                                 "done\"",
                                 "done\",\"terminal_title\":\"⠋ " + id.substring(0, 29) + "... | " + id + "\""));
-        var opened = tasks.launch(task);
+        var opened = tasks.launch(task, Optional.empty());
         assertEquals(id, opened.session());
         assertEquals(Optional.of(id), opened.tab().thread());
         assertEquals(
@@ -585,7 +599,7 @@ class AgentTasksTest {
         Files.move(root.resolve("claude"), inside.resolve("claude"));
         var env = Map.of("HERDR_ENV", "1", "PATH", inside + ":" + root);
         var hostile = new Agents(_ -> {}, env::get, false, Duration.ofSeconds(10), Map.of());
-        IOException refused = assertThrows(IOException.class, () -> hostile.delegate(task));
+        IOException refused = assertThrows(IOException.class, () -> hostile.delegate(task, Optional.empty()));
         assertEquals(
                 "Claude Code was found only inside this repository, where gh-luna runs nothing", refused.getMessage());
     }

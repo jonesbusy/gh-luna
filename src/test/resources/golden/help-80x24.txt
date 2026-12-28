@@ -10,7 +10,7 @@
 ╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
 │   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
 │   ● #8  │: ; n a     Ask in a clone; agents (n asks); diff thread  │      1d │
-│   ● #9  │tab         Switch read/write in the Herdr agent popup    │      1d │
+│   ● #9  │tab ctrl+o  Agent popup: read/write (Herdr); model        │      1d │
 │   … 1 mo│Open and change                                           │         │
 ╰─────────│enter       Open, read, toggle a folder, or confirm       │─────────╯
 ╭ Reviewed│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╮

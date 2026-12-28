@@ -292,6 +292,7 @@ class AgentsScreenTest {
                 Optional.empty(),
                 "",
                 false,
+                Optional.empty(),
                 Optional.empty());
         AgentQuestion recent = AgentQuestion.asked(3, repo, folder, AgentKind.OPENCODE, "Recent", TestClock.NOW);
 

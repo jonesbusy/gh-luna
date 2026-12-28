@@ -3,8 +3,8 @@
 │ │ PR     #42 Add the thing                             │ │
 │ │ Mode   ● Read-only: sum up  ○ Write: delegate        │ │
 │ │        Changes nothing · reads /work/gh-luna         │ │
+│ │ Model  Default model · ctrl+o to change              │ │
 │ │ Diff   2 files · 21 B                                │ │
-│ │                                                      │ │
 ╰─│                                                      │─╯
 ╭ │                                                      │─╮
 │ │                                                      │ │
