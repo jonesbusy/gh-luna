@@ -51,7 +51,6 @@ class AgentsTest {
         bin = Files.createDirectory(root.resolve("bin"));
         clone = Files.createDirectory(root.resolve("clone"));
         environment.put("HERDR_ENV", "1");
-        environment.put("GH_LUNA_HERMES_MODEL", "example");
         environment.put("PATH", bin + File.pathSeparator + System.getenv("PATH"));
     }
 
@@ -75,30 +74,36 @@ class AgentsTest {
         for (AgentKind kind : AgentKind.values()) {
             script(bin, kind.program(), "{ pwd; echo \"$*\"; cat; } > " + seen + "\n");
             ask(kind, "what is this?");
-            assertEquals(List.of(clone.toString(), readArguments(kind), "what is this?"), Files.readAllLines(seen));
+            assertEquals(
+                    List.of((kind == AgentKind.HERMES ? bin : clone).toString(), readArguments(kind), "what is this?"),
+                    Files.readAllLines(seen));
         }
     }
 
     private static String readArguments(AgentKind kind) {
-        return String.join(" ", kind.arguments()) + (kind == AgentKind.HERMES ? " --model example" : "");
+        return String.join(" ", kind.arguments());
     }
 
     @Test
-    void hermesUsesSafeModeAndNeedsAnExplicitModel() throws IOException {
+    void hermesUsesTheProfileUnlessOverridden() throws IOException {
         assertEquals(
-                "chat --safe-mode --toolsets= --in . --format stream-json --oneshot --query-file -",
+                "chat --ignore-rules --toolsets= --no-restore-cwd --format stream-json --oneshot --query-file -",
                 String.join(" ", AgentKind.HERMES.arguments()));
         assertFalse(AgentKind.HERMES.readsInTab());
         assertThrows(IOException.class, () -> AgentKind.HERMES.writable("s1"));
         Path seen = root.resolve("seen");
         script(bin, "hermes", "echo \"$*\" > " + seen + "; cat >/dev/null\n");
+        assertFalse(AgentKind.HERMES.environment().containsKey("HERMES_SAFE_MODE"));
         environment.put("GH_LUNA_HERMES_PROVIDER", "custom");
         ask(AgentKind.HERMES, "hi");
+        assertEquals(
+                readArguments(AgentKind.HERMES) + " --provider=custom",
+                Files.readString(seen).strip());
+        environment.put("GH_LUNA_HERMES_MODEL", "example");
+        ask(AgentKind.HERMES, "hi");
         assertTrue(Files.readString(seen).strip().endsWith("--provider=custom --model example"));
-        environment.remove("GH_LUNA_HERMES_MODEL");
-        assertTrue(assertThrows(IOException.class, () -> ask(AgentKind.HERMES, "hi"))
-                .getMessage()
-                .contains("GH_LUNA_HERMES_MODEL"));
+        environment.put("GH_LUNA_HERMES_MODEL", "--invalid");
+        assertThrows(IOException.class, () -> ask(AgentKind.HERMES, "hi"));
     }
 
     @Test

@@ -278,9 +278,11 @@ public class Agents {
         if (kind == AgentKind.HERMES) {
             if (model.isEmpty()) {
                 String id = environment.apply("GH_LUNA_HERMES_MODEL");
-                model = ModelChoice.of(id == null ? "" : id, "");
-                if (model.isEmpty()) {
-                    throw new IOException("Set GH_LUNA_HERMES_MODEL to a model ID for Hermes safe mode");
+                if (id != null && !id.isBlank()) {
+                    model = ModelChoice.of(id, "");
+                    if (model.isEmpty()) {
+                        throw new IOException("Invalid model ID in GH_LUNA_HERMES_MODEL");
+                    }
                 }
             }
             String provider = environment.apply("GH_LUNA_HERMES_PROVIDER");
@@ -298,11 +300,13 @@ public class Agents {
 
         Transcript transcript = kind.transcript(session);
         CompletableFuture<AgentEvent> last = new CompletableFuture<>();
+        // Keep Hermes away from clone-local settings while it loads the user's profile.
+        Path workingDirectory = kind == AgentKind.HERMES ? program.getParent() : real;
         LiveCommand started;
         try {
             started = LiveCommand.start(
                     new LiveCommand.Request(
-                            ofItsOwn(command, path), real, variables, Agents::withheld, prompt, timeout),
+                            ofItsOwn(command, path), workingDirectory, variables, Agents::withheld, prompt, timeout),
                     line -> transcript.read(line, events));
         } catch (IOException cannotStart) {
             // The system's message holds the whole command

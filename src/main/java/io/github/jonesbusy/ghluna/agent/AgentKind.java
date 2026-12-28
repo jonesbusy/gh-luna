@@ -187,10 +187,9 @@ public enum AgentKind {
             "--resume",
             List.of(
                     "chat",
-                    "--safe-mode",
+                    "--ignore-rules",
                     "--toolsets=",
-                    "--in",
-                    ".",
+                    "--no-restore-cwd",
                     "--format",
                     "stream-json",
                     "--oneshot",
@@ -198,7 +197,7 @@ public enum AgentKind {
                     "-"),
             List.of(),
             0,
-            Map.of("HERMES_SAFE_MODE", "1"),
+            Map.of(),
             _ -> new HermesTranscript());
 
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */

@@ -1727,7 +1727,7 @@ final class AgentView {
     private Line agentModeLine(AgentPopup.Asking asking, int room) {
         String mode = asking.write() ? "Write" : "Read-only";
         String where = asking.kind() == AgentKind.HERMES
-                ? "supplied text only · no file access"
+                ? "profile hooks and plugins can run"
                 : asking.write() && asking.follows().isEmpty()
                         ? "a new worktree"
                         : asking.folder().toString();

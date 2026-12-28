@@ -310,12 +310,17 @@ for when a conversation is resumed. Tabs opened that way by older versions stay 
 ### Hermes
 
 Install Hermes Agent with `hermes` on your `PATH`. Use a version whose `hermes chat --help` lists
-`--safe-mode`, `--query-file`, `--oneshot` and `--format stream-json`. Set `GH_LUNA_HERMES_MODEL` to your
-model ID before starting gh-luna. Set `GH_LUNA_HERMES_PROVIDER` if you need to select the provider explicitly.
-Use the provider's own environment variable for its API key. The model and provider names appear in process arguments.
+`--ignore-rules`, `--no-restore-cwd`, `--query-file`, `--oneshot` and `--format stream-json`.
+Hermes uses the model, provider and authentication from your active profile. To check the defaults,
+run `hermes config get model.default` and `hermes config get model.provider`.
 
-Safe mode skips the profile's default model, project rules, plugins and MCP servers. gh-luna selects no tools
-because Hermes groups file reads and edits together. Start from an issue, diff or failed job to include its text.
+Optionally set `GH_LUNA_HERMES_MODEL` or `GH_LUNA_HERMES_PROVIDER` before starting gh-luna to override
+either default. Overrides appear in process arguments. Keep credentials in Hermes.
+
+**Use a trusted profile.** gh-luna starts Hermes outside the clone, skips project rules and requests an
+empty tool list because Hermes groups file reads and edits together. Start from an issue, diff or failed
+job to include its text. Read-only mode does not sandbox profile hooks, plugins or MCP servers.
+They can run commands or change files with your permissions.
 
 ### Codex CLI
 
