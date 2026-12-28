@@ -5,15 +5,15 @@
 │ Changes   none                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork  ╭ Choose the agent ────────────────────────────────────────────╮       │
-│ Defaul│ Ask about octocat/gh-luna                                    │       │
-│ Topics│                                                              │       │
-│ Commit│  Claude Code                                                 │       │
-╰───────│› OpenCode                                                    │───────╯
-╭ Files │  pi                                                          │───────╮
-│ ▶ src/│                                                              │       │
-│ README│  ↑↓  agent    enter  choose    esc  cancel                   │       │
-│ pom.xm╰──────────────────────────────────────────────────────────────╯       │
+│ ╭ Choose the agent ────────────────────────────────────────────────────────╮ │
+│ │ Ask about octocat/gh-luna                                                │ │
+│ │                                                                          │ │
+│ │  Claude Code ⋯ reading its quota                                         │ │
+╰─│› OpenCode                                                                │─╯
+╭ │  pi                                                                      │─╮
+│ │                                                                          │ │
+│ │  ↑↓  agent    enter  choose    esc  cancel                               │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │
 │                                                                              │
 │                                                                              │

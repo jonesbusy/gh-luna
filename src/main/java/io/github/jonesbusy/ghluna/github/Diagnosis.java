@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.github;
 
+import io.github.jonesbusy.ghluna.agent.Quota;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -146,12 +147,19 @@ public record Diagnosis(
      * @param backend the terminal backend gh-luna runs in, empty outside every one, where no agent starts
      * @param known each agent gh-luna knows, installed or not
      */
-    public record Agents(Optional<String> backend, List<Tool> known) {
+    public record Agents(Optional<String> backend, List<Agent> known) {
 
         public Agents {
             known = List.copyOf(known);
         }
     }
+
+    /**
+     * A coding agent.
+     *
+     * @param quota what is left of its plan, empty when it is not installed
+     */
+    public record Agent(Tool tool, Optional<Quota> quota) {}
 
     /**
      * gh-luna's version, the system, and the variables that change what it does.

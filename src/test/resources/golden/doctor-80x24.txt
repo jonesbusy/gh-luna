@@ -17,8 +17,8 @@
 │Coding agents                                                                 │
 │Runs in        ✓ Herdr                                                        │
 │Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                      │
+│               ✓ 5h: 82% left · resets in 3h 20m                              │
+│               ✓ week: 61% left · resets in 4d 2h                             │
 │OpenCode       not installed                                                  │
 │pi             ! no answer to --version · /usr/bin/pi                         │
-│Environment                                                                   │
-│gh-luna        1.2.3                                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯

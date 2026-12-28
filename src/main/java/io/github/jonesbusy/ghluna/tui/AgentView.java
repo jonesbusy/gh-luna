@@ -35,6 +35,7 @@ import dev.tamboui.toolkit.elements.Column;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import java.time.Duration;
@@ -876,7 +877,7 @@ final class AgentView {
                                         .flatMap(agents::run)
                                         .flatMap(AgentQuestion::task)
                                         .isPresent());
-            case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, width);
+            case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, agents.quotas(), width, now);
             case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
             case AgentPopup.Models picking -> agentModelDialog(picking, agents.models(), width, height);
             case AgentPopup.Showing showing ->
@@ -1247,9 +1248,27 @@ final class AgentView {
         return view.popup(" New question about ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
-    /** The agents installed, one per row. */
-    private Element agentChooseDialog(AgentPopup.Choosing choosing, int width) {
-        int dialogWidth = confirmWidth(width);
+    /** The widest list of agents: whole bars, and when an exhausted window is reset. */
+    private static final int AGENT_CHOOSE_WIDTH = 82;
+
+    /** The longest bar of a quota, in columns, and the shortest one worth drawing. */
+    private static final int QUOTA_BAR = 10;
+
+    private static final int QUOTA_BAR_MIN = 4;
+
+    /**
+     * What two windows and the reset of one take beside the name, without their bars: {@code 5h} and {@code week} with
+     * a number and a mark each, then {@code resets in 23h 59m}.
+     */
+    private static final int QUOTA_COLUMNS = 43;
+
+    /** The agents installed, one per row, with what is left of their plans once each answered. */
+    private Element agentChooseDialog(AgentPopup.Choosing choosing, AgentQuotas quotas, int width, Instant now) {
+        // Known before any answer, so none moves the list
+        int dialogWidth = choosing.choices().stream().anyMatch(AgentKind::hasQuota)
+                ? Math.min(AGENT_CHOOSE_WIDTH, width - 4)
+                : confirmWidth(width);
+        int room = dialogWidth - 4;
         AgentPopup.Asking editor = choosing.editor();
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(padded(line(
@@ -1263,12 +1282,13 @@ final class AgentView {
         rows.add(lineElement(Line.empty()));
         for (int index = 0; index < choosing.choices().size(); index++) {
             boolean selected = index == choosing.cursor();
-            rows.add(lineElement(view.selectable(
-                    List.of(
-                            view.marker(selected),
-                            Span.raw(choosing.choices().get(index).title())),
-                    selected,
-                    dialogWidth - 4)));
+            AgentKind kind = choosing.choices().get(index);
+            List<Span> row = new ArrayList<>(List.of(view.marker(selected), Span.raw(kind.title())));
+            if (kind.hasQuota()) {
+                row.add(Span.raw(" ".repeat(Math.max(1, AGENT_NAME_WIDTH - CharWidth.of(kind.title())))));
+                row.addAll(quotaSpans(quotas.of(kind), room - 2 - AGENT_NAME_WIDTH, now));
+            }
+            rows.add(lineElement(view.selectable(row, selected, room)));
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(
@@ -1276,6 +1296,53 @@ final class AgentView {
                         ? view.warningLine("Esc again drops your question; enter keeps it")
                         : view.chooseKeys("agent", "choose")));
         return view.popup(" Choose the agent ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
+    /** What is left of a plan in {@code room} columns: the bars go when they do not fit, the numbers stay. */
+    private List<Span> quotaSpans(Optional<Quota> read, int room, Instant now) {
+        if (read.isEmpty()) {
+            return List.of(Span.styled("⋯ reading its quota", theme.label()));
+        }
+        return switch (read.get()) {
+            case Quota.Left left -> {
+                int bar = Math.min(QUOTA_BAR, (room - QUOTA_COLUMNS) / 2);
+                List<Span> spans = new ArrayList<>();
+                for (Quota.Window window : left.windows()) {
+                    spans.addAll(gauge(window, bar >= QUOTA_BAR_MIN ? bar : 0));
+                }
+                left.back().ifPresent(reset -> {
+                    String until = QuotaText.until(reset, now);
+                    int free = room
+                            - spans.stream()
+                                    .mapToInt(span -> CharWidth.of(span.content()))
+                                    .sum();
+                    String text = "resets " + until;
+                    spans.add(Span.raw(cut(CharWidth.of(text) <= free ? text : text.replace("in ", ""), free)));
+                });
+                yield spans;
+            }
+            case Quota.Unlimited _ -> List.of(Span.raw("unlimited"));
+            case Quota.Unread unread ->
+                List.of(Span.styled(cut("quota not read: " + unread.why(), room), theme.label()));
+            case Quota.ByProvider _ -> List.of();
+        };
+    }
+
+    /** {@code 5h ████████░░  82%}, then a mark when little or nothing is left, and a space. */
+    private List<Span> gauge(Quota.Window window, int bar) {
+        Style style = window.exhausted()
+                ? Style.EMPTY.fg(theme.error()).bold()
+                : Style.EMPTY.fg(window.low() ? theme.warning() : theme.success());
+        // The amount takes the room of a second window, which an agent that gives one does not have
+        String number = window.amount()
+                .filter(_ -> bar > 0)
+                .map(QuotaText::amount)
+                .orElseGet(() -> padLeft(window.percent() + "%", 4));
+        return List.of(
+                Span.styled(window.label() + " ", theme.label()),
+                Span.styled(bar > 0 ? QuotaText.bar(window.percent(), bar) + " " : "", style),
+                Span.raw(number + " "),
+                Span.styled(QuotaText.mark(window) + "  ", style));
     }
 
     /** The models of an agent, the list scrolled to keep the cursor in view. */

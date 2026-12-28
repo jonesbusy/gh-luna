@@ -73,6 +73,30 @@ class LiveCommandTest {
     }
 
     @Test
+    void anInputHeldOpenClosesOnceAsked() throws Exception {
+        CountDownLatch answered = new CountDownLatch(1);
+        // Leaves at the end of its input, as Codex does
+        LiveCommand command = LiveCommand.start(
+                new LiveCommand.Request(
+                        List.of("sh", "-c", "read line; echo $line; cat; echo closed"),
+                        dir,
+                        Map.of(),
+                        _ -> false,
+                        "asked\n",
+                        true,
+                        LONG),
+                line -> {
+                    lines.add(line);
+                    answered.countDown();
+                });
+        assertTrue(answered.await(10, TimeUnit.SECONDS));
+        assertEquals(List.of("asked"), lines);
+        command.endInput();
+        assertEquals(End.FINISHED, command.await().end());
+        assertEquals(List.of("asked", "closed"), lines);
+    }
+
+    @Test
     void aCommandThatNeverReadsItsInputStillEnds() throws IOException {
         LiveCommand command = LiveCommand.start(request("echo done", "x".repeat(2_000_000), LONG), lines::add);
         assertEquals(End.FINISHED, command.await().end());

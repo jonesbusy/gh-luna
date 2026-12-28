@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -41,19 +42,52 @@ class DoctorTest {
                 new Diagnosis.Agents(
                         Optional.of("Herdr"),
                         List.of(
-                                new Diagnosis.Tool(
-                                        "Claude Code",
-                                        Optional.of("/usr/bin/claude"),
-                                        Optional.of("2.1.347 (Claude Code)"),
-                                        ""),
-                                new Diagnosis.Tool("OpenCode", Optional.empty(), Optional.empty(), ""),
-                                new Diagnosis.Tool("pi", Optional.of("/usr/bin/pi"), Optional.empty(), ""))),
+                                agent("Claude Code", "2.1.347 (Claude Code)", QuotaFixtures.CLAUDE),
+                                new Diagnosis.Agent(
+                                        new Diagnosis.Tool("OpenCode", Optional.empty(), Optional.empty(), ""),
+                                        Optional.empty()),
+                                new Diagnosis.Agent(
+                                        new Diagnosis.Tool("pi", Optional.of("/usr/bin/pi"), Optional.empty(), ""),
+                                        Optional.of(new Quota.ByProvider())))),
                 new Diagnosis.Environment(
                         "1.2.3",
                         "Linux 6.1 (amd64)",
                         List.of(
                                 new Diagnosis.Variable("GH_LUNA_THEME", Optional.of("dracula")),
                                 new Diagnosis.Variable("NO_COLOR", Optional.empty()))));
+    }
+
+    private static Diagnosis.Agent agent(String name, String version, Quota quota) {
+        return new Diagnosis.Agent(
+                new Diagnosis.Tool(name, Optional.of("/usr/bin/claude"), Optional.of(version), ""), Optional.of(quota));
+    }
+
+    /** The rows under {@code quota}'s agent, as {@code y} copies them. */
+    private static String quotaRows(Quota quota) {
+        return DoctorText.report(QuotaText.rows(quota, TestClock.NOW)).strip().replaceAll("\\n +", "\n");
+    }
+
+    @Test
+    void theQuotasAreCopiedWithTheirMarksAndResets() {
+        assertEquals(
+                "✓ 5h: 82% left · resets in 3h 20m\n✓ week: 61% left · resets in 4d 2h",
+                quotaRows(QuotaFixtures.CLAUDE));
+        assertEquals(
+                "✗ 5h: 0% left · resets in 42 min\n! week: 9% left · resets in 6d 0h", quotaRows(QuotaFixtures.CODEX));
+        assertEquals("✓ credits: 70% left, 1,050 of 1,500 · resets in 12d 0h", quotaRows(QuotaFixtures.COPILOT));
+        assertEquals("✓ quota: unlimited", quotaRows(new Quota.Unlimited()));
+        assertEquals("! quota not read: no answer in time", quotaRows(new Quota.Unread("no answer in time")));
+        assertEquals("quota: depends on the provider", quotaRows(new Quota.ByProvider()));
+    }
+
+    @Test
+    void openingReusesTheQuotasAndRAsksAgain() {
+        AppModel model = picker();
+        Effect.Diagnose opened = assertInstanceOf(Effect.Diagnose.class, model.update(Command.DOCTOR));
+        assertFalse(opened.fresh());
+        model.onDiagnosis(opened.requestId(), diagnosis());
+        assertTrue(assertInstanceOf(Effect.Diagnose.class, model.update(Command.REFRESH))
+                .fresh());
     }
 
     private static AppModel picker() {

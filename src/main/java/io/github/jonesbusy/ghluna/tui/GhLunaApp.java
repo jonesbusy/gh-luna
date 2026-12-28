@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.Git;
@@ -332,6 +333,11 @@ public final class GhLunaApp extends ToolkitApp {
         @Override
         public void models(long requestId, AgentKind kind, Optional<List<ModelChoice>> found) {
             post(() -> model.agents().onAgentModels(requestId, kind, found));
+        }
+
+        @Override
+        public void quota(long requestId, AgentKind kind, Quota quota) {
+            post(() -> model.agents().onAgentQuota(requestId, kind, quota));
         }
 
         @Override
@@ -891,6 +897,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
             case AppModel.Effect.FindAgents find -> agents.find(find.requestId(), find.folder());
             case AppModel.Effect.ListModels list -> agents.models(list.requestId(), list.kind(), list.folder());
+            case AppModel.Effect.ReadQuotas read -> agents.quotas(read.requestId(), read.kinds(), read.folder());
             case AppModel.Effect.LoadAgentPull load ->
                 background(
                         "gh-luna-agent-pull",
@@ -1034,7 +1041,7 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
-                    Diagnosis diagnosis = doctor.diagnose();
+                    Diagnosis diagnosis = doctor.diagnose(diagnose.fresh());
                     post(() -> model.onDiagnosis(diagnose.requestId(), diagnosis));
                 });
             case AppModel.Effect.LoadJobLog load -> background("gh-luna-log", () -> loadJobLog(load));

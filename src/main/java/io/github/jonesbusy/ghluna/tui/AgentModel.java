@@ -17,6 +17,7 @@ import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.CloudRun;
@@ -961,7 +962,7 @@ final class AgentModel {
             case CLOSE_OVERLAY -> {
                 if (asking.several()) {
                     setAgentPopup(AgentPopup.Choosing.of(asking.settled()));
-                    yield Effect.NONE;
+                    yield readQuotas();
                 }
                 if (!asking.edit().text().isBlank() && !asking.discarding()) {
                     setAgentPopup(asking.askingToDiscard());
@@ -1531,7 +1532,7 @@ final class AgentModel {
                 looking.context(),
                 Optional.empty());
         setAgentPopup(seen.trusted() ? asking(trusting, gitUnsaved) : trusting);
-        return Effect.NONE;
+        return readQuotas();
     }
 
     /** The folder is trusted: an answer that could not be kept still counts for this session, and the popup says so. */
@@ -1553,7 +1554,27 @@ final class AgentModel {
             return launchTask(agents.run(requestId).orElseThrow());
         }
         setAgentPopup(asking(trusting, note.or(() -> gitUnsaved)));
-        return Effect.NONE;
+        return readQuotas();
+    }
+
+    /** Reads what is left of the plans of the agents listed, once their list is open; nothing on another popup. */
+    private Effect readQuotas() {
+        if (!(agents.popup().orElse(null) instanceof AgentPopup.Choosing choosing)) {
+            return Effect.NONE;
+        }
+        List<AgentKind> kinds =
+                choosing.choices().stream().filter(AgentKind::hasQuota).toList();
+        if (kinds.isEmpty()) {
+            return Effect.NONE;
+        }
+        long id = host.nextId();
+        agents = agents.withQuotas(agents.quotas().asking(id));
+        return new Effect.ReadQuotas(id, kinds, choosing.editor().folder());
+    }
+
+    /** What is left of an agent's plan: kept even if the list closed meanwhile. */
+    public void onAgentQuota(long requestId, AgentKind kind, Quota quota) {
+        agents = agents.withQuotas(agents.quotas().answered(requestId, kind, quota));
     }
 
     /**

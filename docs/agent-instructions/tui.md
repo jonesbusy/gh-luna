@@ -434,6 +434,8 @@
   filter (`AgentState.filtering`). `AgentState.models` (`AgentModels`) keeps each agent's list, read once by
   `Effect.ListModels` (`onAgentModels`, matched by the listing's own id), and the model chosen. The run takes it at Ctrl+S
   (`AgentQuestion.model`), and every effect that starts its agent again carries the run's, never the one chosen since.
+  `AgentState.quotas` (`AgentQuotas`) holds what is left of each plan: opening `AgentPopup.Choosing` returns
+  `Effect.ReadQuotas`, answered per agent by `onAgentQuota`. `Agents.quota` keeps an answer for a minute, for the doctor too.
   Trust is checked again whenever an agent starts or gets a message. A new effect that starts one must report a
   `TrustNeeded` (`TrustNeeded.of` its failure) to `onUntrusted` with the effect to run again, never as a plain failure:
   the popup's `Resume` then runs it, or fails it on Esc.

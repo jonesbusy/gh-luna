@@ -373,6 +373,11 @@ public enum AgentKind {
         return environment;
     }
 
+    /** Whether the agent has a quota of its own to say, rather than its provider's. */
+    public boolean hasQuota() {
+        return QuotaRequest.of(this).isPresent();
+    }
+
     /** Reads the output of one run. */
     Transcript transcript(Optional<String> session) {
         return transcript.apply(session);

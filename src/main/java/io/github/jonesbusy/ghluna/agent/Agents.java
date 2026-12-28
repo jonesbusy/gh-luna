@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -32,6 +33,7 @@ public class Agents {
     private static final Duration ANSWER_TIMEOUT = Duration.ofMinutes(15);
     private static final Duration VERSION_TIMEOUT = Duration.ofSeconds(5);
     private static final Duration EXPORT_TIMEOUT = Duration.ofSeconds(20);
+    private static final Duration QUOTA_TIMEOUT = Duration.ofSeconds(8);
 
     private static final String UNLISTED =
             "Codex did not say which MCP servers it has, so they could not be turned off: update Codex, then ask again";
@@ -75,6 +77,8 @@ public class Agents {
 
     /** Variables set over the agent's own: tests point an agent at another account with them. */
     private final Map<String, String> extra;
+
+    private final QuotaCache quotas = new QuotaCache(System::nanoTime);
 
     @Inject
     public Agents(AgentTrust trust) {
@@ -173,6 +177,60 @@ public class Agents {
             throw new IOException(kind.title() + " did not list its models");
         }
         return models;
+    }
+
+    /**
+     * What is left of the plan of {@code kind}, as its own command says it: no model is asked anything, and gh-luna
+     * reads no credentials. One read a moment ago is given again. Blocking, for a few seconds at most.
+     *
+     * @param folder the clone on screen, if any: nothing in it runs, nor is read
+     * @param fresh whether to ask again even so
+     */
+    public Quota quota(AgentKind kind, Optional<Path> folder, boolean fresh) {
+        return QuotaRequest.of(kind)
+                .map(request -> quotas.get(kind, fresh, () -> askQuota(kind, request, folder, QUOTA_TIMEOUT)))
+                .orElseGet(Quota.ByProvider::new);
+    }
+
+    Quota askQuota(AgentKind kind, QuotaRequest request, Optional<Path> folder, Duration limit) {
+        AtomicReference<Quota> answer = new AtomicReference<>();
+        CompletableFuture<LiveCommand> running = new CompletableFuture<>();
+        LiveCommand.Ending ending;
+        try {
+            String path = folder.isPresent()
+                    ? pathOutside(folder.get().toRealPath())
+                    : Optional.ofNullable(environment.apply("PATH")).orElse("");
+            Path program = program(kind, path);
+            List<String> command = new ArrayList<>(List.of(program.toString()));
+            command.addAll(request.arguments());
+            Map<String, String> variables = new HashMap<>(kind.environment());
+            variables.put("PATH", path);
+            variables.putAll(extra);
+            // Beside the program, as for its version
+            LiveCommand started = LiveCommand.start(
+                    new LiveCommand.Request(
+                            ofItsOwn(command, path),
+                            program.getParent(),
+                            variables,
+                            Agents::withheld,
+                            request.input(),
+                            request.held(),
+                            limit),
+                    line -> request.read(line).ifPresent(read -> {
+                        answer.compareAndSet(null, read);
+                        running.thenAccept(LiveCommand::endInput);
+                    }));
+            running.complete(started);
+            ending = started.await();
+        } catch (IOException cannotStart) {
+            return new Quota.Unread("the agent could not be started");
+        }
+        if (answer.get() != null) {
+            return answer.get();
+        }
+        return ending.end() == LiveCommand.End.TIMED_OUT
+                ? new Quota.Unread("no answer in time")
+                : QuotaRequest.UNSUPPORTED;
     }
 
     /**

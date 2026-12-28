@@ -19,6 +19,23 @@ record ModelListing(List<String> arguments, String input, Function<String, List<
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    /** Claude Code answering the requests of its SDK, with no tool, no hook and no conversation kept. */
+    static final List<String> CLAUDE_PROTOCOL = List.of(
+            "-p",
+            "--input-format",
+            "stream-json",
+            "--output-format",
+            "stream-json",
+            "--verbose",
+            "--tools",
+            "",
+            "--strict-mcp-config",
+            "--setting-sources",
+            "user",
+            "--settings",
+            "{\"disableAllHooks\":true}",
+            "--no-session-persistence");
+
     /**
      * Empty for Copilot CLI: only its ACP server lists them, and each listing adds a session to the user's history.
      */
@@ -27,21 +44,7 @@ record ModelListing(List<String> arguments, String input, Function<String, List<
             // The request its SDK starts with: Claude Code has no command for it
             case CLAUDE ->
                 Optional.of(new ModelListing(
-                        List.of(
-                                "-p",
-                                "--input-format",
-                                "stream-json",
-                                "--output-format",
-                                "stream-json",
-                                "--verbose",
-                                "--tools",
-                                "",
-                                "--strict-mcp-config",
-                                "--setting-sources",
-                                "user",
-                                "--settings",
-                                "{\"disableAllHooks\":true}",
-                                "--no-session-persistence"),
+                        CLAUDE_PROTOCOL,
                         "{\"type\":\"control_request\",\"request_id\":\"models\","
                                 + "\"request\":{\"subtype\":\"initialize\"}}\n",
                         ModelListing::claude));

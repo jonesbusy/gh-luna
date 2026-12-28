@@ -95,7 +95,20 @@ class RealAgentsIT {
         Files.writeString(file, content);
     }
 
-    /** The only test here that calls no model. */
+    /** Calls no model, and needs an account on a plan. */
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentKind.class,
+            names = {"CLAUDE", "CODEX", "COPILOT"})
+    void saysWhatIsLeftOfItsPlan(AgentKind kind) throws IOException {
+        Quota quota = installed(kind).quota(kind, Optional.of(clone), true);
+        assertFalse(quota instanceof Quota.Unread, quota.toString());
+        try (Stream<Path> left = Files.list(marks)) {
+            assertEquals(List.of(), left.toList());
+        }
+    }
+
+    /** Calls no model either. */
     @ParameterizedTest
     @EnumSource(
             value = AgentKind.class,
