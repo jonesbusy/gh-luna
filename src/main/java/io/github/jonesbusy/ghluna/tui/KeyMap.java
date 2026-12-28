@@ -979,8 +979,12 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    /** The popup of Copilot's work on GitHub. */
-    static List<Hint> cloudHints(CloudRow row) {
+    /**
+     * The popup of Copilot's work on GitHub.
+     *
+     * @param listed whether the agents screen is under it, rather than the item or the list J opened it from
+     */
+    static List<Hint> cloudHints(CloudRow row, boolean listed) {
         List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close"), new Hint("o", "GitHub")));
         if (row.followUp()) {
             hints.add(new Hint("R", "ask for changes"));
@@ -988,11 +992,14 @@ public final class KeyMap {
         if (row.run().pull().isPresent()) {
             hints.add(new Hint("J", "pull request"));
         }
-        if (row.removable()) {
+        if (listed && row.removable()) {
             hints.add(new Hint("del", "remove"));
         }
-        if (row.run().repo().isPresent()) {
+        if (listed && row.run().repo().isPresent()) {
             hints.add(new Hint("g", "repository"));
+        }
+        if (!listed) {
+            hints.add(new Hint(";", "agents"));
         }
         hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("q", "quit"));

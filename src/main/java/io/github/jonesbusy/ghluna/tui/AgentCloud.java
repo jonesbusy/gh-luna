@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudRuns;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -10,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
@@ -51,6 +53,18 @@ public record AgentCloud(
 
     Optional<CloudRow> row(long id) {
         return all.stream().filter(row -> row.id() == id).findFirst();
+    }
+
+    /** The tasks whose pull request is one of {@code items}, by GitHub's own link: never by a title or a branch. */
+    List<CloudRow> tasksOn(Set<ItemRef> items) {
+        return rows().stream()
+                .filter(row -> !row.review()
+                        && row.run()
+                                .pull()
+                                .map(CloudRun.Pull::ref)
+                                .filter(items::contains)
+                                .isPresent())
+                .toList();
     }
 
     AgentCloud asking(Optional<RepoRef> open) {

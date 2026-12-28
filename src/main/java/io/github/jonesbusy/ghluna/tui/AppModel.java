@@ -1498,6 +1498,18 @@ public final class AppModel {
         }
 
         @Override
+        public Effect openLinkedPull(ItemRef pull) {
+            if (state.open().work().detailOpen()) {
+                return openItem(pull.repo(), WorkItem.Kind.PULL_REQUEST, pull.number());
+            }
+            if (AppModel.this.changeRunsInOpenRepo()) {
+                setOpen(state.open().withNote(Optional.of(Note.refused(WAIT))));
+                return Effect.NONE;
+            }
+            return openOverPage(pull.repo(), WorkItem.Kind.PULL_REQUEST, pull.number());
+        }
+
+        @Override
         public Effect openPull(int number) {
             OpenRepo open = state.open();
             setOpen(open.withWork(
@@ -5257,7 +5269,10 @@ public final class AppModel {
             return Effect.NONE;
         }
         RepoRef repo = state.open().repo();
-        List<Long> sessions = sessionIds(agents.state().sessions(repo, detail), new ItemRef(repo, detail.number()));
+        List<Long> sessions = sessionIds(
+                agents.state().sessions(repo, detail),
+                new ItemRef(repo, detail.number()),
+                detail.linked().orElse(List.of()));
         Optional<List<Linked>> linked = detail.reachable();
         var people = people(detail);
         if (people.size() == 1 && sessions.isEmpty() && linked.orElse(List.of()).isEmpty())
@@ -5305,16 +5320,21 @@ public final class AppModel {
         }
     }
 
-    /** {@code found}, then the Write tasks whose answers name {@code item}, each once. */
-    private List<Long> sessionIds(List<AgentQuestion> found, ItemRef item) {
-        return Stream.concat(found.stream(), agents.state().naming(item).stream())
-                .map(AgentQuestion::id)
+    /** {@code found}, then the Write tasks whose answers name {@code item}, then Copilot's tasks on GitHub, each once. */
+    private List<Long> sessionIds(List<AgentQuestion> found, ItemRef item, List<Linked> linked) {
+        return Stream.of(found, agents.state().naming(item), agents.state().cloudTasks(item, linked))
+                .flatMap(List::stream)
+                .map(AgentRow::id)
                 .distinct()
                 .toList();
     }
 
     /** The answer of a session over the item it works on: Esc closes it, and J there goes back to the item too. */
     private Effect showSession(long id) {
+        Optional<CloudRow> task = agents.state().cloud().row(id);
+        if (task.isPresent()) {
+            return agents.showCloud(task.get());
+        }
         Optional<AgentQuestion> run = agents.state().run(id).filter(found -> !found.closing());
         if (run.isEmpty()) {
             updateDetail(current -> current.withNote(Optional.of(Note.refused("This agent session was removed"))));
@@ -5338,7 +5358,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         ItemRef item = new ItemRef(selected.get().repo(), selected.get().number());
-        List<Long> sessions = sessionIds(agents.state().sessions(selected.get()), item);
+        List<Long> sessions = sessionIds(agents.state().sessions(selected.get()), item, List.of());
         if (sessions.isEmpty()) {
             return refuseRepoBulk("No agent session is on #" + item.number());
         }
@@ -5503,6 +5523,9 @@ public final class AppModel {
             case OPEN_BROWSER ->
                 links.chosen()
                         .map(Linked::url)
+                        .or(() -> links.session()
+                                .flatMap(id -> agents.state().cloud().row(id))
+                                .map(row -> row.run().url()))
                         .filter(url -> !url.isBlank())
                         .<Effect>map(Effect.OpenUrl::new)
                         .orElse(Effect.NONE);

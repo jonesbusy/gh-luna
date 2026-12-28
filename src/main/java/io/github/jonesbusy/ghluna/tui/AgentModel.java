@@ -1240,7 +1240,7 @@ final class AgentModel {
         };
     }
 
-    /** Whether {@code target} is what the conversation is over: closing it shows it, and leaves Esc nothing to undo. */
+    /** Whether {@code target} is what the conversation or the task is over: closing it shows it, and leaves Esc nothing to undo. */
     private boolean underConversation(ItemRef target) {
         return host.state().screen() == Screen.REPOSITORY
                 && host.state().open() != null
@@ -2276,6 +2276,22 @@ final class AgentModel {
                 OptionalInt.of(pull.get().ref().number()));
     }
 
+    /** The details of a task over the item or the list it was reached from with J: Esc goes back there. */
+    Effect showCloud(CloudRow row) {
+        return showCloud(row, Optional.empty());
+    }
+
+    /** The pull request of a task, from its details over an item or a list. It may be the one already on screen. */
+    private Effect openPullOver(CloudRow row, boolean compose) {
+        ItemRef pull = row.run().pull().orElseThrow().ref();
+        closeAgentPopup();
+        Effect read = underConversation(pull) ? Effect.NONE : host.openLinkedPull(pull);
+        if (compose && underConversation(pull)) {
+            host.composeFollowUp();
+        }
+        return read;
+    }
+
     /** The row in full; a task's sessions are read for it. {@code shown} stays until the new answer. */
     private Effect showCloud(CloudRow row, Optional<List<CloudSession>> shown) {
         if (row.review()) {
@@ -2293,6 +2309,25 @@ final class AgentModel {
             return closeAgentPopup();
         }
         CloudRow row = found.get();
+        if (host.state().screen() != Screen.AGENTS) {
+            switch (command) {
+                case LINKED -> {
+                    return row.run().pull().isPresent() ? openPullOver(row, false) : Effect.NONE;
+                }
+                case REPLY -> {
+                    return row.followUp() ? openPullOver(row, true) : Effect.NONE;
+                }
+                case SHOW_AGENTS -> {
+                    closeAgentPopup();
+                    return agentsReachable() ? showAgents(Optional.of(row.id())) : Effect.NONE;
+                }
+                // They answer on the agents screen, which is not on view
+                case COPILOT, DELETE -> {
+                    return Effect.NONE;
+                }
+                default -> {}
+            }
+        }
         return switch (command) {
             case OPEN_BROWSER -> browse(row.run().url());
             case COPY_SHA -> new Effect.Copy(row.run().url(), "the link");

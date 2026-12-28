@@ -4061,7 +4061,12 @@ public final class AppView {
     }
 
     private static boolean onSession(AppState state, DetailScreen detail) {
-        return !state.agents().sessions(state.open().repo(), detail).isEmpty();
+        return !state.agents().sessions(state.open().repo(), detail).isEmpty()
+                || !state.agents()
+                        .cloudTasks(
+                                new ItemRef(state.open().repo(), detail.number()),
+                                detail.linked().orElse(List.of()))
+                        .isEmpty();
     }
 
     /** Esc on an item opened from an agent's conversation goes back there, once no other item is left behind it. */
@@ -6471,7 +6476,10 @@ public final class AppView {
                     && open.work()
                             .pane()
                             .flatMap(Pane::selected)
-                            .filter(item -> !state.agents().sessions(item).isEmpty())
+                            .filter(item -> !state.agents().sessions(item).isEmpty()
+                                    || !state.agents()
+                                            .cloudTasks(new ItemRef(item.repo(), item.number()), List.of())
+                                            .isEmpty())
                             .isPresent()) {
                 hints = KeyMap.withSession(hints);
             }
@@ -10209,16 +10217,20 @@ public final class AppView {
         List<Line> rows = new ArrayList<>();
         for (long id : links.sessions()) {
             boolean selected = rows.size() == links.cursor();
+            Optional<CloudRow> task = agents.cloud().row(id);
             Optional<AgentQuestion> run = agents.run(id);
+            Optional<AgentRow> row = task.<AgentRow>map(value -> value).or(() -> run);
             List<Span> spans = new ArrayList<>(List.of(
                     marker(selected),
-                    run.map(value -> Span.styled(value.status().symbol() + " ", agentView.agentStyle(value.status())))
+                    row.map(value -> Span.styled(value.status().symbol() + " ", agentView.agentStyle(value.status())))
                             .orElseGet(() -> Span.styled("· ", theme.label())),
                     Span.styled(pad("session", Math.max(RELATION_WIDTH, relationWidth)), theme.label())));
-            if (run.isPresent()) {
-                spans.add(Span.styled(run.get().kind().title(), referenceStyle()));
-                spans.add(Span.raw(" " + run.get().status().word() + " · "
-                        + AgentView.agentText(run.get().firstLine())));
+            if (row.isPresent()) {
+                String agent = task.map(CloudRow::place)
+                        .orElseGet(() -> run.orElseThrow().kind().title());
+                spans.add(Span.styled(agent, referenceStyle()));
+                spans.add(Span.raw(" " + row.get().stateWord() + " · "
+                        + AgentView.agentText(row.get().firstLine())));
             } else {
                 spans.add(Span.styled("removed", theme.label()));
             }

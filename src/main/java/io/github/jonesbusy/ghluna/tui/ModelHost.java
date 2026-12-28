@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -66,6 +67,9 @@ interface ModelHost {
     <T extends RepoPopup> void updateRepoPopup(long requestId, Class<T> kind, UnaryOperator<T> change);
 
     void showSortMenu(AppState.SortMenu menu);
+
+    /** Opens a pull request of any repository over the item or the list on screen, which Esc brings back. */
+    Effect openLinkedPull(ItemRef pull);
 
     /** Opens a pull request of the open repository on its screen, the popup kept under it. */
     Effect openPull(int number);
