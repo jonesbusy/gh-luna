@@ -494,8 +494,10 @@ class AgentModelTest {
         clock.advance(Duration.ofSeconds(72));
         model.agents().onAgentEvents(id, List.of(new AgentEvent.Done()));
 
-        assertEquals(Duration.ofSeconds(72), run(model, id).elapsed(TestClock.NOW.plusSeconds(500)));
-        assertEquals("1:12", AgentQuestion.clock(run(model, id).elapsed(clock.instant())));
+        assertEquals(Optional.of(Duration.ofSeconds(72)), run(model, id).elapsed(TestClock.NOW.plusSeconds(500)));
+        assertEquals(
+                "1:12",
+                AgentQuestion.clock(run(model, id).elapsed(clock.instant()).orElseThrow()));
     }
 
     @Test

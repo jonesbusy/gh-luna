@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -85,6 +86,93 @@ class RecordReaderTest {
                 read.turns().get(6));
         // The last line, written in part, is skipped
         assertFalse(read.cut());
+    }
+
+    private static void assertTimes(Conversation read) {
+        Turn first = read.turns().getFirst();
+        assertEquals(Optional.of(Instant.parse("2026-12-28T15:41:47.434Z")), first.asked());
+        assertEquals(Optional.of(Instant.parse("2026-12-28T15:42:00Z")), first.finished());
+        Turn last = read.turns().getLast();
+        assertEquals(Optional.of(Instant.parse("2026-12-28T15:43:00Z")), last.asked());
+        assertEquals(Optional.empty(), last.finished());
+    }
+
+    @Test
+    void theRecordsSayWhenEachQuestionWasAskedAndEnded() {
+        String asked = "{\"timestamp\":\"2026-12-28T15:41:47.434Z\",";
+        String ended = "{\"timestamp\":\"2026-12-28T15:42:00Z\",";
+        String next = "{\"timestamp\":\"2026-12-28T15:43:00Z\",";
+
+        String user = "\"type\":\"user\",\"message\":{\"content\":\"Go\"}}";
+        assertTimes(new ClaudeRecord()
+                .lines(
+                        List.of(
+                                asked + user,
+                                ended
+                                        + "\"type\":\"assistant\",\"message\":{\"content\":[],\"stop_reason\":\"end_turn\"}}",
+                                next + user),
+                        false,
+                        Optional.empty()));
+
+        String pi = "\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Go\"}}";
+        assertTimes(new PiRecord()
+                .lines(
+                        List.of(
+                                asked + pi,
+                                ended
+                                        + "\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\"}}",
+                                next + pi),
+                        false,
+                        Optional.empty()));
+
+        String copilot = "\"type\":\"user.message\",\"data\":{\"content\":\"Go\"}}";
+        assertTimes(new CopilotRecord()
+                .lines(
+                        List.of(asked + copilot, ended + "\"type\":\"abort\"}", next + copilot),
+                        false,
+                        Optional.empty()));
+
+        String codex = "\"type\":\"event_msg\",\"payload\":{\"type\":\"item_completed\",\"item\":"
+                + "{\"type\":\"UserMessage\",\"content\":\"Go\"}}}";
+        assertTimes(new CodexRecord(true)
+                .lines(
+                        List.of(
+                                asked + codex,
+                                ended + "\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\"}}",
+                                next + codex),
+                        false,
+                        Optional.empty()));
+
+        // OpenCode counts in milliseconds, and an answer ends when it is completed
+        assertTimes(new OpenCodeRecord().document("""
+                {"messages": [
+                  {"type": "user", "text": "Go", "time": {"created": 1798472507434}},
+                  {"type": "assistant", "finish": "stop", "time": {"created": 1798472510000, "completed": 1798472520000}},
+                  {"type": "user", "text": "Go", "time": {"created": 1798472580000}}
+                ]}"""));
+    }
+
+    @Test
+    void aTimeThatCannotBeReadIsNone() {
+        Conversation read = new PiRecord()
+                .lines(
+                        List.of("{\"timestamp\":\"soon\",\"type\":\"message\","
+                                + "\"message\":{\"role\":\"user\",\"content\":\"Go\"}}"),
+                        false,
+                        Optional.empty());
+        assertEquals(Optional.empty(), read.turns().getFirst().asked());
+    }
+
+    @Test
+    void aCutRecordKeepsWhenItsQuestionWasAsked() {
+        Instant asked = Instant.parse("2026-12-28T15:41:47Z");
+        Turn known = new Turn("Go", "", Ending.ANSWERING, Optional.empty(), "", Optional.of(asked), Optional.empty());
+        Conversation read = new PiRecord()
+                .lines(
+                        List.of("{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"stopReason\":\"stop\"}}"),
+                        true,
+                        Optional.of(known));
+        assertEquals(Optional.of(asked), read.turns().getFirst().asked());
     }
 
     @Test
@@ -160,28 +248,39 @@ class RecordReaderTest {
 
         Conversation read = reader(AgentKind.CODEX, THREAD).changed().orElseThrow();
 
+        // Every entry of the recorded lines carries this one time
+        Optional<Instant> at = Optional.of(Instant.parse("2026-12-25T21:51:38Z"));
         assertEquals(
-                List.of(
-                        turn(
-                                "What does it build?",
-                                "I'll read the build file.\n\nIt builds a **native** terminal UI.",
-                                Ending.DONE),
-                        turn("Write an essay.", "# The Moon", Ending.ANSWERING),
-                        // Steered during the turn, then stopped: its command says it ended only later
-                        turn("Shorter, please.", "The Moon is", Ending.STOPPED),
-                        // The provider's own message may hold anything
-                        new Turn(
-                                "And now?",
-                                "",
-                                Ending.FAILED,
-                                Optional.empty(),
-                                "Codex could not complete this turn. Press t to see why in its tab"),
-                        new Turn(
-                                "Keep reading",
-                                "",
-                                Ending.ANSWERING,
-                                Optional.of(new AgentEvent.ToolUsed("shell", "src/App.java")),
-                                "")),
+                Stream.of(
+                                turn(
+                                        "What does it build?",
+                                        "I'll read the build file.\n\nIt builds a **native** terminal UI.",
+                                        Ending.DONE),
+                                turn("Write an essay.", "# The Moon", Ending.ANSWERING),
+                                // Steered during the turn, then stopped: its command says it ended only later
+                                turn("Shorter, please.", "The Moon is", Ending.STOPPED),
+                                // The provider's own message may hold anything
+                                new Turn(
+                                        "And now?",
+                                        "",
+                                        Ending.FAILED,
+                                        Optional.empty(),
+                                        "Codex could not complete this turn. Press t to see why in its tab"),
+                                new Turn(
+                                        "Keep reading",
+                                        "",
+                                        Ending.ANSWERING,
+                                        Optional.of(new AgentEvent.ToolUsed("shell", "src/App.java")),
+                                        ""))
+                        .map(turn -> new Turn(
+                                turn.question(),
+                                turn.answer(),
+                                turn.ending(),
+                                turn.tool(),
+                                turn.message(),
+                                at,
+                                turn.ending() == Ending.ANSWERING ? Optional.empty() : at))
+                        .toList(),
                 read.turns());
         assertEquals(Optional.empty(), read.refusal());
     }
@@ -190,7 +289,7 @@ class RecordReaderTest {
     void aCodexTurnThatMayDoMoreEndsTheConversationHere() throws IOException {
         String record = resource("codex-record.jsonl");
         assertTrue(new CodexRecord(true)
-                .lines(record.replace("read-only", "workspace-write").lines().toList(), false, "")
+                .lines(record.replace("read-only", "workspace-write").lines().toList(), false, Optional.empty())
                 .refusal()
                 .isEmpty());
         // A hidden run names no profile
@@ -206,7 +305,7 @@ class RecordReaderTest {
     }
 
     private static Conversation codex(String record) {
-        return new CodexRecord(false).lines(record.lines().toList(), false, "");
+        return new CodexRecord(false).lines(record.lines().toList(), false, Optional.empty());
     }
 
     @Test
@@ -392,7 +491,7 @@ class RecordReaderTest {
                 {"type":"user","message":{"content":"<pasted_content id=\\"c1c7\\">\\nQuestion: !hello\\n</pasted_content id=\\"c1c7\\">"}}
                 """, """
                 {"type":"user","message":{"content":"<pasted_content id=\\"aaaa\\">example</pasted_content id=\\"bbbb\\">"}}
-                """), false, "");
+                """), false, Optional.empty());
         assertEquals("Question: !hello", read.turns().getFirst().question());
         assertTrue(read.turns().getLast().question().contains("example</pasted_content"));
     }
@@ -421,7 +520,7 @@ class RecordReaderTest {
                 {"type":"message","message":{"role":"user","content":"Include the tests"}}
                 """, """
                 {"type":"message","message":{"role":"assistant","content":[{"type":"text","text":"All reviewed."}],"stopReason":"stop"}}
-                """), false, "")
+                """), false, Optional.empty())
                         .turns());
         assertEquals(expected, new OpenCodeRecord().document("""
                 {"messages":[

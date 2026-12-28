@@ -178,8 +178,8 @@ final class AgentView {
         String time = switch (run) {
             case AgentQuestion asked ->
                 asked.running()
-                        ? AgentQuestion.clock(asked.elapsed(now))
-                        : age(asked.ended().orElse(now), now);
+                        ? asked.elapsed(now).map(AgentQuestion::clock).orElse("")
+                        : asked.ended().map(at -> age(at, now)).orElse("");
             case CloudRow row ->
                 row.running()
                         ? AgentQuestion.clock(Duration.between(row.run().created(), now))
@@ -1634,16 +1634,19 @@ final class AgentView {
                 .length(rows.size() + 2);
     }
 
-    /** The state of a run in a few words, with the time spent and what the agent does now. */
+    /** The state of a run in a few words, with the time spent when it is known and what the agent does now. */
     static String agentState(AgentQuestion run, Instant now) {
-        String spent = AgentQuestion.clock(run.elapsed(now));
+        Optional<String> time = run.elapsed(now).map(AgentQuestion::clock);
+        String spent = time.map(value -> " · " + value).orElse("");
+        String in = time.map(value -> " in " + value).orElse("");
+        String after = time.map(value -> " after " + value).orElse("");
         return switch (run.status()) {
-            case STARTING -> "⋯ Starting · " + spent;
-            case WORKING -> "⋯ Working · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
-            case NEEDS_YOU -> "? Needs you · " + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
-            case DONE -> "✓ Answered in " + spent;
-            case FAILED -> "✗ Failed after " + spent;
-            case STOPPED -> "! Stopped after " + spent;
+            case STARTING -> "⋯ Starting" + spent;
+            case WORKING -> "⋯ Working" + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
+            case NEEDS_YOU -> "? Needs you" + spent + (run.doing().isEmpty() ? "" : " · " + run.doing());
+            case DONE -> "✓ Answered" + in;
+            case FAILED -> "✗ Failed" + after;
+            case STOPPED -> "! Stopped" + after;
         };
     }
 

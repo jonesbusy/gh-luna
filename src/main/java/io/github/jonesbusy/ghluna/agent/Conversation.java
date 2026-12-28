@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.agent;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -29,9 +30,22 @@ public record Conversation(List<Turn> turns, boolean cut, Optional<String> refus
      * @param question empty when it is in the part of a cut record that was never read
      * @param tool the tool used last while it answers; empty otherwise
      * @param message why it failed, empty otherwise
+     * @param asked when it was asked; empty when the record does not say
+     * @param finished when it ended; empty while it answers, or when the record does not say
      */
     public record Turn(
-            String question, String answer, Ending ending, Optional<AgentEvent.ToolUsed> tool, String message) {}
+            String question,
+            String answer,
+            Ending ending,
+            Optional<AgentEvent.ToolUsed> tool,
+            String message,
+            Optional<Instant> asked,
+            Optional<Instant> finished) {
+
+        public Turn(String question, String answer, Ending ending, Optional<AgentEvent.ToolUsed> tool, String message) {
+            this(question, answer, ending, tool, message, Optional.empty(), Optional.empty());
+        }
+    }
 
     public static final Conversation EMPTY = new Conversation(List.of(), false, Optional.empty());
 

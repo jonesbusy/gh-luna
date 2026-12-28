@@ -2,6 +2,8 @@ package io.github.jonesbusy.ghluna.agent;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
+import java.time.Instant;
+import java.util.Optional;
 
 /**
  * OpenCode's record, as {@code opencode session export} prints it: one JSON document whose {@code messages} are of type
@@ -15,6 +17,8 @@ final class OpenCodeRecord extends AgentRecord {
     @Override
     void read(JsonNode document) {
         for (JsonNode message : document.path("messages")) {
+            JsonNode time = message.path("time");
+            at(millis(time.path("completed")).or(() -> millis(time.path("created"))));
             switch (message.path("type").asText()) {
                 case "user" -> question(message.path("text").asText(""));
                 case "assistant" -> assistant(message);
@@ -22,6 +26,10 @@ final class OpenCodeRecord extends AgentRecord {
                 default -> {}
             }
         }
+    }
+
+    private static Optional<Instant> millis(JsonNode time) {
+        return time.canConvertToLong() ? Optional.of(Instant.ofEpochMilli(time.asLong())) : Optional.empty();
     }
 
     private void assistant(JsonNode message) {

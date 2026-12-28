@@ -1677,6 +1677,7 @@ it can be asked once the worktree is gone.
 - **Limits.** Up to 4 runs go at once. The screen keeps 20 runs, the ended ones with their whole answer in memory, and
   its title says so (`keeps 20`): with 20 kept, a new question is refused until `Delete` removes one. An answer is never
   dropped without you asking. Only live Herdr tabs can be rediscovered after quit.
+  Their times come from the agent's own record, not from when gh-luna found them, and stay blank when it does not say.
 - **Outside Herdr and Herdr App** the screen still opens: it lists the runs before and their answers, and says why none
   can start. With no agent installed, it says that too. `r` looks again.
 - **On every screen** the status bar counts the runs that go (`⋯ 2 agents · 1 needs you`). A run that ended says so on
