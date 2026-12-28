@@ -663,6 +663,10 @@ class KeyMapTest {
 
     @Test
     void theIssueBarNamesWhereEscGoesAndOffersOnlyWhatWouldBeAccepted() {
+        assertTrue(KeyMap.issueHints(new KeyMap.Offers(false, Optional.empty(), true, false, false), false, true, true)
+                .contains(new KeyMap.Hint("T", "transfer")));
+        assertFalse(
+                KeyMap.issueHints(KeyMap.Offers.NONE, false, true, true).contains(new KeyMap.Hint("T", "transfer")));
         List<String> keys =
                 KeyMap.issueHints(new KeyMap.Offers(false, Optional.empty(), false, true, false), false, true, true)
                         .stream()

@@ -29,7 +29,7 @@ import java.util.function.Supplier;
 
 /**
  * The issues of a repository: one issue, its templates, and what it is linked to, with the links of a pull request.
- * The writes create, close, reopen, pin, rename, describe or relate an issue, each once the user confirmed it.
+ * The writes create, close, reopen, pin, transfer, rename, describe or relate an issue, each once the user confirmed it.
  */
 @Singleton
 public class IssueClient {
@@ -140,6 +140,79 @@ public class IssueClient {
                         query($owner: String!, $name: String!, $number: Int!) {
                           repository(owner: $owner, name: $name) { issue(number: $number) { id isPinned } }
                         }""", variables).path("data").path("repository").path("issue");
+    }
+
+    /** Node IDs bind the confirmation to the issue and repository listed by GitHub. */
+    public record TransferTarget(String issueId, RepoRef repo, String repositoryId) {}
+
+    /** Blocking. Writable destinations belonging to the same user or organisation. */
+    public List<TransferTarget> transferTargets(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("number", number);
+        List<TransferTarget> targets = new ArrayList<>();
+        while (true) {
+            JsonNode source = http.graphql("""
+                    query($owner: String!, $name: String!, $number: Int!, $after: String) {
+                      repository(owner: $owner, name: $name) {
+                        isPrivate
+                        issue(number: $number) { id state }
+                        owner {
+                          repositories(first: 100, after: $after, orderBy: {field: NAME, direction: ASC}) {
+                            nodes { id nameWithOwner viewerPermission hasIssuesEnabled isArchived isPrivate }
+                            pageInfo { hasNextPage endCursor }
+                          }
+                        }
+                      }
+                    }""", variables, "Could not list transfer destinations")
+                    .path("data")
+                    .path("repository");
+            JsonNode issue = source.path("issue");
+            String issueId = text(issue, "id");
+            if (issueId.isBlank() || !"OPEN".equals(text(issue, "state"))) {
+                throw new IOException("Could not find open issue #" + number);
+            }
+            JsonNode repos = source.path("owner").path("repositories");
+            for (JsonNode node : repos.path("nodes")) {
+                String id = text(node, "id");
+                if (id.isBlank()
+                        || !node.path("hasIssuesEnabled").asBoolean()
+                        || node.path("isArchived").asBoolean()
+                        || (source.path("isPrivate").asBoolean(true)
+                                && !node.path("isPrivate").asBoolean())
+                        || !List.of("WRITE", "MAINTAIN", "ADMIN").contains(text(node, "viewerPermission"))) {
+                    continue;
+                }
+                RepoRef.parse(text(node, "nameWithOwner"))
+                        .filter(target -> target.owner().equalsIgnoreCase(repo.owner()) && !repo.equals(target))
+                        .ifPresent(target -> targets.add(new TransferTarget(issueId, target, id)));
+            }
+            JsonNode page = repos.path("pageInfo");
+            if (!page.path("hasNextPage").asBoolean()) {
+                return List.copyOf(targets);
+            }
+            String cursor = text(page, "endCursor");
+            if (cursor.isBlank() || cursor.equals(text(variables, "after"))) {
+                throw new IOException("GitHub did not return the next repository cursor");
+            }
+            variables.put("after", cursor);
+        }
+    }
+
+    /** Blocking. Transfers the confirmed issue and returns its new number. */
+    public int transfer(TransferTarget target) throws IOException {
+        JsonNode result = http.graphql("""
+                mutation($issue: ID!, $repository: ID!) {
+                  transferIssue(input: {issueId: $issue, repositoryId: $repository}) { issue { number } }
+                }""", Map.of("issue", target.issueId(), "repository", target.repositoryId()));
+        int number = result.path("data")
+                .path("transferIssue")
+                .path("issue")
+                .path("number")
+                .asInt();
+        if (number <= 0) {
+            throw new IOException("GitHub did not report the new issue number. Refresh before trying again.");
+        }
+        return number;
     }
 
     /** Blocking. Gives the issue a new title; nothing else about it changes. */

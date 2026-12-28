@@ -13,6 +13,7 @@ import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.IssueClient.TransferTarget;
 import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LockReason;
@@ -53,6 +54,47 @@ import java.util.stream.IntStream;
  * One at a time.
  */
 public sealed interface PullPopup {
+    /** Only a listed destination can be proposed. Keep the filtered rows across redraws and cursor moves. */
+    record Transfer(
+            long requestId,
+            Optional<List<TransferTarget>> targets,
+            Optional<String> failure,
+            String filter,
+            List<TransferTarget> shown,
+            int cursor)
+            implements PullPopup {
+        static Transfer loading(long id) {
+            return new Transfer(id, Optional.empty(), Optional.empty(), "", List.of(), 0);
+        }
+
+        Transfer loaded(List<TransferTarget> rows, Optional<String> error) {
+            return new Transfer(requestId, Optional.of(List.copyOf(rows)), error, "", List.of(), 0).withFilter(filter);
+        }
+
+        Transfer moved(int delta) {
+            return new Transfer(requestId, targets, failure, filter, shown, Clamp.index(cursor + delta, shown.size()));
+        }
+
+        Transfer withFilter(String value) {
+            String query = value.toLowerCase(Locale.ROOT);
+            List<TransferTarget> all = targets.orElse(List.of());
+            List<TransferTarget> matches = query.isEmpty()
+                    ? all
+                    : all.stream()
+                            .filter(target -> {
+                                RepoRef repo = target.repo();
+                                String name = query.contains("/") ? repo.fullName() : repo.name();
+                                return name.toLowerCase(Locale.ROOT).contains(query);
+                            })
+                            .toList();
+            return new Transfer(requestId, targets, failure, value, matches, 0);
+        }
+
+        @Override
+        public Optional<PullChange> change() {
+            return shown.isEmpty() ? Optional.empty() : Optional.of(new PullChange.Transfer(shown.get(cursor)));
+        }
+    }
 
     /** The change the popup holds: what a confirmed proposal writes. A popup that only reads has none. */
     default Optional<PullChange> change() {

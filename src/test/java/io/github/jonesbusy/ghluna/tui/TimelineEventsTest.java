@@ -126,6 +126,8 @@ class TimelineEventsTest {
             // Timeline.single leaves out links, sub-issues and dependencies. A duplicate closes the issue:
             // RelationsTest
             PullOperation.RELATE,
+            // A transfer leaves the source issue screen. The old number no longer has a timeline.
+            PullOperation.TRANSFER,
             // Runs and checks are not in the timeline
             PullOperation.APPROVE_RUNS,
             PullOperation.RERUN_CHECK);

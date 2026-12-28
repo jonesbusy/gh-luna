@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.IssueClient.TransferTarget;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
@@ -17,6 +18,8 @@ import java.util.Optional;
  * it exactly.
  */
 public sealed interface PullChange {
+
+    record Transfer(TransferTarget target) implements PullChange {}
 
     record Title(String title) implements PullChange {}
 

@@ -178,6 +178,9 @@ public final class PullPlan {
         if (operation == PullOperation.CLOSE_NOT_PLANNED) {
             return Optional.of("A pull request closes without a reason: not planned is for issues");
         }
+        if (operation == PullOperation.TRANSFER) {
+            return Optional.of("Only an issue can be transferred");
+        }
         if (operation.pins()) {
             return Optional.of("Only an issue can be pinned");
         }
@@ -550,7 +553,7 @@ public final class PullPlan {
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
             case RELATE -> "Change the issues #" + pull.number() + " closes?";
-            case PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
+            case TRANSFER, PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
             case LOCK -> "Lock the conversation of #" + pull.number() + "?";
             case UNLOCK -> unlockQuestion(pull.number());
             case SUBSCRIBE, UNSUBSCRIBE -> subscriptionQuestion(pull.number(), operation);
@@ -630,6 +633,8 @@ public final class PullPlan {
             case PullChange.CopilotReview review -> copilotQuestion(number, review);
             case PullChange.UpdateBranch update ->
                 "Update #" + number + " " + update.method().words() + "?";
+            case PullChange.Transfer move ->
+                "Transfer #" + number + " to " + move.target().repo() + "?";
             case PullChange.Base base -> baseQuestion(number, base);
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
             case PullChange.RerunCheck check ->

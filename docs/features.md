@@ -926,6 +926,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   (`c`).
 - **Pinned issues** (at most three) come first in the issues tab in the default order, as on GitHub. Their status
   column reads `pinned`, they are never hidden as stale, and `/is:pinned` lists only them.
+- **Transfer an open issue** with `T`. The list shows repositories under the same owner where you have write access
+  and issues are enabled. It excludes archived repositories and public destinations for private issues.
+  Type to filter, choose with ↑/↓ and press Enter to review the destination. Enter again transfers the issue.
+  Esc backs out one step at a time. After the move, gh-luna returns to the previous screen and shows the new
+  repository and issue number.
 - **Pin and unpin:** `P` pins an issue to its repository, or unpins a pinned one. On the issue's screen the status bar
   says which (`P pin` or `P unpin`); on the issues tab, `P` acts on the marked issues, or the one under the cursor, and
   unpins them when every one is pinned. Each is read again first, so one already in that state is reported. GitHub
@@ -1740,7 +1745,8 @@ The full list of writes:
   `addCloseIssueReferences` and `removeCloseIssueReferences`).
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
-  reopen, pin or unpin, add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
+  reopen, pin or unpin, transfer an open issue to another repository (GraphQL `transferIssue`),
+  add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
 - **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick

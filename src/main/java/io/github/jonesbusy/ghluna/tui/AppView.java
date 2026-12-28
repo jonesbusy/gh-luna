@@ -5026,6 +5026,7 @@ public final class AppView {
                     REACT,
                     COPILOT_REVIEW,
                     UPDATE_BRANCH,
+                    TRANSFER,
                     CHANGE_BASE,
                     CHECK_OUT,
                     DELETE_BRANCH,
@@ -6279,6 +6280,13 @@ public final class AppView {
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
                 case PullPopup.Base _ -> KeyMap.BASE_PICK_HINTS;
+                case PullPopup.Transfer transfer ->
+                    transfer.filter().isEmpty()
+                            ? KeyMap.BASE_PICK_HINTS
+                            : List.of(
+                                    new KeyMap.Hint("enter", "propose"),
+                                    new KeyMap.Hint("↑↓", "choose"),
+                                    new KeyMap.Hint("esc", "clear filter"));
                 case PullPopup.Moderate _ -> KeyMap.MODERATE_HINTS;
                 case PullPopup.React _ -> KeyMap.REACT_HINTS;
                 case PullPopup.Copilot _ -> KeyMap.COPILOT_HINTS;
@@ -7196,7 +7204,7 @@ public final class AppView {
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
-            // Only a pull request has a base branch
+            case PullPopup.Transfer transfer -> transferDialog(transfer, detail.number(), width, height);
             case PullPopup.Base base -> baseDialog(base, (PullScreen) detail, width, height);
             case PullPopup.Lock lock -> lockDialog(lock, detail, width);
             // Only a pull request opens its checks
@@ -8018,6 +8026,38 @@ public final class AppView {
         }
         rows.add(lineElement(line(" enter propose · esc close", theme.label())));
         return popup(" Base of #" + pull.number() + ": " + base.current() + " ", rows)
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    private Element transferDialog(PullPopup.Transfer picker, int number, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 64);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled(" Filter  ", theme.label()),
+                Span.styled(
+                        picker.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        var shown = picker.shown();
+        if (picker.failure().isPresent()) {
+            rows.add(lineElement(failure(picker.failure().get())));
+        } else if (picker.targets().isEmpty()) {
+            rows.add(lineElement(pending("Asking GitHub for writable repositories")));
+        } else if (shown.isEmpty()) {
+            rows.add(lineElement(line(
+                    picker.targets().get().isEmpty() ? " No writable destinations." : " No repository matches.",
+                    theme.label())));
+        } else {
+            int visible = Math.max(1, readerRows(height) - 2);
+            int start = windowStart(shown.size(), picker.cursor(), visible);
+            for (int i = start; i < Math.min(start + visible, shown.size()); i++) {
+                boolean selected = i == picker.cursor();
+                rows.add(lineElement(selectable(
+                        List.of(marker(selected), Span.raw(shown.get(i).repo().fullName())), selected, inner)));
+            }
+        }
+        rows.add(lineElement(
+                line(" enter propose · esc " + (picker.filter().isEmpty() ? "close" : "clear filter"), theme.label())));
+        return popup(" Transfer #" + number + " to ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }

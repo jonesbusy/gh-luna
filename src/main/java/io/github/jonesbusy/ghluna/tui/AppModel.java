@@ -319,6 +319,8 @@ public final class AppModel {
             }
         }
 
+        record LoadTransferTargets(long requestId, RepoRef repo, int number) implements Effect {}
+
         /**
          * Runs a confirmed change on an issue, reported through {@link #onIssueActionDone}. {@code change} holds the
          * new title or the labels for a rename or a label change.
@@ -2708,7 +2710,10 @@ public final class AppModel {
                         ? this.security.openSecurity(SecurityKind.DEPENDABOT)
                         : Effect.NONE;
             case DRAFT -> draft();
-            case TAGS -> onOverview() && !state.helpVisible() ? openTags(Optional.empty(), Optional.empty()) : draft();
+            case TAGS ->
+                popupAllowed() && issueOpen()
+                        ? openTransfer()
+                        : onOverview() && !state.helpVisible() ? openTags(Optional.empty(), Optional.empty()) : draft();
             case BRANCHES ->
                 popupAllowed() && pullOpen()
                         ? branchOfPull()
@@ -3409,6 +3414,7 @@ public final class AppModel {
             case PullPopup.React react -> reactCommand(react, command);
             case PullPopup.Copilot copilot -> copilotCommand(copilot, command);
             case PullPopup.Update update -> updateCommand(update, command);
+            case PullPopup.Transfer transfer -> transferCommand(transfer, command);
             case PullPopup.Base base -> baseCommand(base, command);
             case PullPopup.Lock lock -> lockCommand(lock, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
@@ -6566,6 +6572,9 @@ public final class AppModel {
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
             return setPopup(labels.withFilter(labels.filter() + text));
+        }
+        if (state.detailPopup().orElse(null) instanceof PullPopup.Transfer transfer) {
+            return text.isBlank() ? Effect.NONE : setPopup(transfer.withFilter(transfer.filter() + text));
         }
         // A branch name has no space
         if (state.detailPopup().orElse(null) instanceof PullPopup.Base base) {
@@ -14940,8 +14949,8 @@ public final class AppModel {
             case APPROVE_RUNS, RERUN_CHECK -> loadChecksLater();
             // The issues it closes are read again: the popup shows the change once GitHub lists it
             case RELATE -> loadPull(EnumSet.of(PullScreen.Part.LINKED));
-            // Only an issue is pinned
-            case PIN, UNPIN -> Effect.NONE;
+            // Only an issue is pinned or transferred
+            case TRANSFER, PIN, UNPIN -> Effect.NONE;
             // The head says whether the conversation is locked, so z offers the other change
             case LOCK, UNLOCK -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The head says whether the user is subscribed, so W offers the other change
@@ -15027,7 +15036,7 @@ public final class AppModel {
     /** A merge or a close takes the pull request off the dashboard; an approval, a rename or new labels do not. */
     private static boolean leavesTheLists(PullOperation operation) {
         return switch (operation) {
-            case MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
+            case TRANSFER, MERGE, ADMIN_MERGE, CLOSE, CLOSE_NOT_PLANNED -> true;
             case APPROVE,
                     WITHDRAW_REVIEW,
                     AUTO_MERGE,
@@ -15121,6 +15130,49 @@ public final class AppModel {
     }
 
     // Issue screen
+
+    private Effect openTransfer() {
+        OpenRepo open = state.open();
+        IssueScreen issue = open.work().issue().orElseThrow();
+        if (detailBusy(open)
+                || IssuePlan.refusal(
+                                issue.head(),
+                                PullOperation.TRANSFER,
+                                state.picker().login())
+                        .isPresent()) {
+            return proposeIssue(PullOperation.TRANSFER);
+        }
+        long id = nextId();
+        setPopup(PullPopup.Transfer.loading(id));
+        return new Effect.LoadTransferTargets(id, open.repo(), issue.number());
+    }
+
+    public void onTransferTargets(long id, List<IssueClient.TransferTarget> targets, Optional<String> failure) {
+        if (state.detailPopup().orElse(null) instanceof PullPopup.Transfer transfer
+                && transfer.requestId() == id
+                && transfer.targets().isEmpty()) {
+            setPopup(transfer.loaded(targets, failure));
+        }
+    }
+
+    private Effect transferCommand(PullPopup.Transfer picker, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setPopup(picker.moved(-1));
+            case MOVE_DOWN -> setPopup(picker.moved(1));
+            case PAGE_UP -> setPopup(picker.moved(-page));
+            case PAGE_DOWN -> setPopup(picker.moved(page));
+            case HOME -> setPopup(picker.moved(-FAR));
+            case END -> setPopup(picker.moved(FAR));
+            case BACKSPACE ->
+                picker.filter().isEmpty() ? Effect.NONE : setPopup(picker.withFilter(withoutLast(picker.filter())));
+            case CLOSE_OVERLAY ->
+                picker.filter().isEmpty() ? setPopup(Optional.empty()) : setPopup(picker.withFilter(""));
+            case OPEN -> picker.change().isPresent() ? proposeIssue(PullOperation.TRANSFER) : Effect.NONE;
+            default -> Effect.NONE;
+        };
+    }
 
     /** Enter on an issue in the list: opens it and asks GitHub for it and its comments. Nothing changes on GitHub. */
     private Effect openIssue() {
@@ -15278,6 +15330,19 @@ public final class AppModel {
                     item -> item.number() == result.number() && item.repo().equals(repo), result.operation());
             // A duplicate is closed as one
             PullOperation done = duplicated ? PullOperation.CLOSE : result.operation();
+            if (done == PullOperation.TRANSFER) {
+                RepoWork work = state.open().work();
+                setOpen(state.open()
+                        .withWork(work.withPanes(
+                                work.pulls(),
+                                work.issues().filtered(item -> item.number() != result.number(), now()))));
+                setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), done));
+                Effect back = closeDetail();
+                showNote(new Note(true, result.message()));
+                return state.open() != null && state.open().repo().equals(repo)
+                        ? Effect.all(back, loadIssueList())
+                        : back;
+            }
             if (leavesTheLists(done)) {
                 shutInLists(result.number(), done);
             }
