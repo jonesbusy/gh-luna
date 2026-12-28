@@ -336,8 +336,7 @@ final class Herdr implements Terminal {
         try {
             started = launch(tab, folder, start);
         } catch (Unanswered timeout) {
-            if (waiting(tab, kind)) return new Started(tab, false);
-            throw timeout;
+            return afterTimeout(tab, kind).orElseThrow(() -> timeout);
         }
         if (started.ok()) {
             return new Started(tab, true);
@@ -346,8 +345,9 @@ final class Herdr implements Terminal {
         if (started.code().equals("agent_not_ready") || started.code().equals("agent_blocked")) {
             return new Started(tab, false);
         }
-        if ((started.code().equals("timeout") || started.code().equals("agent_start_failed")) && waiting(tab, kind)) {
-            return new Started(tab, false);
+        if (started.code().equals("timeout") || started.code().equals("agent_start_failed")) {
+            Optional<Started> live = afterTimeout(tab, kind);
+            if (live.isPresent()) return live.get();
         }
         if (tab.owner().isPresent()) {
             throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
@@ -356,15 +356,19 @@ final class Herdr implements Terminal {
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
     }
 
-    /** A startup timeout can leave the expected agent waiting at a dialog. */
-    private boolean waiting(Tab tab, AgentKind kind) throws IOException {
+    /** The expected agent may be waiting at a dialog or have become ready since the timeout. */
+    private Optional<Started> afterTimeout(Tab tab, AgentKind kind) throws IOException {
         Answer found = agent(tab.name());
         JsonNode live = found.result().path("agent");
         if (!found.ok()
                 || !samePane(tab, live)
-                || !kind.program().equalsIgnoreCase(live.path("agent").asText())) return false;
+                || !kind.program().equalsIgnoreCase(live.path("agent").asText())) return Optional.empty();
         verifyOwner(tab, live);
-        return state(live) != State.READY;
+        if (!STATUSES.contains(live.path("agent_status").asText(""))
+                && !live.path("launch_pending").asBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Started(tab, state(live) == State.READY));
     }
 
     private Answer launch(Tab tab, Path folder, List<String> start) throws IOException {
