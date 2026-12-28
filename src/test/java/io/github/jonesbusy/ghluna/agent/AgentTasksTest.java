@@ -228,6 +228,19 @@ class AgentTasksTest {
     }
 
     @Test
+    void aDialogThatAppearedSinceTheLastPollReceivesNoStopKeys() throws IOException {
+        AgentTask task = plan();
+        trust.trust(tasks.prepare(task, "main"));
+        String fake = fakeHerdr(task);
+        program("herdr", fake.replace("\"done\"", "\"working\""));
+        Tab tab = tasks.launch(task).tab();
+        assertTrue(agents.tabState(tab, task.folder()).working());
+        program("herdr", fake.replace("\"done\"", "\"blocked\""));
+        agents.stopTab(task.kind(), tab, task.folder());
+        assertFalse(calls().contains("agent send-keys"));
+    }
+
+    @Test
     void restartChecksTheTokenAndCloseKeepsTheCheckout() throws IOException {
         AgentTask task = plan();
         trust.trust(tasks.prepare(task, "main"));

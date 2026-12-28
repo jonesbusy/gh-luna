@@ -336,8 +336,7 @@ final class Herdr implements Terminal {
         try {
             started = launch(tab, folder, start);
         } catch (Unanswered timeout) {
-            if (waiting(tab, kind)) return new Started(tab, false);
-            throw timeout;
+            return afterTimeout(tab, kind).orElseThrow(() -> timeout);
         }
         if (started.ok()) {
             return new Started(tab, true);
@@ -346,8 +345,9 @@ final class Herdr implements Terminal {
         if (started.code().equals("agent_not_ready") || started.code().equals("agent_blocked")) {
             return new Started(tab, false);
         }
-        if ((started.code().equals("timeout") || started.code().equals("agent_start_failed")) && waiting(tab, kind)) {
-            return new Started(tab, false);
+        if (started.code().equals("timeout") || started.code().equals("agent_start_failed")) {
+            Optional<Started> live = afterTimeout(tab, kind);
+            if (live.isPresent()) return live.get();
         }
         if (tab.owner().isPresent()) {
             throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
@@ -356,15 +356,19 @@ final class Herdr implements Terminal {
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
     }
 
-    /** A startup timeout can leave the expected agent waiting at a dialog. */
-    private boolean waiting(Tab tab, AgentKind kind) throws IOException {
+    /** The expected agent may be waiting at a dialog or have become ready since the timeout. */
+    private Optional<Started> afterTimeout(Tab tab, AgentKind kind) throws IOException {
         Answer found = agent(tab.name());
         JsonNode live = found.result().path("agent");
         if (!found.ok()
                 || !samePane(tab, live)
-                || !kind.program().equalsIgnoreCase(live.path("agent").asText())) return false;
+                || !kind.program().equalsIgnoreCase(live.path("agent").asText())) return Optional.empty();
         verifyOwner(tab, live);
-        return state(live) != State.READY;
+        if (!STATUSES.contains(live.path("agent_status").asText(""))
+                && !live.path("launch_pending").asBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Started(tab, state(live) == State.READY));
     }
 
     private Answer launch(Tab tab, Path folder, List<String> start) throws IOException {
@@ -470,6 +474,7 @@ final class Herdr implements Terminal {
             throw refused(found);
         }
         JsonNode agent = found.result().path("agent");
+        if (!agent.isObject()) throw new IOException("Herdr did not report the agent state");
         if (!samePane(tab, agent) || agent.path("agent").asText("").isEmpty() || showsAnother(tab, agent)) {
             return GONE;
         }
@@ -607,9 +612,7 @@ final class Herdr implements Terminal {
     public Sent prompt(Tab tab, String text) throws IOException {
         if (tab.awaitingThread()) return Sent.BLOCKED;
         if (tab.owner().isPresent()) {
-            State current = look(tab).state();
-            if (current == State.GONE) throw new IOException("Task pane is gone");
-            if (current != State.READY) return Sent.BLOCKED;
+            if (taskState(tab) != State.READY) return Sent.BLOCKED;
             verifyPane(tab, PaneIdentity.decode(tab).identity().folder());
         }
         if (moved(tab)) {
@@ -638,17 +641,19 @@ final class Herdr implements Terminal {
     @Override
     public void stop(Tab tab, AgentKind kind) throws IOException {
         if (tab.awaitingThread()) return;
-        requireTask(tab);
-        if (!moved(tab)) {
+        // Escape could answer a dialog that appeared since the watch last checked.
+        if (tab.owner().isPresent()) {
+            if (taskState(tab) == State.READY) keys(tab, kind.stopKeys());
+        } else if (!moved(tab)) {
             keys(tab, kind.stopKeys());
         }
     }
 
     /** A write task whose pane is gone is never typed into: another agent may have taken its name. */
-    private void requireTask(Tab tab) throws IOException {
-        if (tab.owner().isPresent() && look(tab).state() == State.GONE) {
-            throw new IOException("Task pane is gone");
-        }
+    private State taskState(Tab tab) throws IOException {
+        State current = look(tab).state();
+        if (current == State.GONE) throw new IOException("Task pane is gone");
+        return current;
     }
 
     private void keys(Tab tab, List<String> keys) throws IOException {
@@ -663,7 +668,7 @@ final class Herdr implements Terminal {
     /** Moves the focus to {@code tab}; false when it is gone. */
     @Override
     public boolean focus(Tab tab) throws IOException {
-        requireTask(tab);
+        if (tab.owner().isPresent()) taskState(tab);
         if (moved(tab)) {
             return false;
         }
@@ -695,7 +700,7 @@ final class Herdr implements Terminal {
             return false;
         }
         verifyOwner(tab, found.result().path("pane"));
-        requireTask(tab);
+        if (tab.owner().isPresent()) taskState(tab);
         Answer closed = ask(List.of("pane", "close", tab.pane()));
         if (closed.ok()) {
             return true;

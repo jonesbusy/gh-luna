@@ -406,6 +406,21 @@ class AgentsTest {
     }
 
     @Test
+    void theExpectedAgentCanBecomeReadyJustAfterStartupTimesOut() throws IOException {
+        Path calls =
+                herdr(inTurn(refusal("agent_not_found"), agent("w1:p7", "term_7", "idle")), refusal("timeout"), PANE);
+        assertTrue(agents().openTab(AgentKind.CLAUDE, clone, Optional.empty(), "t", false)
+                .ready());
+        assertFalse(Files.readString(calls).contains("pane close"));
+    }
+
+    @Test
+    void aReplacementTerminalCannotRescueAFailedLaunch() throws IOException {
+        herdr(inTurn(refusal("agent_not_found"), agent("w1:p7", "term_8", "idle")), refusal("timeout"), PANE);
+        assertThrows(IOException.class, () -> agents().openTab(AgentKind.CLAUDE, clone, Optional.empty(), "t", false));
+    }
+
+    @Test
     void anAgentWaitsForTheShellOfItsTab() throws IOException {
         Path tried = root.resolve("tried");
         Path calls = herdr(
@@ -549,6 +564,13 @@ class AgentsTest {
     void aClaudeStartupDialogCanStillBeIdle() throws IOException {
         herdr(agent("w1:p7", "term_7", "idle").replace("}}}", ",\"interactive_ready\":false}}}"), "exit 1", "exit 1");
         assertEquals(Tab.State.BLOCKED, agents().tabState(TAB, clone).state());
+    }
+
+    @Test
+    void anUnreadableLookupDoesNotMeanTheTabIsGone() throws IOException {
+        herdr(inTurn("echo 'truncated'", agent("w1:p7", "term_7", "idle")), "exit 1", "exit 1");
+        assertThrows(IOException.class, () -> agents().tabState(TAB, clone));
+        assertEquals(Tab.State.READY, agents().tabState(TAB, clone).state());
     }
 
     @Test

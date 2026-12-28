@@ -1394,7 +1394,10 @@ final class AgentModel {
             Optional<AgentQuestion> existing = agents.runs().stream()
                     .filter(run -> item.write()
                             ? run.task().equals(Optional.of(item.task()))
-                            : run.inTab().flatMap(AgentQuestion.InTab::tab).equals(Optional.of(item.tab())))
+                            : run.inTab()
+                                    .flatMap(AgentQuestion.InTab::tab)
+                                    .filter(tab -> alreadyWatching(tab, item.tab()))
+                                    .isPresent())
                     .findFirst();
             if (existing.isPresent()
                     && (existing.get().tabOpen() || !existing.get().removable())) continue;
@@ -1405,6 +1408,15 @@ final class AgentModel {
         }
         watches.add(readCheckouts());
         return Effect.all(watches);
+    }
+
+    /** A refresh can see the new thread and owner before the watch reports them. Only the watch adopts them. */
+    private static boolean alreadyWatching(Tab watched, Tab found) {
+        return watched.equals(found)
+                || watched.awaitingThread()
+                        && watched.pane().equals(found.pane())
+                        && watched.terminal().equals(found.terminal())
+                        && watched.name().equals(found.name());
     }
 
     /** Finish removing a task from this instance. */

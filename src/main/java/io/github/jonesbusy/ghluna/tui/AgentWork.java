@@ -562,7 +562,7 @@ final class AgentWork {
                 exports.remove(runId);
             } catch (IOException | RuntimeException failed) {
                 failure = Optional.of(messageOf(failed, "Herdr did not close the tab"));
-                if (session.isPresent()) {
+                if (session.isPresent() || closing.filter(Tab::awaitingThread).isPresent()) {
                     talk(runId, kind, folder, session, closing, Optional.empty(), title, false);
                 }
             }
@@ -897,9 +897,10 @@ final class AgentWork {
                         tab = checked;
                         session = checked.thread();
                         record = null;
+                        // Herdr already changed the pane metadata. Keep it even if the next lookup fails.
+                        state = Tab.State.BLOCKED;
+                        answers.tabOpened(runId, new Agents.Opened(tab, session.orElseThrow(), false));
                         look = tools.tabState(tab, folder);
-                        answers.tabOpened(
-                                runId, new Agents.Opened(tab, session.orElseThrow(), look.state() == Tab.State.READY));
                     }
                 }
                 // A launch still pending after Herdr returned needs the same focus hint as a blocked dialog.
