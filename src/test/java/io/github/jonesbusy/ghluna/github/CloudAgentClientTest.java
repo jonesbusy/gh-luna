@@ -266,6 +266,7 @@ class CloudAgentClientTest extends FakeGitHub {
         assertEquals(
                 List.of("First", "Again"),
                 sessions.stream().map(CloudSession::name).toList());
+        assertEquals(List.of("1", "2"), sessions.stream().map(CloudSession::id).toList());
         assertEquals(
                 Optional.of(Instant.parse("2026-11-18T03:57:40Z")),
                 sessions.getFirst().completed());

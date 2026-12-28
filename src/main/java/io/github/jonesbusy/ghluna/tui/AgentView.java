@@ -304,15 +304,29 @@ final class AgentView {
         if (popup.sessions().isEmpty() && popup.failure().isEmpty()) {
             sessions.add(line("⋯ Reading its sessions", theme.label()));
         }
-        popup.sessions()
-                .orElse(List.of())
-                .reversed()
-                .forEach(session -> sessions.addAll(cloudSession(session, room, now)));
+        int first = 0;
+        List<CloudSession> listed = popup.newestFirst();
+        for (int at = 0; at < listed.size(); at++) {
+            boolean selected = listed.size() > 1 && at == popup.cursor();
+            if (selected) {
+                first = sessions.size();
+            }
+            List<Line> rows = cloudSession(listed.get(at), room - (listed.size() > 1 ? 2 : 0), now);
+            for (int part = 0; part < rows.size(); part++) {
+                sessions.add(
+                        listed.size() == 1
+                                ? rows.get(part)
+                                : Line.from(Span.raw(selected && part == 0 ? "› " : "  "))
+                                        .append(rows.get(part)));
+            }
+        }
         if (!sessions.isEmpty()) {
             lines.add(Line.empty());
             int fits = Math.max(1, height - 6 - lines.size());
             if (sessions.size() > fits) {
-                lines.addAll(sessions.subList(0, fits - 1));
+                // The session under the cursor stays in sight
+                int start = Math.clamp(first, 0, sessions.size() - fits + 1);
+                lines.addAll(sessions.subList(start, start + fits - 1));
                 lines.add(line("… o shows them all on GitHub", theme.label()));
             } else {
                 lines.addAll(sessions);
@@ -321,6 +335,60 @@ final class AgentView {
         List<Element> rows = new ArrayList<>();
         lines.forEach(each -> rows.add(lineElement(padded(each))));
         return view.popup(" ✦ " + row.place() + " ", rows).width(dialogWidth).length(rows.size() + 2);
+    }
+
+    /** Whether Enter can follow the session under the cursor: GitHub CLI needs its exact id and its repository. */
+    static boolean logReadable(CloudRow row, AgentPopup.Cloud popup) {
+        return row.run().repo().isPresent()
+                && popup.selected()
+                        .filter(session -> CloudLogs.validSession(session.id()))
+                        .isPresent();
+    }
+
+    /** Rows of a session's log: the popup less its borders, the session and the footer. */
+    static int cloudLogRows(int height) {
+        return Math.max(1, height - 6);
+    }
+
+    /** What a session writes, on its last lines until the user scrolls up. */
+    private Element cloudLogDialog(AgentPopup.CloudLog log, int width, int height) {
+        int room = agentTextWidth(width);
+        int visible = cloudLogRows(height);
+        CloudSession session = log.session();
+        List<Line> text = new ArrayList<>();
+        String position = "";
+        if (log.lines().isEmpty()) {
+            Line said = log.failure()
+                    .map(why -> line("✗ " + agentText(why), Style.EMPTY.fg(theme.error())))
+                    .orElseGet(() -> line(
+                            log.running() ? "⋯ Asking GitHub CLI for the log" : "The session wrote nothing",
+                            theme.label()));
+            wrap(said, room).forEach(row -> text.add(padded(row)));
+        } else {
+            List<LogText.Row> rows = LogText.layout(log.lines(), room).rows();
+            int last = Math.max(0, rows.size() - visible);
+            int start = log.following() ? last : Math.min(log.scroll(), last);
+            int end = Math.min(rows.size(), start + visible);
+            rows.subList(start, end).forEach(row -> text.add(padded(line(row.text(), Style.EMPTY))));
+            position = rows.size() > visible ? " · lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
+        }
+        String stands;
+        if (log.failure().isPresent()) {
+            stands = "✗ "
+                    + (log.lines().isEmpty()
+                            ? "No log"
+                            : agentText(log.failure().get()));
+        } else if (!log.running()) {
+            stands = "End of the log";
+        } else {
+            stands = log.following() ? "⋯ Following" : "⋯ end goes to the newest lines";
+        }
+        List<Element> elements = new ArrayList<>();
+        elements.add(lineElement(padded(line(
+                fit(CloudRow.word(session.state()) + " · " + agentText(session.name()), room), Style.EMPTY.bold()))));
+        elements.add(lines(text, visible));
+        elements.add(lineElement(padded(line(fit(stands + position, room), theme.label()))));
+        return view.popup(" ✦ Session log ", elements).width(readerWidth(width)).length(height - 2);
     }
 
     private List<Line> cloudSession(CloudSession session, int room, Instant now) {
@@ -623,8 +691,12 @@ final class AgentView {
                 state.agents()
                         .cloud()
                         .row(cloud.rowId())
-                        .map(row -> KeyMap.cloudHints(row, state.screen() == AppState.Screen.AGENTS))
+                        .map(row -> KeyMap.withLog(
+                                KeyMap.cloudHints(row, state.screen() == AppState.Screen.AGENTS),
+                                logReadable(row, cloud),
+                                cloud.newestFirst().size() > 1))
                         .orElseGet(() -> KeyMap.agentLeaveHints("close"));
+            case AgentPopup.CloudLog _ -> KeyMap.CLOUD_LOG_HINTS;
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
                 KeyMap.agentEditHints(
@@ -723,6 +795,7 @@ final class AgentView {
                         .map(row -> cloudDialog(row, cloud, width, height, now))
                         .orElseGet(() ->
                                 agentRefusedDialog(new AgentPopup.Refused("GitHub lists this session no more"), width));
+            case AgentPopup.CloudLog log -> cloudLogDialog(log, width, height);
             case AgentPopup.TrustingGit trusting -> gitTrustDialog(trusting, width);
             case AgentPopup.Trusting trusting ->
                 agentTrustDialog(

@@ -10,15 +10,15 @@
 │ │ Branch copilot/fix                                                       │ │
 │ │ ✓ done · started 3h ago · changed 2h ago                                 │ │
 │ │                                                                          │ │
-│ │ ✓ done in 2:30 · 2h ago                                                  │ │
-│ │   Try again                                                              │ │
-│ │ ✗ failed in 1:01 · 3h ago · gpt-5.4                                      │ │
-│ │   Fix the native build                                                   │ │
-│ │   The runner stopped                                                     │ │
+│ │ › ✓ done in 2:30 · 2h ago                                                │ │
+│ │     Try again                                                            │ │
+│ │   ✗ failed in 1:01 · 3h ago · gpt-5.4                                    │ │
+│ │     Fix the native build                                                 │ │
+│ │     The runner stopped                                                   │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
 ╭ Run ─────────────────────────────────────────────────────────────────────────╮
 │ #7 Fix the native build                                                      │
 │ Copilot cloud · octocat/other · runs on GitHub, not on this machine          │
 │ ✓ done · started 3h ago · changed 2h ago · PR #7 open                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  close  o  GitHub  O  copy  R  ask for changes  r  refresh  q  quit
+  esc  close  enter  log  R  ask for changes  o  GitHub  r  refresh  q  quit

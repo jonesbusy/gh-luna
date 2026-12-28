@@ -76,9 +76,103 @@ public sealed interface AgentPopup {
      *
      * @param requestId the read of its sessions, or 0 for a review, which has none
      * @param sessions empty until GitHub gave them
+     * @param chosen the id of the session under the cursor; empty for the newest, whichever it is
      */
-    record Cloud(long rowId, long requestId, Optional<List<CloudSession>> sessions, Optional<String> failure)
-            implements AgentPopup {}
+    record Cloud(
+            long rowId,
+            long requestId,
+            Optional<List<CloudSession>> sessions,
+            Optional<String> failure,
+            Optional<String> chosen)
+            implements AgentPopup {
+
+        /** The sessions as they are listed, the newest first. */
+        List<CloudSession> newestFirst() {
+            return sessions.orElse(List.of()).reversed();
+        }
+
+        int cursor() {
+            List<CloudSession> listed = newestFirst();
+            for (int at = 0; at < listed.size(); at++) {
+                if (chosen.equals(Optional.of(listed.get(at).id()))) {
+                    return at;
+                }
+            }
+            return 0;
+        }
+
+        Optional<CloudSession> selected() {
+            List<CloudSession> listed = newestFirst();
+            return listed.isEmpty() ? Optional.empty() : Optional.of(listed.get(cursor()));
+        }
+
+        Cloud moved(int delta) {
+            List<CloudSession> listed = newestFirst();
+            if (listed.isEmpty()) {
+                return this;
+            }
+            int next = Clamp.index(cursor() + delta, listed.size());
+            return new Cloud(
+                    rowId,
+                    requestId,
+                    sessions,
+                    failure,
+                    next == 0 ? Optional.empty() : Optional.of(listed.get(next).id()));
+        }
+    }
+
+    /**
+     * What one session of a task writes, followed by GitHub CLI on this machine: closing it changes nothing on GitHub.
+     *
+     * @param details the popup Esc goes back to
+     * @param requestId the follower whose lines count
+     * @param lines the last lines, as shown
+     * @param latest the last lines received: they wait here while the user reads further up
+     * @param scroll the first row shown when {@code following} is off
+     * @param running whether the follower goes on
+     * @param failure why it could not read them, or stopped
+     */
+    record CloudLog(
+            Cloud details,
+            CloudSession session,
+            long requestId,
+            List<LogText.Line> lines,
+            List<LogText.Line> latest,
+            int scroll,
+            boolean following,
+            boolean running,
+            Optional<String> failure)
+            implements AgentPopup {
+
+        static CloudLog of(Cloud details, CloudSession session, long requestId) {
+            return new CloudLog(details, session, requestId, List.of(), List.of(), 0, true, true, Optional.empty());
+        }
+
+        CloudLog received(List<String> text) {
+            List<LogText.Line> next = text.stream()
+                    .map(line -> new LogText.Line(line, LogText.Kind.TEXT))
+                    .toList();
+            return new CloudLog(
+                    details, session, requestId, following ? next : lines, next, scroll, following, running, failure);
+        }
+
+        CloudLog ended(Optional<String> why) {
+            return new CloudLog(details, session, requestId, lines, latest, scroll, following, false, why);
+        }
+
+        CloudLog scrolled(int row, boolean follow) {
+            return new CloudLog(
+                    details,
+                    session,
+                    requestId,
+                    follow ? latest : lines,
+                    latest,
+                    Math.max(0, row),
+                    follow,
+                    running,
+                    failure);
+        }
+    }
 
     /**
      * The agents are looked for and the clone checked, off the screen's thread.

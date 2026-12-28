@@ -1710,6 +1710,10 @@ times. Leave the screen to stop, or press `r` to start again. A read error stops
 usable. Signing out or changing accounts clears the cloud rows.
 
 - `Enter` shows the details, with the sessions of a task: how each ended, its model and its error.
+- **The log of a session:** in the details, choose a session with `↑` `↓` (the newest at first) and press `Enter`. The
+  last 300 lines show and follow the work. Scroll up to read, `End` goes back to the newest lines. `Esc` stops the
+  reading only: the session goes on. It needs a GitHub CLI with `gh agent-task view --log --follow`, signed in to the
+  same account as gh-luna. gh-luna saves no log to disk. Without the log, `o` opens the session on GitHub.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
   and `y` copies its link.
 - To ask for changes, press `R` on a **`✦ cloud`** task or in its details. GitHub must link the task to an open

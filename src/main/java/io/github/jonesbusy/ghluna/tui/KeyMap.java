@@ -979,16 +979,39 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** What a session writes: leaving it stops only the reading. */
+    static final List<Hint> CLOUD_LOG_HINTS = List.of(
+            new Hint("esc", "back"),
+            new Hint("↑↓", "scroll"),
+            new Hint("end", "follow"),
+            new Hint("o", "GitHub"),
+            new Hint("q", "quit"));
+
+    /** {@code hints} of a task's details, with the keys of its sessions. */
+    static List<Hint> withLog(List<Hint> hints, boolean readable, boolean several) {
+        List<Hint> next = new ArrayList<>(hints);
+        if (readable) {
+            next.add(1, new Hint("enter", "log"));
+        }
+        if (several) {
+            // A narrow bar drops the middle ones: what acts on the task comes first
+            int refresh = next.stream().map(Hint::key).toList().indexOf("r");
+            next.add(refresh, new Hint("↑↓", "session"));
+        }
+        return List.copyOf(next);
+    }
+
     /**
      * The popup of Copilot's work on GitHub.
      *
      * @param listed whether the agents screen is under it, rather than the item or the list J opened it from
      */
     static List<Hint> cloudHints(CloudRow row, boolean listed) {
-        List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close"), new Hint("o", "GitHub")));
+        List<Hint> hints = new ArrayList<>(List.of(new Hint("esc", "close")));
         if (row.followUp()) {
             hints.add(new Hint("R", "ask for changes"));
         }
+        hints.add(new Hint("o", "GitHub"));
         if (row.run().pull().isPresent()) {
             hints.add(new Hint("J", "pull request"));
         }

@@ -701,6 +701,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void run(AppModel.Effect effect) {
         stopUnwantedCounts();
+        stopUnwantedLog();
         switch (effect) {
             case AppModel.Effect.Quit _ -> quit();
             case AppModel.Effect.Load load -> background("gh-luna-load", () -> load(load));
@@ -998,6 +999,7 @@ public final class GhLunaApp extends ToolkitApp {
                         post(() -> model.agents().onHiddenUnsaved(messageOf(failure)));
                     }
                 });
+            case AppModel.Effect.FollowCloudLog follow -> followLog(follow);
             case AppModel.Effect.WaitCloud wait ->
                 background("gh-luna-cloud-wait", () -> {
                     try {
@@ -1683,6 +1685,41 @@ public final class GhLunaApp extends ToolkitApp {
             });
         } else if (parts.contains(PullScreen.Part.CHECKS)) {
             background("gh-luna-pull", () -> loadChecks(load, load.headSha().orElse(""), load.base()));
+        }
+    }
+
+    /** The follower of the session log on screen, or the last one. */
+    private long followedLog;
+
+    private CloudLogs cloudLogs = new CloudLogs();
+
+    private void followLog(AppModel.Effect.FollowCloudLog follow) {
+        CloudLogs logs = new CloudLogs();
+        cloudLogs = logs;
+        long id = follow.requestId();
+        followedLog = id;
+        background("gh-luna-cloud-log", () -> {
+            try {
+                logs.follow(
+                        follow.repo(),
+                        follow.sessionId(),
+                        follow.login(),
+                        lines -> post(() -> {
+                            model.agents().onCloudLog(id, lines);
+                            stopUnwantedLog();
+                        }));
+                post(() -> model.agents().onCloudLogEnded(id, Optional.empty()));
+            } catch (IOException | RuntimeException failure) {
+                post(() -> model.agents().onCloudLogEnded(id, Optional.of(messageOf(failure))));
+            }
+        });
+    }
+
+    /** Leaving the log, whichever way, ends the reading of it on this machine. */
+    private void stopUnwantedLog() {
+        if (followedLog != 0 && model.agents().followedLog() != followedLog) {
+            followedLog = 0;
+            cloudLogs.stop();
         }
     }
 

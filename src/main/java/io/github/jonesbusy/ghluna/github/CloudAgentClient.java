@@ -210,6 +210,7 @@ public class CloudAgentClient {
         preview("/agents/tasks/" + taskId)
                 .path("sessions")
                 .forEach(node -> sessions.add(new CloudSession(
+                        text(node, "id"),
                         text(node, "name"),
                         CloudRun.State.of(text(node, "state")),
                         instant(node, "created_at"),

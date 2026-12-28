@@ -28,6 +28,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Copilot's work on GitHub on the agents screen: beside the local runs, with confirmed follow-ups. */
@@ -36,6 +37,7 @@ class AgentCloudTest {
     private static final RepoRef REPO = PullFixtures.GH_LUNA;
     private static final RepoRef OTHER = new RepoRef("octocat", "other");
     private static final Instant NOW = TestClock.NOW;
+    private static final String SESSION = "5d6e7f80-0000-4000-8000-000000000001";
 
     private static CloudRun run(
             CloudRun.Kind kind, String id, RepoRef repo, CloudRun.State state, String title, int hours, int pull) {
@@ -364,6 +366,115 @@ class AgentCloudTest {
         model.update(Command.LINKED);
         assertFrame("pull-linked-cloud-80x24.txt", model.state(), 80, 24);
         assertEquals(new Effect.OpenUrl("https://github.com/mine"), model.update(Command.OPEN_BROWSER));
+    }
+
+    private static CloudSession session(String id, String name, int minutes) {
+        return new CloudSession(
+                id, name, CloudRun.State.IN_PROGRESS, NOW.minus(Duration.ofMinutes(minutes)), Optional.empty(), "", "");
+    }
+
+    /** The details of the task, with an older session and {@link #SESSION}, the newest. */
+    private static AppModel detailed() {
+        AppModel model = listed();
+        select(model, "task");
+        var load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.OPEN));
+        model.agents()
+                .onCloudSessions(
+                        load.requestId(), List.of(session(OLDER, "Fix it", 60), session(SESSION, "Try again", 5)));
+        return model;
+    }
+
+    private static final String OLDER = "5d6e7f80-0000-4000-8000-000000000002";
+
+    private static AgentPopup.CloudLog log(AppModel model) {
+        return assertInstanceOf(AgentPopup.CloudLog.class, agents(model).popup().orElseThrow());
+    }
+
+    private static List<String> numbered(int from, int to) {
+        return IntStream.rangeClosed(from, to).mapToObj(at -> "line " + at).toList();
+    }
+
+    @Test
+    void enterFollowsTheNewestSessionOrTheOneUnderTheCursor() {
+        AppModel model = detailed();
+        model.agents().cloudAccount(Optional.of("octocat"));
+        var follow = assertInstanceOf(Effect.FollowCloudLog.class, model.update(Command.OPEN));
+        assertEquals(new Effect.FollowCloudLog(follow.requestId(), OTHER, SESSION, "octocat"), follow);
+        assertEquals(follow.requestId(), model.agents().followedLog());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(0, model.agents().followedLog(), "Esc stops the follower and shows the details again");
+        model.update(Command.MOVE_DOWN);
+        follow = assertInstanceOf(Effect.FollowCloudLog.class, model.update(Command.OPEN));
+        assertEquals(OLDER, follow.sessionId());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(
+                Optional.of(OLDER),
+                assertInstanceOf(AgentPopup.Cloud.class, agents(model).popup().orElseThrow())
+                        .chosen());
+    }
+
+    @Test
+    void aLogFollowsItsEndUntilTheUserScrollsUpAndNothingMovesThen() {
+        AppModel model = detailed();
+        long id = ((Effect.FollowCloudLog) model.update(Command.OPEN)).requestId();
+        model.agents().onCloudLog(id - 1, List.of("of an older follower"));
+        assertTrue(log(model).lines().isEmpty());
+        model.agents().onCloudLog(id, numbered(1, 100));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("line 100"));
+
+        model.update(Command.MOVE_UP);
+        assertFalse(log(model).following());
+        String before = ScreensGoldenTest.frame(model, 80, 24);
+        model.agents().onCloudLog(id, numbered(50, 150));
+        assertEquals(before, ScreensGoldenTest.frame(model, 80, 24));
+
+        model.update(Command.END);
+        assertTrue(log(model).following());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("line 150"));
+        model.agents().onCloudLogEnded(id, Optional.empty());
+        assertFalse(log(model).running());
+        assertEquals(0, model.agents().followedLog());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("End of the log"));
+    }
+
+    @Test
+    void aSessionGitHubCliCannotNameHasNoLog() {
+        AppModel model = listed();
+        select(model, "task");
+        var load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.OPEN));
+        assertEquals(Effect.NONE, model.update(Command.OPEN), "its sessions are not read yet");
+        model.agents().onCloudSessions(load.requestId(), List.of(session("42", "Fix it", 5)));
+        assertFalse(keys(model).contains("enter"));
+        assertEquals(Effect.NONE, model.update(Command.OPEN));
+    }
+
+    @Test
+    void changingAccountClosesTheLogAndStopsItsFollower() {
+        AppModel model = detailed();
+        model.agents().cloudAccount(Optional.of("octocat"));
+        model.update(Command.OPEN);
+        model.agents().cloudAccount(Optional.of("someone"));
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(0, model.agents().followedLog());
+    }
+
+    @Test
+    void theLogOfASession() throws IOException {
+        AppModel model = detailed();
+        assertFrame("agent-cloud-sessions-80x24.txt", model.state(), 80, 24);
+        long id = ((Effect.FollowCloudLog) model.update(Command.OPEN)).requestId();
+        assertFrame("agent-cloud-log-asking-80x24.txt", model.state(), 80, 24);
+        model.agents().onCloudLog(id, numbered(1, 40));
+        assertFrame("agent-cloud-log-80x24.txt", model.state(), 80, 24);
+        assertFrame("agent-cloud-log-60x16.txt", model.state(), 60, 16);
+
+        AppModel refused = detailed();
+        id = ((Effect.FollowCloudLog) refused.update(Command.OPEN)).requestId();
+        refused.agents()
+                .onCloudLogEnded(
+                        id, Optional.of("Sign in to gh with the same GitHub account. Press o to open GitHub."));
+        assertFrame("agent-cloud-log-refused-80x24.txt", refused.state(), 80, 24);
     }
 
     @Test
@@ -713,6 +824,7 @@ class AgentCloudTest {
                         load.requestId(),
                         List.of(
                                 new CloudSession(
+                                        SESSION,
                                         "Fix the native build",
                                         CloudRun.State.FAILED,
                                         TASK.created(),
@@ -720,6 +832,7 @@ class AgentCloudTest {
                                         "gpt-5.4",
                                         "The runner stopped"),
                                 new CloudSession(
+                                        "5d6e7f80-0000-4000-8000-000000000002",
                                         "Try again",
                                         CloudRun.State.COMPLETED,
                                         TASK.created().plusSeconds(90),
