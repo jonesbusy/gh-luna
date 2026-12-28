@@ -87,7 +87,7 @@ class AgentsTest {
     @Test
     void hermesUsesTheProfileUnlessOverridden() throws IOException {
         assertEquals(
-                "chat --ignore-rules --toolsets= --no-restore-cwd --format stream-json --oneshot --query-file -",
+                "chat --ignore-rules --toolsets= --format stream-json --oneshot --query-file -",
                 String.join(" ", AgentKind.HERMES.arguments()));
         assertFalse(AgentKind.HERMES.readsInTab());
         assertThrows(IOException.class, () -> AgentKind.HERMES.writable("s1"));

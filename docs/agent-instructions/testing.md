@@ -46,7 +46,7 @@
 
 ## Real agents
 
-- `RealAgentsIT` runs the `claude`, `opencode`, `pi`, `codex` and `copilot` installed on your machine, with your accounts: it calls their
+- `RealAgentsIT` runs the `claude`, `opencode`, `pi`, `codex`, `copilot` and `hermes` installed on your machine, with your accounts: it calls their
   models, so it is skipped unless you ask for it, and never runs on CI. An agent that is not installed is skipped.
 
   ```bash
@@ -57,6 +57,8 @@
   `./mvnw verify -Dtest=AgentsTest -Dit.test=RealAgentsIT#codexReadsAndResumesInItsReadOnlySandbox -Dagents.real=true`.
 - To exercise only Copilot CLI, including a write attempt on resume and its record, use
   `./mvnw verify -Dtest=AgentsTest -Dit.test=RealAgentsIT#copilotReadsAndResumesWithoutChangingTheClone -Dagents.real=true`.
+- To exercise only Hermes, including a follow-up and a write attempt, use
+  `./mvnw verify -Dtest=AgentsTest -Dit.test=RealAgentsIT#hermesAnswersFromTheTextItGetsAndResumesWithoutTools -Dagents.real=true`.
 - Run it when you change `AgentKind`, `Agents` or a transcript, and when an agent has a new major version. It checks
   that an agent answers, leaves the clone unchanged, ignores the settings of a hostile folder, and stops with its children. Inside Herdr, it also opens the read-only interface of each agent
   that has one (not Copilot CLI) in a tab of a Herdr session of its own (`-Dagents.herdr=true`), asks it to write a file, run a

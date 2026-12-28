@@ -310,7 +310,7 @@ for when a conversation is resumed. Tabs opened that way by older versions stay 
 ### Hermes
 
 Install Hermes Agent with `hermes` on your `PATH`. Use a version whose `hermes chat --help` lists
-`--ignore-rules`, `--no-restore-cwd`, `--query-file`, `--oneshot` and `--format stream-json`.
+`--ignore-rules`, `--query-file`, `--oneshot` and `--format stream-json`.
 Hermes uses the model, provider and authentication from your active profile. To check the defaults,
 run `hermes config get model.default` and `hermes config get model.provider`.
 
@@ -321,6 +321,9 @@ either default. Overrides appear in process arguments. Keep credentials in Herme
 empty tool list because Hermes groups file reads and edits together. Start from an issue, diff or failed
 job to include its text. Read-only mode does not sandbox profile hooks, plugins or MCP servers.
 They can run commands or change files with your permissions.
+
+**Stopping an answer.** Recent versions of Hermes answer from their gateway, a process shared by your conversations.
+Stopping a question in gh-luna ends its command, but the gateway may finish the answer it already accepted.
 
 ### Codex CLI
 
