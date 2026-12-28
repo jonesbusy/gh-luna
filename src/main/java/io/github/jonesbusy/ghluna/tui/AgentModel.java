@@ -23,6 +23,8 @@ import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.ReviewThread;
+import io.github.jonesbusy.ghluna.github.ThreadDetail;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -179,6 +181,10 @@ final class AgentModel {
     /** Said where a question about a pull request would go without it. */
     static final String PULL_PENDING = "Still reading the pull request and its diff: press ctrl+s again in a moment";
 
+    static final String THREAD_PENDING = "Still reading the review thread: press ctrl+s again in a moment";
+
+    static final String THREAD_UNREAD = "The review thread could not be read: esc, then a on it again";
+
     /** Said where a conversation cannot go on: the agent ended before it gave its id. */
     static final String NOT_CONTINUABLE = "This conversation cannot be continued: n asks a new question";
 
@@ -227,6 +233,56 @@ final class AgentModel {
                     : Effect.all(find, readIssue(open.repo(), number));
         }
         return PullBrief.about(target.context()) ? Effect.all(find, readFiles(open)) : find;
+    }
+
+    /**
+     * {@code a} on a review thread of a diff: a read-only question about that thread alone. It is read again, as the
+     * thread and the head may have changed since the diff was.
+     */
+    Effect openThread() {
+        Optional<ReviewThread> found = AgentTarget.thread(host.state(), host.width());
+        if (found.isEmpty()) {
+            return Effect.NONE;
+        }
+        OpenRepo open = host.state().open();
+        PullRequest pull = open.work().pull().flatMap(PullScreen::head).orElseThrow();
+        Effect find = newQuestion(open.repo(), open.path().orElseThrow(), ThreadBrief.label(pull.number()));
+        if (find == Effect.NONE) {
+            return find;
+        }
+        long id = host.nextId();
+        agents = agents.withThread(ThreadBrief.Read.asking(id, open.repo(), pull.number(), pull.headSha()));
+        return Effect.all(find, new Effect.LoadAgentThread(id, found.get().id()));
+    }
+
+    public void onAgentThread(long requestId, ThreadDetail detail) {
+        updateThread(requestId, read -> read.with(detail));
+    }
+
+    public void onAgentThreadFailure(long requestId, String message) {
+        updateThread(requestId, read -> read.failed(message));
+    }
+
+    private void updateThread(long requestId, UnaryOperator<ThreadBrief.Read> answered) {
+        agents.thread()
+                .filter(read -> read.requestId() == requestId)
+                .ifPresent(read -> agents = agents.withThread(answered.apply(read)));
+    }
+
+    /** Page up and page down move the preview of the thread: the question itself is short. */
+    private Effect scrollThread(AgentPopup.Asking asking, boolean down) {
+        ThreadBrief.of(agents, asking).ifPresent(read -> {
+            int visible = AgentView.agentPreviewRows(host.height());
+            int total = read.brief()
+                    .map(brief -> brief.preview(AgentView.agentPreviewWidth(host.width()))
+                            .size())
+                    .orElse(0);
+            int last = Math.max(0, total - visible);
+            int step = Math.max(1, visible - 1);
+            int from = Math.min(read.scroll(), last);
+            agents = agents.withThread(read.scrolled(Math.clamp(from + (down ? step : -step), 0, last)));
+        });
+        return Effect.NONE;
     }
 
     /**
@@ -647,6 +703,9 @@ final class AgentModel {
             }
             return Effect.NONE;
         }
+        if (asking.onThread() && (command == Command.PAGE_UP || command == Command.PAGE_DOWN)) {
+            return scrollThread(asking, command == Command.PAGE_DOWN);
+        }
         int room = AgentView.agentTextWidth(host.width());
         TextEdit edit =
                 edited(asking.edit(), command, room, Math.max(1, AgentView.agentEditorRows(asking, host.height()) - 1));
@@ -656,6 +715,16 @@ final class AgentModel {
         }
         return switch (command) {
             case SAVE -> {
+                if (asking.onThread()) {
+                    Optional<ThreadBrief.Read> read = ThreadBrief.of(agents, asking);
+                    Optional<ThreadBrief> thread = read.flatMap(ThreadBrief.Read::brief);
+                    if (thread.isEmpty()) {
+                        boolean pending = read.filter(ThreadBrief.Read::pending).isPresent();
+                        setAgentPopup(asking.withNote(pending ? THREAD_PENDING : THREAD_UNREAD));
+                        yield Effect.NONE;
+                    }
+                    yield startAgent(asking, thread.map(ThreadBrief::text));
+                }
                 Optional<IssueScreen> issue = IssueBrief.screen(shown(), asking);
                 if (issue.filter(IssueBrief::pending).isPresent()) {
                     setAgentPopup(asking.withNote(ISSUE_PENDING));
@@ -743,7 +812,11 @@ final class AgentModel {
             if (!plan.context().isEmpty()) {
                 String subject = asking.sumsUp()
                         ? PullBrief.named(asking.repo(), plan.context())
-                        : asking.repo().fullName() + " " + plan.context();
+                        : asking.repo().fullName() + " " + plan.context()
+                                + ThreadBrief.of(agents, asking)
+                                        .flatMap(ThreadBrief.Read::brief)
+                                        .map(thread -> " on " + thread.place())
+                                        .orElse("");
                 question = subject + "\n" + question;
             }
             if (asking.write()) {

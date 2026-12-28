@@ -449,7 +449,9 @@
   (`JobBrief.shown`, which `AgentTarget` reads too). A read-only one
   opened on a pull request or its diff (`Asking.sumsUp`) carries a `PullBrief`: `:` also returns `Effect.LoadAgentPull`,
   whose files wait in `AgentState.pull` until the popup closes, unless the open diff has them. All are cut there, so the
-  run shows only what was typed. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
+  run shows only what was typed. `a` on a review thread of a diff (`AgentTarget.thread`, `AgentModel.openThread`) carries a
+  `ThreadBrief`, always read-only: `Effect.LoadAgentThread` reads the thread again into `AgentState.thread`, and the popup
+  previews `ThreadBrief.content` as it is sent. It goes as an argument to Herdr: keep it under `IssueBrief.MAX`.
   In Herdr (`Asking.inTab()`), sending a read-only question returns
   `Effect.TabAgent` instead: the run is `AgentQuestion.inTab` and its `InTab` holds the `Tab` Herdr named (pane and
   terminal id, never a position), the messages `pending` until their matching turns appear (one turn each), those given

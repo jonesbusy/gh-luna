@@ -46,7 +46,7 @@ class AgentWorkTest {
     private static final Path CLONE = Path.of("/work/gh-luna");
 
     /** A fake set of agents: what is installed, what the folder holds, and what asking does. */
-    private static class FakeTools implements AgentWork.Tools {
+    static class FakeTools implements AgentWork.Tools {
 
         Optional<TerminalBackend> backend = Optional.of(TerminalBackend.HERDR);
         Set<AgentKind> installed = Set.of(AgentKind.CLAUDE, AgentKind.PI);
@@ -246,7 +246,7 @@ class AgentWorkTest {
     record Focused(Optional<String> failure) {}
 
     /** What reaches the screen, in order. */
-    private static final class Recorded implements AgentWork.Answers {
+    static final class Recorded implements AgentWork.Answers {
 
         final LinkedBlockingQueue<Object> answers = new LinkedBlockingQueue<>();
         final List<String> submitted = Collections.synchronizedList(new ArrayList<>());

@@ -728,21 +728,64 @@ public class PullClient {
         return threads;
     }
 
-    private static ReviewThread reviewThread(JsonNode node) {
-        List<ReviewThread.Note> notes = new ArrayList<>();
+    private static final String THREAD_NOTE = " nodes { databaseId isMinimized author { login } body createdAt";
+
+    /** The first comment is asked on its own: a long thread gives only its last hundred. */
+    private static final String REVIEW_THREAD = "query($id: ID!) { node(id: $id) { ... on PullRequestReviewThread {"
+            + " id path isResolved isOutdated diffSide startDiffSide line startLine originalLine originalStartLine"
+            + " pullRequest { title headRefOid }"
+            + " first: comments(first: 1) { totalCount" + THREAD_NOTE + " diffHunk originalCommit { oid } } }"
+            + " comments(last: 100) {" + THREAD_NOTE + " } } } } }";
+
+    /**
+     * Blocking. One review thread as it is now, with the code it started on and the head of its pull request. The
+     * comments GitHub hides are counted, never given.
+     */
+    public ThreadDetail threadDetail(String threadId) throws IOException {
+        JsonNode node =
+                http.graphql(REVIEW_THREAD, Map.of("id", threadId)).path("data").path("node");
+        if (text(node, "id").isEmpty()) {
+            throw new IOException("GitHub no longer has this review thread");
+        }
+        JsonNode first = node.path("first").path("nodes").path(0);
+        Map<Long, JsonNode> read = new LinkedHashMap<>();
+        if (first.isObject()) {
+            read.put(first.path("databaseId").asLong(0), first);
+        }
         node.path("comments")
                 .path("nodes")
-                .forEach(comment -> notes.add(new ReviewThread.Note(
-                        comment.path("databaseId").asLong(0),
-                        text(comment.path("author"), "login"),
-                        instant(comment, "createdAt"),
-                        text(comment, "body"))));
-        String commit = node.path("comments")
-                .path("nodes")
-                .path(0)
-                .path("originalCommit")
-                .path("oid")
-                .asText("");
+                .forEach(comment -> read.putIfAbsent(comment.path("databaseId").asLong(0), comment));
+        List<ReviewThread.Note> shown = read.values().stream()
+                .filter(comment -> !comment.path("isMinimized").asBoolean(false))
+                .map(PullClient::note)
+                .toList();
+        return new ThreadDetail(
+                reviewThread(node, first, shown),
+                text(node.path("pullRequest"), "title"),
+                text(node.path("pullRequest"), "headRefOid"),
+                text(first, "diffHunk"),
+                node.path("originalStartLine").asInt(0),
+                "LEFT".equals(text(node, "startDiffSide")),
+                read.size() - shown.size(),
+                Math.max(0, node.path("first").path("totalCount").asInt(0) - read.size()));
+    }
+
+    private static ReviewThread.Note note(JsonNode comment) {
+        return new ReviewThread.Note(
+                comment.path("databaseId").asLong(0),
+                text(comment.path("author"), "login"),
+                instant(comment, "createdAt"),
+                text(comment, "body"));
+    }
+
+    private static ReviewThread reviewThread(JsonNode node) {
+        List<ReviewThread.Note> notes = new ArrayList<>();
+        node.path("comments").path("nodes").forEach(comment -> notes.add(note(comment)));
+        return reviewThread(node, node.path("comments").path("nodes").path(0), notes);
+    }
+
+    private static ReviewThread reviewThread(JsonNode node, JsonNode first, List<ReviewThread.Note> notes) {
+        String commit = first.path("originalCommit").path("oid").asText("");
         return new ReviewThread(
                 text(node, "id"),
                 text(node, "path"),

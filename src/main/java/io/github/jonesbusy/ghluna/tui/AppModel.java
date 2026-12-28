@@ -873,6 +873,12 @@ public final class AppModel {
         record LoadAgentPullHead(long requestId, RepoRef repo, int number) implements Effect {}
 
         /**
+         * A review thread as it is now, for a question about it: {@link AgentModel#onAgentThread} or {@link
+         * AgentModel#onAgentThreadFailure}. Read-only.
+         */
+        record LoadAgentThread(long requestId, String threadId) implements Effect {}
+
+        /**
          * An issue and its comments, for a question asked from its row: {@link AgentModel#onAgentIssueHead}, {@link
          * AgentModel#onAgentIssueComments} or {@link AgentModel#onAgentIssueFailure}. Read-only.
          */
@@ -4045,6 +4051,7 @@ public final class AppModel {
                                         Optional.empty(),
                                         Optional.empty()))))))
                         .orElse(Effect.NONE);
+            case APPROVE -> agents.openThread();
             case RESET -> inPullDiff(diff) ? openReview(Optional.of(pullPopup())) : Effect.NONE;
             case NEXT_TAB, PREVIOUS_TAB -> diff.commit().isEmpty() ? openCommits() : Effect.NONE;
             case COPY_SHA -> copySha(diff.commit());

@@ -79,7 +79,8 @@
   (`CommitClient.deleteCommitComment`); the author is compared with the signed-in login, so another person's comment is
   never proposed. The commit lists count each commit's comments from REST's `commit.comment_count` (`Commit.comments`),
   with no extra request. A pull request's review threads are read with GraphQL `reviewThreads` (100 a page, 100
-  comments each, `PullClient.reviewThreads`) beside its diff; a review comment is `POST .../pulls/{n}/comments`
+  comments each, `PullClient.reviewThreads`) beside its diff, and one of them again by its id, with its code, its hidden
+  comments counted and the head (`PullClient.threadDetail`), for a question to a coding agent; a review comment is `POST .../pulls/{n}/comments`
   (`PullClient.reviewComment`) with `commit_id`, `path`, `line` and `side`, plus `start_line` and `start_side` for a
   range: a single comment, never a pending review. The user's own is edited with `PATCH .../pulls/comments/{id}`
   (`PullClient.editReviewComment`) and deleted with `DELETE .../pulls/comments/{id}`

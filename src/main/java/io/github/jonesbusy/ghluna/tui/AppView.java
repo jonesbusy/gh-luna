@@ -6261,13 +6261,21 @@ public final class AppView {
                             : KeyMap.LABEL_HINTS;
                 }
                 case PullPopup.Diff diff ->
-                    diffHints(width, asks ? KeyMap.AGENT_DIFF_HINTS : KeyMap.DIFF_HINTS, Optional.of(diff));
+                    diffHints(
+                            width,
+                            asks ? KeyMap.AGENT_DIFF_HINTS : KeyMap.DIFF_HINTS,
+                            Optional.of(diff),
+                            AgentTarget.thread(state, width).isPresent());
                 case PullPopup.Links _ -> KeyMap.LINKS_HINTS;
                 case PullPopup.Stack _ -> KeyMap.STACK_HINTS;
                 case PullPopup.StackMerge merge -> merge.confirming() ? KeyMap.CONFIRM_HINTS : KeyMap.STACK_MERGE_HINTS;
                 case PullPopup.Commits commits ->
                     commits.diff().isPresent()
-                            ? diffHints(width, KeyMap.COMMIT_DIFF_HINTS, commits.diff())
+                            ? diffHints(
+                                    width,
+                                    KeyMap.COMMIT_DIFF_HINTS,
+                                    commits.diff(),
+                                    AgentTarget.thread(state, width).isPresent())
                             : KeyMap.COMMITS_HINTS;
                 case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
                 case PullPopup.Base _ -> KeyMap.BASE_PICK_HINTS;
@@ -7160,10 +7168,23 @@ public final class AppView {
             case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
             // Only a pull request opens the diff
             case PullPopup.Diff diff ->
-                diffDialog(diff, (PullScreen) detail, open.path().isPresent(), width, height);
+                diffDialog(
+                        diff,
+                        (PullScreen) detail,
+                        open.path().isPresent(),
+                        open.path().isPresent() && ((PullScreen) detail).head().isPresent(),
+                        width,
+                        height);
             case PullPopup.Commits commits ->
                 commits.diff().isPresent()
-                        ? diffDialog(commits.diff().get(), (PullScreen) detail, false, width, height)
+                        ? diffDialog(
+                                commits.diff().get(),
+                                (PullScreen) detail,
+                                false,
+                                open.path().isPresent()
+                                        && ((PullScreen) detail).head().isPresent(),
+                                width,
+                                height)
                         : commitsDialog(commits, (PullScreen) detail, width, height);
             case PullPopup.Links links -> linksDialog(links, detail, agents, width, height);
             // Only a pull request is in a stack
@@ -9852,9 +9873,11 @@ public final class AppView {
 
     /**
      * The changed files, of the pull request or of one commit: an index, then each patch, scrolled by the arrows; ← and
-     * → jump between files. {@code agent} is whether : asks a coding agent about the pull request from here.
+     * → jump between files. {@code agent} is whether : asks a coding agent about the pull request from here, and {@code
+     * thread} whether a asks about the review thread under the cursor.
      */
-    private Element diffDialog(PullPopup.Diff diff, PullScreen pull, boolean agent, int width, int height) {
+    private Element diffDialog(
+            PullPopup.Diff diff, PullScreen pull, boolean agent, boolean thread, int width, int height) {
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
@@ -9873,7 +9896,8 @@ public final class AppView {
         String title = diff.commit()
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                 .orElse(" Diff ");
-        return diffDialog(diff, subject, title, keys, true, "Asking GitHub for the changed files", width, height);
+        return diffDialog(
+                diff, subject, title, keys, true, thread, "Asking GitHub for the changed files", width, height);
     }
 
     /** The changes of the clone against its last commit, in the pull request's diff popup. */
@@ -9889,9 +9913,22 @@ public final class AppView {
                 height);
     }
 
+    private Element diffDialog(
+            PullPopup.Diff diff,
+            String subject,
+            String title,
+            List<String> keys,
+            boolean onGitHub,
+            String asking,
+            int width,
+            int height) {
+        return diffDialog(diff, subject, title, keys, onGitHub, false, asking, width, height);
+    }
+
     /**
      * @param onGitHub whether the files are a pull request's, which GitHub lists a page at a time and shows when they
      *     have no patch here
+     * @param thread whether a asks a coding agent about the review thread under the cursor
      */
     private Element diffDialog(
             PullPopup.Diff diff,
@@ -9899,6 +9936,7 @@ public final class AppView {
             String title,
             List<String> keys,
             boolean onGitHub,
+            boolean thread,
             String asking,
             int width,
             int height) {
@@ -9956,7 +9994,7 @@ public final class AppView {
         boolean own = diff.files().isPresent()
                 && AppModel.onOwnComment(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub));
         KeyMap.DiffSpot spot = diff.files().isPresent() && onGitHub
-                ? diffSpot(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub))
+                ? diffSpot(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub), thread)
                 : KeyMap.DiffSpot.NONE;
         elements.add(lineElement(line(
                 diffKeys(keys, diff, own, spot, readerTextWidth(width) - CharWidth.of(position)) + position,
@@ -9997,6 +10035,11 @@ public final class AppView {
 
     /** The hints of a diff in the status bar, knowing whether the cursor is on the user's own comment. */
     private static List<KeyMap.Hint> diffHints(int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff) {
+        return diffHints(width, hints, diff, false);
+    }
+
+    private static List<KeyMap.Hint> diffHints(
+            int width, List<KeyMap.Hint> hints, Optional<PullPopup.Diff> diff, boolean asksThread) {
         // without comments or threads, nothing under the cursor changes the hints: the layout is not needed, and laying
         // it out here as a pull request's would evict the local diff's layout the dialog draws
         Optional<PullPopup.Diff> read = diff.filter(shown -> shown.files().isPresent())
@@ -10004,20 +10047,20 @@ public final class AppView {
         Optional<DiffText.Layout> layout = read.map(shown -> DiffText.layout(shown, readerTextWidth(width), true));
         boolean own = read.filter(shown -> AppModel.onOwnComment(shown, layout.orElseThrow()))
                 .isPresent();
-        KeyMap.DiffSpot spot =
-                read.map(shown -> diffSpot(shown, layout.orElseThrow())).orElse(KeyMap.DiffSpot.NONE);
+        KeyMap.DiffSpot spot = read.map(shown -> diffSpot(shown, layout.orElseThrow(), asksThread))
+                .orElse(KeyMap.DiffSpot.NONE);
         return KeyMap.diffHints(hints, diff, own, spot);
     }
 
     /** What the cursor of a pull request's diff is on, for its keys: a thread, a file, and whether w writes a review. */
-    static KeyMap.DiffSpot diffSpot(PullPopup.Diff diff, DiffText.Layout layout) {
+    static KeyMap.DiffSpot diffSpot(PullPopup.Diff diff, DiffText.Layout layout, boolean asksThread) {
         if (diff.threads().isEmpty()) {
             return KeyMap.DiffSpot.NONE;
         }
         Optional<Boolean> thread = AppModel.threadAt(diff, layout).map(ReviewThread::resolved);
         Optional<Boolean> viewed = AppModel.viewedFileAt(diff, layout)
                 .map(path -> diff.viewed().orElseThrow().of(path) == ViewedFiles.State.VIEWED);
-        return new KeyMap.DiffSpot(thread, viewed, true);
+        return new KeyMap.DiffSpot(thread, asksThread && thread.isPresent(), viewed, true);
     }
 
     static String diffKeys(

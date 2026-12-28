@@ -1204,6 +1204,60 @@ class PullClientTest extends FakeGitHub {
     }
 
     @Test
+    void aThreadReadAloneLeavesOutWhatGitHubHidesAndCountsTheRest() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"node":{"id":"T1","path":"src/App.java","isResolved":false,"isOutdated":true,
+                  "diffSide":"RIGHT","startDiffSide":"LEFT","line":null,"startLine":null,
+                  "originalLine":12,"originalStartLine":10,
+                  "pullRequest":{"title":"Add the thing","headRefOid":"def456"},
+                  "first":{"totalCount":104,"nodes":[
+                    {"databaseId":5,"isMinimized":false,"author":{"login":"bob"},"body":"Why?",
+                     "createdAt":"2026-01-01T00:00:00Z","diffHunk":"@@ -1 +1 @@\\n-a\\n+b",
+                     "originalCommit":{"oid":"abc123"}}]},
+                  "comments":{"nodes":[
+                    {"databaseId":7,"isMinimized":true,"author":{"login":"spam"},"body":"SECRET",
+                     "createdAt":"2026-01-02T00:00:00Z"},
+                    {"databaseId":8,"isMinimized":false,"author":null,"body":"Because",
+                     "createdAt":"2026-01-03T00:00:00Z"}]}}}}
+                """);
+
+        ThreadDetail detail = client(Optional.of(TOKEN)).threadDetail("T1");
+
+        assertEquals(
+                new ThreadDetail(
+                        new ReviewThread(
+                                "T1",
+                                "src/App.java",
+                                false,
+                                true,
+                                false,
+                                0,
+                                0,
+                                12,
+                                Optional.of("abc123"),
+                                List.of(
+                                        new ReviewThread.Note(5, "bob", Instant.parse("2026-01-01T00:00:00Z"), "Why?"),
+                                        new ReviewThread.Note(
+                                                8, "", Instant.parse("2026-01-03T00:00:00Z"), "Because"))),
+                        "Add the thing",
+                        "def456",
+                        "@@ -1 +1 @@\n-a\n+b",
+                        10,
+                        true,
+                        1,
+                        101),
+                detail);
+        assertEquals(List.of("POST /graphql"), requests);
+        assertTrue(lastBody.contains("query(") && !lastBody.contains("mutation"), lastBody);
+    }
+
+    @Test
+    void aThreadThatIsGoneIsRefused() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"node\":null}}");
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).threadDetail("T1"));
+    }
+
+    @Test
     void reviewCommentSendsTheLinesAndTheirSides() throws IOException {
         String path = "/repos/octocat/gh-luna/pulls/42/comments";
         reply("POST", path, 201, "{}");

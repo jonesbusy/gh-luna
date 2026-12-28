@@ -879,6 +879,11 @@ public final class GhLunaApp extends ToolkitApp {
                         () -> pulls.pullAlone(load.repo(), load.number()),
                         head -> model.agents().onAgentPullHead(load.requestId(), head),
                         message -> model.agents().onAgentPullFailure(load.requestId(), message));
+            case AppModel.Effect.LoadAgentThread load ->
+                part(
+                        () -> pulls.threadDetail(load.threadId()),
+                        detail -> model.agents().onAgentThread(load.requestId(), detail),
+                        message -> model.agents().onAgentThreadFailure(load.requestId(), message));
             case AppModel.Effect.LoadAgentIssue load -> {
                 part(
                         () -> issues.issue(load.repo(), load.number()),
