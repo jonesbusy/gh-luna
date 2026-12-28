@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.BinaryOperator;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -174,12 +175,21 @@ public record AgentState(
         on(item).forEach(run -> found.put(run.id(), run));
         head.ifPresent(at -> matching(run -> worksOn(run, at) && sameRepo(run, item))
                 .forEach(run -> found.putIfAbsent(run.id(), run)));
-        linked.stream()
+        closing(linked).flatMap(each -> on(each).stream()).forEach(run -> found.putIfAbsent(run.id(), run));
+        return List.copyOf(found.values());
+    }
+
+    /** The items a closing link ties to the one on screen. */
+    private static Stream<ItemRef> closing(List<Linked> linked) {
+        return linked.stream()
                 .filter(each ->
                         each.relation() == Linked.Relation.CLOSES || each.relation() == Linked.Relation.CLOSED_BY)
-                .flatMap(each -> on(new ItemRef(each.repo(), each.number())).stream())
-                .forEach(run -> found.putIfAbsent(run.id(), run));
-        return List.copyOf(found.values());
+                .map(each -> new ItemRef(each.repo(), each.number()));
+    }
+
+    /** Copilot's tasks on GitHub whose pull request is {@code item}, or closes it. */
+    List<CloudRow> cloudTasks(ItemRef item, List<Linked> linked) {
+        return cloud.tasksOn(Stream.concat(Stream.of(item), closing(linked)).collect(Collectors.toSet()));
     }
 
     /** The runs that work on a listed item: the list does not know what is linked to it. */

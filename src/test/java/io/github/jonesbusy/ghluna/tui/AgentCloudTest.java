@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudRuns;
 import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -253,6 +254,118 @@ class AgentCloudTest {
         assertEquals("✦ review", selected(model).agentName(), "a review is never a session of the CLI");
     }
 
+    /** Copilot's task that opened #42 of the repository on screen, listed once the agents were read. */
+    private static void withTaskOnPull42(AppModel model) {
+        CloudRun task = run(CloudRun.Kind.TASK, "mine", REPO, CloudRun.State.COMPLETED, "Edit more", 3, 42);
+        CloudRun elsewhere = run(CloudRun.Kind.TASK, "other", OTHER, CloudRun.State.COMPLETED, "Edit more", 3, 42);
+        CloudRun review = run(CloudRun.Kind.REVIEW, "seen", REPO, CloudRun.State.COMPLETED, "Edit more", 1, 42);
+        model.agents()
+                .onCloudRuns(
+                        agents(model).list().checkId(),
+                        new CloudRuns(
+                                Optional.of(List.of(elsewhere, task, WAITING)),
+                                Map.of(REPO, List.of(review)),
+                                List.of()));
+    }
+
+    private static CloudRow shownTask(AppModel model) {
+        var popup =
+                assertInstanceOf(AgentPopup.Cloud.class, agents(model).popup().orElseThrow());
+        return agents(model).cloud().row(popup.rowId()).orElseThrow();
+    }
+
+    private static List<String> keys(AppModel model) {
+        return AppView.hintsFor(model.state()).stream().map(KeyMap.Hint::key).toList();
+    }
+
+    @Test
+    void jOnAPullRequestShowsTheTaskGitHubLinksToItAndComesBack() {
+        AppModel model = PullFixtures.linkedPull(List.of());
+        withTaskOnPull42(model);
+        assertTrue(keys(model).contains("J"));
+
+        var load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.LINKED));
+        assertEquals("mine", load.taskId(), "neither another repository's #42 nor a review of this one");
+        assertEquals("mine", shownTask(model).run().id());
+        assertTrue(keys(model).containsAll(List.of("R", "J", ";")));
+        assertFalse(keys(model).contains("del"), "the list is not on view");
+        assertEquals(Effect.NONE, model.update(Command.DELETE));
+        assertEquals("mine", shownTask(model).run().id());
+
+        assertEquals(Effect.NONE, model.update(Command.LINKED), "the pull request is under the task");
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+
+        model.update(Command.LINKED);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(agents(model).popup().isEmpty());
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+    }
+
+    @Test
+    void rOnTheTaskOfThePullRequestOnScreenWritesThereWithoutReadingItAgain() {
+        AppModel model = PullFixtures.linkedPull(List.of());
+        withTaskOnPull42(model);
+        model.update(Command.LINKED);
+        assertEquals(Effect.NONE, model.update(Command.REPLY));
+        var draft = assertInstanceOf(
+                PullPopup.Compose.class, model.state().detailPopup().orElseThrow());
+        assertTrue(draft.followUp());
+    }
+
+    @Test
+    void anIssueFindsTheTaskOfThePullRequestThatClosesItAndNoOther() {
+        Linked closing = PullFixtures.linked(WorkItem.Kind.PULL_REQUEST, 42, "Edit more", WorkItem.State.OPEN);
+        AppModel model = IssueFixtures.linkedIssue(List.of(closing));
+        withTaskOnPull42(model);
+        model.update(Command.LINKED);
+        var links = assertInstanceOf(
+                PullPopup.Links.class, model.state().detailPopup().orElseThrow());
+        assertEquals(1, links.sessions().size());
+        assertEquals(List.of(closing), links.items());
+
+        model.update(Command.OPEN);
+        assertEquals("mine", shownTask(model).run().id());
+        model.update(Command.LINKED);
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(7, model.state().open().work().issue().orElseThrow().number());
+
+        AppModel mentioned = IssueFixtures.linkedIssue(List.of(new Linked(
+                WorkItem.Kind.PULL_REQUEST,
+                REPO,
+                42,
+                "Edit more",
+                WorkItem.State.OPEN,
+                "",
+                Linked.Relation.MENTIONED_IN)));
+        withTaskOnPull42(mentioned);
+        mentioned.update(Command.LINKED);
+        assertTrue(agents(mentioned).popup().isEmpty(), "a mention does not make it the issue's work");
+    }
+
+    @Test
+    void theAgentsScreenOpensOnTheTaskShownOverAnItem() {
+        AppModel model = PullFixtures.linkedPull(List.of());
+        withTaskOnPull42(model);
+        model.update(Command.LINKED);
+        model.update(Command.SHOW_AGENTS);
+        assertEquals(Screen.AGENTS, model.state().screen());
+        assertEquals("mine", selected(model).run().id());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+    }
+
+    @Test
+    void theTasksOfAnItemAreListedWithItsLinks() throws IOException {
+        AppModel model = PullFixtures.linkedPull(
+                List.of(PullFixtures.linked(WorkItem.Kind.ISSUE, 7, "Crash on start", WorkItem.State.OPEN)));
+        withTaskOnPull42(model);
+        model.update(Command.LINKED);
+        assertFrame("pull-linked-cloud-80x24.txt", model.state(), 80, 24);
+        assertEquals(new Effect.OpenUrl("https://github.com/mine"), model.update(Command.OPEN_BROWSER));
+    }
+
     @Test
     void anAnswerOfAnOlderLookIsDropped() {
         AppModel model = overview();
@@ -486,8 +599,8 @@ class AgentCloudTest {
                     TASK.url());
             CloudRow row = new CloudRow(1, task);
             assertFalse(row.followUp());
-            assertFalse(
-                    KeyMap.cloudHints(row).stream().anyMatch(hint -> hint.key().equals("R")));
+            assertFalse(KeyMap.cloudHints(row, true).stream()
+                    .anyMatch(hint -> hint.key().equals("R")));
         }
         assertFalse(new CloudRow(2, WAITING).followUp());
         assertFalse(new CloudRow(3, WORKING).followUp());

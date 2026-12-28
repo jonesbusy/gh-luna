@@ -144,7 +144,7 @@ confirm it.
 - **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
 - **Follow the agents:** the issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it
-  needs you). `J` goes from an issue or a pull request to its agent session, and from the session back to it. See
+  needs you). `J` goes from an issue or a pull request to its agent session or Copilot's task on GitHub, and back. See
   [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests). The worktrees (`Y`) and the
   branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
   [agents in the worktrees and branches](docs/features.md#agents-in-the-worktrees-and-branches).

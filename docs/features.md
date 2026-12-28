@@ -1595,6 +1595,10 @@ its Herdr tab again after a restart.
 - **From an item to its session:** `J` on an issue or a pull request opens the one session on it, or lists the sessions,
   running or ended, with the linked items when there are several. `Esc` comes back to the item. `J` on the item's row in
   a list opens its session too, or the item with the list when it has several.
+- **Copilot's tasks on GitHub** ([`✦ cloud`](#copilot-on-github)) join the sessions `J` finds on a pull request, and on
+  an issue that pull request closes. Only GitHub's own link counts, never a title, a branch or a mention. In the
+  details, `J` opens the pull request, `R` asks for changes and `;` shows the task on the agents screen. `Esc` comes
+  back. They get no mark in the lists, and show once gh-luna read them, which it does when it opens the repository.
 - **From a session to its item:** `J` in the answer, or on the row of the agents screen, opens the issue or the pull
   request it is about. When it also has a pull request, or its answers link to other items, `J` lists them all, its own
   first. `Esc` comes back to the answer, unless the item was already under it: `J` then only closes the answer.

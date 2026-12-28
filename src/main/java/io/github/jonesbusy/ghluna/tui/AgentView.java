@@ -623,7 +623,7 @@ final class AgentView {
                 state.agents()
                         .cloud()
                         .row(cloud.rowId())
-                        .map(KeyMap::cloudHints)
+                        .map(row -> KeyMap.cloudHints(row, state.screen() == AppState.Screen.AGENTS))
                         .orElseGet(() -> KeyMap.agentLeaveHints("close"));
             case AgentPopup.Choosing _ -> KeyMap.AGENT_CHOOSE_HINTS;
             case AgentPopup.Asking asking ->
