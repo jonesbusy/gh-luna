@@ -1283,6 +1283,9 @@ command using the agent's own login and billing. The default mode is Read-only. 
 for delegation. For read-only questions, Claude Code, OpenCode, pi and Copilot CLI get only file reading tools,
 with no shell, edit, web or MCP tool.
 
+**[Hermes](configuration.md#hermes)** answers in the background from your question and the text gh-luna attaches.
+It cannot inspect files or take Write tasks. Use `R` to follow up when Hermes returns a session ID.
+
 **Codex** uses shell commands in its read-only sandbox. It may read files outside the clone. Sign in with
 `codex login`. In Herdr it runs in a tab as the other agents do, and in Herdr App in the background with
 `codex exec --json`. Both disable approval prompts, web search, apps, hooks, plugins, subagents and MCP servers. The
@@ -1324,7 +1327,7 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    border then. `Tab` switches, and the last line names what `Ctrl+S` starts. Herdr App shows Read-only alone. `Enter` breaks the
    line and `Ctrl+S` sends the question at once. The `Model` line names the model that answers, and `Ctrl+O` chooses
    [another one](#the-model-of-an-agent).
-5. **Herdr tabs.** In Herdr, except for a read-only question to Copilot CLI, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
+5. **Herdr tabs.** In Herdr, except for read-only questions to Hermes or Copilot CLI, `Ctrl+S` starts the agent's own interface in a new tab of Herdr, in
    gh-luna's workspace, without taking the focus: you stay in gh-luna, and the question is sent to the tab once the
    agent is ready. The tab is the conversation, not a copy: one agent runs for it, and gh-luna reads the agent's own
    record of it (Claude Code under `~/.claude/projects`, pi under `~/.pi/agent/sessions`, Codex under
@@ -1425,6 +1428,7 @@ drops the filter, then goes back. `Default model` is always first, and passes no
   | OpenCode | `opencode models` |
   | pi | `pi --list-models` |
   | Codex | `codex debug models`, without the hidden ones |
+  | Hermes | `Default model` uses `GH_LUNA_HERMES_MODEL` |
   | Copilot CLI | none: `Default model` alone. Its one way to list them would add an empty session to your history each time |
 
 - **How long it is kept:** each list is read once, and the model chosen is kept for that agent until gh-luna quits. A
@@ -1780,7 +1784,7 @@ the token:
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).
 - **Coding agents:** whether gh-luna runs in [Herdr](https://herdr.dev) or Herdr App, and which of Claude Code, OpenCode,
-  pi, Codex and Copilot CLI are installed, with their version. See [coding agents](#coding-agents).
+  pi, Codex, Copilot CLI and Hermes are installed, with their version. See [coding agents](#coding-agents).
 - **Environment:** gh-luna's version, the system, the terminal size, and the variables gh-luna reads (see
   [configuration](configuration.md)).
 

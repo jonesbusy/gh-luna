@@ -96,7 +96,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
 | Security popup, secret scanning | `validity:` (`active`, `inactive`, `unknown`), `provider:`, `type:` (the kind of secret), `is:bypassed`, `is:public`, `is:multi-repo`, `is:generic` (a generic secret: a private key, an authentication header, a connection string, a password), `is:open`, `is:resolved`. The secret is never matched: the filter sees only what the rows show |
 | Security popup, advisories | `severity:`, `state:` (`triage`, `draft`, `published`, `closed`, `withdrawn`), `is:private` (triage or draft), `cve:`, `ecosystem:`, `package:`, `reporter:` (a login credited as reporter or finder, or the author of a private report), `credit:` (a login credited with any part) |
-| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`, `copilot`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write`, and where the work runs: `is:local`, `is:cloud`, `is:review` |
+| Agents screen (`;`) | `repo:`, `agent:` (`claude`, `opencode`, `pi`, `codex`, `copilot`, `hermes`), `is:working`, `is:needs-you`, `is:done`, `is:failed`, `is:stopped`, `is:running`, `is:ended`, `is:question`, `is:write`, and where the work runs: `is:local`, `is:cloud`, `is:review` |
 | Feed | `type:` (`push`, `pr`, `review`, `issue`, `comment`, `release`, `star`, `fork`, `create`, `delete`, `wiki`, `discussion`, `member`, `public`, `other`), `repo:`, `actor:` (part of a login, so `-actor:bot` leaves out every bot). Kept between runs: see [Feed filter](#feed-filter) |
 
 For example, `-is:draft label:bug` keeps the pull requests and issues labelled bug that are not drafts.
@@ -306,6 +306,16 @@ Folder trust and each agent’s own history are independent of tab recovery. An 
 its Herdr tab, including in a new worktree. Press `t` to review that request yourself. A Codex tab
 can be recovered before Codex shows its conversation ID: the metadata says that it is awaited, and which one was asked
 for when a conversation is resumed. Tabs opened that way by older versions stay in Herdr only.
+
+### Hermes
+
+Install Hermes Agent with `hermes` on your `PATH`. Use a version whose `hermes chat --help` lists
+`--safe-mode`, `--query-file`, `--oneshot` and `--format stream-json`. Set `GH_LUNA_HERMES_MODEL` to your
+model ID before starting gh-luna. Set `GH_LUNA_HERMES_PROVIDER` if you need to select the provider explicitly.
+Use the provider's own environment variable for its API key. The model and provider names appear in process arguments.
+
+Safe mode skips the profile's default model, project rules, plugins and MCP servers. gh-luna selects no tools
+because Hermes groups file reads and edits together. Start from an issue, diff or failed job to include its text.
 
 ### Codex CLI
 

@@ -34,6 +34,23 @@ class TranscriptTest {
         return events;
     }
 
+    @Test
+    void hermesStreamsOnceAndKeepsTheFinalSession() {
+        assertEquals(
+                List.of(new AgentEvent.TextAdded("hello"), new AgentEvent.SessionStarted("s1"), new AgentEvent.Done()),
+                events(AgentKind.HERMES, """
+                    {"type":"text","text":"hello"}
+                    {"type":"result","session_id":"s1","exit_code":0,"text":"hello"}
+                    """, OK));
+        assertEquals(List.of(new AgentEvent.TextAdded("hi"), new AgentEvent.Done()), events(AgentKind.HERMES, """
+                    {"type":"result","exit_code":0,"text":"hi"}
+                    """, OK));
+        Failed failed = failure(events(AgentKind.HERMES, """
+                    {"type":"result","exit_code":1,"error":"secret"}
+                    """, OK));
+        assertFalse(failed.message().contains("secret"));
+    }
+
     private static List<AgentEvent> recorded(AgentKind kind, String name, Ending ending) throws IOException {
         try (InputStream in = TranscriptTest.class.getResourceAsStream("/agents/" + name + ".jsonl")) {
             return events(kind, new String(in.readAllBytes(), StandardCharsets.UTF_8), ending);

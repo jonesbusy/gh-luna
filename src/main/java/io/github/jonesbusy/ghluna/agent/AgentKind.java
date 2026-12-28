@@ -176,7 +176,30 @@ public enum AgentKind {
                     "1",
                     "COPILOT_AUTO_UPDATE",
                     "false"),
-            CopilotTranscript::new);
+            CopilotTranscript::new),
+
+    // Hermes bundles file reads with writes. Pass an explicit empty list to disable both.
+    HERMES(
+            "hermes",
+            "Hermes",
+            "hermes setup",
+            "",
+            "--resume",
+            List.of(
+                    "chat",
+                    "--safe-mode",
+                    "--toolsets=",
+                    "--in",
+                    ".",
+                    "--format",
+                    "stream-json",
+                    "--oneshot",
+                    "--query-file",
+                    "-"),
+            List.of(),
+            0,
+            Map.of("HERMES_SAFE_MODE", "1"),
+            _ -> new HermesTranscript());
 
     /** An id the agents give, and nothing a shell or an option parser would read otherwise: Herdr types it in a shell. */
     private static final Pattern SESSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
@@ -226,7 +249,7 @@ public enum AgentKind {
 
     /** Whether the agent gives a new conversation its id, which is only known once its interface is open. */
     boolean namesItsSessions() {
-        return begin.isEmpty();
+        return this == CODEX;
     }
 
     /** Whether a read-only question can run in the agent's own interface; otherwise it runs hidden, in Herdr too. */
@@ -284,8 +307,15 @@ public enum AgentKind {
         return List.copyOf(all);
     }
 
+    public boolean supportsWrite() {
+        return this != HERMES;
+    }
+
     /** The arguments of its own interface for a write task: a new conversation, with the agent's normal tools. */
     List<String> writable(String session) throws IOException {
+        if (!supportsWrite()) {
+            throw new IOException(title + " only supports read-only questions");
+        }
         if (namesItsSessions()) {
             valid(session);
             return List.of("--no-daemon", "--sandbox", "workspace-write", "-c", CodexTab.TITLE_SETTING);

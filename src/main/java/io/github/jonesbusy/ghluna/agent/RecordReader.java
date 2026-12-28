@@ -116,6 +116,7 @@ public final class RecordReader {
         }
         Tail tail = tail(file.get());
         AgentRecord record = switch (kind) {
+            case HERMES -> throw new IOException("Hermes has no tab record");
             case CLAUDE -> new ClaudeRecord();
             case COPILOT -> new CopilotRecord();
             case CODEX -> new CodexRecord(write);
@@ -178,7 +179,7 @@ public final class RecordReader {
                                 .resolve("events.jsonl"))
                         .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS));
             case CODEX -> codexRollout();
-            case OPENCODE -> Optional.empty();
+            case OPENCODE, HERMES -> Optional.empty();
         };
     }
 

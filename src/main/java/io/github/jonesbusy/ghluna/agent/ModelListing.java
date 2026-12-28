@@ -51,7 +51,7 @@ record ModelListing(List<String> arguments, String input, Function<String, List<
                 Optional.of(
                         new ModelListing(List.of("--list-models", "--no-mcp", "--no-approve"), "", ModelListing::pi));
             case CODEX -> Optional.of(new ModelListing(List.of("debug", "models"), "", ModelListing::codex));
-            case COPILOT -> Optional.empty();
+            case COPILOT, HERMES -> Optional.empty();
         };
     }
 
