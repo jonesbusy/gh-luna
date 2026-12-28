@@ -322,7 +322,8 @@ public class Agents {
                 title,
                 tabEnvironment(kind, model, false, path),
                 focus,
-                subject.map(about -> PaneIdentity.question(about, real, kind, id)));
+                subject.map(about -> PaneIdentity.question(about, real, kind, id)),
+                Optional.empty());
         return new Opened(started.tab(), id, started.ready());
     }
 
@@ -348,7 +349,7 @@ public class Agents {
         String id = AgentKind.CODEX.newSession();
         var identity = subject.map(about -> PaneIdentity.question(about, folder, AgentKind.CODEX, id));
         Terminal.Started started =
-                terminal.start(AgentKind.CODEX, folder, id, arguments, title, variables, focus, identity);
+                terminal.start(AgentKind.CODEX, folder, id, arguments, title, variables, focus, identity, session);
         Tab tab = terminal.shown(started.tab(), session);
         return new Opened(tab, tab.thread().orElse(id), !tab.awaitingThread());
     }
@@ -404,8 +405,8 @@ public class Agents {
         arguments.addAll(kind.choosingInTab(model));
         Terminal terminal = terminal(path);
         var identity = Optional.of(PaneIdentity.writable(task));
-        Terminal.Started started =
-                terminal.start(kind, real, task.session(), arguments, kind.title(), variables, false, identity);
+        Terminal.Started started = terminal.start(
+                kind, real, task.session(), arguments, kind.title(), variables, false, identity, Optional.empty());
         if (kind.namesItsSessions()) {
             Tab tab = terminal.shown(started.tab(), Optional.empty());
             return new Opened(tab, tab.thread().orElse(task.session()), !tab.awaitingThread());

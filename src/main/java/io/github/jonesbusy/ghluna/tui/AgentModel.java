@@ -1704,10 +1704,13 @@ final class AgentModel {
         return Effect.all(watches);
     }
 
-    /** A refresh can see the new thread and owner before the watch reports them. Only the watch adopts them. */
+    /**
+     * A refresh can see the new thread and owner before the watch reports them, or answer late with the pending tab.
+     * Only the watch adopts them.
+     */
     private static boolean alreadyWatching(Tab watched, Tab found) {
         return watched.equals(found)
-                || watched.awaitingThread()
+                || (watched.awaitingThread() || found.awaitingThread())
                         && watched.pane().equals(found.pane())
                         && watched.terminal().equals(found.terminal())
                         && watched.name().equals(found.name());

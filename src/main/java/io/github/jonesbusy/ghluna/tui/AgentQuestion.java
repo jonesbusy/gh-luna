@@ -486,7 +486,8 @@ public record AgentQuestion(
                     default -> Status.DONE;
                 };
         return run.copy(next -> {
-            next.session = tab.thread().or(() -> Optional.of(task.session()));
+            // Until Codex shows its thread, the task only has the id its tab was launched under
+            next.session = tab.awaitingThread() ? tab.thread() : tab.thread().or(() -> Optional.of(task.session()));
             next.started = Optional.empty();
             next.status = status;
             next.answer = "";

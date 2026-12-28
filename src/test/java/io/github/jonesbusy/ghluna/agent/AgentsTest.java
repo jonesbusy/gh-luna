@@ -1051,7 +1051,16 @@ class AgentsTest {
         Herdr herdr = new Herdr(bin.resolve("herdr"), Optional.of("w1"), Duration.ofSeconds(2), Duration.ofMillis(100));
         IOException late = assertThrows(
                 IOException.class,
-                () -> herdr.start(AgentKind.PI, clone, "p1", List.of(), "t", Map.of(), false, Optional.empty()));
+                () -> herdr.start(
+                        AgentKind.PI,
+                        clone,
+                        "p1",
+                        List.of(),
+                        "t",
+                        Map.of(),
+                        false,
+                        Optional.empty(),
+                        Optional.empty()));
         assertEquals("Herdr did not answer in time", late.getMessage());
         List<String> seen = Files.readAllLines(calls);
         assertEquals(List.of("pane get w1:p7", "pane close w1:p7"), seen.subList(seen.size() - 2, seen.size()));

@@ -1459,7 +1459,9 @@ request and its diff (`ask agent`), and of the log of a failed job (`explain or 
    the agent answers, `R` restores the draft and `t` takes you to the tab.
    The task has a [Herdr workspace of its own](#the-workspace-of-a-write-task).
 5. Open `;` after restarting gh-luna. `r` checks again. A missing or incomplete identity, including after
-   a Herdr restart, prevents recovery. Tabs from older versions may need to be managed directly in Herdr.
+   a Herdr restart, prevents recovery. A Codex tab that still waits for your approval is found again too, Read-only or
+   Write: approve in Herdr and its row goes on. The question that waited is not kept, so send it again with `R`. Tabs
+   from older versions may need to be managed directly in Herdr.
    A missing folder or changed trust blocks sending instructions. You can still stop or close a verified tab.
 6. On `;`, select a finished task, or mark several with `Space`, and press `Delete`. `Enter` closes its verified
    idle tab and keeps the worktree, its files and the branch. `x` in the confirmation switches to
