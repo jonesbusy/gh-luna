@@ -1082,7 +1082,7 @@ class AgentTabTest {
         model.update(Command.MARK);
         assertEquals(4, model.state().agents().list().marked().size(), "Space marks a task as any run");
         model.update(Command.DELETE);
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Worktrees and branches stay"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("[ ] Delete"));
 
         var batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
         assertEquals(4, batch.effects().size());
@@ -1204,10 +1204,16 @@ class AgentTabTest {
         long id = idOf(model, task);
         model.update(Command.DELETE);
         assertFrame("agents-delete-task-80x24.txt", model);
-        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "remove worktree")));
+        assertFrame("agents-delete-task-60x16.txt", model, 60, 16);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("space", "tick")));
         model.update(Command.CLOSE);
+        assertFrame("agents-delete-task-80x24.txt", model);
+        model.update(Command.MARK);
         assertFrame("agents-delete-worktree-80x24.txt", model);
-        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "keep worktree")));
+        assertFrame("agents-delete-worktree-60x16.txt", model, 60, 16);
+        model.update(Command.MARK);
+        assertFrame("agents-delete-task-80x24.txt", model);
+        model.update(Command.MARK);
 
         assertEquals(new Effect.RemoveTask(id, task, Optional.of(TAB), false), model.update(Command.OPEN));
         assertEquals(1, model.state().agents().runs().size(), "the row stays while its worktree goes");
@@ -1221,7 +1227,7 @@ class AgentTabTest {
         model.agents().onTabClosed(id, Optional.of("busy"));
 
         model.update(Command.DELETE);
-        model.update(Command.CLOSE);
+        model.update(Command.MARK);
         model.update(Command.OPEN);
         model.agents().onTaskRemoved(id, new AgentTasks.Removal.Uncommitted(List.of()));
         assertEquals(new Effect.RemoveTask(id, task, Optional.of(TAB), true), model.update(Command.OPEN));
@@ -1231,9 +1237,14 @@ class AgentTabTest {
     }
 
     private static void assertFrame(String name, AppModel model) throws IOException {
-        String actual = ScreensGoldenTest.frame(model, 80, 24);
+        assertFrame(name, model, 80, 24);
+    }
+
+    private static void assertFrame(String name, AppModel model, int width, int height) throws IOException {
+        String actual = ScreensGoldenTest.frame(model, width, height);
         if (Boolean.getBoolean("golden.update")) {
             Files.writeString(Path.of("src/test/resources/golden", name), actual);
+            return;
         }
         try (var in = Objects.requireNonNull(AgentTabTest.class.getResourceAsStream("/golden/" + name), name)) {
             assertEquals(new String(in.readAllBytes(), StandardCharsets.UTF_8), actual);
@@ -1247,7 +1258,9 @@ class AgentTabTest {
         long id = idOf(model, task);
         model.update(Command.OPEN);
         model.update(Command.DELETE);
-        model.update(Command.CLOSE);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("[ ] Delete the worktree too"));
+        model.update(Command.MARK);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("[x] Delete the worktree too"));
         assertInstanceOf(Effect.RemoveTask.class, model.update(Command.OPEN));
         model.agents().onTaskRemoved(id, new AgentTasks.Removal.Uncommitted(List.of("pom.xml")));
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("1 file changed or untracked: pom.xml"));
@@ -1270,8 +1283,8 @@ class AgentTabTest {
                         List.of(live(clean, TAB), live(dirty, new Tab("w2:p4", "term_2", "luna-2"))));
         model.update(Command.MARK_ALL);
         model.update(Command.DELETE);
-        model.update(Command.CLOSE);
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Removes 2 worktrees too"));
+        model.update(Command.MARK);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("[x] Delete 2 worktrees too"));
         var batch = assertInstanceOf(Effect.Batch.class, model.update(Command.OPEN));
         assertTrue(batch.effects().stream()
                 .allMatch(each -> each instanceof Effect.RemoveTask remove && !remove.discard()));
@@ -1295,7 +1308,8 @@ class AgentTabTest {
         assertEquals(Status.DONE, run(model).status(), "its answer is as good as before");
         model.update(Command.DELETE);
         assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
-        model.update(Command.CLOSE);
+        assertFalse(ScreensGoldenTest.frame(model, 80, 24).contains("Delete the worktree"), "it has none to tick");
+        model.update(Command.MARK);
         assertInstanceOf(Effect.CleanTask.class, model.update(Command.OPEN));
         model.agents().onCleaned(id, Optional.empty());
         assertTrue(model.state().agents().runs().isEmpty());
