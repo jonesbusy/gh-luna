@@ -1878,4 +1878,16 @@ class PullClientTest extends FakeGitHub {
                 () -> client(Optional.of(TOKEN)).createPull(REPO, new PullDraft("Add", "", "feat/key", "main")));
         assertEquals("Validation Failed: A pull request already exists for octocat:feat/key.", failure.getMessage());
     }
+
+    @Test
+    void subscriptionByNodeDoesNotLookUpAnIssue() throws IOException {
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"updateSubscription\":{\"subscribable\":{\"viewerSubscription\":\"SUBSCRIBED\"}}}}");
+        client(Optional.of(TOKEN)).subscribe("D_1", Subscription.SUBSCRIBED);
+        assertEquals(List.of("POST /graphql"), requests);
+        assertTrue(lastBody.contains("\"id\":\"D_1\""));
+    }
 }

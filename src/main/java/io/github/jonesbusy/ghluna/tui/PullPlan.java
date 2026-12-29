@@ -671,7 +671,7 @@ public final class PullPlan {
     }
 
     /** "On alice's comment on #12, add 👍 thumbs up and remove 🎉 hooray?" */
-    private static String reactionQuestion(int number, PullChange.Reactions reactions) {
+    static String reactionQuestion(int number, PullChange.Reactions reactions) {
         List<String> parts = new ArrayList<>();
         if (!reactions.added().isEmpty()) {
             parts.add("add " + named(reactions.added()));

@@ -4,6 +4,7 @@ import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
+import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
@@ -94,6 +95,21 @@ final class DiscussionModel {
             return Optional.of(setDiscussion(screen.moved(step.getAsInt())));
         }
         return switch (command) {
+            case REACT -> Optional.of(react(screen));
+            case UPDATE ->
+                Optional.of(screen.actionable()
+                        .filter(entry -> entry.permissions().upvote() || entry.upvoted())
+                        .map(entry -> propose(
+                                screen,
+                                new DiscussionOperation.Vote(
+                                        entry.id(),
+                                        !entry.upvoted(),
+                                        entry.kind() == DiscussionScreen.Kind.DESCRIPTION
+                                                ? "the description"
+                                                : "@" + entry.comment().author() + "'s comment")))
+                        .orElse(Effect.NONE));
+            case WATCH ->
+                Optional.of(screen.watch().map(watch -> propose(screen, watch)).orElse(Effect.NONE));
             case OPEN -> Optional.of(read(screen));
             case REFRESH -> Optional.of(rereadDiscussion());
             // Tab leaves a pull request for the tabs too
@@ -406,5 +422,82 @@ final class DiscussionModel {
         if (open() != null && tab().waitsForMore(requestId)) {
             setTab(change.apply(tab()));
         }
+    }
+
+    Effect react(DiscussionScreen screen) {
+        return screen.actionable()
+                .filter(entry -> entry.permissions().react())
+                .map(entry -> {
+                    var tally = entry.comment().reactions();
+                    var picker = PullPopup.React.loading(
+                                    0, entry.comment(), entry.kind() == DiscussionScreen.Kind.DESCRIPTION)
+                            .withReactions(new Reactions(entry.id(), tally.counts(), tally.mine(), true));
+                    return picker(screen, picker);
+                })
+                .orElse(Effect.NONE);
+    }
+
+    private Effect picker(DiscussionScreen screen, PullPopup.React picker) {
+        return setDiscussion(screen.editing(new DiscussionScreen.Edit(Optional.of(picker), Optional.empty(), 0)));
+    }
+
+    private Effect propose(DiscussionScreen screen, DiscussionOperation operation) {
+        return setDiscussion(
+                screen.editing(new DiscussionScreen.Edit(screen.edit().picker(), Optional.of(operation), 0)));
+    }
+
+    Effect editCommand(DiscussionScreen screen, Command command) {
+        var edit = screen.edit();
+        if (edit.running() != 0) return Effect.NONE;
+        if (command == Command.QUIT) return Effect.QUIT;
+        if (edit.proposed().isPresent()) {
+            if (command == Command.CLOSE_OVERLAY)
+                return setDiscussion(screen.editing(new DiscussionScreen.Edit(edit.picker(), Optional.empty(), 0)));
+            if (command != Command.OPEN) return Effect.NONE;
+            long id = host.nextId();
+            setDiscussion(screen.editing(new DiscussionScreen.Edit(Optional.empty(), Optional.empty(), id))
+                    .withNote(Optional.of(Note.info("Saving…"))));
+            return new Effect.RunDiscussion(
+                    id, open().repo(), screen.number(), edit.proposed().get());
+        }
+        var react = edit.picker().orElseThrow();
+        return switch (command) {
+            case MOVE_UP -> picker(screen, react.moved(-1));
+            case MOVE_DOWN -> picker(screen, react.moved(1));
+            case HOME -> picker(screen, react.moved(-AppModel.FAR));
+            case END -> picker(screen, react.moved(AppModel.FAR));
+            case MARK -> picker(screen, react.toggled());
+            case CLOSE_OVERLAY -> setDiscussion(screen.editing(DiscussionScreen.Edit.NONE));
+            case OPEN -> {
+                var chosen = react.change().isPresent() ? react : react.toggled();
+                yield propose(
+                        screen.editing(new DiscussionScreen.Edit(Optional.of(chosen), Optional.empty(), 0)),
+                        new DiscussionOperation.React(
+                                (PullChange.Reactions) chosen.change().orElseThrow()));
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    void changed(long id, DiscussionOperation.Result result) {
+        if (open() == null) return;
+        open().work()
+                .discussion()
+                .filter(screen -> screen.edit().running() == id && id != 0)
+                .ifPresent(screen -> {
+                    var updated =
+                            DiscussionOperation.updated(screen.conversation().orElseThrow(), result);
+                    setDiscussion(screen.answered(updated).editing(DiscussionScreen.Edit.NONE));
+                    setTab(tab().updated(updated.detail().discussion()));
+                });
+    }
+
+    void failed(long id, String message) {
+        if (open() == null) return;
+        open().work()
+                .discussion()
+                .filter(screen -> screen.edit().running() == id && id != 0)
+                .ifPresent(screen -> setDiscussion(screen.editing(DiscussionScreen.Edit.NONE)
+                        .withNote(Optional.of(Note.refused(message + " · r refresh")))));
     }
 }

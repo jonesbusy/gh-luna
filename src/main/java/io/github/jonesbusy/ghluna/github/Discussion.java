@@ -43,7 +43,15 @@ public record Discussion(
         return category.answerable() && !answered;
     }
 
+    public Discussion withUpvotes(int count) {
+        return withCounts(pinned, count);
+    }
+
     public Discussion withPinned(boolean value) {
+        return withCounts(value, upvotes);
+    }
+
+    private Discussion withCounts(boolean value, int count) {
         return new Discussion(
                 id,
                 number,
@@ -56,7 +64,7 @@ public record Discussion(
                 locked,
                 value,
                 comments,
-                upvotes,
+                count,
                 labels,
                 labelColors,
                 createdAt,

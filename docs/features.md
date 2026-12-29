@@ -1142,14 +1142,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   author deleted while it had replies says `deleted`, and the replies stay.
 - **Polls:** the question, and each option with its votes and its share. `✓` marks the one you voted for.
 - **Read in full:** `Enter` shows the entry under the cursor in a popup, also a hidden one. `Tab` or `]` chooses a link,
-  a reference or a mention there, and `Enter` opens it in gh-luna; `Esc` comes back to the discussion. `J` has no list of them here.
+  a reference or a mention there, and `Enter` opens it in gh-luna; `Esc` comes back to the discussion. `J` lists the links and mentions.
 - **Long discussions:** the newest 100 comments and the answer show at once and the older ones follow, up to 1000. The
   replies of a comment are read up to 1000 too. When GitHub has more, the last line or the comment says how many.
 - **Links:** `o` opens the comment or the reply under the cursor on GitHub, and `O` copies its link.
 - `r` reads the discussion again, the cursor staying on its comment. `Esc` goes back to the list, on the discussion, and
   `Tab` leaves it for the tabs.
-
-gh-luna only reads discussions: it does not comment, vote, or mark an answer.
+- **Reactions:** press `+` on the description, a comment or a reply. Use Space to tick or untick reactions, then
+  Enter to review and Enter again to confirm. Enter without ticking toggles the highlighted reaction.
+- **Upvotes:** `u` adds or removes your upvote on the selected entry. `W` subscribes to the whole discussion or
+  unsubscribes from it. Enter confirms and Esc cancels. The hints follow the permissions GitHub reports.
 
 ## Security alerts
 
@@ -1915,6 +1917,9 @@ cursor, change the window title or ask the terminal a question. The text itself 
 > cancels. A mouse click never confirms.
 
 The full list of writes:
+
+- **Discussions:** after confirmation, add or remove your reactions and upvotes on a discussion, comment or reply,
+  or subscribe to or unsubscribe from the discussion.
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, check out a pull
   request (fetch its branch, or `refs/pull/<number>/head` into the local branch `pr/<number>`, whose last commit fetched

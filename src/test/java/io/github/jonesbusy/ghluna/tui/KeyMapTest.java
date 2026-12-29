@@ -795,6 +795,13 @@ class KeyMapTest {
     }
 
     @Test
+    void discussionHelpListsFeedbackKeys() {
+        assertTrue(KeyMap.SECTIONS.stream()
+                .flatMap(section -> section.hints().stream())
+                .anyMatch(hint -> hint.key().equals("+ u W")));
+    }
+
+    @Test
     void discussionLinksUseCapitalJ() {
         assertEquals(Command.LINKED, KeyMap.actionFor(KeyEvent.ofChar('J'), KeyMap.Mode.BROWSE));
         assertTrue(KeyMap.DISCUSSION_HINTS.contains(KeyMap.TEXT_LINKS_HINT));

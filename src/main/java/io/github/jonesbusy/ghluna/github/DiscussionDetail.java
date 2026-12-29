@@ -16,7 +16,23 @@ public record DiscussionDetail(
         Optional<String> closedAs,
         Lock lock,
         boolean upvoted,
-        Optional<Poll> poll) {
+        Optional<Poll> poll,
+        Permissions permissions,
+        boolean canSubscribe,
+        Optional<Subscription> subscription) {
+    public record Permissions(boolean react, boolean upvote) {
+        public static final Permissions NONE = new Permissions(false, false);
+    }
+
+    public DiscussionDetail(
+            Discussion discussion,
+            Comment description,
+            Optional<String> closedAs,
+            Lock lock,
+            boolean upvoted,
+            Optional<Poll> poll) {
+        this(discussion, description, closedAs, lock, upvoted, poll, Permissions.NONE, false, Optional.empty());
+    }
 
     /** The poll of a discussion, in the order its author gave the options. */
     public record Poll(String question, int votes, List<Option> options) {

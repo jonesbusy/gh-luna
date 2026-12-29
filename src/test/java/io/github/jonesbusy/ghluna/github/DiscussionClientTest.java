@@ -407,4 +407,39 @@ class DiscussionClientTest extends FakeGitHub {
         IOException failure = assertThrows(IOException.class, this::open);
         assertEquals("#1 is no longer a discussion of " + REPO.fullName(), failure.getMessage());
     }
+
+    @Test
+    void permissionsAreReadForEachNode() throws IOException {
+        String allowed = "\"viewerCanReact\":true,\"viewerCanUpvote\":true";
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                discussion(
+                        allowed + ",\"viewerCanSubscribe\":true,\"viewerSubscription\":null",
+                        connection(1, "", comment("C", "", replies(1, "", comment("R", allowed, NO_REPLIES))))));
+        var read = open().getLast();
+        assertTrue(read.detail().permissions().react());
+        assertTrue(read.detail().canSubscribe());
+        assertTrue(read.detail().subscription().isEmpty());
+        assertFalse(read.comments().getFirst().permissions().react());
+        assertTrue(read.comments().getFirst().replies().getFirst().permissions().upvote());
+        assertTrue(bodies.getFirst().contains("viewerCanReact"));
+    }
+
+    @Test
+    void voteUsesTheNodeAndReadsBackTheCount() throws IOException {
+        for (boolean add : List.of(true, false)) {
+            String field = add ? "addUpvote" : "removeUpvote";
+            reply(
+                    "POST",
+                    "/graphql",
+                    200,
+                    "{\"data\":{\"" + field + "\":{\"subject\":{\"upvoteCount\":4,\"viewerHasUpvoted\":" + add
+                            + ",\"viewerCanUpvote\":false}}}}");
+            assertEquals(new DiscussionClient.Vote(4, add, false), client().upvote("DC_1", add));
+            assertTrue(bodies.getLast().contains(field + "(input:"));
+            assertEquals("DC_1", variables(bodies.size() - 1).path("id").asText());
+        }
+    }
 }

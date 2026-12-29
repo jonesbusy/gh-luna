@@ -847,6 +847,10 @@ public final class AppModel {
          */
         record SearchDiscussions(long requestId, String terms, Optional<String> after, int pages) implements Effect {}
 
+        /** A confirmed reaction, vote or subscription change. */
+        record RunDiscussion(long requestId, RepoRef repo, int number, DiscussionOperation operation)
+                implements Effect {}
+
         /** One discussion with its comments, reported through {@link DiscussionModel#onDiscussion}. Read-only. */
         record LoadDiscussion(long requestId, RepoRef repo, int number) implements Effect {}
 
@@ -1884,6 +1888,11 @@ public final class AppModel {
                 default -> Effect.NONE;
             };
         }
+        if (!(action instanceof Command)
+                && discussions
+                        .shownDiscussion()
+                        .filter(screen -> screen.edit().active())
+                        .isPresent()) return Effect.NONE;
         // The text under the list of its links must not move, nor open a link, while the list covers it
         if (!(action instanceof Command) && TextLinks.shown(state, width).isPresent()) {
             return Effect.NONE;
@@ -2642,12 +2651,27 @@ public final class AppModel {
         if (state.sortMenu().isPresent()) {
             return sortMenuCommand(command);
         }
+        if (discussions
+                .shownDiscussion()
+                .filter(screen -> screen.edit().active())
+                .isPresent())
+            return discussions.editCommand(discussions.shownDiscussion().get(), command);
         // The list J opened over a text takes the keys before the comment popup, the page and the README under it
         Optional<TextLinks> textLinks = TextLinks.shown(state, width);
         if (textLinks.isPresent()) {
             return textLinksCommand(textLinks.get(), command, pageRows);
         }
         if (state.reader().isPresent()) {
+            if (command == Command.REACT
+                    && discussions
+                            .shownDiscussion()
+                            .filter(screen -> screen.actionable()
+                                    .filter(entry -> entry.permissions().react())
+                                    .isPresent())
+                            .isPresent()) {
+                setReader(Optional.empty());
+                return discussions.react(discussions.shownDiscussion().get());
+            }
             return readerCommand(command);
         }
         if (pullOpen()
@@ -16083,7 +16107,12 @@ public final class AppModel {
 
     /** A change on the open pull request or issue waits for a repository bulk too: the bulk may name the same item. */
     private static boolean detailBusy(OpenRepo open) {
-        return isBusy(open) || open.work().bulk().running().isPresent();
+        return isBusy(open)
+                || open.work()
+                        .discussion()
+                        .filter(screen -> screen.edit().running() != 0)
+                        .isPresent()
+                || open.work().bulk().running().isPresent();
     }
 
     private boolean isCurrent(long requestId) {
