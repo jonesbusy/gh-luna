@@ -95,15 +95,17 @@ final class CodeView {
         return Optional.ofNullable(LANGUAGES.get(extension));
     }
 
+    /** The language an info string names, as typed, or empty when it names none. */
+    static String fenceWord(String info) {
+        return info.strip().replaceFirst("^\\{?\\s*\\.?", "").split("[\\s,}]+", -1)[0];
+    }
+
     /**
      * The highlighter's language for the info string of a fenced code block ({@code java}, {@code sh}, {@code yml},
      * {@code {.python}}), or empty when it knows none.
      */
     static Optional<String> fenceLanguage(String info) {
-        String word = info.strip()
-                .replaceFirst("^\\{?\\s*\\.?", "")
-                .split("[\\s,}]+", -1)[0]
-                .toLowerCase(Locale.ROOT);
+        String word = fenceWord(info).toLowerCase(Locale.ROOT);
         if (word.isEmpty()) {
             return Optional.empty();
         }

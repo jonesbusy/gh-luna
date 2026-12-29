@@ -1641,6 +1641,39 @@ class ScreensGoldenTest {
         assertGolden("markdown-alerts-80x24.txt", model, 80, 24);
     }
 
+    /** Deleted text without its marks, and the language of each fence that names one above its code. */
+    @Test
+    void markdownFileWithDeletedTextAndCode80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("INSTALL.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = (Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(read.requestId(), """
+                # Install
+
+                Needs ~~Java 21~~ Java 25, in `~/bin` or <del>/opt</del> /usr/local.
+
+                1. Build it
+                   ```sh
+                   ./mvnw package
+                   ```
+
+                ```java
+                int answer = 42;
+                ```
+
+                ```
+                no language
+                ```
+
+                > [!TIP]
+                > ```yaml
+                > theme: mono
+                > ```
+                """);
+        assertGolden("markdown-deleted-code-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void markdownFileWithTables80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());

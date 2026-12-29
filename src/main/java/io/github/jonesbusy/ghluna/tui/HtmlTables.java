@@ -403,6 +403,8 @@ final class HtmlTables {
                 int start = line.length() - line.stripLeading().length();
                 if (!inside) {
                     indent = start;
+                    CommentText.fenceLabel(line.strip().replaceFirst("^(`+|~+)", ""))
+                            .ifPresent(label -> pieces.add(code(label.strip())));
                 } else if (fences.inside()) {
                     pieces.add(code(line.substring(Math.min(indent, start))));
                 }

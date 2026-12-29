@@ -12,8 +12,8 @@
 ╭ │ • ☑ use a stream                                                         │─╮
 │ │ • ☐ benchmark it                                                         │ │
 │ │                                                                          │ │
+│ │   ─ java                                                                 │ │
 │ │   list.stream().map(Item::name).toList();                                │ │
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

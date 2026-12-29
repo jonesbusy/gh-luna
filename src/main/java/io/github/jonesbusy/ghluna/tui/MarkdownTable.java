@@ -37,6 +37,10 @@ final class MarkdownTable {
     /** The fewest columns of text a cell gets before the table reads as records. */
     private static final int NARROWEST = 3;
 
+    private static final Run BORDER = new Run(0, Tone.BORDER);
+
+    private static final Run PLAIN = new Run(0, Tone.PLAIN);
+
     private static final Pattern DELIMITER = Pattern.compile(":?-+:?");
 
     private static final Pattern WORD = Pattern.compile("\\s+");
@@ -282,20 +286,20 @@ final class MarkdownTable {
                     case CENTER -> pad / 2;
                     case RIGHT -> pad;
                 };
-                row.add("│", Tone.BORDER, "");
-                row.add(" ".repeat(1 + before), Tone.PLAIN, "");
+                row.add("│", BORDER);
+                row.add(" ".repeat(1 + before), PLAIN);
                 if (line.runs().isEmpty()) {
-                    row.add(line.text(), Tone.PLAIN, "");
+                    row.add(line.text(), PLAIN);
                 } else {
                     int from = 0;
                     for (Run run : line.runs()) {
-                        row.add(line.text().substring(from, from + run.length()), run.tone(), run.target());
+                        row.add(line.text().substring(from, from + run.length()), run);
                         from += run.length();
                     }
                 }
-                row.add(" ".repeat(pad - before + 1), Tone.PLAIN, "");
+                row.add(" ".repeat(pad - before + 1), PLAIN);
             }
-            row.add("│", Tone.BORDER, "");
+            row.add("│", BORDER);
             rows.add(row.row(kind));
         }
         return rows;
@@ -376,18 +380,16 @@ final class MarkdownTable {
         private final StringBuilder text = new StringBuilder();
         private final List<Run> runs = new ArrayList<>();
 
-        void add(String piece, Tone tone, String target) {
+        /** Adds {@code piece} as {@code like} reads, whatever its length. */
+        void add(String piece, Run like) {
             if (piece.isEmpty()) {
                 return;
             }
             text.append(piece);
-            if (!runs.isEmpty()
-                    && runs.getLast().tone() == tone
-                    && runs.getLast().target().equals(target)) {
-                Run last = runs.removeLast();
-                runs.add(new Run(last.length() + piece.length(), tone, target));
+            if (!runs.isEmpty() && runs.getLast().like(like)) {
+                runs.add(runs.removeLast().longer(piece.length()));
             } else {
-                runs.add(new Run(piece.length(), tone, target));
+                runs.add(new Run(piece.length(), like.tone(), like.target(), like.struck()));
             }
         }
 

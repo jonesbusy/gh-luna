@@ -159,11 +159,11 @@ class HtmlTablesTest {
                         "┌────────────────┬───────────────┐",
                         "│ Before         │ After         │",
                         "╞════════════════╪═══════════════╡",
-                        "│ if (a < b) {   │ Title         │",
-                        "│     *p | `q` ; │ One paragraph │",
-                        "│                │ on two lines  │",
-                        "│ }              │ • first       │",
-                        "│                │   ◦ inner     │",
+                        "│ ─ java         │ Title         │",
+                        "│ if (a < b) {   │ One paragraph │",
+                        "│     *p | `q` ; │ on two lines  │",
+                        "│                │ • first       │",
+                        "│ }              │   ◦ inner     │",
                         "│                │ 1. ordered    │",
                         "│                │ ▾ More        │",
                         "│                │ a   │ b       │",
@@ -290,7 +290,7 @@ class HtmlTablesTest {
             assertEquals(List.of(text.replace("`", "").replaceFirst("^> ", "│ ")), texts(text));
         }
         String fenced = "```html\n<table><tr><td>x</td></tr></table>\n```";
-        assertEquals(List.of("  <table><tr><td>x</td></tr></table>"), texts(fenced));
+        assertEquals(List.of("  ─ html", "  <table><tr><td>x</td></tr></table>"), texts(fenced));
         assertEquals(
                 List.of("Use a <table> here.", "", "┌───┐", "│ x │", "└───┘"),
                 texts("Use a <table> here.\n\n<table><tr><td>x</td></tr></table>"));

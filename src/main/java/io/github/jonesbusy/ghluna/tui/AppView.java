@@ -4631,6 +4631,7 @@ public final class AppView {
         return switch (kind) {
             case HEADING -> Style.EMPTY.bold().fg(theme.accent());
             case CODE -> theme.label();
+            case CODE_LABEL -> theme.label().italic();
             case QUOTE -> Style.EMPTY.italic();
             case SUMMARY, TABLE_HEAD -> Style.EMPTY.bold();
             case TEXT, ALERT_TITLE, ALERT, TABLE -> Style.EMPTY;
@@ -4701,7 +4702,8 @@ public final class AppView {
 
     /**
      * A row's spans with its links and badges drawn over them: a link in the accent, underlined, a badge as a chip, its
-     * label reversed and what it says in its status's colour. Either opens its GitHub page on a click.
+     * label reversed and what it says in its status's colour. Deleted text is struck through and reads as secondary text,
+     * so it stands apart in a terminal that draws no line. A link or a badge opens its GitHub page on a click.
      */
     List<Span> markedSpans(List<Span> plain, List<CommentText.Run> runs, Set<Integer> chosen) {
         List<Span> spans = new ArrayList<>();
@@ -4738,8 +4740,11 @@ public final class AppView {
             case BADGE_PASSING -> Style.EMPTY.fg(theme.success()).reversed().bold();
             case BADGE_FAILING -> Style.EMPTY.fg(theme.error()).reversed().bold();
             case BORDER -> theme.label();
-            default -> base;
+            default -> run.struck() ? base.patch(theme.label()) : base;
         };
+        if (run.struck()) {
+            style = style.crossedOut();
+        }
         if (chosen) {
             // The link Tab chose: a link turns into a chip, a badge, already one, takes a line under it
             style = run.tone() == CommentText.Tone.LINK ? style.reversed() : style.underlined();
