@@ -104,6 +104,13 @@ public final class KeyMap {
             new Hint("enter", "done"),
             new Hint("esc", "cancel"));
 
+    /** The branch popup of an issue: its name is typed, Tab picks the branch it starts from. */
+    public static final List<Hint> LINK_BRANCH_HINTS = List.of(
+            new Hint("type", "the name"),
+            new Hint("tab", "base branch"),
+            new Hint("enter", "propose"),
+            new Hint("esc", "cancel"));
+
     public static final List<Hint> BODY_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("enter", "new line"),
@@ -1893,6 +1900,10 @@ public final class KeyMap {
     public static final List<Hint> BASE_PICK_HINTS =
             List.of(new Hint("enter", "propose"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
 
+    /** The branches a new branch can start from: Enter takes one, Esc goes back to its name. */
+    public static final List<Hint> BRANCH_BASE_HINTS =
+            List.of(new Hint("enter", "start from it"), new Hint("↑↓", "choose"), new Hint("esc", "back"));
+
     /** {@code reply} is whether the row under the cursor is in the conversation, which R answers with a quote. */
     public static List<Hint> pullHints(
             Offers offers, boolean fromDashboard, boolean read, boolean edit, boolean reply) {
@@ -2090,6 +2101,7 @@ public final class KeyMap {
             hints.add(new Hint("I", "assignees"));
             hints.add(new Hint("n", "sub-issue"));
             hints.add(new Hint("K", "relations"));
+            hints.add(new Hint("b", "branch"));
         }
         if (offers.close()) {
             hints.add(new Hint("T", "transfer"));
@@ -2495,6 +2507,7 @@ public final class KeyMap {
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
                             new Hint("z W", "Lock or unlock the conversation; subscribe"),
                             new Hint("Y", "Remove the pull request's worktree"),
+                            new Hint("b", "Update a PR's branch; an issue: create one"),
                             new Hint("v e l g C b B", "Diff, title, labels, Copilot, checks; B base"))),
             new HelpSection(
                     "Discussions",

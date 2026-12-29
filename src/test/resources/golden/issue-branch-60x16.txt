@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues 1  Actions  Releases  Agents
+╭ Issue ───────────────────────────────────────────────────╮
+│ #7  Crash on start                                       │
+│ ╭ Create a branch ─────────────────────────────────────╮ │
+│ │ New branch for #7                                    │ │
+│ │ 7-crash-on-start                                     │ │
+│ │                                                      │ │
+╰─│ From      main                                       │─╯
+╭ │ In        octocat/gh-luna                            │─╮
+│ │ Then the clone switches to it from main.             │ │
+│ │                                                      │ │
+│ │ enter propose · tab base branch · esc cancel         │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+
+
+  type  the name  enter  propose  esc  cancel              ✓

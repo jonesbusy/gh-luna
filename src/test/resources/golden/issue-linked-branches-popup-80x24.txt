@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug                                                                │
+│ Branches  7-crash-on-start  alice:7-another-way                              │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Co╭ Linked to #7 ────────────────────────────────────────────────────────╮───╮
+│ › │›  ⎇ branch     7-crash-on-start                                      │── │
+│   │   ⎇ branch     alice:7-another-way                                   │   │
+│   │                                                                      │   │
+│   │  enter  open    o  browser    esc  close                             │   │
+│ No╰──────────────────────────────────────────────────────────────────────╯   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

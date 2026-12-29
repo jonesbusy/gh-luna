@@ -128,6 +128,9 @@ class TimelineEventsTest {
             PullOperation.RELATE,
             // A transfer leaves the source issue screen. The old number no longer has a timeline.
             PullOperation.TRANSFER,
+            // Timeline.single leaves out links, and a switch changes the clone only: LinkedBranchTest
+            PullOperation.LINK_BRANCH,
+            PullOperation.SWITCH_BRANCH,
             // Runs and checks are not in the timeline
             PullOperation.APPROVE_RUNS,
             PullOperation.RERUN_CHECK);

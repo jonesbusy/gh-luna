@@ -1,9 +1,11 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.BranchSource;
 import io.github.jonesbusy.ghluna.github.CopilotEffort;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.IssueClient.TransferTarget;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Reaction;
@@ -98,6 +100,23 @@ public sealed interface PullChange {
      * @param replacing the parent a new parent takes the place of
      */
     record Relate(RepoRef repo, boolean add, Linked other, Optional<Linked> replacing) implements PullChange {}
+
+    /**
+     * The branch the branch popup creates for the issue.
+     *
+     * @param source where it can go, as GitHub answered: a fork is made first when the user has no repository to push to
+     */
+    record LinkBranch(BranchSource source, String name, String base) implements PullChange {
+
+        /** The repository that gets the branch: a fork still to be made is named as GitHub will name it. */
+        RepoRef target() {
+            return source.target()
+                    .orElseGet(() -> new RepoRef(source.login(), source.repo().name()));
+        }
+    }
+
+    /** The linked branch the clone switches to. */
+    record SwitchBranch(LinkedBranch branch) implements PullChange {}
 
     /** The merge method chosen in the merge popup, for a merge or for auto-merge. */
     record Merge(MergeMethod method) implements PullChange {}

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ Labels    bug                                                                │
+│ https://github.com/octocat/gh-luna/issues/7                                  │
+╰─╭ Create a branch ─────────────────────────────────────────────────────────╮─╯
+╭ │ New branch for #7                                                        │─╮
+│ │ 7-crash-on-start                                                         │ │
+│ │                                                                          │ │
+│ │ From      main                                                           │ │
+│ │ In        octocat/gh-luna                                                │ │
+│ │ Then the clone switches to it from main.                                 │ │
+╰─│                                                                          │─╯
+  │ enter propose · tab base branch · esc cancel                             │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+  type  the name  tab  base branch  enter  propose  esc  cancel         ✓ 13:00

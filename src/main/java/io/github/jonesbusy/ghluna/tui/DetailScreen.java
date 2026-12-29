@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.TimelineEvent;
@@ -69,6 +70,11 @@ public sealed interface DetailScreen permits PullScreen, IssueScreen {
      * the pull requests that close it, then the items that mention it.
      */
     Optional<List<Linked>> linked();
+
+    /** The branches linked to the item: only an issue has some. */
+    default List<LinkedBranch> branches() {
+        return List.of();
+    }
 
     /** The pull request or issue J left for this one, which Esc goes back to. */
     Optional<DetailScreen> back();

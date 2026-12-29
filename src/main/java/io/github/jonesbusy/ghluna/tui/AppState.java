@@ -539,7 +539,18 @@ public record AppState(
                         || popup instanceof PullPopup.Compose
                         || popup instanceof PullPopup.ReviewCompose compose && compose.writing()
                         || popup instanceof PullPopup.Review review && review.writing()
-                        || popup instanceof PullPopup.Relations relations && relations.writing())
+                        || popup instanceof PullPopup.Relations relations && relations.writing()
+                        || popup instanceof PullPopup.LinkBranch branch
+                                && branch.picking().isEmpty())
+                .isPresent();
+    }
+
+    /** Whether the branches to pick a base from are on screen: a pull request's, or a new branch's. */
+    boolean pickingBase() {
+        return detailPopup()
+                .filter(popup -> popup instanceof PullPopup.Base
+                        || popup instanceof PullPopup.LinkBranch branch
+                                && branch.picking().isPresent())
                 .isPresent();
     }
 
@@ -565,7 +576,7 @@ public record AppState(
                                         .filter(SecurityPopup.Dismissal::typing)
                                         .isPresent())
                 || detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()
-                || detailPopup().orElse(null) instanceof PullPopup.Base
+                || pickingBase()
                 || detailPopup().orElse(null) instanceof PullPopup.Transfer) {
             return true;
         }

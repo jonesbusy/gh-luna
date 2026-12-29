@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
@@ -72,6 +73,128 @@ class IssueClientTest extends FakeGitHub {
                 "Cannot transfer",
                 assertThrows(IOException.class, () -> client.transfer(target)).getMessage());
         assertEquals(2, requests.size());
+    }
+
+    @Test
+    void theLinkedBranchesAreReadWithTheOtherLinks() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"item":{"linkedBranches":{"pageInfo":{"hasNextPage":false},"nodes":[
+                  {"ref":{"name":"7-crash","repository":{"nameWithOwner":"octocat/gh-luna"}}},
+                  {"ref":{"name":"fix/#7","repository":{"nameWithOwner":"alice/gh-luna"}}},
+                  {"ref":null}
+                ]}}}}}""");
+        List<LinkedBranch> branches =
+                client(Optional.of(TOKEN)).development(REPO, 7).branches();
+        assertEquals(
+                List.of(new LinkedBranch(REPO, "7-crash"), new LinkedBranch(new RepoRef("alice", "gh-luna"), "fix/#7")),
+                branches,
+                "a deleted branch is left out");
+        assertEquals("alice:fix/#7", branches.get(1).reference(REPO));
+        assertEquals(
+                "https://github.com/alice/gh-luna/tree/fix/%237",
+                branches.get(1).url());
+        assertEquals(1, requests.size());
+    }
+
+    private static String source(String permission, String fork, boolean forkable) {
+        return """
+                {"data":{"viewer":{"login":"alice"},"repository":{"viewerPermission":"%s","isArchived":false,
+                  "forkingAllowed":%s,"defaultBranchRef":{"name":"main"},"issue":{"id":"I7"},
+                  "forks":{"nodes":[%s]}}}}""".formatted(permission, forkable, fork);
+    }
+
+    @Test
+    void aBranchGoesToTheRepositoryTheUserCanPushToOrToTheirFork() throws IOException {
+        IssueClient client = client(Optional.of(TOKEN));
+        reply("POST", "/graphql", 200, source("WRITE", "", true));
+        assertEquals(Optional.of(REPO), client.branchSource(REPO, 7).target());
+
+        String fork = "{\"nameWithOwner\":\"alice/luna-fork\",\"isArchived\":%s}";
+        reply("POST", "/graphql", 200, source("READ", fork.formatted(false), true));
+        assertEquals(
+                Optional.of(new RepoRef("alice", "luna-fork")),
+                client.branchSource(REPO, 7).target());
+
+        reply("POST", "/graphql", 200, source("TRIAGE", "", true));
+        BranchSource none = client.branchSource(REPO, 7);
+        assertTrue(none.needsFork());
+        assertEquals(Optional.empty(), none.refusal());
+
+        reply("POST", "/graphql", 200, source("READ", "", false));
+        assertTrue(client.branchSource(REPO, 7).refusal().isPresent());
+        reply("POST", "/graphql", 200, source("READ", fork.formatted(true), true));
+        assertTrue(client.branchSource(REPO, 7).refusal().isPresent(), "an archived fork takes no branch");
+        assertTrue(bodies.stream().noneMatch(body -> body.contains("mutation")));
+    }
+
+    private static final RepoRef FORK = new RepoRef("alice", "gh-luna");
+    private static final BranchSource SOURCE =
+            new BranchSource(REPO, "I7", "main", false, Optional.of(FORK), true, "alice");
+
+    /** The heads read before the creation, then {@code answer} to the creation itself. */
+    private void creation(String existing, String answer) {
+        graphqlWhen.add(Map.entry(List.of("qualifiedName: $base"), """
+                {"data":{"source":{"ref":{"target":{"oid":"abc123"}}},"target":{"id":"R2","ref":%s}}}""".formatted(existing)));
+        reply("POST", "/graphql", 200, answer);
+    }
+
+    @Test
+    void theBranchIsCreatedAtTheHeadOfTheBaseAndLinked() throws IOException {
+        creation("null", "{\"data\":{\"createLinkedBranch\":{\"linkedBranch\":{\"ref\":{\"name\":\"7-crash\"}}}}}");
+        assertTrue(client(Optional.of(TOKEN))
+                .createBranch(SOURCE, REPO, "main", "7-crash")
+                .linked());
+        assertTrue(lastBody.contains("createLinkedBranch"), lastBody);
+        for (String sent :
+                List.of("\"issue\":\"I7\"", "\"oid\":\"abc123\"", "\"name\":\"7-crash\"", "\"repository\":\"R2\"")) {
+            assertTrue(lastBody.contains(sent), lastBody);
+        }
+        assertEquals(2, requests.size());
+    }
+
+    @Test
+    void aBranchThatExistsIsNeverCreatedAgain() {
+        creation("{\"name\":\"7-crash\"}", "{}");
+        IOException refused = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).createBranch(SOURCE, FORK, "main", "7-crash"));
+        assertEquals("alice/gh-luna already has a branch 7-crash", refused.getMessage());
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    void aRefusedLinkCreatesThePlainBranchInAForkOnly() throws IOException {
+        creation("null", "{\"errors\":[{\"message\":\"Not linkable\"}]}");
+        reply("POST", "/repos/alice/gh-luna/git/refs", 201, "{}");
+        IssueClient client = client(Optional.of(TOKEN));
+
+        IOException refused =
+                assertThrows(IOException.class, () -> client.createBranch(SOURCE, REPO, "main", "7-crash"));
+        assertEquals("Not linkable", refused.getMessage());
+        assertEquals(2, requests.size());
+
+        assertEquals(
+                new IssueClient.CreatedBranch(false, "Not linkable"),
+                client.createBranch(SOURCE, FORK, "main", "7-crash"));
+        assertEquals("POST /repos/alice/gh-luna/git/refs", requests.getLast());
+        assertTrue(lastBody.contains("refs/heads/7-crash") && lastBody.contains("abc123"), lastBody);
+    }
+
+    @Test
+    void aFailedRequestIsNotFollowedByAnotherCreation() {
+        creation("null", "{}");
+        reply("POST", "/graphql", 502, "{}");
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).createBranch(SOURCE, FORK, "main", "7-crash"));
+        assertTrue(requests.stream().noneMatch(request -> request.contains("/git/refs")), requests.toString());
+    }
+
+    @Test
+    void aNewForkIsAwaitedUntilItHasItsBranches() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"defaultBranchRef\":{\"name\":\"main\"}}}}");
+        client(Optional.of(TOKEN)).awaitFork(FORK, Duration.ZERO);
+        assertEquals(1, requests.size());
+        reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"defaultBranchRef\":null}}}");
+        assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).awaitFork(FORK, Duration.ZERO));
+        assertEquals(1 + IssueClient.FORK_CHECKS, requests.size());
     }
 
     private IssueClient client(Optional<Token> token) {

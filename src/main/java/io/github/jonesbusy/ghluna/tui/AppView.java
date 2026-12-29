@@ -58,6 +58,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.Notification;
@@ -4179,6 +4180,7 @@ public final class AppView {
         boolean linked = idle
                 && (session
                         || detail.conversation().stream().anyMatch(c -> c.body().contains("@"))
+                        || !detail.branches().isEmpty()
                         || detail.reachable().filter(items -> !items.isEmpty()).isPresent());
         Optional<PullOperation> lock = lockOffer(detail);
         Optional<PullOperation> subscription =
@@ -4868,6 +4870,13 @@ public final class AppView {
                 .ifPresent(lines::add);
         linkedLine("Linked", related(screen.linked(), Linked.Relation.CLOSED_BY), issue.repo())
                 .ifPresent(lines::add);
+        if (!screen.branches().isEmpty()) {
+            lines.add(field(
+                    screen.branches().size() == 1 ? "Branch" : "Branches",
+                    screen.branches().stream()
+                            .map(branch -> branch.reference(issue.repo()))
+                            .collect(Collectors.joining("  "))));
+        }
         lines.add(link(issue.url()));
         screen.failure().ifPresent(message -> lines.add(failure(message)));
         return lines;
@@ -5195,7 +5204,9 @@ public final class AppView {
                     APPROVE_RUNS,
                     RERUN_CHECK,
                     REQUEST_REVIEWS,
-                    RELATE -> proposal.operation().label() + " on " + pulls + "?";
+                    RELATE,
+                    LINK_BRANCH,
+                    SWITCH_BRANCH -> proposal.operation().label() + " on " + pulls + "?";
         };
     }
 
@@ -6469,6 +6480,8 @@ public final class AppView {
                 case PullPopup.Merge _ -> KeyMap.MERGE_HINTS;
                 case PullPopup.CleanUp cleanUp -> KeyMap.cleanUpHints(cleanUp);
                 case PullPopup.Base _ -> KeyMap.BASE_PICK_HINTS;
+                case PullPopup.LinkBranch branch ->
+                    branch.picking().isPresent() ? KeyMap.BRANCH_BASE_HINTS : KeyMap.LINK_BRANCH_HINTS;
                 case PullPopup.Transfer transfer ->
                     transfer.filter().isEmpty()
                             ? KeyMap.BASE_PICK_HINTS
@@ -7456,6 +7469,16 @@ public final class AppView {
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
             case PullPopup.Transfer transfer -> transferDialog(transfer, detail.number(), width, height);
             case PullPopup.Base base -> baseDialog(base, (PullScreen) detail, width, height);
+            case PullPopup.LinkBranch branch ->
+                branch.picking()
+                        .map(base -> branchesDialog(
+                                base,
+                                " Start " + branch.name().text() + " from  ",
+                                " Base of the new branch: " + base.current() + " ",
+                                " enter choose · esc back",
+                                width,
+                                height))
+                        .orElseGet(() -> linkBranchDialog(branch, detail.number(), open, width));
             case PullPopup.Lock lock -> lockDialog(lock, detail.number(), width);
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
@@ -7737,6 +7760,10 @@ public final class AppView {
                 danger = proposed == PullOperation.DELETE_COMMENT;
                 question.add(questionLine(IssuePlan.question(
                         issue.head().get(), proposed, issue.change().filter(_ -> proposed.edit()))));
+                if (proposed == PullOperation.LINK_BRANCH
+                        && issue.change().orElse(null) instanceof PullChange.LinkBranch branch) {
+                    question.add(line(RepoPlan.afterBranch(open, branch), theme.label()));
+                }
                 middle = proposed.closes() ? issueReasonChip(proposed, issue) : List.of();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
                 String files = commit.paths().isEmpty()
@@ -8274,11 +8301,64 @@ public final class AppView {
      * branch, the current base marked. A name no branch read has is offered as typed.
      */
     private Element baseDialog(PullPopup.Base base, PullScreen pull, int width, int height) {
+        return branchesDialog(
+                base,
+                " Merge " + pull.head().map(PullRequest::head).orElse("its branch") + " into  ",
+                " Base of #" + pull.number() + ": " + base.current() + " ",
+                " enter propose · esc close",
+                width,
+                height);
+    }
+
+    /**
+     * The branch to create for an issue: its name, where it goes and what it starts from, then what the clone does or why
+     * nothing can be proposed yet.
+     */
+    private Element linkBranchDialog(PullPopup.LinkBranch branch, int number, AppState.OpenRepo open, int width) {
+        int inner = Math.min(readerTextWidth(width), 72);
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(line(" New branch for #" + number, theme.label())));
+        rows.add(lineElement(cursorLine(" ", branch.name(), inner - 1)));
+        rows.add(lineElement(Line.empty()));
+        List<Line> notes = new ArrayList<>();
+        branch.source().ifPresent(source -> {
+            rows.add(lineElement(padded(field("From", branch.startsFrom().orElse("")))));
+            String where = source.writable()
+                    ? source.repo().fullName()
+                    : source.fork()
+                            .map(fork -> fork.fullName() + ", your fork")
+                            .orElse(source.forkable() ? "a new fork under " + source.login() : "nowhere");
+            rows.add(lineElement(padded(field("In", where))));
+        });
+        Optional<PullChange> change = branch.change();
+        if (change.orElse(null) instanceof PullChange.LinkBranch ready) {
+            if (!ready.source().writable()) {
+                notes.add(line(
+                        "You cannot push to " + ready.source().repo().fullName()
+                                + ". If GitHub refuses the link from a fork, the branch is created without it.",
+                        theme.label()));
+            }
+            notes.add(line(RepoPlan.afterBranch(open, ready), theme.label()));
+        } else if (branch.source().isEmpty() && branch.failure().isEmpty()) {
+            notes.add(pending("Asking GitHub where the branch can go"));
+        } else {
+            notes.add(failure(branch.refusal().orElse("")));
+        }
+        notes.stream()
+                .flatMap(note -> wrap(note, inner - 2).stream())
+                .forEach(note -> rows.add(lineElement(padded(note))));
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(line(" enter propose · tab base branch · esc cancel", theme.label())));
+        return popup(" Create a branch ", rows)
+                .width(Math.min(readerWidth(width), inner + 4))
+                .length(rows.size() + 2);
+    }
+
+    private Element branchesDialog(PullPopup.Base base, String lead, String title, String keys, int width, int height) {
         int inner = Math.min(readerTextWidth(width), 60);
         List<Element> rows = new ArrayList<>();
-        String head = pull.head().map(PullRequest::head).orElse("its branch");
         rows.add(lineElement(Line.from(
-                Span.styled(" Merge " + head + " into  ", theme.label()),
+                Span.styled(lead, theme.label()),
                 Span.styled(base.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 3);
         base.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
@@ -8330,8 +8410,8 @@ public final class AppView {
                 rows.add(lineElement(line(listed + ": type a full name to propose another", theme.label())));
             }
         }
-        rows.add(lineElement(line(" enter propose · esc close", theme.label())));
-        return popup(" Base of #" + pull.number() + ": " + base.current() + " ", rows)
+        rows.add(lineElement(line(keys, theme.label())));
+        return popup(title, rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
     }
@@ -10486,6 +10566,7 @@ public final class AppView {
         boolean closesOnly = detail instanceof PullScreen
                 && links.people().isEmpty()
                 && links.sessions().isEmpty()
+                && links.branches().isEmpty()
                 && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
         int relationWidth = links.items().stream()
                         .mapToInt(item -> relationWord(item.relation()).length())
@@ -10528,6 +10609,17 @@ public final class AppView {
             spans.add(Span.styled(reference, referenceStyle()));
             spans.add(Span.raw(" " + item.title()));
             rows.add(selectable(spans, selected, inner));
+        }
+        for (LinkedBranch branch : links.branches()) {
+            boolean selected = rows.size() == links.cursor();
+            rows.add(selectable(
+                    List.of(
+                            marker(selected),
+                            Span.styled(" ⎇ ", theme.label()),
+                            Span.styled(pad("branch", Math.max(RELATION_WIDTH, relationWidth)), theme.label()),
+                            Span.styled(from == null ? branch.name() : branch.reference(from), referenceStyle())),
+                    selected,
+                    inner));
         }
         for (String login : links.people()) {
             boolean selected = rows.size() == links.cursor();
