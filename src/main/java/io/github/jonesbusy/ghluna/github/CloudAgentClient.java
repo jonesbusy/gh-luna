@@ -64,7 +64,7 @@ public class CloudAgentClient {
 
     private static final String REVIEW_FIELDS = """
             fragment Asked on PullRequest {
-              number title state url headRefName repository { nameWithOwner }
+              number title state isDraft reviewDecision url headRefName repository { nameWithOwner }
               timelineItems(itemTypes: [REVIEW_REQUESTED_EVENT], last: 50) { nodes { ... on ReviewRequestedEvent {
                 createdAt actor { login } requestedReviewer { ... on Bot { login } } } } }
               reviewRequests(first: 50) { nodes { requestedReviewer { ... on Bot { login } } } }
@@ -407,6 +407,8 @@ public class CloudAgentClient {
                         new ItemRef(repo, pull.path("number").asInt()),
                         text(pull, "title"),
                         state,
+                        pull.path("draft").asBoolean(false),
+                        ReviewDecision.UNKNOWN,
                         codingAgent(pull.path("user"), pull.path("assignees"), "type")));
             }
         }
@@ -473,7 +475,7 @@ public class CloudAgentClient {
             http.partialGraphql("""
                             query($ids: [ID!]!) {
                               nodes(ids: $ids) {
-                                ... on PullRequest { id number title state author { __typename login } repository { nameWithOwner }
+                                ... on PullRequest { id number title state isDraft reviewDecision author { __typename login } repository { nameWithOwner }
                                   assignedActors(first: 20) { nodes { __typename ... on Bot { login } } } }
                               }
                             }""", variables, "GitHub named no pull request")
@@ -495,6 +497,8 @@ public class CloudAgentClient {
                 new ItemRef(repo, node.path("number").asInt()),
                 text(node, "title"),
                 text(node, "state").toLowerCase(Locale.ROOT),
+                node.path("isDraft").asBoolean(false),
+                ReviewDecision.of(text(node, "reviewDecision")),
                 codingAgent(node.path("author"), node.path("assignedActors").path("nodes"), "__typename"));
     }
 

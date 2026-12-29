@@ -117,7 +117,10 @@ class CloudAgentClientTest extends FakeGitHub {
         CloudRun first = tasks.getFirst();
         assertEquals(Optional.of(REPO), first.repo());
         assertEquals(Optional.of("copilot/fix"), first.branch());
-        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 22), "Fix it", "merged", true)), first.pull());
+        assertEquals(
+                Optional.of(
+                        new CloudRun.Pull(new ItemRef(REPO, 22), "Fix it", "merged", false, ReviewDecision.NONE, true)),
+                first.pull());
         assertEquals("https://github.com/octocat/gh-luna/tasks/a", first.url());
         assertEquals(CloudRun.State.WAITING_FOR_USER, tasks.get(1).state());
         assertEquals(Optional.empty(), tasks.get(1).repo(), "GitHub gives 0 for a task about no repository");
@@ -140,7 +143,10 @@ class CloudAgentClientTest extends FakeGitHub {
 
         CloudRun found = client().runs(List.of()).tasks().orElseThrow().getFirst();
 
-        assertEquals(Optional.of(new CloudRun.Pull(new ItemRef(REPO, 30), "Fix it", "merged", true)), found.pull());
+        assertEquals(
+                Optional.of(new CloudRun.Pull(
+                        new ItemRef(REPO, 30), "Fix it", "merged", false, ReviewDecision.UNKNOWN, true)),
+                found.pull());
     }
 
     @Test
@@ -170,6 +176,34 @@ class CloudAgentClientTest extends FakeGitHub {
         graphqlWhen.clear();
         graphqlWhen.add(Map.entry(List.of("nodes(ids:"), graphql.replace("copilot-swe-agent", "dependabot")));
         assertEquals(List.of(false, false), byTheAgent());
+    }
+
+    @Test
+    void theDraftAndTheReviewDecisionOfAPullRequestAreRead() throws IOException {
+        String artifacts = """
+                {"provider":"github","type":"pull","data":{"global_id":"%s","id":9}},
+                {"provider":"github","type":"branch","data":{"base_ref":"main","head_ref":"copilot/fix"}}""";
+        reply(
+                "GET",
+                TASKS,
+                200,
+                "{\"tasks\":[" + task("a", 7, "completed", "null", artifacts.formatted("PR_1")) + ","
+                        + task("b", 7, "completed", "null", artifacts.formatted("")) + "]}");
+        reply("GET", "/repositories/7", 200, "{\"full_name\":\"octocat/gh-luna\"}");
+        reply("GET", "/repos/octocat/gh-luna/pulls", 200, """
+                [{"id":9,"user":{"type":"Bot","login":"Copilot"},"number":30,"title":"Fix it","state":"open","draft":true}]""");
+        graphqlWhen.add(Map.entry(List.of("nodes(ids:", "isDraft reviewDecision"), """
+                {"data":{"nodes":[{"id":"PR_1","number":31,"title":"Fix it","state":"OPEN","isDraft":false,
+                 "reviewDecision":"CHANGES_REQUESTED","repository":{"nameWithOwner":"octocat/gh-luna"}}]}}"""));
+
+        List<CloudRun.Pull> pulls = client().runs(List.of()).tasks().orElseThrow().stream()
+                .map(run -> run.pull().orElseThrow())
+                .toList();
+
+        assertFalse(pulls.getFirst().draft());
+        assertEquals(ReviewDecision.CHANGES_REQUESTED, pulls.getFirst().review());
+        assertTrue(pulls.getLast().draft());
+        assertEquals(ReviewDecision.UNKNOWN, pulls.getLast().review(), "GitHub's REST API gives no decision");
     }
 
     private List<Boolean> byTheAgent() throws IOException {

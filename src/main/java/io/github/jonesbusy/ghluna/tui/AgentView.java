@@ -288,7 +288,7 @@ final class AgentView {
     private Element cloudDetail(CloudRow row, Instant now) {
         CloudRun run = row.run();
         String link = run.pull()
-                .map(pull -> "PR #" + pull.ref().number() + " " + pull.state())
+                .map(pull -> "PR #" + pull.ref().number() + " " + pullStanding(pull))
                 .or(() -> run.branch().map(name -> "branch " + name))
                 .orElse("no pull request");
         return view.tile(
@@ -305,6 +305,15 @@ final class AgentView {
                                         Span.styled(cloudState(row, now), agentStyle(row.status())),
                                         Span.styled(" · " + agentText(link), theme.label())))))
                 .length(DETAIL_ROWS);
+    }
+
+    /** The state of a pull request, a draft in place of an open one, then where its review stands until it closes. */
+    static String pullStanding(CloudRun.Pull pull) {
+        if (!pull.state().equals("open")) {
+            return pull.state();
+        }
+        String review = AppView.reviewWords(pull.review());
+        return (pull.draft() ? "draft" : "open") + (review.isEmpty() ? "" : " · " + review);
     }
 
     private static String cloudState(CloudRow row, Instant now) {
@@ -336,7 +345,7 @@ final class AgentView {
                 .ifPresent(pull -> lines.add(fact(
                         "PR",
                         Span.styled("#" + pull.ref().number(), Style.EMPTY.fg(theme.reference())),
-                        Span.raw(" " + pull.state()))));
+                        Span.raw(" " + pullStanding(pull)))));
         run.branch().ifPresent(name -> lines.add(fact("Branch", Span.raw(agentText(name)))));
         lines.add(
                 only.isPresent()
