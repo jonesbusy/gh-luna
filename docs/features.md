@@ -2159,4 +2159,8 @@ The same mention keys and clicks work in release notes, alerts and advisories, M
 
 User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and give way to the total alone below 20 rows. Privacy settings and token access affect the total.
 
+Press `P` on a user or organisation profile to browse GitHub Packages. Each row shows the name, registry type and linked repository (a dash if unavailable). Enter loads the selected package’s versions, publication dates and container tags. The selected version’s full name appears below the list. Press `o` on either screen to open the package on GitHub.
+
+The browser reads up to 1,000 packages per registry and 1,000 versions per package. GitHub can hide packages your login cannot see. An empty list means no visible results. If GitHub refuses a request, the screen shows the error. See [package access](configuration.md#github-packages).
+
 Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

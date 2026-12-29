@@ -287,4 +287,6 @@ On profiles, move to a pin, All repositories or an organisation and press Enter.
 
 The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
+Press `P` on a profile for GitHub Packages. Move with `↑` and `↓` or Page Up and Page Down. Enter loads versions and tags. Press `o` to open the package on GitHub. Esc returns to the package list, then to the profile.
+
 Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

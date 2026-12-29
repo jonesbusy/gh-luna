@@ -6190,10 +6190,22 @@ public final class AppView {
             hints.addFirst(new KeyMap.Hint("esc", "back to @" + state.profileBack()));
             return List.copyOf(hints);
         }
+        if (state.profile() != null && state.profile().packages() != null) {
+            var p = state.profile().packages();
+            var hints = new ArrayList<KeyMap.Hint>();
+            hints.add(new KeyMap.Hint("esc", p.versions() == null ? "back to profile" : "back to packages"));
+            if (p.list().selected() != null) {
+                if (p.versions() == null) hints.add(new KeyMap.Hint("enter", "versions"));
+                if (!p.list().selected().url().isBlank()) hints.add(new KeyMap.Hint("o", "browser"));
+            }
+            if (!p.shown().items().isEmpty()) hints.add(new KeyMap.Hint("↑↓", "move"));
+            return hints;
+        }
         if (state.profile() != null)
             return List.of(
                     new KeyMap.Hint("esc", state.profileBack().isEmpty() ? "back" : "back to @" + state.profileBack()),
                     new KeyMap.Hint("enter", "open"),
+                    new KeyMap.Hint("P", "packages"),
                     new KeyMap.Hint("A", "activity"),
                     new KeyMap.Hint("↑↓", "move"),
                     new KeyMap.Hint("r", "refresh"),

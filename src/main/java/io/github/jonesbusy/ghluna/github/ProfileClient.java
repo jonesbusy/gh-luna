@@ -27,6 +27,45 @@ public class ProfileClient {
         this.http = new GitHubHttp(tokens, () -> {}, endpoint);
     }
 
+    public record PackageOwner(String login, boolean organisation, boolean viewer) {
+        String path() {
+            return (organisation
+                            ? "/orgs/" + GitHubHttp.segment(login)
+                            : viewer ? "/user" : "/users/" + GitHubHttp.segment(login))
+                    + "/packages";
+        }
+    }
+
+    public record PackageEntry(String name, String type, String repository, String url) {}
+
+    public record Version(String name, List<String> tags, String published) {}
+
+    public List<PackageEntry> packages(PackageOwner owner) throws IOException {
+        var entries = new ArrayList<PackageEntry>();
+        for (String type : List.of("container", "maven", "npm", "nuget", "rubygems", "docker")) {
+            for (var node : http.every(owner.path() + "?package_type=" + type, 100, 10)) {
+                entries.add(new PackageEntry(
+                        text(node, "name"), type, text(node.path("repository"), "full_name"), text(node, "html_url")));
+            }
+        }
+        return List.copyOf(entries);
+    }
+
+    public List<Version> versions(PackageOwner owner, PackageEntry entry) throws IOException {
+        var versions = new ArrayList<Version>();
+        String path = owner.path() + "/" + GitHubHttp.segment(entry.type()) + "/" + GitHubHttp.segment(entry.name())
+                + "/versions";
+        for (var node : http.every(path, 100, 10)) {
+            var tags = new ArrayList<String>();
+            for (var tag : node.path("metadata").path("container").path("tags")) tags.add(tag.asText());
+            versions.add(new Version(
+                    text(node, "name"),
+                    List.copyOf(tags),
+                    text(node, "created_at").split("T", 2)[0]));
+        }
+        return List.copyOf(versions);
+    }
+
     public record Pin(String name, String description, String language, int stars) {}
 
     public record Profile(

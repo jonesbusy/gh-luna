@@ -767,6 +767,20 @@ public final class GhLunaApp extends ToolkitApp {
                     post(() -> run(model.onIssueActionDone(done)));
                 });
             case AppModel.Effect.RunIssue run -> background("gh-luna-issue-change", () -> performIssue(run));
+            case AppModel.Effect.LoadPackages load ->
+                background(
+                        "gh-luna-packages",
+                        () -> read(
+                                () -> profiles.packages(load.owner()),
+                                result -> model.profiles.listed(load.requestId(), result, ""),
+                                failure -> model.profiles.listed(load.requestId(), List.of(), failure)));
+            case AppModel.Effect.LoadVersions load ->
+                background(
+                        "gh-luna-versions",
+                        () -> read(
+                                () -> profiles.versions(load.owner(), load.entry()),
+                                result -> model.profiles.versioned(load.requestId(), result, ""),
+                                failure -> model.profiles.versioned(load.requestId(), List.of(), failure)));
             case AppModel.Effect.LoadProfile load ->
                 background(
                         "gh-luna-profile",

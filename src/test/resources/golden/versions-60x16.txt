@@ -1,0 +1,16 @@
+╭ @Team · Packages · tools/api ────────────────────────────╮
+│   Version                    Tags             Published  │
+│ › sha256:aaaaaaaaaaaaaaaa... stable, v1       2026-01-02 │
+│ sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │
+│ aaaaaaaaaaaaaaa                                          │
+│ Tags: stable, v1                                         │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  esc  back to packages  o  browser  ↑↓  move

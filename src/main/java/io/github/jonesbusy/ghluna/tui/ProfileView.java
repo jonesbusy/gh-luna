@@ -61,7 +61,84 @@ final class ProfileView {
         }
     }
 
+    // Digests and tags can be wider than the terminal with no spaces to wrap at.
+    private void packageDetail(List<Line> lines, String value, int width) {
+        var part = new StringBuilder();
+        int used = 0;
+        for (var points = clean(value).codePoints().iterator(); points.hasNext(); ) {
+            int point = points.nextInt();
+            int cells = CharWidth.of(Character.toString(point));
+            if (used > 0 && used + cells > width) {
+                lines.add(line(part.toString(), theme.label()));
+                part.setLength(0);
+                used = 0;
+            }
+            part.appendCodePoint(point);
+            used += cells;
+        }
+        lines.add(line(part.toString(), theme.label()));
+    }
+
+    private Element packages(ProfileModel.Packages p, int width, int height) {
+        int inner = width - TILE_COLUMNS;
+        var shown = p.shown();
+        var content = new ArrayList<Line>();
+        boolean versions = p.versions() != null;
+        String title = "@" + p.owner().login() + " · Packages";
+        if (versions) title += " · " + clean(p.list().selected().name());
+        if (!shown.note().isEmpty()) {
+            content.addAll(wrap(line(clean(shown.note()), theme.label()), inner));
+        } else if (shown.items().isEmpty()) {
+            content.add(line(versions ? "No versions" : "No visible packages", theme.label()));
+        } else {
+            int name = inner / 2 - 2;
+            int middle = inner - name - 14;
+            content.add(line(
+                    "  " + fit(versions ? "Version" : "Package", name) + " "
+                            + fit(versions ? "Tags" : "Repository", middle) + " " + (versions ? "Published" : "Type"),
+                    theme.label()));
+            List<Line> detail = new ArrayList<>();
+            if (versions) {
+                var v = p.versions().selected();
+                packageDetail(detail, v.name(), inner);
+                if (!v.tags().isEmpty()) packageDetail(detail, "Tags: " + String.join(", ", v.tags()), inner);
+            } else {
+                var selected = p.list().selected();
+                if (CharWidth.of(selected.name()) > name) packageDetail(detail, selected.name(), inner);
+                if (CharWidth.of(selected.repository()) > middle) packageDetail(detail, selected.repository(), inner);
+            }
+            int room = Math.max(1, height - TILE_ROWS - 2 - Math.min(detail.size(), height / 3));
+            int start = AppView.windowStart(shown.items().size(), shown.cursor(), room);
+            for (int i = start; i < Math.min(start + room, shown.items().size()); i++) {
+                boolean selected = i == shown.cursor();
+                String label, info, last;
+                if (versions) {
+                    var v = p.versions().items().get(i);
+                    label = v.name();
+                    info = String.join(", ", v.tags());
+                    last = v.published();
+                } else {
+                    var entry = p.list().items().get(i);
+                    label = entry.name();
+                    info = entry.repository();
+                    last = entry.type();
+                }
+                content.add(view.selectable(
+                        List.of(
+                                view.marker(selected),
+                                Span.styled(fit(clean(label), name) + " ", view.referenceStyle()),
+                                Span.styled(fit(info.isBlank() ? "—" : clean(info), middle) + " ", Style.EMPTY),
+                                Span.styled(clean(last), theme.label())),
+                        selected,
+                        inner));
+            }
+            content.addAll(detail);
+        }
+        return view.tile(title, "", true, lines(content)).fill();
+    }
+
     Element screen(ProfileModel.Page page, int width, int height) {
+        if (page.packages() != null) return packages(page.packages(), width, height);
         List<Element> parts = new ArrayList<>();
         List<Line> card = card(page, width - TILE_COLUMNS);
         int cardRows = card.size() + TILE_ROWS;

@@ -1,0 +1,24 @@
+╭ @Team · Packages ────────────────────────────────────────────────────────────╮
+│   Package                              Repository                 Type       │
+│   library                              Team/lib                   maven      │
+│ › tools/api                            —                          container  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back to profile  enter  versions  o  browser  ↑↓  move
