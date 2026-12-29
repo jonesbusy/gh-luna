@@ -9,7 +9,8 @@
 │                 │Scopes         repo, read:org                                                     │                 │
 │                 │Missing        ! workflow: run a workflow                                         │                 │
 │                 │               ! delete_repo: delete a fork                                       │                 │
-│                 │               gh auth refresh -s workflow,delete_repo                            │                 │
+│                 │               ! read:user: insert a saved reply                                  │                 │
+│                 │               gh auth refresh -s workflow,delete_repo,read:user                  │                 │
 │                 │Security       ✓ $ reads the alerts and advisories (repo covers them)             │                 │
 │                 │Rate limits                                                                       │                 │
 │                 │REST           ✓ 4,990 of 5,000 left · resets in 42 min                           │                 │
@@ -18,22 +19,21 @@
 │                 │Tools                                                                             │                 │
 │                 │git            ✓ git version 2.47.0 · /usr/bin/git                                │                 │
 │                 │gh             ! not found on the PATH: needed for the token, when GH_TOKEN i...  │                 │
-│                 │Coding agents                                                                     │                 │
-╰─────────────────│Runs in        ✓ Herdr                                                            │─────────────────╯
-╭ Review requested│Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                          │─────────────────╮
-│ None            │               ✓ 5h: 82% left · resets in 3h 20m                                  │                 │
-╰─────────────────│               ✓ week: 61% left · resets in 4d 2h                                 │─────────────────╯
-╭ Assigned to you │OpenCode       not installed                                                      │─────────────────╮
-│   ● #7     Probl│pi             ! no answer to --version · /usr/bin/pi                             │              1d │
-│   ● #8     Probl│               quota: depends on the provider                                     │              1d │
-│   ● #9     Probl│Environment                                                                       │              1d │
-│   … 1 more      │gh-luna        1.2.3                                                              │                 │
-╰─────────────────│System         Linux 6.1 (amd64)                                                  │─────────────────╯
-╭ Reviewed by you │Terminal       120×40                                                             │─────────────────╮
-│   ● #100   Chang│GH_LUNA_THEME  dracula                                                            │              3h │
-╰─────────────────│NO_COLOR       not set                                                            │─────────────────╯
-╭ Selected ───────╰──────────────────────────────────────────────────────────────────────────────────╯─────────────────╮
-│ #42  Change 42  enhancement                                                                                          │
+╰─────────────────│Coding agents                                                                     │─────────────────╯
+╭ Review requested│Runs in        ✓ Herdr                                                            │─────────────────╮
+│ None            │Claude Code    ✓ 2.1.347 (Claude Code) · /usr/bin/claude                          │                 │
+╰─────────────────│               ✓ 5h: 82% left · resets in 3h 20m                                  │─────────────────╯
+╭ Assigned to you │               ✓ week: 61% left · resets in 4d 2h                                 │─────────────────╮
+│   ● #7     Probl│OpenCode       not installed                                                      │              1d │
+│   ● #8     Probl│pi             ! no answer to --version · /usr/bin/pi                             │              1d │
+│   ● #9     Probl│               quota: depends on the provider                                     │              1d │
+│   … 1 more      │Environment                                                                       │                 │
+╰─────────────────│gh-luna        1.2.3                                                              │─────────────────╯
+╭ Reviewed by you │System         Linux 6.1 (amd64)                                                  │─────────────────╮
+│   ● #100   Chang│Terminal       120×40                                                             │              3h │
+╰─────────────────│GH_LUNA_THEME  dracula                                                            │─────────────────╯
+╭ Selected ───────│NO_COLOR       not set                                                            │─────────────────╮
+│ #42  Change 42  ╰──────────────────────────────────────────────────────────────────────────────────╯                 │
 │ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago                                               │
 │ https://github.com/octocat/gh-luna/pull/42                                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

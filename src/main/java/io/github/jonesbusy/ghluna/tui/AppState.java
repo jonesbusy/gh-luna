@@ -369,7 +369,8 @@ public record AppState(
             return Optional.empty();
         }
         TextEdit edit = editor.get().completing().orElseThrow();
-        if (Completion.wordAt(edit).isEmpty()) {
+        // The saved replies take the list's place, and its keys, while they are open
+        if (Completion.wordAt(edit).isEmpty() || savedReplies().isPresent()) {
             return Optional.empty();
         }
         // A form of the repository writes no reply: no conversation, no item to leave out
@@ -390,6 +391,11 @@ public record AppState(
                         picker.login(),
                         held,
                         detail.map(DetailScreen::number).orElse(0));
+    }
+
+    /** The user's saved replies, while the editor on screen lists them. */
+    Optional<SavedReplies> savedReplies() {
+        return completingEditor().map(editor -> editor.completion().replies()).filter(SavedReplies::open);
     }
 
     /** The pull requests and issues the repository's tabs hold, offered after {@code #} beside what GitHub found. */

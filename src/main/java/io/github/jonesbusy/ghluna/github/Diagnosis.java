@@ -65,7 +65,7 @@ public record Diagnosis(
             /** The scopes gh-luna uses that the token lacks, the required ones first. Empty without scopes. */
             public List<Scope> missing() {
                 return scopes.map(granted -> Scope.USED.stream()
-                                .filter(scope -> !granted.contains(scope.name()))
+                                .filter(scope -> !scope.in(granted))
                                 .toList())
                         .orElse(List.of());
             }
@@ -115,7 +115,13 @@ public record Diagnosis(
         public static final List<Scope> USED = List.of(
                 new Scope("repo", true, "private repositories, the inbox and every change"),
                 new Scope("workflow", false, "run a workflow"),
-                new Scope("delete_repo", false, "delete a fork"));
+                new Scope("delete_repo", false, "delete a fork"),
+                new Scope("read:user", false, "insert a saved reply"));
+
+        /** Whether the token has it: {@code user} covers {@code read:user}. */
+        boolean in(List<String> granted) {
+            return granted.contains(name) || name.equals("read:user") && granted.contains("user");
+        }
     }
 
     /** One of GitHub's rate limits: {@code core} for REST, {@code search}, {@code graphql}. */

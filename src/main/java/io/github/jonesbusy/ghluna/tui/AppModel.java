@@ -78,6 +78,7 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SavedReply;
 import io.github.jonesbusy.ghluna.github.SecurityAlert;
 import io.github.jonesbusy.ghluna.github.SecurityKind;
 import io.github.jonesbusy.ghluna.github.Stack;
@@ -405,6 +406,9 @@ public final class AppModel {
          * or a description is written, reported through {@link #onReferences}. Read-only.
          */
         record LoadReferences(long requestId, RepoRef repo) implements Effect {}
+
+        /** The signed-in user's saved replies, reported through {@link #onSavedReplies}. Read-only. */
+        record LoadSavedReplies(long requestId) implements Effect {}
 
         /**
          * Looks up what follows {@code #} past the first read, after {@code delay}: the item numbered {@code query}, or
@@ -3016,7 +3020,7 @@ public final class AppModel {
             case SORT -> popupAllowed() && pullOpen() ? openStack() : sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
+            case DELETE, SAVE, PREVIEW, SAVED_REPLIES, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -3728,6 +3732,12 @@ public final class AppModel {
             // A keyword may ask GitHub for what it filters on, as soon as it is whole
             return Effect.all(line.codePoints().mapToObj(this::type).toList());
         }
+        if (state.savedReplies().isPresent()) {
+            SavedReplies replies = state.savedReplies().get();
+            return setReplies(
+                    state.completingEditor().orElseThrow(),
+                    replies.withFilter(replies.filter() + text.replaceAll("\\s+", " ")));
+        }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return typeIntoDraft(issue, text);
         }
@@ -3828,13 +3838,13 @@ public final class AppModel {
      * first, so a stray Esc never loses them.
      */
     private Effect bodyCommand(PullPopup.Body body, Command command) {
-        if (command == Command.SAVE && state.discussionPopup().isPresent()) return discussions.changeBody(body);
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         Optional<Effect> picked = completionKey(body, command, popup -> bodyEdited((PullPopup) popup));
         if (picked.isPresent()) {
             return picked.get();
         }
+        if (command == Command.SAVE && state.discussionPopup().isPresent()) return discussions.changeBody(body);
         Effect effect = bodyKey(body, command, width, page);
         return effect == Effect.NONE ? readCompletion() : effect;
     }
@@ -3959,11 +3969,18 @@ public final class AppModel {
 
     /**
      * The keys the offered mentions or references take while a word is typed: the arrows choose, Enter or Tab puts the
-     * choice in place of the word, and Esc closes the choices, leaving the editor open. Empty for the editor's own keys.
+     * choice in place of the word, and Esc closes the choices, leaving the editor open. Ctrl+R opens the saved replies,
+     * which take every key until they close. Empty for the editor's own keys.
      *
      * @param apply what the editor does after an edit, given the editor with the choice in place
      */
     private Optional<Effect> completionKey(Completing editor, Command command, Function<Completing, Effect> apply) {
+        if (state.savedReplies().isPresent()) {
+            return Optional.of(savedRepliesKey(editor, command, apply));
+        }
+        if (command == Command.SAVED_REPLIES && editor.completing().isPresent()) {
+            return Optional.of(openSavedReplies(editor));
+        }
         Optional<Completion.Offer> shown = state.completionOffer();
         Optional<TextEdit> text = editor.completing();
         if (shown.isEmpty() || text.isEmpty()) {
@@ -3990,6 +4007,57 @@ public final class AppModel {
             case CLOSE_OVERLAY -> Optional.of(setEditor(editor.withCompletion(completion.dismissing(offer.word()))));
             default -> Optional.empty();
         };
+    }
+
+    /** Lists the saved replies under the text, asking GitHub the first time, and again after a failure. */
+    private Effect openSavedReplies(Completing editor) {
+        SavedReplies replies = editor.completion().replies().opened();
+        if (!replies.unread()) {
+            return setReplies(editor, replies);
+        }
+        long id = nextId();
+        setReplies(editor, replies.asking(id));
+        return new Effect.LoadSavedReplies(id);
+    }
+
+    /** The keys of the open saved replies: Enter or Tab inserts the chosen one at the cursor, Esc closes the list. */
+    private Effect savedRepliesKey(Completing editor, Command command, Function<Completing, Effect> apply) {
+        Completion completion = editor.completion();
+        SavedReplies replies = completion.replies();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> setReplies(editor, replies.moved(-1));
+            case MOVE_DOWN -> setReplies(editor, replies.moved(1));
+            case BACKSPACE ->
+                replies.filter().isEmpty()
+                        ? Effect.NONE
+                        : setReplies(editor, replies.withFilter(withoutLast(replies.filter())));
+            case OPEN, NEXT_TAB ->
+                replies.chosen()
+                        .map(reply -> apply.apply(editor.completed(
+                                editor.completing().orElseThrow().typed(reply.body()),
+                                completion.withReplies(replies.closed()).edited())))
+                        .orElse(Effect.NONE);
+            case CLOSE_OVERLAY, SAVED_REPLIES -> setReplies(editor, replies.closed());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect setReplies(Completing editor, SavedReplies replies) {
+        return setEditor(editor.withCompletion(editor.completion().withReplies(replies)));
+    }
+
+    /** The saved replies, for the editor that asked for them. */
+    public void onSavedReplies(long requestId, List<SavedReply> replies) {
+        updateCompletion(
+                completion -> completion.replies().requestId() == requestId,
+                c -> c.withReplies(c.replies().withRead(replies)));
+    }
+
+    public void onSavedRepliesFailure(long requestId, String message) {
+        updateCompletion(
+                completion -> completion.replies().requestId() == requestId,
+                c -> c.withReplies(c.replies().withFailure("Cannot read your saved replies: " + message)));
     }
 
     /** Puts the editor back where it is shown: over the open pull request or issue, or over the repository. */

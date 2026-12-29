@@ -1007,6 +1007,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   or a review's event), and `Esc` closes the list and keeps your text. You, bots and deleted accounts are not
   offered, nor the item you are writing on. Each list is read once per editor (`GET /repos/{repo}/assignees`, and
   GitHub's search, `GET /search/issues`), the first time you type its sign.
+- **Saved replies:** in the same editors, `Ctrl+R` lists the saved replies of your GitHub account, the last updated
+  first. Type to filter them by title or text, `↑` `↓` choose, `Enter` or `Tab` inserts one at the cursor, and `Esc`
+  closes the list and keeps your text. They are read from GitHub once per editor, the first time you open the list
+  (GraphQL `viewer.savedReplies`, up to 500), and never saved on your machine. Write and edit them on
+  [GitHub](https://github.com/settings/replies). The token needs the `read:user` scope, which `gh auth login` does not
+  give by default: `gh auth refresh -s read:user`.
 - **Older references:** past those 100, what follows `#` is looked up on GitHub once you pause typing for 300 ms, so
   an item updated long ago is still offered. A number none of the listed items has is read by its number
   (`GET /repos/{repo}/issues/{number}`); words, two letters or more, search the titles (`GET /search/issues` with
@@ -1948,7 +1954,8 @@ the token:
 
 - **Account:** where the token comes from (`GH_TOKEN` or `gh auth token`), its kind (OAuth, classic, fine-grained),
   the login it belongs to, and its scopes. The scopes gh-luna uses that the token lacks are listed with what each one
-  is for (`repo`, needed nearly everywhere; `workflow` to run a workflow; `delete_repo` to delete a fork), with the
+  is for (`repo`, needed nearly everywhere; `workflow` to run a workflow; `delete_repo` to delete a fork;
+  `read:user` to insert a saved reply), with the
   `gh auth refresh -s` command that adds them. A fine-grained token has no scopes: its permissions are set on GitHub.
   A `Security` row says whether the token can read the security alerts (`$`): a classic token with `repo` (which covers
   them and the advisories) or `security_events` (the alerts; the advisories need `repo`) passes; with neither, it says

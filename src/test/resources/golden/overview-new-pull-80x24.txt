@@ -21,4 +21,4 @@
 │ │ Base  main  from feat/x                                                  │ │
 ╰─│ ctrl+s done, then enter to open · tab next field · esc back              │─╯
  f╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  tab  next field  esc  back                              ✓ 13:00
+  ctrl+s  done  ctrl+r  saved replies  tab  next field  esc  back       ✓ 13:00

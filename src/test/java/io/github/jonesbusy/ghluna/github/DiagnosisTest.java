@@ -46,7 +46,7 @@ class DiagnosisTest {
     void securityEventsIsNotRequiredSoMostGhLoginsAreNotFlagged() {
         assertEquals(
                 List.of(),
-                signedIn(Optional.of(List.of("repo", "workflow", "delete_repo", "read:org")))
+                signedIn(Optional.of(List.of("repo", "workflow", "delete_repo", "read:org", "user")))
                         .missing());
     }
 }

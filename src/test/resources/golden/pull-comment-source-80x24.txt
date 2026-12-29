@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ ctrl+s done, then enter to post · ctrl+p preview · esc cancel            │─╯
+╰─│ ctrl+s done, enter posts · ctrl+p preview · ctrl+r replies · esc cancel  │─╯
   ╰──────────────────────────────────────────────────────────────────────────╯
   ctrl+s  done  ctrl+p  preview  ↑↓←→  move  esc  cancel                ✓ 13:00

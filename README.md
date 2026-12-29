@@ -97,6 +97,8 @@ confirm it.
   On a large repository the newest issues show at once, the tab counts every one, and the list grows as you scroll.
 - **Comment preview:** `Ctrl+P` in the comment composer of a pull request or an issue switches between the Markdown
   source and the comment laid out as the conversation will show it.
+- **Saved replies:** `Ctrl+R` in a comment, a review or a description lists the saved replies of your GitHub account and
+  inserts one at the cursor.
 - **Reactions:** the conversation shows the reactions under the description and each comment, and `+` adds or removes
   yours.
 - **Timeline:** between the comments, the conversation shows what happened to a pull request or an issue, as GitHub

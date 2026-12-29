@@ -30,6 +30,7 @@ Creating a branch for an issue (`b`) needs a classic token with the `repo` scope
 repository), or a fine-grained token with `Contents: Read and write` and `Issues: Read and write`. Forking first also
 needs `Administration: Read and write`.
 Deleting a fork needs the `delete_repo` scope: `gh auth refresh -s delete_repo`.
+Listing your saved replies in an editor (`Ctrl+R`) needs the `read:user` scope: `gh auth refresh -s read:user`.
 The `starred` scope of the repository list and the overview's stars need the account permission `Starring: Read-only`
 with a fine-grained token, and starring or unstarring (`*`) needs `Starring: Read and write`.
 

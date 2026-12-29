@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ New comment on #42 · line 1 of 1 · Markdown                              │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │ ── Saved replies ──────────────────────────────────────────────────────  │
+  │ ✗ Cannot read your saved replies: the token needs the read:user scope.   │
+  │   Run gh auth refresh -s read:user                                       │
+  │ esc close list                                                           │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  esc  close list                                                       ✓ 13:00
