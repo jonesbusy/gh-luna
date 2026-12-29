@@ -338,6 +338,8 @@ the selected item number and files to its provider and can execute commands with
 Herdr pane metadata holds the mode, repository, source path, worktree path, agent, session, pane and terminal IDs, the
 task ID that names a Write checkout, and what the conversation is about, such as `Issue #12`. Anyone with access to the Herdr session can read this
 metadata. gh-luna saves no run list, prompts or answers to disk. It ignores any old `agent-tasks` files.
+When this metadata is lost, as after a crash, an agent you resume in the worktree of a Write task is
+[listed without being controlled](features.md#agents-you-resumed-yourself).
 Folder trust and each agent’s own history are independent of tab recovery. An agent can ask for trust again in
 its Herdr tab, including in a new worktree. Press `t` to review that request yourself. A Codex tab
 can be recovered before Codex shows its conversation ID: the metadata says that it is awaited, and which one was asked

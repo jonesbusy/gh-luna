@@ -18,6 +18,7 @@ import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Quota;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.CloudRun;
@@ -56,6 +57,7 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The transitions of the coding agents: the runs, their popup, the agents screen, and the removal of several runs at
@@ -149,6 +151,15 @@ final class AgentModel {
     }
 
     private Optional<AgentCleanup> cleanup = Optional.empty();
+
+    /** How often the agents the user resumed are looked at again while some are listed. */
+    static final Duration RESUMED_POLL = Duration.ofSeconds(5);
+
+    /** Said for a key that would act on an agent gh-luna does not control. */
+    static final String RESUMED_READ_ONLY = "You resumed this agent yourself: Enter goes to it in Herdr";
+
+    /** The look for the resumed agents that counts: a later one replaces it. */
+    private long resumedRead;
 
     /** Whether the removal under way was asked right after a merge: the pull request then says how it went. */
     private boolean cleanupAfterMerge;
@@ -1801,6 +1812,74 @@ final class AgentModel {
     }
 
     /**
+     * The agents the user resumed in the worktrees of Write tasks, looked at again while there are any. A row keeps its id
+     * while its pane is there.
+     *
+     * @param found empty when Herdr did not answer: the rows stay
+     */
+    public Effect onResumed(long requestId, Optional<List<ResumedAgent>> found) {
+        if (requestId != resumedRead) {
+            return Effect.NONE;
+        }
+        if (found.isPresent()) {
+            List<ResumedRow> rows = found.get().stream()
+                    .filter(agent -> !watched(agent.pane()))
+                    .map(agent -> new ResumedRow(
+                            agents.resumed().stream()
+                                    .filter(row -> row.agent().pane().same(agent.pane()))
+                                    .map(ResumedRow::id)
+                                    .findFirst()
+                                    .orElseGet(host::nextId),
+                            agent))
+                    .toList();
+            pinCursors();
+            Set<Long> gone =
+                    agents.resumed().stream().map(ResumedRow::id).collect(Collectors.toCollection(HashSet::new));
+            rows.forEach(row -> gone.remove(row.id()));
+            if (!gone.isEmpty()) {
+                leaving(gone);
+            }
+            agents = agents.withResumed(rows);
+        }
+        return agents.resumed().isEmpty() ? Effect.NONE : new Effect.ReadResumed(requestId, RESUMED_POLL);
+    }
+
+    /** Whether {@code pane} is the tab of a run listed already, whose identity could not be read this time. */
+    private boolean watched(ResumedAgent.Pane pane) {
+        return agents.runs().stream()
+                .filter(AgentQuestion::tabOpen)
+                .flatMap(run -> run.inTab().flatMap(AgentQuestion.InTab::tab).stream())
+                .anyMatch(tab -> tab.pane().equals(pane.id()) && tab.terminal().equals(pane.terminal()));
+    }
+
+    /** The focus is on the agent the user resumed, or why it is not. */
+    public Effect onResumedFocused(long rowId, Optional<String> failure) {
+        if (failure.isPresent()
+                && agents.resumed().stream().anyMatch(row -> row.id() == rowId)
+                && host.state().onAgents()) {
+            return noted("Could not go to this agent: "
+                    + TerminalText.clean(failure.get()).strip());
+        }
+        return Effect.NONE;
+    }
+
+    /** Enter goes to the agent. The keys that act on a run say why they do not here. */
+    private Optional<Effect> resumedCommand(ResumedRow row, Command command) {
+        return switch (command) {
+            case OPEN -> Optional.of(openAnswer());
+            case DELETE -> list().marked().isEmpty() ? Optional.of(refused(row)) : Optional.empty();
+            case CLOSE, REPLY, MARK, LINKED, COPY_SHA -> Optional.of(refused(row));
+            default -> Optional.empty();
+        };
+    }
+
+    private Effect refused(ResumedRow row) {
+        stopTyping();
+        setAgentList(list().withCursor(Optional.of(row.id())));
+        return noted(RESUMED_READ_ONLY);
+    }
+
+    /**
      * A refresh can see the new thread and owner before the watch reports them, or answer late with the pending tab.
      * Only the watch adopts them.
      */
@@ -2147,6 +2226,7 @@ final class AgentModel {
                 .forEach(run -> worktrees.put(run.id(), run.folder()));
         beginCloud(id);
         cloudPolls = CLOUD_POLLS;
+        resumedRead = id;
         return new Effect.CheckAgents(id, worktrees, agents.cloud().repos());
     }
 
@@ -2196,6 +2276,12 @@ final class AgentModel {
         }
         if (runs().selectedRow().orElse(null) instanceof CloudRow row) {
             Optional<Effect> taken = cloudCommand(row, command);
+            if (taken.isPresent()) {
+                return taken;
+            }
+        }
+        if (runs().selectedRow().orElse(null) instanceof ResumedRow row) {
+            Optional<Effect> taken = resumedCommand(row, command);
             if (taken.isPresent()) {
                 return taken;
             }
@@ -2281,6 +2367,10 @@ final class AgentModel {
             setAgentList(list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
             return showCloud(row, Optional.empty());
         }
+        if (runs().selectedRow().orElse(null) instanceof ResumedRow row) {
+            setAgentList(list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
+            return new Effect.FocusResumed(row.id(), row.agent().pane());
+        }
         Optional<AgentQuestion> run = runs().selected();
         if (run.isEmpty()) {
             return Effect.NONE;
@@ -2334,6 +2424,8 @@ final class AgentModel {
         return switch (runs().selectedRow().orElse(null)) {
             case null -> Effect.NONE;
             case AgentQuestion run -> goTo(run.id(), run.repo(), Optional.of(cloneOf(run)), OptionalInt.empty());
+            case ResumedRow row ->
+                goTo(row.id(), row.agent().repo(), row.agent().source(), OptionalInt.empty());
             case CloudRow row ->
                 row.run()
                         .repo()
@@ -2730,7 +2822,9 @@ final class AgentModel {
                 Set<Long> marks = new HashSet<>(list.marked());
                 marks.retainAll(agents.runs().stream().map(AgentQuestion::id).toList());
                 list = list.withMarked(marks)
-                        .withCursor(list.cursor().filter(id -> agents.run(id).isPresent()));
+                        .withCursor(list.cursor()
+                                .filter(id -> agents.cloud().row(id).isEmpty()
+                                        && runs.allRows().stream().anyMatch(row -> row.id() == id)));
                 return list.proposed()
                                 .filter(change -> !change.hidden().isEmpty())
                                 .isPresent()

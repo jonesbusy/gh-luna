@@ -21,6 +21,7 @@ import io.github.jonesbusy.ghluna.agent.Agents;
 import io.github.jonesbusy.ghluna.agent.Conversation;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Quota;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.Git;
@@ -234,7 +235,8 @@ public final class GhLunaApp extends ToolkitApp {
         checkouts = new AgentCheckouts(
                 git,
                 () -> model.agents().state(),
-                run -> tasks.busy(run.inTab().flatMap(AgentQuestion.InTab::tab).orElseThrow(), run.folder()));
+                run -> tasks.busy(run.inTab().flatMap(AgentQuestion.InTab::tab).orElseThrow(), run.folder()),
+                tasks::busyIn);
         this.finder = finder;
         this.lister = lister;
         this.infos = infos;
@@ -1134,12 +1136,33 @@ public final class GhLunaApp extends ToolkitApp {
                     try {
                         var saved = tasks.recover();
                         post(() -> run(model.agents().recovered(check.requestId(), saved)));
+                        readResumed(check.requestId());
                     } catch (IOException | RuntimeException error) {
                         post(() ->
                                 run(model.agents().onAgentsChecked(check.requestId(), Optional.of(messageOf(error)))));
                     }
                 });
             }
+            case AppModel.Effect.ReadResumed read ->
+                background("gh-luna-agents-resumed", () -> {
+                    try {
+                        Thread.sleep(read.delay());
+                        readResumed(read.requestId());
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                });
+            case AppModel.Effect.FocusResumed focus ->
+                background("gh-luna-agent-focus", () -> {
+                    Optional<String> failure;
+                    try {
+                        failure = tasks.focus(focus.pane()) ? Optional.empty() : Optional.of("it is gone");
+                    } catch (IOException | RuntimeException error) {
+                        failure = Optional.of(messageOf(error));
+                    }
+                    Optional<String> refusal = failure;
+                    post(() -> run(model.agents().onResumedFocused(focus.rowId(), refusal)));
+                });
             case AppModel.Effect.Diagnose diagnose ->
                 background("gh-luna-doctor", () -> {
                     Diagnosis diagnosis = doctor.diagnose(diagnose.fresh());
@@ -1185,6 +1208,19 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.Batch batch -> batch.effects().forEach(this::run);
             case AppModel.Effect.Nothing _ -> {}
         }
+    }
+
+    /** Blocking. When Herdr does not answer, the rows stay as they were. */
+    private void readResumed(long requestId) {
+        Optional<List<ResumedAgent>> found = Optional.empty();
+        try {
+            found = Optional.of(
+                    tasks.resumed(worktree -> finder.enclosing(worktree).map(CloneFinder.LocalClone::repo)));
+        } catch (IOException | RuntimeException unread) {
+            // Looked for again while some are listed
+        }
+        Optional<List<ResumedAgent>> answer = found;
+        post(() -> run(model.agents().onResumed(requestId, answer)));
     }
 
     /** Runs off the render thread. Results are handed back to the render thread, one call per step. */

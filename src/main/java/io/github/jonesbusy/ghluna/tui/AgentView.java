@@ -151,6 +151,7 @@ final class AgentView {
             parts.add(
                     switch (selected.get()) {
                         case AgentQuestion run -> agentDetail(run, now);
+                        case ResumedRow row -> resumedDetail(row);
                         case CloudRow row -> cloudDetail(row, now);
                     });
         }
@@ -202,6 +203,8 @@ final class AgentView {
                 asked.running()
                         ? asked.elapsed(now).map(AgentQuestion::clock).orElse("")
                         : asked.ended().map(at -> age(at, now)).orElse("");
+            // Herdr does not say since when
+            case ResumedRow _ -> "";
             case CloudRow row ->
                 row.running()
                         ? AgentQuestion.clock(Duration.between(row.run().created(), now))
@@ -276,6 +279,25 @@ final class AgentView {
                     line(stands, agentStyle(run.status())));
         }
         return view.tile("Run", "", false, cut(Text.from(lines.toArray(Line[]::new))))
+                .length(DETAIL_ROWS);
+    }
+
+    private Element resumedDetail(ResumedRow row) {
+        return view.tile(
+                        "Run",
+                        "",
+                        false,
+                        cut(Text.from(
+                                Line.from(
+                                        Span.styled(row.agentName() + " · ", theme.label()),
+                                        Span.styled(agentText(row.subject()), Style.EMPTY.fg(theme.reference())),
+                                        Span.styled(" · " + agentText(row.place()), theme.label())),
+                                line(TerminalText.clean(row.agent().worktree().toString()), Style.EMPTY),
+                                Line.from(
+                                        Span.styled(
+                                                row.status().symbol() + " " + row.stateWord(),
+                                                agentStyle(row.status())),
+                                        Span.styled(" · resumed by you, shown only", theme.label())))))
                 .length(DETAIL_ROWS);
     }
 
@@ -2022,6 +2044,9 @@ final class AgentView {
         if (agents.selectedRow().orElse(null) instanceof CloudRow row) {
             return KeyMap.cloudRowHints(
                     row, list.escapable(), back, !list.marked().isEmpty());
+        }
+        if (agents.selectedRow().orElse(null) instanceof ResumedRow) {
+            return KeyMap.resumedRowHints(list.escapable(), back, !list.marked().isEmpty());
         }
         Optional<AgentQuestion> selected = agents.selected();
         return KeyMap.agentsHints(

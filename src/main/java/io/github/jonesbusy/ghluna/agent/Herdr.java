@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -393,30 +394,85 @@ final class Herdr implements Terminal {
 
     @Override
     public List<AgentTasks.Recovered> owned() throws IOException {
+        List<AgentTasks.Recovered> owned = new ArrayList<>();
+        for (JsonNode agent : listed()) {
+            owned(agent).ifPresent(owned::add);
+        }
+        return List.copyOf(owned);
+    }
+
+    private JsonNode listed() throws IOException {
         Answer found = ask(List.of("agent", "list"));
         if (!found.ok()) throw refused(found);
         JsonNode agents = found.result().path("agents");
         if (!agents.isArray()) throw new IOException("Herdr did not list its agents. Check its version with !");
-        List<AgentTasks.Recovered> owned = new ArrayList<>();
-        for (JsonNode agent : agents) {
-            String token = token(agent);
-            if (token.isEmpty() || agent.path("agent").asText("").isEmpty()) continue;
+        return agents;
+    }
+
+    private static Optional<AgentTasks.Recovered> owned(JsonNode agent) {
+        String token = token(agent);
+        if (token.isEmpty() || agent.path("agent").asText("").isEmpty()) return Optional.empty();
+        try {
+            Tab tab = new Tab(
+                    agent.path("pane_id").asText(""),
+                    agent.path("terminal_id").asText(""),
+                    agent.path("name").asText(""),
+                    Optional.of(token));
+            var bound = PaneIdentity.decode(tab);
+            tab = bound.tab();
+            if (showsAnother(tab, agent)) return Optional.empty();
+            var identity = bound.identity();
+            return Optional.of(new AgentTasks.Recovered(identity.task(), identity.write(), tab, look(tab, agent)));
+        } catch (IllegalArgumentException | IOException unknown) {
+            // A partial identity or unknown state is never enough to take control.
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public List<ResumedAgent.Pane> unowned() throws IOException {
+        List<ResumedAgent.Pane> unowned = new ArrayList<>();
+        for (JsonNode agent : listed()) {
+            Optional<AgentKind> kind = Arrays.stream(AgentKind.values())
+                    .filter(each ->
+                            each.program().equalsIgnoreCase(agent.path("agent").asText("")))
+                    .findFirst();
+            if (kind.isEmpty() || owned(agent).isPresent()) continue;
+            String folder = agent.path("foreground_cwd").asText("");
             try {
-                Tab tab = new Tab(
+                unowned.add(new ResumedAgent.Pane(
+                        kind.get(),
                         agent.path("pane_id").asText(""),
                         agent.path("terminal_id").asText(""),
-                        agent.path("name").asText(""),
-                        Optional.of(token));
-                var bound = PaneIdentity.decode(tab);
-                tab = bound.tab();
-                if (showsAnother(tab, agent)) continue;
-                var identity = bound.identity();
-                owned.add(new AgentTasks.Recovered(identity.task(), identity.write(), tab, look(tab, agent)));
-            } catch (IllegalArgumentException | IOException unknown) {
-                // A partial identity or unknown state is never enough to take control.
+                        Path.of(folder.isEmpty() ? agent.path("cwd").asText("") : folder),
+                        agent.path("terminal_title_stripped").asText(title(agent)),
+                        new Tab.Look(
+                                state(agent),
+                                agent.path("agent_status").asText().equals("working"),
+                                agent.path("state_change_seq").asLong(0))));
+            } catch (IllegalArgumentException unnamed) {
+                // Without its ids or its folder, there is nothing to go to
             }
         }
-        return List.copyOf(owned);
+        return List.copyOf(unowned);
+    }
+
+    @Override
+    public boolean focus(ResumedAgent.Pane pane) throws IOException {
+        Answer found = agent(pane.id());
+        if (found.ok()
+                && !pane.terminal()
+                        .equals(found.result().path("agent").path("terminal_id").asText(""))) {
+            return false;
+        }
+        Answer focused = found.ok() ? ask(List.of("agent", "focus", pane.id())) : found;
+        if (focused.ok()) {
+            return true;
+        }
+        if (focused.code().equals("agent_not_found")) {
+            return false;
+        }
+        throw refused(focused);
     }
 
     private static void verifyOwner(Tab tab, JsonNode pane) throws IOException {

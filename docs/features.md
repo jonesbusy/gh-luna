@@ -1587,7 +1587,8 @@ request and its diff (`ask agent`), and of the log of a failed job (`explain or 
    the agent answers, `R` restores the draft and `t` takes you to the tab.
    The task has a [Herdr workspace of its own](#the-workspace-of-a-write-task).
 5. Open `;` after restarting gh-luna. `r` checks again. A missing or incomplete identity, including after
-   a Herdr restart, prevents recovery. A Codex tab that still waits for your approval is found again too, Read-only or
+   a Herdr restart, prevents recovery: an agent you resume in its worktree is then
+   [listed, but not controlled](#agents-you-resumed-yourself). A Codex tab that still waits for your approval is found again too, Read-only or
    Write: approve in Herdr and its row goes on. The question that waited is not kept, so send it again with `R`. Tabs
    from older versions may need to be managed directly in Herdr.
    A missing folder or changed trust blocks sending instructions. You can still stop or close a verified tab.
@@ -1595,6 +1596,24 @@ request and its diff (`ask agent`), and of the log of a failed job (`explain or 
    idle tab and keeps the worktree, its files and the branch. `x` in the confirmation switches to
    [removing the worktree too](#remove-the-worktree-of-a-write-task). A failed task can be forgotten even when its tab
    cannot be closed. You can also remove the worktree later, on `Y` from the original clone.
+
+#### Agents you resumed yourself
+
+After a crash of the computer or a restart of Herdr, the tab of a Write task no longer says that it is gh-luna's. When you
+resume its agent there, with `claude -r` for example, `;` lists it again, `by you` in place of `write`.
+
+- **Which agents:** only those in the worktree of a Write task, a `luna-<id>` folder, or in a folder inside it. An agent you
+  started anywhere else, in your clone or in a worktree of your own, is never listed. Neither is a Read-only question you
+  resumed in the clone.
+- **What the row shows:** the repository, how the agent stands, the title it gave its conversation and the branch its
+  worktree has checked out. Herdr does not say when it started, nor which issue it is about.
+- **gh-luna only shows it.** `Enter` moves the focus to it in Herdr and `g` goes to its repository. gh-luna never sends
+  it a message, stops it, renames it nor closes it, as a folder does not prove who started an agent. The keys that would
+  say so.
+- **When gh-luna looks:** when it opens a repository or the agents screen, and on `r`. While one is listed, it looks again
+  every 5 seconds, and the row goes when its agent does.
+- It counts as a running agent in the title of the list and on the repository's tab, but takes none of the 4 places. While it works or
+  needs you, its worktree and its branch are [not removed](#agents-in-the-worktrees-and-branches).
 
 #### The workspace of a Write task
 
@@ -1763,12 +1782,14 @@ The worktrees (`Y`) and the branch picker (`b`) show how the agent in each one s
   agent that ended blocks nothing.
 - **An agent that starts meanwhile:** gh-luna checks again when you press `Delete`, and just before each removal. That
   worktree or branch stays, the others go, and the summary says why.
-- **Only the agents gh-luna started**, or found again in Herdr, are shown and protected.
+- **Only the agents gh-luna started**, or found again in Herdr, are shown and protected. One
+  [you resumed yourself](#agents-you-resumed-yourself) is not shown here, but the check just before a removal protects it too.
 
 ### Agents screen
 
 `;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
-`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories, then
+`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories, the agents
+[you resumed](#agents-you-resumed-yourself) in gh-luna's worktrees, then
 [Copilot's work on GitHub](#copilot-on-github). It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
 repository, the bulk labels. A popup that only reads, such as a file or a run, stays under it for `Esc` to come back to. `:` never
@@ -1781,7 +1802,7 @@ it can be asked once the worktree is gone.
 
 - **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
   agent, how it works, the repository (`owner/name`), the number of its issue or pull request, the question, and how
-  long it has run or how long ago it ended. How it works is `read` (Read-only) or `write` on this machine, and `cloud`,
+  long it has run or how long ago it ended. How it works is `read` (Read-only), `write` or `by you` ([resumed yourself](#agents-you-resumed-yourself)) on this machine, and `cloud`,
   `task` or `review` for [Copilot on GitHub](#copilot-on-github); it shows from about 100 columns. The question is the
   first one you asked, so a follow-up such as "Create a PR" does not rename the row; `Enter` shows the last. The number is
   what you asked about, else, for a Write task, the last pull request of its repository its answers link to. Under the list,
@@ -1990,7 +2011,7 @@ The full list of writes:
   confirmation when it holds uncommitted work.
 - **In Herdr:** open a tab with a coding agent in it, read-only, for a question you sent (`herdr tab create
   --no-focus`, `agent start`), confirm Codex's question to open the folder without its settings (`agent send-keys`, the Enter
-  key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t` (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
+  key), send it your messages (`agent prompt`), stop its answer on `x` (`agent send-keys`, the Escape key), move the focus to it on `t`, or on `Enter` for an agent [you resumed yourself](#agents-you-resumed-yourself) (`agent focus`), and close it, the pane gh-luna opened only, when you confirm
   `Delete` in the answer popup or on the agents screen for one run or several marked runs, or `Enter` in the popup right
   after a merge (`pane close`). For a Write
   task, open a workspace on its worktree (`worktree open --no-focus`) and close its empty first tab. Remove that

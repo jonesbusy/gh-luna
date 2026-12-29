@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -1077,5 +1078,82 @@ class AgentsScreenTest {
         assertFalse(keys(model).contains("g repository"), "it is there already");
         model.update(new Action.Pick(Optional.empty(), 1));
         assertEquals(two, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
+    }
+
+    @Test
+    void anAgentTheUserResumedIsOnlyShownAndGoneTo() {
+        AppModel model = overview();
+        model.update(Command.SHOW_AGENTS);
+        ResumedAgent agent = AgentFixtures.resumedAgent(1, "Issue #195 linked branches", true);
+        Effect.ReadResumed next = (Effect.ReadResumed) AgentFixtures.resumed(model, agent);
+        AgentRow row = model.state().agents().selectedRow().orElseThrow();
+        assertEquals("Issue #195 linked branches", row.title());
+        assertTrue(row.in(REPO));
+        assertEquals(1, model.state().agents().within(Optional.of(REPO)).running());
+        assertEquals(0, model.state().agents().running(), "it takes no place of a run");
+
+        for (Command refused :
+                List.of(Command.CLOSE, Command.DELETE, Command.REPLY, Command.MARK, Command.LINKED, Command.COPY_SHA)) {
+            assertEquals(Effect.NONE, model.update(refused), "" + refused);
+            assertEquals(
+                    AgentModel.RESUMED_READ_ONLY,
+                    model.state().agents().list().note().orElseThrow().text(),
+                    "" + refused);
+            assertTrue(model.state().agents().list().proposed().isEmpty(), "" + refused);
+            assertTrue(model.state().agents().popup().isEmpty(), "" + refused);
+        }
+        assertEquals(new Effect.FocusResumed(row.id(), agent.pane()), model.update(Command.OPEN));
+        model.agents().onResumedFocused(row.id(), Optional.of("it is gone"));
+        assertTrue(model.state().agents().list().note().orElseThrow().text().endsWith("it is gone"));
+
+        // The next look keeps the row, says how it stands now, and is asked for again until none is left
+        ResumedAgent idle = AgentFixtures.resumedAgent(1, "Issue #195 linked branches", false);
+        assertEquals(next, model.agents().onResumed(next.requestId(), Optional.of(List.of(idle))));
+        AgentRow later = model.state().agents().selectedRow().orElseThrow();
+        assertEquals(row.id(), later.id());
+        assertEquals(AgentQuestion.Status.DONE, later.status());
+        assertEquals(next, model.agents().onResumed(next.requestId(), Optional.empty()));
+        assertEquals(1, model.state().agents().rows().size(), "Herdr did not answer");
+        assertEquals(Effect.NONE, model.agents().onResumed(next.requestId() - 1, Optional.of(List.of())));
+        assertEquals(1, model.state().agents().rows().size(), "an older look");
+        assertEquals(Effect.NONE, model.agents().onResumed(next.requestId(), Optional.of(List.of())));
+        assertTrue(model.state().agents().rows().isEmpty());
+    }
+
+    @Test
+    void theFiltersFindAnAgentTheUserResumed() {
+        AppModel model = overview();
+        AgentFixtures.resumed(model, AgentFixtures.resumedAgent(1, "Linked branches", true));
+        List<AgentRow> rows = model.state().agents().rows();
+        for (String kept : List.of("linked", "feat/1", "agent:claude", "is:working", "is:local", "is:write")) {
+            assertEquals(rows, filtered(kept).rows(rows), kept);
+        }
+        for (String dropped : List.of("is:cloud", "is:question", "is:ended", "agent:codex")) {
+            assertEquals(List.of(), filtered(dropped).rows(rows), dropped);
+        }
+    }
+
+    private static AgentList filtered(String keyword) {
+        return AgentList.INITIAL.withFilter(ListFilter.initial().withKeyword(keyword, false));
+    }
+
+    @Test
+    void aTabGhLunaFollowsIsNotListedTwice() {
+        AppModel model = overview();
+        AgentTasks.Recovered saved = task(REPO, 1, true);
+        model.agents().recovered(model.state().agents().list().checkId(), List.of(saved));
+        ResumedAgent agent = AgentFixtures.resumedAgent(1, "", true);
+        ResumedAgent.Pane pane = new ResumedAgent.Pane(
+                AgentKind.CLAUDE,
+                saved.tab().pane(),
+                saved.tab().terminal(),
+                agent.worktree(),
+                "",
+                agent.pane().look());
+        assertEquals(
+                Effect.NONE,
+                AgentFixtures.resumed(
+                        model, new ResumedAgent(pane, agent.worktree(), agent.repo(), agent.source(), agent.branch())));
+        assertEquals(1, model.state().agents().rows().size());
     }
 }

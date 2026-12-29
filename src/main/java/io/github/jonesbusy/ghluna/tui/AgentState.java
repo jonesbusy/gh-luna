@@ -33,6 +33,7 @@ import java.util.stream.Stream;
  * @param item the pull request or the issue of the row the popup was opened on, read for the question; empty when it was
  *     opened on the item's own screen. Dropped with the popup
  * @param thread the review thread read for a question about it. Dropped with the popup
+ * @param resumed the agents the user resumed in a worktree of gh-luna, which count against no limit either
  * @param cloud Copilot's work on GitHub, which counts against no limit of the runs here
  * @param models the models of each agent, and the one chosen for it
  * @param quotas what is left of the plan of each agent
@@ -50,6 +51,7 @@ public record AgentState(
         AgentModels models,
         AgentQuotas quotas,
         Map<Path, Checkout> checkouts,
+        List<ResumedRow> resumed,
         AgentCloud cloud) {
 
     /** How many runs may go at once. Past it gh-luna says so, and queues nothing. */
@@ -73,10 +75,12 @@ public record AgentState(
             AgentModels.NONE,
             AgentQuotas.NONE,
             Map.of(),
+            List.of(),
             AgentCloud.NONE);
 
     public AgentState {
         runs = List.copyOf(runs);
+        resumed = List.copyOf(resumed);
         list = list == null ? AgentList.INITIAL : list;
         repoLists = Map.copyOf(repoLists);
         checkouts = Map.copyOf(checkouts);
@@ -318,8 +322,11 @@ public record AgentState(
     }
 
     static String keeps(AgentQuestion run, AgentQuestion.Status status) {
-        String context = run.runKind().context();
-        return run.kind().title()
+        return keeps(run.kind(), status, run.runKind().context());
+    }
+
+    static String keeps(AgentKind kind, AgentQuestion.Status status, String context) {
+        return kind.title()
                 + switch (status) {
                     case NEEDS_YOU -> " needs you there";
                     case STARTING -> " is starting there";
@@ -348,7 +355,7 @@ public record AgentState(
         return everywhere().selectedRow();
     }
 
-    /** The run under the agents screen's cursor; empty on Copilot's work on GitHub. */
+    /** The run under the agents screen's cursor; empty on a row gh-luna did not start. */
     public Optional<AgentQuestion> selected() {
         return everywhere().selected();
     }
@@ -377,11 +384,13 @@ public record AgentState(
         AgentModels models = AgentState.this.models;
         AgentQuotas quotas = AgentState.this.quotas;
         Map<Path, Checkout> checkouts = AgentState.this.checkouts;
+        List<ResumedRow> resumed = AgentState.this.resumed;
         AgentCloud cloud = AgentState.this.cloud;
 
         AgentState made() {
             return new AgentState(
-                    runs, popup, chosen, list, repoLists, pull, item, thread, models, quotas, checkouts, cloud);
+                    runs, popup, chosen, list, repoLists, pull, item, thread, models, quotas, checkouts, resumed,
+                    cloud);
         }
     }
 
@@ -451,6 +460,10 @@ public record AgentState(
         Map<RepoRef, AgentList> changed = new HashMap<>(repoLists);
         changed.put(repo.get(), value);
         return copy(next -> next.repoLists = changed);
+    }
+
+    AgentState withResumed(List<ResumedRow> value) {
+        return copy(next -> next.resumed = value);
     }
 
     AgentState withCloud(AgentCloud value) {

@@ -494,6 +494,16 @@ public class Agents {
         return terminalBeside(Path.of("")).owned();
     }
 
+    /** The live agents in this terminal session that are not gh-luna's. */
+    List<ResumedAgent.Pane> unowned() throws IOException {
+        return terminalBeside(Path.of("")).unowned();
+    }
+
+    /** Moves the focus to an agent that is not gh-luna's; false when it is gone. */
+    boolean focus(ResumedAgent.Pane pane) throws IOException {
+        return terminalBeside(Path.of("")).focus(pane);
+    }
+
     /**
      * Sends {@code text} to the agent of {@code tab}, once, as {@linkplain TabMessage#plain text its interface takes for
      * no command}. The folder's trust is checked again first. Whether it arrived is for the agent's record to say.

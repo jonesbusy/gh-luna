@@ -783,4 +783,91 @@ class AgentTasksTest {
         assertEquals(
                 "Claude Code was found only inside this repository, where gh-luna runs nothing", refused.getMessage());
     }
+
+    /** A Herdr that lists {@code agents} and moves the focus to any of them. */
+    private void listing(String... agents) throws IOException {
+        program("herdr", """
+                echo "$*" >> '%s'
+                case "$1 $2" in
+                  'agent list') echo '{"result":{"agents":[%s]}}' ;;
+                  'agent get') echo '{"result":{"agent":%s}}' ;;
+                  *) echo '{"result":{}}' ;;
+                esac
+                """.formatted(root.resolve("calls"), String.join(",", agents), agents[0]));
+    }
+
+    private static String pane(int id, Path folder, String status) {
+        return """
+                {"agent":"claude","agent_status":"%s","cwd":"/","foreground_cwd":"%s","pane_id":"w1:p%d",\
+                "terminal_id":"term_%d","terminal_title":"x Fix it","terminal_title_stripped":"Fix it"}""".formatted(status, folder, id, id);
+    }
+
+    @Test
+    void onlyAgentsResumedInTheWorktreeOfAWriteTaskAreFound() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "main");
+        git(task.folder(), "switch", "-c", "feat/topic");
+        Path inside = Files.createDirectory(task.folder().resolve("docs"));
+        Path other = root.resolve("worktrees/mine");
+        git(source, "worktree", "add", other.toString());
+        Path gone = plan().folder();
+        listing(
+                pane(1, task.folder(), "working"),
+                pane(2, inside, "blocked"),
+                pane(3, source, "working"),
+                pane(4, other, "working"),
+                pane(5, gone, "working"),
+                pane(6, task.folder(), "idle").replace("claude", "unheard-of"));
+
+        List<ResumedAgent> found = tasks.resumed(_ -> Optional.of(task.repo()));
+
+        assertEquals(
+                List.of("w1:p1", "w1:p2"),
+                found.stream().map(each -> each.pane().id()).toList());
+        ResumedAgent first = found.getFirst();
+        assertEquals(task.folder(), first.worktree());
+        assertEquals(task.folder(), found.getLast().worktree(), "from a folder inside it");
+        assertEquals(Optional.of(source), first.source());
+        assertEquals(Optional.of("feat/topic"), first.branch());
+        assertEquals("Fix it", first.pane().title());
+        assertTrue(first.pane().look().working());
+        assertTrue(tasks.recover().isEmpty(), "a folder never gives control");
+        assertTrue(tasks.resumed(_ -> Optional.empty()).isEmpty());
+
+        assertEquals("w1:p1", tasks.busyIn(task.folder()).orElseThrow().id());
+        assertEquals(Optional.empty(), tasks.busyIn(source));
+        listing(pane(1, task.folder(), "idle"));
+        assertEquals(Optional.empty(), tasks.busyIn(task.folder()));
+    }
+
+    @Test
+    void aTabWithItsIdentityIsNotAlsoAResumedAgent() throws IOException {
+        AgentTask task = plan();
+        trust.trust(tasks.prepare(task, "main"));
+        program("herdr", fakeHerdr(task));
+        tasks.launch(task, Optional.empty());
+        assertEquals(1, tasks.recover().size());
+        assertTrue(tasks.resumed(_ -> Optional.of(task.repo())).isEmpty());
+
+        // As after a crash: Herdr has the pane, without what gh-luna wrote on it
+        Files.writeString(root.resolve("tokens"), "");
+        assertTrue(tasks.recover().isEmpty());
+        assertEquals(1, tasks.resumed(_ -> Optional.of(task.repo())).size());
+    }
+
+    @Test
+    void theFocusGoesToAResumedAgentOnlyWhileItsTerminalIsTheSame() throws IOException {
+        AgentTask task = plan();
+        tasks.prepare(task, "main");
+        listing(pane(1, task.folder(), "idle"));
+        ResumedAgent.Pane pane =
+                tasks.resumed(_ -> Optional.of(task.repo())).getFirst().pane();
+        assertTrue(tasks.focus(pane));
+        assertTrue(calls().contains("agent focus w1:p1"));
+
+        Files.delete(root.resolve("calls"));
+        listing(pane(1, task.folder(), "idle").replace("term_1", "term_9"));
+        assertFalse(tasks.focus(pane));
+        assertFalse(calls().contains("agent focus"));
+    }
 }

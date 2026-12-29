@@ -43,6 +43,12 @@ interface Terminal {
     /** Only agents with a Luna token are candidates for recovery. */
     List<AgentTasks.Recovered> owned() throws IOException;
 
+    /** The panes with an agent gh-luna knows that {@link #owned} leaves out. */
+    List<ResumedAgent.Pane> unowned() throws IOException;
+
+    /** Move the focus to a pane that is not gh-luna's; false when it is gone. */
+    boolean focus(ResumedAgent.Pane pane) throws IOException;
+
     /** Submit once. Only the agent's record can confirm delivery. Throw only when nothing was submitted. */
     Tab.Sent prompt(Tab tab, String text) throws IOException;
 

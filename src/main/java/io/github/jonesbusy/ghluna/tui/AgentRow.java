@@ -5,7 +5,7 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.Optional;
 
 /** A row of the agents screen, wherever the work runs: on this machine, or on GitHub. */
-public sealed interface AgentRow permits AgentQuestion, CloudRow {
+public sealed interface AgentRow permits AgentQuestion, CloudRow, ResumedRow {
 
     /** Given by the model, the same as long as the row is listed. */
     long id();
@@ -30,7 +30,8 @@ public sealed interface AgentRow permits AgentQuestion, CloudRow {
     /** Who works on it, as the row names it. */
     String agentName();
 
-    /** How it works, in one short word: {@code read}, {@code write}, {@code cloud}, {@code task} or {@code review}. */
+    /** How it works, in one short word: {@code read}, {@code write}, {@code cloud}, {@code task}, {@code review} or
+     * {@code by you}. */
     String mode();
 
     /** The issue or the pull request it is about, or the pull request it opened. */

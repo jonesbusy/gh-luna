@@ -13,7 +13,8 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The agents screen: every run gh-luna started in the session, in all repositories, and Copilot's work on GitHub. The cursor is a run's id, not a row
+ * The agents screen: every run gh-luna started in the session, in all repositories, the agents the user
+ * resumed in its worktrees, and Copilot's work on GitHub. The cursor is a run's id, not a row
  * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A confirmation names the runs
  * it acts on, whatever the cursor is on once confirmed.
  *
@@ -257,6 +258,7 @@ public record AgentList(
                         .isPresent()
                 || contains(run.subject(), needle)
                 || contains(agent(run), needle)
+                || run instanceof ResumedRow row && contains(row.place(), needle)
                 || contains(run.stateWord(), needle);
     }
 
@@ -265,6 +267,8 @@ public record AgentList(
         return switch (run) {
             case AgentQuestion asked ->
                 asked.kind().title() + "\n" + asked.kind().name().toLowerCase(Locale.ROOT);
+            case ResumedRow row ->
+                row.agentName() + "\n" + row.agent().pane().kind().name().toLowerCase(Locale.ROOT);
             case CloudRow row -> row.place();
         };
     }
@@ -290,9 +294,10 @@ public record AgentList(
                         Optional.of(run instanceof AgentQuestion asked
                                 && asked.task().isEmpty());
                     case "write" ->
-                        Optional.of(run instanceof AgentQuestion asked
-                                && asked.task().isPresent());
-                    case "local" -> Optional.of(run instanceof AgentQuestion);
+                        Optional.of(run instanceof ResumedRow
+                                || run instanceof AgentQuestion asked
+                                        && asked.task().isPresent());
+                    case "local" -> Optional.of(!(run instanceof CloudRow));
                     case "cloud" -> Optional.of(run instanceof CloudRow);
                     case "review" -> Optional.of(run instanceof CloudRow row && row.review());
                     default -> Optional.empty();

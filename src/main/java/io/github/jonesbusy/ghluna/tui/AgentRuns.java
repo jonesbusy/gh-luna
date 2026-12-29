@@ -37,8 +37,15 @@ public record AgentRuns(AgentState agents, Optional<RepoRef> repo) {
         return agents.cloud().rows().stream().filter(this::covers).toList();
     }
 
+    /** The agents the user resumed in a worktree of gh-luna, before the filter. */
+    public List<ResumedRow> resumed() {
+        return agents.resumed().stream().filter(this::covers).toList();
+    }
+
     public List<AgentRow> allRows() {
-        return Stream.<AgentRow>concat(runs().stream(), cloud().stream()).toList();
+        return Stream.<List<? extends AgentRow>>of(runs(), resumed(), cloud())
+                .<AgentRow>flatMap(List::stream)
+                .toList();
     }
 
     /** Filtered and sorted. */
@@ -50,18 +57,22 @@ public record AgentRuns(AgentState agents, Optional<RepoRef> repo) {
         return list().selected(rows());
     }
 
-    /** The run under the cursor; empty on Copilot's work on GitHub. */
+    /** The run under the cursor; empty on a row gh-luna did not start. */
     public Optional<AgentQuestion> selected() {
         return selectedRow().filter(AgentQuestion.class::isInstance).map(AgentQuestion.class::cast);
     }
 
-    /** How many runs of this machine go, those that wait for the user included, whatever the filter. */
+    /** How many agents of this machine go, those that wait for the user included, whatever the filter. */
     public long running() {
-        return runs().stream().filter(AgentQuestion::running).count();
+        return here().filter(AgentRow::running).count();
     }
 
     public long needingYou() {
-        return runs().stream().filter(AgentQuestion::needsYou).count();
+        return here().filter(AgentRow::needsYou).count();
+    }
+
+    private Stream<AgentRow> here() {
+        return Stream.concat(runs().stream(), resumed().stream());
     }
 
     /** The newest run that ended unseen. */

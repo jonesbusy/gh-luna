@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ Agents 2 · 1 running · ⋯ GitHub · keeps 20 ──────────────╮
+│ › ✓ done      octocat/gh... feat/2                       │
+│   ⋯ working   octocat/gh... Issue #195 linke...          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────╮
+│ Claude Code · octocat/gh-luna · feat/2                   │
+│ /work/trees/luna-00000000-0000-0000-0000-000000000002    │
+│ ✓ done · resumed by you, shown only                      │
+╰──────────────────────────────────────────────────────────╯
+  enter  go to it in Herdr  esc  back  ?  help  q  quit

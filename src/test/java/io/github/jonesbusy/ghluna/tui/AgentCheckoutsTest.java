@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.Git;
@@ -80,7 +81,7 @@ class AgentCheckoutsTest {
     }
 
     private AgentCheckouts checkouts(AgentState state, boolean busy) {
-        return new AgentCheckouts(git, () -> state, _ -> busy);
+        return new AgentCheckouts(git, () -> state, _ -> busy, _ -> Optional.empty());
     }
 
     @Test
@@ -117,9 +118,34 @@ class AgentCheckoutsTest {
         assertTrue(checkouts(ended, true).keepsWorktree(tree).orElseThrow().contains("is working there"));
         assertTrue(checkouts(ended, true).keepsBranch(clone, "luna/1").isPresent());
 
-        AgentCheckouts unknown = new AgentCheckouts(git, () -> ended, _ -> {
+        AgentCheckouts unknown = new AgentCheckouts(
+                git,
+                () -> ended,
+                _ -> {
+                    throw new IOException("Herdr does not answer");
+                },
+                _ -> Optional.empty());
+        assertEquals(Optional.empty(), unknown.keepsWorktree(tree));
+    }
+
+    @Test
+    void anAgentTheUserResumedKeepsItsWorktreeWhileItIsBusy() throws Exception {
+        var pane = new ResumedAgent.Pane(
+                AgentKind.CLAUDE, "w1:p2", "term_2", tree, "", new Tab.Look(Tab.State.READY, true, 1));
+        AgentCheckouts live = new AgentCheckouts(
+                git,
+                () -> AgentState.NONE,
+                _ -> false,
+                folder -> Optional.of(pane).filter(_ -> folder.equals(tree)));
+        assertTrue(live.keepsWorktree(tree).orElseThrow().startsWith("Claude Code is working there"));
+        assertTrue(live.keepsBranch(clone, "luna/1").isPresent());
+        assertEquals(Optional.empty(), live.keepsWorktree(clone));
+
+        AgentState seen = AgentState.NONE.withResumed(List.of(new ResumedRow(
+                1, new ResumedAgent(pane, tree, PullFixtures.GH_LUNA, Optional.of(clone), Optional.empty()))));
+        AgentCheckouts unanswered = new AgentCheckouts(git, () -> seen, _ -> false, _ -> {
             throw new IOException("Herdr does not answer");
         });
-        assertEquals(Optional.empty(), unknown.keepsWorktree(tree));
+        assertTrue(unanswered.keepsWorktree(tree).isPresent(), "what was seen last holds");
     }
 }

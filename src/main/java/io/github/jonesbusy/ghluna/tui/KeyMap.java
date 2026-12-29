@@ -994,6 +994,27 @@ public final class KeyMap {
         return new Hint("tab", next.label().toLowerCase(Locale.ROOT));
     }
 
+    /** {@link #agentsHints} on an agent the user resumed, which gh-luna only shows. */
+    static List<Hint> resumedRowHints(boolean escapable, String back, boolean marked) {
+        List<Hint> hints = new ArrayList<>();
+        if (marked) {
+            hints.add(new Hint("del", "remove marked"));
+        }
+        hints.addAll(List.of(
+                new Hint("enter", "go to it in Herdr"),
+                new Hint("esc", escapable ? "clear" : "back to " + back),
+                new Hint("g", "repository"),
+                new Hint("r", "refresh"),
+                new Hint("n", "new question"),
+                new Hint("/", "filter"),
+                new Hint("S", "sort"),
+                new Hint("ctrl+a", "mark ended"),
+                new Hint("tab", "repos"),
+                new Hint("?", "help"),
+                new Hint("q", "quit")));
+        return List.copyOf(hints);
+    }
+
     /** {@link #agentsHints} on Copilot's work on GitHub. */
     static List<Hint> cloudRowHints(CloudRow row, boolean escapable, String back, boolean marked) {
         List<Hint> hints = new ArrayList<>();
