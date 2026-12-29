@@ -1647,7 +1647,7 @@ its Herdr tab again after a restart.
 - **From an item to its session:** `J` on an issue or a pull request opens the one session on it, or lists the sessions,
   running or ended, with the linked items when there are several. `Esc` comes back to the item. `J` on the item's row in
   a list opens its session too, or the item with the list when it has several.
-- **Copilot's tasks on GitHub** ([`✦ cloud`](#copilot-on-github)) join the sessions `J` finds on a pull request, and on
+- **Copilot's tasks on GitHub** ([`cloud`](#copilot-on-github)) join the sessions `J` finds on a pull request, and on
   an issue that pull request closes. Only GitHub's own link counts, never a title, a branch or a mention. In the
   details, `J` opens the pull request, `R` asks for changes and `;` shows the task on the agents screen. `Esc` comes
   back. They get no mark in the lists, and show once gh-luna read them, which it does when it opens the repository.
@@ -1691,7 +1691,11 @@ list. With no clone, the popup says so. After a Write task the question is about
 it can be asked once the worktree is gone.
 
 - **Each row** reads without colour: the state (`⋯ working`, `? needs you`, `✓ done`, `✗ failed`, `! stopped`), the
-  agent, the repository (`owner/name`), the question, and how long it has run or how long ago it ended. Under the list,
+  agent, how it works, the repository (`owner/name`), the number of its issue or pull request, the question, and how
+  long it has run or how long ago it ended. How it works is `read` (Read-only) or `write` on this machine, and `cloud`,
+  `task` or `review` for [Copilot on GitHub](#copilot-on-github); it shows from about 100 columns. The question is the
+  first one you asked, so a follow-up such as "Create a PR" does not rename the row; `Enter` shows the last. The number is
+  what you asked about, else, for a Write task, the last pull request of its repository its answers link to. Under the list,
   the run under the cursor in full, with why it failed. Those that need you come first, then the newest. A question hidden
   behind gh-luna never needs you; one in a Herdr tab does when its agent asks you something there.
 - **The cursor stays on its run** while runs start, end or go, under a filter and a sort too. The rows change in place,
@@ -1750,11 +1754,14 @@ GitHub refuses the assignment or the connection drops, `Enter` checks the issue 
 never assigns an issue Copilot already has. The agents screen shows the work on GitHub that **you** started, from
 gh-luna or from GitHub's site. What Copilot does for other people is not listed, even in a repository you visit:
 
-- **`✦ cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out.
-- **`✦ task`** is a task with no branch and no pull request yet. A Copilot CLI session that syncs to GitHub is listed as
-  a task too, and GitHub does not say which one it is. A task of the coding agent becomes `✦ cloud` once GitHub names
+Its rows name `✦ Copilot` as the agent, and one of these beside it. On a narrower terminal, the tile under the list
+says which:
+
+- **`cloud`** is a task of Copilot's coding agent, in any repository. Those you archived on GitHub are left out.
+- **`task`** is a task with no branch and no pull request yet. A Copilot CLI session that syncs to GitHub is listed as
+  a task too, and GitHub does not say which one it is. A task of the coding agent becomes `cloud` once GitHub names
   its branch or its pull request.
-- **`✦ review`** is a [Copilot review](#pull-requests) you asked for, with `g` or on GitHub, on your own pull request or
+- **`review`** is a [Copilot review](#pull-requests) you asked for, with `g` or on GitHub, on your own pull request or
   someone else's. Each pull request has one row, for the last review you asked for there, and the 20 newest show.
   gh-luna looks at the latest pull requests you take part in, in any repository, and at those of the last 5 repositories
   that were open when you came to the screen. A review GitHub starts by itself has no row, even on your own pull
@@ -1781,16 +1788,16 @@ usable. Signing out or changing accounts clears the cloud rows.
   reading only: the session goes on. It needs a GitHub CLI with `gh agent-task view --log --follow`, signed in to the
   same account as gh-luna. gh-luna saves no log to disk. Without the log, `o` opens the session on GitHub.
 - `J` opens the pull request, `g` the repository, and `Esc` there comes back to the list. `o` opens the session on GitHub
-  (the review for a `✦ review` row, or its pull request while there is none) and `y` copies its link.
-- To ask for changes, press `R` on a **`✦ cloud`** task or in its details. GitHub must link the task to an open
+  (the review for a `review` row, or its pull request while there is none) and `y` copies its link.
+- To ask for changes, press `R` on a **`cloud`** task or in its details. GitHub must link the task to an open
   pull request by Copilot: one it opened, or one GitHub opened in your name and assigned to Copilot. The comment editor opens on that pull request with `@copilot` filled in. Describe the
   changes, press `Ctrl+S` and check the target and the comment. `Esc` returns to the editor. `Enter` posts the
   comment where everyone with access to the pull request can read it. The work may use GitHub AI credits and
-  Actions minutes. A **`✦ review`** row has no such action.
+  Actions minutes. A **`review`** row has no such action.
 - gh-luna refreshes the conversation and the agents list after posting. A posted comment confirms only that GitHub
   received it. Check `;` and press `r` to see whether Copilot started work. If posting fails, the draft stays in
   the editor. Check the conversation before trying again if you lost the connection.
-- `x` stops a queued or running **`✦ cloud`** task, in the list or in its details there. `Enter` confirms. gh-luna
+- `x` stops a queued or running **`cloud`** task, in the list or in its details there. `Enter` confirms. gh-luna
   cancels the workflow run of Copilot on the branch of the task, as *Stop session* does on GitHub. It cancels nothing
   unless exactly one such run is active. The commits pushed, the pull request and the assignment stay: close the pull
   request with `x` on it, and remove Copilot from the assignees on GitHub. `Delete` then takes the task off the list.

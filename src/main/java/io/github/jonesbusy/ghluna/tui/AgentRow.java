@@ -1,5 +1,8 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ItemRef;
+import java.util.Optional;
+
 /** A row of the agents screen, wherever the work runs: on this machine, or on GitHub. */
 public sealed interface AgentRow permits AgentQuestion, CloudRow {
 
@@ -24,8 +27,14 @@ public sealed interface AgentRow permits AgentQuestion, CloudRow {
     /** Who works on it, as the row names it. */
     String agentName();
 
-    /** What it was asked, on one line. */
-    String firstLine();
+    /** How it works, in one short word: {@code read}, {@code write}, {@code cloud}, {@code task} or {@code review}. */
+    String mode();
+
+    /** The issue or the pull request it is about, or the pull request it opened. */
+    Optional<ItemRef> about();
+
+    /** What it was asked first, on one line: a follow-up does not rename the row. */
+    String title();
 
     /** Grows with each newer row. Only rows of the same place compare: one counts runs, the other is a time. */
     long age();

@@ -17,8 +17,8 @@ import java.util.function.Consumer;
  * number, so it stays on its run while runs arrive, end, go, or are filtered and sorted. A confirmation names the runs
  * it acts on, whatever the cursor is on once confirmed.
  *
- * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the question, the
- * repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
+ * <p>The keyword typed after {@code /} is a {@link FilterQuery}: plain words must each appear in the first or the last
+ * question, the number of the issue or the pull request, the repository, the agent or the state, and these qualifiers narrow on one field: {@code repo:}, {@code agent:} and
  * {@code is:} ({@code working}, {@code needs-you}, {@code done}, {@code failed}, {@code stopped}, {@code running},
  * {@code ended}, {@code question}, {@code write}, {@code local}, {@code cloud}, {@code review}). A leading {@code -} excludes.
  *
@@ -249,7 +249,12 @@ public record AgentList(
 
     private static boolean matchesText(AgentRow run, FilterQuery.Term term) {
         String needle = term.text();
-        return contains(run instanceof AgentQuestion asked ? asked.question() : run.firstLine(), needle)
+        return contains(run.title(), needle)
+                || run instanceof AgentQuestion asked
+                        && (contains(asked.first(), needle) || contains(asked.question(), needle))
+                || run.about()
+                        .filter(item -> contains("#" + item.number(), needle))
+                        .isPresent()
                 || contains(run.subject(), needle)
                 || contains(agent(run), needle)
                 || contains(run.stateWord(), needle);

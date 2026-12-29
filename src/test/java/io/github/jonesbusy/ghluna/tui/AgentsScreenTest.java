@@ -282,6 +282,7 @@ class AgentsScreenTest {
                 List.of(),
                 Optional.empty(),
                 "Waiting",
+                "Waiting",
                 Optional.of(TestClock.NOW),
                 AgentQuestion.Status.NEEDS_YOU,
                 "",
@@ -289,6 +290,7 @@ class AgentsScreenTest {
                 Optional.empty(),
                 "",
                 false,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
         AgentQuestion recent = AgentQuestion.asked(3, repo, folder, AgentKind.OPENCODE, "Recent", TestClock.NOW);

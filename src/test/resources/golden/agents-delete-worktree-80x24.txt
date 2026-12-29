@@ -1,6 +1,6 @@
  ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ Agents 1 · ⋯ GitHub · keeps 20 ──────────────────────────────────────────────╮
-│ › ✓ done      Claude Code octocat/gh-luna    Fix it                      now │
+│ › ✓ done      Claude Code octocat/gh-luna    #12 Fix it                  now │
 │                                                                              │
 │                                                                              │
 │                                                                              │

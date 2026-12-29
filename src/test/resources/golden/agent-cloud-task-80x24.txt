@@ -1,7 +1,7 @@
  ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
 ╭ Agents 5 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
-│   ? needs you ✦ task      no repository      Which one?                   4h │
-│   ✓ done      Claude Code octocat/gh-luna    How is gh-luna built?       now │
+│   ? needs you ✦ Copilot   no repository          Which one?               4h │
+│   ✓ done      Claude Code octocat/gh-luna        How is gh-luna ...      now │
 │ ╭ ✦ Copilot cloud ─────────────────────────────────────────────────────────╮ │
 │ │ Fix the native build                                                     │ │
 │ │ Repo    octocat/other                                                    │ │
