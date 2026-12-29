@@ -267,6 +267,20 @@ once more and replaces it.
 Delete a line to be asked again for that folder. A plain clone is never asked about and never written there. The worktree
 of a [Write task](#herdr-write-tasks) takes over the trust of its clone, whose config and hooks it shares, in a line of its own.
 
+### Minimum agent versions
+
+| CLI | Minimum version |
+| --- | --- |
+| Claude Code (`claude`) | 2.1.358 |
+| OpenCode (`opencode`) | 2.6.7 |
+| pi (`pi`) | 1.12.0 |
+| Codex (`codex`) | 0.180.0 |
+| GitHub Copilot CLI (`copilot`) | 1.0.129 |
+| Hermes (`hermes`) | 1.1.2 |
+
+If the check fails, run the command with `--version` outside the clone. Check which installation comes
+first on your `PATH`, upgrade it to at least the version above and try again.
+
 ### Trusted for coding agents
 
 A local coding agent runs only in a clone you trusted for agents. It is a separate answer from the one above, and every clone

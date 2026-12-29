@@ -110,19 +110,19 @@ public class Agents {
 
     /** The first line of the agent's {@code --version}, empty when it does not answer. Blocking. */
     public Optional<String> version(AgentKind kind) {
-        Optional<Path> program = find(kind);
-        if (program.isEmpty()) {
-            return Optional.empty();
-        }
+        return find(kind).flatMap(program -> version(program, environment.apply("PATH")));
+    }
+
+    private Optional<String> version(Path program, String path) {
         List<String> lines = new ArrayList<>();
         // Beside the program, not in the current folder: that may be a clone with agent settings of its own
-        Path folder = program.get().getParent();
+        Path folder = program.getParent();
         try {
             LiveCommand.Ending ending = LiveCommand.start(
                             new LiveCommand.Request(
-                                    ofItsOwn(List.of(program.get().toString(), "--version"), environment.apply("PATH")),
+                                    ofItsOwn(List.of(program.toString(), "--version"), path),
                                     folder,
-                                    Map.of(),
+                                    Map.of("PATH", path),
                                     Agents::withheld,
                                     "",
                                     VERSION_TIMEOUT),
@@ -679,12 +679,14 @@ public class Agents {
 
     /** The program of {@code kind} on {@code path}, which holds nothing of the repository. */
     private Path program(AgentKind kind, String path) throws IOException {
-        return Executables.onPath(kind.program(), path, windows)
+        Path program = Executables.onPath(kind.program(), path, windows)
                 .orElseThrow(() -> new IOException(
                         find(kind).isPresent()
                                 ? kind.title() + " was found only inside this repository, where gh-luna runs nothing"
                                 : kind.title() + " is not installed: no " + kind.program() + (windows ? ".exe" : "")
                                         + " on the PATH"));
+        AgentVersion.require(kind, version(program, path));
+        return program;
     }
 
     /** Whether {@code variable} may hold a token of GitHub. */

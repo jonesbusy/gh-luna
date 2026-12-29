@@ -59,6 +59,10 @@ class AgentsTest {
     }
 
     private static Path script(Path folder, String name, String body) throws IOException {
+        return rawScript(folder, name, "if [ \"$1\" = --version ]; then echo 99.0.0; exit; fi\n" + body);
+    }
+
+    private static Path rawScript(Path folder, String name, String body) throws IOException {
         Files.createDirectories(folder);
         Path file = Files.writeString(folder.resolve(name), "#!/bin/sh\n" + body);
         return Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
@@ -284,6 +288,13 @@ class AgentsTest {
     void oneThatCannotStartDoesNotShowItsCommand() throws IOException {
         Path broken = Files.writeString(bin.resolve("pi"), "#!/no/such/interpreter\n");
         Files.setPosixFilePermissions(broken, PosixFilePermissions.fromString("rwxr-xr-x"));
+        IOException failure = assertThrows(IOException.class, () -> ask(AgentKind.PI, "private prompt"));
+        assertEquals("Could not read pi --version. Upgrade pi to 1.12.0 or later and retry.", failure.getMessage());
+    }
+
+    @Test
+    void aLaunchFailureAfterTheVersionCheckStillHidesTheCommand() throws IOException {
+        script(bin, "pi", "echo \"$*\" >&2; exit 127\n");
         assertEquals(new Failed(Reason.OTHER, "pi could not be started"), ask(AgentKind.PI, "hi"));
     }
 
@@ -1061,10 +1072,21 @@ class AgentsTest {
     }
 
     @Test
+    void refusesOldOrUnreadableVersionsBeforeSendingThePrompt() throws IOException {
+        for (String probe : List.of("echo 1.9.99", "echo unknown", "echo 2.0.0; exit 1")) {
+            rawScript(
+                    bin, "pi", "if [ \"$1\" = --version ]; then " + probe + "; exit; fi\ntouch " + root.resolve("ran"));
+            IOException failure = assertThrows(IOException.class, () -> ask(AgentKind.PI, "hi"));
+            assertTrue(failure.getMessage().contains("Upgrade pi to 1.12.0"), failure.getMessage());
+            assertFalse(Files.exists(root.resolve("ran")));
+        }
+    }
+
+    @Test
     void theVersionIsReadAwayFromTheCurrentFolder() throws IOException {
-        script(bin, "pi", "echo; echo \"$1 $(pwd)\"\n");
+        rawScript(bin, "pi", "echo; echo \"$1 $(pwd)\"\n");
         assertEquals(Optional.of("--version " + bin), agents().version(AgentKind.PI));
-        script(bin, "claude", "echo broken; exit 1\n");
+        rawScript(bin, "claude", "echo broken; exit 1\n");
         assertEquals(Optional.empty(), agents().version(AgentKind.CLAUDE));
     }
 

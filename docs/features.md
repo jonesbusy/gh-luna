@@ -1288,6 +1288,10 @@ marks.
 
 ## Coding agents
 
+Before using an agent, gh-luna runs the selected executable with `--version`. If the version is unreadable
+or below the [minimum for that CLI](configuration.md#minimum-agent-versions), gh-luna stops before sending
+your question and tells you which version to install.
+
 `:` on the overview of a clone asks Claude Code, OpenCode, pi, Codex or Copilot CLI about it. gh-luna starts the installed
 command using the agent's own login and billing. The default mode is Read-only. See [Write mode](#delegate-work-in-herdr)
 for delegation. For read-only questions, Claude Code, OpenCode, pi and Copilot CLI get only file reading tools,
