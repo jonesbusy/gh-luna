@@ -793,18 +793,14 @@ public final class KeyMap {
     public static final List<Hint> MERGE_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("enter", "confirm"), new Hint("esc", "cancel"), new Hint("q", "quit"));
 
-    /** What a merge leaves behind: Enter deletes what is ticked, x says what happens to a Write task's worktree. */
+    /** What a merge leaves behind: Enter deletes what is ticked. */
     static List<Hint> cleanUpHints(PullPopup.CleanUp cleanUp) {
-        List<Hint> hints = new ArrayList<>(List.of(
+        return List.of(
                 new Hint("enter", cleanUp.ticked().isEmpty() ? "close" : "delete"),
                 new Hint("space", "tick"),
-                new Hint("↑↓", "choose")));
-        if (cleanUp.worktreeOffered()) {
-            hints.add(new Hint("x", worktreeSwitch(cleanUp.worktree())));
-        }
-        hints.add(new Hint("esc", "keep all"));
-        hints.add(new Hint("q", "quit"));
-        return List.copyOf(hints);
+                new Hint("↑↓", "choose"),
+                new Hint("esc", "keep all"),
+                new Hint("q", "quit"));
     }
 
     /** The comment popup: Enter proposes the row, which a second Enter confirms. */

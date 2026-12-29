@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 0  Issues 1  Actions  Releases  Agents
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge ╭ Merged #42 ──────────────────────────────────────────────────╮       │
+│ Review│ ? Delete what the pull request leaves behind?                │       │
+╰───────│  [x] branch    feature                                       │───────╯
+╭ Checks│  [x] session   Claude Code · Write PR #42                    │───────╮
+│ No che│› [x] worktree  luna-7a1c2f30-0000-4000-8000-000000000001     │       │
+╰───────│                                                              │───────╯
+╭ Conver│ GitHub can restore the branch.                               │───────╮
+│ › alic│ gh-luna cannot bring back the answers of a session.          │────── │
+│   │   │ This closes 1 Herdr tab with the agents in them.             │       │
+│   │ (n│ A worktree takes its ignored files and Herdr tabs.           │       │
+│       │ One with uncommitted work stays.                             │       │
+│ No com│                                                              │       │
+╰───────│  space  tick    enter  delete    esc  keep all               │───────╯
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+  enter  delete  space  tick  ↑↓  choose  esc  keep all  q  quit   ⋯ refreshing

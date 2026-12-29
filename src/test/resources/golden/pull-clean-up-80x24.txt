@@ -3,16 +3,16 @@
 │ #42  Add the thing                                                           │
 │ octocat/gh-luna · by alice · feature into main                               │
 │ https://github.com/octocat/gh-luna/pull/42                                   │
-│ Merge ╭ Merged #42 ──────────────────────────────────────────────────╮       │
-│ Review│ ? Delete what the pull request leaves behind?                │       │
-╰───────│› [x] branch   feature                                        │───────╯
-╭ Checks│  [x] session  Claude Code · Write PR #42                     │───────╮
-│ No che│                                                              │       │
-╰───────│ GitHub can restore the branch from the pull request.         │───────╯
-╭ Conver│ gh-luna cannot bring back the answers of a session.          │───────╮
-│ › alic│ This closes 1 Herdr tab with the agents in them.             │────── │
-│   │   │ Worktrees and branches stay: Y removes them.                 │       │
-│   │ (n│  x  remove worktree                                          │       │
+│ Merge     ◆ Merged                                                           │
+│ Review╭ Merged #42 ──────────────────────────────────────────────────╮       │
+╰───────│ ? Delete what the pull request leaves behind?                │───────╯
+╭ Checks│› [x] branch    feature                                       │───────╮
+│ No che│  [x] session   Claude Code · Write PR #42                    │       │
+╰───────│  [ ] worktree  luna-7a1c2f30-0000-4000-8000-000000000001     │───────╯
+╭ Conver│                                                              │───────╮
+│ › alic│ GitHub can restore the branch.                               │────── │
+│   │   │ gh-luna cannot bring back the answers of a session.          │       │
+│   │ (n│ This closes 1 Herdr tab with the agents in them.             │       │
 │       │                                                              │       │
 │ No com│  space  tick    enter  delete    esc  keep all               │       │
 ╰───────╰──────────────────────────────────────────────────────────────╯───────╯

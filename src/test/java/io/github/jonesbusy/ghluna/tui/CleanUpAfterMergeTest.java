@@ -20,9 +20,11 @@ import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 /** Right after m merged a pull request, a popup offers to delete its branch and its agent sessions, and only then. */
@@ -183,10 +185,12 @@ class CleanUpAfterMergeTest {
     }
 
     @Test
-    void xTakesTheWorktreeOfAWriteTaskAndUncommittedWorkStays() {
+    void theTickedWorktreeOfAWriteTaskGoesAndUncommittedWorkStays() {
         AppModel model = afterMerge(HeadBranch.GONE, saved(WRITE, true, false));
         assertTrue(cleanUp(model).branch().isEmpty(), "the branch is gone already");
-        model.update(Command.CLOSE);
+        assertFalse(cleanUp(model).worktreeTicked(), "it stays unless asked");
+        model.update(Command.END);
+        model.update(Command.MARK);
         Effect.RemoveTask remove = assertInstanceOf(Effect.RemoveTask.class, model.update(Command.OPEN));
         assertFalse(remove.discard());
 
@@ -194,6 +198,30 @@ class CleanUpAfterMergeTest {
         assertEquals(1, model.state().agents().runs().size());
         assertFalse(note(model).ok());
         assertTrue(note(model).text().contains("kept 1 worktree"), note(model).text());
+    }
+
+    @Test
+    void theWorktreeIsNeverTickedWithoutItsSession() {
+        AppModel model = afterMerge(deletable(), saved(WRITE, true, false));
+        model.update(Command.END);
+        model.update(Command.MARK);
+        assertEquals(Set.of(0, 1, 2), cleanUp(model).ticked());
+        model.update(Command.MOVE_UP);
+        model.update(Command.MARK);
+        assertEquals(Set.of(0), cleanUp(model).ticked(), "the worktree stays with its session");
+        model.update(Command.END);
+        model.update(Command.MARK);
+        assertEquals(Set.of(0, 1, 2), cleanUp(model).ticked(), "the session goes with its worktree");
+        model.update(Command.MARK);
+        assertEquals(Set.of(0, 1), cleanUp(model).ticked());
+        assertInstanceOf(Effect.CloseTab.class, Effects.find(model.update(Command.OPEN), Effect.CloseTab.class));
+    }
+
+    @Test
+    void aSessionWithoutAWorktreeOffersNone() {
+        AppModel model = afterMerge(deletable(), saved(task("PR #42"), false, false));
+        assertEquals(2, cleanUp(model).rows());
+        assertFalse(ScreensGoldenTest.frame(model, 80, 24).contains("worktree"));
     }
 
     @Test
@@ -270,8 +298,20 @@ class CleanUpAfterMergeTest {
 
     @Test
     void frames() throws IOException {
-        AppModel model = afterMerge(deletable(), saved(WRITE, true, false));
+        AgentTask task = new AgentTask(
+                UUID.fromString("7a1c2f30-0000-4000-8000-000000000001"),
+                PullFixtures.GH_LUNA,
+                CloneFixtures.CLONE,
+                AgentKind.CLAUDE,
+                "7a1c2f30-0000-4000-8000-000000000002",
+                "PR #42",
+                Path.of("/work/luna-7a1c2f30-0000-4000-8000-000000000001"));
+        AppModel model = afterMerge(deletable(), saved(task, true, false));
         assertGolden("pull-clean-up-80x24.txt", model, 80, 24);
         assertGolden("pull-clean-up-60x16.txt", model, 60, 16);
+        model.update(Command.END);
+        model.update(Command.MARK);
+        assertGolden("pull-clean-up-worktree-80x24.txt", model, 80, 24);
+        assertGolden("pull-clean-up-worktree-60x16.txt", model, 60, 16);
     }
 }

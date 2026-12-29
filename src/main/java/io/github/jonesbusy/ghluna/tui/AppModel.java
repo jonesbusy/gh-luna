@@ -15345,7 +15345,6 @@ public final class AppModel {
             case HOME -> setPopup(cleanUp.moved(-FAR));
             case END -> setPopup(cleanUp.moved(FAR));
             case MARK -> setPopup(cleanUp.toggled());
-            case CLOSE -> setPopup(cleanUp.worktreeToggled());
             case CLOSE_OVERLAY -> setPopup(Optional.empty());
             case OPEN -> cleanUp(cleanUp);
             default -> Effect.NONE;
@@ -15370,7 +15369,7 @@ public final class AppModel {
         if (!chosen.branchTicked()) {
             updatePull(pull -> pull.withNote(Optional.of(Note.info("Removing the agent sessions"))));
         }
-        return Effect.all(branch, agents.removeAfterMerge(sessions, chosen.worktree()));
+        return Effect.all(branch, agents.removeAfterMerge(sessions, chosen.worktreeTicked()));
     }
 
     private void branchCleanedUp(PullActionResult result) {

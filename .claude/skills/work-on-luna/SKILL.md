@@ -77,6 +77,14 @@ Compare a new or changed popup with this list, then look at its golden frames as
   in the row (`What is left of each plan`), in the popup itself and not only in the docs.
 - **The most useful rows come first**, in an order known before any answer: an answer that arrives late fills its row
   and moves none. The order is set in the model, so the cursor and the view agree.
+- **One way to choose per popup.** Where rows have a checkbox, every option is a row with a checkbox, ticked with
+  `space`: never a letter beside the list (`x remove worktree` under ticked rows). What deletes more than the popup is
+  about starts unticked, and a row that needs another ticks it (`PullPopup.CleanUp.toggled`). A letter that switches an
+  option is only for a confirmation without a list. Before adding a key, look at how the other popups offer the same
+  kind of choice and copy it.
+- **Text under the rows is short.** One line per fact, that fits without wrapping at 60 columns, and only for what is
+  ticked. Say what is lost or cannot be undone; do not repeat what an unticked box already says, and do not send the
+  user to the key of another screen.
 - **The keys are inside, on the last row, after an empty one, Esc last**, and say the same as the status bar:
   `AppView.chooseKeys` for a list to pick from, `AgentView.popupKeys` for an agent popup.
 - **Use the shared pieces:** `popup(...)` for the border, `padded` for text, `marker` and `selectable` for a row, so the

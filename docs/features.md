@@ -867,9 +867,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   again and shows as merged, a popup asks what to delete: its branch, under the same rules as `b`, and its finished
   [agent sessions](#sessions-issues-and-pull-requests), under the same rules as `Delete` on the agents screen. Those are
   the sessions asked about the pull request, and the Write task whose branch it is; one about an issue it closes is not
-  offered, nor is a Copilot task on GitHub. Everything is ticked: `space` unticks a row, `Enter` deletes what is ticked,
-  and `Esc` deletes nothing. The popup says when a Herdr tab closes too. The worktree of a Write task stays unless `x`
-  asks to remove it, and one with uncommitted work always stays, with its session. The pull request then says what went
+  offered, nor is a Copilot task on GitHub. `space` ticks or unticks a row, `Enter` deletes what is ticked, and
+  `Esc` deletes nothing. The branch and the sessions start ticked. The worktree of a Write task has its own row, not
+  ticked at first: it goes only with its session, so ticking it ticks the session too, and one with uncommitted work
+  always stays, with its session. The popup says when a Herdr tab closes too. The pull request then says what went
   and what did not. With nothing to delete there is no popup, nor when you left the pull request or opened something
   over it before it was read again. It never comes back later: `b` and `Delete` still delete what you kept. An
   auto-merge, or a merge from a list, does not show it.

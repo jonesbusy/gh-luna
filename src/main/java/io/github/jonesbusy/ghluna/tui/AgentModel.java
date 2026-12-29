@@ -2105,13 +2105,13 @@ final class AgentModel {
     }
 
     /** Removes {@code sessions} as the agents screen does, once confirmed right after a merge. */
-    Effect removeAfterMerge(List<AgentQuestion> sessions, WorktreeChoice worktree) {
+    Effect removeAfterMerge(List<AgentQuestion> sessions, boolean worktrees) {
         if (cleanup.isPresent()) {
             host.sessionsCleanedUp(Note.refused("Other agent sessions are being removed: try again from ;"));
             return Effect.NONE;
         }
         cleanupAfterMerge = true;
-        return removeAgents(sessions, worktree);
+        return removeAgents(sessions, worktrees ? WorktreeChoice.KEEP.toggled() : WorktreeChoice.KEEP);
     }
 
     /**
