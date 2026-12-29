@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 2   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 2  Actions  Releases  Agents
 ╭ Issues 2 ────────────────────────────────────────────────────────────────────╮
 │   ● #3     Roadmap                                             pinned    3mo │
 │ › ● #7     Crash on start                          bug         open      11d │

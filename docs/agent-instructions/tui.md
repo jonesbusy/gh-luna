@@ -6,7 +6,7 @@
   `AgentView.popupKeys` builds that row from the hints of the status bar, so both say the same.
   Its layout follows the popup list of the `work-on-luna` skill (`.claude/skills/work-on-luna/SKILL.md`, Popups).
 - Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), agents (`;`), repository list (`p`), and repository tabs (overview, pull
-  requests, issues, actions, releases, discussions). `Section.shown` is the tabs a repository has: the discussions one
+  requests, issues, actions, releases, agents, discussions). `Section.shown` is the tabs a repository has: the discussions one
   only where they are enabled, so never walk `Section.values()` to draw or cycle them.
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
@@ -537,6 +537,14 @@
   nothing is queued and no answer is dropped. `Effect.CheckAgents` (`AgentWork.check`) tells the screen why none can
   start. The status bar counts the runs that go (`AppView.agentCount`, not on the agents screen, whose title counts
   them); the row above it (`AgentView.agentLine`) announces only an end not seen yet.
+- The agents tab of a repository (`Section.AGENTS`) is the same screen over fewer runs: `AgentRuns` is the runs one list
+  shows, `AgentState.within` gives it for a repository, or for the agents screen when empty, and `AppState.agentRuns` for
+  the list on screen. Both draw through `AgentView.agentsScreen` and take their keys in `AgentModel.agentsCommand`; what
+  that leaves goes on to the repository only when `AppModel.leftToRepository` says so. Each repository has its own
+  `AgentList` (`AgentState.repoLists`). In `AgentModel`, `list()` and `setAgentList` are the list on screen, while
+  `agents.list()` is always the agents screen's: only that one has a `Back`, a `checkId` and `unavailable`. An answer that comes
+  later says so through `say`, which never tells the tab of another repository, and what takes rows away goes through
+  `eachList`. Test `AppState.onAgents`, not the screen, for what both do.
 - `q` never quits at once: `AppModel.command` turns any `Effect.Quit` a screen returns into `AppState.quitAsked`, the
   quit popup, where Enter or `q` quits and Esc stays. `Ctrl+C` (`Command.EXIT`) quits at once from any mode.
 

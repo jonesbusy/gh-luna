@@ -1,4 +1,4 @@
- ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+ ◆  Overview  Pulls  Issues  Actions  Releases  Agents
 ╭ ╭ Delegate · octocat/gh-luna ──────────────────────────╮─╮
 │ │ Agent  Claude Code                                   │ │
 │ │ Mode   ○ Read-only: ask  ● Write: delegate           │ │

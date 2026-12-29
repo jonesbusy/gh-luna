@@ -1,4 +1,4 @@
- ◆  Overview   Pulls   Issues 4   Actions   Releases
+ ◆  Overview  Pulls  Issues 4  Actions  Releases  Agents
 ╭ Issue ───────────────────────────────────────────────────╮
 │ #7  Crash on start                                       │
 │ ╭ Add to #7 ───────────────────────────────────────────╮ │

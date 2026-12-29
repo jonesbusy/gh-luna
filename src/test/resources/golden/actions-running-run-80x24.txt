@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions 3  Releases  Agents
 ╭ ╭ Docs #102 ───────────────────────────────────────────────────────────────╮─╮
 │ │ Publish the docs                                                         │ │
 │ │                                                                          │ │

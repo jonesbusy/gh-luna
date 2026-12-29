@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Discussions 5       v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents   Discussions 5
 ╭ Discussion ──────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ #12  How do I open a pull request?                                                                                   │
 │ Q&A · by mona · opened 2mo ago                                                                                       │

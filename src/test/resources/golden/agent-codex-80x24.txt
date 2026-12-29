@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Ask Codex about octocat/gh-luna ─────────────────────────────────────────╮─╮
 │ │ Agent  Codex                                                             │ │
 │ │ Mode   Read-only · shell in a read-only sandbox · /work/gh-luna          │ │

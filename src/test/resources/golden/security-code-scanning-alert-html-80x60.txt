@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Code scanning alert #9 ──────────────────────────────────────────────────╮─╮
 │ │ ✗ critical · java:S2068 · open · opened 20d ago                          │ │
 │ │ Credentials should not be hard-coded in a String & never in char[]       │ │

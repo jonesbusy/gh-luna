@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Commit on feat/x ────────────────────────────────────────────────────────╮─╮
 │ │ Message                                                                  │ │
 │ │ Fix the readme                                                           │ │

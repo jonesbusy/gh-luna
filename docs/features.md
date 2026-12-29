@@ -22,6 +22,7 @@
   - [Sessions, issues and pull requests](#sessions-issues-and-pull-requests)
   - [Agents in the worktrees and branches](#agents-in-the-worktrees-and-branches)
   - [Agents screen](#agents-screen)
+  - [Agents tab of a repository](#agents-tab-of-a-repository)
   - [Copilot on GitHub](#copilot-on-github)
 - [Doctor](#doctor)
 - [Text from outside](#text-from-outside)
@@ -1113,7 +1114,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `closed` (`–`) or `locked`; a discussion of another category (`●`) is neither answered nor unanswered. A deleted
   account shows as `ghost`.
 - **Only where they are enabled:** the tab shows once GitHub said that the repository has discussions. Otherwise there
-  is no tab, `6` does nothing, and `Tab` goes from the releases to the overview. When a refresh finds them turned off
+  is no tab, `6` does nothing, and `Tab` goes from the agents to the overview. When a refresh finds them turned off
   while you are on the tab, gh-luna goes back to the overview.
 - **Closed discussions:** `c` lists the closed ones too, or the open ones only again.
 - **Many discussions:** they are read when you first open the tab, 100 at a time. The tab counts every discussion GitHub
@@ -1808,6 +1809,25 @@ it can be asked once the worktree is gone.
 - **On every screen** the status bar counts the runs that go (`⋯ 2 agents · 1 needs you`). A run that ended says so on
   the row above the status bar, without taking the keys, until the agents screen or its answer showed it: the row
   takes a line of the screen only then.
+
+### Agents tab of a repository
+
+Each repository has an Agents tab after its releases (`Tab`, `Shift+Tab` or a click): the
+[agents screen](#agents-screen) with the runs of that repository alone, those in its worktrees and the ended ones
+included, and [Copilot's work](#copilot-on-github) there.
+
+- **The tab counts the runs that go** on this machine (starting, working or waiting for you), as `Agents 3`, from any
+  tab of the repository and whatever the filter. With none it says `Agents` alone. Copilot's work on GitHub is not in
+  that number.
+- **The list, the preview and the keys are those of the agents screen**, but for `g`, which would go where you are. `J` on
+  Copilot's work opens its pull request, and `Esc` there comes back to the tab.
+- **The repository is not part of the filter:** clearing it never shows the runs of another one. The tab keeps its own
+  cursor, filter, order and marks, apart from the agents screen, so `Ctrl+A` and `Delete` act on this repository alone.
+- **Only the ends it lists count as seen.** One in another repository is still announced above the status bar.
+- `Esc` clears the marks, the note, then the filter, then leaves the repository, as on its other tabs. `;` opens the
+  agents screen with every repository, and `Esc` there comes back to the tab.
+- Opening the tab asks GitHub nothing: gh-luna looked for the runs when it opened the repository, and `r` looks again.
+  The limits (4 runs at once, 20 kept) still count every repository.
 
 ### Copilot on GitHub
 

@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents 1
 ╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
 │ │ ⋯ Working · 0:00 · sent to tab, awaiting agent record · in a Herdr tab   │ │
 │ │ Q  How is it built?                                                      │ │

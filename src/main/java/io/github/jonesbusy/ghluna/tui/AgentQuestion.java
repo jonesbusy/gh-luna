@@ -944,6 +944,11 @@ public record AgentQuestion(
 
     /** What the run works on, as the agents screen names it: {@code owner/name}. */
     @Override
+    public boolean in(RepoRef wanted) {
+        return repo.equals(wanted);
+    }
+
+    @Override
     public String subject() {
         return repo.fullName();
     }

@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
+import io.github.jonesbusy.ghluna.agent.AgentTask;
+import io.github.jonesbusy.ghluna.agent.AgentTasks;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -18,6 +21,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -779,5 +783,299 @@ class AgentsScreenTest {
         assertTrue(agents(model).run(hidden).isPresent());
         assertTrue(agents(model).run(keep).isPresent());
         assertEquals(2, agents(model).runs().size());
+    }
+
+    // The agents tab of a repository
+
+    private static final RepoRef REPO = PullFixtures.GH_LUNA;
+
+    private static AgentRuns onTab(AppModel model) {
+        return model.state().agentRuns();
+    }
+
+    private static List<Long> tabRows(AppModel model) {
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+        return onTab(model).rows().stream().map(AgentRow::id).toList();
+    }
+
+    private static long selectedOnTab(AppModel model) {
+        return onTab(model).selected().orElseThrow().id();
+    }
+
+    private static void ended(AppModel model, long... ids) {
+        for (long id : ids) {
+            model.agents().onAgentEvents(id, List.of(new AgentEvent.TextAdded("All."), new AgentEvent.Done()));
+        }
+    }
+
+    private static String header(AppModel model) {
+        return ScreensGoldenTest.frame(model, 140, 24).lines().findFirst().orElseThrow();
+    }
+
+    private static List<String> keys(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .map(hint -> hint.key() + " " + hint.label())
+                .toList();
+    }
+
+    private static AgentQuestion needingYou(AgentQuestion run) {
+        return new AgentQuestion(
+                run.id(),
+                run.turn(),
+                run.runKind(),
+                run.repo(),
+                run.folder(),
+                run.kind(),
+                run.earlier(),
+                run.session(),
+                run.first(),
+                run.question(),
+                run.started(),
+                AgentQuestion.Status.NEEDS_YOU,
+                "",
+                "",
+                Optional.empty(),
+                "",
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    /** A Write task Herdr still has, in a worktree of its own. */
+    private static AgentTasks.Recovered task(RepoRef repo, int number, boolean working) {
+        AgentTask task = new AgentTask(
+                new UUID(0, number),
+                repo,
+                CloneFixtures.CLONE,
+                AgentKind.CLAUDE,
+                "session-" + number,
+                "",
+                Path.of("/work/trees/" + number));
+        return new AgentTasks.Recovered(
+                task,
+                true,
+                new Tab("w1:" + number, "term_" + number, "gl-claude"),
+                new Tab.Look(Tab.State.READY, working, 1));
+    }
+
+    @Test
+    void tabShiftTabAndAClickReachTheAgentsTabWithoutAskingAnything() {
+        AppModel model = overview();
+        model.update(Command.TAB_RELEASES);
+        assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
+        assertEquals(Section.AGENTS, model.state().open().work().section());
+        assertTrue(keys(model).containsAll(List.of("tab overview", "esc back to dashboard")), "" + keys(model));
+        model.update(Command.NEXT_TAB);
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        assertEquals(Effect.NONE, model.update(Command.PREVIOUS_TAB));
+        assertEquals(Section.AGENTS, model.state().open().work().section());
+        model.update(Command.TAB_OVERVIEW);
+        assertEquals(Effect.NONE, model.update(Command.TAB_AGENTS), "what a click on the tab sends");
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    @Test
+    void theTabListsItsRepositoryAloneWhateverTheFilter() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long similar = AgentFixtures.askedIn(model, "octocat/gh-luna-docs", "Two?");
+        AgentFixtures.askedIn(model, "acme/gh-luna", "Three?");
+        model.agents()
+                .recovered(agents(model).list().checkId(), List.of(task(new RepoRef("Octocat", "GH-Luna"), 1, true)));
+        long worktree = agents(model).runs().getLast().id();
+        model.update(Command.TAB_AGENTS);
+
+        assertEquals(
+                Set.of(one, worktree), Set.copyOf(tabRows(model)), "every worktree, whatever the case of the name");
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, "repo:gh-luna-docs");
+        assertTrue(tabRows(model).isEmpty());
+        assertTrue(model.state().filtering());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(2, tabRows(model).size(), "clearing the keyword keeps the repository");
+
+        model.update(Command.SHOW_AGENTS);
+        assertEquals(4, agents(model).rows().size());
+        assertTrue(agents(model).rows().stream().anyMatch(row -> row.id() == similar));
+    }
+
+    @Test
+    void theHeaderCountsTheRunningOnesOfItsRepositoryFromAnyTab() {
+        AppModel model = overview();
+        assertTrue(header(model).matches(".* Agents  .*"), "none says nothing: " + header(model));
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        AgentFixtures.askedIn(model, "octocat/gh-luna-docs", "Three?");
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        assertTrue(header(model).contains("Agents 2"), header(model));
+
+        AgentState waiting = agents(model).with(needingYou(run(model, two)));
+        assertEquals(2, waiting.within(Optional.of(REPO)).running(), "one that needs you still goes");
+        ended(model, one);
+        assertTrue(header(model).contains("Agents 1"), header(model));
+
+        model.update(Command.TAB_AGENTS);
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, "is:done");
+        assertEquals(List.of(one), tabRows(model));
+        assertTrue(header(model).contains("Agents 1"), "the filter leaves the count");
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.HOME);
+        assertEquals(two, selectedOnTab(model));
+        model.update(Command.CLOSE);
+        assertEquals(new Effect.StopAgent(two), model.update(Command.OPEN));
+        assertTrue(header(model).matches(".* Agents  .*"), "the similar name still runs: " + header(model));
+    }
+
+    @Test
+    void aConversationComesBackToTheTabAndSemicolonThenEscToo() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        long other = AgentFixtures.askedIn(model, "acme/api", "Other?");
+        model.update(Command.TAB_AGENTS);
+        model.update(Command.MOVE_DOWN);
+        assertEquals(one, selectedOnTab(model));
+
+        model.update(Command.OPEN);
+        assertEquals(one, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
+        ended(model, two);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(one, selectedOnTab(model));
+        assertTrue(run(model, two).seen(), "it ended while the tab showed it");
+
+        shown(model);
+        assertEquals(Screen.AGENTS, model.state().screen());
+        model.update(Command.HOME);
+        assertEquals(other, selected(model));
+        assertTrue(keys(model).contains("esc back to repository"), "" + keys(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(one, selectedOnTab(model), "each list has its own cursor");
+    }
+
+    @Test
+    void theTabAndTheAgentsScreenKeepTheirOwnFilter() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        shown(model);
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, "Two");
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        model.update(Command.TAB_AGENTS);
+        assertEquals(List.of(two, one), tabRows(model));
+        model.update(Command.START_FILTER);
+        AgentFixtures.type(model, "One");
+        model.update(Command.OPEN);
+        model.update(Command.CLOSE_OVERLAY);
+        shown(model);
+        assertEquals("Two", agents(model).list().filter().keyword());
+    }
+
+    @Test
+    void bulkRemovalOnTheTabLeavesTheOtherRepositories() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        long going = asked(model, "Going?");
+        long other = AgentFixtures.askedIn(model, "octocat/gh-luna-docs", "Other?");
+        ended(model, one, two, other);
+        shown(model);
+        model.update(Command.MARK_ALL);
+        assertEquals(Set.of(one, two, other), agents(model).list().marked());
+        // g goes to a run's repository and leaves the marks of the agents screen in place
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.MARK_ALL);
+        model.update(Command.HOME);
+        while (selected(model) == other) {
+            model.update(Command.MOVE_DOWN);
+        }
+        model.update(Command.COPILOT);
+        model.update(Command.TAB_AGENTS);
+        assertTrue(onTab(model).list().marked().isEmpty());
+
+        model.update(Command.MARK_ALL);
+        assertEquals(Set.of(one, two), onTab(model).list().marked());
+        assertEquals(Effect.NONE, model.update(Command.DELETE));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Remove"), "the same confirmation");
+        assertEquals(Effect.NONE, model.update(Command.SHOW_AGENTS), "a question waits");
+        assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+        model.update(Command.OPEN);
+
+        assertEquals(List.of(going), tabRows(model));
+        assertTrue(agents(model).run(other).isPresent());
+        assertEquals(Set.of(other), agents(model).list().marked(), "only the removed ones lose their mark");
+    }
+
+    @Test
+    void theTabAcknowledgesTheEndsOfItsRepositoryOnly() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        long other = AgentFixtures.askedIn(model, "acme/api", "Other?");
+        ended(model, one, other);
+        assertEquals(other, agents(model).reported().orElseThrow().id());
+
+        model.update(Command.TAB_AGENTS);
+        assertTrue(run(model, one).seen());
+        assertEquals(one, selectedOnTab(model), "the cursor is on the end announced");
+        assertFalse(run(model, other).seen());
+        assertEquals(other, agents(model).reported().orElseThrow().id(), "still announced under the tab");
+        ended(model, two);
+        assertTrue(run(model, two).seen());
+
+        long late = AgentFixtures.askedIn(model, "acme/api", "Late?");
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+        ended(model, late);
+        assertFalse(run(model, late).seen(), "it ended behind the tab of another repository");
+    }
+
+    @Test
+    void whatFailedForAnotherRepositoryIsNotSaidOnTheTab() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long other = AgentFixtures.askedIn(model, "acme/api", "Other?");
+        model.update(Command.TAB_AGENTS);
+
+        model.agents().onTabFocused(other, Optional.of("acme failed"));
+        assertTrue(onTab(model).list().note().isEmpty());
+        assertEquals("acme failed", agents(model).list().note().orElseThrow().text());
+        model.agents().onTabFocused(one, Optional.of("luna failed"));
+        assertEquals("luna failed", onTab(model).list().note().orElseThrow().text());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(onTab(model).list().note().isEmpty(), "Esc clears it first");
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+    }
+
+    @Test
+    void aClickSortAndTheKeysOfAnotherTabStayOnTheRunsOfTheTab() {
+        AppModel model = overview();
+        long one = asked(model, "One?");
+        long two = asked(model, "Two?");
+        AgentFixtures.askedIn(model, "acme/api", "Other?");
+        model.update(Command.TAB_AGENTS);
+        assertEquals(List.of(two, one), tabRows(model));
+
+        model.update(Command.SORT);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(AgentSort.OLDEST, onTab(model).list().sort());
+        assertEquals(AgentSort.NEEDS_YOU, agents(model).list().sort());
+        assertEquals(List.of(one, two), tabRows(model));
+
+        for (Command elsewhere : List.of(Command.UPDATE, Command.SYNC_FORK, Command.COPILOT, Command.AGENT)) {
+            assertEquals(Effect.NONE, model.update(elsewhere), elsewhere.name());
+            assertEquals(Optional.of(REPO), model.state().agentsTab());
+        }
+        assertFalse(keys(model).contains("g repository"), "it is there already");
+        model.update(new Action.Pick(Optional.empty(), 1));
+        assertEquals(two, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
     }
 }

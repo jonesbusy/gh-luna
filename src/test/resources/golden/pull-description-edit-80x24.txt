@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Edit description ────────────────────────────────────────────────────────╮─╮
 │ │ Description of #42 · line 3 of 5                                         │ │
 │ │ ## Why                                                                   │ │

@@ -975,6 +975,18 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** {@code hints} of the agents screen on the agents tab of a repository: g has nowhere to go, and Tab goes to {@code next}. */
+    static List<Hint> onAgentsTab(List<Hint> hints, Section next) {
+        return hints.stream()
+                .filter(hint -> !hint.key().equals("g"))
+                .map(hint -> hint.key().equals("tab") ? tabTo(next) : hint)
+                .toList();
+    }
+
+    private static Hint tabTo(Section next) {
+        return new Hint("tab", next.label().toLowerCase(Locale.ROOT));
+    }
+
     /** {@link #agentsHints} on Copilot's work on GitHub. */
     static List<Hint> cloudRowHints(CloudRow row, boolean escapable, String back, boolean marked) {
         List<Hint> hints = new ArrayList<>();
@@ -1663,7 +1675,7 @@ public final class KeyMap {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
-            hints.add(new Hint("tab", section.next(shown).label().toLowerCase(Locale.ROOT)));
+            hints.add(tabTo(section.next(shown)));
         }
         boolean list = section == Section.PULLS || section == Section.ISSUES;
         hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
@@ -1704,7 +1716,7 @@ public final class KeyMap {
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
             }
-            hints.add(new Hint("tab", section.next(shown).label().toLowerCase(Locale.ROOT)));
+            hints.add(tabTo(section.next(shown)));
             if (history) {
                 hints.add(new Hint("l", "history"));
             }
@@ -2426,7 +2438,7 @@ public final class KeyMap {
                             new Hint("↑ ↓ j k J K", "Move; J links, K relationships, S [ ] stack"),
                             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
                             new Hint("← →", "Fold or unfold a group or folder"),
-                            new Hint("tab", "Next tab; shift+tab goes back"),
+                            new Hint("tab", "Next tab (agents too); shift+tab goes back"),
                             new Hint("1 to 6", "Overview … releases; discussions, if enabled"),
                             new Hint("d N F ; p", "Dashboard, inbox, feed, agents, repositories"),
                             new Hint("esc", "Close, or leave a repository (back home)"),

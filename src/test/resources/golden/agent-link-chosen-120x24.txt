@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents              v1.2.3
 ╭ Local cl╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────────────────────────────╮ GitHub ─╮
 │ Path    │ ✓ Answered in 0:00 · background                                                                  │         │
 │ Branch  │ Q  Why is the start slow?                                                                        │         │

@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Commits ─────────────────────────────────────────────────────────────────╮─╮
 │ │ #42 · 2 commits                                                          │ │
 │ │  0123456  ✓ 4/4  ✓ Add the thing                   alice            2d   │ │

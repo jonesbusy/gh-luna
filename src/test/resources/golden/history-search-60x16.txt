@@ -1,4 +1,4 @@
- ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+ ◆  Overview  Pulls  Issues  Actions  Releases  Agents
 ╭ ╭ History ─────────────────────────────────────────────╮─╮
 │ │ main · 2 commits found · 4 read so far               │ │
 │ │/ crash▏                                              │ │

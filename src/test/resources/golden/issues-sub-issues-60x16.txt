@@ -1,4 +1,4 @@
- ◆  Overview   Pulls   Issues 4   Actions   Releases
+ ◆  Overview  Pulls  Issues 4  Actions  Releases  Agents
 ╭ Issues 4 ────────────────────────────────────────────────╮
 │   ● #31    [3/4] Better repos...           open      11d │
 │   ● #106   ⊘ ↳#31 Block a rem...           open      11d │

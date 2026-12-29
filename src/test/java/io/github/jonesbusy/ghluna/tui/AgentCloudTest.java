@@ -974,4 +974,35 @@ class AgentCloudTest {
         unread.agents().onCloudFailure(opened(unread).requestId(), "No GitHub token");
         assertFrame("agents-cloud-unread-80x24.txt", unread.state(), 80, 24);
     }
+
+    @Test
+    void theTabOfARepositoryListsCopilotsWorkThereAndJComesBackToIt() {
+        AppModel model = overview();
+        long check = opened(model).requestId();
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.TAB_AGENTS);
+        model.agents().onCloudRuns(check, all());
+
+        AgentRuns shown = model.state().agentRuns();
+        assertEquals(
+                List.of("working", "review"),
+                shown.cloud().stream().map(row -> row.run().id()).toList());
+        assertEquals(0, shown.running(), "the count of the tab is of this machine");
+        assertFalse(AppView.hintsFor(model.state()).stream()
+                .anyMatch(hint -> hint.key().equals("g")));
+
+        model.update(Command.END);
+        long review = model.state().agentRuns().selectedRow().orElseThrow().id();
+        model.update(Command.LINKED);
+        assertEquals(41, model.state().open().work().pull().orElseThrow().number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Optional.of(REPO), model.state().agentsTab());
+        assertEquals(
+                review, model.state().agentRuns().selectedRow().orElseThrow().id());
+
+        model.update(Command.DELETE);
+        model.update(Command.OPEN);
+        assertEquals(1, model.state().agentRuns().cloud().size());
+        assertEquals(List.of("waiting", "working", "task"), rows(model), "the other repositories keep theirs");
+    }
 }

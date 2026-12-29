@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents 2
+╭ Agents 3 · 2 running · ⋯ GitHub · keeps 20 ──────────────────────────────────╮
+│ › ⋯ starting  Claude Code octocat/gh-luna    Which tests cover t...     7:00 │
+│   ⋯ starting  Claude Code octocat/gh-luna    Where are GitHub's ...     8:00 │
+│   ✓ done      Claude Code octocat/gh-luna    How is gh-luna buil...       6m │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Stop Claude Code answering about octocat/gh-luna?          │       │
+│       │ What came so far stays on the agents screen.                 │       │
+│       │ “Which tests cover the doctor?”                              │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  keep running                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────╮
+│ Which tests cover the doctor?                                                │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                │
+│ ⋯ Starting · 7:00                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ✓ Claude Code answered about octocat/gh-luna-docs · ; reads it
+  enter  confirm  esc  keep running  q  quit                ⋯ 2 agents  ✓ 12:51

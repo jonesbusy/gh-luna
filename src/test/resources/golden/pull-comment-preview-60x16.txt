@@ -1,4 +1,4 @@
- ◆  Overview   Pulls 1   Issues   Actions   Releases
+ ◆  Overview  Pulls 1  Issues  Actions  Releases  Agents
 ╭ ╭ Reply ───────────────────────────────────────────────╮─╮
 │ │ Reply to dave on #42 · preview · lines 1–10 of 13    │ │
 │ │ │ Why a loop here?                                   │ │

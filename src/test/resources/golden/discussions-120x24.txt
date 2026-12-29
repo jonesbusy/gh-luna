@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Discussions 5       v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents   Discussions 5
 ╭ Discussions 5 ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │            title                                  category           author        state       comments upvotes  age │
 │   ● #90    Welcome to the discussions             Announcements      mona          pinned             0       6   3d │

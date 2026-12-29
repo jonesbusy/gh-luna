@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
 │ │ octocat · 11d ago                                                        │ │
 │ │ See #7, #42 and tamboui/tamboui#659, then #9 and #7 again.               │ │

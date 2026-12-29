@@ -1,4 +1,4 @@
- ◆  Overview   Pulls 1   Issues   Actions   Releases
+ ◆  Overview  Pulls 1  Issues  Actions  Releases  Agents
 ╭ ╭ Explain a review thread with Claude Code · octocat/gh╮─╮
 │ │ Thread src/App.java lines 11–12 · unresolved         │ │
 │ │ Rev    abc123 (head)                                 │ │

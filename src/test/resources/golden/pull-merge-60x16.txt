@@ -1,4 +1,4 @@
- ◆  Overview   Pulls 1   Issues   Actions   Releases
+ ◆  Overview  Pulls 1  Issues  Actions  Releases  Agents
 ╭ Pull request ────────────────────────────────────────────╮
 │ #42  Add the thing                                       │
 │ ╭ Merge #42 into main ─────────────────────────────────╮ │

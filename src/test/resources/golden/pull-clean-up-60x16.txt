@@ -1,4 +1,4 @@
- ◆  Overview   Pulls 0   Issues   Actions   Releases
+ ◆  Overview  Pulls 0  Issues  Actions  Releases  Agents
 ╭ ╭ Merged #42 ──────────────────────────────────────────╮─╮
 │ │ ? Delete what the pull request leaves behind?        │ │
 │ │› [x] branch   feature                                │ │

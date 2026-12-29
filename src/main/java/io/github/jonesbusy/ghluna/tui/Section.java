@@ -12,6 +12,8 @@ public enum Section {
     ISSUES("Issues", "Issues"),
     ACTIONS("Actions", "Actions"),
     RELEASES("Releases", "Releases"),
+    /** The agents screen's runs, those of this repository only. */
+    AGENTS("Agents", "Agents"),
     /** Only where GitHub said that discussions are enabled ({@link #shown}). */
     DISCUSSIONS("Discussions", "Discuss");
 

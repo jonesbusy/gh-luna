@@ -81,7 +81,7 @@ record AgentTarget(String context, OptionalInt row) {
                                         ? PullBrief.label(item.number())
                                         : IssueBrief.label(item.number()),
                                 OptionalInt.of(item.number())));
-            case ACTIONS, RELEASES, DISCUSSIONS -> Optional.empty();
+            case ACTIONS, RELEASES, AGENTS, DISCUSSIONS -> Optional.empty();
         };
     }
 

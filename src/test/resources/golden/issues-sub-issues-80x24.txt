@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 4   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 4  Actions  Releases  Agents
 ╭ Issues 4 ────────────────────────────────────────────────────────────────────╮
 │   ● #31    [3/4] Better repository screen                      open      11d │
 │   ● #106   ⊘ ↳#31 Block a remote to avoid an ac...             open      11d │

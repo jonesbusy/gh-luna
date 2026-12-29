@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases                       v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases   Agents              v1.2.3
 ╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────────────────────────────╮
 │ Path      not cloned yet                                 ││ Fork      asking GitHub                                  │
 │ Branch    no clone                                       ││ Default                                                  │

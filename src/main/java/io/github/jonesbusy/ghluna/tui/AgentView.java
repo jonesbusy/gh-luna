@@ -86,9 +86,10 @@ final class AgentView {
 
     /**
      * The agents screen: why none can start or what the last key said, the runs, then the one under the cursor in
-     * full. It reads the runs as they are, so a row changes in place when its run does.
+     * full. It reads the runs as they are, so a row changes in place when its run does. The agents tab of a repository
+     * is the same, with the runs of that repository alone.
      */
-    Column agentsScreen(AgentState agents, int bodyRows, int inner, Instant now) {
+    Column agentsScreen(AgentRuns agents, int bodyRows, int inner, Instant now) {
         AgentList list = agents.list();
         List<Element> parts = new ArrayList<>();
         List<Line> status = new ArrayList<>();
@@ -100,7 +101,8 @@ final class AgentView {
                     Span.raw(list.unavailable().get())));
             status.add(line("   No agent can start here. The runs before and their answers stay.", theme.label()));
         }
-        agents.cloud()
+        agents.agents()
+                .cloud()
                 .failure()
                 .ifPresent(why -> status.add(
                         line(cut(" ✦ Copilot on GitHub could not be read: " + agentText(why), inner), theme.label())));
@@ -118,7 +120,10 @@ final class AgentView {
         if (rows.isEmpty()) {
             lines.add(
                     agents.allRows().isEmpty()
-                            ? line("No agent asked yet. n asks one about a cloned repository.", theme.label())
+                            ? line(
+                                    "No agent asked " + (agents.repo().isPresent() ? "here " : "")
+                                            + "yet. n asks one about a cloned repository.",
+                                    theme.label())
                             : line("Nothing matches \"" + filter.keyword() + "\".", theme.label()));
         } else {
             int cursor = list.index(rows);
@@ -153,10 +158,10 @@ final class AgentView {
     }
 
     /** The count after the tile's title, how many the screen keeps at most, and the order when not the default. */
-    private static String agentsNote(AgentState agents, List<AgentRow> rows) {
+    private static String agentsNote(AgentRuns agents, List<AgentRow> rows) {
         int all = agents.allRows().size();
         String count = agents.list().filter().keyword().isEmpty() ? String.valueOf(all) : rows.size() + " of " + all;
-        List<CloudRow> cloud = agents.cloud().rows();
+        List<CloudRow> cloud = agents.cloud();
         long running =
                 agents.running() + cloud.stream().filter(CloudRow::running).count();
         long waiting =
@@ -164,7 +169,7 @@ final class AgentView {
         String needing = (running == 0 ? "" : " · " + running + " running")
                 + (waiting == 0 ? "" : " · " + waiting + " needs you")
                 + (cloud.isEmpty() ? "" : " · " + cloud.size() + " on GitHub")
-                + (agents.cloud().loading() ? " · ⋯ GitHub" : "");
+                + (agents.agents().cloud().loading() ? " · ⋯ GitHub" : "");
         AgentSort sort = agents.list().sort();
         String marked = agents.list().marked().isEmpty()
                 ? ""
@@ -885,7 +890,7 @@ final class AgentView {
                         .cloud()
                         .row(cloud.rowId())
                         .map(row -> KeyMap.withLog(
-                                KeyMap.cloudHints(row, state.screen() == AppState.Screen.AGENTS),
+                                popupHints(row, state),
                                 logReadable(row, cloud),
                                 cloud.newestFirst().size() > 1))
                         .orElseGet(() -> KeyMap.agentLeaveHints("close"));
@@ -1980,9 +1985,21 @@ final class AgentView {
         return List.copyOf(shown);
     }
 
+    private static List<KeyMap.Hint> popupHints(CloudRow row, AppState state) {
+        List<KeyMap.Hint> hints = KeyMap.cloudHints(row, state.onAgents());
+        return state.agentsTab().isPresent()
+                ? hints.stream().filter(hint -> !hint.key().equals("g")).toList()
+                : hints;
+    }
+
     /** What the keys do on the agents screen. */
     static List<KeyMap.Hint> screenHints(AppState state, int width) {
-        AgentState agents = state.agents();
+        return screenHints(state, width, backName(state.agents().list().back(), state));
+    }
+
+    /** What the keys do on the list of agents on screen, where Esc goes back to {@code back}. */
+    static List<KeyMap.Hint> screenHints(AppState state, int width, String back) {
+        AgentRuns agents = state.agentRuns();
         AgentList list = agents.list();
         if (list.typing()) {
             return KeyMap.FILTER_HINTS;
@@ -1995,10 +2012,7 @@ final class AgentView {
         }
         if (agents.selectedRow().orElse(null) instanceof CloudRow row) {
             return KeyMap.cloudRowHints(
-                    row,
-                    list.escapable(),
-                    backName(list.back(), state),
-                    !list.marked().isEmpty());
+                    row, list.escapable(), back, !list.marked().isEmpty());
         }
         Optional<AgentQuestion> selected = agents.selected();
         return KeyMap.agentsHints(
@@ -2006,7 +2020,7 @@ final class AgentView {
                 selected.map(AgentQuestion::running).orElse(false),
                 selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
                 list.escapable(),
-                backName(list.back(), state),
+                back,
                 !list.marked().isEmpty(),
                 selected.filter(run -> listsItems(run, state, width)).isPresent());
     }
