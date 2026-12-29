@@ -136,7 +136,7 @@ class AgentCheckoutsTest {
                 git,
                 () -> AgentState.NONE,
                 _ -> false,
-                folder -> Optional.of(pane).filter(_ -> folder.equals(tree)));
+                folder -> Files.isSameFile(folder, tree) ? Optional.of(pane) : Optional.empty());
         assertTrue(live.keepsWorktree(tree).orElseThrow().startsWith("Claude Code is working there"));
         assertTrue(live.keepsBranch(clone, "luna/1").isPresent());
         assertEquals(Optional.empty(), live.keepsWorktree(clone));
