@@ -154,6 +154,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `c` `R` | Comment on a discussion or reply to the selected entry. Ctrl+P previews, Ctrl+S reviews and Enter posts |
 | `a` `H` `e` | Mark or unmark an answer, manage the selected comment, or edit your own comment in the reader |
 | `n` | On the Discussions tab choose a category and start a discussion. Tab switches fields, Ctrl+P previews and Ctrl+S proposes |
+| `x` `e` `w` `l` `z` | Close or reopen, edit title (description in the reader), change category, change labels, lock or unlock |
 | `J` | In a discussion or its reader, follow mentions and links to issues, pull requests, repositories and discussions |
 | `Enter` | Discussions tab: open the [discussion](features.md#discussions). In a discussion: read the description, the comment or the reply under the cursor in full, where `Tab` chooses a link |
 | `w` | Discussions tab: choose the category to list, or all of them; `Esc` on the tab shows every category again |

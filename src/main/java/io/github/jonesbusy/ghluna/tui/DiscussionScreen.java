@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -36,7 +37,8 @@ public record DiscussionScreen(
         int cursor,
         Optional<AppState.OpenRepo.Note> note,
         Edit edit,
-        Optional<String> focus) {
+        Optional<String> focus,
+        Map<String, String> labelIds) {
     record Edit(Optional<PullPopup> picker, Optional<DiscussionOperation> proposed, long running) {
         static final Edit NONE = new Edit(Optional.empty(), Optional.empty(), 0);
 
@@ -107,7 +109,8 @@ public record DiscussionScreen(
                 0,
                 Optional.empty(),
                 Edit.NONE,
-                Optional.empty());
+                Optional.empty(),
+                Map.of());
     }
 
     static DiscussionScreen opening(long id, Discussion row) {
@@ -122,7 +125,8 @@ public record DiscussionScreen(
                 0,
                 Optional.empty(),
                 Edit.NONE,
-                Optional.empty());
+                Optional.empty(),
+                Map.of());
     }
 
     /** A copy to change by name, so no two components can be swapped. */
@@ -132,6 +136,7 @@ public record DiscussionScreen(
         boolean loading = DiscussionScreen.this.loading;
         Optional<String> failure = DiscussionScreen.this.failure;
         boolean signIn = DiscussionScreen.this.signIn;
+        Map<String, String> labelIds = DiscussionScreen.this.labelIds;
         Optional<String> focus = DiscussionScreen.this.focus;
         Edit edit = DiscussionScreen.this.edit;
         int cursor = DiscussionScreen.this.cursor;
@@ -152,7 +157,8 @@ public record DiscussionScreen(
                 next.cursor,
                 next.note,
                 next.edit,
-                next.focus);
+                next.focus,
+                next.labelIds);
     }
 
     /** The discussion with what GitHub last said of it. */
@@ -346,9 +352,25 @@ public record DiscussionScreen(
     }
 
     Optional<PullPopup.Body> editable() {
+        if (actionable().filter(entry -> entry.kind() == Kind.DESCRIPTION).isPresent()
+                && manageable().filter(row -> row.access().update()).isPresent())
+            return Optional.of(PullPopup.Body.of(selected().get().comment().body()));
+
         return actionable()
                 .filter(entry ->
                         entry.kind() != Kind.DESCRIPTION && entry.permissions().edit())
                 .map(entry -> PullPopup.Body.editing(entry.comment()));
+    }
+
+    DiscussionScreen withLabels(Map<String, String> ids) {
+        return copy(next -> next.labelIds = ids);
+    }
+
+    boolean fromTabProposal() {
+        return requestId == 0 && conversation.isEmpty();
+    }
+
+    Optional<Discussion> manageable() {
+        return loading ? Optional.empty() : discussion().filter(row -> !row.id().isBlank());
     }
 }

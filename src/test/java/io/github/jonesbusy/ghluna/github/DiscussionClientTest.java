@@ -495,4 +495,16 @@ class DiscussionClientTest extends FakeGitHub {
         assertEquals("C", variables(0).path("input").path("categoryId").asText());
         assertEquals("R", variables(0).path("input").path("repositoryId").asText());
     }
+
+    @Test
+    void managementOnlySendsTheSelectedFieldAndReadsBackTheHead() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"node\":" + node(1, QUESTIONS, "") + "}}");
+        var result = client().manage("D_1", new DiscussionClient.Change(DiscussionClient.Field.TITLE, "Updated"));
+        assertEquals(1, result.discussion().number());
+        var input = variables(0).path("input");
+        assertEquals(2, input.size());
+        assertEquals("Updated", input.path("title").asText());
+        assertEquals("D_1", input.path("discussionId").asText());
+        assertFalse(bodies.getLast().contains("conversation:"));
+    }
 }

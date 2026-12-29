@@ -30,7 +30,50 @@ public record Discussion(
         List<String> labels,
         Map<String, Integer> labelColors,
         Instant createdAt,
-        Instant updatedAt) {
+        Instant updatedAt,
+        Access access) {
+    public record Access(boolean close, boolean reopen, boolean update, boolean label) {}
+
+    public Discussion(
+            String id,
+            int number,
+            String title,
+            String url,
+            String author,
+            DiscussionCategory category,
+            boolean closed,
+            boolean answered,
+            boolean locked,
+            boolean pinned,
+            int comments,
+            int upvotes,
+            List<String> labels,
+            Map<String, Integer> labelColors,
+            Instant createdAt,
+            Instant updatedAt) {
+        this(
+                id,
+                number,
+                title,
+                url,
+                author,
+                category,
+                closed,
+                answered,
+                locked,
+                pinned,
+                comments,
+                upvotes,
+                labels,
+                labelColors,
+                createdAt,
+                updatedAt,
+                new Access(false, false, false, false));
+    }
+
+    public boolean canToggle() {
+        return closed ? access.reopen() : access.close();
+    }
 
     public Discussion {
         answered = answered && category.answerable();
@@ -68,6 +111,7 @@ public record Discussion(
                 labels,
                 labelColors,
                 createdAt,
-                updatedAt);
+                updatedAt,
+                access);
     }
 }

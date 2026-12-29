@@ -16,6 +16,8 @@ sealed interface DiscussionOperation {
 
     record Moderate(String id, PullPopup.Moderate.Choice choice) implements DiscussionOperation {}
 
+    record Manage(String id, DiscussionClient.Change change, String prompt) implements DiscussionOperation {}
+
     record Post(String discussionId, String body, Optional<String> parent, Optional<String> author)
             implements DiscussionOperation {}
 
@@ -29,6 +31,7 @@ sealed interface DiscussionOperation {
         return switch (this) {
             case CommentChange comment -> comment.prompt() + " on #" + number + "?";
             case Moderate moderate -> moderate.choice().label() + " this comment on #" + number + "?";
+            case Manage manage -> manage.prompt() + " on #" + number + "?";
             case Post post ->
                 post.author()
                         .map(author -> "Reply to @" + author + " in discussion #" + number + "?")
@@ -42,9 +45,11 @@ sealed interface DiscussionOperation {
         };
     }
 
-    sealed interface Result permits Reacted, Voted, Watching, Refresh {}
+    sealed interface Result permits Managed, Reacted, Voted, Watching, Refresh {}
 
     record Refresh(Optional<String> focus) implements Result {}
+
+    record Managed(DiscussionDetail detail) implements Result {}
 
     record Reacted(Reactions reactions) implements Result {}
 
@@ -53,6 +58,20 @@ sealed interface DiscussionOperation {
     record Watching(Subscription state) implements Result {}
 
     static DiscussionClient.Conversation updated(DiscussionClient.Conversation read, Result result) {
+        if (result instanceof Managed managed) {
+            var head = managed.detail();
+            var detail = new DiscussionDetail(
+                    head.discussion(),
+                    head.description(),
+                    head.closedAs(),
+                    head.lock(),
+                    head.upvoted(),
+                    read.detail().poll(),
+                    head.permissions(),
+                    head.canSubscribe(),
+                    head.subscription());
+            return new DiscussionClient.Conversation(detail, read.comments(), read.total(), false);
+        }
         DiscussionDetail detail = read.detail();
         Discussion head = detail.discussion();
         Comment body = detail.description();

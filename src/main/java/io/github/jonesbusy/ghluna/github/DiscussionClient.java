@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +44,7 @@ public class DiscussionClient {
     static final String GHOST = "ghost";
 
     private static final String LIST_FIELDS = """
-            id number title url closed locked isAnswered createdAt updatedAt upvoteCount
+            id number title url closed locked viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel isAnswered createdAt updatedAt upvoteCount
             author { login }
             category { id name isAnswerable }
             comments { totalCount }
@@ -494,7 +495,12 @@ public class DiscussionClient {
                 names(labels),
                 colors(labels),
                 instant(node, "createdAt"),
-                instant(node, "updatedAt"));
+                instant(node, "updatedAt"),
+                new Discussion.Access(
+                        node.path("viewerCanClose").asBoolean(),
+                        node.path("viewerCanReopen").asBoolean(),
+                        node.path("viewerCanUpdate").asBoolean(),
+                        node.path("viewerCanLabel").asBoolean()));
     }
 
     private static DiscussionCategory category(JsonNode node) {
@@ -652,5 +658,87 @@ public class DiscussionClient {
                 .path("discussion");
         if (node.path("number").asInt() == 0) throw new IOException("No discussion returned. Refresh before retrying");
         return discussion(node, false);
+    }
+
+    public enum Field {
+        CLOSE,
+        REOPEN,
+        TITLE,
+        BODY,
+        CATEGORY,
+        LOCK,
+        UNLOCK,
+        LABELS
+    }
+
+    public record Change(Field field, String value, List<String> add, List<String> remove) {
+        public Change(Field field, String value) {
+            this(field, value, List.of(), List.of());
+        }
+    }
+
+    public DiscussionDetail manage(String id, Change change) throws IOException {
+        var input = JsonNodeFactory.instance.objectNode();
+        input.put("discussionId", id);
+        switch (change.field()) {
+            case CLOSE -> mutate("closeDiscussion", input.put("reason", change.value()));
+            case REOPEN -> mutate("reopenDiscussion", input);
+            case TITLE -> mutate("updateDiscussion", input.put("title", change.value()));
+            case BODY -> mutate("updateDiscussion", input.put("body", change.value()));
+            case CATEGORY -> mutate("updateDiscussion", input.put("categoryId", change.value()));
+            case LOCK, UNLOCK -> {
+                var lock = JsonNodeFactory.instance.objectNode().put("lockableId", id);
+                if (!change.value().isEmpty()) lock.put("lockReason", change.value());
+                mutate(change.field() == Field.LOCK ? "lockLockable" : "unlockLockable", lock);
+            }
+            case LABELS -> {
+                labelChange(id, change.add(), "addLabelsToLabelable");
+                labelChange(id, change.remove(), "removeLabelsFromLabelable");
+            }
+        }
+        var head = http.graphql("""
+                query($id: ID!) {
+                  node(id: $id) { ... on Discussion {
+                    %s
+                    body stateReason activeLockReason viewerHasUpvoted viewerCanReact viewerCanUpvote viewerCanSubscribe viewerSubscription
+                    reactionGroups { content viewerHasReacted reactors { totalCount } }
+                  } }
+                }
+                """.formatted(LIST_FIELDS), Map.of("id", id))
+                .path("data")
+                .path("node");
+        if (!id.equals(text(head, "id"))) throw new IOException("Change sent. Refresh to see the discussion");
+        return detail(head);
+    }
+
+    private void labelChange(String id, List<String> ids, String field) throws IOException {
+        if (ids.isEmpty()) return;
+        var input = JsonNodeFactory.instance.objectNode().put("labelableId", id);
+        var labels = input.putArray("labelIds");
+        ids.forEach(labels::add);
+        mutate(field, input);
+    }
+
+    public record Labels(Map<String, String> ids, Map<String, Integer> colors) {}
+
+    public Labels labels(RepoRef repo) throws IOException {
+        var vars = GitHubHttp.variables(repo);
+        Map<String, String> ids = new LinkedHashMap<>();
+        Map<String, Integer> colors = new HashMap<>();
+        while (true) {
+            var page = http.graphql("""
+                query($owner:String!, $name:String!, $after:String) {
+                  repository(owner:$owner,name:$name) {
+                    labels(first:100,after:$after) { nodes { id name color } pageInfo { hasNextPage endCursor } }
+                  }
+                }
+                """, vars).path("data").path("repository").path("labels");
+            var nodes = page.path("nodes");
+            for (var label : nodes) ids.put(text(label, "name"), text(label, "id"));
+            colors.putAll(colors(nodes));
+            var next = next(page);
+            if (next.isEmpty()) return new Labels(Map.copyOf(ids), Map.copyOf(colors));
+            vars.put("after", next.get());
+        }
     }
 }

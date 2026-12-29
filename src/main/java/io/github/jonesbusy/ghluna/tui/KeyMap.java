@@ -2475,6 +2475,7 @@ public final class KeyMap {
                     "Discussions",
                     List.of(
                             new Hint("n c R a H e", "Start, comment, reply, answer, manage, edit"),
+                            new Hint("x w l z", "Close or reopen, move, label, lock or unlock"),
                             new Hint("+ u W", "React, toggle an upvote, change subscription"))),
             new HelpSection(
                     "Inbox and feed",
@@ -2880,6 +2881,9 @@ public final class KeyMap {
         if (screen.edit().proposed().isPresent()) return CONFIRM_HINTS;
         if (screen.popup().orElse(null) instanceof PullPopup.Compose compose)
             return compose.previewing() ? PREVIEW_HINTS : COMMENT_COMPOSE_HINTS;
+        if (screen.popup().orElse(null) instanceof PullPopup.Title) return TITLE_HINTS;
+        if (screen.popup().orElse(null) instanceof PullPopup.Lock) return LOCK_HINTS;
+        if (screen.popup().orElse(null) instanceof PullPopup.Labels) return LABEL_HINTS;
         if (screen.popup().orElse(null) instanceof PullPopup.Body) return BODY_HINTS;
         if (screen.popup().orElse(null) instanceof PullPopup.Moderate) return MODERATE_HINTS;
         if (screen.edit().picker().isPresent()) return REACT_HINTS;
@@ -2897,6 +2901,15 @@ public final class KeyMap {
         screen.watch()
                 .ifPresent(watch -> changes.add(
                         new Hint("W", watch.state() == Subscription.SUBSCRIBED ? "subscribe" : "unsubscribe")));
+        screen.manageable().ifPresent(row -> {
+            if (row.canToggle()) changes.add(new Hint("x", row.closed() ? "reopen" : "close"));
+            if (row.access().update()) {
+                changes.add(new Hint("e", "title"));
+                changes.add(new Hint("w", "category"));
+            }
+            if (row.access().label()) changes.add(new Hint("l", "labels"));
+            changes.add(new Hint("z", row.locked() ? "unlock" : "lock"));
+        });
         hints.addAll(2, changes);
         return hints;
     }
