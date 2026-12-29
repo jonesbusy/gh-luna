@@ -6357,6 +6357,7 @@ public final class AppView {
                     if (issue.running().isPresent()) {
                         yield List.of(new KeyMap.Hint("q", "quit"));
                     }
+                    if (issue.preview().isPresent()) yield KeyMap.PREVIEW_HINTS;
                     yield issue.draft().isPresent() ? KeyMap.NEW_ISSUE_HINTS : KeyMap.TEMPLATE_HINTS;
                 }
             };
@@ -7490,13 +7491,17 @@ public final class AppView {
                     && issue.proposed()
                     && issue.draft().isPresent()) {
                 RepoPopup.NewIssue.Draft draft = issue.draft().get();
-                question.add(questionLine(
-                        "Create the issue \u201c" + draft.title().text().strip() + "\u201d in "
-                                + open.repo().fullName()
-                                + issue.parent()
-                                        .map(parent -> " as a sub-issue of #" + parent)
-                                        .orElse("")
-                                + "?"));
+                if (issue.destination().isPresent())
+                    question.add(questionLine("Create “" + draft.title().text().strip() + "” in "
+                            + open.repo().fullName() + " · " + draft.template().name() + "?"));
+                else
+                    question.add(questionLine(
+                            "Create the issue \u201c" + draft.title().text().strip() + "\u201d in "
+                                    + open.repo().fullName()
+                                    + issue.parent()
+                                            .map(parent -> " as a sub-issue of #" + parent)
+                                            .orElse("")
+                                    + "?"));
                 if (!draft.extras().isEmpty()) {
                     question.add(line("With the template's " + String.join(", ", draft.extras()) + ".", theme.label()));
                 }
@@ -8559,12 +8564,24 @@ public final class AppView {
      */
     private Element newIssueDialog(
             RepoPopup.NewIssue issue, RepoRef repo, Optional<Completion.Offer> offer, int width, int height) {
+        if (issue.preview().isPresent()) {
+            var draft = issue.draft().get();
+            var preview = new PullPopup.Compose(Optional.empty(), "", draft.body(), false, issue.preview());
+            return previewDialog(
+                    preview,
+                    draft.title().text(),
+                    CommentText.Links.in(repo.fullName()),
+                    line(" ctrl+p source · ctrl+s review", theme.label()),
+                    width,
+                    height);
+        }
         return issue.draft().isPresent()
                 ? draftDialog(issue, issue.draft().get(), repo, offer, width, height)
                 : templateDialog(issue, repo, width, height);
     }
 
     private static String newIssueTitle(RepoPopup.NewIssue issue, RepoRef repo) {
+        if (issue.destination().isPresent()) return "New discussion in " + repo.fullName();
         return issue.parent()
                 .map(parent -> "New sub-issue of #" + parent + " in " + repo.fullName())
                 .orElse("New issue in " + repo.fullName());
@@ -8580,7 +8597,8 @@ public final class AppView {
                         templates -> rows.add(lineElement(line(" Templates of " + templates.source(), theme.label()))));
         issue.failure().ifPresent(message -> rows.add(lineElement(padded(failure(message)))));
         if (issue.loading()) {
-            rows.add(lineElement(padded(pending("Reading the issue templates"))));
+            rows.add(lineElement(padded(
+                    pending(issue.destination().isPresent() ? "Reading categories" : "Reading the issue templates"))));
         } else {
             List<Line> lines = new ArrayList<>();
             int cursor = issue.clampedCursor();
@@ -8598,7 +8616,7 @@ public final class AppView {
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
         rows.add(lineElement(Line.empty()));
-        rows.add(lineElement(chooseKeys("template", "select")));
+        rows.add(lineElement(chooseKeys(issue.destination().isPresent() ? "category" : "template", "select")));
         return popup(" " + newIssueTitle(issue, repo) + " ", rows)
                 .width(readerWidth(width))
                 .length(Math.min(height - 2, rows.size() + 2));
@@ -8636,9 +8654,13 @@ public final class AppView {
         about.addAll(draft.extras());
         Line footer;
         if (issue.running().isPresent()) {
-            footer = padded(pending("Creating the issue"));
+            footer =
+                    padded(pending(issue.destination().isPresent() ? "Creating the discussion" : "Creating the issue"));
         } else if (draft.discarding()) {
-            footer = warningLine("Esc again drops your issue; ctrl+s keeps it");
+            footer = warningLine(
+                    issue.destination().isPresent()
+                            ? "Esc again drops your discussion"
+                            : "Esc again drops your issue; ctrl+s keeps it");
         } else if (issue.note().isPresent()) {
             footer = Line.from(
                     Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),

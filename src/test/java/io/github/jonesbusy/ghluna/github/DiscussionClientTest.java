@@ -463,4 +463,36 @@ class DiscussionClientTest extends FakeGitHub {
             assertEquals(edit, input.has("body"));
         }
     }
+
+    @Test
+    void discussionFormsNeedNoIssueNameAndMissingFilesStartBlank() throws IOException {
+        var category = new DiscussionClient.Category("C", "ask", "Ask", "");
+        String yaml = "title: '[Ask] '\nbody:\n  - type: input\n    attributes:\n      label: Details";
+        String path = "/repos/" + REPO.fullName() + "/contents/.github/DISCUSSION_TEMPLATE/ask.yml";
+        reply(
+                "GET",
+                path,
+                200,
+                "{\"content\":\""
+                        + java.util.Base64.getEncoder()
+                                .encodeToString(yaml.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                        + "\"}");
+        assertTrue(client().form(REPO, category).body().contains("### Details"));
+        reply("GET", path, 404, "{}");
+        assertTrue(client().form(REPO, category).body().isEmpty());
+        reply("GET", path, 200, "{\"content\":\"eA==\"}");
+        assertThrows(IOException.class, () -> client().form(REPO, category));
+    }
+
+    @Test
+    void createUsesBothNodeIds() throws IOException {
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                "{\"data\":{\"createDiscussion\":{\"discussion\":" + node(3, QUESTIONS, "") + "}}}");
+        assertEquals(3, client().create("R", "C", "Question", "Text").number());
+        assertEquals("C", variables(0).path("input").path("categoryId").asText());
+        assertEquals("R", variables(0).path("input").path("repositoryId").asText());
+    }
 }

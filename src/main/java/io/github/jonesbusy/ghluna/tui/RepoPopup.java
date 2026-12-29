@@ -21,6 +21,7 @@ import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.DiscussionCategory;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Destination;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -4834,7 +4835,9 @@ public sealed interface RepoPopup
             boolean proposed,
             Optional<Long> running,
             Optional<String> note,
-            Optional<Integer> parent)
+            Optional<Integer> parent,
+            Optional<Destination> destination,
+            OptionalInt preview)
             implements RepoPopup, Completing {
 
         static NewIssue loading(long requestId) {
@@ -4851,7 +4854,9 @@ public sealed interface RepoPopup
                     false,
                     Optional.empty(),
                     Optional.empty(),
-                    parent);
+                    parent,
+                    Optional.empty(),
+                    OptionalInt.empty());
         }
 
         /** What the chooser lists: the templates and the blank issue. A failed read still offers a blank issue. */
@@ -4876,6 +4881,26 @@ public sealed interface RepoPopup
             return parent.isPresent();
         }
 
+        NewIssue forDiscussion(Destination value) {
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    draft,
+                    proposed,
+                    running,
+                    note,
+                    parent,
+                    Optional.of(value),
+                    preview);
+        }
+
+        NewIssue previewing(OptionalInt value) {
+            return new NewIssue(
+                    requestId, templates, failure, cursor, draft, proposed, running, note, parent, destination, value);
+        }
+
         int rows() {
             return choices().size() + links().size();
         }
@@ -4892,7 +4917,8 @@ public sealed interface RepoPopup
         /** The description, while it takes the keys. */
         @Override
         public Optional<TextEdit> completing() {
-            return draft.filter(written -> writing() && !written.onTitle()).map(Draft::body);
+            return draft.filter(written -> preview.isEmpty() && writing() && !written.onTitle())
+                    .map(Draft::body);
         }
 
         @Override
@@ -4911,7 +4937,9 @@ public sealed interface RepoPopup
                     proposed,
                     running,
                     note,
-                    parent);
+                    parent,
+                    destination,
+                    preview);
         }
 
         @Override
@@ -4921,11 +4949,32 @@ public sealed interface RepoPopup
 
         NewIssue withTemplates(IssueTemplates value) {
             return new NewIssue(
-                    requestId, Optional.of(value), Optional.empty(), 0, draft, proposed, running, note, parent);
+                    requestId,
+                    Optional.of(value),
+                    Optional.empty(),
+                    0,
+                    draft,
+                    proposed,
+                    running,
+                    note,
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue withFailure(String message) {
-            return new NewIssue(requestId, templates, Optional.of(message), 0, draft, proposed, running, note, parent);
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    Optional.of(message),
+                    0,
+                    draft,
+                    proposed,
+                    running,
+                    note,
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue moved(int delta) {
@@ -4939,25 +4988,69 @@ public sealed interface RepoPopup
                     proposed,
                     running,
                     note,
-                    parent);
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue withDraft(Optional<Draft> value) {
             return new NewIssue(
-                    requestId, templates, failure, cursor, value, false, Optional.empty(), Optional.empty(), parent);
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    value,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue withProposed(boolean value) {
-            return new NewIssue(requestId, templates, failure, cursor, draft, value, running, Optional.empty(), parent);
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    draft,
+                    value,
+                    running,
+                    Optional.empty(),
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue started(long id) {
             return new NewIssue(
-                    requestId, templates, failure, cursor, draft, false, Optional.of(id), Optional.empty(), parent);
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    draft,
+                    false,
+                    Optional.of(id),
+                    Optional.empty(),
+                    parent,
+                    destination,
+                    preview);
         }
 
         NewIssue withNote(Optional<String> value) {
-            return new NewIssue(requestId, templates, failure, cursor, draft, false, Optional.empty(), value, parent);
+            return new NewIssue(
+                    requestId,
+                    templates,
+                    failure,
+                    cursor,
+                    draft,
+                    false,
+                    Optional.empty(),
+                    value,
+                    parent,
+                    destination,
+                    preview);
         }
 
         /**

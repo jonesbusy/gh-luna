@@ -15,7 +15,9 @@ import io.github.jonesbusy.ghluna.repo.RepoRef;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -586,5 +588,69 @@ public class DiscussionClient {
         variables.set("input", input);
         http.graphql(
                 "mutation($input: " + type + "!) { " + field + "(input: $input) { clientMutationId } }", variables);
+    }
+
+    public record Category(String id, String slug, String name, String description) {
+        public IssueTemplate template(String title, String body) {
+            return new IssueTemplate(id, name, description, title, body, List.of(), List.of(), Optional.empty());
+        }
+    }
+
+    public record Destination(String repositoryId, List<Category> categories) {
+        public Destination {
+            categories = List.copyOf(categories);
+        }
+    }
+
+    public Destination destinations(RepoRef repo) throws IOException {
+        var repository =
+                http.graphql("""
+                query($owner: String!, $name: String!) {
+                  repository(owner: $owner, name: $name) {
+                    id
+                    discussionCategories(first: 25, filterByAssignable: true) { nodes { id name description slug } }
+                  }
+                }
+                """, GitHubHttp.variables(repo)).path("data").path("repository");
+        List<Category> categories = new ArrayList<>();
+        for (var node : repository.path("discussionCategories").path("nodes")) {
+            categories.add(
+                    new Category(text(node, "id"), text(node, "slug"), text(node, "name"), text(node, "description")));
+        }
+        return new Destination(text(repository, "id"), categories);
+    }
+
+    public IssueTemplate form(RepoRef repo, Category category) throws IOException {
+        var response = http.get("/repos/" + repo.fullName() + "/contents/.github/DISCUSSION_TEMPLATE/"
+                + GitHubHttp.segment(category.slug() + ".yml"));
+        if (response.status() == 404) return category.template("", "");
+        if (!response.ok()) throw new IOException("Cannot read the category form");
+        String raw =
+                new String(Base64.getMimeDecoder().decode(text(response.json(), "content")), StandardCharsets.UTF_8);
+        var form = IssueTemplates.yaml(raw)
+                .filter(node -> node.path("body").isArray())
+                .orElseThrow(() -> new IOException("Cannot parse the category form"));
+        return category.template(text(form, "title"), IssueForm.markdown(form.path("body")));
+    }
+
+    public Discussion create(String repo, String category, String title, String body) throws IOException {
+        if (title.isBlank()) throw new IllegalArgumentException("A discussion needs a title");
+        ObjectNode variables = JsonNodeFactory.instance.objectNode();
+        variables
+                .putObject("input")
+                .put("repositoryId", repo)
+                .put("categoryId", category)
+                .put("title", title)
+                .put("body", body);
+        var node = http.graphql("""
+                mutation($input: CreateDiscussionInput!) {
+                  createDiscussion(input: $input) { discussion { %s } }
+                }
+                """.formatted(LIST_FIELDS), variables)
+                .path("data")
+                .path("createDiscussion")
+                .path("discussion");
+        if (node.path("number").asInt() == 0) throw new IOException("No discussion returned. Refresh before retrying");
+        return discussion(node, false);
     }
 }

@@ -1729,6 +1729,7 @@ public final class KeyMap {
         if (section == Section.DISCUSSIONS) {
             hints.add(new Hint("enter", "read"));
             hints.add(new Hint("w", "category"));
+            hints.add(new Hint("n", "new"));
             hints.add(new Hint("O", "copy"));
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
         }
@@ -2473,7 +2474,7 @@ public final class KeyMap {
             new HelpSection(
                     "Discussions",
                     List.of(
-                            new Hint("c R a H e", "Comment, reply, answer, manage, edit"),
+                            new Hint("n c R a H e", "Start, comment, reply, answer, manage, edit"),
                             new Hint("+ u W", "React, toggle an upvote, change subscription"))),
             new HelpSection(
                     "Inbox and feed",
