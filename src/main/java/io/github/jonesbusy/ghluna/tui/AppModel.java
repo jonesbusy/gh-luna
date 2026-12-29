@@ -2652,6 +2652,9 @@ public final class AppModel {
         if (state.sortMenu().isPresent()) {
             return sortMenuCommand(command);
         }
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Body body) return bodyCommand(body, command);
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Moderate menu)
+            return moderateCommand(menu, command);
         if (state.discussionPopup().orElse(null) instanceof PullPopup.Compose compose)
             return composeCommand(compose, command);
         if (discussions
@@ -2665,6 +2668,18 @@ public final class AppModel {
             return textLinksCommand(textLinks.get(), command, pageRows);
         }
         if (state.reader().isPresent()) {
+            if (command == Command.EDIT_TITLE
+                    && discussions
+                            .shownDiscussion()
+                            .flatMap(DiscussionScreen::editable)
+                            .isPresent()) {
+                var body = discussions
+                        .shownDiscussion()
+                        .flatMap(DiscussionScreen::editable)
+                        .orElseThrow();
+                setReader(Optional.empty());
+                return discussions.popup(Optional.of(body));
+            }
             if (command == Command.REACT
                     && discussions
                             .shownDiscussion()
@@ -3173,6 +3188,8 @@ public final class AppModel {
 
     /** Enter on a row proposes it: the popup waits behind the confirmation, and Esc there comes back to it. */
     private Effect moderateCommand(PullPopup.Moderate moderate, Command command) {
+        if (command == Command.OPEN && state.discussionPopup().isPresent())
+            return discussions.moderate(moderate.chosen().orElseThrow());
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case MOVE_UP -> setPopup(moderate.moved(-1));
@@ -3720,6 +3737,7 @@ public final class AppModel {
      * first, so a stray Esc never loses them.
      */
     private Effect bodyCommand(PullPopup.Body body, Command command) {
+        if (command == Command.SAVE && state.discussionPopup().isPresent()) return discussions.changeBody(body);
         int width = AppView.bodyTextWidth(this.width);
         int page = Math.max(1, AppView.readerRows(height) - 1);
         Optional<Effect> picked = completionKey(body, command, popup -> bodyEdited((PullPopup) popup));

@@ -20,7 +20,11 @@ public record DiscussionDetail(
         Permissions permissions,
         boolean canSubscribe,
         Optional<Subscription> subscription) {
-    public record Permissions(boolean react, boolean upvote) {
+    public record Permissions(boolean react, boolean upvote, boolean mark, boolean unmark, boolean edit) {
+        public Permissions(boolean react, boolean upvote) {
+            this(react, upvote, false, false, false);
+        }
+
         public static final Permissions NONE = new Permissions(false, false);
     }
 

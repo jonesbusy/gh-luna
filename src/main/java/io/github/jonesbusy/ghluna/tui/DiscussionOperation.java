@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.CommentAction;
 import io.github.jonesbusy.ghluna.github.DiscussionComment;
 import io.github.jonesbusy.ghluna.github.DiscussionDetail;
 import io.github.jonesbusy.ghluna.github.Reactions;
@@ -11,6 +12,10 @@ import java.util.Optional;
 
 /** A change confirmed on a discussion, addressed by the node selected before the confirmation. */
 sealed interface DiscussionOperation {
+    record CommentChange(String id, CommentAction action, String body, String prompt) implements DiscussionOperation {}
+
+    record Moderate(String id, PullPopup.Moderate.Choice choice) implements DiscussionOperation {}
+
     record Post(String discussionId, String body, Optional<String> parent, Optional<String> author)
             implements DiscussionOperation {}
 
@@ -22,6 +27,8 @@ sealed interface DiscussionOperation {
 
     default String question(int number) {
         return switch (this) {
+            case CommentChange comment -> comment.prompt() + " on #" + number + "?";
+            case Moderate moderate -> moderate.choice().label() + " this comment on #" + number + "?";
             case Post post ->
                 post.author()
                         .map(author -> "Reply to @" + author + " in discussion #" + number + "?")
@@ -57,12 +64,21 @@ sealed interface DiscussionOperation {
         else if (result instanceof Reacted reacted
                 && reacted.reactions().subjectId().equals(head.id())) {
             body = body.withReactions(reacted.reactions().tally());
-            permissions = new DiscussionDetail.Permissions(reacted.reactions().allowed(), permissions.upvote());
+            permissions = new DiscussionDetail.Permissions(
+                    reacted.reactions().allowed(),
+                    permissions.upvote(),
+                    permissions.mark(),
+                    permissions.unmark(),
+                    permissions.edit());
         } else if (result instanceof Voted voted && voted.id().equals(head.id())) {
             head = head.withUpvotes(voted.vote().count());
             mine = voted.vote().mine();
             permissions = new DiscussionDetail.Permissions(
-                    permissions.react(), voted.vote().canUpvote());
+                    permissions.react(),
+                    voted.vote().canUpvote(),
+                    permissions.mark(),
+                    permissions.unmark(),
+                    permissions.edit());
         } else {
             comments =
                     comments.stream().map(comment -> updated(comment, result)).toList();
@@ -90,12 +106,21 @@ sealed interface DiscussionOperation {
         boolean mine = row.upvoted();
         if (result instanceof Reacted reacted && reacted.reactions().subjectId().equals(row.id())) {
             comment = comment.withReactions(reacted.reactions().tally());
-            permissions = new DiscussionDetail.Permissions(reacted.reactions().allowed(), permissions.upvote());
+            permissions = new DiscussionDetail.Permissions(
+                    reacted.reactions().allowed(),
+                    permissions.upvote(),
+                    permissions.mark(),
+                    permissions.unmark(),
+                    permissions.edit());
         } else if (result instanceof Voted voted && voted.id().equals(row.id())) {
             count = voted.vote().count();
             mine = voted.vote().mine();
             permissions = new DiscussionDetail.Permissions(
-                    permissions.react(), voted.vote().canUpvote());
+                    permissions.react(),
+                    voted.vote().canUpvote(),
+                    permissions.mark(),
+                    permissions.unmark(),
+                    permissions.edit());
         } else if (row.replies().isEmpty()) return row;
         return new DiscussionComment(
                 comment,

@@ -322,6 +322,15 @@ public final class AppView {
             return stack(
                     screen,
                     switch (state.discussionPopup().get()) {
+                        case PullPopup.Body body ->
+                            bodyDialog(
+                                    body,
+                                    discussion.number(),
+                                    discussion.note(),
+                                    state.completionOffer(),
+                                    width,
+                                    height);
+                        case PullPopup.Moderate menu -> moderateDialog(menu, discussion.number(), width);
                         case PullPopup.Compose compose ->
                             composeDialog(
                                     compose,
@@ -6083,6 +6092,11 @@ public final class AppView {
                         .flatMap(DiscussionScreen::actionable)
                         .filter(entry -> entry.permissions().react())
                         .isPresent()) hints.add(1, new KeyMap.Hint("+", "react"));
+                if (state.open()
+                        .work()
+                        .discussion()
+                        .flatMap(DiscussionScreen::editable)
+                        .isPresent()) hints.add(1, new KeyMap.Hint("e", "edit"));
                 return withReaderLinks(hints, reader, state.open(), width);
             }
             if (reader.description()) {
@@ -7333,7 +7347,7 @@ public final class AppView {
             int height) {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
-            case PullPopup.Body body -> bodyDialog(body, detail, offer, width, height);
+            case PullPopup.Body body -> bodyDialog(body, detail.number(), Optional.empty(), offer, width, height);
             case PullPopup.Compose compose ->
                 composeDialog(compose, detail.number(), detail.note(), open.textLinks(), offer, width, height);
             // Only a pull request has a diff to comment on
@@ -7367,7 +7381,7 @@ public final class AppView {
             case PullPopup.StackMerge merge -> stackMergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.CleanUp cleanUp -> agentView.cleanUpDialog(cleanUp, detail.number(), width, height);
-            case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
+            case PullPopup.Moderate moderate -> moderateDialog(moderate, detail.number(), width);
             case PullPopup.React react -> reactDialog(react, detail.number(), width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
@@ -8002,7 +8016,7 @@ public final class AppView {
      * The comment popup: whose comment it is and how it starts, then hide with each reason, or unhide, and delete.
      * Enter proposes the row under the cursor, and the confirmation names it.
      */
-    private Element moderateDialog(PullPopup.Moderate moderate, DetailScreen detail, int width) {
+    private Element moderateDialog(PullPopup.Moderate moderate, int number, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         Comment comment = moderate.comment();
@@ -8030,9 +8044,7 @@ public final class AppView {
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("choose", "select")));
         String what = comment.inline() ? " Diff comment" : " Comment";
-        return popup(what + " on #" + detail.number() + " ", rows)
-                .width(dialogWidth)
-                .length(rows.size() + 2);
+        return popup(what + " on #" + number + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /**
@@ -8330,14 +8342,20 @@ public final class AppView {
      * The description editor. The header says when the text differs from GitHub's.
      */
     private Element bodyDialog(
-            PullPopup.Body body, DetailScreen detail, Optional<Completion.Offer> offer, int width, int height) {
+            PullPopup.Body body,
+            int number,
+            Optional<AppState.OpenRepo.Note> note,
+            Optional<Completion.Offer> offer,
+            int width,
+            int height) {
         TextEdit edit = body.edit();
         Line footer = body.discarding()
                 ? warningLine("Esc again drops your edits; ctrl+s keeps them")
                 : line(" ctrl+s done, then enter to save · enter new line · esc cancel", theme.label());
+        if (note.isPresent()) footer = noteLine(note.get());
         String what = body.comment()
-                .map(comment -> (comment.inline() ? " Your diff comment on #" : " Your comment on #") + detail.number())
-                .orElse(" Description of #" + detail.number());
+                .map(comment -> (comment.inline() ? " Your diff comment on #" : " Your comment on #") + number)
+                .orElse(" Description of #" + number);
         return textDialog(
                 body.comment().isPresent() ? " Edit comment " : " Edit description ",
                 what + " · line " + (edit.row() + 1) + " of " + edit.lines().size()

@@ -2473,7 +2473,7 @@ public final class KeyMap {
             new HelpSection(
                     "Discussions",
                     List.of(
-                            new Hint("c R", "Comment or reply in the thread"),
+                            new Hint("c R a H e", "Comment, reply, answer, manage, edit"),
                             new Hint("+ u W", "React, toggle an upvote, change subscription"))),
             new HelpSection(
                     "Inbox and feed",
@@ -2879,9 +2879,13 @@ public final class KeyMap {
         if (screen.edit().proposed().isPresent()) return CONFIRM_HINTS;
         if (screen.popup().orElse(null) instanceof PullPopup.Compose compose)
             return compose.previewing() ? PREVIEW_HINTS : COMMENT_COMPOSE_HINTS;
+        if (screen.popup().orElse(null) instanceof PullPopup.Body) return BODY_HINTS;
+        if (screen.popup().orElse(null) instanceof PullPopup.Moderate) return MODERATE_HINTS;
         if (screen.edit().picker().isPresent()) return REACT_HINTS;
         List<Hint> hints = new ArrayList<>(DISCUSSION_HINTS);
         List<Hint> changes = new ArrayList<>();
+        screen.answerTarget().ifPresent(entry -> changes.add(new Hint("a", entry.answer() ? "unmark" : "answer")));
+        if (screen.moderation().isPresent()) changes.add(new Hint("H", "manage"));
         screen.actionable().ifPresent(entry -> {
             changes.add(new Hint("R", "reply"));
             if (entry.permissions().react()) changes.add(new Hint("+", "react"));

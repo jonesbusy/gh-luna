@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.CommentAction;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -95,6 +96,24 @@ final class DiscussionModel {
             return Optional.of(setDiscussion(screen.moved(step.getAsInt())));
         }
         return switch (command) {
+            case APPROVE ->
+                Optional.of(screen.answerTarget()
+                        .map(entry -> propose(
+                                screen,
+                                new DiscussionOperation.CommentChange(
+                                        entry.id(),
+                                        entry.answer() ? CommentAction.UNMARK : CommentAction.MARK,
+                                        "",
+                                        entry.answer()
+                                                ? "Unmark this answer"
+                                                : screen.discussion().get().answered()
+                                                        ? "Replace the current answer with this entry"
+                                                        : "Mark this entry as the answer")))
+                        .orElse(Effect.NONE));
+            case MODERATE ->
+                Optional.of(screen.moderation()
+                        .map(menu -> popup(Optional.of(menu)))
+                        .orElse(Effect.NONE));
             case CHANGE_SCOPE, REPLY -> Optional.of(compose(screen, command == Command.REPLY));
             case REACT -> Optional.of(react(screen));
             case UPDATE ->
@@ -560,5 +579,33 @@ final class DiscussionModel {
                     return (Effect) new Effect.LoadDiscussion(request, open().repo(), screen.number());
                 })
                 .orElse(Effect.NONE);
+    }
+
+    Effect changeBody(PullPopup.Body body) {
+        if (!body.changed() || body.edit().text().isBlank()) {
+            note(Note.refused("Enter changed, nonblank text"));
+            return Effect.NONE;
+        }
+        return propose(
+                shownDiscussion().orElseThrow(),
+                new DiscussionOperation.CommentChange(
+                        body.comment().orElseThrow().nodeId(),
+                        CommentAction.EDIT,
+                        body.edit().text(),
+                        "Edit your comment"));
+    }
+
+    Effect moderate(PullPopup.Moderate.Choice choice) {
+        var screen = shownDiscussion().orElseThrow();
+        var entry = screen.selected().orElseThrow();
+        if (choice.operation() != PullOperation.DELETE_COMMENT)
+            return propose(screen, new DiscussionOperation.Moderate(entry.id(), choice));
+        String replies = entry.replyCount() == 0
+                ? ""
+                : " with " + entry.replyCount() + (entry.replyCount() == 1 ? " reply" : " replies");
+        return propose(
+                screen,
+                new DiscussionOperation.CommentChange(
+                        entry.id(), CommentAction.DELETE, "", "Delete this comment" + replies));
     }
 }
