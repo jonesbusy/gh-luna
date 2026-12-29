@@ -8,8 +8,8 @@
 
 
     ╭ Linked to #7 ────────────────────────────────────────────────────────╮
-    │› ⋯ session    Claude Code working · Write Issue #7                   │
-    │  ● closed by  #42  Add the thing                                     │
+    │›  ⋯ session    Claude Code working · Write Issue #7                  │
+    │   ⎇ closed by  #42  Add the thing                                    │
     │                                                                      │
     │  enter  open    o  browser    esc  close                             │
     ╰──────────────────────────────────────────────────────────────────────╯

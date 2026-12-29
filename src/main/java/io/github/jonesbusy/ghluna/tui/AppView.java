@@ -507,8 +507,8 @@ public final class AppView {
             List<Span> spans = new ArrayList<>();
             spans.add(marker(selected));
             spans.add(row.item()
-                    .map(item -> Span.styled(linkedIcon(item), linkedStyle(item)))
-                    .orElseGet(() -> Span.styled("· ", theme.label())));
+                    .map(item -> Span.styled(pickerIcon(item), linkedStyle(item)))
+                    .orElseGet(() -> Span.styled(" · ", theme.label())));
             spans.add(Span.styled(pad(references.get(index), referenceWidth + 1), referenceStyle()));
             spans.add(Span.raw(" " + row.item().map(Linked::title).orElse("")));
             rows.add(selectable(spans, selected, inner));
@@ -3970,6 +3970,15 @@ public final class AppView {
             spans.add(Span.styled(item.reference(from), referenceStyle()));
         }
         return Optional.of(Line.from(spans));
+    }
+
+    private static String pickerIcon(Linked item) {
+        String kind = item.kind() == WorkItem.Kind.ISSUE ? "● " : "⎇ ";
+        return switch (item.state()) {
+            case OPEN -> " " + kind;
+            case CLOSED -> "✓" + kind;
+            case MERGED -> "◆" + kind;
+        };
     }
 
     /** The state as a symbol, as the lists show it, so it reads without colour too. */
@@ -10322,8 +10331,9 @@ public final class AppView {
             Optional<AgentRow> row = task.<AgentRow>map(value -> value).or(() -> run);
             List<Span> spans = new ArrayList<>(List.of(
                     marker(selected),
-                    row.map(value -> Span.styled(value.status().symbol() + " ", agentView.agentStyle(value.status())))
-                            .orElseGet(() -> Span.styled("· ", theme.label())),
+                    row.map(value -> Span.styled(
+                                    " " + value.status().symbol() + " ", agentView.agentStyle(value.status())))
+                            .orElseGet(() -> Span.styled(" · ", theme.label())),
                     Span.styled(pad("session", Math.max(RELATION_WIDTH, relationWidth)), theme.label())));
             if (row.isPresent()) {
                 String agent = task.map(CloudRow::place)
@@ -10341,7 +10351,7 @@ public final class AppView {
             boolean selected = links.sessions().size() + index == links.cursor();
             String reference = pad(references.get(index), referenceWidth + 1);
             List<Span> spans =
-                    new ArrayList<>(List.of(marker(selected), Span.styled(linkedIcon(item), linkedStyle(item))));
+                    new ArrayList<>(List.of(marker(selected), Span.styled(pickerIcon(item), linkedStyle(item))));
             if (!closesOnly) {
                 spans.add(Span.styled(
                         pad(relationWord(item.relation()), Math.max(RELATION_WIDTH, relationWidth)), theme.label()));

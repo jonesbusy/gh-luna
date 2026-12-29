@@ -7,8 +7,8 @@
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │ ╭ Links in Claude Code's answer ───────────────────────────────────────╮ │ │
-│ │ │› · #12                                                               │ │ │
-│ │ │  · quarkusio/quarkus#34                                              │ │ │
+│ │ │›  · #12                                                              │ │ │
+│ │ │   · quarkusio/quarkus#34                                             │ │ │
 ╰─│ │ ⋯ Asking GitHub for the titles                                       │ │─╯
 ╭ │ │                                                                      │ │─╮
 │ │ │  enter  open    o  browser    esc  close                             │ │ │

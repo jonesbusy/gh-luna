@@ -701,7 +701,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   (`#12`, `GH-12`, `owner/name#12`, or a link to one), each once in reading order, without the item on screen; a
   commit or any other link stays with `]` and `[`. The list opens at once with the references, and their state and
   title fill in as GitHub answers, with the same read-only GraphQL read as the mentions, 50 at a time: a text with more
-  reads the next ones as the cursor nears them. A reference GitHub does not return (a discussion, a private
+  reads the next ones as the cursor nears them. In the `J` list, `●` marks an issue and `⎇` a pull request.
+  A preceding `✓` means closed and `◆` means merged. A reference GitHub does not return (a discussion, a private
   repository, a wrong number) keeps its row without a title. `Enter` opens the item in gh-luna, in this repository or
   another, and `Esc` then comes back to the text as a click does; `o` opens it in the browser, `O` copies its link,
   and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one

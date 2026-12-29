@@ -1,0 +1,16 @@
+ ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────╮─╮
+│ │ ✓ Answered in 0:00 · background                      │ │
+│ │ Q  Why is the start slow?                            │ │
+│ │ Reported in #12 and fixed by quarkusio/quarkus#34,   │ │
+╰─╭ Links in Claude Code's answer ───────────────────────╮─╯
+╭ │›  ● #12                   Slow startup               │─╮
+│ │   ⎇ quarkusio/quarkus#34  Slow startup               │ │
+│ │                                                      │ │
+│ │  enter  open    o  browser    esc  close             │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+╭ │                                                      │─╮
+│ │                                                      │ │
+╰─│ del remove · y copy · n new question · esc close     │─╯
+ m╰──────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  esc  close  q  quit ✓
