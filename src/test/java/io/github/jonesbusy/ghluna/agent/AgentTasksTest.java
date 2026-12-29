@@ -64,7 +64,9 @@ class AgentTasksTest {
     }
 
     void program(String name, String script) throws IOException {
-        assertTrue(Files.writeString(root.resolve(name), "#!/bin/sh\n" + script + "\n")
+        assertTrue(Files.writeString(
+                        root.resolve(name),
+                        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 99.0.0; exit; fi\n" + script + "\n")
                 .toFile()
                 .setExecutable(true));
     }

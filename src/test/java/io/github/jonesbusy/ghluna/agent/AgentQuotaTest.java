@@ -48,7 +48,9 @@ class AgentQuotaTest {
     }
 
     private static void script(Path folder, AgentKind kind, String body) throws IOException {
-        Path file = Files.writeString(folder.resolve(kind.program()), "#!/bin/sh\n" + body);
+        Path file = Files.writeString(
+                folder.resolve(kind.program()),
+                "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 99.0.0; exit; fi\n" + body);
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwxr-xr-x"));
     }
 
