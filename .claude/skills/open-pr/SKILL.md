@@ -1,6 +1,6 @@
 ---
 name: open-pr
-description: Open a pull request on gh-luna the way the project wants it - a plain capitalised title with no conventional prefix, one label that sets the release notes category, and a Problem/Change/Tests body. Use when asked to open, create or raise a pull request, or to push a branch for review.
+description: Open a pull request on gh-luna the way the project wants it - a plain capitalised title with no conventional prefix, one label that sets the release notes category, and a Problem/Change/Tests body. Use when a code change is finished, without waiting to be asked, unless the user wanted no code change or no pull request, and when asked to open, create or raise a pull request, or to push a branch for review.
 ---
 
 # Open a pull request on gh-luna
