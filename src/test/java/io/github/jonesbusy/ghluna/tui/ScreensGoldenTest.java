@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,7 @@ import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
 import io.github.jonesbusy.ghluna.github.ReviewDecision;
+import io.github.jonesbusy.ghluna.github.SavedReply;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
@@ -1004,6 +1006,27 @@ class ScreensGoldenTest {
         model.update(new Action.Type('d'));
         model.update(Command.MOVE_DOWN);
         assertGolden("pull-mention-choices-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void savedReplies() throws IOException {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.CHANGE_SCOPE);
+        long id = ((Effect.LoadSavedReplies) model.update(Command.SAVED_REPLIES)).requestId();
+        assertGolden("pull-saved-replies-loading-80x24.txt", model, 80, 24);
+        model.onSavedRepliesFailure(id, "the token needs the read:user scope. Run gh auth refresh -s read:user");
+        assertGolden("pull-saved-replies-failed-80x24.txt", model, 80, 24);
+        model.onSavedReplies(
+                id,
+                List.of(
+                        new SavedReply("Thanks", "Thank you!\n\nThis will be in the next release, planned this week."),
+                        new SavedReply("Duplicate", "Already reported, see the issue linked here."),
+                        new SavedReply("感谢 and a title that is much longer than half of the popup", "Merci")));
+        model.update(Command.MOVE_DOWN);
+        assertAll(
+                () -> assertGolden("pull-saved-replies-60x16.txt", model, 60, 16),
+                () -> assertGolden("pull-saved-replies-80x24.txt", model, 80, 24),
+                () -> assertGolden("pull-saved-replies-120x24.txt", model, 120, 24));
     }
 
     @Test

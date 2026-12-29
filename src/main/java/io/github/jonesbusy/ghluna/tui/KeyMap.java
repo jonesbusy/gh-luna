@@ -113,6 +113,7 @@ public final class KeyMap {
 
     public static final List<Hint> BODY_HINTS = List.of(
             new Hint("ctrl+s", "done"),
+            new Hint("ctrl+r", "saved replies"),
             new Hint("enter", "new line"),
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
@@ -124,10 +125,21 @@ public final class KeyMap {
             new Hint("ctrl+s", "done"),
             new Hint("esc", "close list"));
 
+    /** The saved replies listed in an editor, which take the keys until one is inserted or Esc closes them. */
+    public static final List<Hint> SAVED_REPLY_HINTS = List.of(
+            new Hint("enter", "insert"),
+            new Hint("↑↓", "choose"),
+            new Hint("type", "filter"),
+            new Hint("esc", "close list"));
+
+    /** The saved replies while there is none to insert: being read, not readable, or none written. */
+    public static final List<Hint> NO_SAVED_REPLY_HINTS = List.of(new Hint("esc", "close list"));
+
     /** The review comment composer where Tab sends the comment to the review, or back to posting it on its own. */
     public static final List<Hint> REVIEW_COMPOSE_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("tab", "review or now"),
+            new Hint("ctrl+r", "saved replies"),
             new Hint("enter", "new line"),
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
@@ -136,6 +148,7 @@ public final class KeyMap {
     public static final List<Hint> REVIEW_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("tab", "event"),
+            new Hint("ctrl+r", "saved replies"),
             new Hint("enter", "new line"),
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
@@ -146,10 +159,19 @@ public final class KeyMap {
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
 
+    /** A review comment that is always posted on its own: a reply in a thread, or an edit. */
+    public static final List<Hint> REVIEW_REPLY_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+r", "saved replies"),
+            new Hint("enter", "new line"),
+            new Hint("↑↓←→", "move"),
+            new Hint("esc", "cancel"));
+
     /** The comment composer on a pull request or an issue, where Ctrl+P previews the comment. */
     public static final List<Hint> COMMENT_COMPOSE_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("ctrl+p", "preview"),
+            new Hint("ctrl+r", "saved replies"),
             new Hint("enter", "new line"),
             new Hint("↑↓←→", "move"),
             new Hint("esc", "cancel"));
@@ -653,8 +675,11 @@ public final class KeyMap {
     }
 
     /** The new pull request form: Tab goes through its fields, ← → switch the target on its row. */
-    public static final List<Hint> NEW_PULL_HINTS =
-            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "next field"), new Hint("esc", "back"));
+    public static final List<Hint> NEW_PULL_HINTS = List.of(
+            new Hint("ctrl+s", "done"),
+            new Hint("ctrl+r", "saved replies"),
+            new Hint("tab", "next field"),
+            new Hint("esc", "back"));
 
     /** The diff of the clone against its last commit. */
     public static final List<Hint> LOCAL_DIFF_HINTS = List.of(
@@ -839,6 +864,7 @@ public final class KeyMap {
     public static final List<Hint> NEW_ISSUE_HINTS = List.of(
             new Hint("ctrl+s", "done"),
             new Hint("tab", "title or text"),
+            new Hint("ctrl+r", "saved replies"),
             new Hint("↑↓←→", "move"),
             new Hint("esc", "back"));
 
@@ -2624,6 +2650,9 @@ public final class KeyMap {
             }
             if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('p')) {
                 return Command.PREVIEW;
+            }
+            if (mode == Mode.EDIT && event.hasCtrl() && event.isCharIgnoreCase('r')) {
+                return Command.SAVED_REPLIES;
             }
             if (mode == Mode.AGENT_EDIT && event.hasCtrl() && event.isCharIgnoreCase('o')) {
                 return Command.AGENT_MODEL;

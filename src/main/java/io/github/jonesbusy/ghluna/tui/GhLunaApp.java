@@ -821,6 +821,8 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.DeleteLabel delete -> background("gh-luna-delete-label", () -> deleteLabel(delete));
             case AppModel.Effect.LoadAssignees load -> background("gh-luna-assignees", () -> loadAssignees(load));
             case AppModel.Effect.LoadReviewers load -> background("gh-luna-reviewers", () -> loadReviewers(load));
+            case AppModel.Effect.LoadSavedReplies load ->
+                background("gh-luna-saved-replies", () -> loadSavedReplies(load));
             case AppModel.Effect.LoadReferences load -> background("gh-luna-references", () -> loadReferences(load));
             case AppModel.Effect.ReadClipboard read -> background("gh-luna-clipboard", () -> readClipboard(read));
             case AppModel.Effect.SearchReferences search ->
@@ -2262,6 +2264,13 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> pulls.assignable(load.repo()),
                 logins -> model.onAssignees(load.requestId(), logins),
                 message -> model.onAssigneesFailure(load.requestId(), message));
+    }
+
+    private void loadSavedReplies(AppModel.Effect.LoadSavedReplies load) {
+        read(
+                profiles::savedReplies,
+                replies -> model.onSavedReplies(load.requestId(), replies),
+                message -> model.onSavedRepliesFailure(load.requestId(), message));
     }
 
     private void loadReferences(AppModel.Effect.LoadReferences load) {

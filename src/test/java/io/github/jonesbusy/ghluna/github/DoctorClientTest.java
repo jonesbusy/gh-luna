@@ -103,7 +103,7 @@ class DoctorClientTest {
         assertEquals(Diagnosis.TokenKind.CLASSIC, signedIn.kind());
         assertEquals(Optional.of(List.of("repo", "read:org", "gist")), signedIn.scopes());
         assertEquals(
-                List.of("workflow", "delete_repo"),
+                List.of("workflow", "delete_repo", "read:user"),
                 signedIn.missing().stream().map(Diagnosis.Scope::name).toList());
         assertEquals(
                 List.of(

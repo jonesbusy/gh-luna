@@ -60,6 +60,8 @@ public sealed interface Action {
         SAVE,
         /** Ctrl+P: in the comment composer, switches between the Markdown source and the laid-out comment. */
         PREVIEW,
+        /** Ctrl+R: in a Markdown editor, the user's saved replies on GitHub, one of which Enter inserts. */
+        SAVED_REPLIES,
         /** Opens the models of the coding agent a question is typed for. */
         AGENT_MODEL,
         EDIT_TITLE,

@@ -27,6 +27,7 @@ import java.util.stream.Stream;
  * @param cursor the choice under the cursor
  * @param dismissed the word Esc closed the choices of: they stay closed while it is typed
  * @param search the lookups of what follows {@code #}, past the first read
+ * @param replies the user's saved replies, which Ctrl+R lists in the same editors
  */
 public record Completion(
         Optional<List<String>> people,
@@ -36,7 +37,8 @@ public record Completion(
         Optional<String> failure,
         int cursor,
         Optional<Word> dismissed,
-        Search search) {
+        Search search,
+        SavedReplies replies) {
 
     /** Choices shown at once: the list scrolls past them. */
     public static final int ROWS = 5;
@@ -46,7 +48,15 @@ public record Completion(
 
     /** Nothing read yet. */
     public static final Completion NONE = new Completion(
-            Optional.empty(), 0, Optional.empty(), 0, Optional.empty(), 0, Optional.empty(), Search.NONE);
+            Optional.empty(),
+            0,
+            Optional.empty(),
+            0,
+            Optional.empty(),
+            0,
+            Optional.empty(),
+            Search.NONE,
+            SavedReplies.NONE);
 
     public Completion {
         people = people.map(List::copyOf);
@@ -368,7 +378,7 @@ public record Completion(
     }
 
     Completion withCursor(int value) {
-        return new Completion(people, peopleId, items, itemsId, failure, value, dismissed, search);
+        return new Completion(people, peopleId, items, itemsId, failure, value, dismissed, search, replies);
     }
 
     /** After an edit: the cursor goes back to the first choice, as the list has changed. */
@@ -377,31 +387,38 @@ public record Completion(
     }
 
     Completion dismissing(Word word) {
-        return new Completion(people, peopleId, items, itemsId, failure, 0, Optional.of(word), search);
+        return new Completion(people, peopleId, items, itemsId, failure, 0, Optional.of(word), search, replies);
     }
 
     Completion askingPeople(long requestId) {
-        return new Completion(people, requestId, items, itemsId, failure, cursor, dismissed, search);
+        return new Completion(people, requestId, items, itemsId, failure, cursor, dismissed, search, replies);
     }
 
     Completion askingItems(long requestId) {
-        return new Completion(people, peopleId, items, requestId, failure, cursor, dismissed, search);
+        return new Completion(people, peopleId, items, requestId, failure, cursor, dismissed, search, replies);
     }
 
     Completion withPeople(List<String> value) {
-        return new Completion(Optional.of(value), peopleId, items, itemsId, failure, cursor, dismissed, search);
+        return new Completion(
+                Optional.of(value), peopleId, items, itemsId, failure, cursor, dismissed, search, replies);
     }
 
     Completion withItems(List<WorkItem> value) {
-        return new Completion(people, peopleId, Optional.of(value), itemsId, failure, cursor, dismissed, search);
+        return new Completion(
+                people, peopleId, Optional.of(value), itemsId, failure, cursor, dismissed, search, replies);
     }
 
     Completion withFailure(String message) {
-        return new Completion(people, peopleId, items, itemsId, Optional.of(message), cursor, dismissed, search);
+        return new Completion(
+                people, peopleId, items, itemsId, Optional.of(message), cursor, dismissed, search, replies);
     }
 
     Completion withSearch(Search value) {
-        return new Completion(people, peopleId, items, itemsId, failure, cursor, dismissed, value);
+        return new Completion(people, peopleId, items, itemsId, failure, cursor, dismissed, value, replies);
+    }
+
+    Completion withReplies(SavedReplies value) {
+        return new Completion(people, peopleId, items, itemsId, failure, cursor, dismissed, search, value);
     }
 
     /**

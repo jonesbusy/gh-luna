@@ -19,6 +19,6 @@
   │                                                                          │
   │                                                                          │
   │                                                                          │
-  │ ctrl+s done, then enter to post · enter new line · esc back              │
+  │ ctrl+s done, then enter to post · ctrl+r replies · esc back              │
   ╰──────────────────────────────────────────────────────────────────────────╯
   ctrl+s  done  tab  review or now  ↑↓←→  move  esc  cancel             ✓ 13:00

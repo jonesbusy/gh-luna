@@ -21,4 +21,4 @@
 │ │                                                                          │ │
 │ │ ctrl+s done, then enter to save · enter new line · esc cancel            │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  ctrl+s  done  enter  new line  ↑↓←→  move  esc  cancel                ✓ 13:00
+  ctrl+s  done  ctrl+r  saved replies  ↑↓←→  move  esc  cancel          ✓ 13:00

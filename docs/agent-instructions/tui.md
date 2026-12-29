@@ -111,7 +111,9 @@
   `Completion`: `Completion.wordAt` finds the `@` or `#` word under the cursor, `AppState.completionOffer` filters the
   participants and the assignable users (`Effect.LoadAssignees`, answered by `onAssignees` with the completion's own
   id) or the issues and pull requests (`Effect.LoadReferences`, `onReferences`), each read once per editor, and
-  `AppModel.completionKey` gives the arrows, Enter, Tab and Esc to the list while it has choices (none while the composer's Ctrl+P preview shows). On the overview of a clone,
+  `AppModel.completionKey` gives the arrows, Enter, Tab and Esc to the list while it has choices (none while the composer's Ctrl+P preview shows). Ctrl+R
+  opens `Completion.replies` (`SavedReplies`) in the same editors: while open it takes every key and what is typed
+  (`AppModel.savedRepliesKey`, `paste`), and hides the mentions and references. On the overview of a clone,
   one popup at a time (`RepoPopup`): the branch picker (`b`, which offers a typed name no branch has as
   `CREATE_BRANCH`; `space` there marks branches in `Branches.marked`; `Delete` fills `Branches.deletion`
   with one `Branches.Choice` per way to delete the marked branches or the one under the cursor,

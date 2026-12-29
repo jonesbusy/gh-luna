@@ -612,6 +612,17 @@ class KeyMapTest {
     }
 
     @Test
+    void ctrlRListsTheSavedRepliesInAnEditorOnly() {
+        KeyEvent ctrlR = KeyEvent.ofChar('r', KeyModifiers.CTRL);
+        assertEquals(Command.SAVED_REPLIES, KeyMap.actionFor(ctrlR, KeyMap.Mode.EDIT));
+        for (KeyMap.Mode mode : KeyMap.Mode.values()) {
+            if (mode != KeyMap.Mode.EDIT) {
+                assertEquals(Command.NONE, KeyMap.actionFor(ctrlR, mode), mode.name());
+            }
+        }
+    }
+
+    @Test
     void ctrlAMarksEveryRowWhileBrowsingAndIsTextInAnEditor() {
         KeyEvent ctrlA = KeyEvent.ofChar('a', KeyModifiers.CTRL);
         assertEquals(Command.MARK_ALL, KeyMap.actionFor(ctrlA, KeyMap.Mode.BROWSE));

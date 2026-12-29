@@ -79,6 +79,7 @@ import io.github.jonesbusy.ghluna.github.Reviewers;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
+import io.github.jonesbusy.ghluna.github.SavedReply;
 import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Stack;
 import io.github.jonesbusy.ghluna.github.StackClient;
@@ -6185,6 +6186,11 @@ public final class AppView {
         if (state.completionOffer().filter(Completion.Offer::picking).isPresent()) {
             return KeyMap.COMPLETION_HINTS;
         }
+        if (state.savedReplies().isPresent()) {
+            return state.savedReplies().get().chosen().isPresent()
+                    ? KeyMap.SAVED_REPLY_HINTS
+                    : KeyMap.NO_SAVED_REPLY_HINTS;
+        }
         if (state.repoPopup().isPresent()) {
             List<KeyMap.Hint> popupHints = switch (state.repoPopup().get()) {
                 case RepoPopup.DefaultBranch _ -> KeyMap.CHOICE_HINTS;
@@ -6437,7 +6443,7 @@ public final class AppView {
                     if (compose.running().isPresent()) {
                         yield List.of(new KeyMap.Hint("q", "quit"));
                     }
-                    yield compose.reviewable() ? KeyMap.REVIEW_COMPOSE_HINTS : KeyMap.COMPOSE_HINTS;
+                    yield compose.reviewable() ? KeyMap.REVIEW_COMPOSE_HINTS : KeyMap.REVIEW_REPLY_HINTS;
                 }
                 case PullPopup.Review review -> {
                     if (review.proposed()) {
@@ -8514,7 +8520,7 @@ public final class AppView {
                         + (body.changed() ? " · edited" : ""),
                 edit,
                 choiceLines(offer, body.completion(), width),
-                footer,
+                replyKeys(body.completion()).orElse(footer),
                 width,
                 height);
     }
@@ -8548,7 +8554,12 @@ public final class AppView {
         } else if (compose.previewing()) {
             footer = line(" ctrl+p source · ctrl+s done, then enter to post", theme.label());
         } else {
-            footer = line(" ctrl+s done, then enter to post · ctrl+p preview · esc cancel", theme.label());
+            String keys = " ctrl+s done, enter posts · ctrl+p preview · ctrl+r replies · esc cancel";
+            footer = line(
+                    CharWidth.of(keys) <= readerTextWidth(width)
+                            ? keys
+                            : " ctrl+s done, then enter to post · ctrl+p preview · esc cancel",
+                    theme.label());
         }
         if (compose.previewing()) {
             return previewDialog(compose, what, links, footer, width, height);
@@ -8558,7 +8569,7 @@ public final class AppView {
                 what + " · line " + (edit.row() + 1) + " of " + edit.lines().size() + " · Markdown",
                 edit,
                 choiceLines(offer, compose.completion(), width),
-                footer,
+                replyKeys(compose.completion()).orElse(footer),
                 width,
                 height);
     }
@@ -8595,6 +8606,9 @@ public final class AppView {
      * reversed, with a rule above them. A list still read or unreadable says so.
      */
     private List<Line> choiceLines(Optional<Completion.Offer> offer, Completion completion, int width) {
+        if (completion.replies().open()) {
+            return replyLines(completion.replies(), Math.max(1, bodyTextWidth(width)));
+        }
         if (offer.isEmpty()) {
             return List.of();
         }
@@ -8632,6 +8646,51 @@ public final class AppView {
                                     ? " Reading the issues and pull requests…"
                                     : " Looking for more on GitHub…",
                     theme.label()));
+        }
+        return rows;
+    }
+
+    /** The keys of the open saved replies, in place of the editor's own on its last row. */
+    private Optional<Line> replyKeys(Completion completion) {
+        SavedReplies replies = completion.replies();
+        if (!replies.open()) {
+            return Optional.empty();
+        }
+        return Optional.of(line(
+                replies.chosen().isPresent()
+                        ? " enter insert · ↑↓ choose · type filter · esc close"
+                        : " esc close list",
+                theme.label()));
+    }
+
+    /** The saved replies under a rule that shows the filter: each title, then the start of its text. */
+    private List<Line> replyLines(SavedReplies replies, int room) {
+        List<Line> rows = new ArrayList<>();
+        String heading = "── Saved replies" + (replies.filter().isEmpty() ? "" : " · " + replies.filter()) + " ";
+        rows.add(line(
+                " " + fit(heading, room).stripTrailing() + " " + "─".repeat(Math.max(0, room - CharWidth.of(heading))),
+                theme.label()));
+        List<SavedReply> shown = replies.shown();
+        if (replies.failure().isPresent()) {
+            Span mark = Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold());
+            for (Line row : wrap(Line.from(Span.raw(replies.failure().get())), room - 3)) {
+                List<Span> spans = new ArrayList<>(row.spans());
+                spans.addFirst(rows.size() == 1 ? mark : Span.raw("   "));
+                rows.add(Line.from(spans));
+            }
+        } else if (replies.read().isEmpty()) {
+            rows.add(line(" Reading your saved replies…", theme.label()));
+        } else if (shown.isEmpty()) {
+            rows.add(line(
+                    replies.filter().isEmpty()
+                            ? " You have none: write them at github.com/settings/replies"
+                            : " No saved reply matches",
+                    theme.label()));
+        }
+        int start = windowStart(shown.size(), replies.cursor(), Completion.ROWS);
+        for (int index = start; index < Math.min(shown.size(), start + Completion.ROWS); index++) {
+            SavedReply reply = shown.get(index);
+            rows.add(choiceLine(reply.title(), reply.body(), index == replies.cursor(), room));
         }
         return rows;
     }
@@ -8826,7 +8885,7 @@ public final class AppView {
         if (!offered.isEmpty()) {
             elements.add(lines(offered, offered.size()));
         }
-        elements.add(lineElement(footer));
+        elements.add(lineElement(replyKeys(draft.completion()).orElse(footer)));
         String name = draft.template().isBlank() ? "" : " · " + draft.template().name();
         return popup(" " + newIssueTitle(issue, repo) + name + " ", elements)
                 .width(readerWidth(width))
@@ -8930,12 +8989,13 @@ public final class AppView {
                 .spans());
         base.add(Span.styled("  from " + pull.head(), theme.label()));
         elements.add(lineElement(Line.from(base)));
-        elements.add(lineElement(formFooter(
+        Line footer = formFooter(
                 pull.running().isPresent(),
                 "Opening the pull request",
                 message.discarding(),
                 pull.note(),
-                " ctrl+s done, then enter to open · tab next field · esc back")));
+                " ctrl+s done, then enter to open · tab next field · esc back");
+        elements.add(lineElement(replyKeys(message.completion()).orElse(footer)));
         return popup(heading, elements).width(readerWidth(width)).length(height - 2);
     }
 
@@ -9890,16 +9950,23 @@ public final class AppView {
         String header = " " + where + goes + " · line " + (edit.row() + 1) + " of "
                 + edit.lines().size() + " · Markdown";
         String keys = compose.editing().isPresent()
-                ? " ctrl+s done, then enter to save · enter new line · esc back"
+                ? " ctrl+s done, then enter to save · ctrl+r replies · esc back"
                 : compose.toReview()
-                        ? " ctrl+s keeps it for your review · enter new line · esc back"
-                        : " ctrl+s done, then enter to post · enter new line · esc back";
+                        ? " ctrl+s keeps it for your review · ctrl+r replies · esc back"
+                        : " ctrl+s done, then enter to post · ctrl+r replies · esc back";
         Line footer = formFooter(
                 compose.running().isPresent(), "Posting the comment", compose.discarding(), compose.note(), keys);
         String title = compose.editing().isPresent() || compose.amending().isPresent()
                 ? " Edit your review comment "
                 : compose.replying().isPresent() ? " Reply " : " Review comment ";
-        return textDialog(title, header, edit, choiceLines(offer, compose.completion(), width), footer, width, height);
+        return textDialog(
+                title,
+                header,
+                edit,
+                choiceLines(offer, compose.completion(), width),
+                replyKeys(compose.completion()).orElse(footer),
+                width,
+                height);
     }
 
     /** The review popup: the event Tab picks, the comments it sends, then the summary being written. */
@@ -9920,13 +9987,13 @@ public final class AppView {
                 "Sending the review",
                 review.discarding(),
                 review.note(),
-                " tab event · ctrl+s done, then enter to send · enter new line · esc back");
+                " tab event · ctrl+s done, then enter to send · ctrl+r replies · esc back");
         return textDialog(
                 " Review #" + pull.number() + " ",
                 header,
                 edit,
                 choiceLines(offer, review.completion(), width),
-                footer,
+                replyKeys(review.completion()).orElse(footer),
                 width,
                 height);
     }

@@ -5,7 +5,8 @@
 │Scopes         repo, read:org                                                 │
 │Missing        ! workflow: run a workflow                                     │
 │               ! delete_repo: delete a fork                                   │
-│               gh auth refresh -s workflow,delete_repo                        │
+│               ! read:user: insert a saved reply                              │
+│               gh auth refresh -s workflow,delete_repo,read:user              │
 │Security       ✓ $ reads the alerts and advisories (repo covers them)         │
 │Rate limits                                                                   │
 │REST           ✓ 4,990 of 5,000 left · resets in 42 min                       │
@@ -20,5 +21,4 @@
 │               ✓ 5h: 82% left · resets in 3h 20m                              │
 │               ✓ week: 61% left · resets in 4d 2h                             │
 │OpenCode       not installed                                                  │
-│pi             ! no answer to --version · /usr/bin/pi                         │
 ╰──────────────────────────────────────────────────────────────────────────────╯

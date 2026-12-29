@@ -116,6 +116,44 @@ fragment Pins on ProfileOwner {
         return n.isNumber() ? n.asInt() : null;
     }
 
+    /** Pages of saved replies read at most, 100 on each. */
+    static final int REPLY_PAGES = 5;
+
+    private static final String REPLIES_QUERY = """
+query($after:String) {
+ viewer {savedReplies(first:100,after:$after) {
+ pageInfo{hasNextPage endCursor} nodes{title body}
+ }}
+}
+""";
+
+    /**
+     * Blocking. The signed-in user's saved replies, the last updated first, as GitHub orders them. A classic token needs
+     * the {@code read:user} scope, which a {@code gh} login does not have by default: the refusal says how to add it.
+     */
+    public List<SavedReply> savedReplies() throws IOException {
+        List<SavedReply> replies = new ArrayList<>();
+        var variables = GitHubHttp.JSON.createObjectNode();
+        for (int page = 0; page < REPLY_PAGES; page++) {
+            var reply = http.graphqlReply(REPLIES_QUERY, variables);
+            for (var error : reply.path("errors")) {
+                if (text(error, "type").equals("INSUFFICIENT_SCOPES")) {
+                    throw new IOException("the token needs the read:user scope. Run gh auth refresh -s read:user");
+                }
+            }
+            GitHubHttp.refuseErrors(reply, "GitHub refused the saved replies");
+            var found = reply.path("data").path("viewer").path("savedReplies");
+            for (var node : found.path("nodes")) {
+                replies.add(new SavedReply(text(node, "title"), text(node, "body")));
+            }
+            if (!found.path("pageInfo").path("hasNextPage").asBoolean()) {
+                break;
+            }
+            variables.put("after", text(found.path("pageInfo"), "endCursor"));
+        }
+        return List.copyOf(replies);
+    }
+
     public record Contributions(int total, List<Integer> weeks, boolean restricted) {}
 
     public Contributions contributions(String login) throws IOException {

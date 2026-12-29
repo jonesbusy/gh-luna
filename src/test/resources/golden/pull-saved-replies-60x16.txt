@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls 1  Issues  Actions  Releases  Agents
+╭ ╭ Comment ─────────────────────────────────────────────╮─╮
+│ │ New comment on #42 · line 1 of 1 · Markdown          │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+│ │                                                      │ │
+╰─│                                                      │─╯
+╭ │                                                      │─╮
+│ │ ── Saved replies ──────────────────────────────────  │ │
+╰─│  Thanks · Thank you! This will be in the next r...   │─╯
+╭ │› Duplicate · Already reported, see the issue li...   │─╮
+│ │  感谢 and a title that ... · Merci                   │ │
+│ │ enter insert · ↑↓ choose · type filter · esc close   │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  enter  insert  ↑↓  choose  type  filter  esc  close list ✓

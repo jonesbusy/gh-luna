@@ -425,6 +425,8 @@
   shown, not with the repository.
 - The references offered after `#` in an editor are one search, `GET /search/issues?q=repo:{repo}` sorted by update,
   100 items, not saved (`WorkClient.references`); the mentions after `@` reuse `PullClient.assignable`.
+- The saved replies of `Ctrl+R` are GraphQL `viewer.savedReplies` (`ProfileClient.savedReplies`), read once per editor and
+  never saved. A classic token needs `read:user`: `INSUFFICIENT_SCOPES` becomes the `gh auth refresh` command.
 - Rate and abuse limits fail fast: `GitHubHttp` neither waits for them nor retries. Do not add a retry loop that blocks
   the UI.
 - Saved lists: `ListCache` keeps the response body of each list per account, in the user's cache folder. `PagedList`
