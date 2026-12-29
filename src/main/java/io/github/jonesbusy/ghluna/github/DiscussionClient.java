@@ -28,7 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * The discussions of a repository, read-only. GraphQL only: REST's list ignores its order, state and category, and
+ * The discussions of a repository. GraphQL only: REST's list ignores its order, state and category, and
  * starts with the oldest ones.
  */
 @Singleton
@@ -52,7 +52,7 @@ public class DiscussionClient {
 
     private static final String COMMENT_FIELDS = """
             id databaseId url createdAt body isAnswer isMinimized minimizedReason deletedAt
-            upvoteCount viewerHasUpvoted viewerCanMinimize viewerCanDelete
+            upvoteCount viewerHasUpvoted viewerCanReact viewerCanUpvote viewerCanMinimize viewerCanDelete
             author { login }
             reactionGroups { content viewerHasReacted reactors { totalCount } }""";
 
@@ -267,7 +267,7 @@ public class DiscussionClient {
                   repository(owner: $owner, name: $name) {
                     discussion(number: $number) {
                       %s
-                      body stateReason activeLockReason viewerHasUpvoted
+                      body stateReason activeLockReason viewerHasUpvoted viewerCanReact viewerCanUpvote viewerCanSubscribe viewerSubscription
                       reactionGroups { content viewerHasReacted reactors { totalCount } }
                       poll {
                         question totalVoteCount
@@ -366,7 +366,8 @@ public class DiscussionClient {
                 node.path("isAnswer").asBoolean(false),
                 node.hasNonNull("deletedAt"),
                 replies,
-                replyCount);
+                replyCount,
+                permissions(node));
     }
 
     private static DiscussionDetail detail(JsonNode node) {
@@ -387,7 +388,10 @@ public class DiscussionClient {
                 Optional.of(reason).filter(words -> discussion.closed() && !words.isEmpty()),
                 new Lock(discussion.locked(), LockReason.ofGraphql(text(node, "activeLockReason"))),
                 node.path("viewerHasUpvoted").asBoolean(false),
-                poll(node.path("poll")));
+                poll(node.path("poll")),
+                permissions(node),
+                node.path("viewerCanSubscribe").asBoolean(false),
+                Subscription.of(text(node, "viewerSubscription")));
     }
 
     private static Optional<DiscussionDetail.Poll> poll(JsonNode node) {
@@ -500,5 +504,32 @@ public class DiscussionClient {
     private static String login(JsonNode author) {
         String login = text(author, "login");
         return login.isEmpty() ? GHOST : login;
+    }
+
+    private static DiscussionDetail.Permissions permissions(JsonNode node) {
+        return new DiscussionDetail.Permissions(
+                node.path("viewerCanReact").asBoolean(false),
+                node.path("viewerCanUpvote").asBoolean(false));
+    }
+
+    public record Vote(int count, boolean mine, boolean canUpvote) {}
+
+    public Vote upvote(String id, boolean add) throws IOException {
+        String field = add ? "addUpvote" : "removeUpvote";
+        JsonNode subject = http.graphql("""
+                mutation($id: ID!) {
+                  %s(input: {subjectId: $id}) { subject { upvoteCount viewerHasUpvoted viewerCanUpvote } }
+                }
+                """.formatted(field), Map.of("id", id))
+                .path("data")
+                .path(field)
+                .path("subject");
+        if (!subject.path("upvoteCount").isInt()
+                || !subject.path("viewerHasUpvoted").isBoolean())
+            throw new IOException("GitHub did not return the vote. Refresh with r");
+        return new Vote(
+                subject.path("upvoteCount").asInt(),
+                subject.path("viewerHasUpvoted").asBoolean(),
+                subject.path("viewerCanUpvote").asBoolean(false));
     }
 }

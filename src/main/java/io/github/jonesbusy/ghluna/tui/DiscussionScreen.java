@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Conversation;
 import io.github.jonesbusy.ghluna.github.DiscussionComment;
 import io.github.jonesbusy.ghluna.github.DiscussionDetail;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -33,7 +34,22 @@ public record DiscussionScreen(
         Optional<String> failure,
         boolean signIn,
         int cursor,
-        Optional<AppState.OpenRepo.Note> note) {
+        Optional<AppState.OpenRepo.Note> note,
+        Edit edit) {
+    record Edit(Optional<PullPopup.React> picker, Optional<DiscussionOperation> proposed, long running) {
+        static final Edit NONE = new Edit(Optional.empty(), Optional.empty(), 0);
+
+        boolean active() {
+            return picker.isPresent() || proposed.isPresent() || running != 0;
+        }
+    }
+
+    DiscussionScreen editing(Edit value) {
+        return copy(next -> {
+            next.edit = value;
+            next.note = Optional.empty();
+        });
+    }
 
     /** What an entry of the conversation is. */
     enum Kind {
@@ -59,7 +75,8 @@ public record DiscussionScreen(
             boolean answer,
             boolean deleted,
             int replies,
-            int replyCount) {
+            int replyCount,
+            DiscussionDetail.Permissions permissions) {
 
         private static Entry of(DiscussionComment comment, Kind kind) {
             return new Entry(
@@ -72,13 +89,23 @@ public record DiscussionScreen(
                     comment.answer(),
                     comment.deleted(),
                     comment.replies().size(),
-                    comment.replyCount());
+                    comment.replyCount(),
+                    comment.permissions());
         }
     }
 
     static DiscussionScreen linked(long id, int number) {
         return new DiscussionScreen(
-                id, number, Optional.empty(), Optional.empty(), true, Optional.empty(), false, 0, Optional.empty());
+                id,
+                number,
+                Optional.empty(),
+                Optional.empty(),
+                true,
+                Optional.empty(),
+                false,
+                0,
+                Optional.empty(),
+                Edit.NONE);
     }
 
     static DiscussionScreen opening(long id, Discussion row) {
@@ -91,7 +118,8 @@ public record DiscussionScreen(
                 Optional.empty(),
                 false,
                 0,
-                Optional.empty());
+                Optional.empty(),
+                Edit.NONE);
     }
 
     /** A copy to change by name, so no two components can be swapped. */
@@ -101,6 +129,7 @@ public record DiscussionScreen(
         boolean loading = DiscussionScreen.this.loading;
         Optional<String> failure = DiscussionScreen.this.failure;
         boolean signIn = DiscussionScreen.this.signIn;
+        Edit edit = DiscussionScreen.this.edit;
         int cursor = DiscussionScreen.this.cursor;
         Optional<AppState.OpenRepo.Note> note = DiscussionScreen.this.note;
     }
@@ -117,7 +146,8 @@ public record DiscussionScreen(
                 next.failure,
                 next.signIn,
                 next.cursor,
-                next.note);
+                next.note,
+                next.edit);
     }
 
     /** The discussion with what GitHub last said of it. */
@@ -156,11 +186,12 @@ public record DiscussionScreen(
                     detail.description(),
                     detail.discussion().url(),
                     0,
-                    false,
+                    detail.upvoted(),
                     false,
                     false,
                     0,
-                    0));
+                    0,
+                    detail.permissions()));
             conversation.comments().stream()
                     .sorted(Comparator.comparing(DiscussionComment::holdsAnswer)
                             .thenComparing(thread -> thread.comment().createdAt())
@@ -247,5 +278,23 @@ public record DiscussionScreen(
             next.signIn = true;
             next.loading = false;
         });
+    }
+
+    Optional<Entry> actionable() {
+        return loading
+                ? Optional.empty()
+                : selected().filter(entry -> !entry.deleted() && !entry.id().isBlank());
+    }
+
+    Optional<DiscussionOperation.Watch> watch() {
+        return conversation
+                .filter(read -> !loading
+                        && read.detail().canSubscribe()
+                        && !read.detail().discussion().id().isBlank())
+                .map(read -> new DiscussionOperation.Watch(
+                        read.detail().discussion().id(),
+                        read.detail().subscription().orElse(Subscription.UNSUBSCRIBED) == Subscription.SUBSCRIBED
+                                ? Subscription.UNSUBSCRIBED
+                                : Subscription.SUBSCRIBED));
     }
 }

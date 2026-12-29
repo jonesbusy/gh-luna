@@ -317,6 +317,15 @@ public final class AppView {
         if (confirm.isPresent()) {
             return stack(screen, confirm.get());
         }
+        if (state.screen() == Screen.REPOSITORY
+                && state.open()
+                        .work()
+                        .discussion()
+                        .filter(screenState -> screenState.edit().picker().isPresent())
+                        .isPresent()) {
+            var discussion = state.open().work().discussion().get();
+            return stack(screen, reactDialog(discussion.edit().picker().get(), discussion.number(), width));
+        }
         if (state.upstream().isPresent()) {
             return stack(
                     screen,
@@ -6058,7 +6067,14 @@ public final class AppView {
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();
             if (!state.open().work().detailOpen()) {
-                return withReaderLinks(KeyMap.READER_HINTS, reader, state.open(), width);
+                var hints = new ArrayList<>(KeyMap.READER_HINTS);
+                if (state.open()
+                        .work()
+                        .discussion()
+                        .flatMap(DiscussionScreen::actionable)
+                        .filter(entry -> entry.permissions().react())
+                        .isPresent()) hints.add(1, new KeyMap.Hint("+", "react"));
+                return withReaderLinks(hints, reader, state.open(), width);
             }
             if (reader.description()) {
                 Optional<PullOperation> lock = state.open().work().detail().flatMap(AppView::lockOffer);
@@ -6506,13 +6522,16 @@ public final class AppView {
                 return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
             if (open.work().discussion().isPresent()) {
-                if (open.work().discussion().get().row().isEmpty()
+                var discussion = open.work().discussion().get();
+                var hints = KeyMap.discussionHints(discussion);
+                if (discussion.row().isEmpty()
+                        && !discussion.edit().active()
                         && open.work().returnRepo().isPresent()) {
-                    return KeyMap.DISCUSSION_HINTS.stream()
+                    return hints.stream()
                             .map(h -> h.key().equals("esc") ? new KeyMap.Hint("esc", "back to discussion") : h)
                             .toList();
                 }
-                return KeyMap.DISCUSSION_HINTS;
+                return hints;
             }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
@@ -7339,7 +7358,7 @@ public final class AppView {
             case PullPopup.Merge merge -> mergeDialog(merge, (PullScreen) detail, width);
             case PullPopup.CleanUp cleanUp -> agentView.cleanUpDialog(cleanUp, detail.number(), width, height);
             case PullPopup.Moderate moderate -> moderateDialog(moderate, detail, width);
-            case PullPopup.React react -> reactDialog(react, detail, width);
+            case PullPopup.React react -> reactDialog(react, detail.number(), width);
             case PullPopup.Copilot copilot -> copilotDialog(copilot, detail, width);
             // Only a pull request has a branch to update
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
@@ -7438,7 +7457,12 @@ public final class AppView {
         } else if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
             RepoWork work = open.work();
-            if (work.popup().orElse(null) instanceof RepoPopup.NewIssue issue
+            if (work.discussion()
+                    .filter(screen -> screen.edit().proposed().isPresent())
+                    .isPresent()) {
+                var discussion = work.discussion().get();
+                question.add(questionLine(discussion.edit().proposed().get().question(discussion.number())));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.NewIssue issue
                     && issue.proposed()
                     && issue.draft().isPresent()) {
                 RepoPopup.NewIssue.Draft draft = issue.draft().get();
@@ -8005,7 +8029,7 @@ public final class AppView {
      * The reaction popup: what it is on and how it starts, then GitHub's eight reactions, the user's own ticked, with
      * how many each has. A tick the user changed is marked + or -.
      */
-    private Element reactDialog(PullPopup.React react, DetailScreen detail, int width) {
+    private Element reactDialog(PullPopup.React react, int number, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         Comment comment = react.comment();
@@ -8059,7 +8083,7 @@ public final class AppView {
                 Span.styled(" esc ", theme.keyChip()),
                 Span.styled(" cancel", theme.keyLabel())))));
         String what = react.description() ? " React to the description of #" : " React to a comment on #";
-        return popup(what + detail.number() + " ", rows).width(dialogWidth).length(rows.size() + 2);
+        return popup(what + number + " ", rows).width(dialogWidth).length(rows.size() + 2);
     }
 
     /**

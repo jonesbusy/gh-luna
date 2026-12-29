@@ -238,7 +238,9 @@
   typed is a qualifier. GitHub searches the default branch only, whole words only, 1000 results at most, and finds nothing
   in a fork: `History.searchable` says where it may be asked. The commits of the matching tags are one GraphQL query
   (`CommitClient.commitsBySha`).
-- Discussions are read only, in `DiscussionClient`, with GraphQL: REST's `/repos/{repo}/discussions` ignores its order,
+- Discussions use GraphQL. After confirmation, `PullClient.react` and `PullClient.subscribe` use the node id,
+  and `DiscussionClient.upvote` reads the vote back from the mutation. Check viewer permissions on the selected
+  entry and subscription permission on the discussion. The list uses GraphQL: REST's `/repos/{repo}/discussions` ignores its order,
   state and category. Whether a repository has any comes with `GET /repos/{repo}` (`has_discussions`,
   `RepoInfo.Details.discussions`), so the tab costs no request of its own; unknown counts as none. `isAnswered` is null in
   a category that takes no answer, which is not "unanswered", and `author` is null for a deleted account. Pages of 100

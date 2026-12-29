@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Discussion;
+import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Conversation;
 import io.github.jonesbusy.ghluna.github.DiscussionComment;
 import io.github.jonesbusy.ghluna.github.DiscussionDetail;
@@ -21,6 +22,8 @@ import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Reaction;
 import io.github.jonesbusy.ghluna.github.ReactionTally;
+import io.github.jonesbusy.ghluna.github.Reactions;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -506,5 +509,137 @@ class DiscussionScreenTest {
                 Effects.find(model.update(Command.CLOSE_OVERLAY), Effect.LoadDiscussion.class)
                         .number());
         assertEquals("linked", on(model));
+    }
+
+    private static DiscussionComment allowed(DiscussionComment row) {
+        return new DiscussionComment(
+                row.comment(),
+                row.url(),
+                0,
+                false,
+                false,
+                false,
+                row.replies(),
+                row.replyCount(),
+                new DiscussionDetail.Permissions(true, true));
+    }
+
+    private static AppModel writable(Optional<Subscription> state) {
+        AppModel model = onTab();
+        DiscussionDetail detail = new DiscussionDetail(
+                ROW,
+                detail(Optional.empty()).description(),
+                Optional.empty(),
+                Lock.UNLOCKED,
+                false,
+                Optional.empty(),
+                new DiscussionDetail.Permissions(true, true),
+                true,
+                state);
+        var thread = allowed(comment("parent", 2, "Comment", allowed(comment("reply", 1, "Reply"))));
+        model.discussions().onDiscussion(open(model).requestId(), new Conversation(detail, List.of(thread), 1, false));
+        return model;
+    }
+
+    @Test
+    void reactionsOnDescriptionCommentAndReplyRequireConfirmation() {
+        for (String id : List.of("D_12", "parent", "reply")) {
+            AppModel model = writable(Optional.empty());
+            moveTo(model, id);
+            if (id.equals("reply")) model.update(Command.OPEN);
+            assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("+", "react")));
+            assertSame(Effect.NONE, model.update(Command.REACT));
+            assertTrue(frame(model).contains("React to"), frame(model));
+            model.update(Command.MARK);
+            assertSame(Effect.NONE, model.update(Command.OPEN));
+            assertTrue(frame(model).contains("thumbs up"), frame(model));
+            model.update(Command.CLOSE_OVERLAY);
+            assertTrue(screen(model).edit().picker().isPresent());
+            model.update(Command.OPEN);
+            var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            var diff = assertInstanceOf(DiscussionOperation.React.class, run.operation())
+                    .change();
+            assertEquals(id, diff.subjectId());
+            assertEquals(List.of(Reaction.THUMBS_UP), diff.added());
+            assertSame(Effect.NONE, model.update(Command.OPEN));
+            var result = new DiscussionOperation.Reacted(
+                    new Reactions(id, Map.of(Reaction.THUMBS_UP, 3), Set.of(Reaction.THUMBS_UP), true));
+            model.discussions().changed(run.requestId() + 1, result);
+            assertTrue(screen(model).edit().active());
+            model.discussions().changed(run.requestId(), result);
+            assertEquals(id, on(model));
+            assertEquals(
+                    3,
+                    screen(model).selected().orElseThrow().comment().reactions().count(Reaction.THUMBS_UP));
+            model.update(Command.REACT);
+            model.update(Command.OPEN);
+            var remove = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            assertEquals(
+                    List.of(Reaction.THUMBS_UP),
+                    assertInstanceOf(DiscussionOperation.React.class, remove.operation())
+                            .change()
+                            .removed());
+            model.discussions().failed(remove.requestId(), "Refused");
+            assertTrue(frame(model).contains("Refused"));
+        }
+    }
+
+    @Test
+    void votesFollowTheEntryAndUpdateTheList() {
+        for (String id : List.of("D_12", "parent", "reply")) {
+            var model = writable(Optional.empty());
+            moveTo(model, id);
+            for (boolean add : List.of(true, false)) {
+                assertTrue(AppView.hintsFor(model.state())
+                        .contains(new KeyMap.Hint("u", add ? "upvote" : "remove upvote")));
+                assertSame(Effect.NONE, model.update(Command.UPDATE));
+                var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+                var vote = assertInstanceOf(DiscussionOperation.Vote.class, run.operation());
+                assertEquals(id, vote.id());
+                assertEquals(add, vote.add());
+                model.discussions()
+                        .changed(
+                                run.requestId(),
+                                new DiscussionOperation.Voted(id, new DiscussionClient.Vote(add ? 6 : 5, add, !add)));
+                assertEquals(add, screen(model).selected().orElseThrow().upvoted());
+                assertEquals(
+                        id.equals("D_12") && add ? 6 : 5,
+                        tab(model).selected().orElseThrow().upvotes());
+            }
+        }
+    }
+
+    @Test
+    void subscriptionIsForTheDiscussionEvenFromAReply() {
+        for (var state : List.of(
+                Optional.<Subscription>empty(),
+                Optional.of(Subscription.IGNORED),
+                Optional.of(Subscription.SUBSCRIBED),
+                Optional.of(Subscription.UNSUBSCRIBED))) {
+            var model = writable(state);
+            moveTo(model, "reply");
+            boolean subscribe = !state.equals(Optional.of(Subscription.SUBSCRIBED));
+            assertTrue(AppView.hintsFor(model.state())
+                    .contains(new KeyMap.Hint("W", subscribe ? "subscribe" : "unsubscribe")));
+            assertSame(Effect.NONE, model.update(Command.WATCH));
+            var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            var watch = assertInstanceOf(DiscussionOperation.Watch.class, run.operation());
+            assertEquals("D_12", watch.id());
+            assertEquals(subscribe ? Subscription.SUBSCRIBED : Subscription.UNSUBSCRIBED, watch.state());
+            model.discussions().changed(run.requestId(), new DiscussionOperation.Watching(watch.state()));
+            assertTrue(AppView.hintsFor(model.state())
+                    .contains(new KeyMap.Hint("W", subscribe ? "unsubscribe" : "subscribe")));
+        }
+    }
+
+    @Test
+    void noActionsWithoutPermissions() {
+        var model = onDiscussion();
+        for (var command : List.of(Command.UPDATE, Command.WATCH, Command.REACT)) {
+            assertSame(Effect.NONE, model.update(command));
+            assertFalse(screen(model).edit().active());
+        }
+        assertFalse(AppView.hintsFor(model.state()).stream()
+                .anyMatch(h -> List.of("+", "u", "W").contains(h.key())));
     }
 }

@@ -219,6 +219,11 @@ public class PullClient {
             throw new IOException("You are already "
                     + (state == Subscription.SUBSCRIBED ? "subscribed" : "unsubscribed") + " to #" + number);
         }
+        subscribe(id, state);
+    }
+
+    public void subscribe(String id, Subscription state) throws IOException {
+        requireNodeId(id);
         http.graphql("""
                 mutation($id: ID!, $state: SubscriptionState!) {
                   updateSubscription(input: {subscribableId: $id, state: $state}) { subscribable { viewerSubscription } }

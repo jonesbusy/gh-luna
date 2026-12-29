@@ -144,6 +144,8 @@ shows what GitHub found beside the items it holds, in the tab's order. The tile 
 GitHub`). A tab that holds every item filters it here, with no search.
 
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
+GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
+including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.
 
 The [discussions tab](features.md#discussions) works the same way, with its own qualifiers. GitHub wants the whole name
 of a category: gh-luna completes a part of one (`category:design`) when a single category read so far holds it.

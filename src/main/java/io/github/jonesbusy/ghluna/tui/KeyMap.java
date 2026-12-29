@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
+import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.repo.RepoOperation;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import java.util.ArrayList;
@@ -2469,6 +2470,7 @@ public final class KeyMap {
                             new Hint("z W", "Lock or unlock the conversation; subscribe"),
                             new Hint("Y", "Remove the pull request's worktree"),
                             new Hint("v e l g C b B", "Diff, title, labels, Copilot, checks; B base"))),
+            new HelpSection("Discussions", List.of(new Hint("+ u W", "React, toggle an upvote, change subscription"))),
             new HelpSection(
                     "Inbox and feed",
                     List.of(
@@ -2866,5 +2868,23 @@ public final class KeyMap {
                 && codePoint != 0x7f
                 && Character.isDefined(codePoint)
                 && !Character.isISOControl(codePoint);
+    }
+
+    static List<Hint> discussionHints(DiscussionScreen screen) {
+        if (screen.edit().running() != 0) return List.of();
+        if (screen.edit().proposed().isPresent()) return CONFIRM_HINTS;
+        if (screen.edit().picker().isPresent()) return REACT_HINTS;
+        List<Hint> hints = new ArrayList<>(DISCUSSION_HINTS);
+        List<Hint> changes = new ArrayList<>();
+        screen.actionable().ifPresent(entry -> {
+            if (entry.permissions().react()) changes.add(new Hint("+", "react"));
+            if (entry.upvoted() || entry.permissions().upvote())
+                changes.add(new Hint("u", entry.upvoted() ? "remove upvote" : "upvote"));
+        });
+        screen.watch()
+                .ifPresent(watch -> changes.add(
+                        new Hint("W", watch.state() == Subscription.SUBSCRIBED ? "subscribe" : "unsubscribe")));
+        hints.addAll(2, changes);
+        return hints;
     }
 }

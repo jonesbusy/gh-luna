@@ -21,7 +21,19 @@ public record DiscussionComment(
         boolean answer,
         boolean deleted,
         List<DiscussionComment> replies,
-        int replyCount) {
+        int replyCount,
+        DiscussionDetail.Permissions permissions) {
+    public DiscussionComment(
+            Comment comment,
+            String url,
+            int upvotes,
+            boolean upvoted,
+            boolean answer,
+            boolean deleted,
+            List<DiscussionComment> replies,
+            int replyCount) {
+        this(comment, url, upvotes, upvoted, answer, deleted, replies, replyCount, DiscussionDetail.Permissions.NONE);
+    }
 
     public DiscussionComment {
         replies = List.copyOf(replies);
@@ -38,6 +50,6 @@ public record DiscussionComment(
     }
 
     DiscussionComment withReplies(List<DiscussionComment> value) {
-        return new DiscussionComment(comment, url, upvotes, upvoted, answer, deleted, value, replyCount);
+        return new DiscussionComment(comment, url, upvotes, upvoted, answer, deleted, value, replyCount, permissions);
     }
 }

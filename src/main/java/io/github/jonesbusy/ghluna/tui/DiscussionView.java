@@ -306,7 +306,14 @@ final class DiscussionView {
                 .ifPresent(lines::add);
         if (discussion.upvotes() > 0) {
             boolean mine = detail.map(DiscussionDetail::upvoted).orElse(false);
-            lines.add(view.field("Upvotes", discussion.upvotes() + (mine ? " · yours among them" : "")));
+            lines.add(
+                    mine
+                            ? view.field(
+                                    "Upvotes",
+                                    List.of(Span.styled(
+                                            discussion.upvotes() + " · yours among them",
+                                            Style.EMPTY.fg(theme.accent()).bold())))
+                            : view.field("Upvotes", Integer.toString(discussion.upvotes())));
         }
         lines.add(view.link(discussion.url()));
         return lines;

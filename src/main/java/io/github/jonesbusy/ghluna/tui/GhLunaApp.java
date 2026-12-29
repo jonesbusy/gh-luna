@@ -898,6 +898,13 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadMoreReleases load ->
                 background("gh-luna-more-releases", () -> loadMoreReleases(load));
             case AppModel.Effect.LoadDiscussions load -> background("gh-luna-discussions", () -> loadDiscussions(load));
+            case AppModel.Effect.RunDiscussion change ->
+                background(
+                        "gh-luna-discussion-change",
+                        () -> read(
+                                () -> changeDiscussion(change),
+                                result -> model.discussions().changed(change.requestId(), result),
+                                message -> model.discussions().failed(change.requestId(), message)));
             case AppModel.Effect.LoadDiscussion load -> background("gh-luna-discussion", () -> loadDiscussion(load));
             case AppModel.Effect.LoadMoreDiscussions load ->
                 background("gh-luna-more-discussions", () -> loadMoreDiscussions(load));
@@ -2662,6 +2669,23 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /** A discussion, reported as its comments arrive. */
+    private DiscussionOperation.Result changeDiscussion(AppModel.Effect.RunDiscussion change) throws IOException {
+        return switch (change.operation()) {
+            case DiscussionOperation.React react -> {
+                var diff = react.change();
+                pulls.react(diff.subjectId(), diff.added(), diff.removed());
+                yield new DiscussionOperation.Reacted(
+                        pulls.reactions(change.repo(), change.number(), Optional.of(diff.subjectId())));
+            }
+            case DiscussionOperation.Vote vote ->
+                new DiscussionOperation.Voted(vote.id(), discussions.upvote(vote.id(), vote.add()));
+            case DiscussionOperation.Watch watch -> {
+                pulls.subscribe(watch.id(), watch.state());
+                yield new DiscussionOperation.Watching(watch.state());
+            }
+        };
+    }
+
     private void loadDiscussion(AppModel.Effect.LoadDiscussion load) {
         try {
             discussions.discussion(
