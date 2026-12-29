@@ -19,6 +19,6 @@
 ╭ │ • Change 16                                                              │─╮
 │ │ No files · notes 1–16 of 44                                              │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · o browser · esc close                                        │ │
+│ │ ↑↓ scroll · o browser · / find · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

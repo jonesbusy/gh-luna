@@ -128,6 +128,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -1965,7 +1966,11 @@ public final class AppModel {
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
             case Action.Pick pick -> pick(pick);
-            case Action.OpenLink link -> link.mention() ? openPerson(link.url()) : openLink(link.url());
+            case Action.OpenLink link -> {
+                // The link may leave the text: coming back to it must not type into its search
+                stopFinding();
+                yield link.mention() ? openPerson(link.url()) : openLink(link.url());
+            }
             case Action.Paste paste -> paste(paste.text());
             case Action.ScrollReadme scroll -> scrollReadme(scroll.rows());
         };
@@ -2755,6 +2760,10 @@ public final class AppModel {
         Optional<TextLinks> textLinks = TextLinks.shown(state, width);
         if (textLinks.isPresent()) {
             return textLinksCommand(textLinks.get(), command, pageRows);
+        }
+        Optional<Effect> searched = textSearchCommand(command);
+        if (searched.isPresent()) {
+            return searched.get();
         }
         if (state.reader().isPresent()) {
             if (command == Command.EDIT_TITLE
@@ -6661,8 +6670,232 @@ public final class AppModel {
     }
 
     private Effect setReader(Optional<AppState.Reader> reader) {
+        boolean opens = state.reader().isEmpty() && reader.isPresent();
         state = state.withReader(reader);
+        if (opens) {
+            showFound();
+        } else if (reader.isEmpty()
+                && state.open() != null
+                && state.open().work().textSearch().inReader()) {
+            setTextSearch(TextSearch.NONE);
+        }
         return Effect.NONE;
+    }
+
+    // Text search
+
+    private Effect setTextSearch(TextSearch value) {
+        setOpen(state.open().withWork(state.open().work().withTextSearch(value)));
+        return Effect.NONE;
+    }
+
+    /**
+     * The keys of the search in a text: / types it, n and N go over its matches while it is set, and Esc clears it. Empty
+     * for any other key, and where the screen shows no text to search: the screen handles them.
+     */
+    private Optional<Effect> textSearchCommand(Command command) {
+        Optional<String> place = TextSearch.place(state);
+        if (place.isEmpty()) {
+            return Optional.empty();
+        }
+        Optional<TextSearch> shown = TextSearch.shown(state);
+        if (command == Command.START_FILTER) {
+            TextSearch search = shown.orElseGet(
+                    () -> new TextSearch(place.get(), "", true, state.reader().isPresent(), "", -1));
+            return Optional.of(setTextSearch(search.withTyping(true)));
+        }
+        if (shown.isEmpty()) {
+            return Optional.empty();
+        }
+        TextSearch search = shown.get();
+        if (search.typing()) {
+            return switch (command) {
+                case CLOSE_OVERLAY -> Optional.of(setTextSearch(TextSearch.NONE));
+                case OPEN -> {
+                    stopFinding();
+                    yield Optional.of(Effect.NONE);
+                }
+                case BACKSPACE -> Optional.of(find(search, withoutLast(search.keyword())));
+                case COMPLETE, FOLD, UNFOLD, NONE -> Optional.of(Effect.NONE);
+                default -> {
+                    stopFinding();
+                    yield Optional.empty();
+                }
+            };
+        }
+        return switch (command) {
+            case FORK -> Optional.of(findNext(search, true));
+            case SHOW_INBOX -> Optional.of(findNext(search, false));
+            // A search of the conversation outlives the comment popup opened on one of its matches
+            case CLOSE_OVERLAY ->
+                state.reader().isPresent() && !search.inReader()
+                        ? Optional.empty()
+                        : Optional.of(setTextSearch(TextSearch.NONE));
+            default -> Optional.empty();
+        };
+    }
+
+    /** Ends the typing of a search: the keyword stays, and one left empty goes. */
+    private void stopFinding() {
+        TextSearch.shown(state)
+                .filter(TextSearch::typing)
+                .ifPresent(search ->
+                        setTextSearch(search.keyword().isBlank() ? TextSearch.NONE : search.withTyping(false)));
+    }
+
+    /**
+     * The text on screen as its search sees it.
+     *
+     * @param cursor the entry the cursor is on, 0 in a text of one entry
+     * @param row the first row in view of a text that scrolls
+     * @param show brings a match in view: it scrolls there, or moves the cursor to its entry
+     */
+    private record Searched(
+            List<TextSearch.Source> sources,
+            CommentText.Links links,
+            int cursor,
+            int row,
+            Consumer<TextSearch.Spot> show) {
+
+        List<TextSearch.Spot> spots(String keyword) {
+            return TextSearch.spots(sources, links, keyword);
+        }
+    }
+
+    /** Called only where {@link TextSearch#place} names a text. */
+    private Searched searched() {
+        OpenRepo open = state.open();
+        CommentText.Links links = open.textLinks();
+        if (state.reader().isPresent()) {
+            AppState.Reader reader = state.reader().get();
+            Comment comment = reader.comment();
+            return searched(
+                    TextSearch.key(comment),
+                    comment.body(),
+                    links,
+                    AppView.readerRows(height),
+                    reader.scroll(),
+                    (row, last) -> setReader(Optional.of(reader.scrolled(row - reader.scroll(), last))));
+        }
+        int inner = width - AppView.TILE_COLUMNS;
+        if (open.work().detailOpen()) {
+            DetailScreen detail = open.work().detail().orElseThrow();
+            return new Searched(TextSearch.sources(detail, inner), links, detail.clampedCursor(), 0, spot -> {
+                if (spot.entry() != detail.clampedCursor()) {
+                    updateDetail(current -> current.withCursor(spot.entry()));
+                }
+            });
+        }
+        if (open.work().discussion().isPresent()) {
+            DiscussionScreen screen = open.work().discussion().get();
+            return new Searched(TextSearch.sources(screen, inner), links, screen.clampedCursor(), 0, spot -> {
+                int delta = spot.entry() - screen.clampedCursor();
+                if (delta != 0) {
+                    setOpen(state.open()
+                            .withWork(state.open().work().withDiscussion(Optional.of(screen.moved(delta)))));
+                }
+            });
+        }
+        return switch (state.repoPopup().orElseThrow()) {
+            case RepoPopup.ReleasePage page ->
+                searched(
+                        "",
+                        page.release().notes(),
+                        links,
+                        AppView.releaseNotesRows(height, page.release()),
+                        page.scroll(),
+                        // The arrows go on from the match, so they leave the files
+                        (row, last) -> setRepoPopup((page.onFiles() ? page.switched() : page).scrolledTo(row, last)));
+            case SecurityPopup security -> {
+                SecurityPopup.AlertPage page = security.page().orElseThrow();
+                yield searched(
+                        "",
+                        SecurityModel.alertDescription(page.alert(), AppView.readerTextWidth(width)),
+                        links,
+                        SecurityView.alertTextRows(height, page.alert()),
+                        page.scroll(),
+                        (row, last) -> setRepoPopup(security.withPage(Optional.of(page.scrolledTo(row, last)))));
+            }
+            case RepoPopup.File file ->
+                searched(
+                        "",
+                        file.text().orElseThrow(),
+                        open.links(file.path(), file.commit()),
+                        AppView.readerRows(height),
+                        file.scroll(),
+                        (row, last) -> setRepoPopup(file.scrolledTo(row, last)));
+            default -> throw new IllegalStateException("No text to search");
+        };
+    }
+
+    /** A text that scrolls: a match out of its {@code visible} rows comes to the middle of them. */
+    private Searched searched(
+            String key,
+            String body,
+            CommentText.Links links,
+            int visible,
+            int scroll,
+            BiConsumer<Integer, Integer> scrollTo) {
+        int textWidth = AppView.readerTextWidth(width);
+        return new Searched(List.of(new TextSearch.Source(key, body, textWidth)), links, 0, scroll, spot -> {
+            if (spot.row() < scroll || spot.row() >= scroll + visible) {
+                int last = CommentText.layout(body, textWidth, links).size() - visible;
+                scrollTo.accept(spot.row() - visible / 2, last);
+            }
+        });
+    }
+
+    /** The keyword changes: the search stays on the match it was on while it still holds, or goes to the next one. */
+    private Effect find(TextSearch search, String keyword) {
+        Searched text = searched();
+        List<TextSearch.Spot> before = text.spots(search.keyword());
+        int current = search.current(before, text.sources(), text.cursor());
+        List<TextSearch.Spot> spots = text.spots(keyword);
+        TextSearch next = search.withKeyword(keyword);
+        if (spots.isEmpty()) {
+            return setTextSearch(next.at("", -1));
+        }
+        int found = current < 0
+                ? TextSearch.from(spots, text.cursor(), text.row(), 0)
+                : TextSearch.from(
+                        spots,
+                        before.get(current).entry(),
+                        before.get(current).row(),
+                        before.get(current).column());
+        return showMatch(next, text, spots.get(found));
+    }
+
+    /** n and N: the match after or before the current one, or the cursor when none is. The ends of the text meet. */
+    private Effect findNext(TextSearch search, boolean forward) {
+        Searched text = searched();
+        List<TextSearch.Spot> spots = text.spots(search.keyword());
+        if (spots.isEmpty()) {
+            return Effect.NONE;
+        }
+        int current = search.current(spots, text.sources(), text.cursor());
+        int next = current >= 0
+                ? current + (forward ? 1 : -1)
+                : TextSearch.from(spots, text.cursor(), text.row(), 0) - (forward ? 0 : 1);
+        return showMatch(search, text, spots.get(Math.floorMod(next, spots.size())));
+    }
+
+    /** The comment popup opened from a searched conversation starts on the match it was on, or on its first one. */
+    private void showFound() {
+        Optional<TextSearch> search = TextSearch.shown(state);
+        if (search.isEmpty()) {
+            return;
+        }
+        Searched text = searched();
+        List<TextSearch.Spot> spots = text.spots(search.get().keyword());
+        if (!spots.isEmpty()) {
+            int current = search.get().current(spots, text.sources(), text.cursor());
+            showMatch(search.get(), text, spots.get(Math.max(0, current)));
+        }
+    }
+
+    private Effect showMatch(TextSearch search, Searched text, TextSearch.Spot spot) {
+        text.show().accept(spot);
+        return setTextSearch(search.at(text.sources().get(spot.entry()).key(), spot.match()));
     }
 
     /** The upstream popup takes the keys while it is open: it moves, pages, opens or closes, nothing else. */
@@ -7049,6 +7282,10 @@ public final class AppModel {
         }
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
+        Optional<TextSearch> finding = TextSearch.shown(state).filter(TextSearch::typing);
+        if (finding.isPresent()) {
+            return find(finding.get(), finding.get().keyword() + text);
+        }
         if (state.typingRepoName()) {
             // A GitHub name has no spaces: the name is typed as letters, digits and - . _ /
             boolean nameCharacter = isLoginCharacter(codePoint) || codePoint == '/';

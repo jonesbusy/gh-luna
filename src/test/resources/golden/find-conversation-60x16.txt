@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues 1  Actions  Releases  Agents
+╭ Issue ───────────────────────────────────────────────────╮
+│ #7  Crash on start                                       │
+│ octocat/gh-luna · by bob · opened 2d ago                 │
+│ State     ● Open                                         │
+│ https://github.com/octocat/gh-luna/issues/7              │
+╰──────────────────────────────────────────────────────────╯
+╭ Conversation / needle 1 of 1 ────────────────────────────╮
+│ › alice · 10d ago ────────────────────────────────────── │
+│   │                                                      │
+│   │ … 28 earlier lines                                   │
+│   │ • Change 29                                          │
+│   │ • Change 30 about the needle                         │
+│   │ … 12 more lines                                      │
+╰──────────────────────────────────────────────────────────╯
+  n  next  N  previous  esc  clear  ?  help  q  quit       ✓

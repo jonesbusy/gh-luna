@@ -572,7 +572,8 @@ public record AppState(
 
     /** Whether the list on screen takes typed text: the keys are then the keyword, not commands. */
     public boolean filtering() {
-        if (pickingBranch()
+        if (TextSearch.shown(this).filter(TextSearch::typing).isPresent()
+                || pickingBranch()
                 || repoPopup()
                         .filter(RepoPopup.GitHubBranches.class::isInstance)
                         .isPresent()

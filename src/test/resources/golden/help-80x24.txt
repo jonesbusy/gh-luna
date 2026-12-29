@@ -3,22 +3,22 @@
 │ › ● #42 │↑ ↓ j k J K Move; J links, K relationships, S [ ] stack   │      3h │
 │   ● #43 │PgUp PgDn   Page, or dashboard tile; Home End: first, last│      3h │
 │   ● #5  │← →         Fold or unfold a group or folder              │s     3h │
-╰─────────│tab         Next tab (agents too); shift+tab goes back    │─────────╯
-╭ Review r│1 to 6      Overview … releases; discussions, if enabled  │─────────╮
-│ None    │d N F ; p   Dashboard, inbox, feed, agents, repositories  │         │
-╰─────────│esc         Close, or leave a repository (back home)      │─────────╯
-╭ Assigned│? q         Help; quit after a question (ctrl+c: at once) │─────────╮
-│   ● #7  │!           Doctor: token, scopes, rate limits and tools  │s     1d │
-│   ● #8  │: ; n a     Ask in a clone; agents (n asks); diff thread  │      1d │
-│   ● #9  │tab ctrl+o  Agent popup: read/write (Herdr); model        │      1d │
-│   … 1 mo│Open and change                                           │         │
-╰─────────│enter       Open, read, toggle a folder, or confirm       │─────────╯
-╭ Reviewed│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╮
-│   ● #100│L           Overview: the repository's topics             │s     3h │
-╰─────────│$           Security alerts; x dismisses, O copies link   │─────────╯
-╭ Selected│y           Copy a commit's hash or an alert's id         │─────────╮
-│ #42  Cha│i           Overview: git details; assign yourself        │         │
-│ open · p│I           Overview: commits over time, top committers   │go       │
-│ https://│u U b w P   Pull; default branch; branch, reset, push     │         │
-╰─────────│z E Y       Stashes, remotes, worktrees and their agents  │─────────╯
+╰─────────│/ n N       In a text: find; next, previous match         │─────────╯
+╭ Review r│tab         Next tab (agents too); shift+tab goes back    │─────────╮
+│ None    │1 to 6      Overview … releases; discussions, if enabled  │         │
+╰─────────│d N F ; p   Dashboard, inbox, feed, agents, repositories  │─────────╯
+╭ Assigned│esc         Close, or leave a repository (back home)      │─────────╮
+│   ● #7  │? q         Help; quit after a question (ctrl+c: at once) │s     1d │
+│   ● #8  │!           Doctor: token, scopes, rate limits and tools  │      1d │
+│   ● #9  │: ; n a     Ask in a clone; agents (n asks); diff thread  │      1d │
+│   … 1 mo│tab ctrl+o  Agent popup: read/write (Herdr); model        │         │
+╰─────────│Open and change                                           │─────────╯
+╭ Reviewed│enter       Open, read, toggle a folder, or confirm       │─────────╮
+│   ● #100│o O ] l T V GitHub, copy, a link, history, tags, select   │s     3h │
+╰─────────│L           Overview: the repository's topics             │─────────╯
+╭ Selected│$           Security alerts; x dismisses, O copies link   │─────────╮
+│ #42  Cha│y           Copy a commit's hash or an alert's id         │         │
+│ open · p│i           Overview: git details; assign yourself        │go       │
+│ https://│I           Overview: commits over time, top committers   │         │
+╰─────────│u U b w P   Pull; default branch; branch, reset, push     │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

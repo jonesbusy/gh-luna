@@ -19,6 +19,6 @@
 ╭ │ Fixes #7, see tamboui/tamboui#659 and f14d7de.                           │─╮
 │ │ No files · notes 27–42 of 42                                             │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · o browser · esc close                                        │ │
+│ │ ↑↓ scroll · o browser · / find · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  ]  link  enter  open  o  browser  esc  close  q  quit     ✓ 13:00

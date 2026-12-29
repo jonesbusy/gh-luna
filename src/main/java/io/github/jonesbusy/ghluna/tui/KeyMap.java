@@ -1428,6 +1428,34 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** While the text to find is typed. */
+    public static final List<Hint> FIND_HINTS = List.of(
+            new Hint("type", "to find"), new Hint("↑↓", "move"), new Hint("enter", "done"), new Hint("esc", "clear"));
+
+    /** The keys of a text or a conversation, with / before the last three: it drops first on a narrow bar. */
+    static List<Hint> withFind(List<Hint> hints) {
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(Math.max(0, next.size() - 2), new Hint("/", "find"));
+        return List.copyOf(next);
+    }
+
+    /** The same keys while a search is set: n and N go over its matches, and Esc clears it when {@code clears}. */
+    static List<Hint> withFound(List<Hint> hints, boolean clears) {
+        List<Hint> next = new ArrayList<>(List.of(new Hint("n", "next"), new Hint("N", "previous")));
+        if (clears) {
+            next.add(new Hint("esc", "clear"));
+        }
+        for (Hint hint : hints) {
+            boolean taken = hint.key().equals("n")
+                    || hint.key().equals("N")
+                    || clears && hint.key().equals("esc");
+            if (!taken) {
+                next.add(hint);
+            }
+        }
+        return List.copyOf(next);
+    }
+
     public static final Hint COPY_LINK_HINT = new Hint("O", "copy");
 
     /** ] and [ choose the links of a text, outside the comment popup, where Tab has another use. */
@@ -2501,6 +2529,7 @@ public final class KeyMap {
                             new Hint("↑ ↓ j k J K", "Move; J links, K relationships, S [ ] stack"),
                             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
                             new Hint("← →", "Fold or unfold a group or folder"),
+                            new Hint("/ n N", "In a text: find; next, previous match"),
                             new Hint("tab", "Next tab (agents too); shift+tab goes back"),
                             new Hint("1 to 6", "Overview … releases; discussions, if enabled"),
                             new Hint("d N F ; p", "Dashboard, inbox, feed, agents, repositories"),

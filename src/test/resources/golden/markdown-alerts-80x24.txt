@@ -19,6 +19,6 @@
 │ │ ┃ Deleting a clone cannot be undone.                                     │ │
 │ │                                                                          │ │
 │ │ │ A plain quote.                                                         │ │
-╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+╰─│ ↑↓ scroll · e edit · b blame · / find · esc close                        │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

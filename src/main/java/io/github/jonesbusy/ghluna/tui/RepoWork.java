@@ -21,6 +21,7 @@ import java.util.function.Consumer;
  * @param readme the README the overview shows beside the files: the clone's, or the one GitHub names for the branch
  * @param commits the commits of the last year on the default branch, for the overview
  * @param textLinks the list J opened over a text with links, which holds only in its place, as {@code link} does
+ * @param textSearch what {@code /} finds in a text, which holds only in its place too
  * @param conversation the agent's conversation the open item came from, while an item is open
  */
 public record RepoWork(
@@ -42,6 +43,7 @@ public record RepoWork(
         YearCommits commits,
         ChosenLink link,
         Optional<TextLinks> textLinks,
+        TextSearch textSearch,
         Optional<ConversationBack> conversation) {
 
     public RepoWork {
@@ -105,6 +107,7 @@ public record RepoWork(
                 YearCommits.UNREAD,
                 ChosenLink.NONE,
                 Optional.empty(),
+                TextSearch.NONE,
                 Optional.empty());
     }
 
@@ -128,6 +131,7 @@ public record RepoWork(
         YearCommits commits = RepoWork.this.commits;
         ChosenLink link = RepoWork.this.link;
         Optional<TextLinks> textLinks = RepoWork.this.textLinks;
+        TextSearch textSearch = RepoWork.this.textSearch;
         Optional<ConversationBack> conversation = RepoWork.this.conversation;
 
         RepoWork made() {
@@ -150,6 +154,7 @@ public record RepoWork(
                     commits,
                     link,
                     textLinks,
+                    textSearch,
                     conversation);
         }
     }
@@ -279,6 +284,11 @@ public record RepoWork(
     /** The list J opened over a text of the repository screen, of the issues and pull requests it links to. */
     public RepoWork withTextLinks(Optional<TextLinks> value) {
         return copy(next -> next.textLinks = value);
+    }
+
+    /** What {@code /} finds in a conversation, a release's notes, an alert's text or a Markdown file. */
+    RepoWork withTextSearch(TextSearch value) {
+        return copy(next -> next.textSearch = value);
     }
 
     public RepoWork withReleases(ReleasesTab value) {

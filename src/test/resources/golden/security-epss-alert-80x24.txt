@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · o browser · O copy · esc back                                │ │
+│ │ ↑↓ scroll · o browser · O copy · / find · esc back                       │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  x  dismiss  o  browser  O  copy  esc  back  q  quit     ⋯ loading

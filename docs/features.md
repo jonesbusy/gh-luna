@@ -81,6 +81,30 @@ Press `Enter` to search across repositories. Add `repo:owner/name` to search one
 Use the arrow keys to select an issue or pull request and `Enter` to open it. `Esc` returns to the same result.
 On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and `r` refreshes them.
 
+## Find in a text
+
+`/` finds a word or a phrase in what people wrote, wherever gh-luna shows it:
+
+- the conversation of a [pull request](#pull-requests), an [issue](#issues) or a [discussion](#discussions): the
+  description, the comments and the replies
+- the popup that reads one of them in full (`Enter`)
+- a [release](#releases)'s notes
+- the text of a [security alert or advisory](#security-alerts)
+- a Markdown file in the file viewer, the README included
+
+The first match shows while you type, from where you are in the text. `Enter` ends the typing, then `n` and `N` go to
+the next and the previous match, past the last one back to the first. Every match is bold and underlined, the current
+one reversed, with its place among them (`3 of 12`). Case is ignored, and a phrase is found where its paragraph wraps.
+
+In a conversation, a match moves the cursor to its entry, and an entry too long to show whole shows the lines around
+the match. `Enter` opens it in full on the same match, and `Esc` there comes back to the search. The text of a hidden
+comment is not searched, as it does not show. Only what is read is searched, with no call to GitHub: comments that
+arrive later join the matches.
+
+`Esc` clears the search before it goes back. Until then `n` and `N` belong to it: `n` writes no sub-issue and `N` does
+not open the inbox. On the overview, `/` [finds a file](#repositories) instead, also while the README tile has the keys:
+`Enter` opens the README in the viewer, where `/` finds text. Source files, diffs and logs have no such search.
+
 ## Inbox
 
 Your GitHub notifications, read and unread, newest first: the inbox you see on github.com/notifications. `N` opens it, and so does `Tab`
