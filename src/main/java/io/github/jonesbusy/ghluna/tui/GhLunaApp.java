@@ -45,6 +45,7 @@ import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
+import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
@@ -128,6 +129,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -163,6 +165,7 @@ public final class GhLunaApp extends ToolkitApp {
     private final ActionsClient actions;
     private final ReleasesClient releases;
     private final SecurityClient security;
+    private final DiscussionClient discussions;
     private final StackClient stacks;
     private final NotificationsClient notifications;
     private final FeedClient feed;
@@ -213,6 +216,7 @@ public final class GhLunaApp extends ToolkitApp {
             ActionsClient actions,
             ReleasesClient releases,
             SecurityClient security,
+            DiscussionClient discussions,
             StackClient stacks,
             NotificationsClient notifications,
             FeedClient feed,
@@ -244,6 +248,7 @@ public final class GhLunaApp extends ToolkitApp {
         this.actions = actions;
         this.releases = releases;
         this.security = security;
+        this.discussions = discussions;
         this.stacks = stacks;
         this.notifications = notifications;
         this.feed = feed;
@@ -892,6 +897,9 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadReleases load -> background("gh-luna-releases", () -> loadReleases(load));
             case AppModel.Effect.LoadMoreReleases load ->
                 background("gh-luna-more-releases", () -> loadMoreReleases(load));
+            case AppModel.Effect.LoadDiscussions load -> background("gh-luna-discussions", () -> loadDiscussions(load));
+            case AppModel.Effect.LoadMoreDiscussions load ->
+                background("gh-luna-more-discussions", () -> loadMoreDiscussions(load));
             case AppModel.Effect.LoadRelease load -> background("gh-luna-release", () -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
@@ -2620,6 +2628,29 @@ public final class GhLunaApp extends ToolkitApp {
         ReleasesTab.Paging paging = after;
         Optional<String> reason = failure;
         post(() -> model.onMoreReleases(load.requestId(), load.listsId(), answer, paging, reason));
+    }
+
+    /** The discussions, reported as their pages arrive, one after another. */
+    private void loadDiscussions(AppModel.Effect.LoadDiscussions load) {
+        AtomicInteger pages = new AtomicInteger();
+        try {
+            discussions.discussions(load.repo(), load.scope().closed(), load.pages(), listed -> {
+                int read = pages.incrementAndGet();
+                post(() -> model.discussions().onDiscussions(load.requestId(), listed, read));
+            });
+        } catch (SignInRequired needed) {
+            post(() -> model.discussions().onDiscussionsSignIn(load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.discussions().onDiscussionsFailure(load.requestId(), message));
+        }
+    }
+
+    private void loadMoreDiscussions(AppModel.Effect.LoadMoreDiscussions load) {
+        read(
+                () -> discussions.more(load.repo(), load.scope().closed(), load.after()),
+                found -> model.discussions().onMoreDiscussions(load.requestId(), found),
+                message -> model.discussions().onMoreDiscussionsFailure(load.requestId(), message));
     }
 
     private void loadRelease(AppModel.Effect.LoadRelease load) {

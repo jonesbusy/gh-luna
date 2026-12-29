@@ -12,6 +12,7 @@
 - [Comments](#comments)
 - [GitHub Actions](#github-actions)
 - [Releases](#releases)
+- [Discussions](#discussions)
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Coding agents](#coding-agents)
@@ -1090,6 +1091,25 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `Get-Clipboard` on Windows and under WSL, `wl-paste`, `xclip` or `xsel`), and the middle button pastes the primary
   selection in an editor (`wl-paste --primary`, `xclip` or `xsel`). Over SSH there is nothing to read, and the status
   line says to use the terminal's paste key. See [Copy and paste](keys.md#copy-and-paste).
+
+## Discussions
+
+- **Discussions tab (`6`):** the open discussions of the repository, the most recently updated first. The ones the
+  repository pins come before them, marked `pinned`. Each row has the number, the title, the category, the state, the
+  author (from about 100 columns), the comments without their replies, the upvotes and the age, with the selected
+  discussion in full underneath. The state is `answered` (`✓`), `unanswered` (`○`) in a category that takes answers,
+  `closed` (`–`) or `locked`; a discussion of another category (`●`) is neither answered nor unanswered. A deleted
+  account shows as `ghost`.
+- **Only where they are enabled:** the tab shows once GitHub said that the repository has discussions. Otherwise there
+  is no tab, `6` does nothing, and `Tab` goes from the releases to the overview. When a refresh finds them turned off
+  while you are on the tab, gh-luna goes back to the overview.
+- **Closed discussions:** `c` lists the closed ones too, or the open ones only again.
+- **Many discussions:** they are read when you first open the tab, 100 at a time. The tab counts every discussion GitHub
+  has, and the tile says how many are read (`100 of 2650`). Moving the cursor near the end reads the next 100; the
+  cursor stays on its discussion, and `r` reads again as many as you scrolled to. A page that cannot be read keeps the
+  ones before it, and says why.
+- **Links:** `o` opens the discussion under the cursor on GitHub, or the list when it is empty, and `O` copies that link.
+  The tab only reads.
 
 ## Security alerts
 

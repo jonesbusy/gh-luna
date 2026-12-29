@@ -793,6 +793,12 @@ class KeyMapTest {
     }
 
     @Test
+    void sixOpensTheDiscussionsAndIsTextInAFilter() {
+        assertEquals(Command.TAB_DISCUSSIONS, KeyMap.actionFor(KeyEvent.ofChar('6'), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type('6'), KeyMap.actionFor(KeyEvent.ofChar('6'), KeyMap.Mode.FILTER));
+    }
+
+    @Test
     void theReleasesTabOffersItsKeysBeforeRefresh() {
         List<String> keys = KeyMap.repositoryTabHints(Section.RELEASES, Optional.empty(), false, false, "home").stream()
                 .map(KeyMap.Hint::key)

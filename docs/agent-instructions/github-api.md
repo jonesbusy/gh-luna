@@ -21,7 +21,7 @@
 - A repository's data has one client per area: `PullClient` (a pull request, and what an issue shares with it: comments,
   reactions, labels on the item, assignees, lock, subscription), `CommitClient`, `BranchClient` (branches and tags),
   `IssueClient` (issues, templates, linked items), `LabelClient` (the repository's labels), `CloudAgentClient` (Copilot's tasks and reviews), `ActionsClient`,
-  `ReleasesClient`, `SecurityClient` and `StackClient`. What several of them need is shared, never copied: calls in
+  `ReleasesClient`, `DiscussionClient`, `SecurityClient` and `StackClient`. What several of them need is shared, never copied: calls in
   `GitHubHttp` (`graphql`, `posted`, `write`, `patch`), readers in `Json`, and the checks of a commit in `CheckReader`.
 - A missing token is `SignInRequired`, thrown before any request: the screens show how to sign in instead of an error.
 - The GitHub writes are fork sync (a `POST` to `/repos/{fork}/merge-upstream` in `RepoInfoClient.syncFork`), fork
@@ -238,6 +238,12 @@
   typed is a qualifier. GitHub searches the default branch only, whole words only, 1000 results at most, and finds nothing
   in a fork: `History.searchable` says where it may be asked. The commits of the matching tags are one GraphQL query
   (`CommitClient.commitsBySha`).
+- Discussions are read only, in `DiscussionClient`, with GraphQL: REST's `/repos/{repo}/discussions` ignores its order,
+  state and category. Whether a repository has any comes with `GET /repos/{repo}` (`has_discussions`,
+  `RepoInfo.Details.discussions`), so the tab costs no request of its own; unknown counts as none. `isAnswered` is null in
+  a category that takes no answer, which is not "unanswered", and `author` is null for a deleted account. Pages of 100
+  follow each other by cursor (`DiscussionsTab.wantsMore`), and the pinned ones come with the first page alone
+  (`pinnedDiscussions`).
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive

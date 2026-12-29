@@ -17,6 +17,7 @@ public sealed interface RepoInfo {
      * @param watching how the user watches the repository
      * @param stars how many people starred the repository and whether the user did: empty until GitHub says
      * @param starsRefused whether the read that brings the stars and the licence failed, so the stars are not coming
+     * @param discussions whether GitHub said that discussions are enabled: the repository has a tab for them only then
      */
     record Details(
             RepoRef repo,
@@ -31,7 +32,8 @@ public sealed interface RepoInfo {
             Optional<String> licence,
             Watching watching,
             Optional<Stars> stars,
-            boolean starsRefused)
+            boolean starsRefused,
+            boolean discussions)
             implements RepoInfo {
 
         public Details {
@@ -66,6 +68,7 @@ public sealed interface RepoInfo {
                     Optional.empty(),
                     Watching.ASKING,
                     Optional.empty(),
+                    false,
                     false);
         }
 
@@ -97,7 +100,8 @@ public sealed interface RepoInfo {
                     licence,
                     watching,
                     stars,
-                    starsRefused);
+                    starsRefused,
+                    discussions);
         }
 
         public Details withAbout(Optional<String> description, Optional<String> homepage) {
@@ -114,7 +118,8 @@ public sealed interface RepoInfo {
                     licence,
                     watching,
                     stars,
-                    starsRefused);
+                    starsRefused,
+                    discussions);
         }
 
         public Details withLicence(Optional<String> value) {
@@ -131,7 +136,8 @@ public sealed interface RepoInfo {
                     value,
                     watching,
                     stars,
-                    starsRefused);
+                    starsRefused,
+                    discussions);
         }
 
         public Details withWatching(Watching value) {
@@ -148,7 +154,8 @@ public sealed interface RepoInfo {
                     licence,
                     value,
                     stars,
-                    starsRefused);
+                    starsRefused,
+                    discussions);
         }
 
         public Details withStars(Stars value) {
@@ -165,7 +172,8 @@ public sealed interface RepoInfo {
                     licence,
                     watching,
                     Optional.of(value),
-                    false);
+                    false,
+                    discussions);
         }
 
         /** The read that brings the stars failed: the overview says so instead of asking GitHub again. */
@@ -183,7 +191,8 @@ public sealed interface RepoInfo {
                     licence,
                     watching,
                     stars,
-                    true);
+                    true,
+                    discussions);
         }
 
         /** The stars are asked for again: the refresh that starts it clears the refusal of the last read. */
@@ -201,7 +210,26 @@ public sealed interface RepoInfo {
                     licence,
                     watching,
                     stars,
-                    false);
+                    false,
+                    discussions);
+        }
+
+        public Details withDiscussions(boolean value) {
+            return new Details(
+                    repo,
+                    fork,
+                    parent,
+                    defaultBranch,
+                    source,
+                    archived,
+                    topics,
+                    description,
+                    homepage,
+                    licence,
+                    watching,
+                    stars,
+                    starsRefused,
+                    value);
         }
 
         /** A blank text from GitHub is no text: the overview leaves its line out. */

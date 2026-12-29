@@ -204,6 +204,7 @@ public final class AppView {
     private final Clock clock;
     private final AgentView agentView;
     private final SecurityView securityView;
+    private final DiscussionView discussionView;
     private final ProfileView profileView;
 
     public AppView(Theme theme, String version) {
@@ -217,6 +218,7 @@ public final class AppView {
         this.clock = clock;
         this.agentView = new AgentView(theme, this);
         this.securityView = new SecurityView(theme, this);
+        this.discussionView = new DiscussionView(theme, this);
         this.profileView = new ProfileView(theme, this);
     }
 
@@ -542,18 +544,26 @@ public final class AppView {
         String brand = " ◆ gh-luna   ";
         if (state.screen() == Screen.REPOSITORY) {
             RepoWork work = state.open().work();
-            tabs = repositoryTabs(work, false, true);
+            List<Section> shown = Section.shown(state.open().info());
+            tabs = repositoryTabs(work, shown, false, TabCounts.ALL);
             // The repository's name keeps some room: the tabs take their short labels first, then the brand gives up
             // its name, and last only the tab on screen keeps its count
             int wanted = Math.min(NAME_ROOM, CharWidth.of(state.open().repo().fullName()));
             if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
-                tabs = repositoryTabs(work, true, true);
+                tabs = repositoryTabs(work, shown, true, TabCounts.ALL);
             }
             if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
                 brand = " ◆ ";
             }
             if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
-                tabs = repositoryTabs(work, true, false);
+                tabs = repositoryTabs(work, shown, true, TabCounts.ACTIVE);
+            }
+            // Six tabs on a very narrow terminal: the last count goes, then the brand
+            if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
+                tabs = repositoryTabs(work, shown, true, TabCounts.NONE);
+            }
+            if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
+                brand = "";
             }
         } else {
             tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
@@ -602,13 +612,20 @@ public final class AppView {
     /** Room the repository's name keeps in the header before the tabs take their short labels. */
     private static final int NAME_ROOM = 24;
 
-    /** {@code counts} is whether every tab shows its count; otherwise only the tab on screen does. */
-    private List<Span> repositoryTabs(RepoWork work, boolean compact, boolean counts) {
+    /** Which tabs of a repository show their count. */
+    private enum TabCounts {
+        ALL,
+        ACTIVE,
+        NONE
+    }
+
+    private List<Span> repositoryTabs(RepoWork work, List<Section> shown, boolean compact, TabCounts counts) {
         List<Span> tabs = new ArrayList<>();
-        for (Section section : Section.values()) {
+        for (Section section : shown) {
             String label = compact ? section.shortLabel() : section.label();
             boolean active = section == work.section();
-            String count = counts || active ? tabCount(work, section) : "";
+            String count =
+                    counts == TabCounts.ALL || (active && counts == TabCounts.ACTIVE) ? tabCount(work, section) : "";
             tabs.add(tab(label + count, active, tabAction(section)));
             tabs.add(Span.styled(" ", theme.band()));
         }
@@ -627,11 +644,12 @@ public final class AppView {
             case ISSUES -> Action.Command.TAB_ISSUES;
             case ACTIONS -> Action.Command.TAB_ACTIONS;
             case RELEASES -> Action.Command.TAB_RELEASES;
+            case DISCUSSIONS -> Action.Command.TAB_DISCUSSIONS;
         };
     }
 
     /** A link the user can click to open in the browser. */
-    private Line link(String url) {
+    Line link(String url) {
         return line(url, MouseMap.clicking(Style.EMPTY.fg(theme.accent()).underlined(), new Action.OpenLink(url)));
     }
 
@@ -642,8 +660,11 @@ public final class AppView {
         if (section == Section.RELEASES) {
             return work.releases().releases().isPresent() ? " " + releaseCount(work.releases()) : "";
         }
+        if (section == Section.DISCUSSIONS) {
+            return DiscussionView.count(work.discussions());
+        }
         Pane pane = switch (section) {
-            case OVERVIEW, ACTIONS, RELEASES -> null;
+            case OVERVIEW, ACTIONS, RELEASES, DISCUSSIONS -> null;
             case PULLS -> work.pulls();
             case ISSUES -> work.issues();
         };
@@ -770,7 +791,7 @@ public final class AppView {
     }
 
     /** A tile sized to its lines. */
-    private Panel fitted(String title, String note, boolean focused, List<Line> lines) {
+    Panel fitted(String title, String note, boolean focused, List<Line> lines) {
         return tile(title, note, focused, lines(lines)).length(lines.size() + TILE_ROWS);
     }
 
@@ -1147,6 +1168,7 @@ public final class AppView {
                 itemList(work.issues(), work.bulk(), agents, bodyRows, inner, Section.ISSUES, now, work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
+            case DISCUSSIONS -> discussionView.list(work.discussions(), bodyRows, inner, now);
         };
     }
 
@@ -6457,9 +6479,11 @@ public final class AppView {
                             .map(info -> !((RepoInfo.Details) info).upstreams().isEmpty())
                             .orElse(false),
                     open.path().isPresent() && !open.work().files().isEmpty(),
-                    open.work().section() == Section.ISSUES
-                            ? open.work().closedIssues()
-                            : open.work().closedPulls(),
+                    switch (open.work().section()) {
+                        case ISSUES -> open.work().closedIssues();
+                        case DISCUSSIONS -> open.work().discussions().scope().closed();
+                        default -> open.work().closedPulls();
+                    },
                     RepoPlan.reset(open).isPresent(),
                     // The picker opens with changes too: a new branch takes them along. Without a clone, b lists
                     // GitHub's branches
@@ -6482,7 +6506,8 @@ public final class AppView {
                                             .map(git -> git.files().keySet())
                                             .orElse(Set.of()))
                                     .size()),
-                    RepoPlan.defaultBranch(open).isPresent());
+                    RepoPlan.defaultBranch(open).isPresent(),
+                    Section.shown(open.info()));
             if (open.work().section() == Section.OVERVIEW) {
                 Optional<RepoPlan.Offer> star = RepoPlan.starOffer(open);
                 if (star.isPresent()) {
@@ -11942,7 +11967,7 @@ public final class AppView {
     }
 
     /** Each label in GitHub's colour, separated by commas. */
-    private List<Span> labelSpans(List<String> names, Map<String, Integer> colors) {
+    List<Span> labelSpans(List<String> names, Map<String, Integer> colors) {
         List<Span> spans = new ArrayList<>();
         for (String name : names) {
             if (!spans.isEmpty()) {

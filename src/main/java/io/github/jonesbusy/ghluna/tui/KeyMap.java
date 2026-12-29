@@ -1623,10 +1623,14 @@ public final class KeyMap {
                 delete,
                 escClears,
                 git,
-                false);
+                false,
+                Section.shown(false));
     }
 
-    /** As above. {@code history} is whether l would list the commits of the default branch. */
+    /**
+     * As above. {@code history} is whether l would list the commits of the default branch, and {@code shown} the tabs of
+     * the repository, which Tab moves along.
+     */
     public static List<Hint> repositoryTabHints(
             Section section,
             Optional<RepoOperation> update,
@@ -1642,11 +1646,12 @@ public final class KeyMap {
             Optional<String> delete,
             boolean escClears,
             GitSteps git,
-            boolean history) {
+            boolean history,
+            List<Section> shown) {
         List<Hint> hints = new ArrayList<>();
         // On the overview, the operations it offers come before tab: the header already shows the tabs
         if (section != Section.OVERVIEW) {
-            hints.add(new Hint("tab", section.next().label().toLowerCase(Locale.ROOT)));
+            hints.add(new Hint("tab", section.next(shown).label().toLowerCase(Locale.ROOT)));
         }
         boolean list = section == Section.PULLS || section == Section.ISSUES;
         hints.add(list && escClears ? new Hint("esc", "clear") : new Hint("esc", "back to " + homeLabel));
@@ -1687,7 +1692,7 @@ public final class KeyMap {
             if (upstream) {
                 hints.add(new Hint("f", "upstream"));
             }
-            hints.add(new Hint("tab", section.next().label().toLowerCase(Locale.ROOT)));
+            hints.add(new Hint("tab", section.next(shown).label().toLowerCase(Locale.ROOT)));
             if (history) {
                 hints.add(new Hint("l", "history"));
             }
@@ -1709,7 +1714,15 @@ public final class KeyMap {
             // Short, so it still fits a bar of 80 columns next to tab and esc
             hints.add(new Hint("O", "copy"));
         }
+        if (section == Section.DISCUSSIONS) {
+            hints.add(new Hint("O", "copy"));
+            hints.add(new Hint("c", closed ? "open only" : "show closed"));
+        }
         hints.add(new Hint("r", "refresh"));
+        if (section == Section.DISCUSSIONS) {
+            hints.add(new Hint("↑↓", "move"));
+            hints.add(new Hint("o", "browser"));
+        }
         if (section == Section.ACTIONS || section == Section.RELEASES) {
             hints.add(new Hint("/", "filter"));
             hints.add(new Hint("S", "sort"));
@@ -2373,7 +2386,7 @@ public final class KeyMap {
                             new Hint("PgUp PgDn", "Page, or dashboard tile; Home End: first, last"),
                             new Hint("← →", "Fold or unfold a group or folder"),
                             new Hint("tab", "Next tab; shift+tab goes back"),
-                            new Hint("1 to 5", "Overview, pulls, issues, actions, releases"),
+                            new Hint("1 to 6", "Overview … releases; discussions, if enabled"),
                             new Hint("d N F ; p", "Dashboard, inbox, feed, agents, repositories"),
                             new Hint("esc", "Close, or leave a repository (back home)"),
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
@@ -2610,6 +2623,9 @@ public final class KeyMap {
         }
         if (event.isChar('5')) {
             return Command.TAB_RELEASES;
+        }
+        if (event.isChar('6')) {
+            return Command.TAB_DISCUSSIONS;
         }
         if (event.isChar('/')) {
             return Command.START_FILTER;

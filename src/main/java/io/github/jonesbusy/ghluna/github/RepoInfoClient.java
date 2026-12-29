@@ -93,7 +93,8 @@ public class RepoInfoClient {
                             found.path("topics").isArray()
                                     ? Optional.of(topics(found.path("topics")))
                                     : Optional.empty())
-                    .withAbout(about(found, "description"), about(found, "homepage"));
+                    .withAbout(about(found, "description"), about(found, "homepage"))
+                    .withDiscussions(found.path("has_discussions").asBoolean(false));
         } catch (IOException | RuntimeException e) {
             return unavailable(e, value);
         }
