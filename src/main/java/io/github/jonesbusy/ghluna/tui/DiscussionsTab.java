@@ -2,9 +2,12 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -24,6 +27,9 @@ import java.util.function.Consumer;
  * @param scope what the tab lists
  * @param listed the scope the discussions on screen were read for: another one while the first answer to a change of
  *     scope is on its way
+ * @param filter the keyword typed after {@code /}; empty for none
+ * @param sort the order {@code S} chose
+ * @param found what GitHub's search found for the keyword
  * @param notice what the last copy or read of older discussions reported
  */
 public record DiscussionsTab(
@@ -35,18 +41,11 @@ public record DiscussionsTab(
         int cursor,
         Scope scope,
         Scope listed,
+        ListFilter filter,
+        DiscussionSort sort,
+        FoundDiscussions found,
         Optional<AppState.OpenRepo.Note> notice,
         Paging paging) {
-
-    /**
-     * What the tab asks GitHub for.
-     *
-     * @param closed whether the closed discussions are listed too, not only the open ones
-     */
-    public record Scope(boolean closed) {
-
-        static final Scope OPEN = new Scope(false);
-    }
 
     /**
      * How far back the discussions reach. GitHub names a page by the cursor of the one before, so they are read one
@@ -80,6 +79,9 @@ public record DiscussionsTab(
                 0,
                 Scope.OPEN,
                 Scope.OPEN,
+                ListFilter.initial(),
+                DiscussionSort.UPDATED,
+                FoundDiscussions.NONE,
                 Optional.empty(),
                 Paging.NONE);
     }
@@ -94,12 +96,27 @@ public record DiscussionsTab(
         int cursor = DiscussionsTab.this.cursor;
         Scope scope = DiscussionsTab.this.scope;
         Scope listed = DiscussionsTab.this.listed;
+        ListFilter filter = DiscussionsTab.this.filter;
+        DiscussionSort sort = DiscussionsTab.this.sort;
+        FoundDiscussions found = DiscussionsTab.this.found;
         Optional<AppState.OpenRepo.Note> notice = DiscussionsTab.this.notice;
         Paging paging = DiscussionsTab.this.paging;
 
         DiscussionsTab made() {
             return new DiscussionsTab(
-                    requestId, discussions, failure, signIn, loading, cursor, scope, listed, notice, paging);
+                    requestId,
+                    discussions,
+                    failure,
+                    signIn,
+                    loading,
+                    cursor,
+                    scope,
+                    listed,
+                    filter,
+                    sort,
+                    found,
+                    notice,
+                    paging);
         }
     }
 
@@ -119,9 +136,59 @@ public record DiscussionsTab(
         return discussions.orElse(List.of());
     }
 
-    /** The discussions the tab shows. */
+    /**
+     * The discussions the keyword keeps, with what GitHub's search found for it, in the chosen order. Asked by every
+     * frame and every key, so thousands of them are worked out once until something they depend on changes.
+     */
     public List<Discussion> rows() {
-        return allRows();
+        return Rows.of(new Rows.Key(
+                allRows(),
+                found.answers(filter.keyword()) ? found.discussions() : List.of(),
+                filter.keyword(),
+                sort,
+                scope));
+    }
+
+    /** The last rows worked out, by the identity of the discussions. */
+    private static final class Rows {
+
+        private record Key(
+                List<Discussion> listed, List<Discussion> found, String keyword, DiscussionSort sort, Scope scope) {
+
+            boolean same(Key other) {
+                return listed == other.listed
+                        && found == other.found
+                        && keyword.equals(other.keyword)
+                        && sort == other.sort
+                        && scope.equals(other.scope);
+            }
+        }
+
+        private record Entry(Key key, List<Discussion> rows) {}
+
+        private static Entry last;
+
+        static synchronized List<Discussion> of(Key key) {
+            if (last != null && last.key().same(key)) {
+                return last.rows();
+            }
+            FilterQuery query = FilterQuery.parse(key.keyword());
+            // GitHub matched its own terms, in the text of a discussion too, which the list does not hold
+            FilterQuery own = query.only(term -> !DiscussionSearch.onGitHub(term));
+            // The list knows which ones are pinned, the search does not
+            Map<Integer, Discussion> listed = new HashMap<>();
+            key.listed().forEach(one -> listed.put(one.number(), one));
+            List<Discussion> kept = joined(
+                    key.listed().stream()
+                            .filter(one -> DiscussionSearch.matches(one, query))
+                            .toList(),
+                    key.found().stream()
+                            .map(one -> listed.getOrDefault(one.number(), one))
+                            .filter(one -> key.scope().holds(one) && DiscussionSearch.matches(one, own))
+                            .toList());
+            last = new Entry(key, key.sort().sorted(kept));
+            return last.rows();
+        }
     }
 
     public int clampedCursor() {
@@ -142,8 +209,62 @@ public record DiscussionsTab(
         });
     }
 
+    /** Another scope: what was found for the one before does not belong in it. */
     DiscussionsTab withScope(Scope value) {
-        return copy(next -> next.scope = value);
+        return copy(next -> {
+            next.scope = value;
+            next.found = FoundDiscussions.NONE;
+        });
+    }
+
+    /** The keyword as typed; another one puts the cursor on the first discussion it keeps. */
+    DiscussionsTab withFilter(ListFilter value) {
+        boolean same = value.keyword().equals(filter.keyword());
+        return copy(next -> {
+            next.filter = value;
+            next.cursor = same ? cursor : 0;
+        });
+    }
+
+    DiscussionsTab withSort(DiscussionSort value) {
+        return anchored(next -> next.sort = value);
+    }
+
+    /**
+     * Whether Enter should ask GitHub's search for the keyword: the tab holds a part of the discussions only, and the
+     * same search is not already on its way.
+     */
+    boolean wantsSearch() {
+        return discussions.isPresent()
+                && paging.next().isPresent()
+                && DiscussionSearch.searchable(filter.keyword())
+                && !(found.answers(filter.keyword()) && found.searching().isPresent());
+    }
+
+    /** Whether GitHub's search answered the keyword: the list grows by what it found, not by its own pages. */
+    boolean searchShown() {
+        return found.shownFor(filter.keyword());
+    }
+
+    DiscussionsTab searching(long id) {
+        return copy(next -> next.found = found.searching(filter.keyword(), id));
+    }
+
+    DiscussionsTab withFound(FoundDiscussions value) {
+        return anchored(next -> next.found = value);
+    }
+
+    boolean wantsMoreFound() {
+        return searchShown() && found.canGrow() && nearEnd();
+    }
+
+    private boolean nearEnd() {
+        return clampedCursor() >= rows().size() - Pane.LOOKAHEAD;
+    }
+
+    /** The names of the categories of the discussions read, each once. */
+    List<String> categoryNames() {
+        return allRows().stream().map(one -> one.category().name()).distinct().toList();
     }
 
     DiscussionsTab withNotice(Optional<AppState.OpenRepo.Note> value) {
@@ -218,7 +339,8 @@ public record DiscussionsTab(
                 && discussions.isPresent()
                 && paging.next().isPresent()
                 && paging.growing().isEmpty()
-                && clampedCursor() >= rows().size() - Pane.LOOKAHEAD;
+                && !searchShown()
+                && nearEnd();
     }
 
     DiscussionsTab growing(long id) {
@@ -246,7 +368,8 @@ public record DiscussionsTab(
         });
     }
 
-    private static List<Discussion> joined(List<Discussion> first, List<Discussion> then) {
+    /** {@code first}, then the discussions of {@code then} it does not hold. */
+    static List<Discussion> joined(List<Discussion> first, List<Discussion> then) {
         List<Discussion> all = new ArrayList<>(first);
         Set<Integer> listed = new HashSet<>();
         first.forEach(one -> listed.add(one.number()));

@@ -193,7 +193,8 @@ public record RepoWork(
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
-            case OVERVIEW, DISCUSSIONS -> this;
+            case OVERVIEW -> this;
+            case DISCUSSIONS -> withDiscussions(discussions.withFilter(value));
             case ACTIONS -> withActions(actions.withFilter(value));
             case RELEASES -> withReleases(releases.withFilter(value));
             case PULLS -> copy(next -> next.pullList = pullList.withPane(pulls().withFilter(value)));
@@ -284,7 +285,8 @@ public record RepoWork(
         return switch (section) {
             case ACTIONS -> Optional.of(actions.filter());
             case RELEASES -> Optional.of(releases.filter());
-            case OVERVIEW, PULLS, ISSUES, DISCUSSIONS -> pane().map(Pane::filter);
+            case DISCUSSIONS -> Optional.of(discussions.filter());
+            case OVERVIEW, PULLS, ISSUES -> pane().map(Pane::filter);
         };
     }
 

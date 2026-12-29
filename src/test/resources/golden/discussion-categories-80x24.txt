@@ -1,0 +1,24 @@
+ ◆ octocat/gh...    Overview   Pulls   Issues   Actions   Releases   Discuss 5
+╭ Discussions 5 ───────────────────────────────────────────────────────────────╮
+│            title               category    state       comments upvotes  age │
+│ › ● #90    Welcome to the d... Announce... pinned             0       6   3d │
+│   ○ #12    How do I open a ... Q&A         unanswered         2       5  12h │
+│   ✓ #25    Which token scop... Q&A         answered           5       4   1d │
+│   ● #38    Show the milesto... Ideas                          8       3   1d │
+│   ● #41    Roadmap for next... Ideas       locked             1       6   1d │
+│ ╭ Categories ──────────────────────────────────────────────────────────────╮ │
+│ │  ● All categories                                                        │ │
+│ │›   Announcements     Updates from maintainers                            │ │
+│ │    Ideas             Share ideas for new features                        │ │
+│ │    Q&A               Ask the community for help               ✓ answers  │ │
+│ │                                                                          │ │
+│ │  ↑↓  choose    enter  show it    esc  close                              │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #90  Welcome to the discussions                                              │
+│ open · pinned · Announcements · by mona · 0 comments · 6 upvotes · 3d ago    │
+│ https://github.com/octocat/gh-luna/discussions/90                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  show it  r  refresh  esc  close  q  quit           ✓ 13:00

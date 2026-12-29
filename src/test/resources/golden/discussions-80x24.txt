@@ -21,4 +21,4 @@
 │ open · unanswered · Q&A · by mona · 2 comments · 5 upvotes · 12h ago         │
 │ https://github.com/octocat/gh-luna/discussions/12                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  overview  esc  back  O  copy  c  show closed  ?  help  q  quit   ✓ 13:00
+  tab  overview  esc  back  w  category  O  copy  ?  help  q  quit      ✓ 13:00

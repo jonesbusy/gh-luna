@@ -1,0 +1,24 @@
+ ◆ octocat...    Overview   Pulls   Issues   Actions   Releases   Discuss 2650
+╭ Discussions 5 of 2650 · 1 found on GitHub ───────────────────────────────────╮
+│ / is:open discussion                                                         │
+│            title               category    state       comments upvotes  age │
+│ › ● #90    Welcome to the d... Announce... pinned             0       6   3d │
+│   ✓ #700   Found               Q&A         answered           0       0  29d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #90  Welcome to the discussions                                              │
+│ open · pinned · Announcements · by mona · 0 comments · 6 upvotes · 3d ago    │
+│ https://github.com/octocat/gh-luna/discussions/90                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  overview  esc  clear  w  category  O  copy  ?  help  q  quit     ✓ 13:00

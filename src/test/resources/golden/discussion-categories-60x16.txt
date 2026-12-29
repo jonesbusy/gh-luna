@@ -1,0 +1,16 @@
+ Overview   Pulls   Issues   Actions   Releases   Discuss
+╭ Discussions 5 ───────────────────────────────────────────╮
+│            title                        state        age │
+│ › ● #90    Welcome to the discussions   pinned        3d │
+│ ╭ Categories ──────────────────────────────────────────╮ │
+│ │  ● All categories                                    │ │
+│ │›   Announcements     Updates from main...            │ │
+│ │    Ideas             Share ideas for n...            │ │
+│ │    Q&A               Ask the community... ✓ answers  │ │
+╰─│                                                      │─╯
+╭ │  ↑↓  choose    enter  show it    esc  close          │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│ open · pinned · Announcements · by mona · 0 comments ... │
+│ https://github.com/octocat/gh-luna/discussions/90        │
+╰──────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  show it  esc  close  q  quit          ✓

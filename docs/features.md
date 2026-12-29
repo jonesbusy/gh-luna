@@ -1108,6 +1108,17 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   has, and the tile says how many are read (`100 of 2650`). Moving the cursor near the end reads the next 100; the
   cursor stays on its discussion, and `r` reads again as many as you scrolled to. A page that cannot be read keeps the
   ones before it, and says why.
+- **One category:** `w` lists the categories of the repository, with what each is for and `✓ answers` on the ones that
+  take an answer. `Enter` shows only the discussions of the one under the cursor, and the tile names it. `Esc`, or
+  *All categories*, shows them all again.
+- **Filter and search:** `/` filters the discussions read by number, title, author, category or label, with the
+  [qualifiers](configuration.md#filtering-and-sorting) of the tab. While the tab holds a part of the list only, `Enter`
+  also searches every discussion on GitHub, in their text too, and the tile says how many it found
+  (`100 of 769 found on GitHub`). GitHub's search lists 1000 at most, and does not know which discussions are pinned:
+  `is:pinned` is checked on the ones read.
+- **Sort:** `S` orders by last update (either way), creation (either way), upvotes, comments, title or category. It
+  orders the discussions read, so the tile says how many of them there are and the order
+  (`100 of 2650 · by most upvoted`). The pinned ones come first in the default order only.
 - **Links:** `o` opens the discussion under the cursor on GitHub, or the list when it is empty, and `O` copies that link.
   The tab only reads.
 
