@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
 ╭ Agents 4 · 1 running · 1 needs you · 4 on GitHub · keeps 20 ─────────────────╮
 │   ? needs you ✦ Copilot   no repository          Which one?               4h │
 │   ⋯ working   ✦ Copilot   octocat/gh-luna    #42 Edit more           1:00:00 │

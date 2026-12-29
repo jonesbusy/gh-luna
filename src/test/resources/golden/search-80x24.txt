@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ Issues and pull requests 2 ──────────────────────────────────────────────────╮
+│ / author:@me                                                                 │
+│ › ● Issue #7     Crash on s... bug         bob       octocat/gh-luna     11d │
+│   ● PR    #42    Add the thing             alice     octocat/gh-luna     11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  /  query  ↑↓  pick  enter  open  r  refresh  esc  clear  tab  next

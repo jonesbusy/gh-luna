@@ -14,7 +14,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 /**
- * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, the inbox,
+ * The whole screen. {@code home} is the start page Tab switches between and Esc returns to: the dashboard, search, the inbox,
  * the feed or the repository picker.
  */
 public record AppState(
@@ -25,6 +25,7 @@ public record AppState(
         Dashboard dashboard,
         Inbox inbox,
         Feed feed,
+        GlobalSearch search,
         KeyHelp help,
         Optional<Upstream> upstream,
         Optional<Reader> reader,
@@ -50,6 +51,7 @@ public record AppState(
             Dashboard dashboard,
             Inbox inbox,
             Feed feed,
+            GlobalSearch search,
             KeyHelp help) {
         this(
                 screen,
@@ -59,6 +61,7 @@ public record AppState(
                 dashboard,
                 inbox,
                 feed,
+                search,
                 help,
                 Optional.empty(),
                 Optional.empty(),
@@ -168,6 +171,7 @@ public record AppState(
         PickerState picker = AppState.this.picker;
         Dashboard dashboard = AppState.this.dashboard;
         Inbox inbox = AppState.this.inbox;
+        GlobalSearch search = AppState.this.search;
         Feed feed = AppState.this.feed;
         KeyHelp help = AppState.this.help;
         Optional<Upstream> upstream = AppState.this.upstream;
@@ -191,6 +195,7 @@ public record AppState(
                     dashboard,
                     inbox,
                     feed,
+                    search,
                     help,
                     upstream,
                     reader,
@@ -233,6 +238,10 @@ public record AppState(
 
     AppState withInbox(Inbox value) {
         return copy(next -> next.inbox = value);
+    }
+
+    AppState withSearch(GlobalSearch value) {
+        return copy(next -> next.search = value);
     }
 
     AppState withFeed(Feed value) {
@@ -305,6 +314,7 @@ public record AppState(
         PROFILE,
         DASHBOARD,
         INBOX,
+        SEARCH,
         FEED,
         PICKER,
         REPOSITORY,
@@ -416,7 +426,7 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case INBOX, FEED, PICKER, PROFILE, AGENTS -> Optional.empty();
+            case SEARCH, INBOX, FEED, PICKER, PROFILE, AGENTS -> Optional.empty();
         };
     }
 
@@ -593,6 +603,7 @@ public record AppState(
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
+            case SEARCH -> search.draft().typing();
             case FEED -> feed.typing();
             case PROFILE, AGENTS -> false;
             case REPOSITORY ->

@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories                                                   v1.2.3
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories                                          v1.2.3
 ╭ Agents 2 · 1 running · ⋯ GitHub · keeps 20 ──────────────────────────────────────────────────────────────────────────╮
 │ › ✓ done      Claude Code by you octocat/gh-luna           feat/2                                                    │
 │   ⋯ working   Claude Code by you octocat/gh-luna           Issue #195 linked branches                                │

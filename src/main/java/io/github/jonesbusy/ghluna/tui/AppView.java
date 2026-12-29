@@ -274,6 +274,7 @@ public final class AppView {
         int bodyRows = height - CHROME_ROWS - running.size();
         int inner = width - TILE_COLUMNS;
         Element body = switch (state.screen()) {
+            case SEARCH -> search(state.search(), bodyRows, inner, now);
             case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
             case INBOX -> inbox(state.inbox(), bodyRows, inner, now);
             case FEED -> feed(state.feed(), bodyRows, inner, now);
@@ -619,6 +620,8 @@ public final class AppView {
         } else {
             tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
             tabs.add(Span.styled(" ", theme.band()));
+            tabs.add(tab("Search", state.screen() == Screen.SEARCH, Action.Command.SHOW_SEARCH));
+            tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab(
                     "Inbox" + inboxCount(state.inbox()), state.screen() == Screen.INBOX, Action.Command.SHOW_INBOX));
             tabs.add(Span.styled(" ", theme.band()));
@@ -626,7 +629,9 @@ public final class AppView {
             tabs.add(Span.styled(" ", theme.band()));
             tabs.add(tab("Agents", state.screen() == Screen.AGENTS, Action.Command.SHOW_AGENTS));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Repositories", state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
+            String repositories =
+                    width < Line.from(tabs).width() + CharWidth.of(" ◆  Repositories ") ? "Repos" : "Repositories";
+            tabs.add(tab(repositories, state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
             // On a narrow terminal the brand gives up its name, so the last tab is not cut
             if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
                 brand = " ◆ ";
@@ -3500,6 +3505,50 @@ public final class AppView {
         return fitted("Selected", "", false, lines);
     }
 
+    private Element search(GlobalSearch search, int bodyRows, int inner, Instant now) {
+        List<Line> lines = new ArrayList<>();
+        ListFilter draft = search.draft();
+        Line field = draft.active()
+                ? filterLine(end(draft.keyword(), inner - 3), draft.typing(), GlobalSearch.QUALIFIERS)
+                : line("/ Type a GitHub query", theme.label());
+        lines.add(field.patchStyle(MouseMap.clicking(Style.EMPTY, Action.Command.START_FILTER)));
+        String count = "";
+        if (search.query().isEmpty()) {
+            lines.add(line("  e.g. is:pr author:@me label:bug", theme.label()));
+        } else if (search.results() instanceof Items.Ready ready) {
+            count = ready.items().size()
+                    + (ready.total().isPresent() ? " of " + ready.total().getAsInt() : "");
+            if (search.requestId() != 0) lines.add(pending("Loading more results"));
+            else ready.notice().ifPresent(message -> lines.add(failure(message)));
+            if (ready.items().isEmpty()) lines.add(line("No matches", theme.label()));
+            int room = Math.max(1, bodyRows - TILE_ROWS - lines.size());
+            int start = windowStart(ready.items().size(), search.cursor(), room);
+            List<WorkItem> visible =
+                    ready.items().subList(start, Math.min(ready.items().size(), start + room));
+            PullFacts facts = PullFacts.of(visible);
+            int index = start;
+            for (WorkItem item : visible) {
+                lines.add(MouseMap.picking(
+                        crossRepoRow(
+                                item,
+                                index == search.cursor(),
+                                false,
+                                item.kind() == WorkItem.Kind.PULL_REQUEST ? "PR    " : "Issue ",
+                                facts,
+                                inner,
+                                now),
+                        Optional.empty(),
+                        index));
+                index++;
+            }
+        } else
+            lines.add(
+                    search.results() instanceof Items.Loading
+                            ? pending("Searching GitHub")
+                            : groupNote(search.results()));
+        return tile("Issues and pull requests", count, true, lines(lines)).fill();
+    }
+
     // Feed
 
     /** The feed: what was reported, the events, then the one under the cursor in full. */
@@ -5291,13 +5340,19 @@ public final class AppView {
     /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(
             WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
+        return crossRepoRow(item, selected, marked, "", facts, inner, now);
+    }
+
+    private Line crossRepoRow(
+            WorkItem item, boolean selected, boolean marked, String kind, PullFacts facts, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
-        Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, facts);
+        Columns columns = Columns.of(
+                inner - CharWidth.of(kind) - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, facts);
         String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
         List<Span> spans = new ArrayList<>(List.of(
                 Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
                 kindIcon(item),
-                Span.styled(number(item), theme.label())));
+                Span.styled(kind + number(item), theme.label())));
         spans.addAll(titleSpans(item, columns));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
@@ -6522,6 +6577,25 @@ public final class AppView {
         if (state.bulkLabels().isPresent()) {
             return KeyMap.LABEL_HINTS;
         }
+        if (state.screen() == Screen.SEARCH) {
+            if (state.filtering())
+                return List.of(
+                        new KeyMap.Hint("enter", "search GitHub"),
+                        new KeyMap.Hint("tab", "complete"),
+                        new KeyMap.Hint("esc", "cancel"));
+            List<KeyMap.Hint> keys = new ArrayList<>();
+            keys.add(new KeyMap.Hint("/", "query"));
+            if (state.search().selected().isPresent()) {
+                keys.add(new KeyMap.Hint("↑↓", "pick"));
+                keys.add(new KeyMap.Hint("enter", "open"));
+            }
+            if (!state.search().query().isEmpty()) {
+                keys.add(new KeyMap.Hint("r", "refresh"));
+                keys.add(new KeyMap.Hint("esc", "clear"));
+            }
+            keys.add(new KeyMap.Hint("tab", "next"));
+            return keys;
+        }
         if (state.screen() == Screen.DASHBOARD) {
             Dashboard dashboard = state.dashboard();
             if (dashboard.typing()) {
@@ -6773,6 +6847,7 @@ public final class AppView {
         return switch (state.home()) {
             case DASHBOARD -> "dashboard";
             case INBOX -> "inbox";
+            case SEARCH -> "search";
             case FEED -> "feed";
             case PICKER, REPOSITORY -> "repos";
             case PROFILE -> "profile";
@@ -6784,6 +6859,7 @@ public final class AppView {
     private static List<KeyMap.Hint> backHome(Screen home, List<KeyMap.Hint> hints) {
         return switch (home) {
             case INBOX -> KeyMap.backTo("inbox", hints);
+            case SEARCH -> KeyMap.backTo("search", hints);
             case FEED -> KeyMap.backTo("feed", hints);
             case PROFILE -> KeyMap.backTo("profile", hints);
             case AGENTS -> KeyMap.backTo("agents", hints);
@@ -6851,7 +6927,7 @@ public final class AppView {
 
     private StatusLabel statusLabelOf(AppState state) {
         if (state.profile() != null) return new StatusLabel("", Style.EMPTY);
-        if (state.screen() == Screen.AGENTS) {
+        if (state.screen() == Screen.AGENTS || state.screen() == Screen.SEARCH) {
             return new StatusLabel("", Style.EMPTY);
         }
         if (state.screen() == Screen.INBOX) {

@@ -162,6 +162,22 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void emptyGlobalSearch() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.NEXT_TAB);
+        assertGolden("search-empty-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void globalSearchResults() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.NEXT_TAB);
+        Effect.GlobalQuery query = GlobalSearchTest.submit(model, "author:@me");
+        model.onGlobalSearch(query.requestId(), new Items.Ready(List.of(IssueFixtures.item(), PullFixtures.item(42))));
+        assertGolden("search-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void dashboard80x24() throws IOException {
         assertGolden("dashboard-80x24.txt", dashboard(), 80, 24);
     }

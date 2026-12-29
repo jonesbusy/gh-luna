@@ -731,6 +731,11 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case AppModel.Effect.LoadWork load -> background("gh-luna-work", () -> loadWork(load));
             case AppModel.Effect.LoadMoreWork load -> background("gh-luna-more-work", () -> loadMoreWork(load));
+            case AppModel.Effect.GlobalQuery query ->
+                background("gh-luna-search", () -> {
+                    Items answer = findWork(query.terms(), query.page(), 1);
+                    post(() -> model.onGlobalSearch(query.requestId(), answer));
+                });
             case AppModel.Effect.SearchWork search -> background("gh-luna-search", () -> searchWork(search));
             case AppModel.Effect.LoadDashboard load -> background("gh-luna-dashboard", () -> loadDashboard(load));
             case AppModel.Effect.LoadPull load -> loadPull(load);
@@ -1364,9 +1369,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     /** GitHub's search for the keyword of a tab; a spent search limit says when GitHub searches again. */
     private void searchWork(AppModel.Effect.SearchWork search) {
+        Items answer = findWork(search.terms(), search.from(), search.count());
+        post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), search.from(), answer));
+    }
+
+    private Items findWork(String terms, int from, int count) {
         Items items;
         try {
-            items = shown(work.find(search.terms(), search.from(), search.count()));
+            items = shown(work.find(terms, from, count));
         } catch (SearchLimited limited) {
             items = new Items.Failed("GitHub's search limit is spent until " + LIMIT_RESET.format(limited.resetAt()));
         } catch (SignInRequired needed) {
@@ -1374,8 +1384,7 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             items = new Items.Failed(messageOf(failure));
         }
-        Items answer = items;
-        post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), search.from(), answer));
+        return items;
     }
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load) {

@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.WorkClient;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import java.util.ArrayList;
@@ -53,10 +54,10 @@ public sealed interface Items permits Items.Loading, Items.Ready, Items.NeedsSig
          * on both. {@code next} holds those pages' items, and says whether GitHub has more after them.
          */
         Ready extendedBy(Ready next) {
-            Set<Integer> listed = new HashSet<>();
-            items.forEach(item -> listed.add(item.number()));
+            Set<ItemRef> listed = new HashSet<>();
+            items.forEach(item -> listed.add(ItemRef.of(item)));
             List<WorkItem> all = new ArrayList<>(items);
-            next.items().stream().filter(item -> listed.add(item.number())).forEach(all::add);
+            next.items().stream().filter(item -> listed.add(ItemRef.of(item))).forEach(all::add);
             return new Ready(all, notice, next.more(), next.pages(), reading, total);
         }
 

@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
 ╭ Agents 0 · ⋯ GitHub · keeps 20 ──────────────────────────────────────────────╮
 │ No agent asked yet. n asks one about a cloned repository.                    │
 │                                                                              │

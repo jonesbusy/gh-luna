@@ -1,4 +1,4 @@
- ◆ gh-luna    Dashboard   Inbox   Feed   Agents   Repositories           v1.2.3
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
 ╭ ╭ ✦ Session log ───────────────────────────────────────────────────────────╮─╮
 │ │ working · Try again                                                      │ │
 │ │ ⋯ Asking GitHub CLI for the log                                          │ │
