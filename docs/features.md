@@ -1594,8 +1594,8 @@ request and its diff (`ask agent`), and of the log of a failed job (`explain or 
    from older versions may need to be managed directly in Herdr.
    A missing folder or changed trust blocks sending instructions. You can still stop or close a verified tab.
 6. On `;`, select a finished task, or mark several with `Space`, and press `Delete`. `Enter` closes its verified
-   idle tab and keeps the worktree, its files and the branch. `x` in the confirmation switches to
-   [removing the worktree too](#remove-the-worktree-of-a-write-task). A failed task can be forgotten even when its tab
+   idle tab and keeps the worktree, its files and the branch. `space` in the confirmation ticks
+   [its worktree, to delete it too](#remove-the-worktree-of-a-write-task). A failed task can be forgotten even when its tab
    cannot be closed. You can also remove the worktree later, on `Y` from the original clone.
 
 #### Agents you resumed yourself
@@ -1631,7 +1631,8 @@ In Herdr, a Write task opens as a workspace on its worktree, under its repositor
 
 #### Remove the worktree of a Write task
 
-- **From gh-luna:** press `Delete` on the finished task, on `;` or in its answer, then `x`, then `Enter`. The worktree
+- **From gh-luna:** press `Delete` on the finished task, on `;` or in its answer, tick
+  `Delete the worktree too` with `space`, then `Enter`. It starts unticked, and is not there without a worktree. The worktree
   goes with its workspace, every tab you opened there and its ignored files (`target/`, a `.env`). The branch stays.
 - **Uncommitted work is never lost on the first confirmation.** When there are changed or untracked files, nothing is
   removed: gh-luna names the folder and the files, and asks once more. With several marked tasks it never asks: those
@@ -1820,12 +1821,12 @@ it can be asked once the worktree is gone.
   answers and closing their Herdr tabs. `Esc` cancels the confirmation. Another `Esc` clears the marks, as does
   changing the filter. Runs that changed while the confirmation was open stay in the list. A tab that Herdr reports
   as active or waiting for you stays open. Failed closes keep their rows for another try.
-  Write tasks can be marked too, whatever their worktrees hold: worktrees and branches stay, unless `x` in the
-  confirmation [removes the worktrees](#remove-the-worktree-of-a-write-task) without uncommitted work.
+  Write tasks can be marked too, whatever their worktrees hold: worktrees and branches stay, unless you tick them with
+  `space` in the confirmation, which [removes the worktrees](#remove-the-worktree-of-a-write-task) without uncommitted work.
 - In the answer popup, `Delete` asks to remove only the conversation you’re reading, even if other runs are marked.
   Stop a running agent with `x` first. `Esc` keeps the answer open. `Enter` removes it and returns to the screen
   underneath. If the conversation changed or its Herdr tab cannot close, the popup explains why it stayed.
-  For a Write task, the worktree, files and branch stay unless you press `x` to remove the worktree too.
+  For a Write task, the worktree, files and branch stay unless you tick the worktree with `space`.
 - `x` stops the run under the cursor. With no marks, `Delete` removes one finished run and its answer. Both ask first,
   and act on the run they named, whatever is under the cursor once confirmed. `Delete` on a conversation in a Herdr tab
   also closes that tab, with its agent, and its confirmation says so: only the tab gh-luna opened, known by what Herdr

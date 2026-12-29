@@ -1219,7 +1219,7 @@ final class AgentModel {
         AgentQuestion run = shown.get();
         if (showing.removal().isPresent()) {
             List<AgentQuestion> removal = List.of(showing.removal().get());
-            if (command == Command.CLOSE && WorktreeChoice.offered(removal, showing.worktree())) {
+            if (command == Command.MARK && WorktreeChoice.offered(removal, showing.worktree())) {
                 setAgentPopup(showing.withRemoval(
                         showing.removal(), showing.worktree().toggled()));
             }
@@ -2260,7 +2260,7 @@ final class AgentModel {
             return switch (command) {
                 case QUIT, TOGGLE_HELP -> Optional.empty();
                 case OPEN -> Optional.of(confirmAgents(list.proposed().get()));
-                case CLOSE -> {
+                case MARK -> {
                     AgentList.Proposal proposal = list.proposed().get();
                     if (WorktreeChoice.offered(proposal.removals(), proposal.worktree())) {
                         setAgentList(list.withProposed(Optional.of(proposal.toggled())));

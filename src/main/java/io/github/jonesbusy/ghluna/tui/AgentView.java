@@ -566,18 +566,26 @@ final class AgentView {
                 + (files.size() > LOST_NAMES ? " and " + (files.size() - LOST_NAMES) + " more" : "");
     }
 
-    /** The tabs and the worktrees that go with {@code removals}, or stay. */
-    private List<Line> goesWith(List<AgentQuestion> removals, WorktreeChoice choice) {
-        List<Line> said = new ArrayList<>(closedTabs(removals));
+    /** The checkbox of the worktrees of {@code removals}, then what goes with them once ticked. */
+    private List<Line> worktreeBox(List<AgentQuestion> removals, WorktreeChoice choice) {
+        boolean ticked = choice.mode() != WorktreeChoice.Mode.KEEP;
         long worktrees = removals.stream().filter(AgentQuestion::hasWorktree).count();
-        if (worktrees > 0 && choice.mode() == WorktreeChoice.Mode.KEEP) {
-            said.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
-        } else if (worktrees > 0) {
+        List<Line> said = new ArrayList<>();
+        said.add(Line.empty());
+        said.add(Line.from(
+                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                Span.raw(
+                        removals.size() == 1
+                                ? "Delete the worktree too"
+                                : "Delete " + plural(String.valueOf(worktrees), "worktree") + " too")));
+        if (ticked) {
+            Style warning = Style.EMPTY.fg(theme.warning());
+            said.add(line("A worktree takes its ignored files and Herdr tabs.", warning));
             said.add(line(
-                    "Removes " + plural(String.valueOf(worktrees), "worktree") + " too, with ignored files and"
-                            + " every tab of their Herdr workspaces. Those with uncommitted work stay, and so do"
-                            + " all branches.",
-                    Style.EMPTY.fg(theme.warning())));
+                    removals.size() == 1
+                            ? "Uncommitted work is asked about first."
+                            : "One with uncommitted work stays.",
+                    warning));
         }
         return said;
     }
@@ -719,7 +727,7 @@ final class AgentView {
 
         if (removals.size() > 1) {
             question.add(view.questionLine("Remove " + removals.size() + " marked runs and their answers?"));
-            question.addAll(goesWith(removals, choice));
+            question.addAll(closedTabs(removals));
             question.add(line("Runs that changed since confirmation opened will stay.", theme.label()));
         } else if (removals.isEmpty()) {
             question.add(view.questionLine("Stop " + agent + " answering about " + named.subject() + "?"));
@@ -727,33 +735,26 @@ final class AgentView {
             esc = KeyMap.KEEP_RUNNING;
         } else if (named.task().isPresent()) {
             var task = named.task().get();
-            boolean keeping = choice.mode() == WorktreeChoice.Mode.KEEP || !named.hasWorktree();
+            boolean discarding = choice.mode() == WorktreeChoice.Mode.DISCARD;
             if (!named.hasWorktree()) {
                 question.add(view.questionLine("Remove task? Its worktree is gone already."));
-            } else if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
+            } else if (discarding) {
                 question.add(view.questionLine("Delete the worktree with its uncommitted work, for good?"));
-            } else if (choice.mode() == WorktreeChoice.Mode.REMOVE) {
-                question.add(view.questionLine("Remove task and its worktree?"));
+            } else if (!named.tabOpen()) {
+                question.add(view.questionLine("Remove task?"));
+            } else if (named.status() == AgentQuestion.Status.FAILED) {
+                question.add(view.questionLine("Forget failed task? Only a verified idle tab closes."));
             } else {
-                question.add(view.questionLine(
-                        named.tabOpen()
-                                ? named.status() == AgentQuestion.Status.FAILED
-                                        ? "Forget failed task? Only a verified idle tab closes. Worktree stays."
-                                        : "Remove task and close its Herdr tab? Keep worktree in Y."
-                                : "Remove task and keep its worktree in Y?"));
+                question.add(view.questionLine("Remove task and close its Herdr tab?"));
             }
             question.add(line(task.folder().toString(), Style.EMPTY));
-            if (choice.mode() == WorktreeChoice.Mode.DISCARD) {
+            if (discarding) {
                 question.add(line(lostFiles(choice.lost()), Style.EMPTY.fg(theme.warning())));
-            }
-            if (!keeping) {
                 question.add(line(
                         "Its ignored files go too, and every tab of its Herdr workspace closes.",
                         Style.EMPTY.fg(theme.warning())));
             }
-            question.add(line(
-                    (keeping && named.hasWorktree() ? "Keep files and branch " : "Keep branch ") + task.branch(),
-                    theme.label()));
+            question.add(line("Keep branch " + task.branch(), theme.label()));
         } else if (named.tabOpen()) {
             question.add(view.questionLine("Remove the conversation with " + agent + " about " + named.subject()
                     + " and close its Herdr tab?"));
@@ -784,11 +785,11 @@ final class AgentView {
                             + (tasks == 0 ? "kept on GitHub." : deleting(tasks) + "."),
                     tasks == 0 ? theme.label() : Style.EMPTY.fg(theme.warning())));
         }
-        List<Span> middle = WorktreeChoice.offered(removals, choice)
-                ? List.of(
-                        Span.styled(" x ", theme.keyChip()),
-                        Span.styled(" " + KeyMap.worktreeSwitch(choice) + "   ", theme.keyLabel()))
-                : List.of();
+        List<Span> middle = List.of();
+        if (WorktreeChoice.offered(removals, choice)) {
+            question.addAll(worktreeBox(removals, choice));
+            middle = List.of(Span.styled(" space ", theme.keyChip()), Span.styled(" tick   ", theme.keyLabel()));
+        }
         return view.confirmation(question, middle, esc, true, width);
     }
 
@@ -893,7 +894,7 @@ final class AgentView {
     }
 
     private static List<KeyMap.Hint> removalHints(List<AgentQuestion> removals, WorktreeChoice choice) {
-        return KeyMap.removalHints(WorktreeChoice.offered(removals, choice), choice);
+        return KeyMap.removalHints(WorktreeChoice.offered(removals, choice));
     }
 
     /** What each step of the agent popup lets the keys do. */

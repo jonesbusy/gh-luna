@@ -144,7 +144,7 @@ confirm it.
   OpenCode, pi, Codex or Copilot CLI in a new worktree and branch, in [a folder of its own](docs/configuration.md#worktrees). From an issue, the agent gets the
   description and comments, and your prompt is optional. In Write, the agent has its normal permissions and can run shell commands.
   In Herdr the task has a workspace of its own, under its repository.
-  The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you press `x` in the
+  The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you tick it with `space` in the
   confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
 - **Sum up a pull request** with `:` on it, on its row or in its diff, or ask your own question about it. The agent gets its
   description and its diff, reads the clone and changes nothing. See

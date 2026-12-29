@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ ╭ Confirm ─────────────────────────────────────────────╮─╮
+│ │ ? Remove task and close its Herdr tab?               │ │
+│ │ /work/luna-7a1c2f30-0000-4000-8000-000000000001      │ │
+│ │ Keep branch                                          │ │
+│ │ luna/7a1c2f30-0000-4000-8000-000000000001            │ │
+│ │ “Fix it”                                             │ │
+│ │                                                      │ │
+│ │ [x] Delete the worktree too                          │ │
+╰─│ A worktree takes its ignored files and Herdr tabs.   │─╯
+╭ │ Uncommitted work is asked about first.               │─╮
+│ │                                                      │ │
+│ │  enter  confirm    space  tick    esc  cancel        │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
+  enter  confirm  space  tick  esc  cancel  q  quit

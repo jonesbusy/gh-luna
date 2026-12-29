@@ -457,7 +457,7 @@
   (`AgentTrust.inherit`) and launches at once; `onPrepared` asks only when it could not.
   `Herdr.start` opens the worktree as a workspace, creates the agent's tab there with its variables, then closes the
   first tab: `worktree open` takes no `--env`, so never start an agent in that one.
-  Removing the task keeps its worktree for `Y`, unless `x` (`Command.CLOSE`) switched the `WorktreeChoice` of the
+  Removing the task keeps its worktree for `Y`, unless `space` (`Command.MARK`) ticked the `WorktreeChoice` of the
   confirmation: `Effect.RemoveTask` then runs `AgentTasks.remove`, whose `Removal.Uncommitted` comes back to
   `onTaskRemoved` and asks again (`Mode.DISCARD`), for one task only. A worktree removed elsewhere is said by
   `onWorktreeGone`, from the tab's watch or `Effect.CheckAgents`. A Herdr workspace is matched by its `checkout_path`, never by its id.

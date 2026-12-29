@@ -28,7 +28,7 @@ public record WorktreeChoice(Mode mode, List<String> lost) {
         return new WorktreeChoice(Mode.DISCARD, lost);
     }
 
-    /** {@code x} switches between the first two; the second question is only answered or cancelled. */
+    /** {@code space} ticks and unticks the worktree; the second question is only answered or cancelled. */
     WorktreeChoice toggled() {
         return switch (mode) {
             case KEEP -> new WorktreeChoice(Mode.REMOVE, List.of());
@@ -37,7 +37,7 @@ public record WorktreeChoice(Mode mode, List<String> lost) {
         };
     }
 
-    /** Whether {@code x} has something to switch for {@code runs}. */
+    /** Whether the confirmation has a worktree to tick for {@code runs}. */
     static boolean offered(List<AgentQuestion> runs, WorktreeChoice choice) {
         return choice.mode() != Mode.DISCARD && runs.stream().anyMatch(AgentQuestion::hasWorktree);
     }
