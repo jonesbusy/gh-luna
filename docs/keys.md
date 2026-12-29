@@ -155,6 +155,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `a` `H` `e` | Mark or unmark an answer, manage the selected comment, or edit your own comment in the reader |
 | `n` | On the Discussions tab choose a category and start a discussion. Tab switches fields, Ctrl+P previews and Ctrl+S proposes |
 | `x` `e` `w` `l` `z` | Close or reopen, edit title (description in the reader), change category, change labels, lock or unlock |
+| `Enter` | Open a discussion notification, feed event or chosen discussion link. Esc returns to the previous screen |
 | `J` | In a discussion or its reader, follow mentions and links to issues, pull requests, repositories and discussions |
 | `Enter` | Discussions tab: open the [discussion](features.md#discussions). In a discussion: read the description, the comment or the reply under the cursor in full, where `Tab` chooses a link |
 | `w` | Discussions tab: choose the category to list, or all of them; `Esc` on the tab shows every category again |
@@ -230,7 +231,7 @@ browser either: `o` does.
   releases tab (`Esc` shows the list of releases, `Esc` again comes back). Any other thread opens with `o` only. The
   thread stays unread.
 - **Feed:** open the pull request, issue or release of the event, the commits of a push or a new branch, or the
-  repository. `Esc` leads back to the feed. A deleted branch, a discussion and a wiki say why nothing opens. While a
+  repository. `Esc` leads back to the feed. A deleted branch and a wiki say why nothing opens. While a
   filter is typed (`/`), `Enter` ends typing, saves the filter and opens the event under the cursor.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
   `o` opens the release on GitHub, `]` and `[` choose a link in the notes).

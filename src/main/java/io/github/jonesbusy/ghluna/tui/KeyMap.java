@@ -2474,6 +2474,7 @@ public final class KeyMap {
             new HelpSection(
                     "Discussions",
                     List.of(
+                            new Hint("enter J", "Open from notifications or feed, list links"),
                             new Hint("n c R a H e", "Start, comment, reply, answer, manage, edit"),
                             new Hint("x w l z", "Close or reopen, move, label, lock or unlock"),
                             new Hint("+ u W", "React, toggle an upvote, change subscription"))),

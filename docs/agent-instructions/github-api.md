@@ -242,6 +242,7 @@
 - Discussion comments use `markDiscussionCommentAsAnswer`, `unmarkDiscussionCommentAsAnswer`, `updateDiscussionComment`, `deleteDiscussionComment` and the shared minimize mutations. Only edit where both viewerDidAuthor and viewerCanUpdate are true.
 - `discussionCategories(filterByAssignable: true)` supplies the creation menu. `createDiscussion` takes repository and category node IDs, a title and a body.
 - Discussion management uses `closeDiscussion`, `reopenDiscussion`, `updateDiscussion`, `addLabelsToLabelable`, `removeLabelsFromLabelable`, `lockLockable` and `unlockLockable`. Only send changed fields or label IDs.
+- Resolve discussion numbers alongside issueOrPullRequest with partial GraphQL. A discussion notification requires an exact, unambiguous title search.
 - Discussions use GraphQL. After confirmation, `PullClient.react` and `PullClient.subscribe` use the node id,
   and `DiscussionClient.upvote` reads the vote back from the mutation. Check viewer permissions on the selected
   entry and subscription permission on the discussion. The list uses GraphQL: REST's `/repos/{repo}/discussions` ignores its order,

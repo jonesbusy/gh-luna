@@ -845,6 +845,8 @@ public final class AppModel {
          * GitHub's search for discussions, {@code pages} pages of it from the one the cursor {@code after} names, reported
          * through {@link DiscussionModel#onFound}. Read-only.
          */
+        record FindDiscussion(long requestId, RepoRef repo, String title) implements Effect {}
+
         record SearchDiscussions(long requestId, String terms, Optional<String> after, int pages) implements Effect {}
 
         /** A confirmed reaction, vote or subscription change. */
@@ -1929,7 +1931,14 @@ public final class AppModel {
         return profiles.show(nextId(), url.substring(url.lastIndexOf("/") + 1));
     }
 
-    private record PendingDiscussion(long id, int number) {}
+    private record PendingDiscussion(long id, int number, Optional<String> focus, Optional<String> title) {}
+
+    private Effect fromHome(RepoRef repo, int number, Optional<String> title, Screen home) {
+        Effect load = openOverview(repo, home);
+        pendingDiscussion =
+                Optional.of(new PendingDiscussion(state.open().requestId(), number, Optional.empty(), title));
+        return load;
+    }
 
     private Optional<PendingDiscussion> pendingDiscussion = Optional.empty();
 
@@ -1941,12 +1950,16 @@ public final class AppModel {
                 .withWork(RepoWork.initial().returningTo(left)));
         Effect load = reloadRepo();
         if (target.discussion() > 0)
-            pendingDiscussion = Optional.of(new PendingDiscussion(state.open().requestId(), target.discussion()));
+            pendingDiscussion = Optional.of(new PendingDiscussion(
+                    state.open().requestId(), target.discussion(), target.focus(), Optional.empty()));
         return load;
     }
 
     private Optional<TextLinks.Destination> discussionDestination(String url) {
-        return discussions.shownDiscussion().flatMap(screen -> TextLinks.Destination.parse(url));
+        return TextLinks.Destination.parse(url)
+                .filter(target -> state.screen() == Screen.REPOSITORY
+                        && (target.discussion() > 0
+                                || discussions.shownDiscussion().isPresent()));
     }
 
     private Effect openLink(String url) {
@@ -2049,6 +2062,11 @@ public final class AppModel {
         }
         setReader(Optional.empty());
         ItemRef target = read.get().target();
+        if (kind == WorkItem.Kind.DISCUSSION) {
+            if (state.open().work().detailOpen()) updateDetail(current -> current.withNote(Optional.empty()));
+            else setOpen(withoutOpeningNote(state.open()));
+            return jump(new TextLinks.Destination(target.repo(), target.number()));
+        }
         return state.open().work().detailOpen()
                 ? openItem(target.repo(), kind, target.number())
                 : openOverPage(target.repo(), kind, target.number());
@@ -2077,18 +2095,7 @@ public final class AppModel {
      * kept on the new item's screen, and Esc brings it back where it was, scroll and chosen link included.
      */
     private Effect openOverPage(RepoRef repo, WorkItem.Kind kind, int number) {
-        OpenRepo left = state.open();
-        // The note said it was opening: it would still say so once Esc comes back
-        if (left.work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
-            left = left.withWork(left.work().withPopup(Optional.of(page.withNote(Optional.empty()))));
-        } else if (left.work().popup().orElse(null) instanceof SecurityPopup security) {
-            left = left.withWork(left.work()
-                    .withPopup(Optional.of(
-                            security.withPage(security.page().map(page -> page.withNote(Optional.empty()))))));
-        }
-        left = left.withWork(left.work()
-                        .withDiscussion(left.work().discussion().map(screen -> screen.withNote(Optional.empty()))))
-                .withNote(Optional.empty());
+        OpenRepo left = withoutOpeningNote(state.open());
         boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
         DetailScreen screen = pull
                 ? PullScreen.opening(number, false).withLeft(Optional.of(left))
@@ -2252,11 +2259,13 @@ public final class AppModel {
                 yield Optional.of(scrollTo.apply(inSight(links.get(next).row(), scroll, visible)));
             }
             case OPEN ->
-                chosen.map(link -> link.mention()
-                        ? openPerson(link.target())
-                        : referenceOnScreen(link.target())
-                                .map(this::openReference)
-                                .orElse(Effect.NONE));
+                chosen.map(link -> discussionDestination(link.target()).isPresent()
+                        ? openLink(link.target())
+                        : link.mention()
+                                ? openPerson(link.target())
+                                : referenceOnScreen(link.target())
+                                        .map(this::openReference)
+                                        .orElse(Effect.NONE));
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
             case LINKED ->
@@ -2338,6 +2347,7 @@ public final class AppModel {
     private Effect openTextLink(TextLinks.Row row) {
         if (row.destination().isPresent()) {
             setTextLinks(Optional.empty());
+            if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing) return new Effect.OpenUrl(row.url());
             return jump(row.destination().get());
         }
         if (row.person()) {
@@ -2364,6 +2374,7 @@ public final class AppModel {
         }
         ItemRef target = row.reference();
         WorkItem.Kind kind = row.item().get().kind();
+        if (kind == WorkItem.Kind.DISCUSSION) return jump(new TextLinks.Destination(target.repo(), target.number()));
         setReader(Optional.empty());
         return shown.isPresent()
                 ? openItem(target.repo(), kind, target.number())
@@ -2755,6 +2766,12 @@ public final class AppModel {
         }
         Optional<DiscussionScreen> discussion = discussions.shownDiscussion();
         if (discussion.isPresent()) {
+            if (command == Command.CLOSE_OVERLAY
+                    && discussion.get().row().isEmpty()
+                    && state.open().work().returnRepo().isEmpty()) {
+                setOpen(state.open().withWork(state.open().work().withDiscussion(Optional.empty())));
+                return state.home() == Screen.INBOX ? showInbox() : showFeed();
+            }
             if (command == Command.CLOSE_OVERLAY
                     && discussion.get().row().isEmpty()
                     && state.open().work().returnRepo().isPresent()) {
@@ -5979,6 +5996,20 @@ public final class AppModel {
      * back to it. One in another repository opens with its repository.
      */
     private Effect follow(Linked item) {
+        if (item.kind() == WorkItem.Kind.DISCUSSION) {
+            setPopup(Optional.empty());
+            var focus = state.open().work().detail().stream()
+                    .flatMap(detail -> detail.conversation().stream())
+                    .flatMap(comment ->
+                            CommentText.links(CommentText.layout(
+                                            comment.body(), 120, state.open().textLinks()))
+                                    .stream())
+                    .flatMap(link -> TextLinks.Destination.parse(link.target()).stream())
+                    .filter(target -> target.repo().equals(item.repo()) && target.discussion() == item.number())
+                    .flatMap(target -> target.focus().stream())
+                    .findFirst();
+            return jump(new TextLinks.Destination(item.repo(), item.number(), focus));
+        }
         return openItem(item.repo(), item.kind(), item.number());
     }
 
@@ -14656,7 +14687,8 @@ public final class AppModel {
                 setOpen(state.open().withWork(state.open().work().withSection(Section.OVERVIEW)));
             }
             if (pendingDiscussion.filter(target -> target.id() == requestId).isPresent()) {
-                int number = pendingDiscussion.get().number();
+                var pending = pendingDiscussion.get();
+                int number = pending.number();
                 pendingDiscussion = Optional.empty();
                 OpenRepo open = state.open();
                 if (open.work().section() != Section.OVERVIEW
@@ -14668,10 +14700,16 @@ public final class AppModel {
                             "Discussions unavailable for " + open.repo().fullName()))));
                     return Effect.NONE;
                 }
+                if (pending.title().isPresent()) {
+                    String title = pending.title().get();
+                    setOpen(open.withWork(open.work().withSection(Section.DISCUSSIONS)));
+                    return discussions.byTitle(title);
+                }
                 long id = nextId();
                 setOpen(open.withWork(open.work()
                         .withSection(Section.DISCUSSIONS)
-                        .withDiscussion(Optional.of(DiscussionScreen.linked(id, number)))));
+                        .withDiscussion(
+                                Optional.of(DiscussionScreen.linked(id, number).focusing(pending.focus())))));
                 return new Effect.LoadDiscussion(id, open.repo(), number);
             }
         }
@@ -16561,6 +16599,8 @@ public final class AppModel {
         if (changeRunsInOpenRepo()) {
             return refuseInbox(WAIT);
         }
+        if (thread.subject() == Notification.Subject.DISCUSSION)
+            return fromHome(thread.repo(), 0, Optional.of(thread.title()), Screen.INBOX);
         if (thread.subject() == Notification.Subject.RELEASE) {
             return openRelease(thread.repo(), thread.release().getAsLong(), Screen.INBOX);
         }
@@ -16862,6 +16902,8 @@ public final class AppModel {
         }
         FeedEvent event = selected.get().newest();
         return switch (event.subject()) {
+            case FeedEvent.Subject.Discussion discussion ->
+                fromHome(event.repo(), discussion.number(), Optional.empty(), Screen.FEED);
             case FeedEvent.Subject.Item item -> openDetail(event.repo(), item.number(), item.pull(), Screen.FEED);
             case FeedEvent.Subject.Release release -> openRelease(event.repo(), release.id(), Screen.FEED);
             case FeedEvent.Subject.Commits commits -> {
@@ -17316,5 +17358,20 @@ public final class AppModel {
                         KeyHelp.CLOSED)
                 .withQuitAsked(state.quitAsked())
                 .withDoctor(state.doctor());
+    }
+
+    private static OpenRepo withoutOpeningNote(OpenRepo left) {
+        // The note said it was opening: it would still say so once Esc comes back
+        if (left.work().popup().orElse(null) instanceof RepoPopup.ReleasePage page) {
+            left = left.withWork(left.work().withPopup(Optional.of(page.withNote(Optional.empty()))));
+        } else if (left.work().popup().orElse(null) instanceof SecurityPopup security) {
+            left = left.withWork(left.work()
+                    .withPopup(Optional.of(
+                            security.withPage(security.page().map(page -> page.withNote(Optional.empty()))))));
+        }
+        left = left.withWork(left.work()
+                        .withDiscussion(left.work().discussion().map(screen -> screen.withNote(Optional.empty()))))
+                .withNote(Optional.empty());
+        return left;
     }
 }

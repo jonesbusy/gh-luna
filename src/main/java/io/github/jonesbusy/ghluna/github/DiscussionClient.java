@@ -741,4 +741,9 @@ public class DiscussionClient {
             vars.put("after", next.get());
         }
     }
+
+    public Listed byTitle(RepoRef repo, String title) throws IOException {
+        String quoted = title.replace("\\", "\\\\").replace("\"", "\\\"");
+        return search("repo:" + repo.fullName() + " in:title \"" + quoted + "\"", Optional.empty(), 1);
+    }
 }

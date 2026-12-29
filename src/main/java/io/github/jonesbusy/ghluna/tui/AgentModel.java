@@ -1401,6 +1401,9 @@ final class AgentModel {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
             return Effect.NONE;
         }
+        if (kind == WorkItem.Kind.DISCUSSION)
+            return new Effect.OpenUrl(
+                    "https://github.com/" + target.repo().fullName() + "/discussions/" + target.number());
         if (underConversation(target)) {
             return closeAgentPopup();
         }

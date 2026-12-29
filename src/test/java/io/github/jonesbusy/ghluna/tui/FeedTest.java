@@ -433,4 +433,18 @@ class FeedTest {
 
         assertEquals("Late but true", model.state().feed().titles().get("octocat/gh-luna#99"));
     }
+
+    @Test
+    void discussionReturnsToFeed() {
+        var model = on(event("7", "hubot", GH_LUNA, "opened", new Subject.Discussion(12), "Discussion", 1));
+        model.update(Command.OPEN);
+        assertEquals(
+                12,
+                assertInstanceOf(
+                                Effect.LoadDiscussion.class,
+                                model.onRepoInfo(model.state().open().requestId(), DiscussionFixtures.enabled()))
+                        .number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.FEED, model.state().screen());
+    }
 }

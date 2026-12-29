@@ -507,4 +507,13 @@ class DiscussionClientTest extends FakeGitHub {
         assertEquals("D_1", input.path("discussionId").asText());
         assertFalse(bodies.getLast().contains("conversation:"));
     }
+
+    @Test
+    void titleIsOneQuotedSearchTerm() throws IOException {
+        reply("POST", "/graphql", 200, found(0, ""));
+        client().byTitle(REPO, "Say \"hello\"");
+        assertEquals(
+                "repo:" + REPO.fullName() + " in:title \"Say \\\"hello\\\"\"",
+                variables(0).path("terms").asText());
+    }
 }

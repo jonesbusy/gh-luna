@@ -878,4 +878,35 @@ class DiscussionScreenTest {
                         .change()
                         .add());
     }
+
+    @Test
+    void linkedCommentOnAnotherPage() {
+        var model = withLink("https://github.com/o/r/discussions/12#discussioncomment-65");
+        var repo = Effects.find(model.update(Command.LINKED), Effect.LoadRepo.class);
+        var load = assertInstanceOf(Effect.LoadDiscussion.class, model.onRepoInfo(repo.requestId(), enabled()));
+        model.discussions().onDiscussion(load.requestId(), conversation(List.of(), 1, true));
+        model.discussions().onDiscussion(load.requestId(), conversation(List.of(comment("A", 1, "later")), 1, false));
+        assertEquals("A", on(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("linked", on(model));
+    }
+
+    @Test
+    void backThroughIssueAndDiscussion() {
+        var model = onDiscussion();
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        var resolve = Effects.find(model.update(Command.OPEN), Effect.ResolveReference.class);
+        model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE);
+        var load = Effects.find(
+                model.update(new Action.OpenLink("https://github.com/o/r/discussions/12#discussioncomment-45", false)),
+                Effect.LoadRepo.class);
+        var read = assertInstanceOf(Effect.LoadDiscussion.class, model.onRepoInfo(load.requestId(), enabled()));
+        model.discussions().onDiscussion(read.requestId(), conversation(List.of(), 0, false));
+        assertTrue(screen(model).note().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(7, model.state().open().work().issue().orElseThrow().number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(12, screen(model).number());
+    }
 }

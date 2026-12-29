@@ -44,7 +44,8 @@ public record WorkItem(
 
     public enum Kind {
         PULL_REQUEST,
-        ISSUE
+        ISSUE,
+        DISCUSSION
     }
 
     public enum State {

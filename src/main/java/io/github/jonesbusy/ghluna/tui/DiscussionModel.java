@@ -856,4 +856,33 @@ final class DiscussionModel {
         }
         return popup(Optional.empty());
     }
+
+    Effect byTitle(String title) {
+        long id = host.nextId();
+        setTab(tab().withScope(new Scope(true, Optional.empty()))
+                .withFilter(ListFilter.initial().withKeyword(title, false))
+                .searching(id));
+        return new Effect.FindDiscussion(id, open().repo(), title);
+    }
+
+    Effect foundTitle(long id, String title, DiscussionClient.Listed answer) {
+        if (open() == null || !tab().found().waitsFor(id)) return Effect.NONE;
+        onFound(id, answer, 1);
+        var exact = answer.discussions().stream()
+                .filter(row -> row.title().equals(title))
+                .toList();
+        if (!onTab()
+                || host.state().repoPopup().isPresent()
+                || !tab().filter().keyword().equals(title)) return Effect.NONE;
+        if (exact.size() != 1
+                || answer.next().isPresent()
+                || answer.total() > answer.discussions().size()) {
+            note(Note.info("No unique title match. Choose a discussion"));
+            return loadList();
+        }
+        long read = host.nextId();
+        int number = exact.getFirst().number();
+        setDiscussion(DiscussionScreen.linked(read, number));
+        return new Effect.LoadDiscussion(read, open().repo(), number);
+    }
 }

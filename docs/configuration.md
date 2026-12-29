@@ -151,6 +151,8 @@ Discussion forms come from `.github/DISCUSSION_TEMPLATE/<category-slug>.yml` in 
 
 GitHub decides whether you can manage a discussion. It exposes no permission flag for locking, so the action reports GitHub’s decision after confirmation.
 
+Discussion notifications open without marking them read. A missing or ambiguous title becomes the Discussions filter.
+
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
 GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
 including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.

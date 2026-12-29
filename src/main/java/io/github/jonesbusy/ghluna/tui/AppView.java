@@ -4011,6 +4011,8 @@ public final class AppView {
 
     /** The state as a symbol, as the lists show it, so it reads without colour too. */
     private static String linkedIcon(Linked item) {
+        if (item.kind() == WorkItem.Kind.DISCUSSION)
+            return item.state() == WorkItem.State.CLOSED ? "✓ discussion " : "discussion ";
         return switch (item.state()) {
             case MERGED -> "◆ ";
             case CLOSED -> "✓ ";
@@ -6551,11 +6553,13 @@ public final class AppView {
             if (open.work().discussion().isPresent()) {
                 var discussion = open.work().discussion().get();
                 var hints = KeyMap.discussionHints(discussion);
-                if (discussion.row().isEmpty()
-                        && !discussion.edit().active()
-                        && open.work().returnRepo().isPresent()) {
+                if (discussion.row().isEmpty() && !discussion.edit().active()) {
+                    String back = open.work()
+                            .returnRepo()
+                            .map(AppView::returnLabel)
+                            .orElse(state.home() == Screen.INBOX ? "inbox" : "feed");
                     return hints.stream()
-                            .map(h -> h.key().equals("esc") ? new KeyMap.Hint("esc", "back to discussion") : h)
+                            .map(h -> h.key().equals("esc") ? new KeyMap.Hint("esc", "back to " + back) : h)
                             .toList();
                 }
                 return hints;
@@ -6582,7 +6586,7 @@ public final class AppView {
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
                     open.work().returnRepo().isPresent()
-                            ? "discussion"
+                            ? returnLabel(open.work().returnRepo().get())
                             : switch (state.home()) {
                                 case DASHBOARD -> "dashboard";
                                 case INBOX -> "inbox";
@@ -12215,5 +12219,11 @@ public final class AppView {
         return CharWidth.of(value) > width
                 ? CharWidth.truncateWithEllipsis(value, Math.max(1, width), CharWidth.TruncatePosition.END)
                 : value;
+    }
+
+    private static String returnLabel(AppState.OpenRepo left) {
+        if (left.work().discussion().isPresent()) return "discussion";
+        if (left.work().detailOpen()) return "previous item";
+        return "repository";
     }
 }

@@ -260,7 +260,7 @@ public final class CommentText {
     static final Pattern HTML_ALT = Pattern.compile("\\salt\\s*=\\s*[\"']([^\"']*)[\"']", Pattern.CASE_INSENSITIVE);
     /** An issue or a pull request page, an anchor or a query after it: a comment of its conversation still names it. */
     private static final Pattern ISSUE_PAGE = Pattern.compile(
-            "https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull)/([1-9][0-9]{0,8})/?(?:[?#]\\S*)?");
+            "https://github\\.com/([A-Za-z0-9-]+/[\\w.-]+)/(?:issues|pull|discussions)/([1-9][0-9]{0,8})/?(?:[?#]\\S*)?");
 
     /**
      * A GitHub address GitHub shows as a short reference: an issue or a pull request, a comment of its conversation,
