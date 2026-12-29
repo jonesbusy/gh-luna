@@ -15,7 +15,7 @@ import java.util.function.IntFunction;
 import java.util.function.UnaryOperator;
 
 /**
- * What a model of one area ({@link AgentModel}, {@link SecurityModel}) needs from the rest of the screen: the state, and
+ * What a model of one area ({@link AgentModel}, {@link SecurityModel}, {@link DiscussionModel}) needs from the rest of the screen: the state, and
  * the few ways to change it. {@link AppModel} is behind it. Keep it small.
  */
 interface ModelHost {
@@ -28,6 +28,9 @@ interface ModelHost {
     int height();
 
     long nextId();
+
+    /** The open repository with {@code work} in place of its tabs and lists. */
+    void setWork(RepoWork work);
 
     void showScreen(Screen screen, Screen home, OpenRepo open);
 

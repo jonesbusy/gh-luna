@@ -6,7 +6,8 @@
   `AgentView.popupKeys` builds that row from the hints of the status bar, so both say the same.
   Its layout follows the popup list of the `work-on-luna` skill (`.claude/skills/work-on-luna/SKILL.md`, Popups).
 - Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), agents (`;`), repository list (`p`), and repository tabs (overview, pull
-  requests, issues, actions, releases).
+  requests, issues, actions, releases, discussions). `Section.shown` is the tabs a repository has: the discussions one
+  only where they are enabled, so never walk `Section.values()` to draw or cycle them.
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
   `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so
@@ -323,6 +324,8 @@
   is kept through a refresh, but `reloadRepo` sets `RepoInfo.Watching.ASKING` and `withStarsAsking`, so the tile's top
   right never shows an old state as current. The watch popup's `onWatching` and `onWatched` update it too.
   `RepoPopup.Watch.read` says whether GitHub answered, so a null state offers the three states with none marked.
+- The discussions tab (`Section.DISCUSSIONS`, state in `DiscussionsTab`) has its keys and answers in `DiscussionModel`,
+  behind `ModelHost`, and its layout in `DiscussionView`: `AppModel` and `AppView` only route to them.
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

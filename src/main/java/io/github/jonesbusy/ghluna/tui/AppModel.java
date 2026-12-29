@@ -827,6 +827,19 @@ public final class AppModel {
                 implements Effect {}
 
         /**
+         * The first {@code pages} pages of a repository's discussions, reported through {@link
+         * DiscussionModel#onDiscussions} as they arrive. Read-only.
+         */
+        record LoadDiscussions(long requestId, RepoRef repo, DiscussionsTab.Scope scope, int pages) implements Effect {}
+
+        /**
+         * The page of discussions the cursor {@code after} names, reported through {@link
+         * DiscussionModel#onMoreDiscussions}. Read-only.
+         */
+        record LoadMoreDiscussions(long requestId, RepoRef repo, DiscussionsTab.Scope scope, String after)
+                implements Effect {}
+
+        /**
          * One release by its id, reported through {@link #onRelease}: the one a notification links, when the releases
          * listed do not hold it. It carries the id of the list's read, so a later read of the tab drops it.
          */
@@ -1305,6 +1318,9 @@ public final class AppModel {
     /** The security popup: its keys, its answers, and what it last showed in each repository. */
     private final SecurityModel security;
 
+    /** The discussions of the open repository. */
+    private final DiscussionModel discussions;
+
     /** How long a stack merge waits between two questions to GitHub: often first, then less, as a merge takes time. */
     static final Duration STACK_POLL = Duration.ofSeconds(2);
 
@@ -1380,6 +1396,7 @@ public final class AppModel {
         ModelHost host = new Host();
         this.agents = new AgentModel(host, cloneRoot, worktreeFolders, clock);
         this.security = new SecurityModel(host);
+        this.discussions = new DiscussionModel(host);
         Optional<RepoRef> current = startup.enclosing().map(LocalClone::repo);
         PickerState picker = PickerState.initial(startup.root(), current, new RepoScope.Personal());
         Screen home = startup.forcePicker() ? Screen.PICKER : Screen.DASHBOARD;
@@ -1435,6 +1452,10 @@ public final class AppModel {
         return security;
     }
 
+    DiscussionModel discussions() {
+        return discussions;
+    }
+
     /** What the agents and the security popup may do here, and nothing more. */
     private final class Host implements ModelHost {
         @Override
@@ -1450,6 +1471,11 @@ public final class AppModel {
         @Override
         public AppState state() {
             return state;
+        }
+
+        @Override
+        public void setWork(RepoWork work) {
+            setOpen(state.open().withWork(work));
         }
 
         @Override
@@ -2422,6 +2448,7 @@ public final class AppModel {
                     case ISSUES -> work.issues().clampedCursor();
                     case ACTIONS -> work.actions().clampedCursor();
                     case RELEASES -> work.releases().clampedCursor();
+                    case DISCUSSIONS -> work.discussions().clampedCursor();
                 };
                 if (cursor < 0) {
                     yield Effect.NONE;
@@ -2612,6 +2639,12 @@ public final class AppModel {
                 return handled.get();
             }
         }
+        if (discussions.onTab()) {
+            Optional<Effect> handled = discussions.command(command);
+            if (handled.isPresent()) {
+                return handled.get();
+            }
+        }
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
@@ -2623,6 +2656,7 @@ public final class AppModel {
             case TAB_ISSUES -> selectTab(Section.ISSUES);
             case TAB_ACTIONS -> selectTab(Section.ACTIONS);
             case TAB_RELEASES -> selectTab(Section.RELEASES);
+            case TAB_DISCUSSIONS -> selectTab(Section.DISCUSSIONS);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
             // The texts whose links ] and [ choose take them before; on a pull request they move along its stack
@@ -7103,7 +7137,11 @@ public final class AppModel {
                     updateDetail(detail -> detail.moved(delta));
                 } else if (work.section() != Section.OVERVIEW) {
                     setOpen(state.open().withWork(work.moved(delta)));
-                    yield work.section() == Section.RELEASES ? growReleases() : growList();
+                    yield switch (work.section()) {
+                        case RELEASES -> growReleases();
+                        case DISCUSSIONS -> discussions.grow();
+                        case OVERVIEW, PULLS, ISSUES, ACTIONS -> growList();
+                    };
                 } else {
                     setOpen(state.open().withWork(work.withFiles(work.files().moved(delta))));
                 }
@@ -7193,7 +7231,8 @@ public final class AppModel {
                     yield Effect.NONE;
                 }
                 Section section = state.open().work().section();
-                yield selectTab(forward ? section.next() : section.previous());
+                List<Section> shown = Section.shown(state.open().info());
+                yield selectTab(forward ? section.next(shown) : section.previous(shown));
             }
             case DASHBOARD -> forward ? showInbox() : showPicker();
             case INBOX -> forward ? showFeed() : showDashboard();
@@ -7208,17 +7247,23 @@ public final class AppModel {
     }
 
     /**
-     * The keys 1 to 5: the tabs of the open repository. Elsewhere they do nothing. The actions and releases tabs read
-     * their lists the first time they are shown.
+     * The keys 1 to 6: the tabs of the open repository. Elsewhere they do nothing, nor does 6 where no discussions are
+     * enabled. The actions, releases and discussions tabs read their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
-        if (state.screen() == Screen.REPOSITORY && !state.open().work().detailOpen() && !proposalWaits()) {
+        if (state.screen() == Screen.REPOSITORY
+                && !state.open().work().detailOpen()
+                && !proposalWaits()
+                && Section.shown(state.open().info()).contains(section)) {
             setOpen(state.open().withWork(state.open().work().withSection(section)));
             if (section == Section.ACTIONS && !state.open().work().actions().asked()) {
                 return loadRuns();
             }
             if (section == Section.RELEASES && !state.open().work().releases().asked()) {
                 return loadReleases();
+            }
+            if (section == Section.DISCUSSIONS) {
+                return discussions.shown();
             }
         }
         return Effect.NONE;
@@ -7430,6 +7475,7 @@ public final class AppModel {
             case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
             case ACTIONS -> openRun();
             case RELEASES -> openRelease();
+            case DISCUSSIONS -> Effect.NONE;
         };
     }
 
@@ -7595,6 +7641,7 @@ public final class AppModel {
             case ISSUES -> work.issues().selected().map(WorkItem::url);
             case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
             case RELEASES -> work.releases().selected().map(Release::url);
+            case DISCUSSIONS -> Optional.of(DiscussionModel.url(open));
         };
     }
 
@@ -8528,6 +8575,9 @@ public final class AppModel {
         }
         if (open.work().releases().asked()) {
             effects.add(loadReleases());
+        }
+        if (discussions.rereads()) {
+            effects.add(discussions.load());
         }
         if (open.path().isEmpty()) {
             effects.add(loadRemoteFiles(open.work().remote().branch()));
@@ -13624,6 +13674,8 @@ public final class AppModel {
             setRepoPopup(security.withNote(note));
         } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
+        } else if (discussions.onTab()) {
+            discussions.note(note);
         } else {
             showNote(note);
         }
@@ -14357,6 +14409,10 @@ public final class AppModel {
                 info = details.withStars(stars.get());
             }
             setOpen(state.open().withInfo(info));
+            // The tab on screen goes with the discussions: turned off, or no longer known to be on
+            if (!Section.shown(state.open().info()).contains(state.open().work().section())) {
+                setOpen(state.open().withWork(state.open().work().withSection(Section.OVERVIEW)));
+            }
         }
     }
 

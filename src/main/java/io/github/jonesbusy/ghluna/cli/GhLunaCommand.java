@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CloudAgentClient;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DoctorClient;
 import io.github.jonesbusy.ghluna.github.FeedClient;
 import io.github.jonesbusy.ghluna.github.IssueClient;
@@ -99,6 +100,9 @@ public class GhLunaCommand implements Callable<Integer> {
 
     @Inject
     SecurityClient security;
+
+    @Inject
+    DiscussionClient discussions;
 
     @Inject
     StackClient stacks;
@@ -193,6 +197,7 @@ public class GhLunaCommand implements Callable<Integer> {
                         actions,
                         releases,
                         security,
+                        discussions,
                         stacks,
                         notifications,
                         feed,

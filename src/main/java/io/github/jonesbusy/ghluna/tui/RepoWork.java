@@ -16,6 +16,7 @@ import java.util.function.Consumer;
  *     run over the actions tab, or a release over the releases tab
  * @param actions the workflow runs of the actions tab
  * @param releases the releases of the releases tab
+ * @param discussions the discussions tab, shown only where GitHub says they are enabled
  * @param readme the README the overview shows beside the files: the clone's, or the one GitHub names for the branch
  * @param commits the commits of the last year on the default branch, for the overview
  * @param textLinks the list J opened over a text with links, which holds only in its place, as {@code link} does
@@ -32,6 +33,7 @@ public record RepoWork(
         Optional<RepoPopup> popup,
         ActionsTab actions,
         ReleasesTab releases,
+        DiscussionsTab discussions,
         RemoteFiles remote,
         ReadmeTile readme,
         YearCommits commits,
@@ -92,6 +94,7 @@ public record RepoWork(
                 Optional.empty(),
                 ActionsTab.initial(),
                 ReleasesTab.initial(),
+                DiscussionsTab.initial(),
                 RemoteFiles.NONE,
                 ReadmeTile.UNREAD,
                 YearCommits.UNREAD,
@@ -112,6 +115,7 @@ public record RepoWork(
         Optional<RepoPopup> popup = RepoWork.this.popup;
         ActionsTab actions = RepoWork.this.actions;
         ReleasesTab releases = RepoWork.this.releases;
+        DiscussionsTab discussions = RepoWork.this.discussions;
         RemoteFiles remote = RepoWork.this.remote;
         ReadmeTile readme = RepoWork.this.readme;
         YearCommits commits = RepoWork.this.commits;
@@ -131,6 +135,7 @@ public record RepoWork(
                     popup,
                     actions,
                     releases,
+                    discussions,
                     remote,
                     readme,
                     commits,
@@ -188,7 +193,7 @@ public record RepoWork(
     /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
-            case OVERVIEW -> this;
+            case OVERVIEW, DISCUSSIONS -> this;
             case ACTIONS -> withActions(actions.withFilter(value));
             case RELEASES -> withReleases(releases.withFilter(value));
             case PULLS -> copy(next -> next.pullList = pullList.withPane(pulls().withFilter(value)));
@@ -261,10 +266,14 @@ public record RepoWork(
         return copy(next -> next.releases = value);
     }
 
+    public RepoWork withDiscussions(DiscussionsTab value) {
+        return copy(next -> next.discussions = value);
+    }
+
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
     public Optional<Pane> pane() {
         return switch (section) {
-            case OVERVIEW, ACTIONS, RELEASES -> Optional.empty();
+            case OVERVIEW, ACTIONS, RELEASES, DISCUSSIONS -> Optional.empty();
             case PULLS -> Optional.of(pulls());
             case ISSUES -> Optional.of(issues());
         };
@@ -275,7 +284,7 @@ public record RepoWork(
         return switch (section) {
             case ACTIONS -> Optional.of(actions.filter());
             case RELEASES -> Optional.of(releases.filter());
-            case OVERVIEW, PULLS, ISSUES -> pane().map(Pane::filter);
+            case OVERVIEW, PULLS, ISSUES, DISCUSSIONS -> pane().map(Pane::filter);
         };
     }
 
@@ -286,6 +295,7 @@ public record RepoWork(
             case ISSUES -> copy(next -> next.issueList = issueList.withPane(issues().moved(delta)));
             case ACTIONS -> withActions(actions.moved(delta));
             case RELEASES -> withReleases(releases.moved(delta));
+            case DISCUSSIONS -> withDiscussions(discussions.moved(delta));
         };
     }
 }

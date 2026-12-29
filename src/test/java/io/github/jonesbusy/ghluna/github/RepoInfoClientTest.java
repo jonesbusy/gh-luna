@@ -40,6 +40,7 @@ class RepoInfoClientTest {
     private final List<String> queries = new ArrayList<>();
     private final List<String> stars = new ArrayList<>();
     private int starStatus = 204;
+    private boolean hasDiscussions;
     private int contributorsStatus = 200;
     private int hashStatus = 200;
 
@@ -54,7 +55,9 @@ class RepoInfoClientTest {
             int status = 200;
             String body;
             if (path.equals("/repos/octocat/dotfiles") || path.equals("/repositories/1")) {
-                body = forkJson();
+                body = hasDiscussions
+                        ? forkJson().replace("\"fork\":true,", "\"fork\":true,\"has_discussions\":true,")
+                        : forkJson();
             } else if (path.equals("/repos/octocat/old-dotfiles")) {
                 status = 301;
                 body = "{\"message\":\"Moved Permanently\"}";
@@ -168,6 +171,19 @@ class RepoInfoClientTest {
         assertEquals(true, details.fork());
         assertEquals(Optional.of(new RepoRef("someone", "dotfiles")), details.parent());
         assertEquals("main", details.defaultBranch());
+    }
+
+    @Test
+    void theDiscussionsAreOnOnlyWhenGitHubSaysSo() {
+        RepoInfo.Details silent = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(FORK));
+        assertFalse(silent.discussions());
+        hasDiscussions = true;
+        RepoInfo.Details enabled = assertInstanceOf(
+                RepoInfo.Details.class, client(Optional.of(TOKEN)).details(FORK));
+        assertTrue(enabled.discussions());
+        assertTrue(
+                enabled.withTopics(List.of()).withLicence(Optional.empty()).discussions(), "facts read later keep it");
     }
 
     @Test

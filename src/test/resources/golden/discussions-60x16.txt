@@ -1,0 +1,16 @@
+ Overview   Pulls   Issues   Actions   Releases   Discuss
+╭ Discussions 5 ───────────────────────────────────────────╮
+│            title                        state        age │
+│   ● #90    Welcome to the discussions   pinned        3d │
+│ › ○ #12    How do I open a pull requ... unanswered   12h │
+│   ✓ #25    Which token scopes does i... answered      1d │
+│   ● #38    Show the milestones of an...               1d │
+│   ● #41    Roadmap for next year        locked        1d │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────╮
+│ #12  How do I open a pull request from another reposi... │
+│ open · unanswered · Q&A · by mona · 2 comments · 5 up... │
+│ https://github.com/octocat/gh-luna/discussions/12        │
+╰──────────────────────────────────────────────────────────╯
+  tab  overview  esc  back  O  copy  ?  help  q  quit      ✓

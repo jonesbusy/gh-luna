@@ -118,6 +118,7 @@ confirm it.
 - **GitHub Actions:** browse runs by job and step, list their artifacts, read and copy job logs divided by step and opened at the
   first error, follow a job that runs until its log opens, re-run a job, the failed jobs or a whole run, cancel a queued or running run, start `workflow_dispatch` workflows, and
   approve the runs of a pull request from a fork or from Copilot cloud agent that wait for a maintainer, after a warning.
+- **Discussions:** the discussions of a repository that has them, with their category, state, answers and upvotes.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
@@ -237,7 +238,7 @@ Then:
 | `:` | On an open issue or its row, choose Copilot cloud to assign it on GitHub (`Ctrl+S` proposes, `Enter` confirms). In a clone, ask a local agent about the repository from its overview, the row under the cursor of the pull requests and issues tabs, an open issue, PR or its diff, or the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). The status bar shows it where it works; elsewhere it does nothing |
 | `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, and the Copilot tasks and reviews you started on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
-| `1` – `5` | Overview, pull requests, issues, actions, releases |
+| `1` – `6` | Overview, pull requests, issues, actions, releases, discussions |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
 | `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |

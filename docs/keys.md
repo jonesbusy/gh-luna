@@ -25,7 +25,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `]` `[` | Choose the next or previous link or reference (`#12`, `owner/name#12`, a link to an issue, a pull request or any GitHub page) in the text on screen, reversed and scrolled into view: release notes, the text of a security alert or advisory, a Markdown file, the README tile once `R` gave it the keys, the answer of a [coding agent](features.md#coding-agents), and the comment popup (where `Tab` does the same). Then `Enter` opens an issue or a pull request in gh-luna, in this repository or another (`Esc` comes back to the same place), `o` opens the link in the browser, `O` copies it, and `Esc` lets it go. On a stacked pull request: open the pull request just above (`]`) or just below (`[`) it in its stack, without the stack popup; `Esc` comes back |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
 | `-` | Overview: close every folder of the file tree |
-| `1` – `5` | Repository overview, pull requests, issues, actions, releases |
+| `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)) |
 | `d` | Dashboard |
 | `N` | Inbox |
 | `F` | Dashboard and inbox: the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
@@ -33,7 +33,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
-| `o` | Open the selected pull request, issue, workflow run or release on GitHub in your browser (among the jobs and steps of a run, the job or the step under the cursor; on an artifact of a run, its archive; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself, its website being a click on the `Website` line. In the repository list: the repository under the cursor |
+| `o` | Open the selected pull request, issue, workflow run, release or discussion on GitHub in your browser (among the jobs and steps of a run, the job or the step under the cursor; on an artifact of a run, its archive; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself, its website being a click on the `Website` line. In the repository list: the repository under the cursor |
 | `O` | Copy to the clipboard the link `o` would open, without opening it. The status line says it was copied. In a release, the download link of the chosen file instead |
 | `y` | A commit, its view or a list of commits (a pull request's, the history of GitHub or of a clone, a comparison): copy the commit's full hash to the clipboard |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
@@ -58,7 +58,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `S` | Sort the list on screen (not the feed, always newest first). On a stacked pull request: show its stack, from the top to the bottom, then the base branch, with the place, state, branch, and the review and checks the pull requests tab has read of each; `▸` marks the pull request on screen. It says when the stack needs a rebase (`gh stack rebase`, or **Rebase stack** on GitHub, fixes it) or is complete. `Enter` opens the pull request under the cursor, `Esc` comes back to the stack, then to the pull request; `r` reads the stack again, `o` opens the pull request under the cursor on GitHub |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20. In a diff: start a range of lines at the cursor, or drop it |
-| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Inbox: list unread threads only, or the read ones too again |
+| `c` | Repository list: change scope (`local` shows clones only, without asking GitHub; `starred` the repositories you starred, of any owner). Pull requests tab: include closed and merged ones, or not. Issues tab: include closed issues, or not. Discussions tab: include closed discussions, or not. Inbox: list unread threads only, or the read ones too again |
 
 ## Pull requests and issues
 
