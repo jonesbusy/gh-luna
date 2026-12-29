@@ -164,7 +164,7 @@ confirm it.
   finished runs with `Ctrl+A`. `Delete` asks before removing their answers and closing their Herdr tabs.
   In an answer popup, `Delete` targets only the finished conversation on screen.
   `;` also lists [Copilot's tasks and reviews on GitHub](docs/features.md#copilot-on-github) that you started, not those of other people. It refreshes active work up to three times. `Enter` shows details, `Enter` there follows the log of a session,
-  `J` opens the pull request, `x` stops a running task and `Delete` hides the session from the list. On a cloud task with an open pull request
+  `J` opens the pull request, `x` stops a running task and `Delete` deletes it on GitHub, for good, once it ended (a review only leaves the list). On a cloud task with an open pull request
   by Copilot, press `R` to ask for changes. Review the `@copilot` comment with `Ctrl+S` and press `Enter` to post it.
   Up to 4 questions run at once. Every clone is trusted for agents
   once before the first question, and again when a file that can make an agent run something changes. `Ctrl+S`

@@ -614,7 +614,7 @@ final class AgentView {
         return "session  " + run.kind().title() + " · " + agentText(run.title());
     }
 
-    /** A task to stop on GitHub, or Copilot's sessions off the list, which changes nothing there. */
+    /** A task to stop on GitHub, or Copilot's sessions off the list, which deletes the tasks there. */
     Element cloudConfirmation(AgentList.Change change, List<CloudRow> hidden, int width) {
         List<Line> question = new ArrayList<>();
         if (change == AgentList.Change.STOP) {
@@ -625,20 +625,41 @@ final class AgentView {
             question.add(line("“" + agentText(row.firstLine()) + "”", theme.label()));
             return view.confirmation(question, List.of(), KeyMap.KEEP_RUNNING, false, width);
         }
-        question.add(view.questionLine(
-                hidden.size() == 1
-                        ? "Remove this Copilot session from the list?"
-                        : "Remove " + hidden.size() + " Copilot sessions from the list?"));
-        question.add(line("Kept on GitHub. One that changes there shows again.", theme.label()));
+        long tasks = hidden.stream().filter(CloudRow::deletable).count();
+        long reviews = hidden.size() - tasks;
+        if (reviews == 0) {
+            question.add(view.questionLine(
+                    tasks == 1
+                            ? "Delete this Copilot task on GitHub, for good?"
+                            : "Delete " + tasks + " Copilot tasks on GitHub, for good?"));
+            question.add(line("This cannot be undone, here or on GitHub.", Style.EMPTY.fg(theme.warning())));
+        } else {
+            question.add(view.questionLine(
+                    hidden.size() == 1
+                            ? "Remove this Copilot review from the list?"
+                            : "Remove " + hidden.size() + " Copilot sessions from the list?"));
+            if (tasks > 0) {
+                question.add(line(deleting(tasks) + ".", Style.EMPTY.fg(theme.warning())));
+            }
+            question.add(line("Reviews are kept on GitHub. One that changes there shows again.", theme.label()));
+        }
         if (hidden.size() == 1) {
             question.add(line("“" + agentText(hidden.getFirst().firstLine()) + "”", theme.label()));
         }
-        return view.confirmation(question, List.of(), "cancel", false, width);
+        return view.confirmation(question, List.of(), "cancel", tasks > 0, width);
     }
 
-    /** @param hidden how many of Copilot's sessions on GitHub leave the list with the runs */
+    private static String deleting(long tasks) {
+        return plural(String.valueOf(tasks), "task") + " deleted on GitHub for good";
+    }
+
+    /** @param hidden Copilot's sessions on GitHub that leave the list with the runs */
     Element agentConfirmation(
-            AgentQuestion named, List<AgentQuestion> removals, WorktreeChoice choice, int hidden, int width) {
+            AgentQuestion named,
+            List<AgentQuestion> removals,
+            WorktreeChoice choice,
+            List<CloudRow> hidden,
+            int width) {
         List<Line> question = new ArrayList<>();
         String esc = "cancel";
         String agent = named.kind().title();
@@ -703,10 +724,12 @@ final class AgentView {
                             + "\u201d",
                     theme.label()));
         }
-        if (hidden > 0) {
+        if (!hidden.isEmpty()) {
+            long tasks = hidden.stream().filter(CloudRow::deletable).count();
             question.add(line(
-                    "Also off the list: " + plural(String.valueOf(hidden), "Copilot session") + ", kept on GitHub.",
-                    theme.label()));
+                    "Also off the list: " + plural(String.valueOf(hidden.size()), "Copilot session") + ", "
+                            + (tasks == 0 ? "kept on GitHub." : deleting(tasks) + "."),
+                    tasks == 0 ? theme.label() : Style.EMPTY.fg(theme.warning())));
         }
         List<Span> middle = WorktreeChoice.offered(removals, choice)
                 ? List.of(
@@ -998,7 +1021,8 @@ final class AgentView {
                             if (showing.removal().isPresent()) {
                                 AgentQuestion named = showing.removal().get();
                                 return stack(
-                                        answer, agentConfirmation(named, List.of(named), showing.worktree(), 0, width));
+                                        answer,
+                                        agentConfirmation(named, List.of(named), showing.worktree(), List.of(), width));
                             }
                             if (showing.links().list().isPresent()) {
                                 return stack(

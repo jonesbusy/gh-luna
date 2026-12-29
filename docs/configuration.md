@@ -379,8 +379,9 @@ a comment. Before posting, gh-luna checks your access and that Copilot's pull re
 
 To stop a task with `x`, you need write access to the repository. A fine-grained token needs `Actions: Read and write`.
 
-The sessions you removed from the list are in `hidden-sessions`, in gh-luna's configuration folder. Delete that file to
-see them all again.
+`Delete` deletes a task on GitHub. A fine-grained token needs `Agent tasks: Read and write` for that. The reviews you
+removed from the list, the tasks GitHub did not delete and those removed before gh-luna deleted them are in
+`hidden-sessions`, in gh-luna's configuration folder. Delete that file to see them all again.
 
 ### What leaves the machine
 

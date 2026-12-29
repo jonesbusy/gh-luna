@@ -990,6 +990,13 @@ public final class AppModel {
         /** Stops the coding agent on the branch of a task, once confirmed: {@link AgentModel#onCloudStopped}. */
         record StopCloud(RepoRef repo, String branch) implements Effect {}
 
+        /** Deletes Copilot's tasks on GitHub, once confirmed: {@link AgentModel#onCloudDeleted}. */
+        record DeleteCloud(List<String> taskIds) implements Effect {
+            public DeleteCloud {
+                taskIds = List.copyOf(taskIds);
+            }
+        }
+
         /** Reads the sessions of one of Copilot's tasks: {@link AgentModel#onCloudSessions}. */
         record LoadCloudSessions(long requestId, String taskId) implements Effect {}
 

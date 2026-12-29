@@ -1006,6 +1006,18 @@ public final class GhLunaApp extends ToolkitApp {
                         },
                         _ -> run(model.agents().onCloudStopped(Optional.empty())),
                         message -> run(model.agents().onCloudStopped(Optional.of(message))));
+            case AppModel.Effect.DeleteCloud delete ->
+                background("gh-luna-cloud-delete", () -> {
+                    Map<String, String> refused = new LinkedHashMap<>();
+                    for (String id : delete.taskIds()) {
+                        try {
+                            cloud.delete(id);
+                        } catch (IOException | RuntimeException failure) {
+                            refused.put(id, messageOf(failure));
+                        }
+                    }
+                    post(() -> run(model.agents().onCloudDeleted(delete.taskIds(), refused)));
+                });
             case AppModel.Effect.SaveHiddenSessions save ->
                 background("gh-luna-hidden-sessions", () -> {
                     try {

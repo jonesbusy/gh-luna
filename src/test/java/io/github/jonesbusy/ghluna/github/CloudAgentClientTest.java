@@ -199,6 +199,17 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
+    void deletingATaskAcceptsAnEmptyAnswerAndReportsARefusal() throws IOException {
+        reply("DELETE", TASKS + "/one", 204, "");
+        client().delete("one");
+        assertEquals(List.of("DELETE " + TASKS + "/one"), requests);
+
+        reply("DELETE", TASKS + "/two", 403, "{\"message\":\"Resource not accessible\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().delete("two"));
+        assertEquals("Resource not accessible", refused.getMessage());
+    }
+
+    @Test
     void nothingIsCancelledWithoutExactlyOneActiveRun() {
         String agent = "dynamic/copilot-swe-agent/copilot";
         for (String listed : List.of(

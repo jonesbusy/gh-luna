@@ -73,7 +73,7 @@ public record AgentList(
      * A stop names a run. A removal keeps snapshots of the runs the user is about to confirm, and what becomes of the
      * worktrees of the Write tasks among them.
      *
-     * @param hidden Copilot's sessions on GitHub that leave the list with them, which GitHub keeps, or the task to stop
+     * @param hidden Copilot's sessions on GitHub that leave the list with them, its tasks deleted there, or the task to stop
      */
     public record Proposal(
             Change change, long runId, List<AgentQuestion> removals, WorktreeChoice worktree, List<CloudRow> hidden) {
