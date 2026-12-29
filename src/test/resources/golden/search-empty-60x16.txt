@@ -1,0 +1,16 @@
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
+╭ Issues and pull requests ────────────────────────────────╮
+│ / Type a GitHub query                                    │
+│   e.g. is:pr author:@me label:bug                        │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  /  query  tab  next

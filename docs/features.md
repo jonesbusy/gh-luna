@@ -3,6 +3,7 @@
 [← Back to README](../README.md) · [Keys](keys.md) · [Configuration](configuration.md)
 
 - [Dashboard](#dashboard)
+- [Search](#search)
 - [Inbox](#inbox)
 - [Feed](#feed)
 - [Repositories](#repositories)
@@ -73,10 +74,17 @@ cells only when a row of the list has checks. The checks come with the review de
 (`statusCheckRollup`), so they show, are saved and are replaced together, with no request of their own. On a large repository the first rows
 show theirs before those of the later pages are read. `r` reads them again.
 
+## Search
+
+Press `Tab` from Dashboard, then `/` to enter a GitHub query such as `is:pr author:@me label:bug`.
+Press `Enter` to search across repositories. Add `repo:owner/name` to search one repository.
+Use the arrow keys to select an issue or pull request and `Enter` to open it. `Esc` returns to the same result.
+On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and `r` refreshes them.
+
 ## Inbox
 
 Your GitHub notifications, read and unread, newest first: the inbox you see on github.com/notifications. `N` opens it, and so does `Tab`
-from the dashboard. The header counts the unread threads once the inbox has been read: when gh-luna starts on the
+from Search. The header counts the unread threads once the inbox has been read: when gh-luna starts on the
 dashboard, or the first time you open the inbox, among the threads it lists. `r` reads it again; nothing is polled in
 the background.
 
@@ -110,7 +118,7 @@ the background.
 ## Feed
 
 The activity of the people you follow and of the repositories you watch, newest first: the events GitHub sends you
-(`GET /users/{username}/received_events`). `F` opens it from the dashboard or the inbox, and so does `Tab`. It is read
+(`GET /users/{username}/received_events`). `F` opens it from Dashboard, Search or Inbox. You can also press `Tab` from Inbox. It is read
 the first time you open it, again with `r`, and again while it stays on screen, no more often than GitHub asks
 (`X-Poll-Interval`, 60 seconds today). A hidden feed is not read; it is read when it shows again, if that wait is over.
 Each read sends the `ETag` of the last one, so a feed with no new event costs nothing of the rate limit (GitHub answers

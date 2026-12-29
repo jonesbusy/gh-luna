@@ -1,4 +1,4 @@
- ◆ gh-luna╭ Keyboard shortcuts · ↑ ↓ scroll · / filter ──────────────╮   v1.2.3
+ ◆ gh-luna╭ Keyboard shortcuts · ↑ ↓ scroll · / filter ──────────────╮s  v1.2.3
 ╭ Your pul│Move around                                               │─────────╮
 │ › ● #42 │↑ ↓ j k J K Move; J links, K relationships, S [ ] stack   │      3h │
 │   ● #43 │PgUp PgDn   Page, or dashboard tile; Home End: first, last│      3h │

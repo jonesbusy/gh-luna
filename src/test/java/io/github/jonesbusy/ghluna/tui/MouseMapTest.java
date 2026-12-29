@@ -74,6 +74,15 @@ class MouseMapTest {
     }
 
     @Test
+    void clickingSearchAndItsQueryFieldStartsEditing() {
+        AppModel model = dashboard();
+        model.update(click(model, "Search"));
+        assertEquals(Screen.SEARCH, model.state().screen());
+        model.update(click(model, "Type a GitHub query"));
+        assertTrue(model.state().filtering());
+    }
+
+    @Test
     void clickingTheInboxTabShowsItAndARowOpensItsThread() {
         AppModel model = dashboard();
         long id = model.state().inbox().requestId();

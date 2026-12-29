@@ -1388,6 +1388,18 @@ class WorkClientTest {
     }
 
     @Test
+    void searchKeepsTheSameNumberInDifferentRepositories() throws IOException {
+        String first = pullJson(42, "First", false, null);
+        String second = first.replace("octocat/gh-luna", "other/project");
+        bodies.put("/search/issues", "{\"total_count\":2,\"items\":[" + first + "," + second + "]}");
+        assertEquals(
+                List.of("octocat/gh-luna", "other/project"),
+                client(Optional.of(TOKEN)).find("is:pr").items().stream()
+                        .map(item -> item.repo().fullName())
+                        .toList());
+    }
+
+    @Test
     void aRepositorySearchSendsItsTermsAndSaysHowManyItFound() throws IOException {
         bodies.put(
                 "/search/issues",

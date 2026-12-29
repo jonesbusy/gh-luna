@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
 ╭ Your pull requests 3 ────────────────────────────────────╮
 │   ● #42    Change 42     ✓ ✓ approved octocat/gh...   3h │
 │   … 2 more                                               │

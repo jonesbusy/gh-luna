@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
 ╭ ╭ Confirm ─────────────────────────────────────────────╮─╮
 │ │ ? Remove task and close its Herdr tab?               │ │
 │ │ /work/luna-7a1c2f30-0000-4000-8000-000000000001      │ │

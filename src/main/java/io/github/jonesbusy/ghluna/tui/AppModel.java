@@ -1113,6 +1113,8 @@ public final class AppModel {
          */
         record LoadInbox(long requestId, boolean unreadOnly) implements Effect {}
 
+        record GlobalQuery(long requestId, String terms, int page) implements Effect {}
+
         /**
          * The activity feed, reported through {@link #onFeed}, {@link #onFeedUnchanged}, {@link #onFeedFailure} or
          * {@link #onFeedSignIn}, then the titles its events lack through {@link #onFeedTitles}. Read-only.
@@ -1477,6 +1479,7 @@ public final class AppModel {
                     dashboard,
                     Inbox.initial(),
                     Feed.initial(),
+                    GlobalSearch.EMPTY,
                     KeyHelp.CLOSED);
         } else if (startup.enclosing().isPresent() && !startup.forcePicker()) {
             LocalClone clone = startup.enclosing().get();
@@ -1488,9 +1491,19 @@ public final class AppModel {
                     dashboard,
                     Inbox.initial(),
                     Feed.initial(),
+                    GlobalSearch.EMPTY,
                     KeyHelp.CLOSED);
         } else {
-            state = new AppState(home, home, null, picker, dashboard, Inbox.initial(), Feed.initial(), KeyHelp.CLOSED);
+            state = new AppState(
+                    home,
+                    home,
+                    null,
+                    picker,
+                    dashboard,
+                    Inbox.initial(),
+                    Feed.initial(),
+                    GlobalSearch.EMPTY,
+                    KeyHelp.CLOSED);
         }
     }
 
@@ -1683,7 +1696,7 @@ public final class AppModel {
         return switch (state.screen()) {
             case REPOSITORY -> new Effect.Batch(List.of(picker, reloadRepo()));
             case DASHBOARD -> new Effect.Batch(List.of(picker, loadDashboard(false), loadInbox()));
-            case INBOX, FEED, PICKER, PROFILE, AGENTS -> picker;
+            case SEARCH, INBOX, FEED, PICKER, PROFILE, AGENTS -> picker;
         };
     }
 
@@ -1715,6 +1728,7 @@ public final class AppModel {
                         state.dashboard(),
                         state.inbox(),
                         state.feed(),
+                        state.search(),
                         KeyHelp.CLOSED);
                 return showSource(new FeedSource.PublicProfile(profile.login(), profile.organisation()));
             }
@@ -2525,6 +2539,13 @@ public final class AppModel {
                 setInbox(inbox.withCursor(pick.index()));
                 yield open();
             }
+            case SEARCH -> {
+                if (pick.index() >= state.search().rows().size()) yield Effect.NONE;
+                stopTyping();
+                state = state.withSearch(
+                        state.search().moved(pick.index() - state.search().cursor()));
+                yield openResult();
+            }
             case FEED -> {
                 if (pick.index() >= state.feed().rows().size()) {
                     yield Effect.NONE;
@@ -2802,6 +2823,7 @@ public final class AppModel {
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return sourceChooserCommand(command, pageRows);
         }
+        if (state.screen() == Screen.SEARCH) return searchCommand(command, pageRows);
         if (state.screen() == Screen.FEED) {
             return feedCommand(command, pageRows);
         }
@@ -2851,6 +2873,7 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
             case SHOW_FEED -> showFeed();
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
@@ -6711,7 +6734,7 @@ public final class AppModel {
                     }
                 };
             }
-            case DASHBOARD, INBOX, FEED -> {
+            case SEARCH, DASHBOARD, INBOX, FEED -> {
                 return Effect.NONE;
             }
         }
@@ -6746,7 +6769,7 @@ public final class AppModel {
                         ? Optional.empty()
                         : Optional.of(open.repo());
             }
-            case DASHBOARD, INBOX, FEED -> Optional.empty();
+            case SEARCH, DASHBOARD, INBOX, FEED -> Optional.empty();
         };
         if (repo.isEmpty()) {
             return Effect.NONE;
@@ -6831,6 +6854,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -6859,7 +6883,7 @@ public final class AppModel {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
-            case FEED -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
+            case SEARCH, FEED -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> {
                 if (agents.list().proposed().isEmpty()) {
@@ -7145,6 +7169,7 @@ public final class AppModel {
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case INBOX -> Optional.of(state.inbox().filter());
+            case SEARCH -> Optional.of(state.search().draft());
             case FEED -> Optional.of(state.feed().filter());
             case REPOSITORY ->
                 state.open().work().detailOpen()
@@ -7164,6 +7189,7 @@ public final class AppModel {
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
             case INBOX -> setInbox(state.inbox().withFilter(filter));
+            case SEARCH -> state = state.withSearch(state.search().editing(filter));
             case FEED -> setFeed(state.feed().withFilter(filter));
             case REPOSITORY -> setOpen(state.open().withWork(state.open().work().withFilter(filter)));
         }
@@ -7476,6 +7502,7 @@ public final class AppModel {
                 setInbox(state.inbox().moved(delta));
                 yield Effect.NONE;
             }
+            case SEARCH -> moveSearch(delta);
             case FEED -> {
                 setFeed(state.feed().moved(delta));
                 yield Effect.NONE;
@@ -7531,6 +7558,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 state.help());
         return state.dashboard().loaded() ? Effect.NONE : loadDashboard(false);
     }
@@ -7545,13 +7573,14 @@ public final class AppModel {
                     state.dashboard(),
                     state.inbox(),
                     state.feed(),
+                    state.search(),
                     KeyHelp.CLOSED);
         }
         return Effect.NONE;
     }
 
     /**
-     * Tab and Shift+Tab move along the tab strip in the header: the five start pages, or the tabs of the open
+     * Tab and Shift+Tab move along the tab strip in the header: the start pages, or the tabs of the open
      * repository. On a pull request, they first leave it for those tabs, as Esc does without going home. Nothing moves
      * while a dialog or the help is open, so a stray Tab never hides what is asked.
      */
@@ -7584,8 +7613,9 @@ public final class AppModel {
                 List<Section> shown = Section.shown(state.open().info());
                 yield selectTab(forward ? section.next(shown) : section.previous(shown));
             }
-            case DASHBOARD -> forward ? showInbox() : showPicker();
-            case INBOX -> forward ? showFeed() : showDashboard();
+            case SEARCH -> forward ? showInbox() : showDashboard();
+            case DASHBOARD -> forward ? showSearch() : showPicker();
+            case INBOX -> forward ? showFeed() : showSearch();
             case FEED -> forward ? agents.showAgents(Optional.empty()) : showInbox();
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> forward ? showPicker() : showFeed();
@@ -7635,6 +7665,7 @@ public final class AppModel {
             case AGENTS -> agents.openAnswer();
             case DASHBOARD -> openFromDashboard();
             case INBOX -> openFromInbox();
+            case SEARCH -> openResult();
             case FEED -> openFromFeed();
             case PICKER -> openFromPicker();
         };
@@ -7854,6 +7885,7 @@ public final class AppModel {
                     state.dashboard(),
                     state.inbox(),
                     state.feed(),
+                    state.search(),
                     KeyHelp.CLOSED);
             return changeScope(new RepoScope.Owner(target.name()));
         }
@@ -7866,6 +7898,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -7897,6 +7930,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -7921,7 +7955,7 @@ public final class AppModel {
     }
 
     /**
-     * Opens a pull request or an issue on its own screen, from the dashboard, the inbox or the feed, where Esc comes back. Its
+     * Opens a pull request or an issue on its own screen, from a home page, where Esc comes back. Its
      * repository replaces the open one.
      */
     private Effect openDetail(RepoRef repo, int number, boolean pull, Screen from) {
@@ -7932,7 +7966,15 @@ public final class AppModel {
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work);
         state = new AppState(
-                Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
+                Screen.REPOSITORY,
+                from,
+                open,
+                picker,
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                state.search(),
+                KeyHelp.CLOSED);
         // reloadRepo also asks GitHub for the pull request or the issue, since the work now holds it
         return reloadRepo();
     }
@@ -7971,6 +8013,7 @@ public final class AppModel {
             case INBOX -> state.inbox().selected().map(Notification::url);
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agentUrl();
+            case SEARCH -> state.search().selected().map(WorkItem::url);
             case FEED -> state.feed().selected().map(group -> group.newest().url());
             case REPOSITORY -> state.agentsTab().isPresent() ? agentUrl() : openedUrl(state.open());
             case PICKER ->
@@ -8882,6 +8925,7 @@ public final class AppModel {
             case AGENTS -> agents.checkAgents();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
             case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
+            case SEARCH -> submitSearch(false);
             case FEED -> state.feed().loading() ? Effect.NONE : loadFeed();
             case REPOSITORY -> {
                 if (isBusy(state.open())) {
@@ -13847,6 +13891,7 @@ public final class AppModel {
 
     /** The qualifiers of the list on screen, suggested while its keyword is typed. */
     private List<String> qualifiers() {
+        if (state.screen() == Screen.SEARCH) return GlobalSearch.QUALIFIERS;
         if (state.screen() == Screen.FEED) {
             return Feed.QUALIFIERS;
         }
@@ -15145,6 +15190,7 @@ public final class AppModel {
                     state.dashboard(),
                     state.inbox(),
                     state.feed(),
+                    state.search(),
                     KeyHelp.CLOSED);
         }
         return Effect.NONE;
@@ -16779,6 +16825,7 @@ public final class AppModel {
                     state.dashboard(),
                     state.inbox(),
                     state.feed(),
+                    state.search(),
                     KeyHelp.CLOSED);
             // Started on a repository, the dashboard has not searched yet
             if (state.screen() == Screen.DASHBOARD && !state.dashboard().loaded()) {
@@ -16891,6 +16938,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 state.help());
         return state.inbox().asked() ? Effect.NONE : loadInbox();
     }
@@ -16954,6 +17002,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         Effect repository = reloadRepo();
         return new Effect.Batch(List.of(repository, security.openThread(repo, link)));
@@ -16970,7 +17019,15 @@ public final class AppModel {
         PickerState picker = state.picker();
         OpenRepo open = OpenRepo.of(repo, localClone(repo), cloneRoot).withWork(work);
         state = new AppState(
-                Screen.REPOSITORY, from, open, picker, state.dashboard(), state.inbox(), state.feed(), KeyHelp.CLOSED);
+                Screen.REPOSITORY,
+                from,
+                open,
+                picker,
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                state.search(),
+                KeyHelp.CLOSED);
         Effect repository = reloadRepo();
         return new Effect.Batch(List.of(repository, loadReleases()));
     }
@@ -17052,14 +17109,89 @@ public final class AppModel {
         return listed && result.anySucceeded() ? loadInbox() : Effect.NONE;
     }
 
+    private Effect showSearch() {
+        if (state.screen() == Screen.PICKER && state.picker().context().open()) return Effect.NONE;
+        state = new AppState(
+                Screen.SEARCH,
+                Screen.SEARCH,
+                state.open(),
+                state.picker(),
+                state.dashboard(),
+                state.inbox(),
+                state.feed(),
+                state.search(),
+                state.help());
+        return Effect.NONE;
+    }
+
+    private Effect searchCommand(Command command, int pageRows) {
+        return switch (command) {
+            case OPEN -> state.search().draft().typing() ? submitSearch(false) : openResult();
+            case CLOSE_OVERLAY -> {
+                if (state.search().draft().typing()) stopTyping();
+                else state = state.withSearch(GlobalSearch.EMPTY);
+                yield Effect.NONE;
+            }
+            case SHOW_FEED, FORKS -> showFeed();
+            default -> homeListCommand(command, pageRows);
+        };
+    }
+
+    private Effect openResult() {
+        return state.search()
+                .selected()
+                .map(item -> openDetail(
+                        item.repo(), item.number(), item.kind() == WorkItem.Kind.PULL_REQUEST, Screen.SEARCH))
+                .orElse(Effect.NONE);
+    }
+
+    private Effect submitSearch(boolean more) {
+        GlobalSearch search = state.search();
+        String terms = search.draft().keyword().strip();
+        if (terms.isEmpty()) {
+            state = state.withSearch(GlobalSearch.EMPTY);
+            return Effect.NONE;
+        }
+        int page = more && search.results() instanceof Items.Ready ready ? ready.pages() + 1 : 1;
+        long id = nextId();
+        state = state.withSearch(search.requesting(terms, id, more));
+        return new Effect.GlobalQuery(id, terms, page);
+    }
+
+    private Effect moveSearch(int delta) {
+        GlobalSearch search = state.search().moved(delta);
+        state = state.withSearch(search);
+        return delta > 0
+                        && search.requestId() == 0
+                        && search.results() instanceof Items.Ready ready
+                        && ready.more()
+                        && search.cursor() == search.rows().size() - 1
+                ? submitSearch(true)
+                : Effect.NONE;
+    }
+
+    public void onGlobalSearch(long id, Items answer) {
+        if (id != 0 && state.search().requestId() == id)
+            state = state.withSearch(state.search().answered(answer));
+    }
+
     // Feed
 
     /** Every key on the feed: it only moves, filters, opens and reads, so any other key does nothing. */
     private Effect feedCommand(Command command, int pageRows) {
         return switch (command) {
+            case CLOSE_OVERLAY -> closeFeedOverlay();
+            case CHANGE_SCOPE -> openSources();
+            default -> homeListCommand(command, pageRows);
+        };
+    }
+
+    private Effect homeListCommand(Command command, int pageRows) {
+        return switch (command) {
             case QUIT -> Effect.QUIT;
             case REFRESH, REPLY -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
             // P pushes on the overview only, and shows the repository list elsewhere
             case SHOW_PICKER, PUSH -> showPicker();
@@ -17069,11 +17201,9 @@ public final class AppModel {
                 state = state.withHelp(KeyHelp.opened());
                 yield Effect.NONE;
             }
-            case CLOSE_OVERLAY -> closeFeedOverlay();
             case START_FILTER -> startFilter();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case CHANGE_SCOPE -> openSources();
             case MOVE_UP -> move(-1);
             case MOVE_DOWN -> move(1);
             case PAGE_UP -> move(-pageRows);
@@ -17115,6 +17245,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 state.help());
         return state.feed().asked() ? Effect.NONE : loadFeed();
     }
@@ -17132,6 +17263,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return showSource(new FeedSource.Repository(state.open().repo()));
     }
@@ -17150,6 +17282,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return Effect.NONE;
     }
@@ -17258,6 +17391,7 @@ public final class AppModel {
                 state.dashboard(),
                 state.inbox(),
                 state.feed(),
+                state.search(),
                 KeyHelp.CLOSED);
         return reloadRepo();
     }
@@ -17659,6 +17793,7 @@ public final class AppModel {
                     TAB_AGENTS,
                     TAB_DISCUSSIONS,
                     SHOW_DASHBOARD,
+                    SHOW_SEARCH,
                     SHOW_INBOX,
                     SHOW_FEED,
                     SHOW_PICKER,
@@ -17683,6 +17818,7 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case SHOW_DASHBOARD -> showDashboard();
+            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
             case SHOW_FEED, FORKS -> showFeed();
             case SHOW_PICKER, PUSH -> showPicker();
@@ -17711,6 +17847,7 @@ public final class AppModel {
                         state.dashboard(),
                         state.inbox(),
                         state.feed(),
+                        state.search(),
                         KeyHelp.CLOSED)
                 .withQuitAsked(state.quitAsked())
                 .withDoctor(state.doctor());

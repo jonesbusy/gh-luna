@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
  ⋯ Asking GitHub for your work
 ╭ Your pull requests ──────────────────────────────────────╮
 │ ⋯ Asking GitHub                                          │

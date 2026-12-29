@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
 ╭ Agents 2 · 1 running · ⋯ GitHub · keeps 20 ──────────────╮
 │ › ✓ done      octocat/gh... feat/2                       │
 │   ⋯ working   octocat/gh... Issue #195 linke...          │

@@ -21,14 +21,15 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `↑` `↓`, `j` `k` | Move the selection (on the dashboard, inside the focused tile; on a pull request or an issue, through its description and comments; on the overview, through the files of the clone, or of the branch on GitHub when it is not cloned) |
 | `PgUp` `PgDn` | Move a page. On the dashboard, switch focus to the previous or next tile |
 | `Home` `End` | First or last row |
-| `Tab` `Shift+Tab` | Next or previous tab: Dashboard, Inbox, Feed, Agents, Repositories and round again, or the tabs of the open repository. On a pull request or a discussion, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description; in the commit history (`l`) of a clone, it switches between GitHub's commits and the clone's |
+| `Tab` `Shift+Tab` | Next or previous tab: Dashboard, Search, Inbox, Feed, Agents, Repositories and round again, or the tabs of the open repository. On a pull request or a discussion, leave it for the repository tabs. While a filter is typed, `Tab` completes a qualifier; in the new issue editor, it moves between the title and the description; in the commit history (`l`) of a clone, it switches between GitHub's commits and the clone's |
 | `]` `[` | Choose the next or previous link or reference (`#12`, `owner/name#12`, a link to an issue, a pull request or any GitHub page) in the text on screen, reversed and scrolled into view: release notes, the text of a security alert or advisory, a Markdown file, the README tile once `R` gave it the keys, the answer of a [coding agent](features.md#coding-agents), and the comment popup (where `Tab` does the same). Then `Enter` opens an issue or a pull request in gh-luna, in this repository or another (`Esc` comes back to the same place), `o` opens the link in the browser, `O` copies it, and `Esc` lets it go. On a stacked pull request: open the pull request just above (`]`) or just below (`[`) it in its stack, without the stack popup; `Esc` comes back |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
 | `-` | Overview: close every folder of the file tree |
 | `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` or a click opens it |
 | `d` | Dashboard |
+| `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` refreshes. |
 | `N` | Inbox |
-| `F` | Dashboard and inbox: the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
+| `F` | Dashboard, Search and Inbox open the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
 | `c` | Feed: a popup to choose the source, what you follow, your own activity, then each of your organisations' (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |

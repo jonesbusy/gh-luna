@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
 ╭ Agents 1 · 1 on GitHub · keeps 20 ───────────────────────╮
 │ ╭ ✦ Copilot cloud ─────────────────────────────────────╮ │
 │ │ Fix the native build                                 │ │

@@ -1,4 +1,4 @@
- ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
 ╭ Agents 0 · ⋯ GitHub · keeps 20 ──────────────────────────╮
 │ No agent asked yet. n asks one about a cloned reposit... │
 │                                                          │

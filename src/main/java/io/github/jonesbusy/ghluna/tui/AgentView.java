@@ -544,6 +544,7 @@ final class AgentView {
             case PROFILE -> "profile";
             case DASHBOARD, AGENTS -> "dashboard";
             case INBOX -> "inbox";
+            case SEARCH -> "search";
             case FEED -> "feed";
             case PICKER -> "repos";
             case REPOSITORY -> "repository";

@@ -853,7 +853,7 @@ public class WorkClient {
      */
     public Listed find(String terms, int from, int count) throws IOException {
         List<WorkItem> items = new ArrayList<>();
-        Set<Integer> seen = new HashSet<>();
+        Set<ItemRef> seen = new HashSet<>();
         int total = 0;
         int last = Math.min(LAST_FOUND_PAGE, from + Math.max(1, count) - 1);
         int page = from;
@@ -868,7 +868,7 @@ public class WorkClient {
             total = body.path("total_count").asInt(0);
             List<WorkItem> found = itemsOf(body, Optional.empty(), Listing.SEARCH);
             // An item updated while the pages were read can show on two of them
-            found.stream().filter(item -> seen.add(item.number())).forEach(items::add);
+            found.stream().filter(item -> seen.add(ItemRef.of(item))).forEach(items::add);
             if (found.size() < FOUND) {
                 break;
             }
