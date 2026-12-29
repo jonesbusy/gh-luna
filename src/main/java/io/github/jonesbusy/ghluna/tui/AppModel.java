@@ -2914,7 +2914,13 @@ public final class AppModel {
             case MARK -> onOverview() ? markFile() : toggleMark();
             case FORK -> {
                 if (state.screen() == Screen.PICKER) {
-                    yield proposeFork();
+                    yield pickedRepository()
+                            .map(entry -> proposeFork(entry.repo()))
+                            .orElse(Effect.NONE);
+                }
+                if (onOverview()
+                        && RepoPlan.forkable(state.open(), state.picker().login())) {
+                    yield state.helpVisible() ? Effect.NONE : proposeOpenFork();
                 }
                 if (repoIssueList()) {
                     yield openNewIssue();
@@ -17049,7 +17055,7 @@ public final class AppModel {
         return state.screen() == Screen.FEED && !feed.loading() ? loadFeed() : Effect.NONE;
     }
 
-    // Fork and delete on the repository list
+    // Fork and delete, on the repository list and the overview
 
     /** The repository under the cursor of the list, when a row of one is selected and no dialog is open. */
     private Optional<Entry> pickedRepository() {
@@ -17061,15 +17067,10 @@ public final class AppModel {
     }
 
     /**
-     * The key n on the list: forks the repository under the cursor into the user's account or one of their
-     * organisations, chosen in a popup. A repository the user owns is refused.
+     * The key n on the list and the overview: forks {@code repo} into the user's account or one of their organisations,
+     * chosen in a popup. A repository the user owns is refused.
      */
-    private Effect proposeFork() {
-        Optional<Entry> entry = pickedRepository();
-        if (entry.isEmpty()) {
-            return Effect.NONE;
-        }
-        RepoRef repo = entry.get().repo();
+    private Effect proposeFork(RepoRef repo) {
         Optional<String> login = state.picker().login();
         RepoAction popup;
         if (login.isEmpty()) {
@@ -17085,6 +17086,12 @@ public final class AppModel {
         }
         state = state.withRepoAction(Optional.of(popup));
         return Effect.NONE;
+    }
+
+    /** The key n on the overview of a repository {@link RepoPlan#forkable} allows: the fork popup, as on the list. */
+    private Effect proposeOpenFork() {
+        setOpen(state.open().withProposed(Optional.empty()).withNote(Optional.empty()));
+        return proposeFork(state.open().repo());
     }
 
     /**

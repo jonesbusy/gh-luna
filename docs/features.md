@@ -368,7 +368,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   50 in one request: yours first, then your organisations', both in the accent colour, then the others. `PgUp` and `PgDn` page,
   and `Enter` opens one. `s` syncs a fork's
   default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
-  chosen in a popup (your account first). It is refused when the destination already has a repository of that name or
+  chosen in a popup (your account first), from the list or from the repository's overview. On the overview of a clone,
+  `n` forks only on the default branch: on another branch it opens a [pull request](#local-clones). It is refused when the destination already has a repository of that name or
   a fork of it. `x` deletes one of your own forks once you type its full name, from the list or from the fork's
   overview; a repository that is not a fork, or that someone else owns, is never deleted. Deleting needs the
   `delete_repo` scope: `gh auth refresh -s delete_repo`.
