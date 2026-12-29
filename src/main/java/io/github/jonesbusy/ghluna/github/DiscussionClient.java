@@ -52,7 +52,8 @@ public class DiscussionClient {
 
     private static final String COMMENT_FIELDS = """
             id databaseId url createdAt body isAnswer isMinimized minimizedReason deletedAt
-            upvoteCount viewerHasUpvoted viewerCanReact viewerCanUpvote viewerCanMinimize viewerCanDelete
+            upvoteCount viewerHasUpvoted viewerCanReact viewerCanUpvote viewerCanMinimize viewerCanUnminimize viewerCanDelete
+            viewerCanMarkAsAnswer viewerCanUnmarkAsAnswer viewerDidAuthor viewerCanUpdate
             author { login }
             reactionGroups { content viewerHasReacted reactors { totalCount } }""";
 
@@ -348,7 +349,8 @@ public class DiscussionClient {
         Comment.Moderation moderation = new Comment.Moderation(
                 node.path("isMinimized").asBoolean(false),
                 HideReason.of(text(node, "minimizedReason")),
-                node.path("viewerCanMinimize").asBoolean(false),
+                node.path(node.path("isMinimized").asBoolean() ? "viewerCanUnminimize" : "viewerCanMinimize")
+                        .asBoolean(false),
                 node.path("viewerCanDelete").asBoolean(false));
         return new DiscussionComment(
                 new Comment(
@@ -509,7 +511,11 @@ public class DiscussionClient {
     private static DiscussionDetail.Permissions permissions(JsonNode node) {
         return new DiscussionDetail.Permissions(
                 node.path("viewerCanReact").asBoolean(false),
-                node.path("viewerCanUpvote").asBoolean(false));
+                node.path("viewerCanUpvote").asBoolean(false),
+                node.path("viewerCanMarkAsAnswer").asBoolean(),
+                node.path("viewerCanUnmarkAsAnswer").asBoolean(),
+                node.path("viewerDidAuthor").asBoolean()
+                        && node.path("viewerCanUpdate").asBoolean());
     }
 
     public record Vote(int count, boolean mine, boolean canUpvote) {}
@@ -551,5 +557,34 @@ public class DiscussionClient {
                 "id");
         if (id.isBlank()) throw new IOException("No comment returned. Refresh before retrying");
         return id;
+    }
+
+    public enum CommentAction {
+        MARK("markDiscussionCommentAsAnswer"),
+        UNMARK("unmarkDiscussionCommentAsAnswer"),
+        DELETE("deleteDiscussionComment"),
+        EDIT("updateDiscussionComment");
+        private final String field;
+
+        CommentAction(String field) {
+            this.field = field;
+        }
+    }
+
+    public void changeComment(String id, CommentAction action, String body) throws IOException {
+        var input = JsonNodeFactory.instance.objectNode();
+        if (action == CommentAction.EDIT) {
+            if (body.isBlank()) throw new IllegalArgumentException("Write a comment");
+            input.put("commentId", id).put("body", body);
+        } else input.put("id", id);
+        mutate(action.field, input);
+    }
+
+    private void mutate(String field, ObjectNode input) throws IOException {
+        String type = Character.toUpperCase(field.charAt(0)) + field.substring(1) + "Input";
+        ObjectNode variables = JsonNodeFactory.instance.objectNode();
+        variables.set("input", input);
+        http.graphql(
+                "mutation($input: " + type + "!) { " + field + "(input: $input) { clientMutationId } }", variables);
     }
 }

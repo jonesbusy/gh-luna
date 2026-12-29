@@ -2675,6 +2675,16 @@ public final class GhLunaApp extends ToolkitApp {
     /** A discussion, reported as its comments arrive. */
     private DiscussionOperation.Result changeDiscussion(AppModel.Effect.RunDiscussion change) throws IOException {
         return switch (change.operation()) {
+            case DiscussionOperation.CommentChange comment -> {
+                discussions.changeComment(comment.id(), comment.action(), comment.body());
+                yield new DiscussionOperation.Refresh(Optional.empty());
+            }
+            case DiscussionOperation.Moderate moderate -> {
+                if (moderate.choice().reason().isPresent())
+                    pulls.hideComment(moderate.id(), moderate.choice().reason().get());
+                else pulls.unhideComment(moderate.id());
+                yield new DiscussionOperation.Refresh(Optional.empty());
+            }
             case DiscussionOperation.Post post ->
                 new DiscussionOperation.Refresh(
                         Optional.of(discussions.comment(post.discussionId(), post.body(), post.parent())));

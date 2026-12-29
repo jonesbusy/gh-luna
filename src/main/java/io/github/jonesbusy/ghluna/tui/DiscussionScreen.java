@@ -329,4 +329,26 @@ public record DiscussionScreen(
                         .map(DiscussionComment::id)
                         .findFirst());
     }
+
+    Optional<Entry> answerTarget() {
+        return actionable()
+                .filter(entry -> entry.kind() != Kind.DESCRIPTION
+                        && discussion().orElseThrow().category().answerable()
+                        && (entry.answer()
+                                ? entry.permissions().unmark()
+                                : entry.permissions().mark()));
+    }
+
+    Optional<PullPopup.Moderate> moderation() {
+        return actionable()
+                .filter(entry -> entry.kind() != Kind.DESCRIPTION)
+                .flatMap(entry -> PullPopup.Moderate.of(entry.comment()));
+    }
+
+    Optional<PullPopup.Body> editable() {
+        return actionable()
+                .filter(entry ->
+                        entry.kind() != Kind.DESCRIPTION && entry.permissions().edit())
+                .map(entry -> PullPopup.Body.editing(entry.comment()));
+    }
 }

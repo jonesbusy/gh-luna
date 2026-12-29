@@ -519,7 +519,7 @@ class DiscussionScreenTest {
                 false,
                 row.replies(),
                 row.replyCount(),
-                new DiscussionDetail.Permissions(true, true));
+                new DiscussionDetail.Permissions(true, true, true, false, true));
     }
 
     private static AppModel writable(Optional<Subscription> state) {
@@ -682,5 +682,77 @@ class DiscussionScreenTest {
         model.discussions()
                 .onDiscussion(read.requestId(), conversation(List.of(comment("posted", 0, "hello")), 1, false));
         assertEquals("posted", on(model));
+    }
+
+    @Test
+    void answerSelectionUsesEachCommentNode() {
+        for (String id : List.of("parent", "reply")) {
+            var model = writable(Optional.empty());
+            moveTo(model, id);
+            model.update(Command.APPROVE);
+            assertTrue(frame(model).contains("Mark this entry"), frame(model));
+            var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            var change = assertInstanceOf(DiscussionOperation.CommentChange.class, run.operation());
+            assertEquals(id, change.id());
+            assertEquals(DiscussionClient.CommentAction.MARK, change.action());
+            var load = assertInstanceOf(
+                    Effect.LoadDiscussion.class,
+                    model.discussions()
+                            .refreshAfter(run.requestId(), new DiscussionOperation.Refresh(Optional.empty())));
+            model.discussions().onDiscussion(load.requestId(), conversation(comments(), 4, false));
+            assertTrue(tab(model).selected().orElseThrow().answered());
+        }
+    }
+
+    @Test
+    void onlyEditableCommentsOpenAnEditorAndFailureKeepsText() {
+        var model = writable(Optional.empty());
+        moveTo(model, "reply");
+        model.update(Command.OPEN);
+        model.update(Command.EDIT_TITLE);
+        model.update(new Action.Paste("new text"));
+        model.update(Command.SAVE);
+        var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+        assertEquals(
+                DiscussionClient.CommentAction.EDIT,
+                assertInstanceOf(DiscussionOperation.CommentChange.class, run.operation())
+                        .action());
+        model.discussions().failed(run.requestId(), "Denied");
+        assertTrue(frame(model).contains("new text"));
+        assertTrue(frame(model).contains("Denied"));
+    }
+
+    @Test
+    void unmarkAndReplaceAndDeleteNameTheirConsequences() {
+        for (boolean unmark : List.of(true, false)) {
+            var model = onTab();
+            var base = comment("C", 1, "test", comment("reply", 0, "hi"));
+            var row = new DiscussionComment(
+                    new Comment(
+                            "mona",
+                            NOW,
+                            "test",
+                            false,
+                            1,
+                            "C",
+                            new Comment.Moderation(false, Optional.empty(), true, true)),
+                    base.url(),
+                    0,
+                    false,
+                    unmark,
+                    false,
+                    base.replies(),
+                    1,
+                    new DiscussionDetail.Permissions(false, false, !unmark, unmark, false));
+            model.discussions().onDiscussion(open(model).requestId(), conversation(List.of(row), 1, false));
+            moveTo(model, "C");
+            model.update(Command.APPROVE);
+            assertTrue(frame(model).contains(unmark ? "Unmark" : "Replace"), frame(model));
+            model.update(Command.CLOSE_OVERLAY);
+            model.update(Command.MODERATE);
+            model.update(Command.END);
+            model.update(Command.OPEN);
+            assertTrue(frame(model).contains("1 reply"), frame(model));
+        }
     }
 }

@@ -451,4 +451,16 @@ class DiscussionClientTest extends FakeGitHub {
         client().comment("D_1", "Hello", Optional.of("parent"));
         assertEquals("parent", variables(1).path("input").path("replyToId").asText());
     }
+
+    @Test
+    void commentEditsAndModerationUseTheGraphqlId() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{}}");
+        for (var action : DiscussionClient.CommentAction.values()) {
+            client().changeComment("DC_7", action, "new text");
+            var input = variables(bodies.size() - 1).path("input");
+            boolean edit = action == DiscussionClient.CommentAction.EDIT;
+            assertEquals("DC_7", input.path(edit ? "commentId" : "id").asText());
+            assertEquals(edit, input.has("body"));
+        }
+    }
 }

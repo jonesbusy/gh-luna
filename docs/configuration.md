@@ -145,6 +145,8 @@ GitHub`). A tab that holds every item filters it here, with no search.
 
 Posting discussion comments requires write access to Discussions. A refused post keeps the draft.
 
+Answer controls require an answerable category and GitHub permission for the selected entry.
+
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
 GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
 including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.

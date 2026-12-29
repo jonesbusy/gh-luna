@@ -239,6 +239,7 @@
   in a fork: `History.searchable` says where it may be asked. The commits of the matching tags are one GraphQL query
   (`CommitClient.commitsBySha`).
 - `addDiscussionComment` takes the discussion node and, for a reply, the top-level comment node. Follow the returned id on refresh.
+- Discussion comments use `markDiscussionCommentAsAnswer`, `unmarkDiscussionCommentAsAnswer`, `updateDiscussionComment`, `deleteDiscussionComment` and the shared minimize mutations. Only edit where both viewerDidAuthor and viewerCanUpdate are true.
 - Discussions use GraphQL. After confirmation, `PullClient.react` and `PullClient.subscribe` use the node id,
   and `DiscussionClient.upvote` reads the vote back from the mutation. Check viewer permissions on the selected
   entry and subscription permission on the discussion. The list uses GraphQL: REST's `/repos/{repo}/discussions` ignores its order,
