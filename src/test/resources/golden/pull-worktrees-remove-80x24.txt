@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ Pull request ────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                           │
+│ octocat/gh-luna · by alice · feature into main                               │
+│ https://github.com/octocat/gh-luna/pull/42                                   │
+│ Merge     ◆ Merged                                                           │
+│ Reviews   none yet                                                           │
+╰───────╭ Confirm ─────────────────────────────────────────────────────╮───────╯
+╭ Checks│ ? Remove the worktree /work/gh-luna.worktrees/feature        │───────╮
+│ No che│ (feature)?                                                   │       │
+╰───────│ Uncommitted changes, untracked and ignored files (target/,   │───────╯
+╭ Conver│ a .env) are deleted for good. The branches stay in the       │───────╮
+│ › alic│ clone. In Herdr, a workspace open on one closes with its     │────── │
+│   │   │ tabs.                                                        │       │
+│   │ (n│                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│ No com╰──────────────────────────────────────────────────────────────╯       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

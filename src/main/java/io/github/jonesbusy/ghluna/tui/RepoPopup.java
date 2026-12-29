@@ -854,6 +854,7 @@ public sealed interface RepoPopup
      * @param marked the folders marked with space, to remove together
      * @param progress how many of a removal are done, once git has started it
      * @param folders where a new worktree goes
+     * @param pull the pull request Y was pressed on, empty on the overview
      */
     record Worktrees(
             ListState<GitWorktree> list,
@@ -863,7 +864,8 @@ public sealed interface RepoPopup
             Map<Path, Path> real,
             List<Path> marked,
             Optional<Progress> progress,
-            WorktreeFolders folders)
+            WorktreeFolders folders,
+            Optional<OfPull> pull)
             implements RepoPopup {
 
         public Worktrees {
@@ -875,7 +877,19 @@ public sealed interface RepoPopup
         /** Of a removal: {@code done} of {@code total} worktrees have ended. */
         public record Progress(int done, int total) {}
 
-        static Worktrees loading(long requestId, Path here, WorktreeFolders folders) {
+        /**
+         * The pull request the popup is over.
+         *
+         * @param branches the local branches it may be checked out on, the likeliest first
+         */
+        public record OfPull(int number, List<String> branches) {
+
+            public OfPull {
+                branches = List.copyOf(branches);
+            }
+        }
+
+        static Worktrees loading(long requestId, Path here, WorktreeFolders folders, Optional<OfPull> pull) {
             return new Worktrees(
                     ListState.loading(requestId),
                     List.of(),
@@ -884,19 +898,20 @@ public sealed interface RepoPopup
                     Map.of(),
                     List.of(),
                     Optional.empty(),
-                    folders);
+                    folders,
+                    pull);
         }
 
         Worktrees with(ListState<GitWorktree> value) {
-            return new Worktrees(value, branches, here, hereReal, real, marked, progress, folders);
+            return new Worktrees(value, branches, here, hereReal, real, marked, progress, folders, pull);
         }
 
         Worktrees withMarked(List<Path> value) {
-            return new Worktrees(list, branches, here, hereReal, real, value, progress, folders);
+            return new Worktrees(list, branches, here, hereReal, real, value, progress, folders, pull);
         }
 
         Worktrees withProgress(Optional<Progress> value) {
-            return new Worktrees(list, branches, here, hereReal, real, marked, value, folders);
+            return new Worktrees(list, branches, here, hereReal, real, marked, value, folders, pull);
         }
 
         /**
@@ -908,7 +923,26 @@ public sealed interface RepoPopup
                 resolved.put(worktree.path(), realOf(worktree.path()));
             }
             List<Path> kept = marked.stream().filter(resolved::containsKey).toList();
-            return new Worktrees(list.withItems(items), names, here, realOf(here), resolved, kept, progress, folders);
+            ListState<GitWorktree> next = list.withItems(items);
+            // Only the first list moves the cursor: one read again after a removal leaves it where the user is
+            if (pull.isPresent() && list.items().isEmpty()) {
+                next = onPull(next, items, pull.get());
+            }
+            return new Worktrees(next, names, here, realOf(here), resolved, kept, progress, folders, pull);
+        }
+
+        /** The cursor on the worktree of the pull request, or a note when none has its branch. */
+        private static ListState<GitWorktree> onPull(
+                ListState<GitWorktree> list, List<GitWorktree> items, OfPull pull) {
+            for (String branch : pull.branches()) {
+                for (int index = 0; index < items.size(); index++) {
+                    if (items.get(index).branch().equals(Optional.of(branch))) {
+                        return list.movedTo(index);
+                    }
+                }
+            }
+            return list.withNote(
+                    AppState.OpenRepo.Note.info("No worktree has the branch of #" + pull.number() + " checked out"));
         }
 
         public int cursor() {

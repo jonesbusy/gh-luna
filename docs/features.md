@@ -851,6 +851,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   to its repository. It is refused for the repository's default branch, a branch that branch protection or a ruleset
   keeps from deletion, a branch another open pull request comes from or goes into, and a branch with commits pushed
   after the pull request was read. GitHub can restore the branch from the pull request page.
+- **Remove the worktree:** `Y` lists the [worktrees](#local-clones) of the clone over the pull request, with the cursor
+  on the one that has its branch: `pr/<number>`, or the head branch when it is in this repository or in a fork the
+  clone has as a remote. `Delete` proposes removing it, under the same rules and with the same confirmation as on the
+  overview, and `Esc` goes back to the pull request. The popup says when no worktree has the branch. The local branch
+  stays. `Enter` opens no worktree there: use `Y` on the overview. The status bar offers `Y` on a merged or closed pull
+  request in a clone, but it works on an open one too.
 - **Clean up after a merge:** right after `m` merged the pull request on screen (a stacked one too), once it is read
   again and shows as merged, a popup asks what to delete: its branch, under the same rules as `b`, and its finished
   [agent sessions](#sessions-issues-and-pull-requests), under the same rules as `Delete` on the agents screen. Those are

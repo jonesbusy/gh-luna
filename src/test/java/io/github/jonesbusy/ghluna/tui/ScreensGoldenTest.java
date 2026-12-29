@@ -1275,6 +1275,39 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void worktreesOverAPullRequest80x24() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_PULLS);
+        model.onPullDetail(
+                PullFixtures.openedPull(model.update(Command.OPEN)),
+                PullFixtures.detail(PullFixtures.pull(WorkItem.State.MERGED, false, Optional.empty(), "unknown", false)
+                        .withHeadRepo(Optional.of(PullFixtures.GH_LUNA))));
+        AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.WORKTREES);
+        model.onWorktrees(
+                read.requestId(),
+                List.of(
+                        new GitWorktree(
+                                CloneFixtures.CLONE,
+                                Optional.of("main"),
+                                "a".repeat(40),
+                                true,
+                                Optional.empty(),
+                                Optional.empty()),
+                        new GitWorktree(
+                                Path.of("/work/gh-luna.worktrees/feature"),
+                                Optional.of("feature"),
+                                "b".repeat(40),
+                                false,
+                                Optional.empty(),
+                                Optional.empty())),
+                List.of("main", "feature"));
+        assertGolden("pull-worktrees-80x24.txt", model, 80, 24);
+        assertSmall(model);
+        model.update(Command.DELETE);
+        assertGolden("pull-worktrees-remove-80x24.txt", model, 80, 24);
+    }
+
+    @Test
     void worktreesMarkedRemoveAndProgress80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.WORKTREES);

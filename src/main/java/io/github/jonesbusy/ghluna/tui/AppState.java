@@ -385,7 +385,7 @@ public record AppState(
     /**
      * The popup over a repository tab that the keys go to, if any: one that only reads (the file viewer, the workflow
      * picker, a run), or the branch picker until a branch is picked and its switch waits for Enter. Over an issue, only
-     * the new sub-issue popup.
+     * the new sub-issue popup, and over a pull request, only its own worktrees.
      */
     public Optional<RepoPopup> repoPopup() {
         if (screen != Screen.REPOSITORY || open == null) {
@@ -393,8 +393,20 @@ public record AppState(
         }
         return open.work()
                 .popup()
-                .filter(popup -> !open.work().detailOpen() || popup instanceof RepoPopup.NewIssue issue && issue.sub())
+                .filter(this::overWhatIsOpen)
                 .filter(popup -> popup.readOnly() || open.proposed().isEmpty());
+    }
+
+    /** Whether {@code popup} belongs over the tab, the issue or the pull request on screen. */
+    private boolean overWhatIsOpen(RepoPopup popup) {
+        if (popup instanceof RepoPopup.Worktrees worktrees) {
+            return worktrees
+                            .pull()
+                            .map(RepoPopup.Worktrees.OfPull::number)
+                            .equals(open.work().detail().map(DetailScreen::number))
+                    && open.work().issue().isEmpty();
+        }
+        return !open.work().detailOpen() || popup instanceof RepoPopup.NewIssue issue && issue.sub();
     }
 
     /** The list state of the stash, remotes or worktrees popup, when {@code popup} is one of them. */

@@ -2916,7 +2916,10 @@ public final class AppModel {
                 popupAllowed() && pullOpen()
                         ? openBase()
                         : onOverview() && !state.helpVisible() ? proposeUpdate() : Effect.NONE;
-            case WORKTREES -> onOverview() && !state.helpVisible() ? openWorktrees() : Effect.NONE;
+            case WORKTREES ->
+                popupAllowed() && pullOpen()
+                        ? openPullWorktrees()
+                        : onOverview() && !state.helpVisible() ? openWorktrees() : Effect.NONE;
             case REMOTES -> onOverview() && !state.helpVisible() ? openRemotes() : Effect.NONE;
             case SHOW_PICKER -> showPicker();
             case FOLD -> fold(true);
@@ -9187,10 +9190,33 @@ public final class AppModel {
             setOpen(open.withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
         }
-        long id = nextId();
         setOpen(open.withNote(Optional.empty()));
-        setRepoPopup(RepoPopup.Worktrees.loading(id, open.path().orElseThrow(), worktreeFolders));
-        return new Effect.ReadClone(id, open.path().orElseThrow(), Effect.CloneList.WORKTREES);
+        return readWorktrees(Optional.empty());
+    }
+
+    /** Y on a pull request: the worktrees of the clone over it, the cursor on the one that has its branch. */
+    private Effect openPullWorktrees() {
+        OpenRepo open = state.open();
+        PullScreen pull = open.work().pull().orElseThrow();
+        Optional<String> refusal = detailBusy(open)
+                ? Optional.of(WAIT)
+                : pull.head().isEmpty()
+                        ? Optional.of("Still loading the pull request")
+                        : RepoPlan.pullWorktreesRefusal(open, pull.number());
+        if (refusal.isPresent()) {
+            updatePull(current -> current.withNote(Optional.of(Note.refused(refusal.get()))));
+            return Effect.NONE;
+        }
+        updatePull(current -> current.withProposed(Optional.empty()).withNote(Optional.empty()));
+        return readWorktrees(Optional.of(new RepoPopup.Worktrees.OfPull(
+                pull.number(), RepoPlan.localBranches(open, pull.head().get()))));
+    }
+
+    private Effect readWorktrees(Optional<RepoPopup.Worktrees.OfPull> pull) {
+        long id = nextId();
+        Path checkout = state.open().path().orElseThrow();
+        setRepoPopup(RepoPopup.Worktrees.loading(id, checkout, worktreeFolders, pull));
+        return new Effect.ReadClone(id, checkout, Effect.CloneList.WORKTREES);
     }
 
     /** Puts {@code list} back in whichever of the three popups is open. */
@@ -9490,6 +9516,9 @@ public final class AppModel {
         return switch (command) {
             case APPROVE -> setList(worktrees, list.withInput(Optional.of(RepoPopup.LineInput.of("Branch"))));
             case OPEN -> {
+                if (worktrees.pull().isPresent()) {
+                    yield refuse(worktrees, list, "A worktree opens on the overview: press Y there");
+                }
                 if (selected.isEmpty() || worktrees.isHere(selected.get())) {
                     yield selected.isEmpty() ? Effect.NONE : setRepoPopup(Optional.empty());
                 }
