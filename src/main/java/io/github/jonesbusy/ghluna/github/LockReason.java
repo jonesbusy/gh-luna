@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.github;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 /** Why a conversation is locked, as GitHub records it in {@code active_lock_reason}. */
@@ -18,6 +19,13 @@ public enum LockReason {
     /** The value GitHub's API takes and returns, which is also how GitHub words it. */
     public String apiValue() {
         return apiValue;
+    }
+
+    /** The reason as GraphQL names it, such as {@code TOO_HEATED}. */
+    static Optional<LockReason> ofGraphql(String name) {
+        return Arrays.stream(values())
+                .filter(reason -> reason.name().equals(name))
+                .findFirst();
     }
 
     public static Optional<LockReason> of(String value) {

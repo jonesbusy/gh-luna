@@ -1120,7 +1120,26 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   orders the discussions read, so the tile says how many of them there are and the order
   (`100 of 2650 · by most upvoted`). The pinned ones come first in the default order only.
 - **Links:** `o` opens the discussion under the cursor on GitHub, or the list when it is empty, and `O` copies that link.
-  The tab only reads.
+
+`Enter` opens the discussion under the cursor:
+
+- **Its facts:** number, title, category, author, state (a closed one says as what: `resolved`, `outdated` or
+  `duplicate`), whether it is answered or locked and why, labels, upvotes and link.
+- **One conversation:** the description, then the answer, marked `✓ answer`, with its replies, then the other comments,
+  the newest first. The replies are set in under their comment, the oldest first. When a reply is the answer, its whole
+  thread comes first and the reply has the mark. `↑` `↓` move over the comments and the replies alike.
+- **Each entry** shows its reactions and its upvotes (`↑ 4`). A hidden comment is folded with why it was hidden. One its
+  author deleted while it had replies says `deleted`, and the replies stay.
+- **Polls:** the question, and each option with its votes and its share. `✓` marks the one you voted for.
+- **Read in full:** `Enter` shows the entry under the cursor in a popup, also a hidden one. `Tab` or `]` chooses a link,
+  a reference or a mention there, and `Enter` opens it in gh-luna; `Esc` comes back to the discussion. `J` has no list of them here.
+- **Long discussions:** the newest 100 comments and the answer show at once and the older ones follow, up to 1000. The
+  replies of a comment are read up to 1000 too. When GitHub has more, the last line or the comment says how many.
+- **Links:** `o` opens the comment or the reply under the cursor on GitHub, and `O` copies its link.
+- `r` reads the discussion again, the cursor staying on its comment. `Esc` goes back to the list, on the discussion, and
+  `Tab` leaves it for the tabs.
+
+gh-luna only reads discussions: it does not comment, vote, or mark an answer.
 
 ## Security alerts
 

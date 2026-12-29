@@ -847,6 +847,9 @@ public final class AppModel {
          */
         record SearchDiscussions(long requestId, String terms, Optional<String> after, int pages) implements Effect {}
 
+        /** One discussion with its comments, reported through {@link DiscussionModel#onDiscussion}. Read-only. */
+        record LoadDiscussion(long requestId, RepoRef repo, int number) implements Effect {}
+
         /** The categories of the discussions, reported through {@link DiscussionModel#onCategories}. Read-only. */
         record LoadDiscussionCategories(long requestId, RepoRef repo) implements Effect {}
 
@@ -1571,6 +1574,11 @@ public final class AppModel {
         }
 
         @Override
+        public void showReader(AppState.Reader reader) {
+            setReader(Optional.of(reader));
+        }
+
+        @Override
         public void showSortMenu(AppState.SortMenu menu) {
             state = state.withSortMenu(Optional.of(menu));
         }
@@ -1963,6 +1971,7 @@ public final class AppModel {
         return open.work()
                 .detail()
                 .map(detail -> "#" + detail.number())
+                .or(() -> open.work().discussion().map(screen -> "discussion:" + screen.number()))
                 .or(() -> LinkedText.of(state, width).map(LinkedText::place))
                 .orElseGet(() -> "tab:" + open.work().section());
     }
@@ -1972,6 +1981,10 @@ public final class AppModel {
         OpenRepo open = state.open();
         if (open.work().detailOpen()) {
             updateDetail(current -> current.withNote(Optional.of(note)));
+            return;
+        }
+        if (discussions.shownDiscussion().isPresent()) {
+            discussions.note(note);
             return;
         }
         switch (state.repoPopup().orElse(null)) {
@@ -2032,7 +2045,9 @@ public final class AppModel {
                     .withPopup(Optional.of(
                             security.withPage(security.page().map(page -> page.withNote(Optional.empty()))))));
         }
-        left = left.withNote(Optional.empty());
+        left = left.withWork(left.work()
+                        .withDiscussion(left.work().discussion().map(screen -> screen.withNote(Optional.empty()))))
+                .withNote(Optional.empty());
         boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
         DetailScreen screen = pull
                 ? PullScreen.opening(number, false).withLeft(Optional.of(left))
@@ -2450,6 +2465,7 @@ public final class AppModel {
                 // A click never confirms: Enter on a list confirms the bulk change proposed there
                 if (state.open().proposed().isPresent()
                         || work.detailOpen()
+                        || work.discussion().isPresent()
                         || work.bulk().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
@@ -2646,6 +2662,13 @@ public final class AppModel {
         }
         if (readmeFocused()) {
             Optional<Effect> handled = readmeCommand(command);
+            if (handled.isPresent()) {
+                return handled.get();
+            }
+        }
+        Optional<DiscussionScreen> discussion = discussions.shownDiscussion();
+        if (discussion.isPresent()) {
+            Optional<Effect> handled = discussions.discussionCommand(discussion.get(), command, pageRows);
             if (handled.isPresent()) {
                 return handled.get();
             }
@@ -7313,7 +7336,9 @@ public final class AppModel {
             return Optional.empty();
         }
         RepoWork work = state.open().work();
-        if (discussions.onTab() && work.discussions().filter().typing()) {
+        if (discussions.onTab()
+                && work.discussions().filter().typing()
+                && work.discussions().wantsSearch()) {
             return Optional.of(discussions.searchOnEnter());
         }
         if (work.detailOpen() || !work.onItemList() || work.bulk().proposed().isPresent()) {
@@ -7493,7 +7518,7 @@ public final class AppModel {
             case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
             case ACTIONS -> openRun();
             case RELEASES -> openRelease();
-            case DISCUSSIONS -> Effect.NONE;
+            case DISCUSSIONS -> discussions.openSelected();
         };
     }
 
@@ -8596,6 +8621,9 @@ public final class AppModel {
         }
         if (discussions.rereads()) {
             effects.add(discussions.load());
+        }
+        if (open.work().discussion().isPresent()) {
+            effects.add(discussions.rereadDiscussion());
         }
         if (open.path().isEmpty()) {
             effects.add(loadRemoteFiles(open.work().remote().branch()));
@@ -13698,7 +13726,7 @@ public final class AppModel {
             setRepoPopup(security.withNote(note));
         } else if (onReleases()) {
             setReleases(state.open().work().releases().withNotice(Optional.of(note)));
-        } else if (discussions.onTab()) {
+        } else if (discussions.onTab() || discussions.shownDiscussion().isPresent()) {
             discussions.note(note);
         } else {
             showNote(note);

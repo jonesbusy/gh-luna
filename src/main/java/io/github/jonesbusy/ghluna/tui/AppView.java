@@ -344,7 +344,13 @@ public final class AppView {
             return withTextLinksList(
                     stack(
                             screen,
-                            readerDialog(state.reader().get(), state.open().textLinks(), width, height, now)),
+                            readerDialog(
+                                    state.reader().get(),
+                                    state.open().textLinks(),
+                                    state.open().work().detailOpen(),
+                                    width,
+                                    height,
+                                    now)),
                     state,
                     width,
                     height);
@@ -1174,7 +1180,10 @@ public final class AppView {
                 itemList(work.issues(), work.bulk(), agents, bodyRows, inner, Section.ISSUES, now, work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
-            case DISCUSSIONS -> discussionView.list(work.discussions(), bodyRows, inner, now);
+            case DISCUSSIONS ->
+                work.discussion()
+                        .map(screen -> discussionView.screen(screen, open.textLinks(), bodyRows, inner, now))
+                        .orElseGet(() -> discussionView.list(work.discussions(), bodyRows, inner, now));
         };
     }
 
@@ -3901,7 +3910,7 @@ public final class AppView {
     }
 
     /** A locked conversation, with its reason: nothing while anyone may comment, so the comments are not pushed down. */
-    private Optional<Line> lockLine(Lock lock) {
+    Optional<Line> lockLine(Lock lock) {
         if (!lock.locked()) {
             return Optional.empty();
         }
@@ -4454,6 +4463,20 @@ public final class AppView {
             boolean airy,
             CommentText.Links links,
             Instant now) {
+        return entryLines(comment, description, List.of(), selected, inner, limit, airy, links, now);
+    }
+
+    /** As above, {@code marks} after the age in the heading: what sets an entry of a discussion apart. */
+    List<Line> entryLines(
+            Comment comment,
+            boolean description,
+            List<Span> marks,
+            boolean selected,
+            int inner,
+            int limit,
+            boolean airy,
+            CommentText.Links links,
+            Instant now) {
         boolean hidden = !description && comment.moderation().hidden();
         List<Span> heading = new ArrayList<>(List.of(marker(selected)));
         heading.addAll(authorSpans(comment.author(), hidden));
@@ -4478,6 +4501,7 @@ public final class AppView {
         if (description) {
             heading.add(Span.styled(" · description", Style.EMPTY.fg(theme.accent())));
         }
+        heading.addAll(marks);
         // The heading runs as a rule to the edge, so each entry stands apart
         int rule = inner - Line.from(heading).width() - 1;
         if (rule > 0) {
@@ -6019,7 +6043,7 @@ public final class AppView {
         if (state.reader().isPresent()) {
             AppState.Reader reader = state.reader().get();
             if (!state.open().work().detailOpen()) {
-                return KeyMap.READER_HINTS;
+                return withReaderLinks(KeyMap.READER_HINTS, reader, state.open(), width);
             }
             if (reader.description()) {
                 Optional<PullOperation> lock = state.open().work().detail().flatMap(AppView::lockOffer);
@@ -6455,6 +6479,9 @@ public final class AppView {
                         onSession(state, open.work().issue().get()));
                 return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
+            if (open.work().discussion().isPresent()) {
+                return KeyMap.DISCUSSION_HINTS;
+            }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }
@@ -6465,7 +6492,7 @@ public final class AppView {
                 if (searchable(open.work())) {
                     return KeyMap.SEARCH_HINTS;
                 }
-                return open.work().section() == Section.DISCUSSIONS ? KeyMap.KEYWORD_HINTS : KeyMap.FILTER_HINTS;
+                return KeyMap.FILTER_HINTS;
             }
             if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
                 return withTextLinks(asks ? KeyMap.withAgent(KeyMap.README_HINTS) : KeyMap.README_HINTS, state, width);
@@ -7184,8 +7211,12 @@ public final class AppView {
         return Line.from(spans);
     }
 
-    /** One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. */
-    private Element readerDialog(AppState.Reader reader, CommentText.Links links, int width, int height, Instant now) {
+    /**
+     * One comment in full: who wrote it and when, then its text wrapped to the popup, scrolled by the arrows. {@code
+     * changes} is whether its keys can change it, which a discussion does not offer.
+     */
+    private Element readerDialog(
+            AppState.Reader reader, CommentText.Links links, boolean changes, int width, int height, Instant now) {
         Comment comment = reader.comment();
         List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width), links);
         List<CommentText.Link> found = CommentText.links(rows);
@@ -7217,11 +7248,13 @@ public final class AppView {
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
         // The keys of the chosen link, Enter and o, are in the status bar: the popup's line keeps to its width
         String linkKeys = found.isEmpty() ? "" : " · tab link";
-        String keys = reader.description()
-                ? " ↑↓ scroll" + linkKeys + " · e edit · R reply · + react · esc close"
-                : comment.inline()
-                        ? " ↑↓ scroll" + linkKeys + " · H manage · + react · esc close"
-                        : " ↑↓ scroll" + linkKeys + " · R reply · H manage · + react · esc close";
+        String keys = !changes
+                ? " ↑↓ scroll" + linkKeys + " · esc close"
+                : reader.description()
+                        ? " ↑↓ scroll" + linkKeys + " · e edit · R reply · + react · esc close"
+                        : comment.inline()
+                                ? " ↑↓ scroll" + linkKeys + " · H manage · + react · esc close"
+                                : " ↑↓ scroll" + linkKeys + " · R reply · H manage · + react · esc close";
         elements.add(lineElement(line(keys + position, theme.label())));
         return popup(reader.description() ? " Description " : " Comment ", elements)
                 .width(readerWidth(width))
@@ -11973,11 +12006,11 @@ public final class AppView {
 
     // Text helpers
 
-    private Line field(String label, String value) {
+    Line field(String label, String value) {
         return Line.from(Span.styled(pad(label, LABEL_WIDTH), theme.label()), Span.raw(value));
     }
 
-    private Line field(String label, List<Span> value) {
+    Line field(String label, List<Span> value) {
         List<Span> spans = new ArrayList<>();
         spans.add(Span.styled(pad(label, LABEL_WIDTH), theme.label()));
         spans.addAll(value);

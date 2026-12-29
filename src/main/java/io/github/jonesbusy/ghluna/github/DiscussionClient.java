@@ -16,8 +16,12 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -42,6 +46,18 @@ public class DiscussionClient {
             category { id name isAnswerable }
             comments { totalCount }
             labels(first: 20) { nodes { name color } }""";
+
+    /** Pages of 100 comments, and of 100 replies to one comment, read at most: GitHub gives them one after another. */
+    static final int PAGES = 10;
+
+    private static final String COMMENT_FIELDS = """
+            id databaseId url createdAt body isAnswer isMinimized minimizedReason deletedAt
+            upvoteCount viewerHasUpvoted viewerCanMinimize viewerCanDelete
+            author { login }
+            reactionGroups { content viewerHasReacted reactors { totalCount } }""";
+
+    private static final String THREAD_FIELDS = COMMENT_FIELDS
+            + " replies(first: 100) { totalCount pageInfo { hasNextPage endCursor } nodes { " + COMMENT_FIELDS + " } }";
 
     private final GitHubHttp http;
 
@@ -167,6 +183,247 @@ public class DiscussionClient {
         List<DiscussionCategory> categories = new ArrayList<>();
         nodes.forEach(node -> categories.add(category(node)));
         return categories;
+    }
+
+    /**
+     * A discussion with the comments read so far.
+     *
+     * @param comments the oldest first, each with its replies
+     * @param total how many comments GitHub counts, without the replies
+     * @param reading whether more of the same read follows
+     */
+    public record Conversation(DiscussionDetail detail, List<DiscussionComment> comments, int total, boolean reading) {
+
+        public Conversation {
+            comments = List.copyOf(comments);
+        }
+
+        public Conversation with(List<DiscussionComment> value) {
+            return new Conversation(detail, value, total, reading);
+        }
+    }
+
+    /**
+     * Blocking. The discussion with its newest 100 comments and the thread of its answer, then the older comments, then
+     * the replies past the first 100 of a comment. Each step is reported with those before it.
+     */
+    public void discussion(RepoRef repo, int number, Consumer<Conversation> report) throws IOException {
+        JsonNode node = opened(repo, number);
+        DiscussionDetail detail = detail(node);
+        JsonNode connection = node.path("conversation");
+        int total = connection.path("totalCount").asInt();
+        JsonNode answer = node.path("answer");
+        JsonNode answered = answer.path("replyTo").isObject() ? answer.path("replyTo") : answer;
+        Map<String, String> moreReplies = new LinkedHashMap<>();
+        Optional<DiscussionComment> answerThread =
+                answered.isObject() ? Optional.of(thread(answered, moreReplies)) : Optional.empty();
+        List<DiscussionComment> comments = threads(connection, moreReplies);
+        Optional<String> before = previous(connection);
+        for (int page = 2; before.isPresent() && page <= PAGES; page++) {
+            report.accept(new Conversation(detail, withAnswer(comments, answerThread), total, true));
+            ObjectNode variables = GitHubHttp.variables(repo);
+            variables.put("number", number);
+            variables.put("before", before.get());
+            connection = http.graphql("""
+                            query($owner: String!, $name: String!, $number: Int!, $before: String) {
+                              repository(owner: $owner, name: $name) {
+                                discussion(number: $number) {
+                                  comments(last: 100, before: $before) {
+                                    pageInfo { hasPreviousPage startCursor }
+                                    nodes { %s }
+                                  }
+                                }
+                              }
+                            }""".formatted(THREAD_FIELDS), variables, "GitHub could not list the comments")
+                    .path("data")
+                    .path("repository")
+                    .path("discussion")
+                    .path("comments");
+            comments.addAll(0, threads(connection, moreReplies));
+            before = previous(connection);
+        }
+        List<DiscussionComment> all = withAnswer(comments, answerThread);
+        for (Map.Entry<String, String> more : moreReplies.entrySet()) {
+            report.accept(new Conversation(detail, all, total, true));
+            List<DiscussionComment> replies = replies(more.getKey(), more.getValue());
+            all.replaceAll(comment -> {
+                if (!comment.id().equals(more.getKey())) {
+                    return comment;
+                }
+                List<DiscussionComment> joined = new ArrayList<>(comment.replies());
+                joined.addAll(replies);
+                return comment.withReplies(joined);
+            });
+        }
+        report.accept(new Conversation(detail, all, total, false));
+    }
+
+    private JsonNode opened(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("number", number);
+        JsonNode reply =
+                http.graphqlReply("""
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    discussion(number: $number) {
+                      %s
+                      body stateReason activeLockReason viewerHasUpvoted
+                      reactionGroups { content viewerHasReacted reactors { totalCount } }
+                      poll {
+                        question totalVoteCount
+                        options(first: 20, orderBy: {field: AUTHORED_ORDER, direction: ASC}) {
+                          nodes { option totalVoteCount viewerHasVoted }
+                        }
+                      }
+                      answer { %s replyTo { %s } }
+                      conversation: comments(last: 100) {
+                        totalCount
+                        pageInfo { hasPreviousPage startCursor }
+                        nodes { %s }
+                      }
+                    }
+                  }
+                }""".formatted(LIST_FIELDS, THREAD_FIELDS, THREAD_FIELDS, THREAD_FIELDS), variables);
+        if (reply.path("errors").path(0).path("type").asText("").equals("NOT_FOUND")) {
+            throw new IOException("#" + number + " is no longer a discussion of " + repo.fullName());
+        }
+        GitHubHttp.refuseErrors(reply, "GitHub could not read the discussion");
+        return reply.path("data").path("repository").path("discussion");
+    }
+
+    /** The replies to the comment {@code id} after the page {@code cursor} ends. */
+    private List<DiscussionComment> replies(String id, String cursor) throws IOException {
+        List<DiscussionComment> replies = new ArrayList<>();
+        Optional<String> after = Optional.of(cursor);
+        for (int page = 2; after.isPresent() && page <= PAGES; page++) {
+            ObjectNode variables = JsonNodeFactory.instance.objectNode();
+            variables.put("id", id);
+            variables.put("after", after.get());
+            JsonNode connection = http.graphql(
+                            """
+                            query($id: ID!, $after: String) {
+                              node(id: $id) {
+                                ... on DiscussionComment {
+                                  replies(first: 100, after: $after) {
+                                    pageInfo { hasNextPage endCursor }
+                                    nodes { %s }
+                                  }
+                                }
+                              }
+                            }""".formatted(COMMENT_FIELDS), variables, "GitHub could not list the replies")
+                    .path("data")
+                    .path("node")
+                    .path("replies");
+            connection.path("nodes").forEach(node -> replies.add(comment(node, List.of(), 0)));
+            after = next(connection);
+        }
+        return replies;
+    }
+
+    /** The comments with the thread of the answer, which may be older than those read. */
+    private static List<DiscussionComment> withAnswer(
+            List<DiscussionComment> comments, Optional<DiscussionComment> answer) {
+        List<DiscussionComment> all = new ArrayList<>(comments);
+        answer.filter(thread -> comments.stream().noneMatch(one -> one.id().equals(thread.id())))
+                .ifPresent(all::addFirst);
+        return all;
+    }
+
+    private static List<DiscussionComment> threads(JsonNode connection, Map<String, String> moreReplies) {
+        List<DiscussionComment> threads = new ArrayList<>();
+        connection.path("nodes").forEach(node -> threads.add(thread(node, moreReplies)));
+        return threads;
+    }
+
+    /** A comment with its first replies; where more follow, {@code moreReplies} gets its id and their cursor. */
+    private static DiscussionComment thread(JsonNode node, Map<String, String> moreReplies) {
+        JsonNode connection = node.path("replies");
+        List<DiscussionComment> replies = new ArrayList<>();
+        connection.path("nodes").forEach(reply -> replies.add(comment(reply, List.of(), 0)));
+        next(connection).ifPresent(cursor -> moreReplies.put(text(node, "id"), cursor));
+        return comment(node, replies, connection.path("totalCount").asInt());
+    }
+
+    private static DiscussionComment comment(JsonNode node, List<DiscussionComment> replies, int replyCount) {
+        Comment.Moderation moderation = new Comment.Moderation(
+                node.path("isMinimized").asBoolean(false),
+                HideReason.of(text(node, "minimizedReason")),
+                node.path("viewerCanMinimize").asBoolean(false),
+                node.path("viewerCanDelete").asBoolean(false));
+        return new DiscussionComment(
+                new Comment(
+                        login(node.path("author")),
+                        instant(node, "createdAt"),
+                        text(node, "body"),
+                        false,
+                        node.path("databaseId").asLong(),
+                        text(node, "id"),
+                        moderation,
+                        reactions(node)),
+                text(node, "url"),
+                node.path("upvoteCount").asInt(),
+                node.path("viewerHasUpvoted").asBoolean(false),
+                node.path("isAnswer").asBoolean(false),
+                node.hasNonNull("deletedAt"),
+                replies,
+                replyCount);
+    }
+
+    private static DiscussionDetail detail(JsonNode node) {
+        Discussion discussion = discussion(node, false);
+        String reason = text(node, "stateReason").toLowerCase(Locale.ROOT);
+        Comment description = new Comment(
+                discussion.author(),
+                discussion.createdAt(),
+                text(node, "body"),
+                false,
+                0,
+                discussion.id(),
+                Comment.Moderation.UNKNOWN,
+                reactions(node));
+        return new DiscussionDetail(
+                discussion,
+                description,
+                Optional.of(reason).filter(words -> discussion.closed() && !words.isEmpty()),
+                new Lock(discussion.locked(), LockReason.ofGraphql(text(node, "activeLockReason"))),
+                node.path("viewerHasUpvoted").asBoolean(false),
+                poll(node.path("poll")));
+    }
+
+    private static Optional<DiscussionDetail.Poll> poll(JsonNode node) {
+        if (!node.isObject()) {
+            return Optional.empty();
+        }
+        List<DiscussionDetail.Poll.Option> options = new ArrayList<>();
+        node.path("options")
+                .path("nodes")
+                .forEach(option -> options.add(new DiscussionDetail.Poll.Option(
+                        text(option, "option"),
+                        option.path("totalVoteCount").asInt(),
+                        option.path("viewerHasVoted").asBoolean(false))));
+        return Optional.of(new DiscussionDetail.Poll(
+                text(node, "question"), node.path("totalVoteCount").asInt(), options));
+    }
+
+    private static ReactionTally reactions(JsonNode node) {
+        Map<Reaction, Integer> counts = new EnumMap<>(Reaction.class);
+        Set<Reaction> mine = new HashSet<>();
+        for (JsonNode group : node.path("reactionGroups")) {
+            Reaction.of(text(group, "content")).ifPresent(reaction -> {
+                counts.put(reaction, group.path("reactors").path("totalCount").asInt());
+                if (group.path("viewerHasReacted").asBoolean(false)) {
+                    mine.add(reaction);
+                }
+            });
+        }
+        return new ReactionTally(counts, mine);
+    }
+
+    private static Optional<String> previous(JsonNode connection) {
+        JsonNode page = connection.path("pageInfo");
+        return page.path("hasPreviousPage").asBoolean(false)
+                ? Optional.of(text(page, "startCursor")).filter(cursor -> !cursor.isEmpty())
+                : Optional.empty();
     }
 
     private JsonNode page(RepoRef repo, Scope scope, Optional<String> after) throws IOException {

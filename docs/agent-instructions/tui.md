@@ -326,6 +326,9 @@
   `RepoPopup.Watch.read` says whether GitHub answered, so a null state offers the three states with none marked.
 - The discussions tab (`Section.DISCUSSIONS`, state in `DiscussionsTab`) has its keys and answers in `DiscussionModel`,
   behind `ModelHost`, and its layout in `DiscussionView`: `AppModel` and `AppView` only route to them.
+  `DiscussionScreen` (`RepoWork.discussion`) is one discussion open over the tab. It is not a `DetailScreen`: none of
+  the keys that change a pull request or an issue reaches it, and `detailOpen()` is false. Its answers are matched by its
+  own request id, and its cursor follows the id of the comment (`DiscussionScreen.answered`).
 - The releases tab (`Section.RELEASES`, state in `ReleasesTab`) follows the actions tab: no marks, its own filter
   (`ReleasesTab.QUALIFIERS`) and order (`ReleaseSort`), read the first time it is shown. Enter opens
   `RepoPopup.ReleasePage`, read-only, from the list already read: the notes (laid out by `CommentText`) and the files.

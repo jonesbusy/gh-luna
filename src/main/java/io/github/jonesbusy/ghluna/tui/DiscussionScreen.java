@@ -1,0 +1,239 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Discussion;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Conversation;
+import io.github.jonesbusy.ghluna.github.DiscussionComment;
+import io.github.jonesbusy.ghluna.github.DiscussionDetail;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * One discussion, opened from its tab: its facts, then its conversation.
+ *
+ * @param requestId id of the latest read: an answer with another id is dropped
+ * @param row the discussion as the tab listed it, shown until GitHub answers
+ * @param conversation what GitHub answered; empty until it did once
+ * @param loading whether more of the read is on its way; what was read before stays on screen meanwhile
+ * @param failure why GitHub could not give it, or the rest of it
+ * @param signIn whether there is no token to ask with
+ * @param note what the last key reported
+ */
+public record DiscussionScreen(
+        long requestId,
+        Discussion row,
+        Optional<Conversation> conversation,
+        boolean loading,
+        Optional<String> failure,
+        boolean signIn,
+        int cursor,
+        Optional<AppState.OpenRepo.Note> note) {
+
+    /** What an entry of the conversation is. */
+    enum Kind {
+        DESCRIPTION,
+        COMMENT,
+        REPLY
+    }
+
+    /**
+     * One entry of the conversation, a stop of the cursor.
+     *
+     * @param id GitHub's id of it, which the cursor follows over a refresh
+     * @param replies the replies read under a comment
+     * @param replyCount how many GitHub counts
+     */
+    record Entry(
+            Kind kind,
+            String id,
+            Comment comment,
+            String url,
+            int upvotes,
+            boolean upvoted,
+            boolean answer,
+            boolean deleted,
+            int replies,
+            int replyCount) {
+
+        private static Entry of(DiscussionComment comment, Kind kind) {
+            return new Entry(
+                    kind,
+                    comment.id(),
+                    comment.comment(),
+                    comment.url(),
+                    comment.upvotes(),
+                    comment.upvoted(),
+                    comment.answer(),
+                    comment.deleted(),
+                    comment.replies().size(),
+                    comment.replyCount());
+        }
+    }
+
+    static DiscussionScreen opening(long id, Discussion row) {
+        return new DiscussionScreen(id, row, Optional.empty(), true, Optional.empty(), false, 0, Optional.empty());
+    }
+
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        long requestId = DiscussionScreen.this.requestId;
+        Optional<Conversation> conversation = DiscussionScreen.this.conversation;
+        boolean loading = DiscussionScreen.this.loading;
+        Optional<String> failure = DiscussionScreen.this.failure;
+        boolean signIn = DiscussionScreen.this.signIn;
+        int cursor = DiscussionScreen.this.cursor;
+        Optional<AppState.OpenRepo.Note> note = DiscussionScreen.this.note;
+    }
+
+    private DiscussionScreen copy(Consumer<Copy> change) {
+        Copy next = new Copy();
+        change.accept(next);
+        return new DiscussionScreen(
+                next.requestId,
+                row,
+                next.conversation,
+                next.loading,
+                next.failure,
+                next.signIn,
+                next.cursor,
+                next.note);
+    }
+
+    int number() {
+        return row.number();
+    }
+
+    /** The discussion with what GitHub last said of it. */
+    Discussion discussion() {
+        return conversation.map(read -> read.detail().discussion()).orElse(row);
+    }
+
+    /**
+     * The description, the thread that holds the answer, then the others, the newest comment first. The replies of a
+     * comment follow it, the oldest first, as they answer one another.
+     */
+    List<Entry> entries() {
+        return conversation.map(Entries::of).orElse(List.of());
+    }
+
+    /** The last entries worked out, by the identity of the conversation: every frame and every key asks for them. */
+    private static final class Entries {
+
+        private static Conversation last;
+        private static List<Entry> entries = List.of();
+
+        static synchronized List<Entry> of(Conversation conversation) {
+            if (last != conversation) {
+                entries = List.copyOf(laidOut(conversation));
+                last = conversation;
+            }
+            return entries;
+        }
+
+        private static List<Entry> laidOut(Conversation conversation) {
+            DiscussionDetail detail = conversation.detail();
+            List<Entry> all = new ArrayList<>();
+            all.add(new Entry(
+                    Kind.DESCRIPTION,
+                    detail.discussion().id(),
+                    detail.description(),
+                    detail.discussion().url(),
+                    0,
+                    false,
+                    false,
+                    false,
+                    0,
+                    0));
+            conversation.comments().stream()
+                    .sorted(Comparator.comparing(DiscussionComment::holdsAnswer)
+                            .thenComparing(thread -> thread.comment().createdAt())
+                            .reversed())
+                    .forEach(thread -> {
+                        all.add(Entry.of(thread, Kind.COMMENT));
+                        thread.replies().forEach(reply -> all.add(Entry.of(reply, Kind.REPLY)));
+                    });
+            return all;
+        }
+    }
+
+    int clampedCursor() {
+        return Clamp.index(cursor, entries().size());
+    }
+
+    Optional<Entry> selected() {
+        List<Entry> entries = entries();
+        return entries.isEmpty() ? Optional.empty() : Optional.of(entries.get(clampedCursor()));
+    }
+
+    /** A move clears the note: it was about the entry the cursor left. */
+    DiscussionScreen moved(int delta) {
+        int next = Clamp.index(clampedCursor() + delta, entries().size());
+        return copy(screen -> {
+            screen.cursor = next;
+            screen.note = Optional.empty();
+        });
+    }
+
+    DiscussionScreen withNote(Optional<AppState.OpenRepo.Note> value) {
+        return copy(next -> next.note = value);
+    }
+
+    /** Read again under {@code id}: what is on screen stays until the answer replaces it. */
+    DiscussionScreen requesting(long id) {
+        return copy(next -> {
+            next.requestId = id;
+            next.loading = true;
+            next.failure = Optional.empty();
+            next.signIn = false;
+            next.note = Optional.empty();
+        });
+    }
+
+    /**
+     * One report of the read. While older comments are on their way, those read before stay, so the conversation never
+     * shrinks under the cursor, which follows its comment.
+     */
+    DiscussionScreen answered(Conversation answer) {
+        Conversation read = answer.reading()
+                ? answer.with(joined(conversation.map(Conversation::comments).orElse(List.of()), answer.comments()))
+                : answer;
+        Optional<String> before = selected().map(Entry::id);
+        DiscussionScreen changed = copy(next -> {
+            next.conversation = Optional.of(read);
+            next.loading = answer.reading();
+            next.failure = Optional.empty();
+            next.signIn = false;
+        });
+        List<String> ids = changed.entries().stream().map(Entry::id).toList();
+        int index = before.map(ids::indexOf).orElse(-1);
+        return index < 0 ? changed : changed.copy(next -> next.cursor = index);
+    }
+
+    private static List<DiscussionComment> joined(List<DiscussionComment> before, List<DiscussionComment> read) {
+        Set<String> ids = new HashSet<>();
+        read.forEach(comment -> ids.add(comment.id()));
+        List<DiscussionComment> all = new ArrayList<>(
+                before.stream().filter(comment -> !ids.contains(comment.id())).toList());
+        all.addAll(read);
+        return all;
+    }
+
+    DiscussionScreen failed(String message) {
+        return copy(next -> {
+            next.failure = Optional.of(message);
+            next.loading = false;
+        });
+    }
+
+    DiscussionScreen needingSignIn() {
+        return copy(next -> {
+            next.signIn = true;
+            next.loading = false;
+        });
+    }
+}

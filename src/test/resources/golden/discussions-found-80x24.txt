@@ -21,4 +21,4 @@
 │ open · pinned · Announcements · by mona · 0 comments · 6 upvotes · 3d ago    │
 │ https://github.com/octocat/gh-luna/discussions/90                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  tab  overview  esc  clear  w  category  O  copy  ?  help  q  quit     ✓ 13:00
+  tab  overview  esc  clear  enter  read  w  category  ?  help  q  quit ✓ 13:00

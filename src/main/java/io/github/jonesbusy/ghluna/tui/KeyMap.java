@@ -1715,6 +1715,7 @@ public final class KeyMap {
             hints.add(new Hint("O", "copy"));
         }
         if (section == Section.DISCUSSIONS) {
+            hints.add(new Hint("enter", "read"));
             hints.add(new Hint("w", "category"));
             hints.add(new Hint("O", "copy"));
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
@@ -2133,13 +2134,17 @@ public final class KeyMap {
             new Hint("enter", "open"),
             new Hint("esc", "clear"));
 
-    /** While a keyword is typed over a list whose items do not open here: Enter only ends the typing. */
-    public static final List<Hint> KEYWORD_HINTS = List.of(
-            new Hint("type", "to filter"),
-            new Hint("↑↓", "pick"),
-            new Hint("tab", "complete"),
-            new Hint("enter", "done"),
-            new Hint("esc", "clear"));
+    /** An open discussion: the cursor moves over its description, its comments and their replies. */
+    public static final List<Hint> DISCUSSION_HINTS = List.of(
+            new Hint("esc", "back to discussions"),
+            new Hint("enter", "read"),
+            new Hint("O", "copy"),
+            new Hint("↑↓", "move"),
+            new Hint("r", "refresh"),
+            new Hint("o", "browser"),
+            new Hint("tab", "tabs"),
+            new Hint("?", "help"),
+            new Hint("q", "quit"));
 
     /**
      * While the keyword of a pull requests or issues tab is typed on a list that holds only the newest part of GitHub's:

@@ -70,6 +70,9 @@ interface ModelHost {
     /** Changes the popup that waits for {@code requestId}, even while another is written over it. */
     <T extends RepoPopup> void updateRepoPopup(long requestId, Class<T> kind, UnaryOperator<T> change);
 
+    /** Shows a comment or a description in full, over the screen. */
+    void showReader(AppState.Reader reader);
+
     void showSortMenu(AppState.SortMenu menu);
 
     /** Opens a pull request of any repository over the item or the list on screen, which Esc brings back. */

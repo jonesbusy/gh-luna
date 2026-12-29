@@ -42,4 +42,24 @@ public record Discussion(
     public boolean unanswered() {
         return category.answerable() && !answered;
     }
+
+    public Discussion withPinned(boolean value) {
+        return new Discussion(
+                id,
+                number,
+                title,
+                url,
+                author,
+                category,
+                closed,
+                answered,
+                locked,
+                value,
+                comments,
+                upvotes,
+                labels,
+                labelColors,
+                createdAt,
+                updatedAt);
+    }
 }

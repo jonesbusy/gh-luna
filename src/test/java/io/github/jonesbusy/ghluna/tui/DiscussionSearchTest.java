@@ -113,7 +113,7 @@ class DiscussionSearchTest {
         choose(model, 3);
         type(model, "how");
         assertEquals("clear", escLabel(model));
-        model.update(Command.OPEN);
+        model.update(Command.MOVE_DOWN);
         assertEquals("clear", escLabel(model));
 
         model.update(Command.CLOSE_OVERLAY);
@@ -132,7 +132,8 @@ class DiscussionSearchTest {
     void enterSearchesGitHubOnlyWhenTheListIsPartial() {
         AppModel whole = onTab();
         type(whole, "roadmap");
-        assertSame(Effect.NONE, whole.update(Command.OPEN), "every discussion is here already");
+        assertInstanceOf(
+                Effect.LoadDiscussion.class, whole.update(Command.OPEN), "every discussion is here already: it opens");
         assertFalse(tab(whole).filter().typing());
 
         AppModel model = onPartOfTheList();
@@ -152,7 +153,8 @@ class DiscussionSearchTest {
     void onlyThePinsAreNotSearched() {
         AppModel model = onPartOfTheList();
         type(model, "is:pinned");
-        assertSame(Effect.NONE, model.update(Command.OPEN), "GitHub's search does not know them");
+        assertInstanceOf(
+                Effect.LoadDiscussion.class, model.update(Command.OPEN), "GitHub's search does not know the pins");
 
         AppModel both = onPartOfTheList();
         Effect.SearchDiscussions search = search(both, "is:pinned welcome");
