@@ -91,6 +91,7 @@ keyword: the keys act on the filtered list again (`a` archives the repository un
 | Branch picker (`b`) | `remote:`, `is:gone`, `is:local`, `pr:merged`, `pr:open`, `pr:closed`, `pr:none` |
 | Actions tab | `workflow:`, `branch:`, `event:`, `actor:`, `is:failing`, `is:pending`, `is:passing`, `is:neutral` |
 | Releases tab | `tag:`, `author:`, `is:latest`, `is:prerelease`, `is:draft`, `is:release` (neither a draft nor a pre-release) |
+| Discussions tab | `category:`, `author:`, `label:`, `is:open`, `is:closed`, `is:answered`, `is:unanswered`, `is:pinned`, `is:locked` |
 | Inbox | `repo:`, `reason:` (`mention`, `review_requested`, `assign`…), `is:unread`, `is:read`, `is:pr`, `is:issue`, `is:release`, `is:discussion`, `is:commit`, `is:ci`, `is:alert` |
 | Security popup (`$`), Dependabot | `severity:` (`critical`, `high`, `medium` or `moderate`, `low`), `ecosystem:`, `package:`, `manifest:`, `scope:` (`runtime`, `development`), `has:patch` (a patched version exists), `has:fix` (GitHub links a fixing pull request: asked once the filter names it), `is:direct`, `is:transitive`, `epss:` (a percentage with `>`, `>=`, `<`, `<=` or `=`, a bare number meaning at least: `epss:>1`; an unrated alert never matches), `is:open`, `is:dismissed` (auto-dismissed too), `is:fixed` |
 | Security popup, code scanning | `severity:` (`critical` to `low`, or the rule's own `error`, `warning`, `note`), `tool:`, `rule:`, `path:`, `tag:`, `cwe:` (`22` or `CWE-022`), `branch:`, `is:open`, `is:dismissed`, `is:fixed` |
@@ -113,6 +114,7 @@ default order, then to the alert's number, so the list never jumps between reads
 | Repository list | Name, most recent push (local clones stay on top) |
 | Actions tab | Newest, oldest, failing first, workflow, branch, longest first |
 | Releases tab | Newest, oldest, tag, most downloaded |
+| Discussions tab | Recently updated, least recently updated, newest, oldest, most upvoted, most commented, title, category |
 | Inbox | Newest, oldest, unread first, repository, reason |
 | Agents screen | Needs you (then newest), newest, oldest, running first, repository, agent; the runs of this machine before those on GitHub |
 | Security popup (`$`), Dependabot | Severity (worst, then newest), newest, oldest, package, manifest, EPSS (highest first, unrated last) |
@@ -140,6 +142,9 @@ repository with thousands of them, the filter would only look at the ones read s
 filter, `Enter` asks GitHub's search for the same keyword instead of opening the item under the cursor, and the tab
 shows what GitHub found beside the items it holds, in the tab's order. The tile title counts them (`77 found on
 GitHub`). A tab that holds every item filters it here, with no search.
+
+The [discussions tab](features.md#discussions) works the same way, with its own qualifiers. GitHub wants the whole name
+of a category: gh-luna completes a part of one (`category:design`) when a single category read so far holds it.
 
 The filter's language is GitHub's, so the keyword is sent as typed, in the repository and the kind of the tab, and
 for open items only unless `c` lists closed ones too. Some differences remain:

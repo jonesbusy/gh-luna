@@ -1715,15 +1715,12 @@ public final class KeyMap {
             hints.add(new Hint("O", "copy"));
         }
         if (section == Section.DISCUSSIONS) {
+            hints.add(new Hint("w", "category"));
             hints.add(new Hint("O", "copy"));
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
         }
         hints.add(new Hint("r", "refresh"));
-        if (section == Section.DISCUSSIONS) {
-            hints.add(new Hint("↑↓", "move"));
-            hints.add(new Hint("o", "browser"));
-        }
-        if (section == Section.ACTIONS || section == Section.RELEASES) {
+        if (section == Section.ACTIONS || section == Section.RELEASES || section == Section.DISCUSSIONS) {
             hints.add(new Hint("/", "filter"));
             hints.add(new Hint("S", "sort"));
             hints.add(new Hint("↑↓", "move"));
@@ -2104,6 +2101,21 @@ public final class KeyMap {
         return List.copyOf(result);
     }
 
+    /** The hints of a list whose Esc undoes a narrowing first, the keyword or the category, named by {@code label}. */
+    static List<Hint> withEscape(List<Hint> hints, String label) {
+        return hints.stream()
+                .map(hint -> hint.key().equals("esc") ? new Hint("esc", label) : hint)
+                .toList();
+    }
+
+    /** The category popup of the discussions tab. */
+    public static final List<Hint> CATEGORY_HINTS = List.of(
+            new Hint("↑↓", "choose"),
+            new Hint("enter", "show it"),
+            new Hint("r", "refresh"),
+            new Hint("esc", "close"),
+            new Hint("q", "quit"));
+
     /** The README tile with the keys: they scroll it, Enter reads it whole, Esc or R gives the keys back. */
     public static final List<Hint> README_HINTS = List.of(
             new Hint("↑↓", "scroll"),
@@ -2119,6 +2131,14 @@ public final class KeyMap {
             new Hint("↑↓", "pick"),
             new Hint("tab", "complete"),
             new Hint("enter", "open"),
+            new Hint("esc", "clear"));
+
+    /** While a keyword is typed over a list whose items do not open here: Enter only ends the typing. */
+    public static final List<Hint> KEYWORD_HINTS = List.of(
+            new Hint("type", "to filter"),
+            new Hint("↑↓", "pick"),
+            new Hint("tab", "complete"),
+            new Hint("enter", "done"),
             new Hint("esc", "clear"));
 
     /**

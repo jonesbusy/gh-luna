@@ -7,6 +7,7 @@ import static io.github.jonesbusy.ghluna.github.Json.text;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.jonesbusy.ghluna.auth.Token;
 import io.github.jonesbusy.ghluna.auth.TokenSource;
@@ -54,6 +55,24 @@ public class DiscussionClient {
     }
 
     /**
+     * Which discussions to list.
+     *
+     * @param closed whether the closed ones are listed too, not only the open ones
+     * @param category the one category to list, empty for all of them
+     */
+    public record Scope(boolean closed, Optional<DiscussionCategory> category) {
+
+        public static final Scope OPEN = new Scope(false, Optional.empty());
+
+        public boolean holds(Discussion discussion) {
+            return (closed || !discussion.closed())
+                    && category.map(DiscussionCategory::id)
+                            .map(discussion.category().id()::equals)
+                            .orElse(true);
+        }
+    }
+
+    /**
      * Discussions as GitHub lists them, the most recently updated first.
      *
      * @param total how many GitHub counts in the scope asked
@@ -71,18 +90,16 @@ public class DiscussionClient {
      * Blocking. The first {@code pages} pages of the discussions, the pinned ones first. GitHub names a page by the
      * cursor of the one before, so they are read one after another, and each is reported as it arrives, with those
      * before it.
-     *
-     * @param closed whether to list the closed ones too, not only the open ones
      */
-    public void discussions(RepoRef repo, boolean closed, int pages, Consumer<Listed> report) throws IOException {
+    public void discussions(RepoRef repo, Scope scope, int pages, Consumer<Listed> report) throws IOException {
         List<Discussion> all = new ArrayList<>();
         Set<Integer> listed = new HashSet<>();
         Optional<String> cursor = Optional.empty();
         for (int page = 1; page <= Math.max(1, pages); page++) {
-            JsonNode repository = page(repo, closed, cursor);
+            JsonNode repository = page(repo, scope, cursor);
             for (JsonNode pin : repository.path("pinnedDiscussions").path("nodes")) {
                 Discussion pinned = discussion(pin.path("discussion"), true);
-                if ((closed || !pinned.closed()) && listed.add(pinned.number())) {
+                if (scope.holds(pinned) && listed.add(pinned.number())) {
                     all.add(pinned);
                 }
             }
@@ -98,26 +115,78 @@ public class DiscussionClient {
     }
 
     /** Blocking. The page of discussions {@code after} names, as {@link Listed#next} gave it. */
-    public Listed more(RepoRef repo, boolean closed, String after) throws IOException {
-        return listed(page(repo, closed, Optional.of(after)).path("discussions"));
+    public Listed more(RepoRef repo, Scope scope, String after) throws IOException {
+        return listed(page(repo, scope, Optional.of(after)).path("discussions"));
     }
 
-    private JsonNode page(RepoRef repo, boolean closed, Optional<String> after) throws IOException {
+    /**
+     * Blocking. {@code pages} pages of what GitHub's search finds for {@code terms}, which name the repository, from the
+     * page {@code after} names or the first one. It lists 1000 at most, and ignores any order asked.
+     */
+    public Listed search(String terms, Optional<String> after, int pages) throws IOException {
+        List<Discussion> all = new ArrayList<>();
+        Optional<String> cursor = after;
+        int total = 0;
+        for (int page = 1; page <= pages; page++) {
+            ObjectNode variables = JsonNodeFactory.instance.objectNode();
+            variables.put("terms", terms);
+            cursor.ifPresent(from -> variables.put("after", from));
+            JsonNode found = http.graphql(
+                            """
+                            query($terms: String!, $after: String) {
+                              search(type: DISCUSSION, first: %d, after: $after, query: $terms) {
+                                discussionCount
+                                pageInfo { hasNextPage endCursor }
+                                nodes { ... on Discussion { %s } }
+                              }
+                            }""".formatted(PAGE, LIST_FIELDS), variables, "GitHub could not search the discussions")
+                    .path("data")
+                    .path("search");
+            found.path("nodes").forEach(node -> all.add(discussion(node, false)));
+            total = found.path("discussionCount").asInt();
+            cursor = next(found);
+            if (cursor.isEmpty()) {
+                break;
+            }
+        }
+        return new Listed(all, total, cursor, false);
+    }
+
+    /** Blocking. The categories of the discussions, in GitHub's order: a repository has 25 at most. */
+    public List<DiscussionCategory> categories(RepoRef repo) throws IOException {
+        JsonNode nodes = http.graphql("""
+                        query($owner: String!, $name: String!) {
+                          repository(owner: $owner, name: $name) {
+                            discussionCategories(first: 25) { nodes { id name description isAnswerable } }
+                          }
+                        }""", GitHubHttp.variables(repo), "GitHub could not list the categories")
+                .path("data")
+                .path("repository")
+                .path("discussionCategories")
+                .path("nodes");
+        List<DiscussionCategory> categories = new ArrayList<>();
+        nodes.forEach(node -> categories.add(category(node)));
+        return categories;
+    }
+
+    private JsonNode page(RepoRef repo, Scope scope, Optional<String> after) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         after.ifPresent(cursor -> variables.put("after", cursor));
         ArrayNode states = variables.putArray("states").add("OPEN");
-        if (closed) {
+        if (scope.closed()) {
             states.add("CLOSED");
         }
+        scope.category().ifPresent(category -> variables.put("category", category.id()));
         String pinned = after.isPresent()
                 ? ""
                 : "pinnedDiscussions(first: 10) { nodes { discussion { " + LIST_FIELDS + " } } }";
         return http.graphql(
                         """
-                        query($owner: String!, $name: String!, $after: String, $states: [DiscussionState!]) {
+                        query($owner: String!, $name: String!, $after: String, $states: [DiscussionState!],
+                            $category: ID) {
                           repository(owner: $owner, name: $name) {
                             %s
-                            discussions(first: %d, after: $after, states: $states,
+                            discussions(first: %d, after: $after, states: $states, categoryId: $category,
                                 orderBy: {field: UPDATED_AT, direction: DESC}) {
                               totalCount
                               pageInfo { hasNextPage endCursor }
@@ -165,7 +234,10 @@ public class DiscussionClient {
 
     private static DiscussionCategory category(JsonNode node) {
         return new DiscussionCategory(
-                text(node, "id"), text(node, "name"), node.path("isAnswerable").asBoolean(false));
+                text(node, "id"),
+                text(node, "name"),
+                node.path("isAnswerable").asBoolean(false),
+                text(node, "description"));
     }
 
     private static String login(JsonNode author) {

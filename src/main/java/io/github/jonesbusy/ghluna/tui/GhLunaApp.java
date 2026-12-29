@@ -900,6 +900,20 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadDiscussions load -> background("gh-luna-discussions", () -> loadDiscussions(load));
             case AppModel.Effect.LoadMoreDiscussions load ->
                 background("gh-luna-more-discussions", () -> loadMoreDiscussions(load));
+            case AppModel.Effect.SearchDiscussions search ->
+                background(
+                        "gh-luna-discussion-search",
+                        () -> read(
+                                () -> discussions.search(search.terms(), search.after(), search.pages()),
+                                found -> model.discussions().onFound(search.requestId(), found, search.pages()),
+                                message -> model.discussions().onFoundFailure(search.requestId(), message)));
+            case AppModel.Effect.LoadDiscussionCategories load ->
+                background(
+                        "gh-luna-discussion-categories",
+                        () -> read(
+                                () -> discussions.categories(load.repo()),
+                                found -> model.discussions().onCategories(load.requestId(), found),
+                                message -> model.discussions().onCategoriesFailure(load.requestId(), message)));
             case AppModel.Effect.LoadRelease load -> background("gh-luna-release", () -> loadRelease(load));
             case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
@@ -2634,7 +2648,7 @@ public final class GhLunaApp extends ToolkitApp {
     private void loadDiscussions(AppModel.Effect.LoadDiscussions load) {
         AtomicInteger pages = new AtomicInteger();
         try {
-            discussions.discussions(load.repo(), load.scope().closed(), load.pages(), listed -> {
+            discussions.discussions(load.repo(), load.scope(), load.pages(), listed -> {
                 int read = pages.incrementAndGet();
                 post(() -> model.discussions().onDiscussions(load.requestId(), listed, read));
             });
@@ -2648,7 +2662,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadMoreDiscussions(AppModel.Effect.LoadMoreDiscussions load) {
         read(
-                () -> discussions.more(load.repo(), load.scope().closed(), load.after()),
+                () -> discussions.more(load.repo(), load.scope(), load.after()),
                 found -> model.discussions().onMoreDiscussions(load.requestId(), found),
                 message -> model.discussions().onMoreDiscussionsFailure(load.requestId(), message));
     }

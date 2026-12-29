@@ -243,7 +243,8 @@
   `RepoInfo.Details.discussions`), so the tab costs no request of its own; unknown counts as none. `isAnswered` is null in
   a category that takes no answer, which is not "unanswered", and `author` is null for a deleted account. Pages of 100
   follow each other by cursor (`DiscussionsTab.wantsMore`), and the pinned ones come with the first page alone
-  (`pinnedDiscussions`).
+  (`pinnedDiscussions`). `DiscussionClient.search` ignores `sort:`, so the tab orders what it holds; it wants the whole
+  name of a category, quoted, and knows no `is:pinned` (`DiscussionSearch`).
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive

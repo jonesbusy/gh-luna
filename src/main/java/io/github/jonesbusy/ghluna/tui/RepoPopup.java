@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
 import io.github.jonesbusy.ghluna.github.Comparison;
+import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -90,6 +91,7 @@ public sealed interface RepoPopup
                 RepoPopup.NewTag,
                 RepoPopup.ReleasePage,
                 RepoPopup.Workflows,
+                RepoPopup.Categories,
                 RepoPopup.Run,
                 RepoPopup.Branches,
                 RepoPopup.Commit,
@@ -995,6 +997,7 @@ public sealed interface RepoPopup
                     Compare _,
                     GitHubBranches _,
                     Workflows _,
+                    Categories _,
                     Run _,
                     ReleasePage _,
                     Stacks _ -> true;
@@ -3159,6 +3162,47 @@ public sealed interface RepoPopup
         Optional<Workflow> chosen() {
             List<Workflow> shown = shown();
             return cursor == 0 || cursor > shown.size() ? Optional.empty() : Optional.of(shown.get(cursor - 1));
+        }
+    }
+
+    /**
+     * The categories of the discussions, to narrow their tab to one. Row 0 is every category.
+     *
+     * @param requestId id of the read: an answer with another id is dropped
+     * @param categories empty while GitHub is asked
+     */
+    record Categories(
+            long requestId, Optional<List<DiscussionCategory>> categories, Optional<String> failure, int cursor)
+            implements RepoPopup {
+
+        public Categories {
+            categories = categories.map(List::copyOf);
+        }
+
+        static Categories loading(long requestId) {
+            return new Categories(requestId, Optional.empty(), Optional.empty(), 0);
+        }
+
+        /** The categories, the cursor on {@code current}, or on every category. */
+        Categories withCategories(List<DiscussionCategory> value, Optional<DiscussionCategory> current) {
+            int index = current.map(chosen ->
+                            value.stream().map(DiscussionCategory::id).toList().indexOf(chosen.id()) + 1)
+                    .orElse(0);
+            return new Categories(requestId, Optional.of(value), Optional.empty(), index);
+        }
+
+        Categories withFailure(String message) {
+            return new Categories(requestId, categories, Optional.of(message), cursor);
+        }
+
+        Categories moved(int delta) {
+            int last = categories.map(List::size).orElse(0);
+            return new Categories(requestId, categories, failure, Clamp.to(cursor + delta, last));
+        }
+
+        /** The row under the cursor: empty for every category. */
+        Optional<DiscussionCategory> chosen() {
+            return cursor == 0 ? Optional.empty() : categories.map(all -> all.get(cursor - 1));
         }
     }
 

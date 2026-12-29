@@ -38,6 +38,7 @@ import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.github.DependabotAlert;
 import io.github.jonesbusy.ghluna.github.Diagnosis;
+import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DismissReason;
 import io.github.jonesbusy.ghluna.github.Family;
 import io.github.jonesbusy.ghluna.github.FeedEvent;
@@ -830,14 +831,24 @@ public final class AppModel {
          * The first {@code pages} pages of a repository's discussions, reported through {@link
          * DiscussionModel#onDiscussions} as they arrive. Read-only.
          */
-        record LoadDiscussions(long requestId, RepoRef repo, DiscussionsTab.Scope scope, int pages) implements Effect {}
+        record LoadDiscussions(long requestId, RepoRef repo, DiscussionClient.Scope scope, int pages)
+                implements Effect {}
 
         /**
          * The page of discussions the cursor {@code after} names, reported through {@link
          * DiscussionModel#onMoreDiscussions}. Read-only.
          */
-        record LoadMoreDiscussions(long requestId, RepoRef repo, DiscussionsTab.Scope scope, String after)
+        record LoadMoreDiscussions(long requestId, RepoRef repo, DiscussionClient.Scope scope, String after)
                 implements Effect {}
+
+        /**
+         * GitHub's search for discussions, {@code pages} pages of it from the one the cursor {@code after} names, reported
+         * through {@link DiscussionModel#onFound}. Read-only.
+         */
+        record SearchDiscussions(long requestId, String terms, Optional<String> after, int pages) implements Effect {}
+
+        /** The categories of the discussions, reported through {@link DiscussionModel#onCategories}. Read-only. */
+        record LoadDiscussionCategories(long requestId, RepoRef repo) implements Effect {}
 
         /**
          * One release by its id, reported through {@link #onRelease}: the one a notification links, when the releases
@@ -6659,6 +6670,10 @@ public final class AppModel {
             setReleases(state.open().work().releases().withSort(ReleaseSort.values()[index]));
             return;
         }
+        if (discussions.onTab()) {
+            discussions.sort(index);
+            return;
+        }
         ListSort chosen = sortChoices().get(index);
         focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withSort(chosen)));
     }
@@ -7298,6 +7313,9 @@ public final class AppModel {
             return Optional.empty();
         }
         RepoWork work = state.open().work();
+        if (discussions.onTab() && work.discussions().filter().typing()) {
+            return Optional.of(discussions.searchOnEnter());
+        }
         if (work.detailOpen() || !work.onItemList() || work.bulk().proposed().isPresent()) {
             return Optional.empty();
         }
@@ -10509,6 +10527,7 @@ public final class AppModel {
             case RepoPopup.NewPull pull -> pull.requestId() == requestId;
             case RepoPopup.NewIssue issue -> issue.requestId() == requestId;
             case RepoPopup.Workflows workflows -> workflows.requestId() == requestId;
+            case RepoPopup.Categories categories -> categories.requestId() == requestId;
             case RepoPopup.Run run -> run.requestId() == requestId;
             case RepoPopup.Dispatch dispatch -> dispatch.requestId() == requestId;
             case RepoPopup.ApproveRun approve -> approve.requestId() == requestId;
@@ -10558,6 +10577,8 @@ public final class AppModel {
             case RepoPopup.NewPull pull -> newPullCommand(pull, command);
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
             case RepoPopup.Workflows workflows -> workflowsCommand(workflows, command);
+            case RepoPopup.Categories categories ->
+                discussions.categoriesCommand(categories, command, DEFAULT_PAGE_ROWS);
             case RepoPopup.Run run -> runCommand(run, command);
             case RepoPopup.Rerun rerun -> rerunCommand(rerun, command);
             case RepoPopup.CancelRun cancel -> cancelRunCommand(cancel, command);
@@ -13449,6 +13470,9 @@ public final class AppModel {
         if (onActions()) {
             return ActionsTab.QUALIFIERS;
         }
+        if (discussions.onTab()) {
+            return DiscussionSearch.QUALIFIERS;
+        }
         return onReleases() ? ReleasesTab.QUALIFIERS : ListFilter.QUALIFIERS;
     }
 
@@ -16109,6 +16133,10 @@ public final class AppModel {
         // The chosen workflow goes next, as a filter does
         if (onActions() && state.open().work().actions().workflow().isPresent()) {
             return narrowRuns(Optional.empty());
+        }
+        Optional<Effect> everyCategory = discussions.leaveCategory();
+        if (everyCategory.isPresent()) {
+            return everyCategory.get();
         }
         PickerState picker = state.picker();
         if (picker.context().open()) {

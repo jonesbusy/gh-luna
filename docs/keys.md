@@ -54,7 +54,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 
 | Key | Action |
 | --- | --- |
-| `/` | Overview, cloned or not: find a file by name, filtered as you type (the letters in order, ignoring case). `Enter` shows it and leaves the tree on it, `Esc` clears, then closes. Elsewhere: filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests or issues tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)), and on the repository list, where it ends typing and searches every repository on GitHub (see [Repositories of any owner](configuration.md#repositories-of-any-owner)); `Esc` clears |
+| `/` | Overview, cloned or not: find a file by name, filtered as you type (the letters in order, ignoring case). `Enter` shows it and leaves the tree on it, `Esc` clears, then closes. Elsewhere: filter the list on screen (see [Filtering and sorting](configuration.md#filtering-and-sorting)). `↑` `↓` `PgUp` `PgDn` `Home` `End` move the cursor and stop typing, so the keys act on the filtered list again and `/` types on from the same keyword; `Enter` opens and ends typing, except on a repository's pull requests, issues or discussions tab that holds only part of GitHub's list, where it ends typing and searches GitHub for the keyword (see [Searching GitHub](configuration.md#searching-github)), and on the repository list, where it ends typing and searches every repository on GitHub (see [Repositories of any owner](configuration.md#repositories-of-any-owner)); `Esc` clears |
 | `S` | Sort the list on screen (not the feed, always newest first). On a stacked pull request: show its stack, from the top to the bottom, then the base branch, with the place, state, branch, and the review and checks the pull requests tab has read of each; `▸` marks the pull request on screen. It says when the stack needs a rebase (`gh stack rebase`, or **Rebase stack** on GitHub, fixes it) or is complete. `Enter` opens the pull request under the cursor, `Esc` comes back to the stack, then to the pull request; `r` reads the stack again, `o` opens the pull request under the cursor on GitHub |
 | `h` | Dashboard tile, pull requests and issues tabs: show or hide [stale items](configuration.md#stale-items) |
 | `space` | Dashboard, pull requests and issues tabs: mark or unmark the item under the cursor for a bulk change. Repository list: mark or unmark the repository, up to 20. In a diff: start a range of lines at the cursor, or drop it |
@@ -144,10 +144,11 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `v` | Repository list: make private repositories public, or public ones private, once you type the name or the count (`make 2 repositories public`). Not for forks |
 | `Tab` | Fork deletion popup: include, or skip again, the forks with open pull requests or that GitHub could not check |
 
-## Actions and releases
+## Actions, releases and discussions
 
 | Key | Action |
 | --- | --- |
+| `w` | Discussions tab: choose the category to list, or all of them; `Esc` on the tab shows every category again |
 | `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |
 | `/` | Commit history (`l`), on GitHub or in a clone: [search the commits](features.md#commit-search) by message or tag, ignoring case. `Enter` ends typing and searches past the commits read, a cursor move keeps the keyword and gives the keys back, `Esc` clears it, then closes the popup |
 | `/` | Workflow popup (`w`): filter the workflows by name or file, ignoring case. While typed, letters go to the filter; `Esc` clears it, then closes the popup |

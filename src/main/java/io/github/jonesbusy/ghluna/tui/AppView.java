@@ -406,6 +406,12 @@ public final class AppView {
                         case RepoPopup.NewIssue issue ->
                             newIssueDialog(issue, state.open().repo(), state.completionOffer(), width, height);
                         case RepoPopup.Workflows workflows -> workflowsDialog(workflows, state.open(), width, height);
+                        case RepoPopup.Categories categories ->
+                            discussionView.categories(
+                                    categories,
+                                    state.open().work().discussions().scope(),
+                                    width,
+                                    height);
                         case RepoPopup.Run run ->
                             run.log().isPresent()
                                     ? logDialog(run.log().get(), jobOffered(state), width, height)
@@ -5840,6 +5846,7 @@ public final class AppView {
         return switch (work.section()) {
             case PULLS -> work.pulls().wantsSearch();
             case ISSUES -> work.issues().wantsSearch();
+            case DISCUSSIONS -> work.discussions().wantsSearch();
             default -> false;
         };
     }
@@ -6198,6 +6205,7 @@ public final class AppView {
                             : List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit"));
                 }
                 case RepoPopup.Workflows _ -> KeyMap.WORKFLOW_HINTS;
+                case RepoPopup.Categories _ -> KeyMap.CATEGORY_HINTS;
                 case SecurityPopup security -> SecurityView.hints(security);
                 case RepoPopup.Run run -> {
                     List<KeyMap.Hint> hints = run.log().isPresent()
@@ -6454,7 +6462,10 @@ public final class AppView {
                 return bulkConfirmHints(open.work().bulk().proposed().get());
             }
             if (state.filtering()) {
-                return searchable(open.work()) ? KeyMap.SEARCH_HINTS : KeyMap.FILTER_HINTS;
+                if (searchable(open.work())) {
+                    return KeyMap.SEARCH_HINTS;
+                }
+                return open.work().section() == Section.DISCUSSIONS ? KeyMap.KEYWORD_HINTS : KeyMap.FILTER_HINTS;
             }
             if (open.work().section() == Section.OVERVIEW && readmeFocused(open, width)) {
                 return withTextLinks(asks ? KeyMap.withAgent(KeyMap.README_HINTS) : KeyMap.README_HINTS, state, width);
@@ -6530,6 +6541,9 @@ public final class AppView {
                                             .isEmpty())
                             .isPresent()) {
                 hints = KeyMap.withSession(hints);
+            }
+            if (open.work().section() == Section.DISCUSSIONS) {
+                hints = DiscussionView.escape(open.work().discussions(), hints);
             }
             if (asks) {
                 hints = KeyMap.withAgentOnTab(hints, open.work().section());
@@ -7870,13 +7884,17 @@ public final class AppView {
 
     /** The keys of a dialog that picks one of its rows: move, take it, or cancel. */
     Line chooseKeys(String move, String enter) {
+        return chooseKeys(move, enter, "cancel");
+    }
+
+    Line chooseKeys(String move, String enter, String esc) {
         return padded(Line.from(
                 Span.styled(" ↑↓ ", theme.keyChip()),
                 Span.styled(" " + move + "   ", theme.keyLabel()),
                 Span.styled(" enter ", theme.keyChip()),
                 Span.styled(" " + enter + "   ", theme.keyLabel()),
                 Span.styled(" esc ", theme.keyChip()),
-                Span.styled(" cancel", theme.keyLabel())));
+                Span.styled(" " + esc, theme.keyLabel())));
     }
 
     /**

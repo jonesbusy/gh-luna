@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -44,9 +45,13 @@ class DiscussionClientTest extends FakeGitHub {
                         String.join(",", nodes));
     }
 
+    private static Scope scope(boolean closed) {
+        return new Scope(closed, Optional.empty());
+    }
+
     private List<DiscussionClient.Listed> read(boolean closed, int pages) throws IOException {
         List<DiscussionClient.Listed> reports = new ArrayList<>();
-        client().discussions(REPO, closed, pages, reports::add);
+        client().discussions(REPO, scope(closed), pages, reports::add);
         return reports;
     }
 
@@ -161,7 +166,8 @@ class DiscussionClientTest extends FakeGitHub {
         reply("POST", "/graphql", 200, page("", 5, "c1", node(5, IDEAS, "")));
         List<DiscussionClient.Listed> reports = new ArrayList<>();
 
-        IOException failure = assertThrows(IOException.class, () -> client().discussions(REPO, false, 2, reports::add));
+        IOException failure =
+                assertThrows(IOException.class, () -> client().discussions(REPO, Scope.OPEN, 2, reports::add));
 
         assertEquals("Something went wrong", failure.getMessage());
         assertEquals(1, reports.size());
@@ -171,7 +177,7 @@ class DiscussionClientTest extends FakeGitHub {
     void moreReadsTheNamedPageAlone() throws IOException {
         reply("POST", "/graphql", 200, page("", 5, "", node(2, IDEAS, "")));
 
-        DiscussionClient.Listed more = client().more(REPO, true, "c\"4&");
+        DiscussionClient.Listed more = client().more(REPO, scope(true), "c\"4&");
 
         assertEquals(List.of(2), numbers(more));
         assertEquals("c\"4&", variables(0).path("after").asText());
@@ -181,7 +187,56 @@ class DiscussionClientTest extends FakeGitHub {
     @Test
     void withoutATokenNothingIsAsked() {
         DiscussionClient signedOut = new DiscussionClient(Optional::empty, endpoint());
-        assertThrows(SignInRequired.class, () -> signedOut.discussions(REPO, false, 1, _ -> {}));
+        assertThrows(SignInRequired.class, () -> signedOut.discussions(REPO, Scope.OPEN, 1, _ -> {}));
         assertTrue(requests.isEmpty());
+    }
+
+    @Test
+    void oneCategoryIsAskedByItsIdAndLeavesOutThePinsOfTheOthers() throws IOException {
+        reply("POST", "/graphql", 200, page(node(9, IDEAS, ""), 1, "", node(1, QUESTIONS, "")));
+        DiscussionCategory questions = new DiscussionCategory("C_qa", "Q&A", true);
+        List<DiscussionClient.Listed> reports = new ArrayList<>();
+
+        client().discussions(REPO, new Scope(false, Optional.of(questions)), 1, reports::add);
+
+        assertEquals("C_qa", variables(0).path("category").asText());
+        assertEquals(List.of(1), numbers(reports.getFirst()));
+    }
+
+    @Test
+    void theSearchReadsItsPagesByCursor() throws IOException {
+        graphqlWhen.add(Map.entry(List.of("\"after\":\"s1\""), found(3, "", node(4, IDEAS, ""))));
+        reply("POST", "/graphql", 200, found(3, "s1", node(8, QUESTIONS, "\"isAnswered\":true"), node(6, IDEAS, "")));
+
+        DiscussionClient.Listed first = client().search("repo:o/r \"q&a\"", Optional.empty(), 1);
+        assertEquals(List.of(8, 6), numbers(first));
+        assertEquals(3, first.total());
+        assertEquals(Optional.of("s1"), first.next());
+        assertEquals("repo:o/r \"q&a\"", variables(0).path("terms").asText());
+
+        assertEquals(List.of(4), numbers(client().search("repo:o/r", Optional.of("s1"), 1)));
+        DiscussionClient.Listed all = client().search("repo:o/r", Optional.empty(), 5);
+        assertEquals(List.of(8, 6, 4), numbers(all));
+        assertTrue(all.next().isEmpty(), "it stops at the last page");
+        assertEquals(4, requests.size());
+    }
+
+    private static String found(int total, String next, String... nodes) {
+        return """
+                {"data":{"search":{"discussionCount":%d,"pageInfo":{"hasNextPage":%s,"endCursor":"%s"},
+                 "nodes":[%s]}}}""".formatted(total, !next.isEmpty(), next, String.join(",", nodes));
+    }
+
+    @Test
+    void theCategoriesCarryWhatTheyAreFor() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"discussionCategories":{"nodes":[
+                  {"id":"C_qa","name":"Q&A","description":"Ask for help","isAnswerable":true},
+                  {"id":"C_ideas","name":"Ideas","description":null,"isAnswerable":false}]}}}}""");
+        assertEquals(
+                List.of(
+                        new DiscussionCategory("C_qa", "Q&A", true, "Ask for help"),
+                        new DiscussionCategory("C_ideas", "Ideas", false)),
+                client().categories(REPO));
     }
 }

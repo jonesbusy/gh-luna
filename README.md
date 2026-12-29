@@ -118,7 +118,8 @@ confirm it.
 - **GitHub Actions:** browse runs by job and step, list their artifacts, read and copy job logs divided by step and opened at the
   first error, follow a job that runs until its log opens, re-run a job, the failed jobs or a whole run, cancel a queued or running run, start `workflow_dispatch` workflows, and
   approve the runs of a pull request from a fork or from Copilot cloud agent that wait for a maintainer, after a warning.
-- **Discussions:** the discussions of a repository that has them, with their category, state, answers and upvotes.
+- **Discussions:** the discussions of a repository that has them, with their category, state, answers and upvotes, filtered,
+  searched on GitHub, sorted, or narrowed to one category.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On

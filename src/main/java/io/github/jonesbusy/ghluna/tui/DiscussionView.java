@@ -17,9 +17,12 @@ import dev.tamboui.text.Span;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
 import io.github.jonesbusy.ghluna.github.Discussion;
+import io.github.jonesbusy.ghluna.github.DiscussionCategory;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** The discussions tab as {@link AppView} draws it. Pure as the rest of the view is. */
@@ -36,6 +39,7 @@ final class DiscussionView {
     private static final int COMMENTS_WIDTH = 9;
     private static final int UPVOTES_WIDTH = 8;
     private static final int AGE_WIDTH = 5;
+    private static final int ANSWERS_WIDTH = 9;
 
     private final Theme theme;
 
@@ -58,6 +62,10 @@ final class DiscussionView {
         Optional<Discussion> selected = Optional.empty();
         tab.notice().ifPresent(note -> lines.add(view.noteLine(note)));
         tab.failure().ifPresent(message -> lines.add(view.failure("Cannot read the discussions: " + message)));
+        if (tab.filter().active()) {
+            lines.add(view.filterLine(tab.filter().keyword(), tab.filter().typing(), DiscussionSearch.QUALIFIERS));
+            searchLine(tab).ifPresent(lines::add);
+        }
         if (tab.signIn()) {
             lines.add(view.warning("Sign in to see the discussions"));
             lines.add(line("  Run gh auth login, or set GH_TOKEN, then press r.", theme.label()));
@@ -66,11 +74,18 @@ final class DiscussionView {
                 lines.add(view.pending("Asking GitHub for the discussions"));
             }
         } else if (tab.allRows().isEmpty()) {
+            String where = tab.listed()
+                    .category()
+                    .map(category -> " in " + category.name())
+                    .orElse(" in this repository");
             lines.add(line(
                     tab.listed().closed()
-                            ? "No discussions in this repository."
-                            : "No open discussions in this repository. c shows the closed ones.",
+                            ? "No discussions" + where + "."
+                            : "No open discussions" + where + ". c shows the closed ones.",
                     Style.EMPTY.bold()));
+        } else if (tab.rows().isEmpty()) {
+            lines.add(line(nothing(tab), theme.label()));
+            older(tab).ifPresent(lines::add);
         } else {
             List<Discussion> rows = tab.rows();
             int cursor = tab.clampedCursor();
@@ -92,7 +107,15 @@ final class DiscussionView {
             selected = Optional.of(rows.get(cursor));
         }
         String note = listed(tab)
+                + tab.scope()
+                        .category()
+                        .map(category -> " · " + category.name())
+                        .orElse("")
                 + (tab.scope().closed() ? " · with closed" : "")
+                + found(tab)
+                + (tab.sort() == DiscussionSort.UPDATED
+                        ? ""
+                        : " · by " + tab.sort().label().toLowerCase(Locale.ROOT))
                 + (tab.loading() && tab.discussions().isPresent() ? " ⋯" : "");
         Element list = view.tile("Discussions", note, true, lines(lines)).fill();
         return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
@@ -108,7 +131,104 @@ final class DiscussionView {
         return read < total ? read + " of " + total : String.valueOf(total);
     }
 
+    /** What GitHub's search found for the keyword, after the count of the list. */
+    private static String found(DiscussionsTab tab) {
+        if (!tab.searchShown()) {
+            return "";
+        }
+        int read = tab.found().discussions().size();
+        int total = tab.found().total();
+        return " · " + (read < total ? read + " of " : "") + total + " found on GitHub";
+    }
+
+    /** Under the keyword: GitHub's search under way, why it failed, or that Enter asks it. */
+    private Optional<Line> searchLine(DiscussionsTab tab) {
+        FoundDiscussions found = tab.found();
+        String keyword = tab.filter().keyword();
+        if (found.answers(keyword)) {
+            if (found.searching().isPresent()) {
+                return Optional.of(view.pending("Searching GitHub for the discussions matching \"" + keyword + "\""));
+            }
+            return found.failure().map(message -> view.warning("Cannot search GitHub: " + message));
+        }
+        return tab.filter().typing() && tab.wantsSearch()
+                ? Optional.of(line("Enter searches all of GitHub's discussions", theme.label()))
+                : Optional.empty();
+    }
+
+    /** Why the keyword keeps no row: a list GitHub has more of was only searched as far back as it reaches. */
+    private static String nothing(DiscussionsTab tab) {
+        boolean partial = tab.paging().next().isPresent() && !tab.searchShown();
+        return "Nothing matches \"" + tab.filter().keyword() + "\""
+                + (partial ? " in the " + tab.allRows().size() + " read" : "") + ".";
+    }
+
+    /** The hints of the tab, with what Esc undoes first. */
+    static List<KeyMap.Hint> escape(DiscussionsTab tab, List<KeyMap.Hint> hints) {
+        if (tab.filter().active()) {
+            return KeyMap.withEscape(hints, "clear");
+        }
+        return tab.scope().category().isPresent() ? KeyMap.withEscape(hints, "all categories") : hints;
+    }
+
+    /** The popup of {@code w}: the categories, what each is for, and which ones take an answer. */
+    Element categories(RepoPopup.Categories popup, Scope scope, int width, int height) {
+        int dialogWidth = AppView.readerWidth(width);
+        int inner = dialogWidth - 4;
+        List<Line> rows = new ArrayList<>();
+        popup.failure().ifPresent(message -> rows.add(view.failure("Cannot read the categories: " + message)));
+        if (popup.categories().isEmpty() && popup.failure().isEmpty()) {
+            rows.add(view.pending("Asking GitHub for the categories"));
+        }
+        List<DiscussionCategory> categories = popup.categories().orElse(List.of());
+        Optional<String> current = scope.category().map(DiscussionCategory::id);
+        if (popup.categories().isPresent()) {
+            int names = categories.stream()
+                    .mapToInt(category -> CharWidth.of(category.name()))
+                    .max()
+                    .orElse(0);
+            int name = Math.min(Math.max(16, names) + 2, inner / 2);
+            rows.add(categoryRow("All categories", "", "", current.isEmpty(), popup.cursor() == 0, name, inner));
+            for (int index = 0; index < categories.size(); index++) {
+                DiscussionCategory category = categories.get(index);
+                rows.add(categoryRow(
+                        category.name(),
+                        category.description(),
+                        category.answerable() ? "✓ answers" : "",
+                        current.filter(category.id()::equals).isPresent(),
+                        popup.cursor() == index + 1,
+                        name,
+                        inner));
+            }
+        }
+        int room = Math.max(1, height - 2 - 2 - 2);
+        List<Element> elements = new ArrayList<>();
+        AppView.window(rows, popup.cursor(), room).forEach(row -> elements.add(AppView.lineElement(row)));
+        elements.add(AppView.lineElement(Line.empty()));
+        elements.add(AppView.lineElement(view.chooseKeys("choose", "show it", "close")));
+        return view.popup(" Categories ", elements)
+                .width(dialogWidth)
+                .length(Math.min(height - 2, elements.size() + 2));
+    }
+
+    private Line categoryRow(
+            String name, String description, String answers, boolean current, boolean selected, int width, int inner) {
+        int text = inner - 4 - width - ANSWERS_WIDTH;
+        return view.selectable(
+                List.of(
+                        view.marker(selected),
+                        Span.styled(current ? "● " : "  ", Style.EMPTY.fg(theme.accent())),
+                        Span.styled(cell(name, width), current ? Style.EMPTY.bold() : Style.EMPTY),
+                        Span.styled(cell(TerminalText.clean(description), text), theme.label()),
+                        Span.styled(padLeft(answers, ANSWERS_WIDTH), Style.EMPTY.fg(theme.success()))),
+                selected,
+                inner);
+    }
+
     private Optional<Line> older(DiscussionsTab tab) {
+        if (tab.searchShown()) {
+            return older(tab.found());
+        }
         if (tab.paging().next().isEmpty()) {
             return Optional.empty();
         }
@@ -116,6 +236,20 @@ final class DiscussionView {
                 tab.loading() || tab.paging().growing().isPresent()
                         ? view.pending("Reading older discussions")
                         : line("↓ reads older discussions", theme.label()));
+    }
+
+    private Optional<Line> older(FoundDiscussions found) {
+        if (found.growing().isPresent()) {
+            return Optional.of(view.pending("Reading more of what GitHub found"));
+        }
+        if (found.canGrow()) {
+            return Optional.of(line("↓ reads more of what GitHub found", theme.label()));
+        }
+        return found.discussions().size() < found.total() && found.discussions().size() >= FoundDiscussions.LIMIT
+                ? Optional.of(line(
+                        "GitHub's search lists no more than " + FoundDiscussions.LIMIT + ": narrow the keyword",
+                        theme.label()))
+                : Optional.empty();
     }
 
     /** The widths of a row's columns, those without room at 0. */

@@ -153,7 +153,7 @@ class DiscussionsTabTest {
         model.discussions().onDiscussions(closed.requestId(), page(many(500, 3), 3, ""), 1);
         assertEquals(5, tab(model).rows().size(), "the user went back to the open ones");
         model.discussions().onDiscussions(open.requestId(), page(many(600, 2), 2, ""), 1);
-        assertEquals(List.of(600, 599), numbers(model));
+        assertEquals(List.of(599, 600), numbers(model));
     }
 
     @Test
