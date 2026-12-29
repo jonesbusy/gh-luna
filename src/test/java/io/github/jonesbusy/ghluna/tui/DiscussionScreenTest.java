@@ -129,14 +129,14 @@ class DiscussionScreenTest {
         return Effects.find(model.update(Command.OPEN), Effect.LoadDiscussion.class);
     }
 
-    private static AppModel onDiscussion() {
+    static AppModel onDiscussion() {
         AppModel model = onTab();
         Effect.LoadDiscussion load = open(model);
         model.discussions().onDiscussion(load.requestId(), conversation(comments(), 4, false));
         return model;
     }
 
-    private static DiscussionScreen screen(AppModel model) {
+    static DiscussionScreen screen(AppModel model) {
         return model.state().open().work().discussion().orElseThrow();
     }
 
@@ -290,8 +290,7 @@ class DiscussionScreenTest {
     @Test
     void tabLeavesForTheTabsAndTheKeysOfTheTabDoNothing() {
         AppModel model = onDiscussion();
-        for (Command key : List.of(
-                Command.START_FILTER, Command.SORT, Command.RESET, Command.TAB_PULLS, Command.CLOSE, Command.REACT)) {
+        for (Command key : List.of(Command.SORT, Command.RESET, Command.TAB_PULLS, Command.CLOSE, Command.REACT)) {
             assertSame(Effect.NONE, model.update(key), key.name());
             assertEquals(12, screen(model).number(), key.name());
             assertTrue(

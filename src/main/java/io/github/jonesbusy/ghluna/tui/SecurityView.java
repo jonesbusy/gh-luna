@@ -15,6 +15,7 @@ import static io.github.jonesbusy.ghluna.tui.AppView.pad;
 import static io.github.jonesbusy.ghluna.tui.AppView.padLeft;
 import static io.github.jonesbusy.ghluna.tui.AppView.padded;
 import static io.github.jonesbusy.ghluna.tui.AppView.readerWidth;
+import static io.github.jonesbusy.ghluna.tui.AppView.withFind;
 import static io.github.jonesbusy.ghluna.tui.AppView.wrap;
 
 import dev.tamboui.style.Style;
@@ -40,6 +41,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.IntFunction;
 import java.util.stream.Collectors;
@@ -91,7 +93,7 @@ final class SecurityView {
      */
     Element securityDialog(SecurityPopup popup, AppState.OpenRepo open, int width, int height, Instant now) {
         if (popup.page().isPresent()) {
-            return alertDialog(popup.page().get(), open.textLinks(), open.work().link(), width, height, now);
+            return alertDialog(popup.page().get(), open.textLinks(), open.work(), width, height, now);
         }
         int dialogWidth = readerWidth(width);
         int inner = dialogWidth - 4;
@@ -618,12 +620,7 @@ final class SecurityView {
      * scroll.
      */
     private Element alertDialog(
-            SecurityPopup.AlertPage page,
-            CommentText.Links links,
-            ChosenLink link,
-            int width,
-            int height,
-            Instant now) {
+            SecurityPopup.AlertPage page, CommentText.Links links, RepoWork work, int width, int height, Instant now) {
         SecurityAlert alert = page.alert();
         int inner = readerWidth(width) - 4;
         List<Line> facts = switch (alert) {
@@ -641,7 +638,10 @@ final class SecurityView {
         top.forEach(line -> elements.add(lineElement(line)));
         String description = SecurityModel.alertDescription(alert, inner);
         List<CommentText.Row> rows = CommentText.layout(description, inner, links);
-        Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(link);
+        Optional<CommentText.Link> chosen = new LinkedText(LinkedText.alertPlace(alert), rows).chosen(work.link());
+        TextSearch search = work.textSearch();
+        String place = LinkedText.alertPlace(alert);
+        Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search.marks(place, ""));
         int visible = alertTextRows(height, alert);
         int start = Clamp.to(page.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
@@ -656,7 +656,7 @@ final class SecurityView {
                 text.add(line(" No description.", theme.label()));
             }
             for (int index = start; index < end; index++) {
-                text.add(indented(view.markedSpans(rows.get(index), chosen, index)));
+                text.add(indented(view.found(view.markedSpans(rows.get(index), chosen, index), found.get(index))));
             }
         }
         elements.add(lines(text, visible));
@@ -667,8 +667,10 @@ final class SecurityView {
         String keys = withCopy.length() <= readerWidth(width) - 4
                 ? withCopy
                 : enter + " ↑↓ scroll · o browser · esc back" + position;
-        elements.add(lineElement(
-                page.note().map(note -> padded(view.noteLine(note))).orElseGet(() -> line(keys, theme.label()))));
+        elements.add(lineElement(view.searchLine(search, place, rows, inner)
+                .orElseGet(() -> page.note()
+                        .map(note -> padded(view.noteLine(note)))
+                        .orElseGet(() -> line(withFind(keys, inner), theme.label())))));
         String title = alert.kind().singular() + " " + alert.reference();
         return view.popup(" " + title + " ", elements).width(readerWidth(width)).length(height - 2);
     }

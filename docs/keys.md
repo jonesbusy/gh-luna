@@ -28,6 +28,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` or a click opens it |
 | `d` | Dashboard |
 | `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` refreshes. |
+| `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, or a Markdown file. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
 | `N` | Inbox |
 | `F` | Dashboard, Search and Inbox open the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
 | `c` | Feed: a popup to choose the source, what you follow, your own activity, then each of your organisations' (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |
@@ -95,7 +96,7 @@ on the marked items, or the one under the cursor.
 | `C` | Pull request: list every check of its head commit. `Enter` shows a GitHub Actions job log, `o` opens a check in the browser, `R` proposes to re-run it. Workflow runs awaiting approval are listed first: `a` proposes to approve them, and with no check yet `o` opens the pull request |
 | `T` | Open issue: type to filter writable repositories, move with ↑/↓, then Enter to propose the transfer and Enter again to confirm. Esc cancels the proposal, clears the filter or closes the list |
 | `P` | Issue: pin it to its repository, or unpin it. Issues tab: pin the marked issues, or the one under the cursor, or unpin them when every one is pinned. GitHub refuses past its limit of pinned issues, and says why |
-| `n` | Issues tab: write a new issue from a template. Issue: write a new issue the same way, created as a sub-issue of this one |
+| `n` | Issues tab: write a new issue from a template. Issue: write a new issue the same way, created as a sub-issue of this one (while a [text search](features.md#find-in-a-text) is set, `n` goes to its next match instead) |
 
 ## Inbox
 

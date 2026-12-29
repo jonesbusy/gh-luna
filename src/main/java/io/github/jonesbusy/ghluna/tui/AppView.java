@@ -380,7 +380,7 @@ public final class AppView {
                             screen,
                             readerDialog(
                                     state.reader().get(),
-                                    state.open().textLinks(),
+                                    state.open(),
                                     state.open().work().detailOpen(),
                                     width,
                                     height,
@@ -415,7 +415,7 @@ public final class AppView {
                             fileDialog(
                                     file,
                                     state.open().links(file.path(), file.commit()),
-                                    state.open().work().link(),
+                                    state.open().work(),
                                     width,
                                     height,
                                     now);
@@ -475,12 +475,7 @@ public final class AppView {
                                     : securityView.securityDialog(security, state.open(), width, height, now);
                         case RepoPopup.ReleasePage page ->
                             releaseDialog(
-                                    page,
-                                    state.open().textLinks(),
-                                    state.open().work().link(),
-                                    width,
-                                    height,
-                                    now);
+                                    page, state.open().textLinks(), state.open().work(), width, height, now);
                         case RepoPopup.DefaultBranch choice -> defaultBranchDialog(choice, width);
                         case RepoPopup.PushTarget target -> pushTargetDialog(target, width, height);
                         case RepoPopup.Stashes stashes ->
@@ -1255,7 +1250,14 @@ public final class AppView {
             case AGENTS -> agentView.agentsScreen(state.agentRuns(), bodyRows, inner, now);
             case DISCUSSIONS ->
                 work.discussion()
-                        .map(screen -> discussionView.screen(screen, open.textLinks(), bodyRows, inner, now))
+                        .map(screen -> discussionView.screen(
+                                screen,
+                                work.textSearch(),
+                                TextSearch.conversationPlace(open.repo(), screen.number()),
+                                open.textLinks(),
+                                bodyRows,
+                                inner,
+                                now))
                         .orElseGet(() -> discussionView.list(work.discussions(), bodyRows, inner, now));
         };
     }
@@ -2161,13 +2163,17 @@ public final class AppView {
      * them there, and the link of the chosen file, which O copies.
      */
     private Element releaseDialog(
-            RepoPopup.ReleasePage page, CommentText.Links links, ChosenLink link, int width, int height, Instant now) {
+            RepoPopup.ReleasePage page, CommentText.Links links, RepoWork work, int width, int height, Instant now) {
         Release release = page.release();
         int inner = readerWidth(width) - 4;
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(padded(releaseFacts(release, now))));
         List<CommentText.Row> rows = CommentText.layout(release.notes(), readerTextWidth(width), links);
-        Optional<CommentText.Link> chosenLink = new LinkedText(LinkedText.releasePlace(release), rows).chosen(link);
+        Optional<CommentText.Link> chosenLink =
+                new LinkedText(LinkedText.releasePlace(release), rows).chosen(work.link());
+        TextSearch search = work.textSearch();
+        String place = LinkedText.releasePlace(release);
+        Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search.marks(place, ""));
         int visible = releaseNotesRows(height, release);
         int start = Clamp.to(page.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
@@ -2176,7 +2182,7 @@ public final class AppView {
             notes.add(line(" No release notes.", theme.label()));
         }
         for (int index = start; index < end; index++) {
-            notes.add(indented(markedSpans(rows.get(index), chosenLink, index)));
+            notes.add(indented(found(markedSpans(rows.get(index), chosenLink, index), found.get(index))));
         }
         elements.add(lines(notes, visible));
         List<Release.Asset> files = release.downloads();
@@ -2219,15 +2225,15 @@ public final class AppView {
         }
         elements.add(lineElement(
                 page.selected().map(file -> padded(link(file.url()))).orElse(Line.empty())));
-        elements.add(lineElement(page.note()
-                .map(note -> padded(noteLine(note)))
-                .orElseGet(() -> line(
-                        files.isEmpty()
-                                ? " ↑↓ scroll · o browser · esc close"
-                                : page.onFiles()
-                                        ? " ↑↓ file · O copy link · tab notes · o browser · esc close"
-                                        : " ↑↓ scroll · O copy link · tab files · o browser · esc close",
-                        theme.label()))));
+        String keys = files.isEmpty()
+                ? " ↑↓ scroll · o browser · esc close"
+                : page.onFiles()
+                        ? " ↑↓ file · O copy link · tab notes · o browser · esc close"
+                        : " ↑↓ scroll · O copy link · tab files · o browser · esc close";
+        elements.add(lineElement(searchLine(search, place, rows, inner)
+                .orElseGet(() -> page.note()
+                        .map(note -> padded(noteLine(note)))
+                        .orElseGet(() -> line(withFind(keys, inner), theme.label())))));
         String title = release.title().equals(release.tag()) ? release.tag() : release.tag() + " · " + release.title();
         return popup(" " + fit(title, Math.max(8, inner - 4)).strip() + " ", elements)
                 .width(readerWidth(width))
@@ -3778,14 +3784,7 @@ public final class AppView {
         String commentNote =
                 refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(count) : "");
         List<Element> conversation = conversationTiles(
-                pull,
-                pull.comments(),
-                pull.failure(PullScreen.Part.COMMENTS),
-                commentNote,
-                room,
-                inner,
-                open.textLinks(),
-                now);
+                pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, open, now);
         List<Element> parts = new ArrayList<>();
         parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
         if (ownTile) {
@@ -4327,7 +4326,7 @@ public final class AppView {
                 commentNote,
                 room,
                 inner,
-                open.textLinks(),
+                open,
                 now));
         if (!activity.isEmpty()) {
             parts.add(activityLines(activity));
@@ -4374,9 +4373,12 @@ public final class AppView {
             String note,
             int room,
             int inner,
-            CommentText.Links links,
+            AppState.OpenRepo open,
             Instant now) {
         List<Comment> conversation = detail.conversation();
+        CommentText.Links links = open.textLinks();
+        TextSearch search = open.work().textSearch();
+        String place = TextSearch.conversationPlace(open.repo(), detail.number());
         int cursor = detail.clampedCursor();
         // A short terminal drops the blank lines first, so the text of the cursor's entry keeps its rows
         boolean airy = room >= AIRY_ROWS;
@@ -4387,7 +4389,8 @@ public final class AppView {
         int first = Math.max(0, cursor - rows);
         int last = Math.min(conversation.size(), cursor + rows + 1);
         Layout layout = conversationLayout(
-                detail, comments, failure, first, last, cursor, bodyLimit, bodyLimit, airy, inner, links, now);
+                detail, search, place, comments, failure, first, last, cursor, bodyLimit, bodyLimit, airy, inner, links,
+                now);
         // A conversation that leaves rows free gives them to the description, so a long one is read without Enter. A
         // busy conversation keeps the cap, as the cursor's entry must stay whole and in view. The description waits
         // for the comments, so it does not grow and then shrink back when they arrive.
@@ -4396,6 +4399,8 @@ public final class AppView {
         if (spare > 0 && settled && first == 0 && !conversation.isEmpty() && detail.isDescription(0) && bodyLimit > 0) {
             layout = conversationLayout(
                     detail,
+                    search,
+                    place,
                     comments,
                     failure,
                     first,
@@ -4411,7 +4416,9 @@ public final class AppView {
         List<Line> lines = layout.lines();
         List<Line> shown =
                 lines.size() <= rows ? lines : entryWindow(lines, layout.heads(), layout.start(), layout.end(), rows);
-        return List.of(fitted("Conversation", note, true, shown));
+        String tileNote =
+                searchNote(search, place, () -> TextSearch.sources(detail, inner), links, cursor, note, inner);
+        return List.of(fitted("Conversation", tileNote, true, shown));
     }
 
     /** The lines of a conversation's slice, where each entry begins, and the rows of the cursor's entry. */
@@ -4423,6 +4430,8 @@ public final class AppView {
      */
     private Layout conversationLayout(
             DetailScreen detail,
+            TextSearch search,
+            String place,
             Optional<List<Comment>> comments,
             Optional<String> failure,
             int first,
@@ -4468,6 +4477,8 @@ public final class AppView {
             lines.addAll(entryLines(
                     conversation.get(index),
                     description,
+                    List.of(),
+                    search.marks(place, TextSearch.key(conversation.get(index))),
                     selected,
                     inner,
                     description ? descriptionLimit : commentLimit,
@@ -4582,24 +4593,15 @@ public final class AppView {
     /**
      * One entry: a heading ruled to the edge with the author, the age and what sets the entry apart, then its first lines behind a
      * gutter that wears the accent under the cursor. A hidden comment shows only its heading, as GitHub folds it.
+     *
+     * @param marks after the age in the heading: what sets an entry of a discussion apart
+     * @param search the matches to mark; an entry cut short shows the lines around the current one
      */
-    private List<Line> entryLines(
-            Comment comment,
-            boolean description,
-            boolean selected,
-            int inner,
-            int limit,
-            boolean airy,
-            CommentText.Links links,
-            Instant now) {
-        return entryLines(comment, description, List.of(), selected, inner, limit, airy, links, now);
-    }
-
-    /** As above, {@code marks} after the age in the heading: what sets an entry of a discussion apart. */
     List<Line> entryLines(
             Comment comment,
             boolean description,
             List<Span> marks,
+            TextSearch.Marks search,
             boolean selected,
             int inner,
             int limit,
@@ -4642,7 +4644,7 @@ public final class AppView {
         if (hidden || limit <= 0) {
             return lines;
         }
-        int width = Math.max(10, inner - 4);
+        int width = entryTextWidth(inner);
         List<CommentText.Row> rows = new ArrayList<>(
                 comment.body().isBlank() ? List.of() : CommentText.layout(comment.body(), width, links));
         while (!rows.isEmpty() && rows.getFirst().text().isBlank()) {
@@ -4661,19 +4663,163 @@ public final class AppView {
             return lines;
         }
         boolean cut = rows.size() > limit;
-        int shown = cut && limit > 1 ? limit - 1 : Math.min(limit, rows.size());
-        for (int index = 0; index < shown; index++) {
+        Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search);
+        EntryRows shown = EntryRows.of(rows.size(), limit, matchRow(found));
+        if (shown.above()) {
+            lines.add(Line.from(gutter, Span.styled("… " + lineCount(shown.start(), "earlier"), theme.label())));
+        }
+        for (int index = shown.start(); index < shown.end(); index++) {
             CommentText.Row row = rows.get(index);
             String text = cut && limit == 1 ? fit(row.text() + " …", width) : row.text();
-            lines.add(withGutter(gutter, rowSpans(row, text)));
+            lines.add(withGutter(gutter, found(rowSpans(row, text), found.get(index))));
         }
-        if (cut && limit > 1) {
-            int more = rows.size() - shown;
-            lines.add(
-                    Line.from(gutter, Span.styled("… " + more + " more line" + (more == 1 ? "" : "s"), theme.label())));
+        if (shown.below()) {
+            lines.add(Line.from(
+                    gutter, Span.styled("… " + lineCount(rows.size() - shown.end(), "more"), theme.label())));
         }
         reactionLine(comment.reactions(), width).ifPresent(spans -> lines.add(withGutter(gutter, spans)));
         return lines;
+    }
+
+    private static String lineCount(int count, String which) {
+        return count + " " + which + " line" + (count == 1 ? "" : "s");
+    }
+
+    /** The columns of an entry's text in a conversation tile {@code inner} wide, behind its gutter. */
+    static int entryTextWidth(int inner) {
+        return Math.max(10, inner - 4);
+    }
+
+    /** The row the current match begins on, or -1 when the text holds none. */
+    private static int matchRow(Map<Integer, List<TextSearch.Piece>> found) {
+        return found.values().stream()
+                .flatMap(List::stream)
+                .filter(TextSearch.Piece::current)
+                .mapToInt(TextSearch.Piece::row)
+                .min()
+                .orElse(-1);
+    }
+
+    /**
+     * The rows of an entry's text that show, from {@code start} to before {@code end}, and whether a line above or below
+     * them counts the others.
+     */
+    record EntryRows(int start, int end, boolean above, boolean below) {
+
+        /** The first of {@code size} rows in {@code limit} lines, or those around {@code row} when it is not among them. */
+        static EntryRows of(int size, int limit, int row) {
+            if (size <= limit) {
+                return new EntryRows(0, size, false, false);
+            }
+            if (limit == 1) {
+                int only = Math.max(0, row);
+                return new EntryRows(only, only + 1, false, false);
+            }
+            if (row < limit - 1) {
+                return new EntryRows(0, limit - 1, false, true);
+            }
+            if (row >= size - (limit - 1)) {
+                return new EntryRows(size - (limit - 1), size, true, false);
+            }
+            if (limit == 2) {
+                return new EntryRows(row, row + 1, false, true);
+            }
+            int start = row - (limit - 2) / 2;
+            return new EntryRows(start, start + limit - 2, true, true);
+        }
+    }
+
+    /**
+     * {@code spans} with the matches of a search drawn over them: bold and underlined, the current one reversed, so they
+     * stand apart without colour. What a click on a span does stays.
+     */
+    List<Span> found(List<Span> spans, List<TextSearch.Piece> pieces) {
+        if (pieces == null || pieces.isEmpty()) {
+            return spans;
+        }
+        List<Span> marked = new ArrayList<>();
+        int offset = 0;
+        for (Span span : spans) {
+            String content = span.content();
+            int at = 0;
+            for (TextSearch.Piece piece : pieces) {
+                int start = Clamp.to(piece.start() - offset, content.length());
+                int end = Clamp.to(piece.end() - offset, content.length());
+                if (end <= start) {
+                    continue;
+                }
+                if (start > at) {
+                    marked.add(Span.styled(content.substring(at, start), span.style()));
+                }
+                Style match = Style.EMPTY.fg(theme.warning()).bold();
+                marked.add(Span.styled(
+                        content.substring(start, end),
+                        span.style().patch(piece.current() ? match.reversed() : match.underlined())));
+                at = end;
+            }
+            if (at < content.length()) {
+                marked.add(Span.styled(content.substring(at), span.style()));
+            }
+            offset += content.length();
+        }
+        return marked;
+    }
+
+    /** The note of a conversation's tile: the search and where it is, or {@code note} without one. */
+    String searchNote(
+            TextSearch search,
+            String place,
+            Supplier<List<TextSearch.Source>> sources,
+            CommentText.Links links,
+            int cursor,
+            String note,
+            int inner) {
+        if (!search.active() || !search.place().equals(place)) {
+            return note;
+        }
+        String position = search.keyword().isBlank() ? "" : " " + search.position(sources.get(), links, cursor);
+        // The title and the borders of the tile keep their columns
+        return searchKeyword(search, inner - CharWidth.of(position) - 20) + position;
+    }
+
+    /** The keyword as it is typed, its end kept when it is longer than {@code room}. */
+    private static String searchKeyword(TextSearch search, int room) {
+        String caret = search.typing() ? "▏" : "";
+        return "/ "
+                + CharWidth.truncateWithEllipsis(search.keyword(), Math.max(8, room), CharWidth.TruncatePosition.START)
+                + caret;
+    }
+
+    Optional<Line> searchLine(TextSearch search, String place, List<CommentText.Row> rows, int room) {
+        return searchLine(search, place, "", rows, room);
+    }
+
+    /** The last line of a popup while its text is searched, in place of its keys: the keyword, the position, the keys. */
+    private Optional<Line> searchLine(
+            TextSearch search, String place, String key, List<CommentText.Row> rows, int room) {
+        if (!search.active() || !search.place().equals(place)) {
+            return Optional.empty();
+        }
+        int count = TextSearch.matches(rows, search.keyword()).size();
+        int current = search.entry().equals(key) && search.match() < count ? search.match() : -1;
+        String position = search.keyword().isBlank() ? "" : "  " + TextSearch.position(current, count);
+        String keys = search.typing()
+                ? "  enter done · esc clear"
+                : "  n next · N previous" + (search.inReader() || key.isEmpty() ? " · esc clear" : " · esc close");
+        String keyword = searchKeyword(search, room - CharWidth.of(position + keys) - 4);
+        return Optional.of(Line.from(
+                Span.styled(" " + keyword, Style.EMPTY.fg(theme.accent()).bold()),
+                Span.raw(position),
+                Span.styled(keys, theme.label())));
+    }
+
+    /** A popup's line of keys with the search before Esc, where {@code room} has the columns for it. */
+    static String withFind(String keys, int room) {
+        int escape = keys.lastIndexOf(" · esc ");
+        String find = " · / find";
+        return escape < 0 || CharWidth.of(keys + find) > room
+                ? keys
+                : keys.substring(0, escape) + find + keys.substring(escape);
     }
 
     static Line indented(List<Span> spans) {
@@ -6162,6 +6308,23 @@ public final class AppView {
     }
 
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
+        List<KeyMap.Hint> hints = plainHints(state, width);
+        if (TextSearch.place(state).isEmpty() || TextLinks.shown(state, width).isPresent()) {
+            return hints;
+        }
+        Optional<TextSearch> search = TextSearch.shown(state);
+        if (search.isEmpty()) {
+            return KeyMap.withFind(hints);
+        }
+        if (search.get().typing()) {
+            return KeyMap.FIND_HINTS;
+        }
+        // The comment popup opened on a match of its conversation closes first, and the search stays
+        boolean clears = state.reader().isEmpty() || search.get().inReader();
+        return KeyMap.withFound(hints, clears);
+    }
+
+    private static List<KeyMap.Hint> plainHints(AppState state, int width) {
         boolean asks = AgentTarget.on(state, width).isPresent()
                 || AgentTarget.cloudIssue(state, width).isPresent();
         if (state.quitAsked()) {
@@ -7455,13 +7618,24 @@ public final class AppView {
      * changes} is whether its keys can change it, which a discussion does not offer.
      */
     private Element readerDialog(
-            AppState.Reader reader, CommentText.Links links, boolean changes, int width, int height, Instant now) {
+            AppState.Reader reader, AppState.OpenRepo open, boolean changes, int width, int height, Instant now) {
         Comment comment = reader.comment();
+        CommentText.Links links = open.textLinks();
         List<CommentText.Row> rows = CommentText.layout(comment.body(), readerTextWidth(width), links);
         List<CommentText.Link> found = CommentText.links(rows);
         List<CommentText.Place> chosen = reader.link() >= 0 && reader.link() < found.size()
                 ? found.get(reader.link()).places()
                 : List.of();
+        TextSearch search = open.work().textSearch();
+        String place = TextSearch.conversationPlace(
+                open.repo(),
+                open.work()
+                        .detail()
+                        .map(DetailScreen::number)
+                        .or(() -> open.work().discussion().map(DiscussionScreen::number))
+                        .orElse(0));
+        Map<Integer, List<TextSearch.Piece>> marked =
+                TextSearch.marked(rows, search.marks(place, TextSearch.key(comment)));
         int visible = readerRows(height);
         int start = Clamp.to(reader.scroll(), rows.size() - visible);
         int end = Math.min(rows.size(), start + visible);
@@ -7478,10 +7652,10 @@ public final class AppView {
         for (int index = start; index < end; index++) {
             int at = index;
             Set<Integer> runs = chosen.stream()
-                    .filter(place -> place.row() == at)
+                    .filter(run -> run.row() == at)
                     .map(CommentText.Place::run)
                     .collect(Collectors.toSet());
-            text.add(indented(rowSpans(rows.get(index), rows.get(index).text(), runs)));
+            text.add(indented(found(rowSpans(rows.get(index), rows.get(index).text(), runs), marked.get(index))));
         }
         elements.add(lines(text));
         String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -7494,7 +7668,9 @@ public final class AppView {
                         : comment.inline()
                                 ? " ↑↓ scroll" + linkKeys + " · H manage · + react · esc close"
                                 : " ↑↓ scroll" + linkKeys + " · R reply · H manage · + react · esc close";
-        elements.add(lineElement(line(keys + position, theme.label())));
+        int room = readerTextWidth(width);
+        elements.add(lineElement(searchLine(search, place, TextSearch.key(comment), rows, room)
+                .orElseGet(() -> line(withFind(keys + position, room), theme.label()))));
         return popup(reader.description() ? " Description " : " Comment ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
@@ -10146,7 +10322,7 @@ public final class AppView {
 
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
     private Element fileDialog(
-            RepoPopup.File file, CommentText.Links links, ChosenLink link, int width, int height, Instant now) {
+            RepoPopup.File file, CommentText.Links links, RepoWork work, int width, int height, Instant now) {
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
             PullPopup.Diff diff = commitDiff.get();
@@ -10171,6 +10347,7 @@ public final class AppView {
         List<Element> elements = new ArrayList<>();
         int visible = readerRows(height);
         String position = "";
+        Optional<Line> searching = Optional.empty();
         if (file.failure().isPresent()) {
             elements.add(lineElement(line(" " + file.path(), theme.label())));
             elements.add(lines(List.of(failure(file.failure().get()))));
@@ -10179,14 +10356,18 @@ public final class AppView {
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width), links);
-            Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows).chosen(link);
+            Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows).chosen(work.link());
+            TextSearch search = work.textSearch();
+            String place = LinkedText.filePlace(file);
+            Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search.marks(place, ""));
+            searching = searchLine(search, place, rows, readerTextWidth(width));
             String where = file.commit().isPresent() ? " · on GitHub" : "";
             elements.add(lineElement(line(" " + file.path() + where + " · read-only", theme.label())));
             int start = Clamp.to(file.scroll(), rows.size() - visible);
             int end = Math.min(rows.size(), start + visible);
             List<Line> shown = new ArrayList<>();
             for (int index = start; index < end; index++) {
-                shown.add(indented(markedSpans(rows.get(index), chosen, index)));
+                shown.add(indented(found(markedSpans(rows.get(index), chosen, index), found.get(index))));
             }
             elements.add(lines(shown));
             position = rows.size() > visible ? "  rows %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -10231,7 +10412,10 @@ public final class AppView {
                 : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
-        elements.add(lineElement(line(keys + position, theme.label())));
+        String shownKeys = file.laidOut() && file.text().isPresent()
+                ? withFind(keys + position, readerTextWidth(width))
+                : keys + position;
+        elements.add(lineElement(searching.orElseGet(() -> line(shownKeys, theme.label()))));
         return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);

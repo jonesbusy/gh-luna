@@ -261,15 +261,33 @@ final class DiscussionView {
     // One discussion
 
     /** The discussion in a tile of facts, then its conversation, the cursor's entry whole and near the middle. */
-    Column screen(DiscussionScreen screen, CommentText.Links links, int bodyRows, int inner, Instant now) {
+    Column screen(
+            DiscussionScreen screen,
+            TextSearch search,
+            String place,
+            CommentText.Links links,
+            int bodyRows,
+            int inner,
+            Instant now) {
         List<Line> summary = new ArrayList<>(summary(screen, now));
         screen.note().ifPresent(note -> summary.add(view.noteLine(note)));
         int room = AppView.squeezed(summary, new ArrayList<>(), bodyRows - 2 * AppView.TILE_ROWS);
-        List<Line> conversation = conversation(screen, links, room, inner, now);
+        List<Line> conversation = conversation(screen, search, place, links, room, inner, now);
         // The tiles keep their own height: what the conversation leaves stays empty
         return column(
                         view.fitted("Discussion", "", false, summary),
-                        view.fitted("Conversation", conversationNote(screen), true, conversation),
+                        view.fitted(
+                                "Conversation",
+                                view.searchNote(
+                                        search,
+                                        place,
+                                        () -> TextSearch.sources(screen, inner),
+                                        links,
+                                        screen.clampedCursor(),
+                                        conversationNote(screen),
+                                        inner),
+                                true,
+                                conversation),
                         lines(List.of()))
                 .fill();
     }
@@ -331,7 +349,13 @@ final class DiscussionView {
     }
 
     private List<Line> conversation(
-            DiscussionScreen screen, CommentText.Links links, int room, int inner, Instant now) {
+            DiscussionScreen screen,
+            TextSearch search,
+            String place,
+            CommentText.Links links,
+            int room,
+            int inner,
+            Instant now) {
         List<Line> before = new ArrayList<>();
         if (screen.signIn()) {
             before.add(view.warning("Sign in to read the discussion: gh auth login, or GH_TOKEN, then press r"));
@@ -346,11 +370,11 @@ final class DiscussionView {
         int rows = Math.max(1, room - before.size());
         boolean airy = rows >= AppView.AIRY_ROWS;
         int limit = Math.min(AppView.ENTRY_ROWS, rows - (airy ? 2 : 1));
-        Layout layout = layout(screen, links, limit, rows, airy, inner, now);
+        Layout layout = layout(screen, search, place, links, limit, rows, airy, inner, now);
         int spare = rows - layout.lines().size();
         // Rows left free go to a long description, once the comments that could take them are in
         if (spare > 0 && !screen.loading() && limit > 0) {
-            layout = layout(screen, links, limit + spare, rows, airy, inner, now);
+            layout = layout(screen, search, place, links, limit + spare, rows, airy, inner, now);
         }
         before.addAll(
                 layout.lines().size() <= rows
@@ -364,6 +388,8 @@ final class DiscussionView {
 
     private Layout layout(
             DiscussionScreen screen,
+            TextSearch search,
+            String place,
             CommentText.Links links,
             int descriptionLimit,
             int rows,
@@ -392,6 +418,7 @@ final class DiscussionView {
             lines.addAll(entry(
                     screen,
                     entry,
+                    search.marks(place, TextSearch.key(entry.comment())),
                     index == cursor,
                     entry.kind() == DiscussionScreen.Kind.DESCRIPTION ? descriptionLimit : limit,
                     airy,
@@ -429,10 +456,16 @@ final class DiscussionView {
         return read == 0 ? Optional.of(line("No comments yet.", theme.label())) : Optional.empty();
     }
 
+    /** The columns a reply is set in under its comment. */
+    static int indent(DiscussionScreen.Entry entry) {
+        return entry.kind() == DiscussionScreen.Kind.REPLY ? REPLY_INDENT : 0;
+    }
+
     /** One entry, a reply set in under its comment. */
     private List<Line> entry(
             DiscussionScreen screen,
             DiscussionScreen.Entry entry,
+            TextSearch.Marks found,
             boolean selected,
             int limit,
             boolean airy,
@@ -440,7 +473,7 @@ final class DiscussionView {
             int inner,
             Instant now) {
         boolean description = entry.kind() == DiscussionScreen.Kind.DESCRIPTION;
-        int indent = entry.kind() == DiscussionScreen.Kind.REPLY ? REPLY_INDENT : 0;
+        int indent = indent(entry);
         List<Line> poll = description
                 ? screen.conversation()
                         .flatMap(read -> read.detail().poll())
@@ -451,6 +484,7 @@ final class DiscussionView {
                 entry.comment(),
                 description,
                 marks(entry),
+                found,
                 selected,
                 inner - indent,
                 // A deleted comment has no text: its heading keeps the place its replies hang from

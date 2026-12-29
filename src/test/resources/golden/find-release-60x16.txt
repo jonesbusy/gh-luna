@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues  Actions  Releases 1  Agents
+╭ ╭ v2.0.0 · gh-luna 2.0.0 ──────────────────────────────╮─╮
+│ │ ✓ Latest · published just now · by alice · 0 files   │ │
+│ │ • Change 22                                          │ │
+│ │ • Change 23                                          │ │
+│ │ • Change 24                                          │ │
+│ │ • Change 25                                          │ │
+│ │ • Change 26                                          │ │
+│ │ • Change 27                                          │ │
+╰─│ • Change 28                                          │─╯
+╭ │ • Change 29                                          │─╮
+│ │ No files · notes 22–29 of 40                         │ │
+│ │                                                      │ │
+│ │ / needle▏  1 of 1  enter done · esc clear            │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  type  to find  ↑↓  move  enter  done  esc  clear         ✓

@@ -133,7 +133,7 @@ class SecurityCopyTest {
         AppModel model = listed(ALERTS);
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("o browser · O copy"));
         model.update(Command.OPEN);
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("o browser · O copy · esc back"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("o browser · O copy · / find · esc back"));
         assertTrue(KeyMap.SECTIONS.stream()
                 .flatMap(section -> section.hints().stream())
                 .anyMatch(hint -> hint.key().equals("$") && hint.label().contains("O copies link")));

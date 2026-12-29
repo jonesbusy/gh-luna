@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 0  Issues 1  Actions  Releases  Agents
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ alice · 10d ago                                                          │ │
+│ │ • Change 21                                                              │ │
+│ │ • Change 22                                                              │ │
+│ │ • Change 23                                                              │ │
+╰─│ • Change 24                                                              │─╯
+╭ │ • Change 25                                                              │─╮
+│ │ • Change 26                                                              │ │
+│ │ • Change 27                                                              │ │
+│ │ • Change 28                                                              │ │
+│ │ • Change 29                                                              │ │
+│ │ • Change 30 about the needle                                             │ │
+│ │ • Change 31                                                              │ │
+│ │ • Change 32                                                              │ │
+│ │ • Change 33                                                              │ │
+│ │ • Change 34                                                              │ │
+│ │ • Change 35                                                              │ │
+│ │ • Change 36                                                              │ │
+│ │ • Change 37                                                              │ │
+╰─│ • Change 38                                                              │─╯
+  │ / needle  1 of 1  n next · N previous · esc close                        │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  n  next  N  previous  ↑↓  scroll  R  reply  esc  close  q  quit       ✓ 13:00

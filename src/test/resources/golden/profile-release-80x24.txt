@@ -19,6 +19,6 @@
 ╭ │                                                                          │─╮
 │ │ No files                                                                 │ │
 │ │                                                                          │ │
-│ │ ↑↓ scroll · o browser · esc close                                        │ │
+│ │ ↑↓ scroll · o browser · / find · esc close                               │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  scroll  ]  link  enter  open  o  browser  esc  close  q  quit     ✓ 13:00

@@ -62,7 +62,7 @@ class TextReferenceNavigationTest {
     }
 
     /** A clone on the releases tab with v2.0.0 open, its notes {@code notes}. */
-    private static AppModel onRelease(String notes) {
+    static AppModel onRelease(String notes) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadReleases load = assertInstanceOf(Effect.LoadReleases.class, model.update(Command.TAB_RELEASES));
         model.onReleases(load.requestId(), List.of(release(notes)));
@@ -71,7 +71,7 @@ class TextReferenceNavigationTest {
         return model;
     }
 
-    private static RepoPopup.ReleasePage page(AppModel model) {
+    static RepoPopup.ReleasePage page(AppModel model) {
         return assertInstanceOf(
                 RepoPopup.ReleasePage.class, model.state().repoPopup().orElseThrow());
     }
@@ -264,7 +264,7 @@ class TextReferenceNavigationTest {
     }
 
     /** The security popup on the advisories tab, the advisory's page open. */
-    private static AppModel onAdvisory(String description) {
+    static AppModel onAdvisory(String description) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.LoadSecurityAlerts first =
                 assertInstanceOf(Effect.LoadSecurityAlerts.class, model.update(Command.SECURITY));
@@ -278,7 +278,7 @@ class TextReferenceNavigationTest {
         return model;
     }
 
-    private static SecurityPopup.AlertPage alertPage(AppModel model) {
+    static SecurityPopup.AlertPage alertPage(AppModel model) {
         return assertInstanceOf(SecurityPopup.class, model.state().repoPopup().orElseThrow())
                 .page()
                 .orElseThrow();
@@ -326,7 +326,7 @@ class TextReferenceNavigationTest {
     // Markdown files
 
     /** A clone's Markdown file open, read as {@code text}. */
-    private static AppModel onMarkdown(String text) {
+    static AppModel onMarkdown(String text) {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));
         model.update(Command.MOVE_DOWN);
@@ -336,7 +336,7 @@ class TextReferenceNavigationTest {
         return model;
     }
 
-    private static RepoPopup.File file(AppModel model) {
+    static RepoPopup.File file(AppModel model) {
         return assertInstanceOf(RepoPopup.File.class, model.state().repoPopup().orElseThrow());
     }
 

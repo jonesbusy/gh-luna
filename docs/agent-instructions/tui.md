@@ -76,6 +76,11 @@
   of its links into `RepoWork.link` (`ChosenLink`, which holds only in its `place`), through `AppModel.linkCommand`,
   which each page's handler asks first, and `AppView.withTextLinks` adds the hints. A new text with links joins
   `LinkedText.of` and marks its rows with `AppView.markedSpans`.
+  `/` in a text is `RepoWork.textSearch` (`TextSearch`), tied to its `place` too: `TextSearch.place` decides which texts
+  take it, and returns nothing under a popup or a proposal, whose keys it must not take. `AppModel.textSearchCommand`
+  gets the keys before the comment popup and the page; `AppModel.searched` says how each text brings a match in view.
+  The current match is an entry's `TextSearch.key` and its number there, so comments that arrive do not move it. The
+  view marks rows with `TextSearch.marked` and `AppView.found`. A new text people wrote joins `place` and `searched`.
   `J` there (`LINKED` in `linkCommand`, and `readerCommand` for the comment popup) opens `RepoWork.textLinks`
   (`TextLinks`), not `PullPopup.Links`: the text's issues and pull requests, each once, without the item on screen,
   tied to its `place` as `ChosenLink` is (`TextLinks.readerPlace` for the comment popup), so the text underneath stays
