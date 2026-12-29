@@ -127,4 +127,8 @@ handler with that effect's request id as `GhLunaApp` would.
 - Update `README.md` and `docs/features.md`, `keys.md`, `configuration.md` when a key, command, flag or scope
   changes, plus `KeyMapTest` for a key.
 - One commit per change: `feat: ...`, `fix: ...`, lowercase imperative, no full stop.
-- Work on a `feat/<topic>` or `fix/<topic>` branch. Open the pull request with the `open-pr` skill. Never merge it.
+- Work on a `feat/<topic>` or `fix/<topic>` branch.
+- **A code change ends with a pull request, without being asked.** Once the checks pass, commit, push and open it with
+  the `open-pr` skill, then report its URL. Do not stop to ask first. Never merge it.
+- **No pull request** when the user asks for no code change (a question, an investigation, a review, a plan) or says not
+  to open one. If the branch already has an open pull request, push to it instead of opening a second one.
