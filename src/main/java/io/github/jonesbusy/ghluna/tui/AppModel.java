@@ -994,7 +994,8 @@ public final class AppModel {
         record LoadCloudSessions(long requestId, String taskId) implements Effect {}
 
         /** Follows what a session writes, through GitHub CLI, until {@link AgentModel#followedLog} names another. */
-        record FollowCloudLog(long requestId, RepoRef repo, String sessionId, String login) implements Effect {}
+        record FollowCloudLog(long requestId, RepoRef repo, String taskId, String sessionId, String login)
+                implements Effect {}
 
         /** Remembers the sessions taken off the agents screen, on this machine only. */
         record SaveHiddenSessions(Map<String, Instant> hidden) implements Effect {

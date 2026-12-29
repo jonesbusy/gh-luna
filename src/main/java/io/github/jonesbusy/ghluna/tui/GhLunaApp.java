@@ -1717,6 +1717,7 @@ public final class GhLunaApp extends ToolkitApp {
             try {
                 logs.follow(
                         follow.repo(),
+                        follow.taskId(),
                         follow.sessionId(),
                         follow.login(),
                         lines -> post(() -> {
