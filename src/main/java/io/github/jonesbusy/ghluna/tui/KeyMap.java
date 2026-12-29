@@ -2119,6 +2119,19 @@ public final class KeyMap {
         return List.copyOf(result);
     }
 
+    /** The overview with n, which forks the repository, after Esc and the git steps: a narrow bar keeps it. */
+    public static List<Hint> withFork(List<Hint> hints) {
+        List<Hint> result = new ArrayList<>(hints);
+        int after = -1;
+        for (int index = 0; index < result.size(); index++) {
+            if (Set.of("esc", "u", "C", "P").contains(result.get(index).key())) {
+                after = index;
+            }
+        }
+        result.add(after + 1, new Hint("n", "fork"));
+        return List.copyOf(result);
+    }
+
     /** The overview with {@code *}, which stars the repository, or unstars it when {@code starred}, before refresh. */
     public static List<Hint> withStar(List<Hint> hints, boolean starred) {
         List<Hint> result = new ArrayList<>(hints);

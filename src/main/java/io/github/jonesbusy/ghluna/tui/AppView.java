@@ -6669,6 +6669,9 @@ public final class AppView {
                     RepoPlan.defaultBranch(open).isPresent(),
                     Section.shown(open.info()));
             if (open.work().section() == Section.OVERVIEW) {
+                if (RepoPlan.forkable(open, state.picker().login())) {
+                    hints = KeyMap.withFork(hints);
+                }
                 Optional<RepoPlan.Offer> star = RepoPlan.starOffer(open);
                 if (star.isPresent()) {
                     hints = KeyMap.withStar(hints, star.get().operation() == RepoOperation.UNSTAR);

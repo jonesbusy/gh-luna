@@ -232,6 +232,21 @@ public record RepoPlan(
     }
 
     /**
+     * Whether n on the overview forks the repository: it belongs to someone else, and there is no clone to open a pull
+     * request from, or the clone is on its default branch with no pull request to open. On another branch, n is about
+     * that branch.
+     */
+    public static boolean forkable(AppState.OpenRepo open, Optional<String> login) {
+        if (!(open.info().orElse(null) instanceof RepoInfo.Details)
+                || login.isEmpty()
+                || open.repo().owner().equalsIgnoreCase(login.get())) {
+            return false;
+        }
+        return open.path().isEmpty()
+                || onDefaultBranch(open) && pullRefusal(open).isPresent();
+    }
+
+    /**
      * Why x on the overview does not delete the fork on GitHub, in words: empty when it does. Only the signed-in user's
      * own fork, as GitHub described it, is offered.
      */
