@@ -8601,7 +8601,7 @@ public final class AppModel {
         setOpen(rereadingLists(
                 open.withRequest(id).withProgress(open.progress().started(EnumSet.allOf(OpenRepo.Part.class)))));
         List<Effect> effects = new ArrayList<>(List.of(
-                new Effect.LoadRepo(id, open.repo(), open.path(), open.root()),
+                new Effect.LoadRepo(id, open.repo(), open.path(), state.picker().root()),
                 new Effect.LoadWork(
                         id,
                         open.repo(),

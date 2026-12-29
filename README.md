@@ -252,7 +252,7 @@ Other useful commands:
 
 ```sh
 gh-luna --pick             # start on the repository list
-gh-luna --root ~/git       # scan this folder for clones
+gh-luna --root ~/git       # scan this folder and up to three levels below it
 gh-luna --repo owner/name  # open one repository
 ```
 

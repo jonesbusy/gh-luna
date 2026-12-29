@@ -508,8 +508,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `origin` for the fork and `upstream` for the parent.
 - **Cloning:** `c` clones a repository into the scanned folder, using SSH or HTTPS as most of your clones do (with
   none, as `gh config get git_protocol` says). When gh-luna was started inside a clone, the new clone goes beside it
-  instead, never inside it. A clone already there under the repository's name is
-  found when you open the repository and used as it is, even when the scan missed it. When git cannot log in, the
+  instead, never inside it. Opening the overview checks for a clone with the repository's name directly under
+  the scanned folder, even if the scan missed it. Only a confirmed clone checks the destination beside the current
+  checkout and reuses a matching clone there. When git cannot log in, the
   error says how to fix it.
 - **Git on a clone:** `u` pulls the branch you are on from its upstream, without a merge commit: on a feature branch,
   it brings in what was pushed there (a merge commit from GitHub's *Update branch*, for example), and on the default
