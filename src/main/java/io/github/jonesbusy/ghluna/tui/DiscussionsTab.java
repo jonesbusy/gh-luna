@@ -402,4 +402,17 @@ public record DiscussionsTab(
         }
         return -1;
     }
+
+    DiscussionsTab including(Discussion row) {
+        var added = copy(next -> {
+            next.filter = ListFilter.initial();
+            next.found = FoundDiscussions.NONE;
+            if (!scope.holds(row)) next.scope = new Scope(scope.closed(), Optional.empty());
+            next.discussions = Optional.of(joined(List.of(row), allRows()));
+            if (paging.total().isPresent())
+                next.paging = new Paging(
+                        paging.pages(), OptionalInt.of(paging.total().getAsInt() + 1), paging.next(), paging.growing());
+        });
+        return added.copy(next -> next.cursor = Math.max(0, indexOf(added.rows(), row.number())));
+    }
 }

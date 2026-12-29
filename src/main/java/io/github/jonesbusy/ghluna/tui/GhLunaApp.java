@@ -898,6 +898,29 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadMoreReleases load ->
                 background("gh-luna-more-releases", () -> loadMoreReleases(load));
             case AppModel.Effect.LoadDiscussions load -> background("gh-luna-discussions", () -> loadDiscussions(load));
+            case AppModel.Effect.DiscussionDestinations load ->
+                background(
+                        "gh-luna-discussion-destinations",
+                        () -> read(
+                                () -> discussions.destinations(load.repo()),
+                                result -> model.discussions().destinations(load.requestId(), result),
+                                error -> model.discussions().destinationFailure(load.requestId(), error)));
+            case AppModel.Effect.DiscussionForm load ->
+                background(
+                        "gh-luna-discussion-form",
+                        () -> read(
+                                () -> discussions.form(load.repo(), load.category()),
+                                result -> model.discussions().form(load.requestId(), result, Optional.empty()),
+                                error -> model.discussions()
+                                        .form(load.requestId(), load.category().template("", ""), Optional.of(error))));
+            case AppModel.Effect.CreateDiscussion create ->
+                background(
+                        "gh-luna-create-discussion",
+                        () -> read(
+                                () -> discussions.create(
+                                        create.repositoryId(), create.categoryId(), create.title(), create.body()),
+                                result -> run(model.discussions().created(create.requestId(), result)),
+                                error -> model.discussions().creationFailed(create.requestId(), error)));
             case AppModel.Effect.RunDiscussion change ->
                 background(
                         "gh-luna-discussion-change",

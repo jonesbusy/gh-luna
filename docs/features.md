@@ -1145,6 +1145,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   a reference or a mention there, and `Enter` opens it in gh-luna; `Esc` comes back to the discussion. `J` lists the links and mentions.
 - **Comments:** `c` starts a comment. `R` quotes the description, replies in a comment’s thread or mentions the author of a reply in that same thread. Use `@` and `#` for completion. Esc twice discards a changed draft.
 - **Answers and moderation:** `a` marks or unmarks an answer. The confirmation warns when replacing an answer. `H` lists allowed moderation actions. In the reader `e` edits your own comment.
+- **Start a discussion:** `n` lists categories GitHub lets you use. The editor loads the category form when present. Review the title and category before confirming. Use `o` in the category chooser to create a poll on GitHub.
 - **Long discussions:** the newest 100 comments and the answer show at once and the older ones follow, up to 1000. The
   replies of a comment are read up to 1000 too. When GitHub has more, the last line or the comment says how many.
 - **Links:** `o` opens the comment or the reply under the cursor on GitHub, and `O` copies its link.
@@ -1920,7 +1921,7 @@ cursor, change the window title or ask the terminal a question. The text itself 
 
 The full list of writes:
 
-- **Discussions:** after confirmation, post comments and thread replies, mark or unmark answers, edit your own comments, hide, unhide or delete comments, add or remove your reactions and upvotes on a discussion, comment or reply,
+- **Discussions:** after confirmation, create discussions, post comments and thread replies, mark or unmark answers, edit your own comments, hide, unhide or delete comments, add or remove your reactions and upvotes on a discussion, comment or reply,
   or subscribe to or unsubscribe from the discussion.
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, check out a pull

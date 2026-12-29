@@ -848,6 +848,13 @@ public final class AppModel {
         record SearchDiscussions(long requestId, String terms, Optional<String> after, int pages) implements Effect {}
 
         /** A confirmed reaction, vote or subscription change. */
+        record DiscussionDestinations(long requestId, RepoRef repo) implements Effect {}
+
+        record DiscussionForm(long requestId, RepoRef repo, DiscussionClient.Category category) implements Effect {}
+
+        record CreateDiscussion(long requestId, String repositoryId, String categoryId, String title, String body)
+                implements Effect {}
+
         record RunDiscussion(long requestId, RepoRef repo, int number, DiscussionOperation operation)
                 implements Effect {}
 
@@ -13918,6 +13925,35 @@ public final class AppModel {
 
     /** The chooser, the editor, the confirmation or the running call, each with its own keys. */
     private Effect newIssueCommand(RepoPopup.NewIssue issue, Command command) {
+        if (issue.destination().isPresent() && issue.writing()) {
+            if (issue.preview().isPresent()) {
+                if (command == Command.CLOSE_OVERLAY || command == Command.PREVIEW)
+                    return setRepoPopup(issue.previewing(OptionalInt.empty()));
+                if (command == Command.SAVE)
+                    return newIssueCommand(issue.previewing(OptionalInt.empty()), Command.SAVE);
+                int last = Math.max(
+                        0,
+                        CommentText.layout(
+                                                issue.draft().get().body().text(),
+                                                AppView.readerTextWidth(width),
+                                                state.open().textLinks())
+                                        .size()
+                                - AppView.readerRows(height));
+                return setRepoPopup(issue.previewing(OptionalInt.of(Clamp.to(
+                        issue.preview().getAsInt()
+                                + scrollStep(command, AppView.readerRows(height))
+                                        .orElse(0),
+                        last))));
+            }
+            if (command == Command.PREVIEW) return setRepoPopup(issue.previewing(OptionalInt.of(0)));
+        }
+        if (issue.destination().isPresent()
+                && issue.running().isEmpty()
+                && issue.draft().isEmpty()
+                && command == Command.OPEN_BROWSER)
+            return new Effect.OpenUrl(
+                    "https://github.com/" + state.open().repo().fullName() + "/discussions/new");
+
         if (issue.running().isPresent()) {
             return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
         }
@@ -13950,6 +13986,7 @@ public final class AppModel {
         if (issue.loading()) {
             return Effect.NONE;
         }
+        if (issue.destination().isPresent()) return discussions.choose(issue);
         int row = issue.clampedCursor();
         List<IssueTemplate> choices = issue.choices();
         if (row < choices.size()) {
@@ -13984,7 +14021,10 @@ public final class AppModel {
         if (command == Command.SAVE) {
             if (draft.issue().isEmpty()) {
                 return setRepoPopup(issue.withDraft(Optional.of(draft.onTitle(true)))
-                        .withNote(Optional.of("An issue needs a title")));
+                        .withNote(Optional.of(
+                                issue.destination().isPresent()
+                                        ? "A discussion needs a title"
+                                        : "An issue needs a title")));
             }
             return setRepoPopup(issue.withProposed(true));
         }
@@ -13992,7 +14032,7 @@ public final class AppModel {
             if (draft.changed() && !draft.discarding()) {
                 return setRepoPopup(issue.withDraft(Optional.of(draft.askingToDiscard())));
             }
-            boolean chooser = issue.rows() > 1;
+            boolean chooser = issue.destination().isPresent() || issue.rows() > 1;
             return setRepoPopup(chooser ? Optional.of(issue.withDraft(Optional.empty())) : Optional.empty());
         }
         if (command == Command.NEXT_TAB || command == Command.PREVIOUS_TAB) {
@@ -14040,6 +14080,7 @@ public final class AppModel {
 
     /** Text typed or pasted into the new issue editor: the title stays on one line. */
     private Effect typeIntoDraft(RepoPopup.NewIssue issue, String text) {
+        if (issue.preview().isPresent()) return Effect.NONE;
         RepoPopup.NewIssue.Draft draft = issue.draft().orElseThrow();
         return editDraft(
                 issue,
@@ -14050,6 +14091,7 @@ public final class AppModel {
 
     /** Enter in the confirmation: the only place a new issue is sent to GitHub. */
     private Effect createIssue(RepoPopup.NewIssue issue) {
+        if (issue.destination().isPresent()) return discussions.create(issue);
         Optional<IssueDraft> draft = issue.draft().flatMap(RepoPopup.NewIssue.Draft::issue);
         if (draft.isEmpty()) {
             return setRepoPopup(issue.withProposed(false));

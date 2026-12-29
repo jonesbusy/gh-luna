@@ -755,4 +755,37 @@ class DiscussionScreenTest {
             assertTrue(frame(model).contains("1 reply"), frame(model));
         }
     }
+
+    @Test
+    void createFromCategoryRetainsDraftAndOpensTheNewDiscussion() {
+        var model = onTab();
+        var load = assertInstanceOf(Effect.DiscussionDestinations.class, model.update(Command.FORK));
+        var category = new DiscussionClient.Category("C", "ask", "Ask", "Questions");
+        model.discussions().destinations(load.requestId(), new DiscussionClient.Destination("repo", List.of(category)));
+        var form = assertInstanceOf(Effect.DiscussionForm.class, model.update(Command.OPEN));
+        model.discussions().form(form.requestId(), category.template("", ""), Optional.of("Bad form"));
+        assertTrue(frame(model).contains("Bad form"));
+        model.update(Command.SAVE);
+        assertTrue(model.state().editingText());
+        model.update(new Action.Paste("Question"));
+        model.update(Command.NEXT_TAB);
+        model.update(new Action.Paste("Help me"));
+        model.update(Command.PREVIEW);
+        assertTrue(frame(model).contains("Help me"));
+        model.update(Command.SAVE);
+        assertTrue(frame(model).contains("Ask"), frame(model));
+        var run = assertInstanceOf(Effect.CreateDiscussion.class, model.update(Command.OPEN));
+        assertEquals("C", run.categoryId());
+        assertEquals("Help me", run.body());
+        assertSame(Effect.NONE, model.update(Command.OPEN));
+        model.discussions().creationFailed(run.requestId(), "Denied");
+        assertTrue(frame(model).contains("Question"));
+        model.update(Command.SAVE);
+        var retry = assertInstanceOf(Effect.CreateDiscussion.class, model.update(Command.OPEN));
+        assertInstanceOf(
+                Effect.LoadDiscussion.class,
+                model.discussions().created(retry.requestId(), discussion(87, "Question", QUESTIONS)));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(87, tab(model).selected().orElseThrow().number());
+    }
 }

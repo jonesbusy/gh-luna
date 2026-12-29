@@ -5,6 +5,8 @@ import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.CommentAction;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
+import io.github.jonesbusy.ghluna.github.IssueTemplate;
+import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.Reactions;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -197,6 +199,7 @@ final class DiscussionModel {
     /** The keys that mean something of their own on the tab; empty for one that does what it does on every tab. */
     Optional<Effect> command(Command command) {
         return switch (command) {
+            case FORK -> Optional.of(start());
             case CHANGE_SCOPE ->
                 Optional.of(
                         narrow(new Scope(!tab().scope().closed(), tab().scope().category())));
@@ -607,5 +610,99 @@ final class DiscussionModel {
                 screen,
                 new DiscussionOperation.CommentChange(
                         entry.id(), CommentAction.DELETE, "", "Delete this comment" + replies));
+    }
+
+    private Effect showDraft(RepoPopup.NewIssue issue) {
+        host.setWork(open().work().withPopup(Optional.ofNullable(issue)));
+        return Effect.NONE;
+    }
+
+    private Effect start() {
+        long id = host.nextId();
+        showDraft(RepoPopup.NewIssue.loading(id).forDiscussion(new DiscussionClient.Destination("", List.of())));
+        return new Effect.DiscussionDestinations(id, open().repo());
+    }
+
+    private Optional<RepoPopup.NewIssue> draft() {
+        if (open() == null) return Optional.empty();
+        return open().work()
+                .popup()
+                .filter(RepoPopup.NewIssue.class::isInstance)
+                .map(RepoPopup.NewIssue.class::cast)
+                .filter(issue -> issue.destination().isPresent());
+    }
+
+    void destinations(long id, DiscussionClient.Destination destination) {
+        if (destination.categories().isEmpty()) {
+            destinationFailure(id, "No categories available for posting");
+            return;
+        }
+        draft().filter(issue -> issue.requestId() == id).ifPresent(issue -> {
+            var templates = new IssueTemplates(
+                    destination.categories().stream()
+                            .map(category -> category.template("", ""))
+                            .toList(),
+                    false,
+                    List.of(),
+                    open().repo().fullName());
+            var menu = issue.forDiscussion(destination).withTemplates(templates);
+            int selected = tab().scope()
+                    .category()
+                    .map(category -> destination.categories().stream()
+                            .map(DiscussionClient.Category::id)
+                            .toList()
+                            .indexOf(category.id()))
+                    .orElse(0);
+            showDraft(menu.moved(Math.max(0, selected)));
+        });
+    }
+
+    void destinationFailure(long id, String reason) {
+        draft().filter(issue -> issue.requestId() == id).ifPresent(issue -> {
+            showDraft(null);
+            note(Note.refused(reason));
+        });
+    }
+
+    Effect choose(RepoPopup.NewIssue issue) {
+        var category = issue.destination().get().categories().get(issue.clampedCursor());
+        if (category.slug().equals("polls"))
+            return new Effect.OpenUrl(
+                    "https://github.com/" + open().repo().fullName() + "/discussions/new?category=polls");
+        long id = host.nextId();
+        showDraft(issue.started(id));
+        return new Effect.DiscussionForm(id, open().repo(), category);
+    }
+
+    void form(long id, IssueTemplate template, Optional<String> error) {
+        draft().filter(issue -> issue.running().orElse(0L) == id)
+                .ifPresent(issue -> showDraft(issue.withDraft(Optional.of(RepoPopup.NewIssue.Draft.of(template)))
+                        .withNote(error)));
+    }
+
+    Effect create(RepoPopup.NewIssue issue) {
+        var draft = issue.draft().orElseThrow();
+        long id = host.nextId();
+        showDraft(issue.started(id));
+        return new Effect.CreateDiscussion(
+                id,
+                issue.destination().get().repositoryId(),
+                draft.template().file(),
+                draft.title().text().strip(),
+                draft.body().text());
+    }
+
+    Effect created(long id, Discussion row) {
+        if (draft().filter(issue -> issue.running().orElse(0L) == id).isEmpty()) return Effect.NONE;
+        showDraft(null);
+        setTab(tab().including(row));
+        long read = host.nextId();
+        setDiscussion(DiscussionScreen.opening(read, row));
+        return new Effect.LoadDiscussion(read, open().repo(), row.number());
+    }
+
+    void creationFailed(long id, String error) {
+        draft().filter(issue -> issue.running().orElse(0L) == id)
+                .ifPresent(issue -> showDraft(issue.withNote(Optional.of(error))));
     }
 }

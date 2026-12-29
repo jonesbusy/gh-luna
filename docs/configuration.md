@@ -147,6 +147,8 @@ Posting discussion comments requires write access to Discussions. A refused post
 
 Answer controls require an answerable category and GitHub permission for the selected entry.
 
+Discussion forms come from `.github/DISCUSSION_TEMPLATE/<category-slug>.yml` in the selected repository. The editor uses the title and body. GitHub’s creation API has no field for template labels or poll options.
+
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
 GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
 including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.
