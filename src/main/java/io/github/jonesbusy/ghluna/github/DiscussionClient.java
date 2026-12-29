@@ -532,4 +532,24 @@ public class DiscussionClient {
                 subject.path("viewerHasUpvoted").asBoolean(),
                 subject.path("viewerCanUpvote").asBoolean(false));
     }
+
+    public String comment(String discussionId, String body, Optional<String> parent) throws IOException {
+        if (body.isBlank()) throw new IllegalArgumentException("A comment needs text");
+        ObjectNode variables = JsonNodeFactory.instance.objectNode();
+        var input = variables.putObject("input");
+        input.put("discussionId", discussionId).put("body", body);
+        parent.ifPresent(id -> input.put("replyToId", id));
+        String id = text(
+                http.graphql("""
+                mutation($input: AddDiscussionCommentInput!) {
+                  addDiscussionComment(input: $input) { comment { id url } }
+                }
+                """, variables)
+                        .path("data")
+                        .path("addDiscussionComment")
+                        .path("comment"),
+                "id");
+        if (id.isBlank()) throw new IOException("No comment returned. Refresh before retrying");
+        return id;
+    }
 }

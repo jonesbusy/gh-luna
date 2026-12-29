@@ -11,6 +11,9 @@ import java.util.Optional;
 
 /** A change confirmed on a discussion, addressed by the node selected before the confirmation. */
 sealed interface DiscussionOperation {
+    record Post(String discussionId, String body, Optional<String> parent, Optional<String> author)
+            implements DiscussionOperation {}
+
     record React(PullChange.Reactions change) implements DiscussionOperation {}
 
     record Vote(String id, boolean add, String target) implements DiscussionOperation {}
@@ -19,6 +22,10 @@ sealed interface DiscussionOperation {
 
     default String question(int number) {
         return switch (this) {
+            case Post post ->
+                post.author()
+                        .map(author -> "Reply to @" + author + " in discussion #" + number + "?")
+                        .orElse("Comment on discussion #" + number + "?");
             case React react -> PullPlan.reactionQuestion(number, react.change());
             case Vote vote ->
                 (vote.add() ? "Upvote " : "Remove your upvote from ") + vote.target() + " on #" + number + "?";
@@ -28,7 +35,9 @@ sealed interface DiscussionOperation {
         };
     }
 
-    sealed interface Result permits Reacted, Voted, Watching {}
+    sealed interface Result permits Reacted, Voted, Watching, Refresh {}
+
+    record Refresh(Optional<String> focus) implements Result {}
 
     record Reacted(Reactions reactions) implements Result {}
 

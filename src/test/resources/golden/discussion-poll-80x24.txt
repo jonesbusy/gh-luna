@@ -21,4 +21,4 @@
 
 
 
-  esc  back  J  links  enter  read  O  copy  ↑↓  move  ?  help  q  quit ✓ 13:00
+  esc  back  J  links  R  reply  c  comment  ?  help  q  quit           ✓ 13:00

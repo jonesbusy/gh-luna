@@ -21,4 +21,4 @@
 │       │ Thanks!                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  esc  back  J  links  u  remove upvote  enter  read  O  copy  ↑↓  move  r  refresh  ?  help  q  quit           ✓ 13:00
+  esc  back  J  links  R  reply  u  remove upvote  c  comment  enter  read  O  copy  ↑↓  move  ?  help  q  quit ✓ 13:00

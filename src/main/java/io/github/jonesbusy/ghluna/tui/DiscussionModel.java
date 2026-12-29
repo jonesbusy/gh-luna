@@ -95,6 +95,7 @@ final class DiscussionModel {
             return Optional.of(setDiscussion(screen.moved(step.getAsInt())));
         }
         return switch (command) {
+            case CHANGE_SCOPE, REPLY -> Optional.of(compose(screen, command == Command.REPLY));
             case REACT -> Optional.of(react(screen));
             case UPDATE ->
                 Optional.of(screen.actionable()
@@ -455,12 +456,12 @@ final class DiscussionModel {
                 return setDiscussion(screen.editing(new DiscussionScreen.Edit(edit.picker(), Optional.empty(), 0)));
             if (command != Command.OPEN) return Effect.NONE;
             long id = host.nextId();
-            setDiscussion(screen.editing(new DiscussionScreen.Edit(Optional.empty(), Optional.empty(), id))
+            setDiscussion(screen.editing(new DiscussionScreen.Edit(edit.picker(), Optional.empty(), id))
                     .withNote(Optional.of(Note.info("Saving…"))));
             return new Effect.RunDiscussion(
                     id, open().repo(), screen.number(), edit.proposed().get());
         }
-        var react = edit.picker().orElseThrow();
+        var react = (PullPopup.React) edit.picker().orElseThrow();
         return switch (command) {
             case MOVE_UP -> picker(screen, react.moved(-1));
             case MOVE_DOWN -> picker(screen, react.moved(1));
@@ -497,7 +498,67 @@ final class DiscussionModel {
         open().work()
                 .discussion()
                 .filter(screen -> screen.edit().running() == id && id != 0)
-                .ifPresent(screen -> setDiscussion(screen.editing(DiscussionScreen.Edit.NONE)
-                        .withNote(Optional.of(Note.refused(message + " · r refresh")))));
+                .ifPresent(screen -> setDiscussion(
+                        screen.editing(new DiscussionScreen.Edit(screen.edit().picker(), Optional.empty(), 0))
+                                .withNote(Optional.of(Note.refused(message)))));
+    }
+
+    Effect popup(Optional<PullPopup> value) {
+        var screen = shownDiscussion().orElseThrow();
+        return setDiscussion(screen.editing(new DiscussionScreen.Edit(value, Optional.empty(), 0)));
+    }
+
+    private Effect compose(DiscussionScreen screen, boolean reply) {
+        if (screen.loading()
+                || screen.conversation().isEmpty()
+                || reply && screen.actionable().isEmpty()) return Effect.NONE;
+        PullPopup.Compose draft = PullPopup.Compose.blank();
+        if (reply) {
+            var entry = screen.selected().orElseThrow();
+            if (entry.kind() == DiscussionScreen.Kind.DESCRIPTION)
+                draft = PullPopup.Compose.replyingTo(
+                        entry.comment(), host.state().picker().login());
+            else {
+                String author = entry.comment().author();
+                String start = entry.kind() == DiscussionScreen.Kind.REPLY ? "@" + author + " " : "";
+                draft = new PullPopup.Compose(
+                        Optional.of(author), start, TextEdit.of("").typed(start), false, OptionalInt.empty());
+            }
+        }
+        popup(Optional.of(draft));
+        if (screen.conversation().get().detail().lock().locked())
+            note(Note.refused("Locked discussion. Only collaborators can comment"));
+        return Effect.NONE;
+    }
+
+    Effect post(PullPopup.Compose draft) {
+        var screen = shownDiscussion().orElseThrow();
+        if (draft.change().isEmpty()) {
+            note(Note.refused(draft.nothingToPost()));
+            return Effect.NONE;
+        }
+        var parent = draft.replyTo().isPresent() ? screen.parent() : Optional.<String>empty();
+        return propose(
+                screen,
+                new DiscussionOperation.Post(
+                        screen.discussion().orElseThrow().id(),
+                        ((PullChange.Comment) draft.change().get()).body(),
+                        parent,
+                        parent.flatMap(id -> draft.replyTo())));
+    }
+
+    Effect refreshAfter(long id, DiscussionOperation.Refresh result) {
+        if (open() == null) return Effect.NONE;
+        return open().work()
+                .discussion()
+                .filter(screen -> screen.edit().running() == id && id != 0)
+                .map(screen -> {
+                    long request = host.nextId();
+                    setDiscussion(screen.editing(DiscussionScreen.Edit.NONE)
+                            .requesting(request)
+                            .focusing(result.focus()));
+                    return (Effect) new Effect.LoadDiscussion(request, open().repo(), screen.number());
+                })
+                .orElse(Effect.NONE);
     }
 }

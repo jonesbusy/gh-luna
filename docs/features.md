@@ -1143,6 +1143,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Polls:** the question, and each option with its votes and its share. `✓` marks the one you voted for.
 - **Read in full:** `Enter` shows the entry under the cursor in a popup, also a hidden one. `Tab` or `]` chooses a link,
   a reference or a mention there, and `Enter` opens it in gh-luna; `Esc` comes back to the discussion. `J` lists the links and mentions.
+- **Comments:** `c` starts a comment. `R` quotes the description, replies in a comment’s thread or mentions the author of a reply in that same thread. Use `@` and `#` for completion. Esc twice discards a changed draft.
 - **Long discussions:** the newest 100 comments and the answer show at once and the older ones follow, up to 1000. The
   replies of a comment are read up to 1000 too. When GitHub has more, the last line or the comment says how many.
 - **Links:** `o` opens the comment or the reply under the cursor on GitHub, and `O` copies its link.
@@ -1918,7 +1919,7 @@ cursor, change the window title or ask the terminal a question. The text itself 
 
 The full list of writes:
 
-- **Discussions:** after confirmation, add or remove your reactions and upvotes on a discussion, comment or reply,
+- **Discussions:** after confirmation, post comments and thread replies, add or remove your reactions and upvotes on a discussion, comment or reply,
   or subscribe to or unsubscribe from the discussion.
 
 - **On disk:** clone a repository, update a branch, switch a clone to another branch, create a branch, check out a pull

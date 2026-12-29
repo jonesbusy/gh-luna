@@ -13,4 +13,4 @@
 │   │ The token needs the repo scope.                      │
 │   │ ❤ 2                                                  │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back  J  links  u  remove upvote  ?  help  q  quit  ✓
+  esc  back  J  links  R  reply  ?  help  q  quit          ✓

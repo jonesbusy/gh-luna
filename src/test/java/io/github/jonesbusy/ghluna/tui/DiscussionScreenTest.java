@@ -293,11 +293,9 @@ class DiscussionScreenTest {
         for (Command key : List.of(
                 Command.START_FILTER,
                 Command.SORT,
-                Command.CHANGE_SCOPE,
                 Command.RESET,
                 Command.TAB_PULLS,
                 Command.CLOSE,
-                Command.REPLY,
                 Command.REACT,
                 Command.LOCK)) {
             assertSame(Effect.NONE, model.update(key), key.name());
@@ -641,5 +639,48 @@ class DiscussionScreenTest {
         }
         assertFalse(AppView.hintsFor(model.state()).stream()
                 .anyMatch(h -> List.of("+", "u", "W").contains(h.key())));
+    }
+
+    @Test
+    void repliesUseTheTopLevelParentAndRetainADraftOnRefusal() {
+        for (String id : List.of("D_12", "parent", "reply")) {
+            var model = writable(Optional.empty());
+            moveTo(model, id);
+            model.update(Command.REPLY);
+            assertTrue(model.state().editingText());
+            model.update(new Action.Paste("hello"));
+            model.update(Command.PREVIEW);
+            assertTrue(frame(model).contains("hello"));
+            model.update(Command.SAVE);
+            assertFalse(model.state().editingText());
+            var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            var post = assertInstanceOf(DiscussionOperation.Post.class, run.operation());
+            assertEquals(id.equals("D_12") ? Optional.empty() : Optional.of("parent"), post.parent());
+            if (id.equals("reply")) assertTrue(post.body().startsWith("@hubot "));
+            assertSame(Effect.NONE, model.update(Command.OPEN));
+            model.discussions().failed(run.requestId(), "Permission denied");
+            assertTrue(frame(model).contains("Permission denied"), frame(model));
+            assertTrue(frame(model).contains("hello"));
+        }
+    }
+
+    @Test
+    void commentCompletesAndSelectsThePostedNode() {
+        var model = onDiscussion();
+        model.update(Command.CHANGE_SCOPE);
+        model.update(Command.SAVE);
+        assertTrue(model.state().editingText());
+        model.update(new Action.Type('@'));
+        assertTrue(frame(model).contains("hubot"));
+        model.update(new Action.Paste("hubot hello"));
+        model.update(Command.SAVE);
+        var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+        var read = assertInstanceOf(
+                Effect.LoadDiscussion.class,
+                model.discussions()
+                        .refreshAfter(run.requestId(), new DiscussionOperation.Refresh(Optional.of("posted"))));
+        model.discussions()
+                .onDiscussion(read.requestId(), conversation(List.of(comment("posted", 0, "hello")), 1, false));
+        assertEquals("posted", on(model));
     }
 }
