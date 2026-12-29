@@ -1,4 +1,4 @@
- ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+ ◆  Overview  Pulls  Issues  Actions  Releases  Agents
 ╭ Local clone ─────────────────────────────────────────────╮
 │ ╭ Model of Claude Code ────────────────────────────────╮ │
 │ │ type to filter                                       │ │

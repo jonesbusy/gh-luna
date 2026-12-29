@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ History on GitHub ───────────────────────────────────────────────────────╮─╮
 │ │ main · 3 commits                                                         │ │
 │ │› ● 0123456 Add the thing                      ✎ 2  alice            2h   │ │

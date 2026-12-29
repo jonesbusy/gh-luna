@@ -1,4 +1,4 @@
- ◆  Overview   Pulls   Issues 1   Actions   Releases
+ ◆  Overview  Pulls  Issues 1  Actions  Releases  Agents
 ╭ Issue ───────────────────────────────────────────────────╮
 │ #7  Crash on start                                       │
 │ octocat/gh-luna · by bob · opened 2d ago                 │

@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -97,6 +98,9 @@ final class AgentModel {
 
     private Optional<String> cloudLogin = Optional.empty();
 
+    /** The repository whose agents tab last changed work on GitHub, which is told the outcome; empty for the agents screen. */
+    private Optional<RepoRef> cloudChangedOn = Optional.empty();
+
     /** The write task whose worktree is being made or asked about: Esc then cancels its launch. 0 for none. */
     private long preparing;
 
@@ -114,8 +118,13 @@ final class AgentModel {
 
     private boolean checkoutsChanged;
 
-    /** Asynchronous closes from one confirmation can finish in any order. */
-    private record AgentCleanup(Set<Long> waiting, int removed, int skipped, int failed, int kept) {
+    /**
+     * Asynchronous closes from one confirmation can finish in any order.
+     *
+     * @param repo the repository whose agents tab asked for it, which is told how it went; empty elsewhere
+     */
+    private record AgentCleanup(
+            Optional<RepoRef> repo, Set<Long> waiting, int removed, int skipped, int failed, int kept) {
         Note summary() {
             return summary("", "");
         }
@@ -194,9 +203,49 @@ final class AgentModel {
                 .orElse(Effect.NONE);
     }
 
-    /** The list on screen shows how each run ended. */
-    void allSeen() {
-        agents = agents.allSeen();
+    /** The runs of the list on screen; those of the agents screen where there is none. */
+    AgentRuns runs() {
+        return agents.within(host.state().agentsTab());
+    }
+
+    /** That list: each tab has its own, so the agents screen keeps its cursor, filter and marks. */
+    AgentList list() {
+        return runs().list();
+    }
+
+    /** Whether the list on screen shows {@code run}. */
+    private boolean listed(AgentQuestion run) {
+        return host.state().onAgents() && runs().covers(run);
+    }
+
+    /**
+     * The agents screen or the agents tab of a repository came on screen: it shows how each of its runs ended, and
+     * nothing of what was last said there.
+     */
+    void shownAgain() {
+        agents = agents.allSeen(host.state().agentsTab());
+        if (host.state().agentsTab().isPresent()) {
+            setAgentList(list().withProposed(Optional.empty()).withNote(Optional.empty()));
+        }
+    }
+
+    /** The agents tab was chosen: the cursor goes to the run announced, as on the agents screen. */
+    void tabChosen() {
+        runs().reported().ifPresent(run -> setAgentList(list().withCursor(Optional.of(run.id()))));
+    }
+
+    /**
+     * Says what became of a run or a change of {@code repo}, or of every repository when empty. The tab of another
+     * repository is not told: the agents screen is.
+     */
+    private void say(Optional<RepoRef> repo, Note note) {
+        Optional<RepoRef> shown = host.state().agentsTab();
+        Optional<RepoRef> told = shown.equals(repo) ? shown : Optional.empty();
+        agents = agents.withList(told, agents.within(told).list().withNote(Optional.of(note)));
+    }
+
+    private void sayOf(long runId, Note note) {
+        say(agents.run(runId).map(AgentQuestion::repo), note);
     }
 
     /** The state with the agents, as {@link AppModel#state()} gives it. */
@@ -210,9 +259,9 @@ final class AgentModel {
 
     /** A cursor move or a key on a run ends typing: the keyword stays. */
     private void stopTyping() {
-        ListFilter filter = agents.list().filter();
+        ListFilter filter = list().filter();
         if (filter.typing()) {
-            setAgentList(agents.list().withFilter(filter.withTyping(false)));
+            setAgentList(list().withFilter(filter.withTyping(false)));
         }
     }
 
@@ -349,14 +398,14 @@ final class AgentModel {
      */
     private Effect pickClone() {
         stopTyping();
-        setAgentList(agents.list().withNote(Optional.empty()));
+        setAgentList(list().withNote(Optional.empty()));
         Optional<String> full = agents.full();
         if (full.isPresent()) {
             setAgentPopup(new AgentPopup.Refused(full.get()));
             return Effect.NONE;
         }
         List<AgentPopup.Picking.Choice> choices = new ArrayList<>(clones());
-        Optional<AgentPopup.Picking.Choice> selected = agents.selected()
+        Optional<AgentPopup.Picking.Choice> selected = runs().selected()
                 .map(run -> new AgentPopup.Picking.Choice(run.repo(), cloneOf(run)))
                 .or(() -> Optional.ofNullable(host.state().open())
                         .flatMap(
@@ -811,10 +860,7 @@ final class AgentModel {
                         && showing.links().list().isEmpty();
             case AgentPopup.Looking looking -> looking.requestId() == preparing && preparing == run.id();
             case null ->
-                host.state().screen() == Screen.AGENTS
-                        && !host.state().overlaid()
-                        && agents.list().proposed().isEmpty()
-                        && !agents.list().typing();
+                listed(run) && !host.state().overlaid() && list().proposed().isEmpty() && !list().typing();
             default -> false;
         };
     }
@@ -1027,7 +1073,7 @@ final class AgentModel {
             if (before.tabbed()) {
                 AgentQuestion next = before.sendingInTab(question, now());
                 agents = agents.with(next);
-                if (host.state().screen() == Screen.AGENTS && before.steerable()) {
+                if (host.state().onAgents() && before.steerable()) {
                     closeAgentPopup();
                 } else {
                     setAgentPopup(AgentPopup.Showing.of(next.id()));
@@ -1461,7 +1507,7 @@ final class AgentModel {
     /** Esc on the item: the screen the conversation was over comes back, and the conversation as it was left. */
     Effect backToConversation(ConversationBack back) {
         host.showScreen(back.screen(), back.home(), back.open().orElse(null));
-        setAgentList(agents.list().withBack(back.list()));
+        setScreenList(agents.list().withBack(back.list()));
         agents.run(back.showing().runId()).filter(run -> !run.closing()).ifPresent(run -> {
             showRun(run);
             setAgentPopup(back.showing());
@@ -1643,7 +1689,7 @@ final class AgentModel {
                             : showing.withOpening(AgentPopup.Showing.Opening.NO)
                                     .withNote("Open in Herdr: what is said there does not show here · t goes to it"));
         } else if (failure.isPresent()) {
-            setAgentList(agents.list().withNote(Optional.of(Note.refused(said))));
+            sayOf(runId, Note.refused(said));
         }
         return Effect.NONE;
     }
@@ -1773,10 +1819,9 @@ final class AgentModel {
                 agents = agents.with(run.closingTab(false));
                 agentFailure(id, error.get());
             } else {
+                dropRecovery();
                 removeRun(
                         run,
-                        // A recovery started before deletion may still contain this tab.
-                        agents.list().checking(0),
                         "Removed task." + (run.tabOpen() ? " Check Herdr tab." : "")
                                 + (run.hasWorktree() ? " Worktree kept in Y" : " Its worktree was gone already"));
             }
@@ -1794,10 +1839,9 @@ final class AgentModel {
         AgentQuestion run = named.get();
         switch (removal) {
             case AgentTasks.Removal.Removed _ -> {
+                dropRecovery();
                 removeRun(
                         run,
-                        // A recovery started before deletion may still contain this tab.
-                        agents.list().checking(0),
                         "Removed task and its worktree. Branch "
                                 + run.task().orElseThrow().branch() + " stays");
                 countCleanup(id, true);
@@ -1812,12 +1856,11 @@ final class AgentModel {
                 if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == id) {
                     setAgentPopup(showing.withNote("Its worktree holds uncommitted work")
                             .withRemoval(Optional.of(kept), choice));
-                } else if (host.state().screen() == Screen.AGENTS
+                } else if (listed(run)
                         && agents.popup().isEmpty()
-                        && agents.list().proposed().isEmpty()
-                        && !agents.list().typing()) {
-                    setAgentList(agents.list()
-                            .withNote(Optional.empty())
+                        && list().proposed().isEmpty()
+                        && !list().typing()) {
+                    setAgentList(list().withNote(Optional.empty())
                             .withProposed(Optional.of(
                                     new AgentList.Proposal(AgentList.Change.REMOVE, id, List.of(kept), choice))));
                 } else {
@@ -1847,8 +1890,8 @@ final class AgentModel {
         AgentCleanup progress = batch.get();
         Set<Long> left = new HashSet<>(progress.waiting());
         left.remove(run.id());
-        reportCleanup(
-                new AgentCleanup(left, progress.removed(), progress.skipped(), progress.failed(), progress.kept() + 1));
+        reportCleanup(new AgentCleanup(
+                progress.repo(), left, progress.removed(), progress.skipped(), progress.failed(), progress.kept() + 1));
         return Effect.NONE;
     }
 
@@ -1912,7 +1955,7 @@ final class AgentModel {
         if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == runId) {
             setAgentPopup(showing.withNote(said));
         } else {
-            setAgentList(agents.list().withNote(Optional.of(Note.refused(said))));
+            sayOf(runId, Note.refused(said));
         }
     }
 
@@ -1932,16 +1975,13 @@ final class AgentModel {
         if (failure.isPresent()) {
             agents = agents.with(run.closingTab(false));
             String reason = TerminalText.clean(failure.get()).strip();
-            setAgentList(agents.list()
-                    .withNote(Optional.of(Note.refused("Its Herdr tab did not close, so the run stays: " + reason))));
+            sayOf(runId, Note.refused("Its Herdr tab did not close, so the run stays: " + reason));
             if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == runId) {
                 setAgentPopup(showing.withNote("Tab stayed open: " + reason));
             }
         } else {
-            removeRun(
-                    run,
-                    agents.list().checking(0),
-                    "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
+            dropRecovery();
+            removeRun(run, "Removed the conversation about " + run.subject() + " and closed its Herdr tab");
         }
         countCleanup(runId, failure.isEmpty());
         return Effect.NONE;
@@ -1953,6 +1993,7 @@ final class AgentModel {
             Set<Long> left = new HashSet<>(batch.waiting());
             left.remove(runId);
             reportCleanup(new AgentCleanup(
+                    batch.repo(),
                     Set.copyOf(left),
                     batch.removed() + (removed ? 1 : 0),
                     batch.skipped(),
@@ -1963,7 +2004,7 @@ final class AgentModel {
 
     private void reportCleanup(AgentCleanup progress) {
         cleanup = progress.waiting().isEmpty() ? Optional.empty() : Optional.of(progress);
-        setAgentList(agents.list().withNote(Optional.of(progress.summary())));
+        say(progress.repo(), progress.summary());
         if (cleanupAfterMerge && cleanup.isEmpty()) {
             cleanupAfterMerge = false;
             host.sessionsCleanedUp(progress.onPull());
@@ -2012,9 +2053,9 @@ final class AgentModel {
                         .isPresent()) {
             setAgentPopup(answer.get().withoutNote());
         }
-        boolean shown = host.state().screen() == Screen.AGENTS || answer.isPresent();
+        boolean shown = listed(run) || answer.isPresent();
         agents = agents.with(shown && !run.running() ? run.withSeen() : run);
-        AgentList list = agents.list();
+        AgentList list = list();
         if (!run.running()
                 && list.proposed()
                         .filter(proposal -> proposal.change() == AgentList.Change.STOP && proposal.runId() == run.id())
@@ -2030,7 +2071,18 @@ final class AgentModel {
     // Agents screen
 
     void setAgentList(AgentList list) {
+        agents = agents.withList(host.state().agentsTab(), list);
+    }
+
+    private void setScreenList(AgentList list) {
         agents = agents.withList(list);
+    }
+
+    /** Changes the agents screen's list and that of every tab. */
+    private void eachList(Function<AgentRuns, AgentList> change) {
+        for (AgentRuns each : agents.lists()) {
+            agents = agents.withList(each.repo(), change.apply(agents.within(each.repo())));
+        }
     }
 
     /**
@@ -2042,6 +2094,7 @@ final class AgentModel {
      */
     boolean agentsReachable() {
         return host.state().screen() != Screen.AGENTS
+                && (host.state().agentsTab().isEmpty() || list().proposed().isEmpty())
                 && host.state().detailPopup().isEmpty()
                 && host.state().repoPopup().filter(popup -> !popup.readOnly()).isEmpty()
                 && host.state().bulkLabels().isEmpty()
@@ -2082,7 +2135,7 @@ final class AgentModel {
         if (cursor.isPresent()) {
             list = list.withCursor(cursor);
         }
-        setAgentList(list);
+        setScreenList(list);
         host.showScreen(Screen.AGENTS, home, host.state().open());
         return checkAgents(id);
     }
@@ -2101,15 +2154,15 @@ final class AgentModel {
     public Effect onAgentsChecked(long requestId, Optional<String> refusal) {
         AgentList list = agents.list();
         if (list.checkId() == requestId) {
-            setAgentList(list.withUnavailable(
+            setScreenList(list.withUnavailable(
                     refusal.map(why -> TerminalText.clean(why).strip())));
         }
         return Effect.NONE;
     }
 
     /**
-     * The agents screen's own keys, once no popup or dialog over it took them. Empty for those {@link AppModel} answers
-     * on every screen, such as the tabs, the help and the filter.
+     * The keys of the agents screen and of the agents tab of a repository, once no popup or dialog over them took them.
+     * Empty for those {@link AppModel} answers on every screen, such as the tabs, the help and the filter.
      */
     Optional<Effect> agentsCommand(Command command, int pageRows) {
         // The question g or J asked about comments not sent holds for the next key only, when that key is the same
@@ -2118,11 +2171,11 @@ final class AgentModel {
             Optional<String> drops = droppedComments(going);
             if (command != going
                     && drops.isPresent()
-                    && agents.list().note().map(Note::text).equals(drops)) {
-                setAgentList(agents.list().withNote(Optional.empty()));
+                    && list().note().map(Note::text).equals(drops)) {
+                setAgentList(list().withNote(Optional.empty()));
             }
         }
-        AgentList list = agents.list();
+        AgentList list = list();
         if (list.proposed().isPresent()) {
             return switch (command) {
                 case QUIT, TOGGLE_HELP -> Optional.empty();
@@ -2141,14 +2194,14 @@ final class AgentModel {
                 default -> Optional.of(Effect.NONE);
             };
         }
-        if (agents.selectedRow().orElse(null) instanceof CloudRow row) {
+        if (runs().selectedRow().orElse(null) instanceof CloudRow row) {
             Optional<Effect> taken = cloudCommand(row, command);
             if (taken.isPresent()) {
                 return taken;
             }
         }
         return switch (command) {
-            case CLOSE_OVERLAY -> Optional.of(closeAgentsOverlay());
+            case CLOSE_OVERLAY -> closeAgentsOverlay();
             case MOVE_UP -> Optional.of(moveAgents(-1));
             case MOVE_DOWN -> Optional.of(moveAgents(1));
             case PAGE_UP -> Optional.of(moveAgents(-pageRows));
@@ -2166,7 +2219,7 @@ final class AgentModel {
             case COPY_SHA -> Optional.of(copyAnswer());
             case REFRESH -> Optional.of(checkAgents());
             case REPLY -> {
-                Optional<AgentQuestion> selected = agents.selected();
+                Optional<AgentQuestion> selected = runs().selected();
                 if (selected.isEmpty()) {
                     yield Optional.of(Effect.NONE);
                 }
@@ -2179,32 +2232,35 @@ final class AgentModel {
 
     Effect checkAgents() {
         long id = host.nextId();
-        setAgentList(agents.list().checking(id));
+        setScreenList(agents.list().checking(id));
         return checkAgents(id);
     }
 
     Effect moveAgents(int delta) {
         stopTyping();
-        setAgentList(agents.list().moved(agents.rows(), delta).withNote(Optional.empty()));
+        setAgentList(list().moved(runs().rows(), delta).withNote(Optional.empty()));
         return Effect.NONE;
     }
 
-    /** Esc: the note goes first, then the keyword, then the screen, back to the one it was opened from. */
-    private Effect closeAgentsOverlay() {
-        AgentList list = agents.list();
+    /**
+     * Esc: the note goes first, then the keyword, then the screen, back to the one it was opened from. The repository
+     * leaves its own tab, so nothing is answered there.
+     */
+    private Optional<Effect> closeAgentsOverlay() {
+        AgentList list = list();
         if (!list.marked().isEmpty()) {
             setAgentList(list.withMarked(Set.of()).withNote(Optional.empty()));
-            return Effect.NONE;
+            return Optional.of(Effect.NONE);
         }
         if (list.note().isPresent()) {
             setAgentList(list.withNote(Optional.empty()));
-            return Effect.NONE;
+            return Optional.of(Effect.NONE);
         }
         if (list.filter().active()) {
             setAgentList(list.withFilter(list.filter().withKeyword("", false)));
-            return Effect.NONE;
+            return Optional.of(Effect.NONE);
         }
-        return leaveAgents();
+        return host.state().agentsTab().isPresent() ? Optional.empty() : Optional.of(leaveAgents());
     }
 
     /**
@@ -2221,33 +2277,32 @@ final class AgentModel {
     /** Enter: the answer of the run under the cursor in the popup, also while it is written. Esc comes back here. */
     Effect openAnswer() {
         stopTyping();
-        if (agents.selectedRow().orElse(null) instanceof CloudRow row) {
-            setAgentList(agents.list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
+        if (runs().selectedRow().orElse(null) instanceof CloudRow row) {
+            setAgentList(list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
             return showCloud(row, Optional.empty());
         }
-        Optional<AgentQuestion> run = agents.selected();
+        Optional<AgentQuestion> run = runs().selected();
         if (run.isEmpty()) {
             return Effect.NONE;
         }
         if (run.get().closing()) {
-            setAgentList(agents.list().withNote(Optional.of(Note.refused(TAB_CLOSING))));
+            setAgentList(list().withNote(Optional.of(Note.refused(TAB_CLOSING))));
             return Effect.NONE;
         }
-        setAgentList(agents.list().withCursor(Optional.of(run.get().id())).withNote(Optional.empty()));
+        setAgentList(list().withCursor(Optional.of(run.get().id())).withNote(Optional.empty()));
         return showRun(run.get());
     }
 
     /** J: what the run under the cursor is about, or a list over its answer when there are several. */
     private Effect openRunLinks() {
-        Optional<AgentQuestion> run = agents.selected();
+        Optional<AgentQuestion> run = runs().selected();
         if (run.isEmpty()) {
             return Effect.NONE;
         }
         TextLinks links =
                 ConversationLinks.listed(run.get(), agents, host.state().open(), host.width());
         if (links.rows().isEmpty()) {
-            setAgentList(agents.list()
-                    .withNote(
+            setAgentList(list().withNote(
                             Optional.of(Note.info("This session is about no issue or pull request, and names none"))));
             return Effect.NONE;
         }
@@ -2256,12 +2311,12 @@ final class AgentModel {
     }
 
     private Effect copyAnswer() {
-        Optional<AgentQuestion> run = agents.selected();
+        Optional<AgentQuestion> run = runs().selected();
         if (run.isEmpty()) {
             return Effect.NONE;
         }
         if (run.get().copied().isEmpty()) {
-            setAgentList(agents.list().withNote(Optional.of(Note.refused("Nothing to copy yet"))));
+            setAgentList(list().withNote(Optional.of(Note.refused("Nothing to copy yet"))));
             return Effect.NONE;
         }
         return new Effect.Copy(run.get().copied(), "the answer");
@@ -2269,11 +2324,14 @@ final class AgentModel {
 
     /**
      * {@code g}: the repository of the run under the cursor, with the agents screen as its home, so Esc comes back here
-     * with the cursor on the run. The repository open already stays as it is.
+     * with the cursor on the run. The repository open already stays as it is, and its own tab is there already.
      */
     private Effect goToRun() {
+        if (host.state().agentsTab().isPresent()) {
+            return Effect.NONE;
+        }
         stopTyping();
-        return switch (agents.selectedRow().orElse(null)) {
+        return switch (runs().selectedRow().orElse(null)) {
             case null -> Effect.NONE;
             case AgentQuestion run -> goTo(run.id(), run.repo(), Optional.of(cloneOf(run)), OptionalInt.empty());
             case CloudRow row ->
@@ -2285,7 +2343,7 @@ final class AgentModel {
     }
 
     private Effect noted(String refusal) {
-        setAgentList(agents.list().withNote(Optional.of(Note.refused(refusal))));
+        setAgentList(list().withNote(Optional.of(Note.refused(refusal))));
         return Effect.NONE;
     }
 
@@ -2297,11 +2355,11 @@ final class AgentModel {
     private Effect goTo(long rowId, RepoRef repo, Optional<Path> known, OptionalInt pull) {
         // Going drops the open pull request: its review's comments not sent yet are asked about once, as Esc does there
         Optional<String> drops = droppedComments(pull.isPresent() ? Command.LINKED : Command.COPILOT);
-        if (drops.isPresent() && !agents.list().note().map(Note::text).equals(drops)) {
-            setAgentList(agents.list().withCursor(Optional.of(rowId)).withNote(Optional.of(Note.refused(drops.get()))));
+        if (drops.isPresent() && !list().note().map(Note::text).equals(drops)) {
+            setAgentList(list().withCursor(Optional.of(rowId)).withNote(Optional.of(Note.refused(drops.get()))));
             return Effect.NONE;
         }
-        setAgentList(agents.list().withCursor(Optional.of(rowId)).withNote(Optional.empty()));
+        setAgentList(list().withCursor(Optional.of(rowId)).withNote(Optional.empty()));
         if (host.state().open() != null && host.state().open().repo().equals(repo)) {
             // Closing the item would drop the result of its change, as Esc there says
             if (host.state()
@@ -2310,7 +2368,7 @@ final class AgentModel {
                     .detail()
                     .flatMap(DetailScreen::running)
                     .isPresent()) {
-                setAgentList(agents.list().withNote(Optional.of(Note.refused(WAIT))));
+                setAgentList(list().withNote(Optional.of(Note.refused(WAIT))));
                 return Effect.NONE;
             }
             if (pull.isPresent()) {
@@ -2328,7 +2386,7 @@ final class AgentModel {
             return Effect.NONE;
         }
         if (host.changeRunsInOpenRepo()) {
-            setAgentList(agents.list().withNote(Optional.of(Note.refused(WAIT))));
+            setAgentList(list().withNote(Optional.of(Note.refused(WAIT))));
             return Effect.NONE;
         }
         OpenRepo open = OpenRepo.of(repo, host.localClone(repo).or(() -> known), cloneRoot);
@@ -2367,8 +2425,7 @@ final class AgentModel {
                                     ? "GitHub names no branch for this task yet: r checks again"
                                     : "It does not run: there is nothing to stop");
         }
-        setAgentList(agents.list()
-                .withCursor(Optional.of(row.id()))
+        setAgentList(list().withCursor(Optional.of(row.id()))
                 .withNote(Optional.empty())
                 .withProposed(
                         Optional.of(new AgentList.Proposal(AgentList.Change.STOP, row.id(), List.of(), List.of(row)))));
@@ -2378,9 +2435,10 @@ final class AgentModel {
     /** GitHub ends the run a few seconds after it accepts, so the row is read again shortly after. */
     Effect onCloudStopped(Optional<String> failure) {
         if (failure.isPresent()) {
-            return noted("Copilot was not stopped: " + failure.get());
+            say(cloudChangedOn, Note.refused("Copilot was not stopped: " + failure.get()));
+            return Effect.NONE;
         }
-        setAgentList(agents.list().withNote(Optional.of(Note.info("GitHub is stopping Copilot"))));
+        say(cloudChangedOn, Note.info("GitHub is stopping Copilot"));
         cloudPolls = CLOUD_POLLS;
         return new Effect.WaitCloud(cloudRead, CLOUD_SOON);
     }
@@ -2390,7 +2448,7 @@ final class AgentModel {
             return noted(CLOUD_READ_ONLY);
         }
         Effect read = openCloudPull(row);
-        if (host.state().screen() == Screen.REPOSITORY) {
+        if (host.state().pullOpen()) {
             host.composeFollowUp();
         }
         return read;
@@ -2401,6 +2459,13 @@ final class AgentModel {
         Optional<CloudRun.Pull> pull = row.run().pull();
         if (pull.isEmpty()) {
             return noted("This session has no pull request");
+        }
+        if (host.state().agentsTab().isPresent()) {
+            if (host.changeRunsInOpenRepo()) {
+                return noted(WAIT);
+            }
+            setAgentList(list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
+            return host.openLinkedPull(pull.get().ref());
         }
         return goTo(
                 row.id(),
@@ -2447,7 +2512,7 @@ final class AgentModel {
             return closeAgentPopup();
         }
         CloudRow row = found.get();
-        if (host.state().screen() != Screen.AGENTS) {
+        if (!host.state().onAgents()) {
             switch (command) {
                 case LINKED -> {
                     return row.run().pull().isPresent() ? openPullOver(row, false) : Effect.NONE;
@@ -2586,12 +2651,13 @@ final class AgentModel {
             return Effect.NONE;
         }
         // The first row is under the cursor until a key moves it: a row that comes before must not take its place
-        Optional<Long> cursor =
-                agents.list().cursor().or(() -> agents.selectedRow().map(AgentRow::id));
+        pinCursors();
         agents = agents.withCloud(agents.cloud().found(found, host::nextId));
-        Set<Long> marks = new HashSet<>(agents.list().marked());
-        marks.retainAll(agents.allRows().stream().map(AgentRow::id).toList());
-        setAgentList(agents.list().withCursor(cursor).withMarked(marks));
+        eachList(runs -> {
+            Set<Long> marks = new HashSet<>(runs.list().marked());
+            marks.retainAll(runs.allRows().stream().map(AgentRow::id).toList());
+            return runs.list().withMarked(marks);
+        });
         boolean listed = awaitedTask.isPresent()
                 && agents.cloud().all().stream()
                         .anyMatch(row -> !row.review()
@@ -2606,6 +2672,11 @@ final class AgentModel {
                 : Effect.NONE;
     }
 
+    private void pinCursors() {
+        eachList(runs -> runs.list()
+                .withCursor(runs.list().cursor().or(() -> runs.selectedRow().map(AgentRow::id))));
+    }
+
     private void beginCloud(long id) {
         cloudRead = id;
         agents = agents.withCloud(
@@ -2618,19 +2689,17 @@ final class AgentModel {
 
     void onCloudProgress(long id, CloudRuns page) {
         if (currentCloud(id) && agents.cloud().loading()) {
-            Optional<Long> cursor =
-                    agents.list().cursor().or(() -> agents.selectedRow().map(AgentRow::id));
+            pinCursors();
             agents = agents.withCloud(agents.cloud().progress(page, host::nextId));
-            setAgentList(agents.list().withCursor(cursor));
         }
     }
 
     private boolean canPollCloud() {
         return cloudPolls > 0
-                && host.state().screen() == Screen.AGENTS
+                && host.state().onAgents()
                 && agents.cloud().failure().isEmpty()
                 && (awaitedTask.isPresent()
-                        || agents.rows().stream().anyMatch(row -> row instanceof CloudRow cloud && cloud.running()));
+                        || runs().rows().stream().anyMatch(row -> row instanceof CloudRow cloud && cloud.running()));
     }
 
     Effect onCloudPoll(long id) {
@@ -2638,7 +2707,7 @@ final class AgentModel {
             return Effect.NONE;
         }
         // The rows must not change under a question about them: look again later
-        if (agents.list().proposed().isPresent()) {
+        if (list().proposed().isPresent()) {
             return new Effect.WaitCloud(id, CLOUD_POLL);
         }
         cloudPolls--;
@@ -2656,16 +2725,18 @@ final class AgentModel {
                     .isPresent()) {
                 closeAgentPopup();
             }
-            Set<Long> marks = new HashSet<>(agents.list().marked());
-            marks.retainAll(agents.runs().stream().map(AgentQuestion::id).toList());
-            AgentList list = agents.list()
-                    .withMarked(marks)
-                    .withCursor(
-                            agents.list().cursor().filter(id -> agents.run(id).isPresent()));
-            if (list.proposed().filter(change -> !change.hidden().isEmpty()).isPresent()) {
-                list = list.withProposed(Optional.empty());
-            }
-            setAgentList(list);
+            eachList(runs -> {
+                AgentList list = runs.list();
+                Set<Long> marks = new HashSet<>(list.marked());
+                marks.retainAll(agents.runs().stream().map(AgentQuestion::id).toList());
+                list = list.withMarked(marks)
+                        .withCursor(list.cursor().filter(id -> agents.run(id).isPresent()));
+                return list.proposed()
+                                .filter(change -> !change.hidden().isEmpty())
+                                .isPresent()
+                        ? list.withProposed(Optional.empty())
+                        : list;
+            });
         }
         cloudLogin = login;
     }
@@ -2700,15 +2771,14 @@ final class AgentModel {
 
     /** The rows stay hidden for this session. */
     public void onHiddenUnsaved(String message) {
-        noted("Removed for this session only, as it could not be saved: " + message);
+        say(cloudChangedOn, Note.refused("Removed for this session only, as it could not be saved: " + message));
     }
 
     private Effect proposeHiding(CloudRow row) {
         if (!row.removable()) {
             return noted("It still runs on GitHub: it can be removed from the list once it ended");
         }
-        setAgentList(agents.list()
-                .withCursor(Optional.of(row.id()))
+        setAgentList(list().withCursor(Optional.of(row.id()))
                 .withNote(Optional.empty())
                 .withProposed(Optional.of(
                         new AgentList.Proposal(AgentList.Change.REMOVE, row.id(), List.of(), List.of(row)))));
@@ -2718,7 +2788,7 @@ final class AgentModel {
     private Effect hide(List<CloudRow> rows) {
         Set<Long> gone = new HashSet<>();
         rows.forEach(row -> gone.add(row.id()));
-        Optional<Long> cursor = cursorWithout(gone);
+        leaving(gone);
         agents = agents.withCloud(agents.cloud().hiding(rows));
         List<String> tasks = rows.stream()
                 .filter(CloudRow::deletable)
@@ -2727,7 +2797,7 @@ final class AgentModel {
         String said = tasks.isEmpty()
                 ? "Removed " + sessions(rows.size()) + " from the list · kept on GitHub"
                 : "Deleting " + tasks(tasks.size()) + " on GitHub";
-        setAgentList(agents.list().withCursor(cursor).withNote(Optional.of(Note.info(said))));
+        setAgentList(list().withNote(Optional.of(Note.info(said))));
         // What becomes of a task is saved once GitHub answered
         return Effect.all(
                 tasks.size() == rows.size() ? Effect.NONE : saveHidden(),
@@ -2749,11 +2819,12 @@ final class AgentModel {
                 .map(id -> CloudRun.Kind.TASK.name() + ":" + id)
                 .forEach(deleted::add);
         if (refused.isEmpty()) {
-            setAgentList(
-                    agents.list().withNote(Optional.of(Note.info("Deleted " + tasks(taskIds.size()) + " on GitHub"))));
+            say(cloudChangedOn, Note.info("Deleted " + tasks(taskIds.size()) + " on GitHub"));
         } else {
-            noted("Removed from the list only, as GitHub did not delete " + tasks(refused.size()) + ": "
-                    + refused.values().iterator().next());
+            say(
+                    cloudChangedOn,
+                    Note.refused("Removed from the list only, as GitHub did not delete " + tasks(refused.size()) + ": "
+                            + refused.values().iterator().next()));
         }
         return saveHidden();
     }
@@ -2765,10 +2836,10 @@ final class AgentModel {
     }
 
     /** The cursor once the rows {@code gone} leave: on its row, else on the next one left, or the last. */
-    private Optional<Long> cursorWithout(Set<Long> gone) {
-        List<AgentRow> rows = agents.rows();
-        Optional<Long> at = agents.list().cursor();
-        Optional<AgentRow> selected = agents.selectedRow();
+    private static Optional<Long> cursorWithout(AgentRuns runs, Set<Long> gone) {
+        List<AgentRow> rows = runs.rows();
+        Optional<Long> at = runs.list().cursor();
+        Optional<AgentRow> selected = runs.selectedRow();
         if (selected.filter(row -> gone.contains(row.id())).isEmpty()) {
             return at;
         }
@@ -2806,14 +2877,14 @@ final class AgentModel {
 
     private Effect markAgents(boolean all) {
         stopTyping();
-        AgentList list = agents.list().withNote(Optional.empty());
+        AgentList list = list().withNote(Optional.empty());
         Set<Long> marks = new HashSet<>(list.marked());
         if (all) {
             Set<Long> ended = new HashSet<>();
-            agents.rows().stream().filter(AgentRow::removable).forEach(run -> ended.add(run.id()));
+            runs().rows().stream().filter(AgentRow::removable).forEach(run -> ended.add(run.id()));
             marks = marks.equals(ended) ? Set.of() : ended;
-        } else if (agents.selectedRow().isPresent()) {
-            AgentRow run = agents.selectedRow().get();
+        } else if (runs().selectedRow().isPresent()) {
+            AgentRow run = runs().selectedRow().get();
             if (!marks.remove(run.id())) {
                 if (!run.removable()) {
                     setAgentList(list.withNote(Optional.of(Note.refused("Only finished runs can be marked"))));
@@ -2845,17 +2916,17 @@ final class AgentModel {
      */
     private Effect proposeAgents(AgentList.Change change) {
         stopTyping();
-        Optional<AgentRow> selected = agents.selectedRow();
+        Optional<AgentRow> selected = runs().selectedRow();
         if (selected.isEmpty()) {
             return Effect.NONE;
         }
-        AgentList list = agents.list().withCursor(Optional.of(selected.get().id()));
+        AgentList list = list().withCursor(Optional.of(selected.get().id()));
         if (change == AgentList.Change.REMOVE && cleanup.isPresent()) {
             setAgentList(list.withNote(Optional.of(cleanup.get().summary())));
             return Effect.NONE;
         }
         if (change == AgentList.Change.REMOVE && !list.marked().isEmpty()) {
-            List<AgentRow> marked = agents.rows().stream()
+            List<AgentRow> marked = runs().rows().stream()
                     .filter(each -> list.marked().contains(each.id()) && each.removable())
                     .toList();
             List<AgentQuestion> targets = marked.stream()
@@ -2902,8 +2973,11 @@ final class AgentModel {
      * left alone; a run that ended meanwhile has nothing to stop.
      */
     private Effect confirmAgents(AgentList.Proposal proposal) {
-        AgentList list = agents.list().withProposed(Optional.empty());
+        AgentList list = list().withProposed(Optional.empty());
         setAgentList(list);
+        if (!proposal.hidden().isEmpty()) {
+            cloudChangedOn = host.state().agentsTab();
+        }
         if (proposal.change() == AgentList.Change.REMOVE) {
             setAgentList(list.withMarked(Set.of()));
             Effect hiding = proposal.hidden().isEmpty() ? Effect.NONE : hide(proposal.hidden());
@@ -2972,38 +3046,47 @@ final class AgentModel {
                 waiting.add(run.id());
                 closes.add(new Effect.CleanTask(run.id(), run.task().get()));
             } else {
-                removeRun(run, agents.list(), "Removed the answer about " + run.subject());
+                removeRun(run, "Removed the answer about " + run.subject());
                 removed++;
             }
         }
         int skipped = targets.size() - removed - closes.size();
         if (targets.size() > 1 || skipped > 0 || cleanupAfterMerge) {
-            reportCleanup(new AgentCleanup(Set.copyOf(waiting), removed, skipped, 0, 0));
+            reportCleanup(new AgentCleanup(host.state().agentsTab(), Set.copyOf(waiting), removed, skipped, 0, 0));
             if (skipped > 0) {
                 noteInRun("The conversation changed, so it was kept");
             }
         } else if (closes.stream().anyMatch(Effect.RemoveTask.class::isInstance)) {
-            setAgentList(agents.list().withNote(Optional.of(Note.info("Removing its worktree"))));
+            setAgentList(list().withNote(Optional.of(Note.info("Removing its worktree"))));
             noteInRun("Removing its worktree");
         } else if (targets.stream().anyMatch(AgentQuestion::tabOpen)) {
-            setAgentList(agents.list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
+            setAgentList(list().withNote(Optional.of(Note.info("Closing its Herdr tab"))));
             noteInRun("Closing its Herdr tab");
         }
         return Effect.all(closes);
     }
 
-    /** The run off the list; the cursor on it goes to the next run, or to the one before the last. */
-    private void removeRun(AgentQuestion run, AgentList list, String said) {
-        Optional<Long> cursor = cursorWithout(Set.of(run.id()));
+    /** A recovery started before a deletion may still contain its tab. */
+    private void dropRecovery() {
+        setScreenList(agents.list().checking(0));
+    }
+
+    /** The run off every list; the cursor on it goes to the next run, or to the one before the last. */
+    private void removeRun(AgentQuestion run, String said) {
+        leaving(Set.of(run.id()));
         if (agents.popup().orElse(null) instanceof AgentPopup.Showing showing && showing.runId() == run.id()) {
             closeAgentPopup();
         }
-        if (list.marked().contains(run.id())) {
-            Set<Long> marks = new HashSet<>(list.marked());
-            marks.remove(run.id());
-            list = list.withMarked(marks);
-        }
         agents = agents.without(run.id());
-        setAgentList(list.withCursor(cursor).withNote(Optional.of(Note.info(said))));
+        say(Optional.of(run.repo()), Note.info(said));
+    }
+
+    /** Takes the cursor and the marks of every list off the rows {@code gone}, just before these go. */
+    private void leaving(Set<Long> gone) {
+        eachList(runs -> {
+            Set<Long> marks = new HashSet<>(runs.list().marked());
+            marks.removeAll(gone);
+            return runs.list().withCursor(cursorWithout(runs, gone)).withMarked(marks);
+        });
     }
 }

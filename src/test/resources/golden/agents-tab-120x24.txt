@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents 2            v1.2.3
+╭ Agents 3 · 2 running · ⋯ GitHub · keeps 20 ──────────────────────────────────────────────────────────────────────────╮
+│   ⋯ starting  Claude Code read   octocat/gh-luna           Which tests cover the doctor?                        7:00 │
+│   ⋯ starting  Claude Code read   octocat/gh-luna           Where are GitHub's errors mapped to a message?       8:00 │
+│ › ✓ done      Claude Code read   octocat/gh-luna           How is gh-luna built and tested?                       6m │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ How is gh-luna built and tested?                                                                                     │
+│ Claude Code · octocat/gh-luna · /work/gh-luna                                                                        │
+│ ✓ Answered in 3:00                                                                                                   │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ✓ Claude Code answered about octocat/gh-luna-docs · ; reads it
+  enter  answer  esc  back  del  remove  space  mark  ctrl+a  mark ended  ?  help  q  quit          ⋯ 2 agents  ✓ 12:51

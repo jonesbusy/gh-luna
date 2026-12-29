@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 2  Issues 1  Actions  Releases  Agents
 ╭ Pull requests 2 · with closed ───────────────────────────────────────────────╮
 │ › ● #42    Add the thing              alice     feature        open      11d │
 │   ◆ #40    Old change                 alice     feature        merged    now │

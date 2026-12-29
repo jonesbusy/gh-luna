@@ -140,4 +140,26 @@ final class AgentFixtures {
         editing(model, List.of(AgentKind.CLAUDE));
         return asked(model, question);
     }
+
+    /** {@code question} asked with {@code n} about the clone of {@code repo}, from the agents screen and back. */
+    static long askedIn(AppModel model, String repo, String question) {
+        LocalClone clone = CloneFixtures.local(repo);
+        model.onLocals(model.state().picker().requestId(), List.of(clone));
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.FORK);
+        model.update(Command.HOME);
+        while (!((AgentPopup.Picking) model.state().agents().popup().orElseThrow())
+                .selected()
+                .orElseThrow()
+                .folder()
+                .equals(clone.path())) {
+            model.update(Command.MOVE_DOWN);
+        }
+        Effect.FindAgents find = (Effect.FindAgents) model.update(Command.OPEN);
+        model.agents().onAgentsFound(find.requestId(), AgentLookup.found(List.of(AgentKind.CLAUDE), trusted(), false));
+        long id = asked(model, question).runId();
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        return id;
+    }
 }

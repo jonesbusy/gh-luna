@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
 │ │ ✓ Answered in 0:00 · in a Herdr tab                                      │ │
 │ │ Conversation of 2 questions                                              │ │

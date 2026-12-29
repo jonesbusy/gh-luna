@@ -1,4 +1,4 @@
- ◆ octocat/gh...    Overview   Pulls   Issues   Actions   Releases   Discuss 5
+ ◆ octocat/...    Overview  Pulls  Issues  Actions  Releases  Agents  Discuss 5
 ╭ Discussions 5 ───────────────────────────────────────────────────────────────╮
 │            title               category    state       comments upvotes  age │
 │   ● #90    Welcome to the d... Announce... pinned             0       6   3d │

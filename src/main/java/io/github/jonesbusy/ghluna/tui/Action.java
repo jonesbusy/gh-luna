@@ -120,6 +120,8 @@ public sealed interface Action {
         TAB_ISSUES,
         TAB_ACTIONS,
         TAB_RELEASES,
+        /** A click on the agents tab of a repository: ; shows the runs of every repository. */
+        TAB_AGENTS,
         /** 6: the discussions tab, on a repository that has them. */
         TAB_DISCUSSIONS,
         /** O: copies to the clipboard the link o would open, or in a release the download link of the chosen file. */

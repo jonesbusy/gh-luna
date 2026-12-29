@@ -206,10 +206,10 @@ public record RepoWork(
         });
     }
 
-    /** The filter of the list on the current tab. The overview has none, so it is left as it is. */
+    /** The filter of the list on the current tab. The overview has none, and {@link AgentState} keeps that of the agents. */
     public RepoWork withFilter(ListFilter value) {
         return switch (section) {
-            case OVERVIEW -> this;
+            case OVERVIEW, AGENTS -> this;
             case DISCUSSIONS -> withDiscussions(discussions.withFilter(value));
             case ACTIONS -> withActions(actions.withFilter(value));
             case RELEASES -> withReleases(releases.withFilter(value));
@@ -296,25 +296,25 @@ public record RepoWork(
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
     public Optional<Pane> pane() {
         return switch (section) {
-            case OVERVIEW, ACTIONS, RELEASES, DISCUSSIONS -> Optional.empty();
+            case OVERVIEW, ACTIONS, RELEASES, AGENTS, DISCUSSIONS -> Optional.empty();
             case PULLS -> Optional.of(pulls());
             case ISSUES -> Optional.of(issues());
         };
     }
 
-    /** The keyword of the list on the current tab, or empty on the overview. */
+    /** The keyword of the list on the current tab, or empty on the overview and the agents tab, whose keyword {@link AgentState} keeps. */
     public Optional<ListFilter> filter() {
         return switch (section) {
             case ACTIONS -> Optional.of(actions.filter());
             case RELEASES -> Optional.of(releases.filter());
             case DISCUSSIONS -> Optional.of(discussions.filter());
-            case OVERVIEW, PULLS, ISSUES -> pane().map(Pane::filter);
+            case OVERVIEW, PULLS, ISSUES, AGENTS -> pane().map(Pane::filter);
         };
     }
 
     public RepoWork moved(int delta) {
         return switch (section) {
-            case OVERVIEW -> this;
+            case OVERVIEW, AGENTS -> this;
             case PULLS -> copy(next -> next.pullList = pullList.withPane(pulls().moved(delta)));
             case ISSUES -> copy(next -> next.issueList = issueList.withPane(issues().moved(delta)));
             case ACTIONS -> withActions(actions.moved(delta));

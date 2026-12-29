@@ -312,6 +312,26 @@ public record AppState(
         AGENTS
     }
 
+    /** The repository whose agents tab is on screen, if one is. */
+    Optional<RepoRef> agentsTab() {
+        return screen == Screen.REPOSITORY
+                        && open != null
+                        && open.work().section() == Section.AGENTS
+                        && !open.work().detailOpen()
+                ? Optional.of(open.repo())
+                : Optional.empty();
+    }
+
+    /** Whether a list of agents is on screen: the agents screen, or the agents tab of a repository. */
+    boolean onAgents() {
+        return screen == Screen.AGENTS || agentsTab().isPresent();
+    }
+
+    /** The runs of the list on screen: every repository's, but on the agents tab of one. */
+    AgentRuns agentRuns() {
+        return agents.within(agentsTab());
+    }
+
     /** The popup over the open pull request or issue that the keys go to, if any. */
     public Optional<PullPopup> detailPopup() {
         if (screen != Screen.REPOSITORY || open == null) {
@@ -549,13 +569,15 @@ public record AppState(
                 || detailPopup().orElse(null) instanceof PullPopup.Transfer) {
             return true;
         }
+        if (onAgents()) {
+            return agentRuns().list().typing();
+        }
         return switch (screen) {
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
             case FEED -> feed.typing();
-            case PROFILE -> false;
-            case AGENTS -> agents.list().typing();
+            case PROFILE, AGENTS -> false;
             case REPOSITORY ->
                 open != null
                         && !open.work().detailOpen()

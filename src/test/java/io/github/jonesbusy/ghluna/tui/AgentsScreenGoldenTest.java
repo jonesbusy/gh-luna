@@ -189,4 +189,34 @@ class AgentsScreenGoldenTest {
                         .filter(AgentQuestion::running)
                         .count());
     }
+
+    @Test
+    void theTabOfARepositoryWithNothingAsked() throws IOException {
+        AppModel model = overview();
+        AgentFixtures.askedIn(model, "acme/api", "Asked elsewhere?");
+        model.update(Command.TAB_AGENTS);
+        assertFrame("agents-tab-empty-80x24.txt", model.state(), 80, 24);
+    }
+
+    /** The agents screen's list under the header of the repository, the runs of another one left out. */
+    @Test
+    void theTabOfARepository() throws IOException {
+        AgentFixtures.MovingClock clock = new AgentFixtures.MovingClock(TestClock.NOW.minus(Duration.ofMinutes(9)));
+        AppModel model = overview(clock);
+        long done = ask(model, clock, "How is gh-luna built and tested?");
+        ask(model, clock, "Where are GitHub's errors mapped to a message?");
+        long other = AgentFixtures.askedIn(model, "octocat/gh-luna-docs", "Which pages are out of date?");
+        ask(model, clock, "Which tests cover the doctor?");
+        model.agents().onAgentEvents(done, List.of(new AgentEvent.TextAdded("Maven."), new AgentEvent.Done()));
+        model.agents().onAgentEvents(other, List.of(new AgentEvent.TextAdded("None."), new AgentEvent.Done()));
+        clock.set(TestClock.NOW);
+        assertFrame("agents-tab-elsewhere-80x24.txt", model.state(), 80, 24);
+        model.update(Command.TAB_AGENTS);
+        assertFrame("agents-tab-80x24.txt", model.state(), 80, 24);
+        assertFrame("agents-tab-120x24.txt", model.state(), 120, 24);
+        assertFrame("agents-tab-60x16.txt", model.state(), 60, 16);
+        model.update(Command.HOME);
+        model.update(Command.CLOSE);
+        assertFrame("agents-tab-stop-80x24.txt", model.state(), 80, 24);
+    }
 }

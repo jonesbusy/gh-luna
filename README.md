@@ -153,7 +153,8 @@ confirm it.
   [ask about a review thread](docs/features.md#ask-about-a-review-thread).
 - **Explain or fix a failed job** with `:` in its log: Read-only gives the likely cause, Write fixes it in a new
   worktree. The agent gets the end of the failed step's log. See [failed jobs](docs/features.md#start-from-a-failed-job).
-- **Follow the agents:** the issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it
+- **Follow the agents:** each repository has an Agents tab with its runs alone, which counts those that go from any
+  of its tabs. The issues and pull requests tabs mark what an agent works on (`⋯ agent`, or `? agent` when it
   needs you). `J` goes from an issue or a pull request to its agent session or Copilot's task on GitHub, and back. See
   [sessions, issues and pull requests](docs/features.md#sessions-issues-and-pull-requests). The worktrees (`Y`) and the
   branch picker (`b`) show the agent in each one, and keep those where one works or needs you. See
@@ -245,7 +246,7 @@ Then:
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | On an open issue or its row, choose Copilot cloud to assign it on GitHub (`Ctrl+S` proposes, `Enter` confirms). In a clone, ask a local agent about the repository from its overview, the row under the cursor of the pull requests and issues tabs, an open issue, PR or its diff, or the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). The status bar shows it where it works; elsewhere it does nothing |
-| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, and the Copilot tasks and reviews you started on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write |
+| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, and the Copilot tasks and reviews you started on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write. A repository’s own Agents tab (`Tab` or a click) lists its runs alone, with the same keys |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `6` | Overview, pull requests, issues, actions, releases, discussions |
 | `/` / `S` | Filter / sort |

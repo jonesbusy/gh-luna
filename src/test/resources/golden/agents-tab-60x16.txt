@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues  Actions  Releases  Agents 2
+╭ Agents 3 · 2 running · ⋯ GitHub · keeps 20 ──────────────╮
+│   ⋯ starting  octocat/gh... Which tests cove...     7:00 │
+│   ⋯ starting  octocat/gh... Where are GitHub...     8:00 │
+│ › ✓ done      octocat/gh... How is gh-luna b...       6m │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Run ─────────────────────────────────────────────────────╮
+│ How is gh-luna built and tested?                         │
+│ Claude Code · octocat/gh-luna · /work/gh-luna            │
+│ ✓ Answered in 3:00                                       │
+╰──────────────────────────────────────────────────────────╯
+ ✓ Claude Code answered about octocat/gh-luna-docs · ; r...
+  enter  answer  esc  back  ?  help  q  quit            ⋯2 ✓

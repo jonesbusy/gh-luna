@@ -92,6 +92,11 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
     }
 
     @Override
+    public boolean in(RepoRef wanted) {
+        return run.repo().filter(wanted::equals).isPresent();
+    }
+
+    @Override
     public String subject() {
         return run.repo().map(RepoRef::fullName).orElse("no repository");
     }

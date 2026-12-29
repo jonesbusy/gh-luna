@@ -3,7 +3,7 @@
 │ › ● #42 │↑ ↓ j k J K Move; J links, K relationships, S [ ] stack   │      3h │
 │   ● #43 │PgUp PgDn   Page, or dashboard tile; Home End: first, last│      3h │
 │   ● #5  │← →         Fold or unfold a group or folder              │s     3h │
-╰─────────│tab         Next tab; shift+tab goes back                 │─────────╯
+╰─────────│tab         Next tab (agents too); shift+tab goes back    │─────────╯
 ╭ Review r│1 to 6      Overview … releases; discussions, if enabled  │─────────╮
 │ None    │d N F ; p   Dashboard, inbox, feed, agents, repositories  │         │
 ╰─────────│esc         Close, or leave a repository (back home)      │─────────╯

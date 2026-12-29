@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents 1
 ╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
 │ │ ⋯ Working · 0:42 · searching GhLunaCommand · background                  │ │
 │ │ Q  How is gh-luna built and tested?                                      │ │

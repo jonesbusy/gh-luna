@@ -1,4 +1,4 @@
- ◆ oc...    Overview   Pulls   Issues   Actions   Releases
+ ◆  Overview  Pulls  Issues  Actions  Releases  Agents
 ╭ ╭ Security advisory GHSA-abcd-efgh-ijkl ───────────────╮─╮
 │ │ ✗ critical · published 10d ago · created 1mo ago...  │ │
 │ │ Path traversal in the archive reader                 │ │

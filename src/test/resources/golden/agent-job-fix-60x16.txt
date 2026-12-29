@@ -1,4 +1,4 @@
- ◆  Overview   Pulls   Issues   Actions 3   Releases
+ ◆  Overview  Pulls  Issues  Actions 3  Releases  Agents
 ╭ ╭ Fix a failed job with Claude Code · octocat/gh-luna ─╮─╮
 │ │ Job    test · failed at Run ./mvnw verify            │ │
 │ │ Mode   ○ Read-only: explain  ● Write: fix            │ │

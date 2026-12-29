@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.ItemRef;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.util.Optional;
 
 /** A row of the agents screen, wherever the work runs: on this machine, or on GitHub. */
@@ -23,6 +24,8 @@ public sealed interface AgentRow permits AgentQuestion, CloudRow {
 
     /** {@code owner/name}. */
     String subject();
+
+    boolean in(RepoRef repo);
 
     /** Who works on it, as the row names it. */
     String agentName();

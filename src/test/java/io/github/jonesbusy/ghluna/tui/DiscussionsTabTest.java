@@ -74,7 +74,7 @@ class DiscussionsTabTest {
         model.update(Command.PREVIOUS_TAB);
         assertEquals(Section.DISCUSSIONS, section(model));
         model.update(Command.PREVIOUS_TAB);
-        assertEquals(Section.RELEASES, section(model));
+        assertEquals(Section.AGENTS, section(model));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "discussions")));
         model.update(Command.NEXT_TAB);
         assertEquals(Section.DISCUSSIONS, section(model));
@@ -88,7 +88,7 @@ class DiscussionsTabTest {
             assertSame(Effect.NONE, model.update(Command.TAB_DISCUSSIONS));
             assertEquals(Section.OVERVIEW, section(model));
             model.update(Command.PREVIOUS_TAB);
-            assertEquals(Section.RELEASES, section(model), "Shift+Tab skips it");
+            assertEquals(Section.AGENTS, section(model), "Shift+Tab skips it");
             assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("tab", "overview")));
             model.update(Command.NEXT_TAB);
             assertEquals(Section.OVERVIEW, section(model), "Tab skips it");
@@ -296,9 +296,9 @@ class DiscussionsTabTest {
     }
 
     @Test
-    void theSixTabsFitTheHeader() {
+    void everyTabFitsTheHeader() {
         AppModel model = onManyDiscussions();
-        String[] all = {"Overview", "Pulls", "Issues", "Actions", "Releases", "Discuss"};
+        String[] all = {"Overview", "Pulls", "Issues", "Actions", "Releases", "Agents", "Discuss"};
         for (int width : new int[] {60, 80}) {
             String header = ScreensGoldenTest.frame(model, width, 24)
                     .lines()

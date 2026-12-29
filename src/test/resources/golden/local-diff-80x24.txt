@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 2   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 2  Issues 1  Actions  Releases  Agents
 ╭ ╭ Local changes ───────────────────────────────────────────────────────────╮─╮
 │ │ Against the last commit · 2 files · +3 -1                                │ │
 │ │ M README.md +1 -1                                                        │ │

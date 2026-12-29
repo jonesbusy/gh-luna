@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions 3   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions 3  Releases  Agents
 ╭ ╭ test ────────────────────────────────────────────────────────────────────╮─╮
 │ │ in progress · following · the log opens once the job finishes            │ │
 │ │ ✓ Set up job  2s                                                         │ │

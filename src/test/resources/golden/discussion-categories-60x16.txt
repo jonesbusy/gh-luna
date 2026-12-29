@@ -1,4 +1,4 @@
- Overview   Pulls   Issues   Actions   Releases   Discuss
+Overview Pulls Issues Actions Releases Agents Discuss
 ╭ Discussions 5 ───────────────────────────────────────────╮
 │            title                        state        age │
 │ › ● #90    Welcome to the discussions   pinned        3d │

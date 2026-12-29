@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Activity ────────────────────────────────────────────────────────────────╮─╮
 │ │ Week  Month  Year  All                                                   │ │
 │ │ 70 commits in the last week, credited to 21 people                       │ │

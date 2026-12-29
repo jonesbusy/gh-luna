@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Security advisory GHSA-mnop-qrst-uvwx ───────────────────────────────────╮─╮
 │ │ ! medium · triage · created 3d ago · updated 1d ago                      │ │
 │ │ Path traversal in the archive reader                                     │ │

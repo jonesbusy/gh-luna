@@ -1,4 +1,4 @@
- ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases                       v1.2.3
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents              v1.2.3
 ╭ Local cl╭ Activity ────────────────────────────────────────────────────────────────────────────────────────╮ GitHub ─╮
 │ Path    │ Week  Month  Year  All                                                                           │         │
 │ Branch  │ 1,534 commits in the last year, credited to 21 people                                            │         │

@@ -1,4 +1,4 @@
- ◆  Overview   Pulls   Issues 1   Actions   Releases
+ ◆  Overview  Pulls  Issues 1  Actions  Releases  Agents 1
 ╭ Issues 1 ────────────────────────────────────────────────╮
 │ › ● #7     ⋯ Crash on start      bug       open      11d │
 │                                                          │

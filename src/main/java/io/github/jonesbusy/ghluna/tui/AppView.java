@@ -277,7 +277,7 @@ public final class AppView {
             case PICKER -> picker(state.picker(), bodyRows, inner);
             case REPOSITORY -> repository(state, bodyRows, width, now);
             case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> agentView.agentsScreen(state.agents(), bodyRows, inner, now);
+            case AGENTS -> agentView.agentsScreen(state.agentRuns(), bodyRows, inner, now);
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
         running.forEach(line -> parts.add(lineElement(line)));
@@ -585,25 +585,33 @@ public final class AppView {
         if (state.screen() == Screen.REPOSITORY) {
             RepoWork work = state.open().work();
             List<Section> shown = Section.shown(state.open().info());
-            tabs = repositoryTabs(work, shown, false, TabCounts.ALL);
+            long running =
+                    state.agents().within(Optional.of(state.open().repo())).running();
+            tabs = repositoryTabs(work, shown, running, false, TabCounts.ALL);
             // The repository's name keeps some room: the tabs take their short labels first, then the brand gives up
-            // its name, and last only the tab on screen keeps its count
+            // its name, then the gaps between the tabs go, and last only the tab on screen keeps its count
             int wanted = Math.min(NAME_ROOM, CharWidth.of(state.open().repo().fullName()));
-            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
-                tabs = repositoryTabs(work, shown, true, TabCounts.ALL);
+            if (nameRoom(width, brand, tabs) < wanted) {
+                tabs = repositoryTabs(work, shown, running, true, TabCounts.ALL);
             }
-            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
+            if (nameRoom(width, brand, tabs) < wanted) {
                 brand = " ◆ ";
             }
-            if (width - CharWidth.of(brand) - Line.from(tabs).width() - 3 < wanted) {
-                tabs = repositoryTabs(work, shown, true, TabCounts.ACTIVE);
+            if (nameRoom(width, brand, tabs) < wanted) {
+                tabs = closer(tabs);
             }
-            // Six tabs on a very narrow terminal: the last count goes, then the brand
+            if (nameRoom(width, brand, tabs) < Math.min(wanted, SHORT_NAME_ROOM)) {
+                tabs = closer(repositoryTabs(work, shown, running, true, TabCounts.ACTIVE));
+            }
+            // On a very narrow terminal the last count goes, then the brand, then the space inside the tabs
             if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
-                tabs = repositoryTabs(work, shown, true, TabCounts.NONE);
+                tabs = closer(repositoryTabs(work, shown, running, true, TabCounts.NONE));
             }
             if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
                 brand = "";
+            }
+            if (width < Line.from(tabs).width()) {
+                tabs = repositoryTabs(work, shown, running, true, TabCounts.TIGHT);
             }
         } else {
             tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
@@ -652,29 +660,52 @@ public final class AppView {
     /** Room the repository's name keeps in the header before the tabs take their short labels. */
     private static final int NAME_ROOM = 24;
 
-    /** Which tabs of a repository show their count. */
+    /** What the name keeps once only the counts are left to give up: they matter more than the end of a long name. */
+    private static final int SHORT_NAME_ROOM = 12;
+
+    private static int nameRoom(int width, String brand, List<Span> tabs) {
+        return width - CharWidth.of(brand) - Line.from(tabs).width() - 3;
+    }
+
+    /** {@code tabs} without the gaps between them: the space inside each still parts them. */
+    private static List<Span> closer(List<Span> tabs) {
+        return tabs.stream().filter(span -> !span.content().equals(" ")).toList();
+    }
+
+    /** Which tabs of a repository show their count. Agents that run always show theirs: they may need the user. */
     private enum TabCounts {
         ALL,
         ACTIVE,
-        NONE
+        NONE,
+        /** As {@link #NONE}, with no space around the labels. */
+        TIGHT
     }
 
-    private List<Span> repositoryTabs(RepoWork work, List<Section> shown, boolean compact, TabCounts counts) {
+    private List<Span> repositoryTabs(
+            RepoWork work, List<Section> shown, long running, boolean compact, TabCounts counts) {
         List<Span> tabs = new ArrayList<>();
         for (Section section : shown) {
             String label = compact ? section.shortLabel() : section.label();
             boolean active = section == work.section();
-            String count =
-                    counts == TabCounts.ALL || (active && counts == TabCounts.ACTIVE) ? tabCount(work, section) : "";
-            tabs.add(tab(label + count, active, tabAction(section)));
+            boolean counted = counts == TabCounts.ALL
+                    || (active && counts == TabCounts.ACTIVE)
+                    || (section == Section.AGENTS && running > 0);
+            String text = label + (counted ? tabCount(work, section, running) : "");
+            tabs.add(
+                    counts == TabCounts.TIGHT
+                            ? tabSpan(text, active, tabAction(section))
+                            : tab(text, active, tabAction(section)));
             tabs.add(Span.styled(" ", theme.band()));
         }
         return tabs;
     }
 
     private Span tab(String label, boolean active, Action click) {
-        return Span.styled(
-                " " + label + " ", MouseMap.clicking(active ? theme.activeTab() : theme.inactiveTab(), click));
+        return tabSpan(" " + label + " ", active, click);
+    }
+
+    private Span tabSpan(String text, boolean active, Action click) {
+        return Span.styled(text, MouseMap.clicking(active ? theme.activeTab() : theme.inactiveTab(), click));
     }
 
     private static Action tabAction(Section section) {
@@ -684,6 +715,7 @@ public final class AppView {
             case ISSUES -> Action.Command.TAB_ISSUES;
             case ACTIONS -> Action.Command.TAB_ACTIONS;
             case RELEASES -> Action.Command.TAB_RELEASES;
+            case AGENTS -> Action.Command.TAB_AGENTS;
             case DISCUSSIONS -> Action.Command.TAB_DISCUSSIONS;
         };
     }
@@ -693,7 +725,11 @@ public final class AppView {
         return line(url, MouseMap.clicking(Style.EMPTY.fg(theme.accent()).underlined(), new Action.OpenLink(url)));
     }
 
-    private static String tabCount(RepoWork work, Section section) {
+    private static String tabCount(RepoWork work, Section section, long running) {
+        if (section == Section.AGENTS) {
+            // As the inbox: none says nothing, and leaves its room to the others
+            return running == 0 ? "" : " " + running;
+        }
         if (section == Section.ACTIONS) {
             return work.actions().runs().map(runs -> " " + runCount(runs)).orElse("");
         }
@@ -704,7 +740,7 @@ public final class AppView {
             return DiscussionView.count(work.discussions());
         }
         Pane pane = switch (section) {
-            case OVERVIEW, ACTIONS, RELEASES, DISCUSSIONS -> null;
+            case OVERVIEW, ACTIONS, RELEASES, AGENTS, DISCUSSIONS -> null;
             case PULLS -> work.pulls();
             case ISSUES -> work.issues();
         };
@@ -1208,6 +1244,7 @@ public final class AppView {
                 itemList(work.issues(), work.bulk(), agents, bodyRows, inner, Section.ISSUES, now, work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
+            case AGENTS -> agentView.agentsScreen(state.agentRuns(), bodyRows, inner, now);
             case DISCUSSIONS ->
                 work.discussion()
                         .map(screen -> discussionView.screen(screen, open.textLinks(), bodyRows, inner, now))
@@ -6569,6 +6606,11 @@ public final class AppView {
                 }
                 return hints;
             }
+            if (state.agentsTab().isPresent()) {
+                return KeyMap.onAgentsTab(
+                        AgentView.screenHints(state, width, leavesTo(state)),
+                        Section.AGENTS.next(Section.shown(open.info())));
+            }
             if (open.proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }
@@ -6590,16 +6632,7 @@ public final class AppView {
                     plan.update().map(RepoPlan.Offer::operation),
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
-                    open.work().returnRepo().isPresent()
-                            ? returnLabel(open.work().returnRepo().get())
-                            : switch (state.home()) {
-                                case DASHBOARD -> "dashboard";
-                                case INBOX -> "inbox";
-                                case FEED -> "feed";
-                                case PICKER, REPOSITORY -> "repos";
-                                case PROFILE -> "profile";
-                                case AGENTS -> "agents";
-                            },
+                    leavesTo(state),
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
                     open.info()
                             .filter(RepoInfo.Details.class::isInstance)
@@ -6704,6 +6737,22 @@ public final class AppView {
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
         return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
+    }
+
+    /** Where Esc goes from a tab of the open repository, as its hint names it. */
+    private static String leavesTo(AppState state) {
+        Optional<AppState.OpenRepo> left = state.open().work().returnRepo();
+        if (left.isPresent()) {
+            return returnLabel(left.get());
+        }
+        return switch (state.home()) {
+            case DASHBOARD -> "dashboard";
+            case INBOX -> "inbox";
+            case FEED -> "feed";
+            case PICKER, REPOSITORY -> "repos";
+            case PROFILE -> "profile";
+            case AGENTS -> "agents";
+        };
     }
 
     /** The hints of an item opened from the inbox or the feed name that screen after Esc. */
@@ -7459,8 +7508,8 @@ public final class AppView {
             }
             question.add(questionLine(bulkQuestion(proposal.get())));
             middle = bulkReason(proposal.get());
-        } else if (state.screen() == Screen.AGENTS) {
-            Optional<AgentList.Proposal> proposal = state.agents().list().proposed();
+        } else if (state.onAgents()) {
+            Optional<AgentList.Proposal> proposal = state.agentRuns().list().proposed();
             if (proposal.isEmpty()) {
                 return Optional.empty();
             }

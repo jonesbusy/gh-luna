@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Compare ─────────────────────────────────────────────────────────────────╮─╮
 │ │ main...feat/picker · diverged, 4 behind · 3 commits of 263               │ │
 │ │› 0000000  ✓ 3/3  Change number 0                   alice           now   │ │

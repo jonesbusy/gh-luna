@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
 ╭ ╭ Explain a review thread with Claude Code · octocat/gh-luna ──────────────╮─╮
 │ │ Thread src/App.java lines 11–12 · unresolved                             │ │
 │ │ Rev    abc123 · ! outdated · ! head moved to def4567                     │ │

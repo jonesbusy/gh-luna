@@ -38,7 +38,7 @@
 
 - The agent popup is tested with fakes only: `AgentModelTest` drives the model, `AgentWorkTest` gives `AgentWork` fake
   `Tools` (no process starts), and `AgentPopupGoldenTest` draws every step. `AgentsScreenTest` drives the agents screen
-  (several runs, stop, remove, the cursor, the way back) and `AgentsScreenGoldenTest` draws it, with and without colour. `AgentTabTest` drives a conversation in a Herdr tab
+  (several runs, stop, remove, the cursor, the way back) and the agents tab of a repository and `AgentsScreenGoldenTest` draws it, with and without colour. `AgentTabTest` drives a conversation in a Herdr tab
   through the model (the record late or read again, messages typed in the tab, a tab closed, Delete, an agent that needs
   you), `AgentWorkTest` its watch with a fake Herdr, `AgentsTest` the exact Herdr commands with a script in place of
   `herdr`, and `RecordReaderTest` the agents' records in `src/test/resources/agents/`. None reads or writes the user's

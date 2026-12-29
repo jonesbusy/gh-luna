@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BinaryOperator;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -27,6 +28,7 @@ import java.util.stream.Stream;
  * @param runs oldest first, each matched by its id; a run stays, its answer with it, until removed on the agents screen
  * @param chosen the agent picked in the popup, used again for the rest of the session while it is installed
  * @param list the agents screen, kept between two visits
+ * @param repoLists the list of the agents tab of each repository, kept between two visits as well
  * @param pull the changed files of the pull request the popup was opened on, dropped when it closes
  * @param item the pull request or the issue of the row the popup was opened on, read for the question; empty when it was
  *     opened on the item's own screen. Dropped with the popup
@@ -41,6 +43,7 @@ public record AgentState(
         Optional<AgentPopup> popup,
         Optional<AgentKind> chosen,
         AgentList list,
+        Map<RepoRef, AgentList> repoLists,
         Optional<PullBrief.Files> pull,
         Optional<DetailScreen> item,
         Optional<ThreadBrief.Read> thread,
@@ -63,6 +66,7 @@ public record AgentState(
             Optional.empty(),
             Optional.empty(),
             AgentList.INITIAL,
+            Map.of(),
             Optional.empty(),
             Optional.empty(),
             Optional.empty(),
@@ -74,7 +78,24 @@ public record AgentState(
     public AgentState {
         runs = List.copyOf(runs);
         list = list == null ? AgentList.INITIAL : list;
+        repoLists = Map.copyOf(repoLists);
         checkouts = Map.copyOf(checkouts);
+    }
+
+    /** The runs of {@code repo} alone, with the list of its agents tab; those of the agents screen when empty. */
+    public AgentRuns within(Optional<RepoRef> repo) {
+        return new AgentRuns(this, repo);
+    }
+
+    private AgentRuns everywhere() {
+        return within(Optional.empty());
+    }
+
+    /** The agents screen's list, then each repository's. */
+    List<AgentRuns> lists() {
+        return Stream.concat(
+                        Stream.of(everywhere()), repoLists.keySet().stream().map(repo -> within(Optional.of(repo))))
+                .toList();
     }
 
     /**
@@ -148,9 +169,7 @@ public record AgentState(
         if (popup.isPresent()) {
             return Optional.empty();
         }
-        return runs.stream()
-                .filter(run -> !run.running() && !run.seen())
-                .max(Comparator.comparingLong(AgentQuestion::id));
+        return everywhere().reported();
     }
 
     /** How many runs ended unseen: the announced one and the others. */
@@ -160,11 +179,7 @@ public record AgentState(
 
     /** The rows of the agents screen, Copilot's work on GitHub included, filtered and sorted. */
     public List<AgentRow> rows() {
-        return list.rows(allRows());
-    }
-
-    List<AgentRow> allRows() {
-        return Stream.<AgentRow>concat(runs.stream(), cloud.rows().stream()).toList();
+        return everywhere().rows();
     }
 
     /**
@@ -330,12 +345,12 @@ public record AgentState(
 
     /** The row under the agents screen's cursor. */
     public Optional<AgentRow> selectedRow() {
-        return list.selected(rows());
+        return everywhere().selectedRow();
     }
 
     /** The run under the agents screen's cursor; empty on Copilot's work on GitHub. */
     public Optional<AgentQuestion> selected() {
-        return selectedRow().filter(AgentQuestion.class::isInstance).map(AgentQuestion.class::cast);
+        return everywhere().selected();
     }
 
     /** Whether the keys type the question. */
@@ -349,34 +364,54 @@ public record AgentState(
         return popup.orElse(null) instanceof AgentPopup.Models;
     }
 
+    /** A copy to change by name, so no two components can be swapped. */
+    private final class Copy {
+        List<AgentQuestion> runs = AgentState.this.runs;
+        Optional<AgentPopup> popup = AgentState.this.popup;
+        Optional<AgentKind> chosen = AgentState.this.chosen;
+        AgentList list = AgentState.this.list;
+        Map<RepoRef, AgentList> repoLists = AgentState.this.repoLists;
+        Optional<PullBrief.Files> pull = AgentState.this.pull;
+        Optional<DetailScreen> item = AgentState.this.item;
+        Optional<ThreadBrief.Read> thread = AgentState.this.thread;
+        AgentModels models = AgentState.this.models;
+        AgentQuotas quotas = AgentState.this.quotas;
+        Map<Path, Checkout> checkouts = AgentState.this.checkouts;
+        AgentCloud cloud = AgentState.this.cloud;
+
+        AgentState made() {
+            return new AgentState(
+                    runs, popup, chosen, list, repoLists, pull, item, thread, models, quotas, checkouts, cloud);
+        }
+    }
+
+    private AgentState copy(Consumer<Copy> change) {
+        Copy copy = new Copy();
+        change.accept(copy);
+        return copy.made();
+    }
+
     AgentState withPopup(Optional<AgentPopup> value) {
-        return new AgentState(
-                runs,
-                value,
-                chosen,
-                list,
-                value.isEmpty() ? Optional.empty() : pull,
-                value.isEmpty() ? Optional.empty() : item,
-                value.isEmpty() ? Optional.empty() : thread,
-                models,
-                quotas,
-                checkouts,
-                cloud);
+        return copy(next -> {
+            next.popup = value;
+            if (value.isEmpty()) {
+                next.pull = Optional.empty();
+                next.item = Optional.empty();
+                next.thread = Optional.empty();
+            }
+        });
     }
 
     AgentState withPull(PullBrief.Files value) {
-        return new AgentState(
-                runs, popup, chosen, list, Optional.of(value), item, thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.pull = Optional.of(value));
     }
 
     AgentState withItem(DetailScreen value) {
-        return new AgentState(
-                runs, popup, chosen, list, pull, Optional.of(value), thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.item = Optional.of(value));
     }
 
     AgentState withThread(ThreadBrief.Read value) {
-        return new AgentState(
-                runs, popup, chosen, list, pull, item, Optional.of(value), models, quotas, checkouts, cloud);
+        return copy(next -> next.thread = Optional.of(value));
     }
 
     <T extends DetailScreen> Optional<T> item(Class<T> kind) {
@@ -384,79 +419,69 @@ public record AgentState(
     }
 
     AgentState withChosen(AgentKind value) {
-        return new AgentState(
-                runs, popup, Optional.of(value), list, pull, item, thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.chosen = Optional.of(value));
     }
 
     AgentState withModels(AgentModels value) {
-        return new AgentState(runs, popup, chosen, list, pull, item, thread, value, quotas, checkouts, cloud);
+        return copy(next -> next.models = value);
     }
 
     AgentState withQuotas(AgentQuotas value) {
-        return new AgentState(runs, popup, chosen, list, pull, item, thread, models, value, checkouts, cloud);
+        return copy(next -> next.quotas = value);
     }
 
     /** {@code found} replaces what git said before of the same folders; those of runs off the list are dropped. */
     AgentState withCheckouts(Map<Path, Checkout> found) {
-        Map<Path, Checkout> next = new HashMap<>(checkouts);
-        next.putAll(found);
-        next.keySet().retainAll(runs.stream().map(AgentQuestion::folder).toList());
-        return new AgentState(runs, popup, chosen, list, pull, item, thread, models, quotas, next, cloud);
+        Map<Path, Checkout> merged = new HashMap<>(checkouts);
+        merged.putAll(found);
+        merged.keySet().retainAll(runs.stream().map(AgentQuestion::folder).toList());
+        return copy(next -> next.checkouts = merged);
     }
 
+    /** The agents screen's list. */
     AgentState withList(AgentList value) {
-        return new AgentState(runs, popup, chosen, value, pull, item, thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.list = value);
+    }
+
+    /** The list of the agents tab of {@code repo}, or the agents screen's when empty. */
+    AgentState withList(Optional<RepoRef> repo, AgentList value) {
+        if (repo.isEmpty()) {
+            return withList(value);
+        }
+        Map<RepoRef, AgentList> changed = new HashMap<>(repoLists);
+        changed.put(repo.get(), value);
+        return copy(next -> next.repoLists = changed);
     }
 
     AgentState withCloud(AgentCloud value) {
-        return new AgentState(runs, popup, chosen, list, pull, item, thread, models, quotas, checkouts, value);
+        return copy(next -> next.cloud = value);
     }
 
     /** {@code run} replaces the run of the same id; a run removed meanwhile stays removed. */
     AgentState with(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.replaceAll(each -> each.id() == run.id() ? run : each);
-        return new AgentState(kept, popup, chosen, list, pull, item, thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.runs = kept);
     }
 
     /** A new run, beside the others: the runs that ended stay, with their answers. */
     AgentState started(AgentQuestion run) {
         List<AgentQuestion> kept = new ArrayList<>(runs);
         kept.add(run);
-        return new AgentState(kept, popup, chosen, list, pull, item, thread, models, quotas, checkouts, cloud);
+        return copy(next -> next.runs = kept);
     }
 
     /** The run of {@code id} off the list, with its answer. */
     AgentState without(long id) {
-        return new AgentState(
-                runs.stream().filter(run -> run.id() != id).toList(),
-                popup,
-                chosen,
-                list,
-                pull,
-                item,
-                thread,
-                models,
-                quotas,
-                checkouts,
-                cloud);
+        return copy(
+                next -> next.runs = runs.stream().filter(run -> run.id() != id).toList());
     }
 
-    /** Every run that ended counts as seen: the agents screen shows how each one ended. */
-    AgentState allSeen() {
-        return new AgentState(
-                runs.stream()
-                        .map(run -> run.running() || run.seen() ? run : run.withSeen())
-                        .toList(),
-                popup,
-                chosen,
-                list,
-                pull,
-                item,
-                thread,
-                models,
-                quotas,
-                checkouts,
-                cloud);
+    /** Every run that ended counts as seen where a list shows how it did: all of them, or those of {@code repo} alone. */
+    AgentState allSeen(Optional<RepoRef> repo) {
+        AgentRuns shown = within(repo);
+        return copy(next -> next.runs = runs.stream()
+                .map(run -> run.running() || run.seen() || !shown.covers(run) ? run : run.withSeen())
+                .toList());
     }
 }

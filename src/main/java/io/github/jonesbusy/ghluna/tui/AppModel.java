@@ -1716,8 +1716,8 @@ public final class AppModel {
             dropBulkNote(before);
         }
         // The list shows how each run ended, whichever way it came on screen
-        if (state.screen() == Screen.AGENTS && before.screen() != Screen.AGENTS) {
-            agents.allSeen();
+        if (state.onAgents() && !place().equals(before)) {
+            agents.shownAgain();
         }
         effect = withCommitsShown(withFeedShown(before.screen(), home, effect));
         if (!recapture) {
@@ -2468,16 +2468,7 @@ public final class AppModel {
         }
         return switch (state.screen()) {
             case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> {
-                List<AgentRow> rows = agents.state().rows();
-                if (agents.state().list().proposed().isPresent() || pick.index() >= rows.size()) {
-                    yield Effect.NONE;
-                }
-                agents.setAgentList(agents.state()
-                        .list()
-                        .withCursor(Optional.of(rows.get(pick.index()).id())));
-                yield agents.openAnswer();
-            }
+            case AGENTS -> pickAgent(pick.index());
             case DASHBOARD -> {
                 Dashboard dashboard = state.dashboard();
                 if (dashboard.bulk().proposed().isPresent()) {
@@ -2525,8 +2516,11 @@ public final class AppModel {
                         || work.bulk().proposed().isPresent()) {
                     yield Effect.NONE;
                 }
+                if (work.section() == Section.AGENTS) {
+                    yield pickAgent(pick.index());
+                }
                 int cursor = switch (work.section()) {
-                    case OVERVIEW -> -1;
+                    case OVERVIEW, AGENTS -> -1;
                     case PULLS -> work.pulls().clampedCursor();
                     case ISSUES -> work.issues().clampedCursor();
                     case ACTIONS -> work.actions().clampedCursor();
@@ -2541,6 +2535,15 @@ public final class AppModel {
                 yield Effect.all(grown, open());
             }
         };
+    }
+
+    private Effect pickAgent(int index) {
+        List<AgentRow> rows = agents.runs().rows();
+        if (agents.list().proposed().isPresent() || index >= rows.size()) {
+            return Effect.NONE;
+        }
+        agents.setAgentList(agents.list().withCursor(Optional.of(rows.get(index).id())));
+        return agents.openAnswer();
     }
 
     private Effect command(Command command, int pageRows) {
@@ -2752,6 +2755,15 @@ public final class AppModel {
         if (state.screen() == Screen.AGENTS) {
             return agentsCommand(command, pageRows);
         }
+        if (state.agentsTab().isPresent()) {
+            Optional<Effect> taken = agents.agentsCommand(command, pageRows);
+            if (taken.isPresent()) {
+                return taken.get();
+            }
+            if (!leftToRepository(command)) {
+                return Effect.NONE;
+            }
+        }
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return sourceChooserCommand(command, pageRows);
         }
@@ -2811,6 +2823,7 @@ public final class AppModel {
             case TAB_ISSUES -> selectTab(Section.ISSUES);
             case TAB_ACTIONS -> selectTab(Section.ACTIONS);
             case TAB_RELEASES -> selectTab(Section.RELEASES);
+            case TAB_AGENTS -> selectTab(Section.AGENTS);
             case TAB_DISCUSSIONS -> selectTab(Section.DISCUSSIONS);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
@@ -6723,7 +6736,7 @@ public final class AppModel {
             case FEED -> focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> {
-                if (agents.state().list().proposed().isEmpty()) {
+                if (agents.list().proposed().isEmpty()) {
                     focusedFilter().ifPresent(filter -> setFocusedFilter(filter.withTyping(true)));
                 }
             }
@@ -6765,11 +6778,11 @@ public final class AppModel {
             state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
             return Effect.NONE;
         }
-        if (state.screen() == Screen.AGENTS) {
-            if (agents.state().list().proposed().isEmpty()) {
+        if (state.onAgents()) {
+            if (agents.list().proposed().isEmpty()) {
                 List<String> options =
                         Arrays.stream(AgentSort.values()).map(AgentSort::label).toList();
-                int current = agents.state().list().sort().ordinal();
+                int current = agents.list().sort().ordinal();
                 state = state.withSortMenu(Optional.of(new AppState.SortMenu(options, current, current)));
             }
             return Effect.NONE;
@@ -6841,8 +6854,8 @@ public final class AppModel {
             setActions(state.open().work().actions().withSort(RunSort.values()[index]));
             return;
         }
-        if (state.screen() == Screen.AGENTS) {
-            agents.setAgentList(agents.state().list().withSort(AgentSort.values()[index]));
+        if (state.onAgents()) {
+            agents.setAgentList(agents.list().withSort(AgentSort.values()[index]));
             return;
         }
         if (state.screen() == Screen.INBOX) {
@@ -6990,10 +7003,12 @@ public final class AppModel {
      * repository. Empty on the picker, on the overview, and while a pull request is open.
      */
     private Optional<ListFilter> focusedFilter() {
+        if (state.onAgents()) {
+            return Optional.of(agents.list().filter());
+        }
         return switch (state.screen()) {
             case PICKER -> Optional.empty();
-            case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> Optional.of(agents.state().list().filter());
+            case PROFILE, AGENTS -> throw new IllegalStateException();
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case INBOX -> Optional.of(state.inbox().filter());
@@ -7006,10 +7021,13 @@ public final class AppModel {
     }
 
     private void setFocusedFilter(ListFilter filter) {
+        if (state.onAgents()) {
+            agents.setAgentList(agents.list().withFilter(filter));
+            return;
+        }
         switch (state.screen()) {
             case PICKER -> {}
-            case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> agents.setAgentList(agents.state().list().withFilter(filter));
+            case PROFILE, AGENTS -> throw new IllegalStateException();
             case DASHBOARD ->
                 setDashboard(state.dashboard().withFilter(state.dashboard().focus(), filter));
             case INBOX -> setInbox(state.inbox().withFilter(filter));
@@ -7338,6 +7356,7 @@ public final class AppModel {
                     yield switch (work.section()) {
                         case RELEASES -> growReleases();
                         case DISCUSSIONS -> discussions.grow();
+                        case AGENTS -> agents.moveAgents(delta);
                         case OVERVIEW, PULLS, ISSUES, ACTIONS -> growList();
                     };
                 } else {
@@ -7446,7 +7465,7 @@ public final class AppModel {
 
     /**
      * The keys 1 to 6: the tabs of the open repository. Elsewhere they do nothing, nor does 6 where no discussions are
-     * enabled. The actions, releases and discussions tabs read their lists the first time they are shown.
+     * enabled, and only a click or Tab reaches the agents tab. The actions, releases and discussions tabs read their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
         if (state.screen() == Screen.REPOSITORY
@@ -7462,6 +7481,10 @@ public final class AppModel {
             }
             if (section == Section.DISCUSSIONS) {
                 return discussions.shown();
+            }
+            if (section == Section.AGENTS) {
+                // Opening the repository looked for the runs already: r does it again
+                agents.tabChosen();
             }
         }
         return Effect.NONE;
@@ -7678,6 +7701,7 @@ public final class AppModel {
             case ISSUES -> work.bulk().proposed().isPresent() ? confirmRepoBulk() : openIssue();
             case ACTIONS -> openRun();
             case RELEASES -> openRelease();
+            case AGENTS -> agents.openAnswer();
             case DISCUSSIONS -> discussions.openSelected();
         };
     }
@@ -7813,13 +7837,9 @@ public final class AppModel {
             case DASHBOARD -> state.dashboard().selected().map(row -> row.item().url());
             case INBOX -> state.inbox().selected().map(Notification::url);
             case PROFILE -> throw new IllegalStateException();
-            case AGENTS ->
-                agents.state().selectedRow().map(row -> switch (row) {
-                    case AgentQuestion run -> "https://github.com/" + run.subject();
-                    case CloudRow cloud -> cloud.run().url();
-                });
+            case AGENTS -> agentUrl();
             case FEED -> state.feed().selected().map(group -> group.newest().url());
-            case REPOSITORY -> openedUrl(state.open());
+            case REPOSITORY -> state.agentsTab().isPresent() ? agentUrl() : openedUrl(state.open());
             case PICKER ->
                 pickedRepository()
                         .map(entry -> "https://github.com/" + entry.repo().fullName());
@@ -7827,6 +7847,13 @@ public final class AppModel {
         return url.filter(link -> !link.isBlank())
                 .<Effect>map(Effect.OpenUrl::new)
                 .orElse(Effect.NONE);
+    }
+
+    private Optional<String> agentUrl() {
+        return agents.runs().selectedRow().map(row -> switch (row) {
+            case AgentQuestion run -> "https://github.com/" + run.subject();
+            case CloudRow cloud -> cloud.run().url();
+        });
     }
 
     private static Optional<String> openedUrl(OpenRepo open) {
@@ -7839,7 +7866,8 @@ public final class AppModel {
         }
         return switch (work.section()) {
             // The repository's own page: its website, when it names one, is a click away on the overview
-            case OVERVIEW -> Optional.of("https://github.com/" + open.repo().fullName());
+            case OVERVIEW, AGENTS ->
+                Optional.of("https://github.com/" + open.repo().fullName());
             case PULLS -> work.pulls().selected().map(WorkItem::url);
             case ISSUES -> work.issues().selected().map(WorkItem::url);
             case ACTIONS -> work.actions().selected().map(WorkflowRun::url);
@@ -7865,6 +7893,8 @@ public final class AppModel {
             setFeed(state.feed().withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
             updateDetail(detail -> detail.withNote(Optional.of(note)));
+        } else if (state.agentsTab().isPresent()) {
+            agents.setAgentList(agents.list().withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY) {
             setOpen(state.open().withNote(Optional.of(note)));
         }
@@ -13678,7 +13708,7 @@ public final class AppModel {
         if (state.screen() == Screen.FEED) {
             return Feed.QUALIFIERS;
         }
-        if (state.screen() == Screen.AGENTS) {
+        if (state.onAgents()) {
             return AgentList.QUALIFIERS;
         }
         if (onActions()) {
@@ -17317,6 +17347,37 @@ public final class AppModel {
     }
 
     // Coding agents
+
+    /** The keys of a repository that its agents tab leaves alone: any other would act on what is not on screen. */
+    private static boolean leftToRepository(Command command) {
+        return switch (command) {
+            case QUIT,
+                    CLOSE_OVERLAY,
+                    TOGGLE_HELP,
+                    NEXT_TAB,
+                    PREVIOUS_TAB,
+                    TAB_OVERVIEW,
+                    TAB_PULLS,
+                    TAB_ISSUES,
+                    TAB_ACTIONS,
+                    TAB_RELEASES,
+                    TAB_AGENTS,
+                    TAB_DISCUSSIONS,
+                    SHOW_DASHBOARD,
+                    SHOW_INBOX,
+                    SHOW_FEED,
+                    SHOW_PICKER,
+                    PUSH,
+                    SECURITY,
+                    WATCH,
+                    OPEN_BROWSER,
+                    START_FILTER,
+                    SORT,
+                    COMPLETE,
+                    BACKSPACE -> true;
+            default -> false;
+        };
+    }
 
     /** The agents screen: its own keys, then those every screen has. */
     private Effect agentsCommand(Command command, int pageRows) {

@@ -1,4 +1,4 @@
- ◆ octocat/gh-luna    Overview   Pulls 1   Issues 0   Actions   Releases
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
 ╭ ╭ Security advisory GHSA-abcd-efgh-ijkl ───────────────────────────────────╮─╮
 │ │ ✗ critical · published 10d ago · created 1mo ago · updated 20d ago       │ │
 │ │ Path traversal in the archive reader                                     │ │

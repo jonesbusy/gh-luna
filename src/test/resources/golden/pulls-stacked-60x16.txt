@@ -1,4 +1,4 @@
- ◆  Overview   Pulls 2   Issues   Actions   Releases
+ ◆  Overview  Pulls 2  Issues  Actions  Releases  Agents
 ╭ Pull requests 2 ─────────────────────────────────────────╮
 │ › ● #42    ⧉ 3/5 Add the thing  feature    open      11d │
 │   ● #43    Add the thing        feature    open      11d │

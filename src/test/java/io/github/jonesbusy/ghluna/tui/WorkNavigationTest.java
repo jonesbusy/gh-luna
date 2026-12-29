@@ -149,8 +149,12 @@ class WorkNavigationTest {
         model.update(Command.NEXT_TAB);
         assertEquals(Section.RELEASES, model.state().open().work().section());
         model.update(Command.NEXT_TAB);
+        assertEquals(Section.AGENTS, model.state().open().work().section());
+        model.update(Command.NEXT_TAB);
         assertEquals(Section.OVERVIEW, model.state().open().work().section());
 
+        model.update(Command.PREVIOUS_TAB);
+        assertEquals(Section.AGENTS, model.state().open().work().section());
         model.update(Command.PREVIOUS_TAB);
         assertEquals(Section.RELEASES, model.state().open().work().section());
         assertEquals(Screen.REPOSITORY, model.state().screen());
