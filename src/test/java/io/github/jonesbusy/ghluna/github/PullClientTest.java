@@ -557,6 +557,18 @@ class PullClientTest extends FakeGitHub {
     }
 
     @Test
+    void loginCompletionSearchesUsersAndVerifiesTypedNames() throws IOException {
+        PullClient client = client(Optional.of(TOKEN));
+        reply("GET", "/search/users", 200, "{\"items\":[{\"login\":\"Dana\"}]}");
+        assertEquals(List.of("Dana"), client.searchUsers("dan"));
+        assertEquals("q=dan%20in%3Alogin%20type%3Auser&per_page=20", lastQuery);
+        reply("GET", "/users/dana", 200, "{\"login\":\"Dana\",\"type\":\"User\"}");
+        assertEquals(Optional.of("Dana"), client.userLogin("dana"));
+        reply("GET", "/users/typo", 404, "{}");
+        assertTrue(client.userLogin("typo").isEmpty());
+    }
+
+    @Test
     void assignableReadsTheLoginsGitHubLetsBeAssigned() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/assignees", 200, "[{\"login\":\"alice\"},{\"login\":\"bob\"}]");
         assertEquals(List.of("alice", "bob"), client(Optional.of(TOKEN)).assignable(REPO));

@@ -825,6 +825,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CreateLabel create -> background("gh-luna-create-label", () -> createLabel(create));
             case AppModel.Effect.DeleteLabel delete -> background("gh-luna-delete-label", () -> deleteLabel(delete));
             case AppModel.Effect.LoadAssignees load -> background("gh-luna-assignees", () -> loadAssignees(load));
+            case AppModel.Effect.LookupLogin lookup -> background("gh-luna-login", () -> lookupLogin(lookup));
             case AppModel.Effect.LoadReviewers load -> background("gh-luna-reviewers", () -> loadReviewers(load));
             case AppModel.Effect.LoadSavedReplies load ->
                 background("gh-luna-saved-replies", () -> loadSavedReplies(load));
@@ -2266,6 +2267,34 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> labels.deleteLabel(delete.repo(), delete.name()),
                 () -> run(model.onLabelDeleted(delete.requestId())),
                 message -> model.onLabelRefused(delete.requestId(), message));
+    }
+
+    private void lookupLogin(AppModel.Effect.LookupLogin lookup) {
+        long id = lookup.requestId();
+        if (lookup.exact()) {
+            read(
+                    () -> pulls.userLogin(lookup.name()),
+                    login -> model.onLogin(id, login),
+                    ignored -> model.onLoginFailure(id, "Cannot verify this GitHub login"));
+            return;
+        }
+        try {
+            Thread.sleep(300);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> {
+            if (model.awaitingLogin(id)) {
+                background(
+                        "gh-luna-user-search",
+                        () -> read(
+                                () -> pulls.searchUsers(lookup.name()),
+                                users -> model.onLoginSuggestions(id, users),
+                                ignored -> model.onLoginFailure(
+                                        id, "GitHub search failed. Type a full login to check it.")));
+            }
+        });
     }
 
     private void loadAssignees(AppModel.Effect.LoadAssignees load) {

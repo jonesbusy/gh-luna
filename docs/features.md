@@ -935,13 +935,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   repository: GitHub takes it off every issue and pull request, and the confirmation says how many open and closed
   ones lose it. Both need push access to the repository; GitHub refuses them otherwise, and the picker says why.
 - **Assign yourself:** `i` adds you to the assignees and `u` removes you. Other assignees are never changed.
-- **Assign others:** `I` ticks and unticks assignees among the users the repository lets be assigned (the first 1,000),
-  as `l` does labels. It adds and removes only the logins you changed, so an assignee someone else added meanwhile
-  stays. GitHub ignores a login it cannot assign without saying so: gh-luna checks its answer and reports any it left
+- **Find a user:** On an issue or pull request, press `/` in the assignee or reviewer picker and type a login.
+  Matches from the first 1,000 assignable users and other known names appear first. After a short pause, GitHub
+  suggests more users. Use the arrows and `space` to tick a suggestion. For a login missing from the list, press
+  `Enter` on *+ assign* or *+ ask*. GitHub checks the login before it can be ticked. A typo leaves the picker open.
+  Press `Enter` when done to review the change before confirming.
+- **Assign others:** `I` ticks and unticks assignees. It adds and removes only the logins you changed, so an assignee
+  someone else added meanwhile stays. GitHub ignores a login it cannot assign without saying so: gh-luna checks its answer and reports any it left
   out.
 - **Reviewers:** `Q` (GitHub's own key for it) ticks and unticks the users and teams asked to review an open pull
-  request, among the users the repository lets be assigned (the first 1,000) and the teams GitHub lists for it, without
-  its author, whom GitHub does not let review their own pull request. A ticked name is asked to review, an unticked one
+  request. The author cannot review their own pull request. A ticked name is asked to review, an unticked one
   has its request withdrawn; requests you did not touch stay. `/` filters the list; a login, or a team of the
   repository's owner as `org/team`, that the list lacks shows as *+ ask*, and Enter ticks it. GitHub lists the teams
   only to those who may see them, so the picker may show users only: typing a team still asks it. gh-luna checks

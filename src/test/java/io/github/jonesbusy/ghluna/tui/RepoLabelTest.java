@@ -165,14 +165,48 @@ class RepoLabelTest {
     }
 
     @Test
-    void theAssigneePickerNeitherFiltersNorDeletes() {
+    void theAssigneePickerFiltersButDoesNotDelete() {
         AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
         Effect.LoadAssignees load = assertInstanceOf(Effect.LoadAssignees.class, model.update(Command.ASSIGNEES));
         model.onAssignees(load.requestId(), List.of("alice", "bob"));
         model.update(Command.START_FILTER);
-        assertFalse(model.state().filtering());
+        assertTrue(model.state().filtering());
+        Effect.LookupLogin old = (Effect.LookupLogin) model.update(new Action.Type('a'));
+        Effect.LookupLogin search = (Effect.LookupLogin) model.update(new Action.Type('l'));
+        assertFalse(search.exact());
+        assertFalse(model.awaitingLogin(old.requestId()));
+        model.onLoginSuggestions(old.requestId(), List.of("albert"));
+        model.onLoginSuggestions(search.requestId(), List.of("ALICE", "alex"));
+        assertEquals(List.of("alice", "alex"), labels(model).shown());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertTrue(labels(model).chosen().contains("alex"));
         assertEquals(Effect.NONE, model.update(Command.DELETE));
-        assertEquals(KeyMap.LABEL_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(labels(model).chosen().contains("alex"));
+    }
+
+    @Test
+    void anUnlistedAssigneeNeedsAnExactLookupBeforeItCanBeTicked() {
+        AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
+        Effect.LoadAssignees load = (Effect.LoadAssignees) model.update(Command.ASSIGNEES);
+        model.onAssignees(load.requestId(), List.of());
+        model.update(Command.START_FILTER);
+        type(model, "nobody");
+        Effect.LookupLogin check = (Effect.LookupLogin) model.update(Command.OPEN);
+        assertTrue(check.exact());
+        model.onLogin(check.requestId(), Optional.empty());
+        assertFalse(labels(model).note().orElseThrow().ok());
+        assertTrue(labels(model).change().isEmpty());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.START_FILTER);
+        type(model, "dana");
+        check = (Effect.LookupLogin) model.update(Command.OPEN);
+        model.onLogin(check.requestId(), Optional.of("Dana"));
+        assertTrue(labels(model).chosen().contains("Dana"));
+        assertEquals(
+                new PullChange.Assignees(List.of("Dana"), List.of()),
+                labels(model).change().orElseThrow());
     }
 
     @Test

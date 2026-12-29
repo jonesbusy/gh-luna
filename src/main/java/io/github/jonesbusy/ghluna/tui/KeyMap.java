@@ -444,6 +444,21 @@ public final class KeyMap {
                         new Hint("q", "quit"));
     }
 
+    static List<Hint> loginHints(PullPopup.Labels labels) {
+        if (labels.lookup().checking()) return List.of(new Hint("esc", "cancel"));
+        if (labels.typing())
+            return List.of(
+                    new Hint("↑↓", "choose"),
+                    new Hint("enter", labels.onNew() ? "add" : "keep filter"),
+                    new Hint("esc", "clear"));
+        return List.of(
+                new Hint("↑↓", "choose"),
+                new Hint("space", "tick"),
+                new Hint("/", "find or type"),
+                new Hint("enter", labels.onNew() ? "add" : "done"),
+                new Hint("esc", labels.filter().isEmpty() ? "cancel" : "clear"));
+    }
+
     public static final List<Hint> LABEL_HINTS = List.of(
             new Hint("↑↓", "choose"),
             new Hint("space", "tick"),

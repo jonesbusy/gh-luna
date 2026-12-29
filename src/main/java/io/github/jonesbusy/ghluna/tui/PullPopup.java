@@ -469,7 +469,8 @@ public sealed interface PullPopup {
             boolean typing,
             Optional<RepoLabel> proposed,
             Optional<Long> running,
-            Optional<AppState.OpenRepo.Note> note)
+            Optional<AppState.OpenRepo.Note> note,
+            LoginLookup lookup)
             implements PullPopup {
 
         /**
@@ -496,6 +497,8 @@ public sealed interface PullPopup {
                 return new RepoLabel(name, create, Optional.empty(), Optional.empty());
             }
         }
+
+        record LoginLookup(String author, long id, boolean checking) {}
 
         public Labels {
             colors = Map.copyOf(colors);
@@ -526,7 +529,8 @@ public sealed interface PullPopup {
                     false,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.empty());
+                    Optional.empty(),
+                    new LoginLookup("", 0, false));
         }
 
         static Labels loading(long requestId, List<String> current) {
@@ -549,8 +553,20 @@ public sealed interface PullPopup {
                 Optional<Long> running,
                 Optional<AppState.OpenRepo.Note> note) {
             return new Labels(
-                    picking, requestId, current, available, chosen, cursor, failure, colors, filter, typing, proposed,
-                    running, note);
+                    picking,
+                    requestId,
+                    current,
+                    available,
+                    chosen,
+                    cursor,
+                    failure,
+                    colors,
+                    filter,
+                    typing,
+                    proposed,
+                    running,
+                    note,
+                    filter.equals(this.filter) ? lookup : new LoginLookup(lookup.author(), 0, false));
         }
 
         private static List<String> sorted(Set<String> names) {
@@ -577,7 +593,8 @@ public sealed interface PullPopup {
                     typing,
                     proposed,
                     running,
-                    note);
+                    note,
+                    lookup);
         }
 
         Labels withFailure(String message) {
@@ -594,7 +611,8 @@ public sealed interface PullPopup {
                     typing,
                     proposed,
                     running,
-                    note);
+                    note,
+                    lookup);
         }
 
         /** Whether the repository's labels can be created and deleted here: only in the label picker, once read. */
@@ -610,15 +628,53 @@ public sealed interface PullPopup {
                     .toList();
         }
 
-        /** Whether {@code /} types a filter: in the label picker and the reviewer picker, once read. */
         boolean findable() {
-            return picking != Picking.ASSIGNEES && available.isPresent();
+            return available.isPresent();
         }
 
-        /**
-         * The name typed, when the picker lacks it, whatever its case: a new label, or in the reviewer picker a login or
-         * a team as {@code org/slug} that GitHub did not list.
-         */
+        Labels looking(String author, long id, boolean checking) {
+            return new Labels(
+                    picking,
+                    requestId,
+                    current,
+                    available,
+                    chosen,
+                    cursor,
+                    failure,
+                    colors,
+                    filter,
+                    typing,
+                    proposed,
+                    running,
+                    note,
+                    new LoginLookup(author, id, checking));
+        }
+
+        boolean acceptsLogin(String name) {
+            return picking != Picking.LABELS
+                    && LOGIN.matcher(name).matches()
+                    && !name.equalsIgnoreCase(lookup.author())
+                    && picking.editable(name);
+        }
+
+        /** Keep confirmed suggestions for later filters and keep the cursor on an explicitly selected typed row. */
+        Labels suggested(List<String> users) {
+            List<String> names = new ArrayList<>(available.orElseThrow());
+            Set<String> seen = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+            seen.addAll(names);
+            for (String user : users) {
+                if (acceptsLogin(user) && seen.add(user)) names.add(user);
+            }
+            Labels next = with(Optional.of(names), chosen, cursor, colors, filter, typing, proposed, running, note)
+                    .looking(lookup.author(), 0, false);
+            if (!onNew() || typing) return next;
+            List<String> shown = next.shown();
+            int at = 0;
+            while (at < shown.size() && !shown.get(at).equalsIgnoreCase(filter.strip())) at++;
+            return next.moved(at - next.clampedCursor());
+        }
+
+        /** Offer the typed name when no exact match exists. */
         Optional<String> newName() {
             String name = filter.strip();
             if (!findable() || name.isEmpty()) {
@@ -626,7 +682,9 @@ public sealed interface PullPopup {
             }
             boolean fits = picking == Picking.LABELS
                     ? name.length() <= LabelClient.LABEL_NAME_LIMIT
-                    : REVIEWER.matcher(name).matches();
+                    : acceptsLogin(name)
+                            || picking == Picking.REVIEWERS
+                                    && TEAM.matcher(name).matches();
             if (!fits) {
                 return Optional.empty();
             }
@@ -635,12 +693,13 @@ public sealed interface PullPopup {
         }
 
         /** A GitHub login, or a team as {@code org/slug}. */
-        private static final Pattern REVIEWER =
-                Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}(/[A-Za-z0-9][A-Za-z0-9._-]*)?");
+        private static final Pattern LOGIN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,38}");
+
+        private static final Pattern TEAM =
+                Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}(/[A-Za-z0-9][A-Za-z0-9._-]*)");
 
         /**
-         * The name typed joins the reviewers, ticked, the filter is cleared and the cursor is on it: Enter then asks it as
-         * any other ticked name.
+         * Clear the filter and leave the cursor on the newly ticked name.
          */
         Labels withTyped(String name) {
             Set<String> all = new LinkedHashSet<>(available.orElse(List.of()));
@@ -772,7 +831,8 @@ public sealed interface PullPopup {
                     false,
                     Optional.empty(),
                     Optional.empty(),
-                    Optional.of(new AppState.OpenRepo.Note(true, message)));
+                    Optional.of(new AppState.OpenRepo.Note(true, message)),
+                    lookup);
         }
 
         /** GitHub refused the creation or the deletion: the labels stay as they were, with its reason. */

@@ -42,6 +42,19 @@ class ReviewersTest {
     }
 
     @Test
+    void theAuthorCannotBeTypedOrSuggested() {
+        AppModel model = openPull();
+        Effect.LoadReviewers load = (Effect.LoadReviewers) model.update(Command.REVIEWERS);
+        model.onReviewers(load.requestId(), load.author(), List.of());
+        model.update(Command.START_FILTER);
+        Effect.LookupLogin search = (Effect.LookupLogin) model.update(new Action.Type('a'));
+        model.onLoginSuggestions(search.requestId(), List.of("Alice", "amy"));
+        assertEquals(List.of("octocat/core", "amy"), popup(model).shown());
+        type(model, "LICE");
+        assertTrue(popup(model).newName().isEmpty());
+    }
+
+    @Test
     void qOpensThePickerWithTheRequestsTickedAndAsksWhoCanReview() {
         AppModel model = openPull();
 

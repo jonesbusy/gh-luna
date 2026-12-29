@@ -6682,7 +6682,7 @@ public final class AppView {
                                     labels.onNew(),
                                     labels.selected().isPresent(),
                                     !labels.filter().isEmpty())
-                            : KeyMap.LABEL_HINTS;
+                            : labels.findable() ? KeyMap.loginHints(labels) : KeyMap.LABEL_HINTS;
                 }
                 case PullPopup.Diff diff ->
                     diffHints(
@@ -10552,13 +10552,18 @@ public final class AppView {
                             List.of(
                                     marker(labels.onNew()),
                                     Span.styled(
-                                            labels.picking() == Picking.LABELS ? "+ create label " : "+ ask ",
+                                            switch (labels.picking()) {
+                                                case LABELS -> "+ create label ";
+                                                case ASSIGNEES -> "+ assign ";
+                                                case REVIEWERS -> "+ ask ";
+                                            },
                                             Style.EMPTY.fg(theme.success())),
                                     Span.styled(fit(name, Math.max(4, inner - 17)), Style.EMPTY.bold())),
                             labels.onNew(),
                             inner)));
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
         }
+        if (labels.lookup().checking()) rows.add(lineElement(pending("Checking login")));
         if (labels.running().isPresent()) {
             rows.add(lineElement(pending(labels.proposed()
                     .map(change -> (change.create() ? "Creating the label " : "Deleting the label ") + change.name())
@@ -10570,13 +10575,21 @@ public final class AppView {
                         ? " space tick · enter done · esc cancel"
                         : labels.editsRepository()
                                 ? " space tick · / find or new · enter done · esc cancel"
-                                : labels.findable()
-                                        ? " space tick · / find or type · enter done · esc cancel"
-                                        : " space tick · enter done · esc cancel",
+                                : labels.findable() ? loginKeys(labels) : " space tick · enter done · esc cancel",
                 theme.label())));
         return popup(" Edit " + labels.picking().plural() + " ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));
+    }
+
+    private static String loginKeys(PullPopup.Labels labels) {
+        return " "
+                + String.join(
+                        " · ",
+                        KeyMap.loginHints(labels).stream()
+                                .filter(hint -> labels.typing() || !hint.key().equals("↑↓"))
+                                .map(hint -> hint.key() + " " + hint.label())
+                                .toList());
     }
 
     /** The confirmation of a label creation or deletion, naming the label and the repository. */
