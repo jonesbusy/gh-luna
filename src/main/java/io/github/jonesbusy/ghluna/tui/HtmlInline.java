@@ -24,6 +24,13 @@ final class HtmlInline {
     /** The characters the layout reads as marks, each at the offset of its stand-in after {@link #FIRST}. */
     private static final String MARKS = "<>*_`[]()~#!&|\\@:/";
 
+    /** Stand in for the start and the end of deleted text until {@link CommentText#marked} marks it as struck. */
+    static final char STRIKE = '\uFDED';
+
+    static final char UNSTRIKE = '\uFDEE';
+
+    private static final Set<String> DELETED = Set.of("del", "s", "strike");
+
     /** An opening or closing tag this class lays out; the bound keeps a line full of {@code <} linear. */
     private static final Pattern TAG = Pattern.compile(
             "<(/?)(a|code|b|strong|em|i|sub|sup|kbd|samp|var|tt|small|big|span|font|u|ins|s|del|strike|mark"
@@ -268,6 +275,10 @@ final class HtmlInline {
             String name = tag.group(2).toLowerCase(Locale.ROOT);
             String attributes = tag.group(3);
             int end = tag.end();
+            if (DELETED.contains(name)) {
+                out.append(closing ? UNSTRIKE : STRIKE);
+                return end;
+            }
             if (!closing && name.startsWith("su")) {
                 return shifted(name.equals("sup") ? RAISED : LOWERED, end, to, out);
             }

@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.tui.CommentText.Row;
 import io.github.jonesbusy.ghluna.tui.CommentText.Run;
 import io.github.jonesbusy.ghluna.tui.CommentText.Tone;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -113,6 +114,7 @@ class CommentTextTest {
                         new Row("", Kind.TEXT),
                         new Row("│ quoted", Kind.QUOTE),
                         new Row("", Kind.TEXT),
+                        new Row("  ─ java", Kind.CODE_LABEL),
                         new Row(
                                 "  int x = 1;",
                                 Kind.CODE,
@@ -123,7 +125,7 @@ class CommentTextTest {
 
     @Test
     void codeInAKnownLanguageCarriesItsTokens() {
-        Row row = CommentText.layout("```java\nint x = \"a\";\n```", 40).getFirst();
+        Row row = CommentText.layout("```java\nint x = \"a\";\n```", 40).getLast();
 
         assertEquals("  int x = \"a\";", row.text());
         assertEquals(new Run(2, Tone.PLAIN), row.runs().getFirst());
@@ -136,7 +138,7 @@ class CommentTextTest {
     void codeInAnUnknownLanguageOrNoneIsPlain() {
         assertEquals(
                 List.of(),
-                CommentText.layout("```klingon\nqapla\n```", 40).getFirst().runs());
+                CommentText.layout("```klingon\nqapla\n```", 40).getLast().runs());
         assertEquals(
                 List.of(), CommentText.layout("```\nint x;\n```", 40).getFirst().runs());
     }
@@ -156,12 +158,14 @@ class CommentTextTest {
 
         assertEquals(
                 List.of(Tone.META, Tone.META, Tone.HUNK, Tone.REMOVED, Tone.ADDED, Tone.PLAIN),
-                rows.stream().map(row -> row.runs().getLast().tone()).toList());
+                rows.stream().skip(1).map(row -> row.runs().getLast().tone()).toList());
     }
 
     @Test
     void aSplitCodeLineKeepsItsTonesOnEveryRow() {
-        List<Row> rows = CommentText.layout("```diff\n+" + "x".repeat(20) + "\n```", 10);
+        List<Row> rows = CommentText.layout("```diff\n+" + "x".repeat(20) + "\n```", 10).stream()
+                .filter(row -> row.kind() == Kind.CODE)
+                .toList();
 
         assertEquals(3, rows.size());
         assertTrue(rows.stream().allMatch(row -> row.runs().getLast().tone() == Tone.ADDED), rows.toString());
@@ -209,7 +213,8 @@ class CommentTextTest {
     @Test
     void codeInsideAnItemLosesTheFenceIndent() {
         assertEquals(
-                List.of("1. step", "  run it"), texts(CommentText.layout("1. step\n   ```sh\n   run it\n   ```", 40)));
+                List.of("1. step", "  ─ sh", "  run it"),
+                texts(CommentText.layout("1. step\n   ```sh\n   run it\n   ```", 40)));
     }
 
     @Test
@@ -642,7 +647,7 @@ class CommentTextTest {
     @Test
     void tagsInsideCodeAreKept() {
         assertEquals(
-                List.of("  <details><summary>x</summary>", "  a<br>b"),
+                List.of("  ─ html", "  <details><summary>x</summary>", "  a<br>b"),
                 texts(CommentText.layout("```html\n<details><summary>x</summary>\na<br>b\n```", 40)));
     }
 
@@ -687,5 +692,112 @@ class CommentTextTest {
             assertEquals(20_000, CommentText.wrap(line, "", "", 100).size());
         });
         assertEquals(List.of("日本", "語"), CommentText.split("日本語", 5));
+    }
+
+    /** The struck characters of a text laid out on wide rows, each run of them apart. */
+    private static List<String> struck(String body) {
+        return struck(CommentText.layout(body, 80));
+    }
+
+    private static List<String> struck(List<Row> rows) {
+        List<String> struck = new ArrayList<>();
+        for (Row row : rows) {
+            int at = row.margin();
+            for (Run run : row.runs()) {
+                if (run.struck()) {
+                    struck.add(row.text().substring(at, at + run.length()));
+                }
+                at += run.length();
+            }
+        }
+        return struck;
+    }
+
+    @Test
+    void deletedTextLosesItsMarksAndReadsAsStruck() {
+        assertEquals(List.of("Was old, now new"), texts(CommentText.layout("Was ~~old~~, now <del>new</del>", 80)));
+        assertEquals(List.of("old", "new"), struck("Was ~~old~~, now <del>new</del>"));
+        assertEquals(List.of("a", "b", "c"), struck("~a~ <s>b</s> and <strike>c</strike>"));
+        assertEquals(List.of("bold", "bold"), struck("**~~bold~~** ~~**bold**~~"));
+        assertEquals(List.of("in code"), struck("~~in `code`~~"));
+        assertEquals(List.of("a b c"), struck("<del>a ~~b~~ c</del>"));
+    }
+
+    @Test
+    void deletedTextIsStruckInEveryKindOfRow() {
+        assertEquals(List.of("one"), struck("# ~~one~~ title"));
+        assertEquals(List.of("one"), struck("- [x] ~~one~~ item"));
+        assertEquals(List.of("one"), struck("> ~~one~~ quote"));
+        assertEquals(List.of("one"), struck("> [!NOTE]\n> ~~one~~ alert"));
+        assertEquals(List.of("one"), struck("<details><summary><s>one</s> summary</summary>\ntext\n</details>"));
+        assertEquals(List.of("one", "two"), struck("| h | i |\n|---|---|\n| ~~one~~ | x <del>two</del> |"));
+        assertEquals(List.of("one"), struck("<table><tr><td>x</td><td><del>one</del></td></tr></table>"));
+    }
+
+    @Test
+    void deletedTextStaysStruckOnTheRowsItWrapsOnto() {
+        List<Row> rows = CommentText.layout("- x ~~one two three four~~ y", 12);
+
+        assertEquals(List.of("• x one two", "  three four", "  y"), texts(rows));
+        assertEquals(List.of("one two", "three four"), struck(rows));
+    }
+
+    @Test
+    void aTildeThatDeletesNothingStaysAsTyped() {
+        for (String text :
+                List.of("from ~5 to ~10", "in ~/a and ~/b", "a ~~ b ~~ c", "~~open", "~~~a~~~b", "~~a~ b", "close~~")) {
+            assertEquals(
+                    List.of(text),
+                    texts(CommentText.layout("x " + text, 80)).stream()
+                            .map(row -> row.substring(2))
+                            .toList());
+            assertEquals(List.of(), struck("x " + text), text);
+        }
+        assertEquals("keep ~~this~~", CommentText.inline("keep `~~this~~`"));
+        assertEquals(List.of(), struck("`~~code~~` and &#126;&#126;typed&#126;&#126;"));
+        assertEquals("a b", CommentText.inline("<del>a b"));
+        assertEquals("a b", CommentText.inline("a b</del>"));
+    }
+
+    @Test
+    void anAddressKeepsItsTildesAndALinkInDeletedTextStillOpens() {
+        assertEquals(List.of("https://github.com/o/r/a~b~c"), targets("[x](https://github.com/o/r/a~b~c)", Links.NONE));
+        assertEquals(List.of("https://github.com/o/r/~~b~~c"), targets("https://github.com/o/r/~~b~~c", Links.NONE));
+
+        String body = "~~see #12, https://github.com/pricing~~ and [~~old~~ page](https://github.com/about)";
+        List<Row> rows = CommentText.layout(body, 80, HERE);
+        assertEquals(
+                "see #12, https://github.com/pricing and old page",
+                rows.getFirst().text());
+        assertEquals(
+                List.of(
+                        "https://github.com/octocat/hello/issues/12",
+                        "https://github.com/pricing",
+                        "https://github.com/about"),
+                CommentText.links(rows).stream().map(CommentText.Link::target).toList());
+        assertEquals(List.of("see ", "#12", ", ", "https://github.com/pricing", "old"), struck(rows));
+    }
+
+    @Test
+    void aLineFullOfTildesIsLaidOutInTime() {
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> CommentText.layout("~a ~~b ](".repeat(20_000), 80));
+    }
+
+    @Test
+    void aFenceShowsItsLanguageAboveItsCode() {
+        List<Row> rows = CommentText.layout("```Java title=\"A.java\"\nint x;\n```", 40);
+
+        assertEquals(List.of("  ─ Java", "  int x;"), texts(rows));
+        assertEquals(
+                List.of(Kind.CODE_LABEL, Kind.CODE),
+                rows.stream().map(Row::kind).toList());
+        assertEquals(
+                "  ─ python",
+                CommentText.layout("~~~{.python}\nx\n~~~", 40).getFirst().text());
+        assertEquals(
+                List.of("┃ Tip", "┃   ─ sh", "┃   ls"),
+                texts(CommentText.layout("> [!TIP]\n> ```sh\n> ls\n> ```", 40)));
+        assertEquals(List.of("(no text)"), texts(CommentText.layout("```java\n```", 40)));
+        assertEquals(List.of("  x"), texts(CommentText.layout("```\nx\n```", 40)));
     }
 }

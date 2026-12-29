@@ -13,8 +13,8 @@
 │ │                                                                          │ │
 │ │ │ Is the cache needed at all?                                            │ │
 │ │                                                                          │ │
+│ │   ─ java                                                                 │ │
 │ │   int answer = compute(42);                                              │ │
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

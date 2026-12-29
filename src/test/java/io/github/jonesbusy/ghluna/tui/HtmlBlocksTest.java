@@ -79,7 +79,7 @@ class HtmlBlocksTest {
     @Test
     void codeInsideACentredBlockKeepsItsLeftEdge() {
         assertEquals(
-                List.of("  <p align=\"center\">x</p>", "", "             mid"),
+                List.of("  ─ html", "  <p align=\"center\">x</p>", "", "             mid"),
                 texts(CommentText.layout(
                         "<div align=center>\n\n```html\n<p align=\"center\">x</p>\n```\n\nmid\n</div>", 30)));
     }
@@ -220,9 +220,9 @@ class HtmlBlocksTest {
         List<Row> rows = CommentText.layout(
                 "<ul>\n<li>item\n```js\nlet x = 1;\n```\n</li>\n<li><pre>\n  a\n  b\n</pre></li>\n</ul>", 30);
 
-        assertEquals(List.of("• item", "  let x = 1;", "•", "    a", "    b"), texts(rows));
-        assertEquals(Kind.CODE, rows.get(1).kind());
-        assertEquals(Kind.CODE, rows.get(3).kind());
+        assertEquals(List.of("• item", "  ─ js", "  let x = 1;", "•", "    a", "    b"), texts(rows));
+        assertEquals(Kind.CODE, rows.get(2).kind());
+        assertEquals(Kind.CODE, rows.get(4).kind());
     }
 
     @Test

@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases
+╭ ╭ INSTALL.md ──────────────────────────────────────────────────────────────╮─╮
+│ │ INSTALL.md · read-only                                                   │ │
+│ │ Install                                                                  │ │
+│ │                                                                          │ │
+╰─│ Needs Java 21 Java 25, in ~/bin or /opt /usr/local.                      │─╯
+╭ │                                                                          │─╮
+│ │ 1. Build it                                                              │ │
+│ │   ─ sh                                                                   │ │
+│ │   ./mvnw package                                                         │ │
+│ │                                                                          │ │
+╰─│   ─ java                                                                 │─╯
+╭ │   int answer = 42;                                                       │─╮
+│ │                                                                          │ │
+│ │   no language                                                            │ │
+│ │                                                                          │ │
+│ │ ┃ Tip                                                                    │ │
+│ │ ┃   ─ yaml                                                               │ │
+│ │ ┃   theme: mono                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ↑↓ scroll · e edit · b blame · esc close                                 │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  e  edit  b  blame  ↑↓  scroll  pgup/dn  page  esc  close  q  quit     ✓ 13:00

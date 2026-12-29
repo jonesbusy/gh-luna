@@ -678,7 +678,10 @@ final class HtmlBlocks {
         }
         for (int index = from; index < rows.size(); index++) {
             CommentText.Row row = rows.get(index);
-            if (row.blank() || row.alert().isPresent() || row.kind() == CommentText.Kind.CODE) {
+            if (row.blank()
+                    || row.alert().isPresent()
+                    || row.kind() == CommentText.Kind.CODE
+                    || row.kind() == CommentText.Kind.CODE_LABEL) {
                 continue;
             }
             int free = room - CharWidth.of(row.text());

@@ -462,7 +462,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   a GitHub Actions badge says `✓ passing` or `✗ failing`, read from GitHub after the README, as the badge would show for
   its branch (at most 8 per README). Any other badge shows its label only. Nested bullets
   change from `•` to `◦` to `▪` with depth, a task shows `☐` or `☑` after its bullet or number, and a line indented
-  under an item stays in it. Fenced code takes the file viewer's syntax colours when its language is one the viewer
+  under an item stays in it. Deleted text (`~~old~~`, `~old~`, or `<del>`, `<s>` and `<strike>` closed on the same
+  line) reads without its marks, struck through and dimmed, with or without colour. A fence that names its language
+  shows it above the code, as `─ java`. Fenced code takes the file viewer's syntax colours when its language is one the viewer
   knows (`java`, `sh`, `yaml`, `python` and the rest); a `diff` block shows its added lines green, its removed lines red
   and its `@@` lines dimmed. Without colour, code reads dimmed with bold keywords, and a diff keeps its `+` and `-`.
   The same holds in comments, descriptions and release notes. GitHub's alerts

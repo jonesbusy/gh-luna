@@ -148,6 +148,33 @@ class ColourTest {
     }
 
     @Test
+    void deletedTextAndAFencesLanguageStandApartWithAndWithoutColour() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));
+        model.update(Command.MOVE_DOWN);
+        AppModel.Effect.ReadFile read = (AppModel.Effect.ReadFile) model.update(Command.OPEN);
+        model.onFile(
+                read.requestId(),
+                "Kept ~~removed [gone](https://github.com/o/r)~~\n\n```java\nreturn \"quoted\";\n```\n");
+        Buffer colour = render(model);
+        Buffer mono =
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24);
+
+        for (Buffer buffer : List.of(colour, mono)) {
+            assertTrue(styleOf(buffer, "removed").addModifiers().contains(Modifier.CROSSED_OUT));
+            Style link = styleOf(buffer, "gone");
+            assertTrue(link.addModifiers().containsAll(List.of(Modifier.CROSSED_OUT, Modifier.UNDERLINED)));
+            assertFalse(styleOf(buffer, "Kept").addModifiers().contains(Modifier.CROSSED_OUT));
+            assertTrue(styleOf(buffer, "─ java").addModifiers().contains(Modifier.ITALIC));
+        }
+        assertEquals(Optional.of(THEME.muted()), styleOf(colour, "removed").fg());
+        assertEquals(Optional.of(THEME.accent()), styleOf(colour, "gone").fg());
+        assertEquals(Optional.of(THEME.muted()), styleOf(colour, "─ java").fg());
+        assertTrue(styleOf(mono, "removed").addModifiers().contains(Modifier.DIM));
+        assertTrue(styleOf(mono, "─ java").addModifiers().contains(Modifier.DIM));
+    }
+
+    @Test
     void aLinkIsUnderlinedInTheAccentAndABadgeSaysItsStatusInColour() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.onFiles(model.state().open().requestId(), List.of("NOTES.md", "src/App.java"));

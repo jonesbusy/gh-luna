@@ -4,9 +4,12 @@ import dev.tamboui.text.CharWidth;
 import dev.tamboui.widgets.syntax.TokenType;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -22,7 +25,9 @@ import java.util.regex.Pattern;
  * A comment body laid out for the terminal: the basic Markdown GitHub comments use, turned into plain lines wrapped to a
  * width. Headings, lists, quotes and fenced code keep their shape; links read as their text and address; HTML comments,
  * which bots use to hide metadata, are dropped. Fenced code in a language the highlighter knows carries its tokens, and a
- * {@code diff} block its added and removed lines, for the view to colour. GitHub's alerts ({@code > [!NOTE]} and the like) read as a labelled block
+ * {@code diff} block its added and removed lines, for the view to colour; the language a fence names shows above it.
+ * Deleted text ({@code ~~}, {@code <del>}) loses its marks and carries them as struck runs. GitHub's
+ * alerts ({@code > [!NOTE]} and the like) read as a labelled block
  * behind a heavy bar, so they stand apart from a quote without colour. Tables read as a grid ({@link MarkdownTable}), HTML ones too ({@link HtmlTables}).
  * A README's {@code <p>}, {@code <div>} and HTML headings read without their tags, aligned as their {@code align}
  * attribute says, its HTML lists and {@code <pre>} blocks read as Markdown lists and fenced code ({@link HtmlBlocks}),
@@ -36,6 +41,8 @@ public final class CommentText {
         TEXT,
         HEADING,
         CODE,
+        /** The language of the fenced code under it, behind its {@link #FENCE_LABEL}. */
+        CODE_LABEL,
         QUOTE,
         /** The first row of an alert: its bar and its label. */
         ALERT_TITLE,
@@ -70,6 +77,9 @@ public final class CommentText {
 
     /** What starts the summary of a {@code <details>} block, open since a terminal cannot fold it. */
     public static final String DISCLOSURE = "▾ ";
+
+    /** What starts the row that names a fence's language, so it reads apart from the code without colour. */
+    public static final String FENCE_LABEL = "  ─ ";
 
     /** The bar in front of every row of an alert, heavier than a quote's. */
     public static final String ALERT_BAR = "┃ ";
@@ -111,11 +121,25 @@ public final class CommentText {
      * The next {@code length} characters of a row, in one tone.
      *
      * @param target the GitHub page a click on them opens, or empty
+     * @param struck whether they are deleted text, shown struck through
      */
-    public record Run(int length, Tone tone, String target) {
+    public record Run(int length, Tone tone, String target, boolean struck) {
 
         public Run(int length, Tone tone) {
             this(length, tone, "");
+        }
+
+        public Run(int length, Tone tone, String target) {
+            this(length, tone, target, false);
+        }
+
+        /** Whether {@code other} reads as this one does, so the two are one run when side by side. */
+        boolean like(Run other) {
+            return tone == other.tone && struck == other.struck && target.equals(other.target);
+        }
+
+        Run longer(int more) {
+            return new Run(length + more, tone, target, struck);
         }
     }
 
@@ -237,7 +261,7 @@ public final class CommentText {
             + "|!\\[(?<alt>[^]]*)]" + address("image")
             + "|\\[(?<text>[^]]+)]" + address("target")
             + "|<(?<auto>https?://[^>\\s]+)>"
-            + "|(?<bare>https?://[^\\s<>()\\[\\]]*[^\\s<>()\\[\\].,;:!?'\"])");
+            + "|(?<bare>https?://[^\\s<>()\\[\\]\uFDED\uFDEE]*[^\\s<>()\\[\\].,;:!?'\"\uFDED\uFDEE])");
 
     /**
      * A short reference GitHub links: {@code #12}, {@code GH-12} or {@code owner/name#12} for an issue or a pull request,
@@ -284,10 +308,15 @@ public final class CommentText {
 
     static final Pattern BREAK = Pattern.compile("<br\\s*/?>", Pattern.CASE_INSENSITIVE);
     private static final Pattern SUMMARY_END = Pattern.compile("</summary\\s*>", Pattern.CASE_INSENSITIVE);
-    /** The HTML tags a summary's text drops, all but an image, which reads as its alt text. */
-    private static final Pattern INLINE_TAG = Pattern.compile("</?(?!img\\b)[A-Za-z][^>]*>");
+    /** The HTML tags a summary's text drops, all but an image and deleted text, which {@link #marked} lays out. */
+    private static final Pattern INLINE_TAG =
+            Pattern.compile("</?(?!(?:img|del|s|strike)(?![\\w-]))[A-Za-z][^>]*>", Pattern.CASE_INSENSITIVE);
 
-    private static final Pattern EMPHASIS = Pattern.compile("(\\*\\*|__|~~)(\\S(?:.*?\\S)?)\\1");
+    private static final Pattern EMPHASIS = Pattern.compile("(\\*\\*|__)(\\S(?:.*?\\S)?)\\1");
+
+    /** The address of a link or an image, or one written bare: a tilde in it strikes nothing. */
+    private static final Pattern ADDRESS =
+            Pattern.compile("]\\([^)]{0,2000}\\)|https?://[^\\s<>()\\[\\]]*[^\\s<>()\\[\\].,;:!?'\"~]");
 
     private CommentText() {}
 
@@ -423,6 +452,11 @@ public final class CommentText {
                         Optional<Alert> current = alert;
                         if (inside.strip().startsWith("```") || inside.strip().startsWith("~~~")) {
                             alertCode = !alertCode;
+                            if (alertCode) {
+                                fenceLabel(inside.strip().replaceFirst("^(`+|~+)", ""))
+                                        .ifPresent(label -> split(ALERT_BAR + label, room)
+                                                .forEach(part -> rows.add(new Row(part, Kind.ALERT, current))));
+                            }
                         } else if (alertCode) {
                             split(ALERT_BAR + "  " + inside, room)
                                     .forEach(part -> rows.add(new Row(part, Kind.ALERT, current)));
@@ -723,7 +757,7 @@ public final class CommentText {
         return rows;
     }
 
-    /** The runs of a wrapped row, from the marks of the text it shows; none when it shows no link nor badge. */
+    /** The runs of a wrapped row, from the marks of the text it shows; none when it shows no link, badge nor deleted text. */
     static List<Run> runs(int[] source, List<Mark> marks) {
         List<Run> runs = new ArrayList<>();
         boolean marked = false;
@@ -735,15 +769,12 @@ public final class CommentText {
                     break;
                 }
             }
-            Tone tone = mark == null ? Tone.PLAIN : mark.tone();
-            String target = mark == null ? "" : mark.target();
+            Run run = mark == null ? new Run(1, Tone.PLAIN) : new Run(1, mark.tone(), mark.target(), mark.struck());
             marked |= mark != null;
-            if (!runs.isEmpty()
-                    && runs.getLast().tone() == tone
-                    && runs.getLast().target().equals(target)) {
-                runs.set(runs.size() - 1, new Run(runs.getLast().length() + 1, tone, target));
+            if (!runs.isEmpty() && runs.getLast().like(run)) {
+                runs.set(runs.size() - 1, runs.getLast().longer(1));
             } else {
-                runs.add(new Run(1, tone, target));
+                runs.add(run);
             }
         }
         return marked ? List.copyOf(runs) : List.of();
@@ -793,8 +824,17 @@ public final class CommentText {
     }
 
     /**
-     * The rows of a fenced code block, each line split rather than wrapped. A line keeps the tones of its language's
-     * tokens, or of a diff's lines, on every row it is split across.
+     * What names the language of a fenced code block above it, as its info string writes it, or empty when it names
+     * none.
+     */
+    static Optional<String> fenceLabel(String info) {
+        String word = CodeView.fenceWord(info);
+        return word.isEmpty() ? Optional.empty() : Optional.of(FENCE_LABEL + word);
+    }
+
+    /**
+     * The rows of a fenced code block, under the one that names its language, each line split rather than
+     * wrapped. A line keeps the tones of its language's tokens, or of a diff's lines, on every row it is split across.
      */
     private static void code(List<String> lines, String info, int room, List<Row> rows) {
         String word = info.strip().split("\\s+", -1)[0].toLowerCase(Locale.ROOT);
@@ -802,6 +842,10 @@ public final class CommentText {
         Optional<List<List<CodeView.Token>>> tokens = diff || lines.isEmpty()
                 ? Optional.empty()
                 : CodeView.fenceLanguage(info).flatMap(language -> CodeView.tokens(String.join("\n", lines), language));
+        if (!lines.isEmpty()) {
+            fenceLabel(info)
+                    .ifPresent(label -> split(label, room).forEach(part -> rows.add(new Row(part, Kind.CODE_LABEL))));
+        }
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
             if (line.isEmpty()) {
@@ -1005,20 +1049,25 @@ public final class CommentText {
     }
 
     /** Characters {@code start} to {@code end} of a laid out text, in one tone, opening {@code target} on a click. */
-    record Mark(int start, int end, Tone tone, String target) {}
+    record Mark(int start, int end, Tone tone, String target, boolean struck) {
+
+        Mark(int start, int end, Tone tone, String target) {
+            this(start, end, tone, target, false);
+        }
+    }
 
     record Marked(String text, List<Mark> marks) {}
 
     /**
-     * A line's inline Markdown laid out: emphasis and code marks go; a link to a GitHub page reads as its text, which a
-     * click opens, and any other link as its text then its address; an image reads as its alt text, as a link to
+     * A line's inline Markdown laid out: emphasis and code marks go, deleted text is marked as
+     * struck; a link to a GitHub page reads as its text, which a click opens, and any other link as its text then its address; an image reads as its alt text, as a link to
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
     static Marked marked(String line, Links links) {
         String ticked = EMPHASIS.matcher(htmlImages(HtmlInline.apply(HtmlInline.strip(line), links)))
                 .replaceAll("$2");
         BitSet code = new BitSet();
-        String text = unticked(ticked, code);
+        String text = unticked(strikes(ticked), code);
         StringBuilder out = new StringBuilder();
         List<Mark> marks = new ArrayList<>();
         Matcher matcher = INLINE.matcher(text);
@@ -1054,7 +1103,123 @@ public final class CommentText {
             }
         }
         references(out, marks, text, from, text.length(), code, links);
-        return new Marked(out.toString(), List.copyOf(marks));
+        return struck(out.toString(), marks);
+    }
+
+    /**
+     * The text with the tildes around its deleted text, one or two on each side as GitHub reads them, replaced by
+     * {@link HtmlInline#STRIKE} and {@link HtmlInline#UNSTRIKE}. Those of a code span or an address stay as typed.
+     */
+    private static String strikes(String text) {
+        if (text.indexOf('~') < 0) {
+            return text;
+        }
+        BitSet address = new BitSet();
+        Matcher addresses = ADDRESS.matcher(text);
+        while (addresses.find()) {
+            address.set(addresses.start(), addresses.end());
+        }
+        HtmlBlocks.Ticks ticks = new HtmlBlocks.Ticks(text);
+        // Where the last run of one tilde, and of two, that may open deleted text starts
+        int[] open = {-1, -1};
+        Map<Integer, Character> marks = new HashMap<>();
+        int at = text.indexOf('~');
+        while (at >= 0) {
+            int end = at;
+            while (end < text.length() && text.charAt(end) == '~') {
+                end++;
+            }
+            int length = end - at;
+            if (length <= 2 && !address.get(at) && ticks.outside(at)) {
+                char before = at == 0 ? ' ' : text.charAt(at - 1);
+                char after = end == text.length() ? ' ' : text.charAt(end);
+                int from = open[length - 1];
+                if (from >= 0 && flanks(before, after)) {
+                    marks.put(from, HtmlInline.STRIKE);
+                    marks.put(at, HtmlInline.UNSTRIKE);
+                    open[length - 1] = -1;
+                    // One opened inside what this closes cannot close after it
+                    open[2 - length] = open[2 - length] > from ? -1 : open[2 - length];
+                } else if (before != '\\' && flanks(after, before)) {
+                    open[length - 1] = at;
+                }
+            }
+            at = text.indexOf('~', end);
+        }
+        if (marks.isEmpty()) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int index = 0; index < text.length(); index++) {
+            Character mark = marks.get(index);
+            if (mark == null) {
+                out.append(text.charAt(index));
+                continue;
+            }
+            out.append(mark.charValue());
+            index += index + 1 < text.length() && text.charAt(index + 1) == '~' ? 1 : 0;
+        }
+        return out.toString();
+    }
+
+    /** Whether a mark is against the text on its {@code inner} side, as CommonMark's flanking rule has it. */
+    private static boolean flanks(char inner, char outer) {
+        return !Character.isWhitespace(inner)
+                && (Character.isLetterOrDigit(inner)
+                        || Character.isSurrogate(inner)
+                        || Character.isWhitespace(outer)
+                        || !(Character.isLetterOrDigit(outer) || Character.isSurrogate(outer)));
+    }
+
+    /**
+     * A laid out text without the {@link HtmlInline#STRIKE} and {@link HtmlInline#UNSTRIKE} in it, what each pair holds
+     * marked as struck, over the {@code marks} already there. One without the other strikes nothing.
+     */
+    private static Marked struck(String text, List<Mark> marks) {
+        if (text.indexOf(HtmlInline.STRIKE) < 0 && text.indexOf(HtmlInline.UNSTRIKE) < 0) {
+            return new Marked(text, List.copyOf(marks));
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        BitSet struck = new BitSet();
+        Deque<Integer> open = new ArrayDeque<>();
+        int[] moved = new int[text.length() + 1];
+        for (int index = 0; index < text.length(); index++) {
+            moved[index] = out.length();
+            char c = text.charAt(index);
+            if (c == HtmlInline.STRIKE) {
+                open.push(out.length());
+            } else if (c != HtmlInline.UNSTRIKE) {
+                out.append(c);
+            } else if (!open.isEmpty()) {
+                struck.set(open.pop(), out.length());
+            }
+        }
+        moved[text.length()] = out.length();
+        List<Mark> all = new ArrayList<>();
+        int at = 0;
+        for (Mark mark : marks) {
+            int start = moved[mark.start()];
+            int end = moved[mark.end()];
+            cut(at, start, Tone.PLAIN, "", struck, all);
+            cut(start, end, mark.tone(), mark.target(), struck, all);
+            at = end;
+        }
+        cut(at, out.length(), Tone.PLAIN, "", struck, all);
+        return new Marked(out.toString(), List.copyOf(all));
+    }
+
+    /** Adds the marks of characters {@code from} to {@code to}, cut where deleted text starts or ends. */
+    private static void cut(int from, int to, Tone tone, String target, BitSet struck, List<Mark> marks) {
+        int at = from;
+        while (at < to) {
+            boolean deleted = struck.get(at);
+            int next = deleted ? struck.nextClearBit(at) : struck.nextSetBit(at);
+            int end = next < 0 ? to : Math.min(to, next);
+            if (deleted || tone != Tone.PLAIN) {
+                marks.add(new Mark(at, end, tone, target, deleted));
+            }
+            at = end;
+        }
     }
 
     /**
