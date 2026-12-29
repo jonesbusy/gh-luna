@@ -143,6 +143,8 @@ filter, `Enter` asks GitHub's search for the same keyword instead of opening the
 shows what GitHub found beside the items it holds, in the tab's order. The tile title counts them (`77 found on
 GitHub`). A tab that holds every item filters it here, with no search.
 
+Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
+
 The [discussions tab](features.md#discussions) works the same way, with its own qualifiers. GitHub wants the whole name
 of a category: gh-luna completes a part of one (`category:design`) when a single category read so far holds it.
 

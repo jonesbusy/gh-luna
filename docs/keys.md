@@ -148,6 +148,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 
 | Key | Action |
 | --- | --- |
+| `J` | In a discussion or its reader, follow mentions and links to issues, pull requests, repositories and discussions |
 | `Enter` | Discussions tab: open the [discussion](features.md#discussions). In a discussion: read the description, the comment or the reply under the cursor in full, where `Tab` chooses a link |
 | `w` | Discussions tab: choose the category to list, or all of them; `Esc` on the tab shows every category again |
 | `w` | Actions tab: choose the workflow whose runs are listed (`o` opens it on GitHub); `Esc` on the tab shows every workflow again |

@@ -120,7 +120,8 @@ confirm it.
   approve the runs of a pull request from a fork or from Copilot cloud agent that wait for a maintainer, after a warning.
 - **Discussions:** the discussions of a repository that has them, with their category, state, answers and upvotes, filtered,
   searched on GitHub, sorted, or narrowed to one category. `Enter` reads one: its answer first, then its comments with
-  their replies, its poll and its reactions.
+  their replies, its poll and its reactions. Press `J` on an entry to follow mentions and links to repositories,
+  pull requests, issues and discussions.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On

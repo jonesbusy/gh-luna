@@ -26,7 +26,8 @@ import java.util.function.Consumer;
  */
 public record DiscussionScreen(
         long requestId,
-        Discussion row,
+        int number,
+        Optional<Discussion> row,
         Optional<Conversation> conversation,
         boolean loading,
         Optional<String> failure,
@@ -75,8 +76,22 @@ public record DiscussionScreen(
         }
     }
 
+    static DiscussionScreen linked(long id, int number) {
+        return new DiscussionScreen(
+                id, number, Optional.empty(), Optional.empty(), true, Optional.empty(), false, 0, Optional.empty());
+    }
+
     static DiscussionScreen opening(long id, Discussion row) {
-        return new DiscussionScreen(id, row, Optional.empty(), true, Optional.empty(), false, 0, Optional.empty());
+        return new DiscussionScreen(
+                id,
+                row.number(),
+                Optional.of(row),
+                Optional.empty(),
+                true,
+                Optional.empty(),
+                false,
+                0,
+                Optional.empty());
     }
 
     /** A copy to change by name, so no two components can be swapped. */
@@ -95,6 +110,7 @@ public record DiscussionScreen(
         change.accept(next);
         return new DiscussionScreen(
                 next.requestId,
+                number,
                 row,
                 next.conversation,
                 next.loading,
@@ -104,13 +120,9 @@ public record DiscussionScreen(
                 next.note);
     }
 
-    int number() {
-        return row.number();
-    }
-
     /** The discussion with what GitHub last said of it. */
-    Discussion discussion() {
-        return conversation.map(read -> read.detail().discussion()).orElse(row);
+    Optional<Discussion> discussion() {
+        return conversation.map(read -> read.detail().discussion()).or(() -> row);
     }
 
     /**

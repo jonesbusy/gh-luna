@@ -328,7 +328,9 @@ final class DiscussionModel {
             return screen.get()
                     .selected()
                     .map(DiscussionScreen.Entry::url)
-                    .orElse(screen.get().discussion().url());
+                    .or(() -> screen.get().discussion().map(row -> row.url()))
+                    .orElse("https://github.com/" + open.repo().fullName() + "/discussions/"
+                            + screen.get().number());
         }
         return open.work()
                 .discussions()

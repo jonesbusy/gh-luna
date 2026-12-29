@@ -2148,6 +2148,7 @@ public final class KeyMap {
     /** An open discussion: the cursor moves over its description, its comments and their replies. */
     public static final List<Hint> DISCUSSION_HINTS = List.of(
             new Hint("esc", "back to discussions"),
+            TEXT_LINKS_HINT,
             new Hint("enter", "read"),
             new Hint("O", "copy"),
             new Hint("↑↓", "move"),

@@ -491,14 +491,8 @@ public final class AppView {
     Element textLinksDialog(TextLinks list, RepoRef open, int width, int height) {
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
-        List<String> references = list.rows().stream()
-                .map(row -> row.person()
-                        ? "mentions  @" + row.url().substring(row.url().lastIndexOf("/") + 1)
-                        : (row.reference().repo().equals(open)
-                                        ? ""
-                                        : row.reference().repo().fullName())
-                                + "#" + row.reference().number())
-                .toList();
+        List<String> references =
+                list.rows().stream().map(row -> row.label(open)).toList();
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         List<Line> rows = new ArrayList<>();
         for (int index = 0; index < list.rows().size(); index++) {
@@ -515,7 +509,11 @@ public final class AppView {
         }
         List<Line> notes = new ArrayList<>();
         if (rows.isEmpty()) {
-            notes.add(line(" No issue or pull request is linked here and no user is mentioned", theme.label()));
+            notes.add(line(
+                    list.place().startsWith("discussion:")
+                            ? " No GitHub links or mentions here"
+                            : " No issue or pull request is linked here and no user is mentioned",
+                    theme.label()));
         } else if (list.requestId() != 0) {
             notes.add(padded(pending("Asking GitHub for the titles")));
         } else if (list.failure().isPresent()) {
@@ -5929,7 +5927,9 @@ public final class AppView {
         List<KeyMap.Hint> added = new ArrayList<>(List.of(new KeyMap.Hint("tab", "link")));
         if (reader.link() >= 0 && reader.link() < links.size()) {
             String target = links.get(reader.link()).target();
-            boolean here = links.get(reader.link()).mention()
+            boolean here = (open.work().discussion().isPresent()
+                            && TextLinks.Destination.parse(target).isPresent())
+                    || links.get(reader.link()).mention()
                     || CommentText.numbered(target).isPresent();
             if (here) {
                 added.add(new KeyMap.Hint("enter", "open"));
@@ -5938,17 +5938,23 @@ public final class AppView {
         }
         // J lists the issues and pull requests of the text: before the last two hints, it drops first on a narrow bar
         boolean items = open.work()
-                .detail()
-                .filter(detail -> !TextLinks.of(
-                                "",
-                                "",
-                                links,
-                                open.repo(),
-                                Optional.of(new ItemRef(open.repo(), detail.number())),
-                                List.of())
-                        .rows()
-                        .isEmpty())
-                .isPresent();
+                        .discussion()
+                        .filter(screen -> !TextLinks.discussion(screen, links, open.repo())
+                                .rows()
+                                .isEmpty())
+                        .isPresent()
+                || open.work()
+                        .detail()
+                        .filter(detail -> !TextLinks.of(
+                                        "",
+                                        "",
+                                        links,
+                                        open.repo(),
+                                        Optional.of(new ItemRef(open.repo(), detail.number())),
+                                        List.of())
+                                .rows()
+                                .isEmpty())
+                        .isPresent();
         shown.addAll(1, added);
         if (items) {
             shown.add(Math.max(0, shown.size() - 2), KeyMap.TEXT_LINKS_HINT);
@@ -6500,6 +6506,12 @@ public final class AppView {
                 return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
             if (open.work().discussion().isPresent()) {
+                if (open.work().discussion().get().row().isEmpty()
+                        && open.work().returnRepo().isPresent()) {
+                    return KeyMap.DISCUSSION_HINTS.stream()
+                            .map(h -> h.key().equals("esc") ? new KeyMap.Hint("esc", "back to discussion") : h)
+                            .toList();
+                }
                 return KeyMap.DISCUSSION_HINTS;
             }
             if (open.proposed().isPresent()) {
@@ -6523,14 +6535,16 @@ public final class AppView {
                     plan.update().map(RepoPlan.Offer::operation),
                     plan.cloneOffer().isPresent(),
                     plan.syncFork().isPresent(),
-                    switch (state.home()) {
-                        case DASHBOARD -> "dashboard";
-                        case INBOX -> "inbox";
-                        case FEED -> "feed";
-                        case PICKER, REPOSITORY -> "repos";
-                        case PROFILE -> "profile";
-                        case AGENTS -> "agents";
-                    },
+                    open.work().returnRepo().isPresent()
+                            ? "discussion"
+                            : switch (state.home()) {
+                                case DASHBOARD -> "dashboard";
+                                case INBOX -> "inbox";
+                                case FEED -> "feed";
+                                case PICKER, REPOSITORY -> "repos";
+                                case PROFILE -> "profile";
+                                case AGENTS -> "agents";
+                            },
                     open.work().pane().map(pane -> pane.filter().hideStale()).orElse(true),
                     open.info()
                             .filter(RepoInfo.Details.class::isInstance)

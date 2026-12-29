@@ -1910,10 +1910,32 @@ public final class AppModel {
         return profiles.show(nextId(), url.substring(url.lastIndexOf("/") + 1));
     }
 
+    private record PendingDiscussion(long id, int number) {}
+
+    private Optional<PendingDiscussion> pendingDiscussion = Optional.empty();
+
+    private Effect jump(TextLinks.Destination target) {
+        if (movedOnFromReference()) return Effect.NONE;
+        setReader(Optional.empty());
+        OpenRepo left = state.open();
+        setOpen(OpenRepo.of(target.repo(), localClone(target.repo()), cloneRoot)
+                .withWork(RepoWork.initial().returningTo(left)));
+        Effect load = reloadRepo();
+        if (target.discussion() > 0)
+            pendingDiscussion = Optional.of(new PendingDiscussion(state.open().requestId(), target.discussion()));
+        return load;
+    }
+
+    private Optional<TextLinks.Destination> discussionDestination(String url) {
+        return discussions.shownDiscussion().flatMap(screen -> TextLinks.Destination.parse(url));
+    }
+
     private Effect openLink(String url) {
         if (url.isBlank()) {
             return Effect.NONE;
         }
+        Optional<TextLinks.Destination> destination = discussionDestination(url);
+        if (destination.isPresent()) return jump(destination.get());
         return referenceOnScreen(url).map(this::openReference).orElseGet(() -> new Effect.OpenUrl(url));
     }
 
@@ -2251,7 +2273,7 @@ public final class AppModel {
     private Effect openTextLinks(TextLinks list, RepoRef repo) {
         if (list.rows().size() == 1
                 && (state.reader().isPresent()
-                        || list.rows().getFirst().person()
+                        || list.rows().getFirst().reference() == null
                         || list.rows().getFirst().reference().repo().equals(repo))) {
             return openTextLink(list.rows().getFirst());
         }
@@ -2295,6 +2317,10 @@ public final class AppModel {
      * the list. An item GitHub has not said the kind of is asked first, as a link is.
      */
     private Effect openTextLink(TextLinks.Row row) {
+        if (row.destination().isPresent()) {
+            setTextLinks(Optional.empty());
+            return jump(row.destination().get());
+        }
         if (row.person()) {
             setTextLinks(Optional.empty());
             return openPerson(row.url());
@@ -2668,6 +2694,23 @@ public final class AppModel {
         }
         Optional<DiscussionScreen> discussion = discussions.shownDiscussion();
         if (discussion.isPresent()) {
+            if (command == Command.CLOSE_OVERLAY
+                    && discussion.get().row().isEmpty()
+                    && state.open().work().returnRepo().isPresent()) {
+                setOpen(state.open().work().returnRepo().get());
+                return reloadRepo();
+            }
+            if (command == Command.LINKED) {
+                return discussion
+                        .get()
+                        .selected()
+                        .filter(entry -> !entry.deleted())
+                        .map(entry -> discussionLinks(CommentText.links(CommentText.layout(
+                                entry.comment().body(),
+                                AppView.readerTextWidth(width),
+                                state.open().textLinks()))))
+                        .orElse(Effect.NONE);
+            }
             Optional<Effect> handled = discussions.discussionCommand(discussion.get(), command, pageRows);
             if (handled.isPresent()) {
                 return handled.get();
@@ -2996,12 +3039,16 @@ public final class AppModel {
             }
             case OPEN_BROWSER ->
                 chosen.<Effect>map(link -> new Effect.OpenUrl(link.target())).orElse(Effect.NONE);
-            case OPEN ->
-                chosen.filter(CommentText.Link::mention)
+            case OPEN -> {
+                Optional<TextLinks.Destination> destination =
+                        chosen.flatMap(link -> discussionDestination(link.target()));
+                if (destination.isPresent()) yield jump(destination.get());
+                yield chosen.filter(CommentText.Link::mention)
                         .map(link -> openPerson(link.target()))
                         .orElseGet(() -> chosen.flatMap(link -> referenceOnScreen(link.target()))
                                 .map(this::openReference)
                                 .orElseGet(() -> setReader(Optional.empty())));
+            }
             case CLOSE_OVERLAY -> setReader(Optional.empty());
             // e on the description, or on the user's own comment, edits it: the reader closes, the editor opens on
             // the same text
@@ -3025,10 +3072,16 @@ public final class AppModel {
      * J in the comment popup: the issues and pull requests of that text alone, without the item on screen, with what the
      * conversation's mentions already say of them, so only the others are asked.
      */
+    private Effect discussionLinks(List<CommentText.Link> links) {
+        OpenRepo open = state.open();
+        DiscussionScreen screen = open.work().discussion().orElseThrow();
+        return openTextLinks(TextLinks.discussion(screen, links, open.repo()), open.repo());
+    }
+
     private Effect openReaderLinks(AppState.Reader reader, List<CommentText.Link> links) {
         Optional<DetailScreen> detail = state.open().work().detail();
         if (detail.isEmpty()) {
-            return Effect.NONE;
+            return discussions.shownDiscussion().isPresent() ? discussionLinks(links) : Effect.NONE;
         }
         RepoRef repo = state.open().repo();
         List<Linked> known = new ArrayList<>(detail.get().mentions().items().orElse(List.of()));
@@ -14463,7 +14516,7 @@ public final class AppModel {
     }
 
     /** The facts from GitHub, for the repository on screen. */
-    public void onRepoInfo(long requestId, RepoInfo info) {
+    public Effect onRepoInfo(long requestId, RepoInfo info) {
         if (isCurrent(requestId)) {
             // A refresh keeps the topics shown until they are read again
             Optional<List<String>> shown = state.open()
@@ -14494,7 +14547,27 @@ public final class AppModel {
             if (!Section.shown(state.open().info()).contains(state.open().work().section())) {
                 setOpen(state.open().withWork(state.open().work().withSection(Section.OVERVIEW)));
             }
+            if (pendingDiscussion.filter(target -> target.id() == requestId).isPresent()) {
+                int number = pendingDiscussion.get().number();
+                pendingDiscussion = Optional.empty();
+                OpenRepo open = state.open();
+                if (open.work().section() != Section.OVERVIEW
+                        || open.work().detailOpen()
+                        || state.repoPopup().isPresent()
+                        || state.screen() != Screen.REPOSITORY) return Effect.NONE;
+                if (!Section.shown(open.info()).contains(Section.DISCUSSIONS)) {
+                    setOpen(open.withNote(Optional.of(Note.refused(
+                            "Discussions unavailable for " + open.repo().fullName()))));
+                    return Effect.NONE;
+                }
+                long id = nextId();
+                setOpen(open.withWork(open.work()
+                        .withSection(Section.DISCUSSIONS)
+                        .withDiscussion(Optional.of(DiscussionScreen.linked(id, number)))));
+                return new Effect.LoadDiscussion(id, open.repo(), number);
+            }
         }
+        return Effect.NONE;
     }
 
     /** The licence, how the user watches the repository and its stars, read after its facts, for the overview. */
@@ -16212,6 +16285,11 @@ public final class AppModel {
                 && (picker.filtering() || !picker.filter().isEmpty())) {
             setPicker(picker.withFilter("", false, 0));
             return Effect.NONE;
+        }
+        if (state.screen() == Screen.REPOSITORY
+                && state.open().work().returnRepo().isPresent()) {
+            setOpen(state.open().work().returnRepo().get());
+            return reloadRepo();
         }
         if (profiles.returnsFrom(state.screen())) {
             state = profiles.restore();

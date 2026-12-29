@@ -275,7 +275,10 @@ final class DiscussionView {
     }
 
     private List<Line> summary(DiscussionScreen screen, Instant now) {
-        Discussion discussion = screen.discussion();
+        if (screen.discussion().isEmpty()) {
+            return List.of(line("#" + screen.number(), Style.EMPTY.bold()));
+        }
+        Discussion discussion = screen.discussion().get();
         Optional<DiscussionDetail> detail = screen.conversation().map(Conversation::detail);
         List<Line> lines = new ArrayList<>();
         lines.add(line("#" + discussion.number() + "  " + discussion.title(), Style.EMPTY.bold()));
