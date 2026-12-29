@@ -2289,47 +2289,59 @@ public sealed interface PullPopup {
 
     /**
      * What a merge leaves behind, asked right after it: the head branch on GitHub and the agent sessions of the pull
-     * request, each ticked at first. It is its own confirmation: Enter deletes what is ticked.
+     * request, each ticked at first, then the worktree of its Write tasks, which stays unless ticked. It is its own
+     * confirmation: Enter deletes what is ticked.
      *
      * @param branch the branch, named with its repository when that is a fork; empty when it cannot be deleted
      * @param sessions the finished sessions as they were when the popup opened
-     * @param ticked the rows to delete: the branch first when there is one, then the sessions
-     * @param worktree what goes with a ticked Write task
+     * @param ticked the rows to delete: the branch first when there is one, then the sessions, then the worktree. The
+     *     worktree goes with its session only, so it is never ticked without one
      */
-    record CleanUp(
-            Optional<String> branch,
-            List<AgentQuestion> sessions,
-            Set<Integer> ticked,
-            int cursor,
-            WorktreeChoice worktree)
+    record CleanUp(Optional<String> branch, List<AgentQuestion> sessions, Set<Integer> ticked, int cursor)
             implements PullPopup {
 
         public CleanUp {
             sessions = List.copyOf(sessions);
             ticked = Set.copyOf(ticked);
-            cursor = Clamp.index(cursor, branch.map(_ -> 1).orElse(0) + sessions.size());
+            cursor = Clamp.index(cursor, rows(branch, sessions));
         }
 
         /** Empty when there is nothing to delete. */
         static Optional<CleanUp> of(Optional<String> branch, List<AgentQuestion> sessions) {
-            int rows = branch.map(_ -> 1).orElse(0) + sessions.size();
-            return rows == 0
+            int ticked = branch.map(_ -> 1).orElse(0) + sessions.size();
+            return ticked == 0
                     ? Optional.empty()
                     : Optional.of(new CleanUp(
-                            branch,
-                            sessions,
-                            IntStream.range(0, rows).boxed().collect(Collectors.toSet()),
-                            0,
-                            WorktreeChoice.KEEP));
+                            branch, sessions, IntStream.range(0, ticked).boxed().collect(Collectors.toSet()), 0));
+        }
+
+        private static int rows(Optional<String> branch, List<AgentQuestion> sessions) {
+            return branch.map(_ -> 1).orElse(0)
+                    + sessions.size()
+                    + (sessions.stream().anyMatch(AgentQuestion::hasWorktree) ? 1 : 0);
         }
 
         int rows() {
-            return firstSession() + sessions.size();
+            return rows(branch, sessions);
         }
 
         /** The row of the first session, below the branch. */
         int firstSession() {
             return branch.isPresent() ? 1 : 0;
+        }
+
+        /** The row of the worktree, below the sessions. There is one only when a session has a worktree. */
+        int worktreeRow() {
+            return firstSession() + sessions.size();
+        }
+
+        /** The sessions with a worktree to remove. */
+        List<AgentQuestion> withWorktree() {
+            return sessions.stream().filter(AgentQuestion::hasWorktree).toList();
+        }
+
+        boolean worktreeTicked() {
+            return ticked.contains(worktreeRow());
         }
 
         boolean branchTicked() {
@@ -2343,25 +2355,28 @@ public sealed interface PullPopup {
                     .toList();
         }
 
-        /** Whether x has a worktree to keep or remove. */
-        boolean worktreeOffered() {
-            return WorktreeChoice.offered(sessionsTicked(), worktree);
-        }
-
         CleanUp moved(int delta) {
-            return new CleanUp(branch, sessions, ticked, cursor + delta, worktree);
+            return new CleanUp(branch, sessions, ticked, cursor + delta);
         }
 
+        /** Ticking the worktree ticks its sessions when none is, and unticking the last of them unticks the worktree. */
         CleanUp toggled() {
             Set<Integer> next = new HashSet<>(ticked);
             if (!next.remove(cursor)) {
                 next.add(cursor);
             }
-            return new CleanUp(branch, sessions, next, cursor, worktree);
-        }
-
-        CleanUp worktreeToggled() {
-            return worktreeOffered() ? new CleanUp(branch, sessions, ticked, cursor, worktree.toggled()) : this;
+            List<Integer> owners = IntStream.range(0, sessions.size())
+                    .filter(index -> sessions.get(index).hasWorktree())
+                    .mapToObj(index -> firstSession() + index)
+                    .toList();
+            if (next.contains(worktreeRow()) && owners.stream().noneMatch(next::contains)) {
+                if (cursor == worktreeRow()) {
+                    next.addAll(owners);
+                } else {
+                    next.remove(worktreeRow());
+                }
+            }
+            return new CleanUp(branch, sessions, next, cursor);
         }
     }
 

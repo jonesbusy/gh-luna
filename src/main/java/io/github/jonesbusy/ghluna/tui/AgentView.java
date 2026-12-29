@@ -568,13 +568,7 @@ final class AgentView {
 
     /** The tabs and the worktrees that go with {@code removals}, or stay. */
     private List<Line> goesWith(List<AgentQuestion> removals, WorktreeChoice choice) {
-        List<Line> said = new ArrayList<>();
-        long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
-        if (tabs > 0) {
-            said.add(line(
-                    "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs") + " with the agents in them.",
-                    theme.label()));
-        }
+        List<Line> said = new ArrayList<>(closedTabs(removals));
         long worktrees = removals.stream().filter(AgentQuestion::hasWorktree).count();
         if (worktrees > 0 && choice.mode() == WorktreeChoice.Mode.KEEP) {
             said.add(line("Worktrees and branches stay: Y removes them.", theme.label()));
@@ -588,27 +582,38 @@ final class AgentView {
         return said;
     }
 
-    /** What a merge leaves behind: the branch and the sessions to tick, then what goes with those ticked. */
+    /** The Herdr tabs that close with {@code removals}, on one line, or none. */
+    private List<Line> closedTabs(List<AgentQuestion> removals) {
+        long tabs = removals.stream().filter(AgentQuestion::tabOpen).count();
+        return tabs == 0
+                ? List.of()
+                : List.of(line(
+                        "This closes " + tabs + (tabs == 1 ? " Herdr tab" : " Herdr tabs")
+                                + " with the agents in them.",
+                        theme.label()));
+    }
+
+    /** What a merge leaves behind: the branch, the sessions and the worktree to tick, then what goes with them. */
     Element cleanUpDialog(PullPopup.CleanUp cleanUp, int number, int width, int height) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         List<AgentQuestion> sessions = cleanUp.sessionsTicked();
         List<Line> said = new ArrayList<>();
         if (cleanUp.branchTicked()) {
-            said.add(line("GitHub can restore the branch from the pull request.", theme.label()));
+            said.add(line("GitHub can restore the branch.", theme.label()));
         }
         if (!sessions.isEmpty()) {
             said.add(line("gh-luna cannot bring back the answers of a session.", theme.label()));
-            said.addAll(goesWith(sessions, cleanUp.worktree()));
+            said.addAll(closedTabs(sessions));
+        }
+        if (cleanUp.worktreeTicked()) {
+            Style warning = Style.EMPTY.fg(theme.warning());
+            said.add(line("A worktree takes its ignored files and Herdr tabs.", warning));
+            said.add(line("One with uncommitted work stays.", warning));
         }
         List<Element> after = new ArrayList<>();
         after.add(lineElement(Line.empty()));
         said.forEach(each -> wrap(each, inner - 1).forEach(row -> after.add(lineElement(padded(row)))));
-        if (cleanUp.worktreeOffered()) {
-            after.add(lineElement(padded(Line.from(
-                    Span.styled(" x ", theme.keyChip()),
-                    Span.styled(" " + KeyMap.worktreeSwitch(cleanUp.worktree()), theme.keyLabel())))));
-        }
         if (after.size() > 1) {
             after.add(lineElement(Line.empty()));
         }
@@ -644,10 +649,22 @@ final class AgentView {
 
     private static String cleanUpRow(PullPopup.CleanUp cleanUp, int row) {
         if (row < cleanUp.firstSession()) {
-            return "branch   " + cleanUp.branch().orElseThrow();
+            return "branch    " + cleanUp.branch().orElseThrow();
+        }
+        if (row == cleanUp.worktreeRow()) {
+            List<AgentQuestion> owners = cleanUp.withWorktree();
+            return "worktree  "
+                    + (owners.size() == 1
+                            ? agentText(owners.getFirst()
+                                    .task()
+                                    .orElseThrow()
+                                    .folder()
+                                    .getFileName()
+                                    .toString())
+                            : "of " + owners.size() + " sessions");
         }
         AgentQuestion run = cleanUp.sessions().get(row - cleanUp.firstSession());
-        return "session  " + run.kind().title() + " · " + agentText(run.title());
+        return "session   " + run.kind().title() + " · " + agentText(run.title());
     }
 
     /** A task to stop on GitHub, or Copilot's sessions off the list, which deletes the tasks there. */
