@@ -7317,7 +7317,7 @@ public final class AppView {
                     removals.isEmpty() ? run.get() : removals.getFirst(),
                     removals,
                     proposal.get().worktree(),
-                    hidden.size(),
+                    hidden,
                     width));
         } else if (state.screen() == Screen.INBOX) {
             Optional<Inbox.Triage.Proposal> proposal = state.inbox().triage().proposed();

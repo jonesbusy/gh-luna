@@ -108,6 +108,8 @@
   pull request, a Copilot review is requested with `POST .../pulls/{n}/copilot-code-review`
   (`PullClient.requestCopilotReview`, with `review_effort` unless the default is chosen, and the API version that has
   the endpoint): it uses the user's Copilot credits, so its popup proposes and the confirmation names the cost.
+  `CloudAgentClient.archive` posts to `/agents/tasks/{id}/archive`, which GitHub's documentation does not list: a
+  refusal must leave the task hidden on this machine, never fail the removal.
   Agents lists only the reviews the user asked for (`CloudAgentClient.reviews`), from the `REVIEW_REQUESTED_EVENT` of
   the pull requests: the workflow run of a review names `Copilot` as its actor, whoever asked. GitHub's search and
   `reviews(author:)` need the login with its `[bot]` suffix, while the answers come without it.

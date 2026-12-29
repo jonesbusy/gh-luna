@@ -35,6 +35,11 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
         return !review() && running() && run.repo().isPresent() && run.branch().isPresent();
     }
 
+    /** Whether removing it archives it on GitHub: a review belongs to its pull request and has nothing to archive. */
+    boolean archivable() {
+        return !review();
+    }
+
     public boolean review() {
         return run.kind() == CloudRun.Kind.REVIEW;
     }
