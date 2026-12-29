@@ -10,6 +10,9 @@ import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.TerminalBackend;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
+import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
@@ -321,7 +324,21 @@ class AgentPopupGoldenTest {
         model.update(Command.NEXT_LINK);
         assertFrame("agent-link-chosen-80x24.txt", model, 80, 24);
         assertFrame("agent-link-chosen-120x24.txt", model, 120, 24);
-        model.update(Command.LINKED);
+        Effect.ResolveMentions asked = (Effect.ResolveMentions) model.update(Command.LINKED);
         assertFrame("agent-links-80x24.txt", model, 80, 24);
+        model.onMentions(
+                asked.requestId(),
+                List.of(
+                        PullFixtures.linked(WorkItem.Kind.ISSUE, 12, "Slow startup", WorkItem.State.OPEN),
+                        new Linked(
+                                WorkItem.Kind.PULL_REQUEST,
+                                RepoRef.parse("quarkusio/quarkus").orElseThrow(),
+                                34,
+                                "Slow startup",
+                                WorkItem.State.OPEN,
+                                "https://github.com/quarkusio/quarkus/pull/34")));
+        assertFrame("agent-links-resolved-60x16.txt", model, 60, 16);
+        assertFrame("agent-links-resolved-120x24.txt", model, 120, 24);
+        assertFrame("agent-links-resolved-80x24.txt", model, 80, 24);
     }
 }

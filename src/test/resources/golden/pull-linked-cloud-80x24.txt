@@ -8,8 +8,8 @@
 │ Reviews   none yet                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Ch╭ Linked to #42 ───────────────────────────────────────────────────────╮───╮
-│ No│› ✓ session    Copilot cloud done · #42 Edit more                     │   │
-╰───│  ● closes     #7  Crash on start                                     │───╯
+│ No│›  ✓ session    Copilot cloud done · #42 Edit more                    │   │
+╰───│   ● closes     #7  Crash on start                                    │───╯
 ╭ Co│                                                                      │───╮
 │ › │  enter  open    o  browser    esc  close                             │── │
 │   ╰──────────────────────────────────────────────────────────────────────╯   │

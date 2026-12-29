@@ -7,9 +7,9 @@
 │ │ • Change 4                                                               │ │
 │ │ • Change 5                                                               │ │
 │ │ ╭ Links in v2.0.0 ─────────────────────────────────────────────────────╮ │ │
-│ │ │  ● #7                   Crash on start                               │ │ │
-│ │ │› ● tamboui/tamboui#659  Wide characters in a table cell              │ │ │
-│ │ │  · #12                                                               │ │ │
+│ │ │   ● #7                   Crash on start                              │ │ │
+│ │ │›  ⎇ tamboui/tamboui#659  Wide characters in a table cell             │ │ │
+│ │ │   · #12                                                              │ │ │
 │ │ │                                                                      │ │ │
 │ │ │  enter  open    o  browser    esc  close                             │ │ │
 │ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │

@@ -7,9 +7,9 @@
 │ Merge     ✓ Ready to merge                                                   │
 │ Reviews   none yet                                                           │
 ╰───╭ Linked to #42 ───────────────────────────────────────────────────────╮───╯
-╭ Ch│› ● closes       #7                   Crash on start                  │───╮
-│ No│  ◆ mentioned in #50                  Rework the start screen         │   │
-╰───│  ● mentions     tamboui/tamboui#659  Wide characters in a table cell │───╯
+╭ Ch│›  ● closes       #7                   Crash on start                 │───╮
+│ No│  ◆⎇ mentioned in #50                  Rework the start screen        │   │
+╰───│   ● mentions     tamboui/tamboui#659  Wide characters in a table cell│───╯
 ╭ Co│                                                                      │───╮
 │ › │  enter  open    o  browser    esc  close                             │── │
 │   ╰──────────────────────────────────────────────────────────────────────╯   │
