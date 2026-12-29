@@ -1,0 +1,435 @@
+package io.github.jonesbusy.ghluna.tui;
+
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.QUESTIONS;
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.discussion;
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.enabled;
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.in;
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.onTab;
+import static io.github.jonesbusy.ghluna.tui.DiscussionFixtures.tab;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.Discussion;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Conversation;
+import io.github.jonesbusy.ghluna.github.DiscussionComment;
+import io.github.jonesbusy.ghluna.github.DiscussionDetail;
+import io.github.jonesbusy.ghluna.github.HideReason;
+import io.github.jonesbusy.ghluna.github.Lock;
+import io.github.jonesbusy.ghluna.github.Reaction;
+import io.github.jonesbusy.ghluna.github.ReactionTally;
+import io.github.jonesbusy.ghluna.github.WorkItem;
+import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** One discussion: its conversation, the reader over it, a refresh, and the way back to the tab. */
+class DiscussionScreenTest {
+
+    private static final Instant NOW = TestClock.FIXED.instant();
+    private static final String URL = "https://github.com/octocat/gh-luna/discussions/12";
+    private static final Discussion ROW = discussion(12, "How do I open a pull request?", QUESTIONS);
+
+    private static DiscussionComment comment(String id, int hoursAgo, String body, DiscussionComment... replies) {
+        return new DiscussionComment(
+                new Comment(
+                        "hubot",
+                        NOW.minus(Duration.ofHours(hoursAgo)),
+                        body,
+                        false,
+                        id.hashCode(),
+                        id,
+                        new Comment.Moderation(false, Optional.empty(), false, false)),
+                URL + "#" + id,
+                0,
+                false,
+                false,
+                false,
+                List.of(replies),
+                replies.length);
+    }
+
+    private static DiscussionComment answer(DiscussionComment base) {
+        return new DiscussionComment(
+                base.comment().withReactions(new ReactionTally(Map.of(Reaction.HEART, 2), Set.of(Reaction.HEART))),
+                base.url(),
+                4,
+                true,
+                true,
+                false,
+                base.replies(),
+                base.replyCount());
+    }
+
+    private static DiscussionComment deleted(DiscussionComment base) {
+        return new DiscussionComment(
+                base.comment(), base.url(), 0, false, false, true, base.replies(), base.replyCount());
+    }
+
+    private static DiscussionComment hidden(DiscussionComment base) {
+        Comment comment = base.comment();
+        return new DiscussionComment(
+                new Comment(
+                        comment.author(),
+                        comment.createdAt(),
+                        comment.body(),
+                        false,
+                        comment.id(),
+                        comment.nodeId(),
+                        new Comment.Moderation(true, Optional.of(HideReason.SPAM), false, false)),
+                base.url(),
+                0,
+                false,
+                false,
+                false,
+                base.replies(),
+                base.replyCount());
+    }
+
+    private static DiscussionDetail detail(Optional<DiscussionDetail.Poll> poll) {
+        return new DiscussionDetail(
+                in(ROW, "answered"),
+                new Comment("mona", NOW.minus(Duration.ofDays(3)), "It says `403`. See #7 by @hubot.", false),
+                Optional.empty(),
+                Lock.UNLOCKED,
+                false,
+                poll);
+    }
+
+    /** Oldest first, as GitHub lists them: the answer with a reply, one deleted with a reply, one hidden, the newest. */
+    private static List<DiscussionComment> comments() {
+        return List.of(
+                answer(comment("answer", 60, "The token needs the `repo` scope.", comment("thanks", 50, "Thanks!"))),
+                deleted(comment("gone", 40, "", comment("reply", 30, "What did it say?"))),
+                hidden(comment("spam", 20, "Buy now")),
+                comment("newest", 1, "Same here."));
+    }
+
+    private static Conversation conversation(List<DiscussionComment> comments, int total, boolean reading) {
+        return new Conversation(detail(Optional.empty()), comments, total, reading);
+    }
+
+    private static Effect.LoadDiscussion open(AppModel model) {
+        model.update(Command.MOVE_DOWN);
+        return Effects.find(model.update(Command.OPEN), Effect.LoadDiscussion.class);
+    }
+
+    private static AppModel onDiscussion() {
+        AppModel model = onTab();
+        Effect.LoadDiscussion load = open(model);
+        model.discussions().onDiscussion(load.requestId(), conversation(comments(), 4, false));
+        return model;
+    }
+
+    private static DiscussionScreen screen(AppModel model) {
+        return model.state().open().work().discussion().orElseThrow();
+    }
+
+    private static List<String> ids(AppModel model) {
+        return screen(model).entries().stream().map(DiscussionScreen.Entry::id).toList();
+    }
+
+    private static String on(AppModel model) {
+        return screen(model).selected().orElseThrow().id();
+    }
+
+    private static void moveTo(AppModel model, String id) {
+        model.update(Command.HOME);
+        while (!on(model).equals(id)) {
+            model.update(Command.MOVE_DOWN);
+        }
+    }
+
+    private static String frame(AppModel model) {
+        return ScreensGoldenTest.frame(model, 100, 40);
+    }
+
+    private static String escLabel(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .filter(hint -> hint.key().equals("esc"))
+                .findFirst()
+                .orElseThrow()
+                .label();
+    }
+
+    @Test
+    void theAnswerComesFirstThenTheNewestCommentsWithTheirRepliesUnderThem() {
+        AppModel model = onDiscussion();
+        assertEquals(List.of("D_12", "answer", "thanks", "newest", "spam", "gone", "reply"), ids(model));
+        String frame = frame(model);
+        assertTrue(frame.contains("✓ answer · ↑ 4"), frame);
+        assertTrue(frame.contains("hidden as spam"), frame);
+        assertFalse(frame.contains("Buy now"), "a hidden comment is folded");
+        assertTrue(frame.contains("· deleted"), frame);
+        assertTrue(frame.contains("What did it say?"), "the replies of a deleted comment stay");
+    }
+
+    @Test
+    void aReplyMarkedAsAnswerBringsItsThreadFirst() {
+        AppModel model = onTab();
+        Effect.LoadDiscussion load = open(model);
+        DiscussionComment thread = comment("old", 90, "Try this", answer(comment("fix", 80, "It works")));
+        model.discussions()
+                .onDiscussion(load.requestId(), conversation(List.of(thread, comment("newest", 1, "Hi")), 2, false));
+        assertEquals(List.of("D_12", "old", "fix", "newest"), ids(model));
+        assertEquals(
+                1,
+                screen(model).entries().stream()
+                        .filter(DiscussionScreen.Entry::answer)
+                        .count());
+    }
+
+    @Test
+    void theRowOfTheTabShowsUntilGitHubAnswers() {
+        AppModel model = onTab();
+        open(model);
+        String frame = frame(model);
+        assertTrue(frame.contains("#12  How do I open a pull request from another repository?"), frame);
+        assertTrue(frame.contains("Asking GitHub for the discussion"), frame);
+        assertSame(Effect.NONE, model.update(Command.OPEN));
+        assertEquals(new Effect.OpenUrl(URL), model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
+    void enterReadsAnEntryAndItsLinksOpen() {
+        AppModel model = onDiscussion();
+        model.update(Command.OPEN);
+        assertTrue(model.state().reader().orElseThrow().description());
+        assertEquals("close", escLabel(model));
+        String reader = frame(model);
+        assertFalse(reader.contains("e edit"), "nothing is changed from here");
+        assertTrue(reader.contains("tab link"), reader);
+
+        model.update(Command.NEXT_TAB);
+        assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("enter", "open")));
+        Effect.ResolveReference resolve = Effects.find(model.update(Command.OPEN), Effect.ResolveReference.class);
+        assertEquals(7, resolve.number());
+        model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE);
+        assertEquals(7, model.state().open().work().issue().orElseThrow().number());
+        assertTrue(model.state().open().work().discussion().isEmpty(), "one of the three is open at a time");
+
+        Effect back = model.update(Command.CLOSE_OVERLAY);
+        assertEquals(12, screen(model).number());
+        assertEquals(12, Effects.find(back, Effect.LoadDiscussion.class).number(), "it is read again");
+        assertTrue(screen(model).note().isEmpty());
+        assertEquals(7, ids(model).size());
+    }
+
+    @Test
+    void aReferenceIsDroppedOnceTheDiscussionIsLeft() {
+        AppModel model = onDiscussion();
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        Effect.ResolveReference resolve = Effects.find(model.update(Command.OPEN), Effect.ResolveReference.class);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertSame(Effect.NONE, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
+        assertTrue(model.state().open().work().issue().isEmpty());
+    }
+
+    @Test
+    void aHiddenCommentReadsAndADeletedOneSaysWhyItDoesNot() {
+        AppModel model = onDiscussion();
+        moveTo(model, "spam");
+        model.update(Command.OPEN);
+        assertTrue(frame(model).contains("Buy now"));
+        assertTrue(frame(model).contains("hidden as spam"));
+        model.update(Command.CLOSE_OVERLAY);
+
+        moveTo(model, "gone");
+        model.update(Command.OPEN);
+        assertTrue(model.state().reader().isEmpty());
+        assertTrue(frame(model).contains("This comment was deleted"));
+        model.update(Command.MOVE_UP);
+        assertFalse(frame(model).contains("This comment was deleted"));
+    }
+
+    @Test
+    void oOpensTheEntryUnderTheCursorAndCapitalOCopiesIt() {
+        AppModel model = onDiscussion();
+        assertEquals(new Effect.OpenUrl(URL), model.update(Command.OPEN_BROWSER));
+        moveTo(model, "thanks");
+        assertEquals(new Effect.OpenUrl(URL + "#thanks"), model.update(Command.OPEN_BROWSER));
+        assertEquals(
+                URL + "#thanks",
+                Effects.find(model.update(Command.COPY_LINK), Effect.Copy.class).text());
+        model.onCopied(new AppState.OpenRepo.Note(true, "Copied"));
+        assertTrue(frame(model).contains("✓ Copied"));
+    }
+
+    @Test
+    void escGoesBackOneStepAtATimeToHome() {
+        AppModel model = onDiscussion();
+        model.update(Command.OPEN);
+        assertEquals("close", escLabel(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().reader().isEmpty());
+        assertEquals("back to discussions", escLabel(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(12, tab(model).selected().orElseThrow().number());
+        assertEquals("back to dashboard", escLabel(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    @Test
+    void tabLeavesForTheTabsAndTheKeysOfTheTabDoNothing() {
+        AppModel model = onDiscussion();
+        for (Command key : List.of(
+                Command.START_FILTER,
+                Command.SORT,
+                Command.CHANGE_SCOPE,
+                Command.RESET,
+                Command.TAB_PULLS,
+                Command.CLOSE,
+                Command.REPLY,
+                Command.REACT,
+                Command.LOCK)) {
+            assertSame(Effect.NONE, model.update(key), key.name());
+            assertEquals(12, screen(model).number(), key.name());
+            assertTrue(
+                    model.state().sortMenu().isEmpty()
+                            && model.state().repoPopup().isEmpty(),
+                    key.name());
+            assertFalse(model.state().filtering(), key.name());
+        }
+        model.update(Command.NEXT_TAB);
+        assertTrue(model.state().open().work().discussion().isEmpty());
+        assertEquals(Section.DISCUSSIONS, model.state().open().work().section());
+    }
+
+    @Test
+    void aRefreshKeepsTheTextAndTheCursorOnItsComment() {
+        AppModel model = onDiscussion();
+        moveTo(model, "newest");
+        Effect.LoadDiscussion again = Effects.find(model.update(Command.REFRESH), Effect.LoadDiscussion.class);
+        assertEquals(7, ids(model).size(), "the text stays meanwhile");
+
+        List<DiscussionComment> next = new ArrayList<>(comments());
+        next.add(comment("later", 0, "Me too"));
+        model.discussions().onDiscussion(again.requestId(), conversation(next, 5, false));
+        assertEquals("newest", on(model));
+        assertEquals("later", ids(model).get(3));
+
+        Effect.LoadDiscussion failing = Effects.find(model.update(Command.REFRESH), Effect.LoadDiscussion.class);
+        model.discussions()
+                .onDiscussionFailure(failing.requestId(), "#12 is no longer a discussion of octocat/gh-luna");
+        assertEquals(8, ids(model).size());
+        assertTrue(frame(model).contains("#12 is no longer a discussion of octocat/gh-luna"));
+    }
+
+    @Test
+    void theOlderCommentsArriveWithoutMovingTheCursorOrShrinkingARefresh() {
+        AppModel model = onTab();
+        Effect.LoadDiscussion load = open(model);
+        List<DiscussionComment> all = new ArrayList<>();
+        for (int index = 0; index < 150; index++) {
+            all.add(comment("c" + index, 400 - index, "Comment " + index));
+        }
+        model.discussions().onDiscussion(load.requestId(), conversation(all.subList(50, 150), 150, true));
+        assertTrue(frame(model).contains("100 of 150 comments ⋯"));
+        model.update(Command.END);
+        assertEquals("c50", on(model));
+        assertTrue(frame(model).contains("Reading older comments"));
+        model.discussions().onDiscussion(load.requestId(), conversation(all, 150, false));
+        assertEquals("c50", on(model));
+        assertEquals(151, ids(model).size());
+
+        moveTo(model, "c3");
+        Effect.LoadDiscussion again = Effects.find(model.update(Command.REFRESH), Effect.LoadDiscussion.class);
+        model.discussions().onDiscussion(again.requestId(), conversation(all.subList(50, 150), 150, true));
+        assertEquals("c3", on(model));
+        assertEquals(151, ids(model).size());
+
+        model.discussions().onDiscussion(again.requestId(), conversation(all, 1150, false));
+        model.update(Command.END);
+        assertTrue(frame(model).contains("The 1000 oldest comments are not read here"), frame(model));
+    }
+
+    @Test
+    void anAnswerForADiscussionSinceLeftIsDropped() {
+        AppModel model = onTab();
+        Effect.LoadDiscussion first = open(model);
+        model.update(Command.CLOSE_OVERLAY);
+        model.discussions().onDiscussion(first.requestId(), conversation(comments(), 4, false));
+        assertTrue(model.state().open().work().discussion().isEmpty());
+
+        Effect.LoadDiscussion second = open(model);
+        assertEquals(25, second.number());
+        model.discussions().onDiscussion(first.requestId(), conversation(comments(), 4, false));
+        assertTrue(screen(model).entries().isEmpty());
+        model.discussions().onDiscussionFailure(first.requestId(), "offline");
+        assertTrue(screen(model).failure().isEmpty());
+        model.discussions().onDiscussionSignIn(second.requestId());
+        assertTrue(frame(model).contains("Sign in to read the discussion"));
+    }
+
+    @Test
+    void theRowOfTheTabFollowsWhatWasRead() {
+        AppModel model = onDiscussion();
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(tab(model).selected().orElseThrow().answered());
+    }
+
+    @Test
+    void discussionsTurnedOffCloseTheOneOnScreen() {
+        AppModel model = onDiscussion();
+        model.onRepoInfo(model.state().open().requestId(), enabled().withDiscussions(false));
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        assertTrue(model.state().open().work().discussion().isEmpty());
+    }
+
+    @Test
+    void noCommentsIsWorded() {
+        AppModel model = onTab();
+        Effect.LoadDiscussion load = open(model);
+        model.discussions().onDiscussion(load.requestId(), conversation(List.of(), 0, false));
+        assertTrue(frame(model).contains("No comments yet."));
+    }
+
+    @Test
+    void enterOnTheFilteredTabOpensToo() {
+        AppModel model = onTab();
+        model.update(Command.START_FILTER);
+        "token".codePoints().forEach(codePoint -> model.update(new Action.Type(codePoint)));
+        Effect.LoadDiscussion load = assertInstanceOf(Effect.LoadDiscussion.class, model.update(Command.OPEN));
+        assertEquals(25, load.number());
+        assertFalse(model.state().filtering());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("token", tab(model).filter().keyword());
+    }
+
+    @Test
+    void goldenFrames() throws IOException {
+        AppModel model = onDiscussion();
+        model.update(Command.MOVE_DOWN);
+        ScreensGoldenTest.assertGolden("discussion-60x16.txt", model, 60, 16);
+        ScreensGoldenTest.assertGolden("discussion-80x24.txt", model, 80, 24);
+        ScreensGoldenTest.assertGolden("discussion-120x24.txt", model, 120, 24);
+
+        AppModel poll = onTab();
+        Effect.LoadDiscussion load = open(poll);
+        DiscussionDetail.Poll question = new DiscussionDetail.Poll(
+                "Which name?",
+                64,
+                List.of(
+                        new DiscussionDetail.Poll.Option("QuarkusCon", 13, true),
+                        new DiscussionDetail.Poll.Option("Quarkus:Dev", 44, false),
+                        new DiscussionDetail.Poll.Option("QuarkusOne", 7, false)));
+        poll.discussions()
+                .onDiscussion(load.requestId(), new Conversation(detail(Optional.of(question)), List.of(), 0, false));
+        ScreensGoldenTest.assertGolden("discussion-poll-80x24.txt", poll, 80, 24);
+    }
+}

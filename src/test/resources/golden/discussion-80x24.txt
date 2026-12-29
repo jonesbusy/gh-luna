@@ -1,0 +1,24 @@
+ ◆ octocat/gh...    Overview   Pulls   Issues   Actions   Releases   Discuss 5
+╭ Discussion ──────────────────────────────────────────────────────────────────╮
+│ #12  How do I open a pull request?                                           │
+│ Q&A · by mona · opened 2mo ago                                               │
+│ State     ✓ open · answered                                                  │
+│ Upvotes   5                                                                  │
+│ https://github.com/octocat/gh-luna/discussions/12                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Conversation 4 comments ─────────────────────────────────────────────────────╮
+│   mona · opened 3d ago · description ─────────────────────────────────────── │
+│   │                                                                          │
+│   │ It says 403. See #7 by @hubot.                                           │
+│                                                                              │
+│ › hubot · 2d ago · ✓ answer · ↑ 4 ────────────────────────────────────────── │
+│   │                                                                          │
+│   │ The token needs the repo scope.                                          │
+│   │ ❤ 2                                                                      │
+│                                                                              │
+│       hubot · 2d ago ─────────────────────────────────────────────────────── │
+│       │                                                                      │
+│       │ Thanks!                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  esc  back  enter  read  O  copy  ↑↓  move  ?  help  q  quit           ✓ 13:00

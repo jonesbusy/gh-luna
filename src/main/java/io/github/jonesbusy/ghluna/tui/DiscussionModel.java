@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.function.UnaryOperator;
 
@@ -43,7 +44,118 @@ final class DiscussionModel {
     boolean onTab() {
         return host.state().screen() == Screen.REPOSITORY
                 && !open().work().detailOpen()
+                && open().work().discussion().isEmpty()
                 && open().work().section() == Section.DISCUSSIONS;
+    }
+
+    /** The discussion on screen. */
+    Optional<DiscussionScreen> shownDiscussion() {
+        return host.state().screen() == Screen.REPOSITORY && !open().work().detailOpen()
+                ? open().work().discussion()
+                : Optional.empty();
+    }
+
+    private Effect setDiscussion(DiscussionScreen screen) {
+        host.setWork(open().work().withDiscussion(Optional.of(screen)));
+        return Effect.NONE;
+    }
+
+    /** Enter on the tab: the discussion under the cursor. */
+    Effect openSelected() {
+        return tab().selected()
+                .map(row -> {
+                    long id = host.nextId();
+                    setTab(tab().withNotice(Optional.empty()));
+                    setDiscussion(DiscussionScreen.opening(id, row));
+                    return (Effect) new Effect.LoadDiscussion(id, open().repo(), row.number());
+                })
+                .orElse(Effect.NONE);
+    }
+
+    /** Reads the discussion on screen again: its text and the cursor stay meanwhile. */
+    Effect rereadDiscussion() {
+        return open().work()
+                .discussion()
+                .map(screen -> {
+                    long id = host.nextId();
+                    setDiscussion(screen.requesting(id));
+                    return (Effect) new Effect.LoadDiscussion(id, open().repo(), screen.number());
+                })
+                .orElse(Effect.NONE);
+    }
+
+    /**
+     * The keys of an open discussion. Those of the tab under it, or of a pull request, do nothing here; empty for one
+     * that does the same on every screen.
+     */
+    Optional<Effect> discussionCommand(DiscussionScreen screen, Command command, int pageRows) {
+        OptionalInt step = AppModel.scrollStep(command, pageRows);
+        if (step.isPresent()) {
+            return Optional.of(setDiscussion(screen.moved(step.getAsInt())));
+        }
+        return switch (command) {
+            case OPEN -> Optional.of(read(screen));
+            case REFRESH -> Optional.of(rereadDiscussion());
+            // Tab leaves a pull request for the tabs too
+            case CLOSE_OVERLAY, NEXT_TAB, PREVIOUS_TAB -> {
+                host.setWork(open().work().withDiscussion(Optional.empty()));
+                yield Optional.of(Effect.NONE);
+            }
+            case QUIT,
+                    EXIT,
+                    TOGGLE_HELP,
+                    OPEN_BROWSER,
+                    COPY_LINK,
+                    SELECT_TEXT,
+                    SHOW_DASHBOARD,
+                    SHOW_INBOX,
+                    SHOW_FEED,
+                    SHOW_PICKER -> Optional.empty();
+            default -> Optional.of(Effect.NONE);
+        };
+    }
+
+    /** Enter on an entry: its whole text in the comment popup. */
+    private Effect read(DiscussionScreen screen) {
+        Optional<DiscussionScreen.Entry> entry = screen.selected();
+        if (entry.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (entry.get().deleted()) {
+            return setDiscussion(
+                    screen.withNote(Optional.of(Note.info("This comment was deleted: GitHub keeps no text of it"))));
+        }
+        host.showReader(
+                new AppState.Reader(entry.get().comment(), 0, entry.get().kind() == DiscussionScreen.Kind.DESCRIPTION));
+        return Effect.NONE;
+    }
+
+    void onDiscussion(long requestId, DiscussionClient.Conversation answer) {
+        updateDiscussion(requestId, screen -> screen.answered(answer));
+        if (open() != null
+                && open().work()
+                        .discussion()
+                        .filter(screen -> screen.requestId() == requestId)
+                        .isPresent()) {
+            setTab(tab().updated(answer.detail().discussion()));
+        }
+    }
+
+    void onDiscussionFailure(long requestId, String message) {
+        updateDiscussion(requestId, screen -> screen.failed(message));
+    }
+
+    void onDiscussionSignIn(long requestId) {
+        updateDiscussion(requestId, DiscussionScreen::needingSignIn);
+    }
+
+    private void updateDiscussion(long requestId, UnaryOperator<DiscussionScreen> change) {
+        if (open() != null) {
+            open().work()
+                    .discussion()
+                    .filter(screen -> screen.requestId() == requestId)
+                    .ifPresent(screen -> setDiscussion(change.apply(screen)));
+        }
     }
 
     /** The keys that mean something of their own on the tab; empty for one that does what it does on every tab. */
@@ -128,9 +240,6 @@ final class DiscussionModel {
     Effect searchOnEnter() {
         DiscussionsTab tab = tab();
         setTab(tab.withFilter(tab.filter().withTyping(false)));
-        if (!tab.wantsSearch()) {
-            return Effect.NONE;
-        }
         // The same keyword again reads as far as was scrolled, so its rows stay where they were
         FoundDiscussions found = tab.found();
         return search(found.answers(tab.filter().keyword()) ? Math.max(1, found.pages()) : 1);
@@ -209,8 +318,18 @@ final class DiscussionModel {
                 id, open().repo(), tab.scope(), tab.paging().next().orElseThrow());
     }
 
-    /** What {@code o} opens: the selected discussion, or the list on GitHub without one. */
+    /**
+     * What {@code o} opens: the comment under the cursor of an open discussion, or the selected discussion, or the list
+     * on GitHub without one.
+     */
     static String url(OpenRepo open) {
+        Optional<DiscussionScreen> screen = open.work().discussion();
+        if (screen.isPresent()) {
+            return screen.get()
+                    .selected()
+                    .map(DiscussionScreen.Entry::url)
+                    .orElse(screen.get().discussion().url());
+        }
         return open.work()
                 .discussions()
                 .selected()
@@ -219,8 +338,12 @@ final class DiscussionModel {
                 .orElse("https://github.com/" + open.repo().fullName() + "/discussions");
     }
 
+    /** A note on the open discussion, or else on the tab. */
     void note(Note note) {
-        setTab(tab().withNotice(Optional.of(note)));
+        shownDiscussion()
+                .ifPresentOrElse(
+                        screen -> setDiscussion(screen.withNote(Optional.of(note))),
+                        () -> setTab(tab().withNotice(Optional.of(note))));
     }
 
     /** A page of the read {@code requestId} arrived, the {@code pages}th: the answer holds those before it too. */

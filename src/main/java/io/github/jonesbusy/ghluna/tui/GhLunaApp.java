@@ -898,6 +898,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadMoreReleases load ->
                 background("gh-luna-more-releases", () -> loadMoreReleases(load));
             case AppModel.Effect.LoadDiscussions load -> background("gh-luna-discussions", () -> loadDiscussions(load));
+            case AppModel.Effect.LoadDiscussion load -> background("gh-luna-discussion", () -> loadDiscussion(load));
             case AppModel.Effect.LoadMoreDiscussions load ->
                 background("gh-luna-more-discussions", () -> loadMoreDiscussions(load));
             case AppModel.Effect.SearchDiscussions search ->
@@ -2657,6 +2658,21 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException | RuntimeException failure) {
             String message = messageOf(failure);
             post(() -> model.discussions().onDiscussionsFailure(load.requestId(), message));
+        }
+    }
+
+    /** A discussion, reported as its comments arrive. */
+    private void loadDiscussion(AppModel.Effect.LoadDiscussion load) {
+        try {
+            discussions.discussion(
+                    load.repo(),
+                    load.number(),
+                    read -> post(() -> model.discussions().onDiscussion(load.requestId(), read)));
+        } catch (SignInRequired needed) {
+            post(() -> model.discussions().onDiscussionSignIn(load.requestId()));
+        } catch (IOException | RuntimeException failure) {
+            String message = messageOf(failure);
+            post(() -> model.discussions().onDiscussionFailure(load.requestId(), message));
         }
     }
 

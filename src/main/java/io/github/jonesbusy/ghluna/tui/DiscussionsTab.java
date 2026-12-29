@@ -226,6 +226,15 @@ public record DiscussionsTab(
         });
     }
 
+    /** The row of a discussion as its own page read it, still pinned if it was: the page does not say. */
+    DiscussionsTab updated(Discussion read) {
+        return discussions.isEmpty()
+                ? this
+                : anchored(next -> next.discussions = Optional.of(allRows().stream()
+                        .map(one -> one.number() == read.number() ? read.withPinned(one.pinned()) : one)
+                        .toList()));
+    }
+
     DiscussionsTab withSort(DiscussionSort value) {
         return anchored(next -> next.sort = value);
     }

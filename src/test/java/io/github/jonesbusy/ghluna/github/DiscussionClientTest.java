@@ -239,4 +239,172 @@ class DiscussionClientTest extends FakeGitHub {
                         new DiscussionCategory("C_ideas", "Ideas", false)),
                 client().categories(REPO));
     }
+
+    private static String comment(String id, String more, String replies) {
+        return """
+                {"id":"%s","databaseId":%d,"url":"https://github.com/d/1#%s","createdAt":"2026-12-02T10:00:00Z",
+                 "body":"Text of %s","isAnswer":false,"isMinimized":false,"minimizedReason":null,"deletedAt":null,
+                 "upvoteCount":0,"viewerHasUpvoted":false,"viewerCanMinimize":false,"viewerCanDelete":false,
+                 "author":{"login":"hubot"},"reactionGroups":[],"replies":%s%s}""".formatted(id, id.hashCode() & 0xffff, id, id, replies, more.isEmpty() ? "" : "," + more);
+    }
+
+    private static String replies(int total, String next, String... nodes) {
+        return """
+                {"totalCount":%d,"pageInfo":{"hasNextPage":%s,"endCursor":"%s"},"nodes":[%s]}""".formatted(total, !next.isEmpty(), next, String.join(",", nodes));
+    }
+
+    private static final String NO_REPLIES = replies(0, "");
+
+    private static String connection(int total, String previous, String... nodes) {
+        return """
+                {"totalCount":%d,"pageInfo":{"hasPreviousPage":%s,"startCursor":"%s"},"nodes":[%s]}""".formatted(total, !previous.isEmpty(), previous, String.join(",", nodes));
+    }
+
+    private static String discussion(String more, String conversation) {
+        return "{\"data\":{\"repository\":{\"discussion\":"
+                + node(
+                        1,
+                        QUESTIONS,
+                        "\"body\":\"The question\"" + (more.isEmpty() ? "" : "," + more) + ",\"conversation\":"
+                                + conversation)
+                + "}}}";
+    }
+
+    private static String older(String connection) {
+        return "{\"data\":{\"repository\":{\"discussion\":{\"comments\":" + connection + "}}}}";
+    }
+
+    private List<DiscussionClient.Conversation> open() throws IOException {
+        List<DiscussionClient.Conversation> reports = new ArrayList<>();
+        client().discussion(REPO, 1, reports::add);
+        return reports;
+    }
+
+    private static List<String> ids(List<DiscussionComment> comments) {
+        return comments.stream().map(DiscussionComment::id).toList();
+    }
+
+    @Test
+    void aDiscussionCarriesItsFactsAndItsComments() throws IOException {
+        String hidden =
+                "\"isMinimized\":true,\"minimizedReason\":\"OFF_TOPIC\",\"upvoteCount\":2,\"viewerHasUpvoted\":true,"
+                        + "\"reactionGroups\":[{\"content\":\"HEART\",\"viewerHasReacted\":true,\"reactors\":{\"totalCount\":3}}]";
+        String deleted = "\"deletedAt\":\"2026-12-03T10:00:00Z\",\"author\":null,\"body\":\"\"";
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                discussion(
+                        "\"closed\":true,\"stateReason\":\"OUTDATED\",\"locked\":true,\"activeLockReason\":\"TOO_HEATED\","
+                                + "\"poll\":{\"question\":\"Which?\",\"totalVoteCount\":3,\"options\":{\"nodes\":["
+                                + "{\"option\":\"One\",\"totalVoteCount\":2,\"viewerHasVoted\":true},"
+                                + "{\"option\":\"Two\",\"totalVoteCount\":1,\"viewerHasVoted\":false}]}}",
+                        connection(
+                                2,
+                                "",
+                                comment("A", hidden, NO_REPLIES),
+                                comment("B", deleted, replies(1, "", comment("B1", "", NO_REPLIES))))));
+
+        List<DiscussionClient.Conversation> reports = open();
+
+        assertEquals(1, reports.size());
+        DiscussionDetail detail = reports.getFirst().detail();
+        assertEquals("The question", detail.description().body());
+        assertEquals(Optional.of("outdated"), detail.closedAs());
+        assertEquals("locked as too heated", detail.lock().words());
+        assertEquals(
+                new DiscussionDetail.Poll(
+                        "Which?",
+                        3,
+                        List.of(
+                                new DiscussionDetail.Poll.Option("One", 2, true),
+                                new DiscussionDetail.Poll.Option("Two", 1, false))),
+                detail.poll().orElseThrow());
+        DiscussionComment first = reports.getFirst().comments().get(0);
+        assertEquals("hidden as off-topic", first.comment().moderation().hiddenWords());
+        assertEquals(3, first.comment().reactions().count(Reaction.HEART));
+        assertEquals(2, first.upvotes());
+        assertTrue(first.upvoted());
+        DiscussionComment second = reports.getFirst().comments().get(1);
+        assertTrue(second.deleted());
+        assertEquals("ghost", second.comment().author());
+        assertEquals(List.of("B1"), ids(second.replies()));
+        assertFalse(reports.getFirst().reading());
+    }
+
+    @Test
+    void theNewestCommentsShowBeforeTheOlderOnesAreRead() throws IOException {
+        graphqlWhen.add(
+                Map.entry(List.of("\"before\":\"p1\""), older(connection(3, "", comment("A", "", NO_REPLIES)))));
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                discussion("", connection(3, "p1", comment("B", "", NO_REPLIES), comment("C", "", NO_REPLIES))));
+
+        List<DiscussionClient.Conversation> reports = open();
+
+        assertEquals(List.of("B", "C"), ids(reports.get(0).comments()));
+        assertTrue(reports.get(0).reading());
+        assertEquals(List.of("A", "B", "C"), ids(reports.get(1).comments()));
+        assertFalse(reports.get(1).reading());
+    }
+
+    @Test
+    void theOlderCommentsStopAtTheLimit() throws IOException {
+        graphqlWhen.add(
+                Map.entry(List.of("\"before\":"), older(connection(5000, "again", comment("A", "", NO_REPLIES)))));
+        reply("POST", "/graphql", 200, discussion("", connection(5000, "p1", comment("B", "", NO_REPLIES))));
+
+        List<DiscussionClient.Conversation> reports = open();
+
+        assertEquals(DiscussionClient.PAGES, requests.size());
+        assertFalse(reports.getLast().reading());
+        assertEquals(5000, reports.getLast().total());
+    }
+
+    @Test
+    void theRepliesPastTheFirstHundredAreReadFromTheirComment() throws IOException {
+        graphqlWhen.add(Map.entry(
+                List.of("\"id\":\"A\"", "\"after\":\"r1\""),
+                "{\"data\":{\"node\":{\"replies\":" + replies(3, "", comment("A3", "", NO_REPLIES)) + "}}}"));
+        String first = replies(3, "r1", comment("A1", "", NO_REPLIES), comment("A2", "", NO_REPLIES));
+        reply("POST", "/graphql", 200, discussion("", connection(1, "", comment("A", "", first))));
+
+        List<DiscussionClient.Conversation> reports = open();
+
+        assertEquals(
+                List.of("A1", "A2"), ids(reports.get(0).comments().getFirst().replies()));
+        assertTrue(reports.get(0).reading());
+        assertEquals(
+                List.of("A1", "A2", "A3"),
+                ids(reports.get(1).comments().getFirst().replies()));
+    }
+
+    @Test
+    void theThreadOfAnOldAnswerComesWithTheFirstPageAndOnce() throws IOException {
+        String thread = comment("A", "", replies(1, "", comment("A1", "\"isAnswer\":true", NO_REPLIES)));
+        String answer = comment("A1", "\"isAnswer\":true,\"replyTo\":" + thread, NO_REPLIES);
+        graphqlWhen.add(Map.entry(List.of("\"before\":\"p1\""), older(connection(2, "", thread))));
+        reply(
+                "POST",
+                "/graphql",
+                200,
+                discussion("\"answer\":" + answer, connection(2, "p1", comment("B", "", NO_REPLIES))));
+
+        List<DiscussionClient.Conversation> reports = open();
+
+        assertEquals(List.of("A", "B"), ids(reports.get(0).comments()), "the parent of the reply marked as answer");
+        assertTrue(reports.get(0).comments().getFirst().holdsAnswer());
+        assertEquals(List.of("A", "B"), ids(reports.get(1).comments()));
+    }
+
+    @Test
+    void aDiscussionThatIsGoneSaysSo() {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"discussion":null}},
+                 "errors":[{"type":"NOT_FOUND","message":"Could not resolve to a Discussion with the number of 1."}]}""");
+        IOException failure = assertThrows(IOException.class, this::open);
+        assertEquals("#1 is no longer a discussion of " + REPO.fullName(), failure.getMessage());
+    }
 }

@@ -245,6 +245,11 @@
   follow each other by cursor (`DiscussionsTab.wantsMore`), and the pinned ones come with the first page alone
   (`pinnedDiscussions`). `DiscussionClient.search` ignores `sort:`, so the tab orders what it holds; it wants the whole
   name of a category, quoted, and knows no `is:pinned` (`DiscussionSearch`).
+- One discussion is `DiscussionClient.discussion`: the head, the thread of the answer and `comments(last: 100)` in one
+  query, reported at once, then the older pages by `before`, then the replies past the first 100 through the comment's
+  node. The answer is asked apart because it can be older than the first page, or a reply (`replyTo` gives its thread).
+  Its comments are not issue comments: they have GraphQL ids and `isMinimized`, and `deletedAt` for one deleted while it
+  had replies. A discussion that is gone answers `NOT_FOUND` with 200.
 - Releases are read only, in `ReleasesClient`: pages of 100 (`GET /repos/{repo}/releases`, read as the issues are,
   below), and beside them one GraphQL query for `latestRelease { databaseId }`, the one GitHub marks as the latest
   (none: no release is marked), and `releases { totalCount }`. The source archive

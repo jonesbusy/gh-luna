@@ -13,4 +13,4 @@
 │ open · unanswered · Q&A · by mona · 2 comments · 5 up... │
 │ https://github.com/octocat/gh-luna/discussions/12        │
 ╰──────────────────────────────────────────────────────────╯
-  tab  overview  esc  back  w  category  ?  help  q  quit  ✓
+  tab  overview  esc  back  enter  read  ?  help  q  quit  ✓

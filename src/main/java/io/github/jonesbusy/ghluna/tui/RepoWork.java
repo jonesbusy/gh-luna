@@ -16,6 +16,7 @@ import java.util.function.Consumer;
  *     run over the actions tab, or a release over the releases tab
  * @param actions the workflow runs of the actions tab
  * @param releases the releases of the releases tab
+ * @param discussion the discussion open over its tab: at most one of it, {@code pull} and {@code issue} is
  * @param discussions the discussions tab, shown only where GitHub says they are enabled
  * @param readme the README the overview shows beside the files: the clone's, or the one GitHub names for the branch
  * @param commits the commits of the last year on the default branch, for the overview
@@ -34,6 +35,7 @@ public record RepoWork(
         ActionsTab actions,
         ReleasesTab releases,
         DiscussionsTab discussions,
+        Optional<DiscussionScreen> discussion,
         RemoteFiles remote,
         ReadmeTile readme,
         YearCommits commits,
@@ -95,6 +97,7 @@ public record RepoWork(
                 ActionsTab.initial(),
                 ReleasesTab.initial(),
                 DiscussionsTab.initial(),
+                Optional.empty(),
                 RemoteFiles.NONE,
                 ReadmeTile.UNREAD,
                 YearCommits.UNREAD,
@@ -116,6 +119,7 @@ public record RepoWork(
         ActionsTab actions = RepoWork.this.actions;
         ReleasesTab releases = RepoWork.this.releases;
         DiscussionsTab discussions = RepoWork.this.discussions;
+        Optional<DiscussionScreen> discussion = RepoWork.this.discussion;
         RemoteFiles remote = RepoWork.this.remote;
         ReadmeTile readme = RepoWork.this.readme;
         YearCommits commits = RepoWork.this.commits;
@@ -136,6 +140,7 @@ public record RepoWork(
                     actions,
                     releases,
                     discussions,
+                    discussion,
                     remote,
                     readme,
                     commits,
@@ -171,7 +176,10 @@ public record RepoWork(
     }
 
     public RepoWork withSection(Section value) {
-        return copy(next -> next.section = value);
+        return copy(next -> {
+            next.section = value;
+            next.discussion = Optional.empty();
+        });
     }
 
     public RepoWork withPulls(Items items, Instant readAt) {
@@ -206,6 +214,7 @@ public record RepoWork(
         return copy(next -> {
             next.pull = value;
             next.issue = value.isPresent() ? Optional.empty() : issue;
+            next.discussion = value.isPresent() ? Optional.empty() : discussion;
         });
     }
 
@@ -213,6 +222,7 @@ public record RepoWork(
     public RepoWork withIssue(Optional<IssueScreen> value) {
         return copy(next -> {
             next.pull = value.isPresent() ? Optional.empty() : pull;
+            next.discussion = value.isPresent() ? Optional.empty() : discussion;
             next.issue = value;
         });
     }
@@ -269,6 +279,10 @@ public record RepoWork(
 
     public RepoWork withDiscussions(DiscussionsTab value) {
         return copy(next -> next.discussions = value);
+    }
+
+    public RepoWork withDiscussion(Optional<DiscussionScreen> value) {
+        return copy(next -> next.discussion = value);
     }
 
     /** The list of pull requests or issues on the current tab, or empty on the other tabs. */
