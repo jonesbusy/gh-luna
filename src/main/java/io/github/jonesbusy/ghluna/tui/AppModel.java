@@ -402,6 +402,8 @@ public final class AppModel {
          */
         record LoadReviewers(long requestId, RepoRef repo, String author) implements Effect {}
 
+        record LookupLogin(long requestId, String name, boolean exact) implements Effect {}
+
         /**
          * The repository's most recently updated issues and pull requests, for the references offered while a comment
          * or a description is written, reported through {@link #onReferences}. Read-only.
@@ -4261,6 +4263,8 @@ public final class AppModel {
      * Enter in the confirmation sends the change; Esc clears the filter, then closes.
      */
     private Effect labelsCommand(PullPopup.Labels labels, Command command) {
+        if (labels.lookup().checking() && command != Command.CLOSE_OVERLAY && command != Command.QUIT)
+            return Effect.NONE;
         if (labels.running().isPresent()) {
             return command == Command.QUIT ? Effect.QUIT : Effect.NONE;
         }
@@ -4276,7 +4280,7 @@ public final class AppModel {
         String filter = labels.filter();
         if (labels.typing()) {
             return switch (command) {
-                case BACKSPACE -> filter.isEmpty() ? Effect.NONE : setPopup(labels.withFilter(withoutLast(filter)));
+                case BACKSPACE -> filter.isEmpty() ? Effect.NONE : filterNames(labels, withoutLast(filter));
                 case CLOSE_OVERLAY -> setPopup(labels.withFilter("").typing(false));
                 case OPEN -> labels.onNew() ? typedName(labels) : setPopup(labels.typing(false));
                 case MOVE_UP -> setPopup(labels.moved(-1));
@@ -4326,7 +4330,53 @@ public final class AppModel {
         if (Reviewers.isTeam(name) && !name.substring(0, name.indexOf('/')).equalsIgnoreCase(owner)) {
             return setPopup(labels.refused("Only a team of " + owner + " can review here"));
         }
-        return setPopup(labels.withTyped(name));
+        if (Reviewers.isTeam(name)) return setPopup(labels.withTyped(name));
+        return lookupLogin(labels, true);
+    }
+
+    private Effect filterNames(PullPopup.Labels labels, String filter) {
+        PullPopup.Labels next = labels.withFilter(filter);
+        return next.acceptsLogin(filter.strip()) ? lookupLogin(next, false) : setPopup(next);
+    }
+
+    private Effect lookupLogin(PullPopup.Labels labels, boolean exact) {
+        long id = nextId();
+        setPopup(labels.looking(labels.lookup().author(), id, exact));
+        return new Effect.LookupLogin(id, labels.filter().strip(), exact);
+    }
+
+    private Optional<PullPopup.Labels> loginPicker(long id) {
+        return state.detailPopup()
+                .filter(PullPopup.Labels.class::isInstance)
+                .map(PullPopup.Labels.class::cast)
+                .filter(labels -> labels.lookup().id() == id);
+    }
+
+    boolean awaitingLogin(long id) {
+        return loginPicker(id).isPresent();
+    }
+
+    void onLoginSuggestions(long id, List<String> users) {
+        loginPicker(id).ifPresent(labels -> setPopup(labels.suggested(users)));
+    }
+
+    void onLogin(long id, Optional<String> login) {
+        loginPicker(id).ifPresent(labels -> {
+            if (login.filter(labels::acceptsLogin)
+                    .filter(labels.filter().strip()::equalsIgnoreCase)
+                    .isPresent()) {
+                setPopup(labels.withTyped(login.orElseThrow()));
+            } else {
+                onLoginFailure(id, "No GitHub user named " + labels.filter().strip());
+            }
+        });
+    }
+
+    void onLoginFailure(long id, String message) {
+        loginPicker(id)
+                .ifPresent(labels -> setPopup(labels.refused(message)
+                        .typing(labels.typing())
+                        .looking(labels.lookup().author(), 0, false)));
     }
 
     private Effect proposeLabelCreation(PullPopup.Labels labels) {
@@ -6413,11 +6463,12 @@ public final class AppModel {
     public void onReviewers(long requestId, String author, List<String> names) {
         updateLabels(
                 requestId,
-                picker -> picker.withAvailable(
-                        names.stream()
-                                .filter(name -> !name.equalsIgnoreCase(author))
-                                .toList(),
-                        Map.of()));
+                picker -> picker.looking(author, 0, false)
+                        .withAvailable(
+                                names.stream()
+                                        .filter(name -> !name.equalsIgnoreCase(author))
+                                        .toList(),
+                                Map.of()));
     }
 
     public void onReviewersFailure(long requestId, String message) {
@@ -7342,7 +7393,7 @@ public final class AppModel {
             return setRepoPopup(search.withQuery(search.query() + text));
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
-            return setPopup(labels.withFilter(labels.filter() + text));
+            return filterNames(labels, labels.filter() + text);
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Transfer transfer) {
             return text.isBlank() ? Effect.NONE : setPopup(transfer.withFilter(transfer.filter() + text));

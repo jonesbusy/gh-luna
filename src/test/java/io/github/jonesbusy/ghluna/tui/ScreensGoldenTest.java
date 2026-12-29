@@ -553,6 +553,12 @@ class ScreensGoldenTest {
         model.update(Command.MOVE_DOWN);
         model.update(Command.MARK);
         assertGolden("pull-assignees-80x24.txt", model, 80, 24);
+        model.update(Command.START_FILTER);
+        Effect.LookupLogin search = (Effect.LookupLogin) model.update(new Action.Type('a'));
+        model.onLoginSuggestions(search.requestId(), List.of("dana"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("pull-assignee-search-80x24.txt", model, 80, 24);
     }
 
     @Test

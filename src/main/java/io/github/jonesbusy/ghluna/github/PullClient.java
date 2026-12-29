@@ -487,6 +487,25 @@ public class PullClient {
         return logins(http.every("/repos/" + repo.fullName() + "/assignees", PAGE_LIMIT, ASSIGNEE_PAGES));
     }
 
+    /** One page of login suggestions, excluding organisations. */
+    public List<String> searchUsers(String query) throws IOException {
+        return logins(
+                http.every("/search/users?q=" + GitHubHttp.segment(query + " in:login type:user"), "items", 20, 1));
+    }
+
+    /** Resolve an unlisted login before offering any write, rejecting redirects and organisations. */
+    public Optional<String> userLogin(String name) throws IOException {
+        String path = "/users/" + GitHubHttp.segment(name);
+        GitHubHttp.Response answer = http.get(path);
+        if (answer.status() == 404) return Optional.empty();
+        if (!answer.ok()) throw GitHubHttp.failure(answer, path);
+        JsonNode user = answer.json();
+        String login = text(user, "login");
+        return name.equalsIgnoreCase(login) && !"Organization".equals(text(user, "type"))
+                ? Optional.of(login)
+                : Optional.empty();
+    }
+
     /**
      * Blocking. Adds {@code added} to the assignees of a pull request or an issue and removes {@code removed}. Logins
      * not named stay, so an assignee someone else added meanwhile is kept. GitHub ignores a login it cannot assign

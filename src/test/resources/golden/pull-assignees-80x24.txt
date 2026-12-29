@@ -11,7 +11,7 @@
 ╰───────│  [ ] alice                                                   │───────╯
 ╭ Conver│› [x] bob                                              +      │───────╮
 │ › alic│  [ ] carol                                                   │────── │
-│   │   │ space tick · enter done · esc cancel                         │       │
+│   │   │ space tick · / find or type · enter done · esc cancel        │       │
 │   │ (n╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │ No comments yet.                                                             │
@@ -21,4 +21,4 @@
 
 
 
-  ↑↓  choose  space  tick  enter  done  esc  cancel  q  quit            ✓ 13:00
+  ↑↓  choose  space  tick  /  find or type  enter  done  esc  cancel    ✓ 13:00
