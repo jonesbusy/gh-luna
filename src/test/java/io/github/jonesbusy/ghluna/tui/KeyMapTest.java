@@ -620,11 +620,13 @@ class KeyMapTest {
 
     @Test
     void theWorktreesHintsNameTheMarkedCount() {
-        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("del", "remove")));
-        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("space", "mark")));
-        assertTrue(KeyMap.worktreeHints(true, false, 0).contains(new KeyMap.Hint("ctrl+a", "mark all")));
-        assertTrue(KeyMap.worktreeHints(true, false, 3).contains(new KeyMap.Hint("del", "remove 3")));
-        assertFalse(KeyMap.worktreeHints(false, false, 0).contains(new KeyMap.Hint("space", "mark")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0, true).contains(new KeyMap.Hint("del", "remove")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0, true).contains(new KeyMap.Hint("space", "mark")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0, true).contains(new KeyMap.Hint("ctrl+a", "mark all")));
+        assertTrue(KeyMap.worktreeHints(true, false, 3, true).contains(new KeyMap.Hint("del", "remove 3")));
+        assertTrue(KeyMap.worktreeHints(true, false, 0, true).contains(new KeyMap.Hint("enter", "open")));
+        assertFalse(KeyMap.worktreeHints(true, false, 0, false).contains(new KeyMap.Hint("enter", "open")));
+        assertFalse(KeyMap.worktreeHints(false, false, 0, true).contains(new KeyMap.Hint("space", "mark")));
     }
 
     @Test

@@ -387,6 +387,28 @@ public record RepoPlan(
                 .map(remote -> new PullCheckout(pull.number(), remote, Optional.empty())));
     }
 
+    /**
+     * The local branches {@code pull} may be on: the one gh-luna makes for it, then its head branch when the clone has a
+     * remote for its repository. Any other fork's {@code main} is not the clone's own.
+     */
+    static List<String> localBranches(AppState.OpenRepo open, PullRequest pull) {
+        List<GitHubRemotes.Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
+        List<String> branches = new ArrayList<>();
+        branches.add(new PullCheckout(pull.number(), "", Optional.empty()).local());
+        pull.headRepo()
+                .filter(head ->
+                        head.equals(open.repo()) || remoteOf(remotes, head).isPresent())
+                .ifPresent(_ -> branches.add(pull.head()));
+        return branches;
+    }
+
+    /** Why Y cannot list the worktrees over a pull request now, in words: empty when it can. */
+    static Optional<String> pullWorktreesRefusal(AppState.OpenRepo open, int number) {
+        return open.path().isEmpty()
+                ? Optional.of("#" + number + " has no worktree: " + open.repo().fullName() + " is not cloned")
+                : cloneRefusal(open);
+    }
+
     private static Optional<String> remoteOf(List<GitHubRemotes.Remote> remotes, RepoRef repo) {
         return GitHubRemotes.remoteFor(remotes, repo);
     }

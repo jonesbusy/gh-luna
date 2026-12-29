@@ -1342,6 +1342,17 @@ public final class KeyMap {
         return List.copyOf(next);
     }
 
+    /** The status bar of a merged or closed pull request with Y, before the comments, where it has a clone. */
+    public static List<Hint> withWorktree(List<Hint> hints, boolean worktree) {
+        if (!worktree) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        int comments = next.stream().map(Hint::key).toList().indexOf("↑↓");
+        next.add(comments < 0 ? next.size() : comments, new Hint("Y", "worktree"));
+        return List.copyOf(next);
+    }
+
     /** O after o, wherever o opens a link and the bar does not offer O already: O copies the link o opens. */
     public static List<Hint> withCopyLink(List<Hint> hints) {
         List<String> keys = hints.stream().map(Hint::key).toList();
@@ -2325,11 +2336,13 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
-    /** The worktrees. */
-    public static List<Hint> worktreeHints(boolean onWorktree, boolean prunable, int marked) {
+    /** The worktrees. {@code opens} is whether Enter opens one, which it does on the overview only. */
+    public static List<Hint> worktreeHints(boolean onWorktree, boolean prunable, int marked, boolean opens) {
         List<Hint> hints = new ArrayList<>();
         if (onWorktree) {
-            hints.add(new Hint("enter", "open"));
+            if (opens) {
+                hints.add(new Hint("enter", "open"));
+            }
             hints.add(new Hint("space", "mark"));
         }
         // The count of the marked worktrees is what Delete removes: it stays in a narrow bar
@@ -2453,6 +2466,7 @@ public final class KeyMap {
                             new Hint("a w m x t", "Approve, review, merge, close, draft; workflow"),
                             new Hint("i u I", "Assign or unassign yourself, or pick assignees"),
                             new Hint("z W", "Lock or unlock the conversation; subscribe"),
+                            new Hint("Y", "Remove the pull request's worktree"),
                             new Hint("v e l g C b B", "Diff, title, labels, Copilot, checks; B base"))),
             new HelpSection(
                     "Inbox and feed",

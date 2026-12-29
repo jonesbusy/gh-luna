@@ -6102,7 +6102,8 @@ public final class AppView {
                                     worktrees.list().list().stream()
                                             .anyMatch(worktree ->
                                                     worktree.prunable().isPresent()),
-                                    worktrees.marked().size()));
+                                    worktrees.marked().size(),
+                                    worktrees.pull().isEmpty()));
                 case RepoPopup.Stacks stacks -> KeyMap.stacksHints(stacks.closed());
                 case RepoPopup.Branches branches ->
                     branches.deletion().isPresent() ? KeyMap.BRANCH_DELETE_HINTS : KeyMap.BRANCH_HINTS;
@@ -6470,6 +6471,16 @@ public final class AppView {
                 List<KeyMap.Hint> hints = KeyMap.withCheckOut(
                         KeyMap.withBase(pullHints(pull, state.picker().login(), onSession(state, pull)), base),
                         checkOut);
+                // Y once the work is over: its worktree is what the merge or the close left behind
+                hints = KeyMap.withWorktree(
+                        hints,
+                        pull.proposed().isEmpty()
+                                && pull.running().isEmpty()
+                                && pull.head()
+                                        .filter(head -> head.state() != WorkItem.State.OPEN)
+                                        .isPresent()
+                                && RepoPlan.pullWorktreesRefusal(open, pull.number())
+                                        .isEmpty());
                 return backHome(state.home(), withAnswerBack(asks ? KeyMap.withAgent(hints) : hints, open.work()));
             }
             if (open.work().issue().isPresent()) {
@@ -7527,6 +7538,16 @@ public final class AppView {
                     question.add(line(labelUsesLine(change), theme.label()));
                     danger = true;
                 }
+            } else if (AppState.listOf(state.repoPopup().orElse(null))
+                    .flatMap(RepoPopup.ListState::proposed)
+                    .isPresent()) {
+                CloneChange change = AppState.listOf(state.repoPopup().orElse(null))
+                        .flatMap(RepoPopup.ListState::proposed)
+                        .orElseThrow();
+                question.add(questionLine(CloneChangeText.question(change)));
+                CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
+                CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
+                danger = CloneChangeText.dangerous(change);
             } else if (work.pull().isPresent()) {
                 PullScreen pull = work.pull().get();
                 if (pull.proposed().isEmpty() || pull.detail().isEmpty()) {
@@ -7653,16 +7674,6 @@ public final class AppView {
                 question.add(questionLine("Push the tag " + target.tag().get().name() + " to "
                         + target.chosen().get()
                         + "? Only this tag is pushed, and a workflow triggered by tags may start."));
-            } else if (AppState.listOf(work.popup().orElse(null))
-                    .flatMap(RepoPopup.ListState::proposed)
-                    .isPresent()) {
-                CloneChange change = AppState.listOf(work.popup().orElse(null))
-                        .flatMap(RepoPopup.ListState::proposed)
-                        .orElseThrow();
-                question.add(questionLine(CloneChangeText.question(change)));
-                CloneChangeText.listed(change).forEach(text -> question.add(line(text, theme.label())));
-                CloneChangeText.caution(change).ifPresent(text -> question.add(line(text, theme.label())));
-                danger = CloneChangeText.dangerous(change);
             } else if (work.popup().orElse(null) instanceof SecurityPopup security
                     && security.dismissal()
                             .filter(SecurityPopup.Dismissal::proposed)
