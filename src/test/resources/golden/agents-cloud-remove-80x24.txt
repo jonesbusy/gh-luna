@@ -7,8 +7,8 @@
 │ › ✓ done      ✦ Copilot   octocat/other      #7  Fix the native ...       2h │
 │                                                                              │
 │       ╭ Confirm ─────────────────────────────────────────────────────╮       │
-│       │ ? Archive this Copilot task on GitHub?                       │       │
-│       │ Branches and pull requests stay. GitHub can restore a task.  │       │
+│       │ ? Delete this Copilot task on GitHub, for good?              │       │
+│       │ This cannot be undone, here or on GitHub.                    │       │
 │       │ “#7 Fix the native build”                                    │       │
 │       │                                                              │       │
 │       │  enter  confirm    esc  cancel                               │       │

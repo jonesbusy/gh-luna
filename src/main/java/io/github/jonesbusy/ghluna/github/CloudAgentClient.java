@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
  * Copilot's work on GitHub that the user started: the tasks of its coding agent (a public preview API) and the reviews
  * asked of it. GitHub lists no review among the tasks, and the workflow run of a review names neither who asked for it
  * nor always its pull request: the reviews are read from the requests on the pull requests. The API has no call to
- * stop a task: {@link #stop} cancels the workflow run behind it. {@link #archive} uses a call GitHub does not document.
+ * stop a task: {@link #stop} cancels the workflow run behind it. {@link #delete} uses a call GitHub does not document.
  */
 @Singleton
 public class CloudAgentClient {
@@ -319,11 +319,11 @@ public class CloudAgentClient {
     }
 
     /**
-     * Blocking. Archives a task, which GitHub can undo. The endpoint answers but is missing from GitHub's documentation,
+     * Blocking. Deletes a task for good. The endpoint answers but is missing from GitHub's documentation,
      * so it can go without notice: a caller must do without it.
      */
-    public void archive(String taskId) throws IOException {
-        preview("POST", "/agents/tasks/" + taskId + "/archive");
+    public void delete(String taskId) throws IOException {
+        preview("DELETE", "/agents/tasks/" + taskId);
     }
 
     private JsonNode preview(String path) throws IOException {

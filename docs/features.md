@@ -1802,11 +1802,10 @@ usable. Signing out or changing accounts clears the cloud rows.
   unless exactly one such run is active. The commits pushed, the pull request and the assignment stay: close the pull
   request with `x` on it, and remove Copilot from the assignees on GitHub. `Delete` then takes the task off the list.
 - `Delete` takes a session that ended off the list, alone or with the marked rows, once you confirm. A **`cloud`** or
-  **`task`** row is archived on GitHub, not deleted: its branch and pull request stay, and GitHub can restore it. A
-  restored task shows again the next time you start gh-luna. GitHub does not document this call: when it refuses,
-  gh-luna says so and takes the task off the list on this machine only. A **`review`** stays on its pull request and
-  only leaves the list. gh-luna remembers what it removed on this machine only, and shows it again if it changes on
-  GitHub.
+  **`task`** row is **deleted on GitHub, for good**: the confirmation warns that it cannot be undone. gh-luna deletes no
+  branch and no pull request with it. GitHub does not document this call: when it refuses, gh-luna says so and takes
+  the task off the list on this machine only. A **`review`** stays on its pull request and only leaves the list.
+  gh-luna remembers what it removed on this machine only, and shows it again if it changes on GitHub.
 - `is:cloud`, `is:review` and `is:local` filter by where the work runs.
 
 ## Doctor
@@ -1870,7 +1869,7 @@ The full list of writes:
   inside is removed, never followed, and only a clone inside the scanned folder is deleted), and remember a folder you
   trust, for git or for coding agents, in your own configuration folder (see
   [trusted folders](configuration.md#trusted-folders)). The [Copilot reviews](#copilot-on-github) you remove from the
-  agents screen, and the tasks GitHub did not archive, are remembered in `hidden-sessions` there.
+  agents screen, and the tasks GitHub did not delete, are remembered in `hidden-sessions` there.
 - **Write tasks** create a local Git branch and linked worktree. Both Write and Read-only tabs carry
   [recovery metadata](configuration.md) in Herdr. Removing a task closes its verified idle tab.
   Its files stay in the worktree until you remove it, with the task or on `Y`. The branch stays. Removing the worktree with the task
@@ -1929,8 +1928,7 @@ The full list of writes:
   (`POST /repos/{repo}/issues/{number}/comments`). gh-luna sends no separate request to start a task.
   To stop a running task, confirm `x` on it: gh-luna cancels its workflow run
   (`POST /repos/{repo}/actions/runs/{id}/cancel`).
-  To archive tasks that ended, confirm `Delete` on them (`POST /agents/tasks/{id}/archive`, which GitHub does not
-  document).
+  To delete tasks that ended, confirm `Delete` on them (`DELETE /agents/tasks/{id}`, which GitHub does not document).
 - **Labels of a repository:** from the label picker, create a label (`POST /repos/{repo}/labels`, with its name only)
   or delete one (`DELETE /repos/{repo}/labels/{name}`, which takes it off every item).
 - **Both:** rename, edit the description, change labels, add or remove yourself (`i`, `u`) or the assignees you tick

@@ -614,7 +614,7 @@ final class AgentView {
         return "session  " + run.kind().title() + " · " + agentText(run.title());
     }
 
-    /** A task to stop on GitHub, or Copilot's sessions off the list, which archives the tasks there. */
+    /** A task to stop on GitHub, or Copilot's sessions off the list, which deletes the tasks there. */
     Element cloudConfirmation(AgentList.Change change, List<CloudRow> hidden, int width) {
         List<Line> question = new ArrayList<>();
         if (change == AgentList.Change.STOP) {
@@ -625,32 +625,32 @@ final class AgentView {
             question.add(line("“" + agentText(row.firstLine()) + "”", theme.label()));
             return view.confirmation(question, List.of(), KeyMap.KEEP_RUNNING, false, width);
         }
-        long tasks = hidden.stream().filter(CloudRow::archivable).count();
+        long tasks = hidden.stream().filter(CloudRow::deletable).count();
         long reviews = hidden.size() - tasks;
         if (reviews == 0) {
             question.add(view.questionLine(
                     tasks == 1
-                            ? "Archive this Copilot task on GitHub?"
-                            : "Archive " + tasks + " Copilot tasks on GitHub?"));
-            question.add(line("Branches and pull requests stay. GitHub can restore a task.", theme.label()));
+                            ? "Delete this Copilot task on GitHub, for good?"
+                            : "Delete " + tasks + " Copilot tasks on GitHub, for good?"));
+            question.add(line("This cannot be undone, here or on GitHub.", Style.EMPTY.fg(theme.warning())));
         } else {
             question.add(view.questionLine(
                     hidden.size() == 1
                             ? "Remove this Copilot review from the list?"
                             : "Remove " + hidden.size() + " Copilot sessions from the list?"));
             if (tasks > 0) {
-                question.add(line(archiving(tasks) + ".", theme.label()));
+                question.add(line(deleting(tasks) + ".", Style.EMPTY.fg(theme.warning())));
             }
             question.add(line("Reviews are kept on GitHub. One that changes there shows again.", theme.label()));
         }
         if (hidden.size() == 1) {
             question.add(line("“" + agentText(hidden.getFirst().firstLine()) + "”", theme.label()));
         }
-        return view.confirmation(question, List.of(), "cancel", false, width);
+        return view.confirmation(question, List.of(), "cancel", tasks > 0, width);
     }
 
-    private static String archiving(long tasks) {
-        return plural(String.valueOf(tasks), "task") + " archived on GitHub";
+    private static String deleting(long tasks) {
+        return plural(String.valueOf(tasks), "task") + " deleted on GitHub for good";
     }
 
     /** @param hidden Copilot's sessions on GitHub that leave the list with the runs */
@@ -725,11 +725,11 @@ final class AgentView {
                     theme.label()));
         }
         if (!hidden.isEmpty()) {
-            long tasks = hidden.stream().filter(CloudRow::archivable).count();
+            long tasks = hidden.stream().filter(CloudRow::deletable).count();
             question.add(line(
                     "Also off the list: " + plural(String.valueOf(hidden.size()), "Copilot session") + ", "
-                            + (tasks == 0 ? "kept on GitHub." : archiving(tasks) + "."),
-                    theme.label()));
+                            + (tasks == 0 ? "kept on GitHub." : deleting(tasks) + "."),
+                    tasks == 0 ? theme.label() : Style.EMPTY.fg(theme.warning())));
         }
         List<Span> middle = WorktreeChoice.offered(removals, choice)
                 ? List.of(

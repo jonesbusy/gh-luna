@@ -87,10 +87,10 @@ final class AgentModel {
     private int cloudPolls;
 
     /**
-     * The tasks GitHub archived, by {@link CloudRun#key}: a read under way must not bring them back, but they are not
-     * saved as hidden, so that one restored on GitHub shows the next time gh-luna starts.
+     * The tasks GitHub deleted, by {@link CloudRun#key}: a read under way must not bring them back, but nothing is left
+     * to hide the next time gh-luna starts, so they are not saved.
      */
-    private final Set<String> archived = new HashSet<>();
+    private final Set<String> deleted = new HashSet<>();
 
     /** The repository of an issue just assigned to Copilot, until its task shows: GitHub creates it seconds later. */
     private Optional<RepoRef> awaitedTask = Optional.empty();
@@ -2718,17 +2718,17 @@ final class AgentModel {
         Optional<Long> cursor = cursorWithout(gone);
         agents = agents.withCloud(agents.cloud().hiding(rows));
         List<String> tasks = rows.stream()
-                .filter(CloudRow::archivable)
+                .filter(CloudRow::deletable)
                 .map(row -> row.run().id())
                 .toList();
         String said = tasks.isEmpty()
                 ? "Removed " + sessions(rows.size()) + " from the list · kept on GitHub"
-                : "Archiving " + tasks(tasks.size()) + " on GitHub";
+                : "Deleting " + tasks(tasks.size()) + " on GitHub";
         setAgentList(agents.list().withCursor(cursor).withNote(Optional.of(Note.info(said))));
         // What becomes of a task is saved once GitHub answered
         return Effect.all(
                 tasks.size() == rows.size() ? Effect.NONE : saveHidden(),
-                tasks.isEmpty() ? Effect.NONE : new Effect.ArchiveCloud(tasks));
+                tasks.isEmpty() ? Effect.NONE : new Effect.DeleteCloud(tasks));
     }
 
     private static String sessions(int count) {
@@ -2739,17 +2739,17 @@ final class AgentModel {
         return count == 1 ? "1 task" : count + " tasks";
     }
 
-    /** @param refused why GitHub did not archive a task, by its id: that one only stays off the list, on this machine */
-    Effect onCloudArchived(List<String> taskIds, Map<String, String> refused) {
+    /** @param refused why GitHub did not delete a task, by its id: that one only stays off the list, on this machine */
+    Effect onCloudDeleted(List<String> taskIds, Map<String, String> refused) {
         taskIds.stream()
                 .filter(id -> !refused.containsKey(id))
                 .map(id -> CloudRun.Kind.TASK.name() + ":" + id)
-                .forEach(archived::add);
+                .forEach(deleted::add);
         if (refused.isEmpty()) {
             setAgentList(
-                    agents.list().withNote(Optional.of(Note.info("Archived " + tasks(taskIds.size()) + " on GitHub"))));
+                    agents.list().withNote(Optional.of(Note.info("Deleted " + tasks(taskIds.size()) + " on GitHub"))));
         } else {
-            noted("Removed from the list only, as GitHub did not archive " + tasks(refused.size()) + ": "
+            noted("Removed from the list only, as GitHub did not delete " + tasks(refused.size()) + ": "
                     + refused.values().iterator().next());
         }
         return saveHidden();
@@ -2757,7 +2757,7 @@ final class AgentModel {
 
     private Effect saveHidden() {
         Map<String, Instant> kept = new HashMap<>(agents.cloud().hidden());
-        kept.keySet().removeAll(archived);
+        kept.keySet().removeAll(deleted);
         return new Effect.SaveHiddenSessions(kept);
     }
 

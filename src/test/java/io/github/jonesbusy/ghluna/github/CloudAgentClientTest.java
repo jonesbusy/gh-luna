@@ -199,13 +199,13 @@ class CloudAgentClientTest extends FakeGitHub {
     }
 
     @Test
-    void archivingATaskAcceptsAnEmptyAnswerAndReportsARefusal() throws IOException {
-        reply("POST", TASKS + "/one/archive", 204, "");
-        client().archive("one");
-        assertEquals(List.of("POST " + TASKS + "/one/archive"), requests);
+    void deletingATaskAcceptsAnEmptyAnswerAndReportsARefusal() throws IOException {
+        reply("DELETE", TASKS + "/one", 204, "");
+        client().delete("one");
+        assertEquals(List.of("DELETE " + TASKS + "/one"), requests);
 
-        reply("POST", TASKS + "/two/archive", 403, "{\"message\":\"Resource not accessible\"}");
-        IOException refused = assertThrows(IOException.class, () -> client().archive("two"));
+        reply("DELETE", TASKS + "/two", 403, "{\"message\":\"Resource not accessible\"}");
+        IOException refused = assertThrows(IOException.class, () -> client().delete("two"));
         assertEquals("Resource not accessible", refused.getMessage());
     }
 

@@ -582,38 +582,38 @@ class AgentCloudTest {
         assertTrue(rows(next).contains("review"));
     }
 
-    private static Effect.ArchiveCloud archiving(AppModel model) {
+    private static Effect.DeleteCloud deleting(AppModel model) {
         select(model, "task");
         assertEquals(Effect.NONE, model.update(Command.DELETE));
-        return assertInstanceOf(Effect.ArchiveCloud.class, model.update(Command.OPEN));
+        return assertInstanceOf(Effect.DeleteCloud.class, model.update(Command.OPEN));
     }
 
     @Test
-    void deleteArchivesATaskOnGitHubAndDoesNotRememberItHere() {
+    void deleteDeletesATaskOnGitHubAndDoesNotRememberItHere() {
         AppModel model = overview();
         long read = opened(model).requestId();
         model.agents().onCloudProgress(read, all());
-        Effect.ArchiveCloud archive = archiving(model);
-        assertEquals(List.of("task"), archive.taskIds());
+        Effect.DeleteCloud delete = deleting(model);
+        assertEquals(List.of("task"), delete.taskIds());
         assertFalse(rows(model).contains("task"), "it leaves the list at once");
 
         var save = assertInstanceOf(
-                Effect.SaveHiddenSessions.class, model.agents().onCloudArchived(archive.taskIds(), Map.of()));
-        assertEquals(Map.of(), save.hidden(), "one restored on GitHub shows again");
-        assertEquals("Archived 1 task on GitHub", note(model));
+                Effect.SaveHiddenSessions.class, model.agents().onCloudDeleted(delete.taskIds(), Map.of()));
+        assertEquals(Map.of(), save.hidden(), "nothing is left to hide");
+        assertEquals("Deleted 1 task on GitHub", note(model));
         model.agents().onCloudRuns(read, all());
         assertFalse(rows(model).contains("task"), "a read asked before does not bring it back");
     }
 
     @Test
-    void aTaskGitHubDoesNotArchiveIsHiddenHereAndSaysSo() {
+    void aTaskGitHubDoesNotDeleteIsHiddenHereAndSaysSo() {
         AppModel model = listed();
-        Effect.ArchiveCloud archive = archiving(model);
+        Effect.DeleteCloud delete = deleting(model);
         var save = assertInstanceOf(
                 Effect.SaveHiddenSessions.class,
-                model.agents().onCloudArchived(archive.taskIds(), Map.of("task", "not found")));
+                model.agents().onCloudDeleted(delete.taskIds(), Map.of("task", "not found")));
         assertEquals(Map.of("TASK:task", TASK.updated()), save.hidden());
-        assertEquals("Removed from the list only, as GitHub did not archive 1 task: not found", note(model));
+        assertEquals("Removed from the list only, as GitHub did not delete 1 task: not found", note(model));
         assertFalse(rows(model).contains("task"));
     }
 
@@ -639,7 +639,7 @@ class AgentCloudTest {
         assertEquals(4, agents(model).list().marked().size());
         model.update(Command.DELETE);
         String asked = frame(AppViewHolder.MONO, model.state(), 80, 24);
-        assertTrue(asked.contains("3 Copilot sessions, 2 tasks archived"), asked);
+        assertTrue(asked.contains("3 Copilot sessions, 2 tasks deleted"), asked);
         model.update(Command.OPEN);
 
         assertEquals(List.of("working"), rows(model));
