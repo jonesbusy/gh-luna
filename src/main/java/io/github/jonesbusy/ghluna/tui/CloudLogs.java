@@ -76,7 +76,8 @@ final class CloudLogs {
     }
 
     /** Blocking. Verifies the CLI account and the session before sending bounded snapshots to the screen. */
-    void follow(RepoRef repo, String sessionId, String login, Consumer<List<String>> snapshot) throws IOException {
+    void follow(RepoRef repo, String taskId, String sessionId, String login, Consumer<List<String>> snapshot)
+            throws IOException {
         if (stopped) {
             return;
         }
@@ -104,18 +105,12 @@ final class CloudLogs {
             throw new IOException(UNAVAILABLE);
         }
         String account = "Sign in to gh with the same GitHub account. Press o to open GitHub.";
-        if (!matches(List.of(gh, "api", "--hostname", "github.com", "user", "--jq", ".login"), login, account)) {
-            return;
+        if (!login.equalsIgnoreCase(
+                probe(List.of(gh, "api", "--hostname", "github.com", "user", "--jq", ".login"), account))) {
+            throw new IOException(account);
         }
         List<String> view = List.of(gh, "agent-task", "view", sessionId, "--repo", "github.com/" + repo.fullName());
-        List<String> metadata = new ArrayList<>(view);
-        metadata.addAll(List.of("--json", "id,repository", "--jq", ".id + \" \" + .repository"));
-        if (!matches(
-                metadata,
-                sessionId + " " + repo.fullName(),
-                "gh could not verify this session and repository. Press o to open GitHub.")) {
-            return;
-        }
+        verifySession(gh, view, repo, taskId, sessionId);
 
         List<String> command = new ArrayList<>(view);
         command.addAll(List.of("--log", "--follow"));
@@ -129,7 +124,44 @@ final class CloudLogs {
         }
     }
 
-    private boolean matches(List<String> args, String expected, String failure) throws IOException {
+    private void verifySession(String gh, List<String> view, RepoRef repo, String taskId, String sessionId)
+            throws IOException {
+        List<String> metadata = new ArrayList<>(view);
+        metadata.addAll(List.of(
+                "--json",
+                "id,repository",
+                "--jq",
+                ".id + \" \" + (if .repository == null then \"-\" else .repository end)"));
+        String failure = "gh could not verify this session and repository. Press o to open GitHub.";
+        String identity = probe(metadata, failure);
+        // gh 2.108 can return a null repository even when the task names it by ID.
+        if ((sessionId + " -").equalsIgnoreCase(identity) && validSession(taskId)) {
+            String query = "select(.id == \"" + taskId + "\" and any(.sessions[]; .id == \"" + sessionId
+                    + "\")) | .repository.id";
+            String repoId = probe(
+                    List.of(
+                            gh,
+                            "api",
+                            "--hostname",
+                            "github.com",
+                            "agents/tasks/" + taskId,
+                            "-H",
+                            "X-GitHub-Api-Version: 2026-03-10",
+                            "--jq",
+                            query),
+                    failure);
+            if (!repoId.matches("[1-9][0-9]*")
+                    || !repoId.equals(probe(
+                            List.of(gh, "api", "--hostname", "github.com", "repos/" + repo.fullName(), "--jq", ".id"),
+                            failure))) {
+                throw new IOException(failure);
+            }
+        } else if (!(sessionId + " " + repo.fullName()).equalsIgnoreCase(identity)) {
+            throw new IOException(failure);
+        }
+    }
+
+    private String probe(List<String> args, String failure) throws IOException {
         List<String> lines = new ArrayList<>();
         if (!run(
                 args,
@@ -140,12 +172,12 @@ final class CloudLogs {
                     }
                 },
                 failure)) {
-            return false;
+            return "";
         }
-        if (lines.size() != 1 || !expected.equalsIgnoreCase(lines.getFirst())) {
+        if (lines.size() != 1) {
             throw new IOException(failure);
         }
-        return true;
+        return lines.getFirst();
     }
 
     private boolean run(List<String> args, Duration deadline, Consumer<String> output, String failure)

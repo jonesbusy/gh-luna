@@ -397,7 +397,7 @@ class AgentCloudTest {
         AppModel model = detailed();
         model.agents().cloudAccount(Optional.of("octocat"));
         var follow = assertInstanceOf(Effect.FollowCloudLog.class, model.update(Command.OPEN));
-        assertEquals(new Effect.FollowCloudLog(follow.requestId(), OTHER, SESSION, "octocat"), follow);
+        assertEquals(new Effect.FollowCloudLog(follow.requestId(), OTHER, "task", SESSION, "octocat"), follow);
         assertEquals(follow.requestId(), model.agents().followedLog());
 
         model.update(Command.CLOSE_OVERLAY);

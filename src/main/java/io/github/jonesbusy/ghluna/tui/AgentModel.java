@@ -2509,7 +2509,11 @@ final class AgentModel {
         setAgentPopup(AgentPopup.CloudLog.of(popup, session.orElseThrow(), id));
         String login = cloudLogin.or(() -> host.state().picker().login()).orElse("");
         return new Effect.FollowCloudLog(
-                id, row.run().repo().orElseThrow(), session.orElseThrow().id(), login);
+                id,
+                row.run().repo().orElseThrow(),
+                row.run().id(),
+                session.orElseThrow().id(),
+                login);
     }
 
     private Effect cloudLogCommand(AgentPopup.CloudLog log, Command command) {
