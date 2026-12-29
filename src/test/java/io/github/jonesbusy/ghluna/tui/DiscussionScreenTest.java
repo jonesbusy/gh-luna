@@ -291,13 +291,7 @@ class DiscussionScreenTest {
     void tabLeavesForTheTabsAndTheKeysOfTheTabDoNothing() {
         AppModel model = onDiscussion();
         for (Command key : List.of(
-                Command.START_FILTER,
-                Command.SORT,
-                Command.RESET,
-                Command.TAB_PULLS,
-                Command.CLOSE,
-                Command.REACT,
-                Command.LOCK)) {
+                Command.START_FILTER, Command.SORT, Command.RESET, Command.TAB_PULLS, Command.CLOSE, Command.REACT)) {
             assertSame(Effect.NONE, model.update(key), key.name());
             assertEquals(12, screen(model).number(), key.name());
             assertTrue(
@@ -787,5 +781,101 @@ class DiscussionScreenTest {
                 model.discussions().created(retry.requestId(), discussion(87, "Question", QUESTIONS)));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(87, tab(model).selected().orElseThrow().number());
+    }
+
+    private static Discussion managedRow(boolean closed) {
+        return new Discussion(
+                ROW.id(),
+                ROW.number(),
+                ROW.title(),
+                ROW.url(),
+                ROW.author(),
+                QUESTIONS,
+                closed,
+                false,
+                false,
+                false,
+                0,
+                0,
+                List.of(),
+                Map.of(),
+                NOW,
+                NOW,
+                new Discussion.Access(true, true, true, true));
+    }
+
+    private static DiscussionDetail managedDetail(boolean closed) {
+        return new DiscussionDetail(
+                managedRow(closed),
+                detail(Optional.empty()).description(),
+                Optional.empty(),
+                Lock.UNLOCKED,
+                false,
+                Optional.empty());
+    }
+
+    private static AppModel managed() {
+        var model = onTab();
+        model.discussions()
+                .onDiscussion(open(model).requestId(), new Conversation(managedDetail(false), List.of(), 0, false));
+        return model;
+    }
+
+    @Test
+    void closeCyclesAndRemovesTheRowFromTheTab() {
+        var model = managed();
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE);
+        model.update(Command.CLOSE);
+        assertTrue(frame(model).contains("outdated"), frame(model));
+        model.update(Command.CLOSE);
+        var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+        assertEquals(
+                "DUPLICATE",
+                assertInstanceOf(DiscussionOperation.Manage.class, run.operation())
+                        .change()
+                        .value());
+        model.discussions().changed(run.requestId(), new DiscussionOperation.Managed(managedDetail(true)));
+        assertTrue(model.state().open().work().discussion().isEmpty());
+        assertFalse(tab(model).rows().stream().anyMatch(row -> row.number() == 12));
+    }
+
+    @Test
+    void titleAndDescriptionAreSeparateAndRetainRefusedText() {
+        for (boolean body : List.of(true, false)) {
+            var model = managed();
+            if (body) model.update(Command.OPEN);
+            model.update(Command.EDIT_TITLE);
+            model.update(new Action.Paste("fresh"));
+            model.update(Command.SAVE);
+            var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+            var change = assertInstanceOf(DiscussionOperation.Manage.class, run.operation())
+                    .change();
+            assertEquals(body ? DiscussionClient.Field.BODY : DiscussionClient.Field.TITLE, change.field());
+            model.discussions().failed(run.requestId(), "Denied");
+            assertTrue(frame(model).contains("fresh"), frame(model));
+            assertTrue(frame(model).contains("Denied"), frame(model));
+        }
+    }
+
+    @Test
+    void lockAndLabelsRequireConfirmation() {
+        var model = managed();
+        model.update(Command.LOCK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertTrue(screen(model).edit().proposed().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        var load = assertInstanceOf(Effect.DiscussionLabels.class, model.update(Command.HISTORY));
+        model.discussions().labels(load.requestId(), new DiscussionClient.Labels(Map.of("bug", "L1"), Map.of()));
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        var run = assertInstanceOf(Effect.RunDiscussion.class, model.update(Command.OPEN));
+        assertEquals(
+                List.of("L1"),
+                assertInstanceOf(DiscussionOperation.Manage.class, run.operation())
+                        .change()
+                        .add());
     }
 }

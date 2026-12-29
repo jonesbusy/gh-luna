@@ -322,6 +322,9 @@ public final class AppView {
             return stack(
                     screen,
                     switch (state.discussionPopup().get()) {
+                        case PullPopup.Title title -> titleDialog(title, discussion.number(), discussion.note(), width);
+                        case PullPopup.Lock lock -> lockDialog(lock, discussion.number(), width);
+                        case PullPopup.Labels labels -> labelDialog(labels, discussion.number(), width, height, true);
                         case PullPopup.Body body ->
                             bodyDialog(
                                     body,
@@ -7347,7 +7350,7 @@ public final class AppView {
             int width,
             int height) {
         return switch (popup) {
-            case PullPopup.Title title -> titleDialog(title, detail, width);
+            case PullPopup.Title title -> titleDialog(title, detail.number(), Optional.empty(), width);
             case PullPopup.Body body -> bodyDialog(body, detail.number(), Optional.empty(), offer, width, height);
             case PullPopup.Compose compose ->
                 composeDialog(compose, detail.number(), detail.note(), open.textLinks(), offer, width, height);
@@ -7355,7 +7358,7 @@ public final class AppView {
             case PullPopup.ReviewCompose compose ->
                 reviewComposeDialog(compose, (PullScreen) detail, offer, width, height);
             case PullPopup.Review review -> reviewDialog(review, (PullScreen) detail, offer, width, height);
-            case PullPopup.Labels labels -> labelDialog(labels, detail, width, height);
+            case PullPopup.Labels labels -> labelDialog(labels, detail.number(), width, height, false);
             // Only a pull request opens the diff
             case PullPopup.Diff diff ->
                 diffDialog(
@@ -7389,7 +7392,7 @@ public final class AppView {
             case PullPopup.Update update -> updateDialog(update, (PullScreen) detail, width);
             case PullPopup.Transfer transfer -> transferDialog(transfer, detail.number(), width, height);
             case PullPopup.Base base -> baseDialog(base, (PullScreen) detail, width, height);
-            case PullPopup.Lock lock -> lockDialog(lock, detail, width);
+            case PullPopup.Lock lock -> lockDialog(lock, detail.number(), width);
             // Only a pull request opens its checks
             case PullPopup.Checks checks ->
                 checks.log().isPresent()
@@ -8150,7 +8153,7 @@ public final class AppView {
     }
 
     /** The lock popup: what a lock means, then no reason and GitHub's reasons. Enter proposes the row under the cursor. */
-    private Element lockDialog(PullPopup.Lock lock, DetailScreen detail, int width) {
+    private Element lockDialog(PullPopup.Lock lock, int number, int width) {
         int dialogWidth = confirmWidth(width);
         int inner = dialogWidth - 4;
         List<Element> rows = new ArrayList<>();
@@ -8164,7 +8167,7 @@ public final class AppView {
         }
         rows.add(lineElement(Line.empty()));
         rows.add(lineElement(chooseKeys("reason", "select")));
-        return popup(" Lock the conversation of #" + detail.number() + " ", rows)
+        return popup(" Lock the conversation of #" + number + " ", rows)
                 .width(dialogWidth)
                 .length(rows.size() + 2);
     }
@@ -8334,11 +8337,11 @@ public final class AppView {
     }
 
     /** The title editor: one line of text, scrolled sideways so the cursor stays in view. */
-    private Element titleDialog(PullPopup.Title title, DetailScreen pull, int width) {
+    private Element titleDialog(PullPopup.Title title, int number, Optional<AppState.OpenRepo.Note> note, int width) {
         List<Element> rows = new ArrayList<>();
-        rows.add(lineElement(line(" New title for #" + pull.number(), theme.label())));
+        rows.add(lineElement(line(" New title for #" + number, theme.label())));
         rows.add(lineElement(cursorLine(" ", title, readerTextWidth(width) - 1)));
-        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(note.map(this::noteLine).orElse(Line.empty())));
         rows.add(lineElement(line(" enter done, then enter again to rename · esc cancel", theme.label())));
         return popup(" Edit title ", rows).width(readerWidth(width)).length(rows.size() + 2);
     }
@@ -10029,11 +10032,11 @@ public final class AppView {
      * The label or assignee picker: every name, the ticked ones marked, the cursor's row kept in view. In the label
      * picker, a filter line while one is typed, and a name no label has offered as a new label.
      */
-    private Element labelDialog(PullPopup.Labels labels, DetailScreen pull, int width, int height) {
+    private Element labelDialog(PullPopup.Labels labels, int number, int width, int height, boolean discussion) {
         List<Element> rows = new ArrayList<>();
         int inner = Math.min(readerTextWidth(width), 60);
         rows.add(lineElement(line(
-                " " + pickerHeading(labels.picking()) + " of #" + pull.number() + " · "
+                " " + pickerHeading(labels.picking()) + " of #" + number + " · "
                         + labels.chosen().size() + " ticked",
                 theme.label())));
         boolean filtered = labels.typing() || !labels.filter().isEmpty();
@@ -10092,11 +10095,13 @@ public final class AppView {
         }
         labels.note().ifPresent(note -> wrap(noteLine(note), inner).forEach(row -> rows.add(lineElement(padded(row)))));
         rows.add(lineElement(line(
-                labels.editsRepository()
-                        ? " space tick · / find or new · enter done · esc cancel"
-                        : labels.findable()
-                                ? " space tick · / find or type · enter done · esc cancel"
-                                : " space tick · enter done · esc cancel",
+                discussion
+                        ? " space tick · enter done · esc cancel"
+                        : labels.editsRepository()
+                                ? " space tick · / find or new · enter done · esc cancel"
+                                : labels.findable()
+                                        ? " space tick · / find or type · enter done · esc cancel"
+                                        : " space tick · enter done · esc cancel",
                 theme.label())));
         return popup(" Edit " + labels.picking().plural() + " ", rows)
                 .width(Math.min(readerWidth(width), inner + 4))

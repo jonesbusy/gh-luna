@@ -855,6 +855,8 @@ public final class AppModel {
         record CreateDiscussion(long requestId, String repositoryId, String categoryId, String title, String body)
                 implements Effect {}
 
+        record DiscussionLabels(long requestId, RepoRef repo) implements Effect {}
+
         record RunDiscussion(long requestId, RepoRef repo, int number, DiscussionOperation operation)
                 implements Effect {}
 
@@ -2658,6 +2660,16 @@ public final class AppModel {
         }
         if (state.sortMenu().isPresent()) {
             return sortMenuCommand(command);
+        }
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Title title)
+            return command == Command.SAVE || command == Command.OPEN
+                    ? discussions.title(title)
+                    : titleCommand(title, command);
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Lock lock)
+            return command == Command.OPEN ? discussions.lock(lock) : lockCommand(lock, command);
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Labels labels) {
+            if (command == Command.DELETE || command == Command.START_FILTER) return Effect.NONE;
+            return command == Command.OPEN ? discussions.applyLabels(labels) : labelsCommand(labels, command);
         }
         if (state.discussionPopup().orElse(null) instanceof PullPopup.Body body) return bodyCommand(body, command);
         if (state.discussionPopup().orElse(null) instanceof PullPopup.Moderate menu)

@@ -921,6 +921,13 @@ public final class GhLunaApp extends ToolkitApp {
                                         create.repositoryId(), create.categoryId(), create.title(), create.body()),
                                 result -> run(model.discussions().created(create.requestId(), result)),
                                 error -> model.discussions().creationFailed(create.requestId(), error)));
+            case AppModel.Effect.DiscussionLabels load ->
+                background(
+                        "gh-luna-discussion-labels",
+                        () -> read(
+                                () -> discussions.labels(load.repo()),
+                                labels -> model.discussions().labels(load.requestId(), labels),
+                                message -> model.discussions().labelsFailed(load.requestId(), message)));
             case AppModel.Effect.RunDiscussion change ->
                 background(
                         "gh-luna-discussion-change",
@@ -2708,6 +2715,8 @@ public final class GhLunaApp extends ToolkitApp {
                 else pulls.unhideComment(moderate.id());
                 yield new DiscussionOperation.Refresh(Optional.empty());
             }
+            case DiscussionOperation.Manage manage ->
+                new DiscussionOperation.Managed(discussions.manage(manage.id(), manage.change()));
             case DiscussionOperation.Post post ->
                 new DiscussionOperation.Refresh(
                         Optional.of(discussions.comment(post.discussionId(), post.body(), post.parent())));

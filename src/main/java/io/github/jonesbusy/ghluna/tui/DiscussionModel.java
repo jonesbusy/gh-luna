@@ -3,7 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Discussion;
 import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.DiscussionClient;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Change;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.CommentAction;
+import io.github.jonesbusy.ghluna.github.DiscussionClient.Field;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Scope;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
@@ -15,6 +17,7 @@ import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
@@ -98,6 +101,10 @@ final class DiscussionModel {
             return Optional.of(setDiscussion(screen.moved(step.getAsInt())));
         }
         return switch (command) {
+            case CLOSE, EDIT_TITLE, RESET, HISTORY, LOCK ->
+                Optional.of(screen.manageable()
+                        .map(row -> manage(screen, row, command))
+                        .orElse(Effect.NONE));
             case APPROVE ->
                 Optional.of(screen.answerTarget()
                         .map(entry -> propose(
@@ -199,6 +206,11 @@ final class DiscussionModel {
     /** The keys that mean something of their own on the tab; empty for one that does what it does on every tab. */
     Optional<Effect> command(Command command) {
         return switch (command) {
+            case CLOSE ->
+                Optional.of(tab().selected()
+                        .filter(Discussion::canToggle)
+                        .map(row -> toggle(DiscussionScreen.opening(0, row), row, "RESOLVED"))
+                        .orElse(Effect.NONE));
             case FORK -> Optional.of(start());
             case CHANGE_SCOPE ->
                 Optional.of(
@@ -321,6 +333,19 @@ final class DiscussionModel {
                 host.setRepoPopup(Optional.empty());
                 Scope scope = tab().scope();
                 Optional<DiscussionCategory> chosen = popup.chosen();
+                if (shownDiscussion().isPresent()) {
+                    var screen = shownDiscussion().get();
+                    var row = screen.discussion().get();
+                    if (chosen.isEmpty()
+                            || chosen.get().id().equals(row.category().id())) yield Effect.NONE;
+                    yield change(
+                            screen,
+                            new Change(Field.CATEGORY, chosen.get().id()),
+                            "Move to " + chosen.get().name()
+                                    + (row.answered() && !chosen.get().answerable()
+                                            ? " (this category does not support answers)"
+                                            : ""));
+                }
                 yield chosen.map(DiscussionCategory::id).equals(scope.category().map(DiscussionCategory::id))
                         ? Effect.NONE
                         : narrow(new Scope(scope.closed(), chosen));
@@ -333,7 +358,12 @@ final class DiscussionModel {
         host.updateRepoPopup(
                 requestId,
                 RepoPopup.Categories.class,
-                popup -> popup.withCategories(categories, tab().scope().category()));
+                popup -> popup.withCategories(
+                        categories,
+                        shownDiscussion()
+                                .flatMap(DiscussionScreen::discussion)
+                                .map(Discussion::category)
+                                .or(() -> tab().scope().category())));
     }
 
     void onCategoriesFailure(long requestId, String message) {
@@ -474,6 +504,18 @@ final class DiscussionModel {
         if (edit.running() != 0) return Effect.NONE;
         if (command == Command.QUIT) return Effect.QUIT;
         if (edit.proposed().isPresent()) {
+            if (command == Command.CLOSE
+                    && edit.proposed().get() instanceof DiscussionOperation.Manage manage
+                    && manage.change().field() == Field.CLOSE)
+                return toggle(
+                        screen,
+                        screen.discussion().get(),
+                        switch (manage.change().value()) {
+                            case "RESOLVED" -> "OUTDATED";
+                            case "OUTDATED" -> "DUPLICATE";
+                            default -> "RESOLVED";
+                        });
+            if (command == Command.CLOSE_OVERLAY && screen.fromTabProposal()) return backToList(Optional.empty());
             if (command == Command.CLOSE_OVERLAY)
                 return setDiscussion(screen.editing(new DiscussionScreen.Edit(edit.picker(), Optional.empty(), 0)));
             if (command != Command.OPEN) return Effect.NONE;
@@ -508,6 +550,11 @@ final class DiscussionModel {
                 .discussion()
                 .filter(screen -> screen.edit().running() == id && id != 0)
                 .ifPresent(screen -> {
+                    if (screen.fromTabProposal() && result instanceof DiscussionOperation.Managed managed) {
+                        setTab(tab().updated(managed.detail().discussion()));
+                        backToList(Optional.empty());
+                        return;
+                    }
                     var updated =
                             DiscussionOperation.updated(screen.conversation().orElseThrow(), result);
                     setDiscussion(screen.answered(updated).editing(DiscussionScreen.Edit.NONE));
@@ -517,6 +564,14 @@ final class DiscussionModel {
 
     void failed(long id, String message) {
         if (open() == null) return;
+        if (open().work()
+                .discussion()
+                .filter(screen -> screen.fromTabProposal() && screen.edit().running() == id)
+                .isPresent()) {
+            backToList(Optional.of(Note.refused(message)));
+            return;
+        }
+
         open().work()
                 .discussion()
                 .filter(screen -> screen.edit().running() == id && id != 0)
@@ -585,6 +640,9 @@ final class DiscussionModel {
     }
 
     Effect changeBody(PullPopup.Body body) {
+        if (body.comment().isEmpty() && body.changed() && !body.edit().text().isBlank())
+            return change(
+                    shownDiscussion().get(), new Change(Field.BODY, body.edit().text()), "Update description");
         if (!body.changed() || body.edit().text().isBlank()) {
             note(Note.refused("Enter changed, nonblank text"));
             return Effect.NONE;
@@ -704,5 +762,98 @@ final class DiscussionModel {
     void creationFailed(long id, String error) {
         draft().filter(issue -> issue.running().orElse(0L) == id)
                 .ifPresent(issue -> showDraft(issue.withNote(Optional.of(error))));
+    }
+
+    private Effect backToList(Optional<Note> note) {
+        host.setWork(open().work().withDiscussion(Optional.empty()).withDiscussions(tab().withNotice(note)));
+        return Effect.NONE;
+    }
+
+    private Effect change(DiscussionScreen screen, Change change, String prompt) {
+        return propose(
+                screen, new DiscussionOperation.Manage(screen.discussion().get().id(), change, prompt));
+    }
+
+    private Effect toggle(DiscussionScreen screen, Discussion row, String reason) {
+        return row.closed()
+                ? change(screen, new Change(Field.REOPEN, ""), "Reopen discussion")
+                : change(
+                        screen,
+                        new Change(Field.CLOSE, reason),
+                        "Close as " + reason.toLowerCase(Locale.ROOT) + " (x changes reason)");
+    }
+
+    private Effect manage(DiscussionScreen screen, Discussion row, Command command) {
+        return switch (command) {
+            case CLOSE -> row.canToggle() ? toggle(screen, row, "RESOLVED") : Effect.NONE;
+            case EDIT_TITLE ->
+                row.access().update() ? popup(Optional.of(PullPopup.Title.of(row.title()))) : Effect.NONE;
+            case RESET -> row.access().update() ? openCategories() : Effect.NONE;
+            case LOCK ->
+                row.locked()
+                        ? change(screen, new Change(Field.UNLOCK, ""), "Unlock conversation")
+                        : popup(Optional.of(PullPopup.Lock.of()));
+            case HISTORY -> {
+                if (!row.access().label()) yield Effect.NONE;
+                long id = host.nextId();
+                popup(Optional.of(PullPopup.Labels.loading(id, row.labels())));
+                yield new Effect.DiscussionLabels(id, open().repo());
+            }
+            default -> Effect.NONE;
+        };
+    }
+
+    Effect title(PullPopup.Title title) {
+        if (title.change().isEmpty()) {
+            note(Note.refused("Enter a different nonblank title"));
+            return Effect.NONE;
+        }
+        return change(
+                shownDiscussion().get(),
+                new Change(Field.TITLE, title.text().strip()),
+                "Rename to " + title.text().strip());
+    }
+
+    Effect lock(PullPopup.Lock lock) {
+        var reason = PullPopup.Lock.choices().get(lock.cursor());
+        return change(
+                shownDiscussion().get(),
+                new Change(Field.LOCK, reason.map(Enum::name).orElse("")),
+                PullPopup.Lock.label(reason));
+    }
+
+    void labels(long id, DiscussionClient.Labels labels) {
+        shownDiscussion().ifPresent(screen -> {
+            if (screen.popup().orElse(null) instanceof PullPopup.Labels menu && menu.requestId() == id) {
+                var ready = menu.withAvailable(List.copyOf(labels.ids().keySet()), labels.colors());
+                setDiscussion(screen.withLabels(labels.ids())
+                        .editing(new DiscussionScreen.Edit(Optional.of(ready), Optional.empty(), 0)));
+            }
+        });
+    }
+
+    void labelsFailed(long id, String message) {
+        if (shownDiscussion().flatMap(DiscussionScreen::popup).orElse(null) instanceof PullPopup.Labels menu
+                && menu.requestId() == id) popup(Optional.of(menu.withFailure(message)));
+    }
+
+    Effect applyLabels(PullPopup.Labels menu) {
+        var screen = shownDiscussion().get();
+        if (menu.change().orElse(null) instanceof PullChange.Labels diff) {
+            var ids = screen.labelIds();
+            if (!ids.keySet().containsAll(diff.added()) || !ids.keySet().containsAll(diff.removed())) {
+                note(Note.refused("Labels changed. Reopen the picker"));
+                return Effect.NONE;
+            }
+            return change(
+                    screen,
+                    new Change(
+                            Field.LABELS,
+                            "",
+                            diff.added().stream().map(ids::get).toList(),
+                            diff.removed().stream().map(ids::get).toList()),
+                    "Labels: add " + diff.added() + ", remove " + diff.removed());
+        }
+        return popup(Optional.empty());
     }
 }

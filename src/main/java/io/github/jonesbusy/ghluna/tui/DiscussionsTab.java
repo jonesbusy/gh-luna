@@ -180,7 +180,7 @@ public record DiscussionsTab(
             key.listed().forEach(one -> listed.put(one.number(), one));
             List<Discussion> kept = joined(
                     key.listed().stream()
-                            .filter(one -> DiscussionSearch.matches(one, query))
+                            .filter(one -> key.scope().holds(one) && DiscussionSearch.matches(one, query))
                             .toList(),
                     key.found().stream()
                             .map(one -> listed.getOrDefault(one.number(), one))

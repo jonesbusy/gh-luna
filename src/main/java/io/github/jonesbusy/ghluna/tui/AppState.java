@@ -492,6 +492,7 @@ public record AppState(
      * commands.
      */
     public boolean editingText() {
+        if (discussionPopup().orElse(null) instanceof PullPopup.Title) return true;
         if (discussionPopup().orElse(null) instanceof PullPopup.Body) return true;
         if (discussionPopup().orElse(null) instanceof PullPopup.Compose) return true;
         if (repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {

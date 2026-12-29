@@ -126,6 +126,7 @@ confirm it.
   Press `c` to comment or `R` to reply in a thread.
   Use `a` to mark an answer, `H` to manage comments and `e` in the reader to edit your own.
   Press `n` on the tab to start a discussion.
+  Use `x` to close or reopen a discussion and `e` to edit it.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
