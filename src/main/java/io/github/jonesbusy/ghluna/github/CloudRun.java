@@ -54,8 +54,14 @@ public record CloudRun(
         }
     }
 
-    /** @param state as GitHub writes it, in lower case: {@code open}, {@code closed} or {@code merged} */
-    public record Pull(ItemRef ref, String title, String state, boolean codingAgent) {}
+    /**
+     * Its review is apart from the state of the task: a task that is done can leave a draft nobody is asked to review.
+     *
+     * @param state as GitHub writes it, in lower case: {@code open}, {@code closed} or {@code merged}
+     * @param review {@code UNKNOWN} when the read that found it does not give the decision
+     */
+    public record Pull(
+            ItemRef ref, String title, String state, boolean draft, ReviewDecision review, boolean codingAgent) {}
 
     public CloudRun {
         Objects.requireNonNull(kind, "kind");

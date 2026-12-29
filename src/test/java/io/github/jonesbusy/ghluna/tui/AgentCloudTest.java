@@ -14,6 +14,7 @@ import io.github.jonesbusy.ghluna.github.CloudSession;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.PullRequest;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
@@ -53,8 +54,13 @@ class AgentCloudTest {
                 pull == 0 ? Optional.empty() : Optional.of("copilot/fix"),
                 pull == 0
                         ? Optional.empty()
-                        : Optional.of(
-                                new CloudRun.Pull(new ItemRef(repo, pull), title, "open", kind == CloudRun.Kind.TASK)),
+                        : Optional.of(new CloudRun.Pull(
+                                new ItemRef(repo, pull),
+                                title,
+                                "open",
+                                false,
+                                ReviewDecision.NONE,
+                                kind == CloudRun.Kind.TASK)),
                 "https://github.com/" + id);
     }
 
@@ -814,10 +820,10 @@ class AgentCloudTest {
     void onlyAnOpenPullByTheCodingBotInTheTaskRepositoryOffersChanges() {
         var ref = new ItemRef(OTHER, 7);
         for (var pull : List.of(
-                new CloudRun.Pull(ref, "Fix", "open", false),
-                new CloudRun.Pull(ref, "Fix", "merged", true),
-                new CloudRun.Pull(ref, "Fix", "closed", true),
-                new CloudRun.Pull(new ItemRef(REPO, 7), "Fix", "open", true))) {
+                new CloudRun.Pull(ref, "Fix", "open", false, ReviewDecision.NONE, false),
+                new CloudRun.Pull(ref, "Fix", "merged", false, ReviewDecision.NONE, true),
+                new CloudRun.Pull(ref, "Fix", "closed", false, ReviewDecision.NONE, true),
+                new CloudRun.Pull(new ItemRef(REPO, 7), "Fix", "open", false, ReviewDecision.NONE, true))) {
             CloudRun task = new CloudRun(
                     TASK.kind(),
                     TASK.id(),
@@ -836,6 +842,48 @@ class AgentCloudTest {
         }
         assertFalse(new CloudRow(2, WAITING).followUp());
         assertFalse(new CloudRow(3, WORKING).followUp());
+    }
+
+    @Test
+    void theReviewOfAnOpenPullRequestIsToldApartFromTheEndOfItsTask() {
+        assertEquals("open", standing("open", false, ReviewDecision.NONE));
+        assertEquals("open", standing("open", false, ReviewDecision.UNKNOWN), "nothing is said of what was not read");
+        assertEquals("draft", standing("open", true, ReviewDecision.NONE));
+        assertEquals("draft · review required", standing("open", true, ReviewDecision.REQUIRED));
+        assertEquals("open · changes requested", standing("open", false, ReviewDecision.CHANGES_REQUESTED));
+        assertEquals("open · approved", standing("open", false, ReviewDecision.APPROVED));
+        assertEquals("merged", standing("merged", false, ReviewDecision.APPROVED));
+        assertEquals("closed", standing("closed", true, ReviewDecision.REQUIRED));
+    }
+
+    @Test
+    void aFinishedTaskWhosePullRequestIsADraft() throws IOException {
+        CloudRun draft = new CloudRun(
+                TASK.kind(),
+                TASK.id(),
+                TASK.repo(),
+                TASK.title(),
+                TASK.state(),
+                TASK.created(),
+                TASK.updated(),
+                TASK.branch(),
+                Optional.of(new CloudRun.Pull(
+                        new ItemRef(OTHER, 7), "Fix", "open", true, ReviewDecision.CHANGES_REQUESTED, true)),
+                TASK.url());
+        AppModel model = overview();
+        model.agents()
+                .onCloudRuns(
+                        opened(model).requestId(),
+                        new CloudRuns(Optional.of(List.of(draft)), List.of(), true, List.of()));
+        assertFrame("agents-cloud-draft-80x24.txt", model.state(), 80, 24);
+        var load = assertInstanceOf(Effect.LoadCloudSessions.class, model.update(Command.OPEN));
+        model.agents().onCloudSessions(load.requestId(), List.of(session(SESSION, "Fix it", 5)));
+        assertFrame("agent-cloud-draft-60x16.txt", model.state(), 60, 16);
+        assertFrame("agent-cloud-draft-120x24.txt", model.state(), 120, 24);
+    }
+
+    private static String standing(String state, boolean draft, ReviewDecision review) {
+        return AgentView.pullStanding(new CloudRun.Pull(new ItemRef(OTHER, 7), "Fix", state, draft, review, true));
     }
 
     private static AppModel followUp(boolean details) {

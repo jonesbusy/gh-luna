@@ -1,0 +1,16 @@
+ ◆  Dashboard   Inbox   Feed   Agents   Repositories v1.2.3
+╭ Agents 1 · 1 on GitHub · keeps 20 ───────────────────────╮
+│ ╭ ✦ Copilot cloud ─────────────────────────────────────╮ │
+│ │ Fix the native build                                 │ │
+│ │ Repo    octocat/other                                │ │
+│ │ PR      #7 draft · changes requested                 │ │
+│ │ Branch  copilot/fix                                  │ │
+│ │ State   ✓ done · started 3h ago · changed 2h ago     │ │
+│ │                                                      │ │
+╰─│ ⋯ working · started 5m ago                           │─╯
+╭ │   Fix it                                             │─╮
+│ │                                                      │ │
+│ │  enter  log    R  ask for changes    esc  close      │ │
+│ ╰──────────────────────────────────────────────────────╯ │
+╰──────────────────────────────────────────────────────────╯
+  esc  close  enter  log  r  refresh  q  quit
