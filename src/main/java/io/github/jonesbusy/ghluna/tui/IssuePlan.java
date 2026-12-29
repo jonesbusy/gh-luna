@@ -46,7 +46,9 @@ public final class IssuePlan {
                     UNHIDE_COMMENT,
                     DELETE_COMMENT,
                     REACT,
-                    RELATE -> Optional.empty();
+                    RELATE,
+                    LINK_BRANCH,
+                    SWITCH_BRANCH -> Optional.empty();
             case TRANSFER, CLOSE, CLOSE_NOT_PLANNED ->
                 issue.get().state() == WorkItem.State.OPEN
                         ? Optional.empty()

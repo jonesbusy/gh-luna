@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Issue;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.Subscription;
 import io.github.jonesbusy.ghluna.github.TimelineEvent;
@@ -30,6 +31,7 @@ import java.util.function.Consumer;
  * @param back the pull request or issue J left for this one: Esc goes back to it
  * @param mentions the pull requests and issues the conversation mentions
  * @param left the repository J left for this one, with its screen: Esc goes back to it
+ * @param branches the branches linked to the issue, read with {@code linked}
  * @param events what happened between the comments: labels, assignees, references, closes, renames, pushes
  */
 public record IssueScreen(
@@ -46,7 +48,8 @@ public record IssueScreen(
         Optional<DetailScreen> back,
         Mentions mentions,
         Optional<AppState.OpenRepo> left,
-        Optional<List<TimelineEvent>> events)
+        Optional<List<TimelineEvent>> events,
+        List<LinkedBranch> branches)
         implements DetailScreen {
 
     /** What the screen asks GitHub for, each on its own. */
@@ -65,6 +68,7 @@ public record IssueScreen(
         comments = comments.map(List::copyOf);
         events = events.map(List::copyOf);
         linked = linked.map(Linked::openFirst);
+        branches = List.copyOf(branches);
     }
 
     Map<Part, String> failures() {
@@ -105,7 +109,8 @@ public record IssueScreen(
                 Optional.empty(),
                 Mentions.NONE,
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                List.of());
     }
 
     /** Why the issue itself could not be read: the screen has nothing to show then. */
@@ -193,6 +198,7 @@ public record IssueScreen(
         Mentions mentions = IssueScreen.this.mentions;
         Optional<AppState.OpenRepo> left = IssueScreen.this.left;
         Optional<List<TimelineEvent>> events = IssueScreen.this.events;
+        List<LinkedBranch> branches = IssueScreen.this.branches;
 
         IssueScreen made() {
             return new IssueScreen(
@@ -209,7 +215,8 @@ public record IssueScreen(
                     back,
                     mentions,
                     left,
-                    events);
+                    events,
+                    branches);
         }
     }
 
@@ -254,13 +261,14 @@ public record IssueScreen(
         });
     }
 
-    public IssueScreen withLinked(long requestId, List<Linked> value) {
+    public IssueScreen withLinked(long requestId, List<Linked> value, List<LinkedBranch> found) {
         if (!reads.awaits(Part.LINKED, requestId)) {
             return this;
         }
         return copy(next -> {
             next.reads = reads.answered(Part.LINKED);
             next.linked = Optional.of(value);
+            next.branches = found;
         });
     }
 

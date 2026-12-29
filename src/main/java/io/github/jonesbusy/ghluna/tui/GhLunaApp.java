@@ -31,6 +31,7 @@ import io.github.jonesbusy.ghluna.git.GitStash;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
+import io.github.jonesbusy.ghluna.git.PullCheckout;
 import io.github.jonesbusy.ghluna.git.UntrustedFolderException;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
@@ -741,6 +742,23 @@ public final class GhLunaApp extends ToolkitApp {
                                 () -> issues.transferTargets(load.repo(), load.number()),
                                 targets -> model.onTransferTargets(load.requestId(), targets, Optional.empty()),
                                 message -> model.onTransferTargets(load.requestId(), List.of(), Optional.of(message))));
+            case AppModel.Effect.LoadBranchSource load ->
+                background(
+                        "gh-luna-branch-source",
+                        () -> read(
+                                () -> issues.branchSource(load.repo(), load.number()),
+                                source -> model.onBranchSource(load.requestId(), source),
+                                message -> model.onBranchSourceFailure(load.requestId(), message)));
+            case AppModel.Effect.LinkBranch run -> background("gh-luna-link-branch", () -> linkBranch(run));
+            case AppModel.Effect.SwitchBranch run ->
+                background("gh-luna-switch-branch", () -> {
+                    PullActionResult done = act(
+                            run.requestId(),
+                            PullOperation.SWITCH_BRANCH,
+                            run.checkout().number(),
+                            () -> git.checkOut(run.path(), run.checkout()));
+                    post(() -> run(model.onIssueActionDone(done)));
+                });
             case AppModel.Effect.RunIssue run -> background("gh-luna-issue-change", () -> performIssue(run));
             case AppModel.Effect.LoadProfile load ->
                 background(
@@ -1847,8 +1865,8 @@ public final class GhLunaApp extends ToolkitApp {
         }
         if (load.parts().contains(IssueScreen.Part.LINKED)) {
             part(
-                    () -> issues.issueLinks(load.repo(), number),
-                    linked -> model.onIssueLinked(id, number, linked),
+                    () -> issues.development(load.repo(), number),
+                    linked -> model.onIssueLinked(id, number, linked.items(), linked.branches()),
                     message -> run(model.onIssueFailure(id, number, IssueScreen.Part.LINKED, message)));
         }
         if (load.parts().contains(IssueScreen.Part.EVENTS)) {
@@ -1898,6 +1916,61 @@ public final class GhLunaApp extends ToolkitApp {
             default -> shared(run.operation(), run.repo(), run.number(), run.change(), true);
         });
         post(() -> run(model.onIssueActionDone(done)));
+    }
+
+    /** How long to wait between two looks at a new fork, which GitHub fills after it answered. */
+    private static final Duration FORK_PAUSE = Duration.ofSeconds(2);
+
+    /**
+     * Creates a branch for an issue, in a fork made first when the user confirmed one, then switches the clone to it.
+     * Each step that fails after another worked says what was done.
+     */
+    private void linkBranch(AppModel.Effect.LinkBranch run) {
+        PullActionResult done = act(run.requestId(), PullOperation.LINK_BRANCH, run.number(), () -> {
+            PullChange.LinkBranch change = run.change();
+            RepoRef target = change.target();
+            String forked = "";
+            IssueClient.CreatedBranch created;
+            if (change.source().needsFork()) {
+                target =
+                        infos.createFork(change.source().repo(), change.source().login(), false);
+                forked = "Forked into " + target.fullName() + ". ";
+            }
+            try {
+                if (!forked.isEmpty()) {
+                    issues.awaitFork(target, FORK_PAUSE);
+                }
+                created = issues.createBranch(change.source(), target, change.base(), change.name());
+            } catch (IOException | RuntimeException failure) {
+                if (forked.isEmpty()) {
+                    throw failure;
+                }
+                throw new IOException(forked + "The branch was not created: " + messageOf(failure), failure);
+            }
+            String message = forked + "Created " + change.name() + " in " + target.fullName()
+                    + (created.linked()
+                            ? ", linked to #" + run.number() + ". "
+                            : ", not linked to #" + run.number() + " (" + created.reason() + "). ");
+            return message + switched(run);
+        });
+        post(() -> run(model.onIssueActionDone(done)));
+    }
+
+    /** The branch is on GitHub by now: a clone that cannot switch to it does not make its creation a failure. */
+    private String switched(AppModel.Effect.LinkBranch run) {
+        if (run.checkout().isEmpty()) {
+            return "The clone did not switch: " + run.stays().orElse("no remote has the branch");
+        }
+        try {
+            return git.checkOut(
+                    run.checkout().get(),
+                    new PullCheckout(
+                            run.number(),
+                            run.remote().orElseThrow(),
+                            Optional.of(run.change().name())));
+        } catch (IOException | RuntimeException failure) {
+            return "The clone did not switch: " + messageOf(failure);
+        }
     }
 
     private void loadIssueTemplates(AppModel.Effect.LoadIssueTemplates load) {
@@ -3586,6 +3659,8 @@ public final class GhLunaApp extends ToolkitApp {
                     case PullChange.CopilotReview _ ->
                         throw new IllegalStateException("A Copilot review is not an edit");
                     case PullChange.UpdateBranch _ -> throw new IllegalStateException("A branch update is not an edit");
+                    case PullChange.LinkBranch _ -> throw new IllegalStateException("A new branch is not an edit");
+                    case PullChange.SwitchBranch _ -> throw new IllegalStateException("A checkout is not an edit");
                     case PullChange.Transfer _ -> throw new IllegalStateException("Only issues can be transferred");
                     case PullChange.Base _ -> throw new IllegalStateException("A new base is not an edit");
                     case PullChange.ApproveRuns _ ->
@@ -3617,6 +3692,8 @@ public final class GhLunaApp extends ToolkitApp {
                     APPROVE_RUNS,
                     RERUN_CHECK,
                     RELATE,
+                    LINK_BRANCH,
+                    SWITCH_BRANCH,
                     TRANSFER,
                     PIN,
                     UNPIN -> throw new IllegalStateException("Not a shared change");
@@ -3818,6 +3895,8 @@ public final class GhLunaApp extends ToolkitApp {
                         APPROVE_RUNS,
                         RERUN_CHECK,
                         RELATE,
+                        LINK_BRANCH,
+                        SWITCH_BRANCH,
                         TRANSFER,
                         PIN,
                         UNPIN,

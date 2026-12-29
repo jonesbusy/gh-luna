@@ -62,7 +62,10 @@
   with `stateReason: DUPLICATE` and `duplicateIssueId`, in `IssueClient.closeAsDuplicate`, after it reads both issues'
   `node_id` and refuses a pull request: REST cannot name the original), reopen (`PATCH .../issues/{n}`, `state` `open` only, in
   `IssueClient.reopenIssue`), pin and unpin (GraphQL `pinIssue` and `unpinIssue` in `IssueClient.pin`, after it reads
-  the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it) and
+  the issue's `id` and `isPinned` again; GitHub's refusal past its limit of pinned issues is shown as it words it),
+  create a linked branch (GraphQL `createLinkedBranch` in `IssueClient.createBranch`, after it reads the base's head and
+  checks that the name is free; only in a fork, and only when GitHub answered with a refusal, `POST
+  /repos/{fork}/git/refs` creates it without the link) and
   the same label changes, and on a pull request or an issue, adding or removing the signed-in
   user as an assignee (`POST` or `DELETE .../issues/{n}/assignees`, with the login from one `GET /user` per token),
   the assignees ticked in the assignee picker (`PullClient.reassign`: one `POST` with the added logins and one

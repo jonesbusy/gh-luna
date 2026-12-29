@@ -433,6 +433,40 @@ public record RepoPlan(
                         "No remote of the clone is " + pull.repo().fullName() + ": " + name + " cannot be fetched");
     }
 
+    /**
+     * Why the clone cannot switch to a branch of {@code repo} now, in words: empty when it can. As for a pull request, a
+     * remote of the clone must be that repository, and no tracked file may be changed.
+     */
+    static Optional<String> switchRefusal(AppState.OpenRepo open, RepoRef repo) {
+        if (open.path().isEmpty()) {
+            return Optional.of(open.repo().fullName() + " is not cloned: press 1, then c to clone it");
+        }
+        if (open.git().isEmpty()) {
+            return Optional.of("Reading the clone");
+        }
+        GitStatus git = open.git().get();
+        if (branchRemote(open, repo).isEmpty()) {
+            return Optional.of("No remote of the clone is " + repo.fullName() + ": add it with E on the overview (1)");
+        }
+        return git.changed() > 0 ? Optional.of(commitOrStash(git) + " on the overview (1) first") : Optional.empty();
+    }
+
+    /** The remote of the clone that is {@code repo}. */
+    static Optional<String> branchRemote(AppState.OpenRepo open, RepoRef repo) {
+        return remoteOf(open.git().map(GitStatus::remotes).orElse(List.of()), repo);
+    }
+
+    /** What happens to the clone once {@code change} created its branch, for the confirmation. */
+    static String afterBranch(AppState.OpenRepo open, PullChange.LinkBranch change) {
+        return switchRefusal(open, change.target())
+                .map(reason -> "The clone does not switch to it. " + reason + ".")
+                .orElseGet(() -> {
+                    GitStatus git = open.git().orElseThrow();
+                    return "Then the clone switches to it from " + (git.detached() ? "a detached commit" : git.branch())
+                            + ".";
+                });
+    }
+
     /** What s will do, for its confirmation. */
     public static String checkOutWords(AppState.OpenRepo open, PullRequest pull) {
         PullCheckout target = checkOut(open, pull).orElseThrow();

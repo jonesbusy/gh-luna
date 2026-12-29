@@ -556,7 +556,7 @@ public final class PullPlan {
             case APPROVE_RUNS -> "Approve the workflow runs waiting on #" + pull.number() + "?";
             case RERUN_CHECK -> "Re-run a check of #" + pull.number() + "?";
             case RELATE -> "Change the issues #" + pull.number() + " closes?";
-            case TRANSFER, PIN, UNPIN -> operation.label() + " #" + pull.number() + "?";
+            case TRANSFER, PIN, UNPIN, LINK_BRANCH, SWITCH_BRANCH -> operation.label() + " #" + pull.number() + "?";
             case LOCK -> "Lock the conversation of #" + pull.number() + "?";
             case UNLOCK -> unlockQuestion(pull.number());
             case SUBSCRIBE, UNSUBSCRIBE -> subscriptionQuestion(pull.number(), operation);
@@ -569,6 +569,16 @@ public final class PullPlan {
             return updateQuestion(detail.pull(), update.method());
         }
         return question(detail.pull().number(), change);
+    }
+
+    /** Names every write: the fork when one is made, then the branch, where it goes and what it starts from. */
+    private static String branchQuestion(int number, PullChange.LinkBranch change) {
+        String target = change.target().fullName();
+        String branch = "reate the branch " + change.name() + " in " + target + " from " + change.base()
+                + ", linked to #" + number + "?";
+        return change.source().needsFork()
+                ? "Fork " + change.source().repo().fullName() + " into " + target + ", then c" + branch
+                : "C" + branch;
     }
 
     /** Names both branches, and what follows the base: the diff, the commits and the checks. */
@@ -638,6 +648,9 @@ public final class PullPlan {
                 "Update #" + number + " " + update.method().words() + "?";
             case PullChange.Transfer move ->
                 "Transfer #" + number + " to " + move.target().repo() + "?";
+            case PullChange.LinkBranch branch -> branchQuestion(number, branch);
+            case PullChange.SwitchBranch onto ->
+                "Switch the clone to " + onto.branch().name() + ", linked to #" + number + "?";
             case PullChange.Base base -> baseQuestion(number, base);
             case PullChange.ApproveRuns runs -> RunApprovalText.question(runs.approval());
             case PullChange.RerunCheck check ->

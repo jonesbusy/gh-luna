@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Issue ───────────────────────────────────────────────────────────────────────╮
+│ #7  Crash on start                                                           │
+│ octocat/gh-luna · by bob · opened 2d ago                                     │
+│ State     ● Open                                                             │
+│ ╭ Create a branch ─────────────────────────────────────────────────────────╮ │
+│ │ New branch for #7                                                        │ │
+╰─│ 7-crash-on-start                                                         │─╯
+╭ │                                                                          │─╮
+│ │ From      main                                                           │ │
+│ │ In        alice/gh-luna, your fork                                       │ │
+│ │ You cannot push to octocat/gh-luna. If GitHub refuses the link from a    │ │
+│ │ fork, the branch is created without it.                                  │ │
+│ │ The clone does not switch to it. No remote of the clone is               │ │
+╰─│ alice/gh-luna: add it with E on the overview (1).                        │─╯
+  │                                                                          │
+  │ enter propose · tab base branch · esc cancel                             │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+  type  the name  tab  base branch  enter  propose  esc  cancel         ✓ 13:00

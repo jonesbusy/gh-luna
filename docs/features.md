@@ -927,6 +927,20 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   [pull request](#pull-requests). In each relation the open items come first, the closed and merged ones last.
   `Esc` comes back to the issue. Every linked item is read, past the first 100 of
   each kind, so the sub-issue progress counts them all.
+- **Create a branch for an issue:** `b` on an issue's screen creates a branch on GitHub and links it to the issue, as
+  *Create a branch* in GitHub's *Development* section does. The name is suggested from the issue's number and title
+  (`195-create-a-branch`, cut at 60 characters) and you can edit it. It starts from the default branch, and `Tab` picks
+  another one. `Enter` (or `Ctrl+S`) proposes it, and `Enter` again creates it.
+  - **Without write access**, the branch goes to your fork. When you have none, the confirmation also names the fork
+    gh-luna makes first, under your account. If GitHub refuses to link a branch of a fork, the branch is created there
+    without the link, and the status line says so.
+  - **In a clone**, gh-luna then fetches the branch and switches to it, so that it tracks its remote. The clone stays
+    where it is, and the confirmation says why, while a tracked file is changed or when no remote of the clone is the
+    repository that gets the branch (a fork: add it with `E` on the overview).
+- **Linked branches:** the issue shows the branches linked to it (`Branch`), a fork's as `owner:name`, and `J` lists
+  them after the other linked items. `Enter` on one proposes switching the clone to it. Without a clone, or for a fork
+  this clone has no remote for, it opens that repository on the branch, and `Esc` comes back to the issue. `o` opens the
+  branch on GitHub.
 - **Change relationships:** `K` lists the issue's parent, sub-issues and dependencies. `Delete` proposes removing the
   one under the cursor; the issue itself stays. `a` adds one: `Tab` picks the relation (sub-issue, parent, blocked by,
   blocking, or duplicates, which closes the issue as a duplicate of the one chosen), and typing finds the issue among those the issues tab read, by number or by words of its title, or
@@ -2016,6 +2030,8 @@ The full list of writes:
 - **Issues:** create one (from a template or blank), or create one as a sub-issue of the issue on screen, close as
   completed or not planned, close as a duplicate of another issue (GraphQL `closeIssue` with `duplicateIssueId`),
   reopen, pin or unpin, transfer an open issue to another repository (GraphQL `transferIssue`),
+  create a branch linked to the issue in its repository or in your fork (GraphQL `createLinkedBranch`; in a fork, when
+  GitHub refuses the link, `POST /repos/{fork}/git/refs`; without a fork, `POST /repos/{repo}/forks` first),
   add or remove a parent, a sub-issue or a dependency (blocked by, blocking).
 - **[Copilot cloud](#copilot-on-github):** after confirmation, assign an open issue with
   `POST /repos/{repo}/issues/{number}/assignees`. The only assignee sent is `copilot-swe-agent[bot]`.

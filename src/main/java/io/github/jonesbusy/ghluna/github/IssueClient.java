@@ -17,6 +17,7 @@ import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -29,7 +30,7 @@ import java.util.function.Supplier;
 
 /**
  * The issues of a repository: one issue, its templates, and what it is linked to, with the links of a pull request.
- * The writes create, assign, close, reopen, pin, transfer, rename, describe or relate an issue, each once the user confirmed it.
+ * The writes create, assign, close, reopen, pin, transfer, rename, describe or relate an issue, or create a branch linked to it, each once the user confirmed it.
  */
 @Singleton
 public class IssueClient {
@@ -62,6 +63,9 @@ public class IssueClient {
 
     /** The fields read of each event of the timeline where another item mentions this one. */
     private static final String MENTION_FIELDS = "... on CrossReferencedEvent { source { " + EITHER_FIELDS + " } }";
+
+    /** The fields read of each branch linked to an issue. */
+    private static final String BRANCH_FIELDS = "ref { name repository { nameWithOwner } }";
 
     /** The timeline's events that are mentions: GitHub's "mentioned this" entries. */
     private static final String MENTION_ARGUMENTS = ", itemTypes: [CROSS_REFERENCED_EVENT]";
@@ -456,6 +460,20 @@ public class IssueClient {
      * after it.
      */
     public List<Linked> issueLinks(RepoRef repo, int number) throws IOException {
+        return development(repo, number).items();
+    }
+
+    /** What GitHub links to an issue: other items, and the branches of its <em>Development</em> section. */
+    public record Development(List<Linked> items, List<LinkedBranch> branches) {
+
+        public Development {
+            items = List.copyOf(items);
+            branches = List.copyOf(branches);
+        }
+    }
+
+    /** Blocking. {@link #issueLinks} and the issue's linked branches, in the same query. */
+    public Development development(RepoRef repo, int number) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
         variables.put("limit", LINKED_LIMIT);
@@ -473,6 +491,7 @@ public class IssueClient {
                                 + " timelineItems"
                                 + page.replace("(first: $limit)", "(first: $limit" + MENTION_ARGUMENTS + ")")
                                         .replace(LINKED_FIELDS, MENTION_FIELDS)
+                                + " linkedBranches" + page.replace(LINKED_FIELDS, BRANCH_FIELDS)
                                 + " } } }",
                         variables)
                 .path("data")
@@ -500,19 +519,176 @@ public class IssueClient {
                         LINKED_FIELDS)
                 .forEach(node -> linkOf(node, WorkItem.Kind.PULL_REQUEST, Linked.Relation.CLOSED_BY)
                         .ifPresent(links::add));
-        return Linked.merged(
-                links,
-                mentionsOf(
-                        repo,
-                        number,
-                        connection(
+        List<LinkedBranch> branches = new ArrayList<>();
+        connection(repo, number, "issue", "linkedBranches", "", item.path("linkedBranches"), BRANCH_FIELDS)
+                .forEach(node -> linkedBranch(node.path("ref")).ifPresent(branches::add));
+        return new Development(
+                Linked.merged(
+                        links,
+                        mentionsOf(
                                 repo,
                                 number,
-                                "issue",
-                                "timelineItems",
-                                MENTION_ARGUMENTS,
-                                item.path("timelineItems"),
-                                MENTION_FIELDS)));
+                                connection(
+                                        repo,
+                                        number,
+                                        "issue",
+                                        "timelineItems",
+                                        MENTION_ARGUMENTS,
+                                        item.path("timelineItems"),
+                                        MENTION_FIELDS))),
+                branches);
+    }
+
+    /** The branch behind a link: none once it was deleted, or when the user may not see its repository. */
+    private static Optional<LinkedBranch> linkedBranch(JsonNode ref) {
+        String name = text(ref, "name");
+        return name.isBlank()
+                ? Optional.empty()
+                : RepoRef.parse(text(ref.path("repository"), "nameWithOwner"))
+                        .map(owner -> new LinkedBranch(owner, name));
+    }
+
+    /**
+     * Blocking. Where a branch for the issue can go: its repository when the user can push to it, otherwise their fork.
+     * Read-only.
+     */
+    public BranchSource branchSource(RepoRef repo, int number) throws IOException {
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("number", number);
+        JsonNode data = http.graphql("""
+                query($owner: String!, $name: String!, $number: Int!) {
+                  viewer { login }
+                  repository(owner: $owner, name: $name) {
+                    viewerPermission isArchived forkingAllowed
+                    defaultBranchRef { name }
+                    issue(number: $number) { id }
+                    forks(first: 1, affiliations: [OWNER], ownerAffiliations: [OWNER]) {
+                      nodes { nameWithOwner isArchived }
+                    }
+                  }
+                }""", variables, "Could not check where the branch can go")
+                .path("data");
+        JsonNode source = data.path("repository");
+        String issueId = text(source.path("issue"), "id");
+        String branch = text(source.path("defaultBranchRef"), "name");
+        if (issueId.isBlank()) {
+            throw new IOException("Could not find issue #" + number);
+        }
+        if (branch.isBlank()) {
+            throw new IOException(repo.fullName() + " has no branch to start from");
+        }
+        boolean archived = source.path("isArchived").asBoolean();
+        boolean writable =
+                !archived && List.of("WRITE", "MAINTAIN", "ADMIN").contains(text(source, "viewerPermission"));
+        JsonNode fork = source.path("forks").path("nodes").path(0);
+        boolean usable = !writable && !fork.path("isArchived").asBoolean();
+        String login = text(data.path("viewer"), "login");
+        return new BranchSource(
+                repo,
+                issueId,
+                branch,
+                writable,
+                usable ? RepoRef.parse(text(fork, "nameWithOwner")) : Optional.empty(),
+                // One fork per account: an archived one is in the way of another
+                source.path("forkingAllowed").asBoolean()
+                        && fork.isMissingNode()
+                        && !login.isBlank()
+                        && !repo.owner().equalsIgnoreCase(login),
+                login);
+    }
+
+    /** Whether GitHub linked the branch it created; when not, {@code reason} holds its words. */
+    public record CreatedBranch(boolean linked, String reason) {}
+
+    /**
+     * Blocking. Creates {@code name} in {@code target}, the issue's repository or a fork of it, at the head {@code base}
+     * has in the issue's repository now, and links it to the issue with GraphQL's {@code createLinkedBranch}. When GitHub
+     * refuses that for a fork, the branch is created there without the link, through {@code POST
+     * /repos/{fork}/git/refs}. A request without an answer is never followed by the other one: the branch may exist.
+     */
+    public CreatedBranch createBranch(BranchSource source, RepoRef target, String base, String name)
+            throws IOException {
+        ObjectNode variables = GitHubHttp.variables(source.repo());
+        variables.put("base", "refs/heads/" + base);
+        variables.put("targetOwner", target.owner());
+        variables.put("targetName", target.name());
+        variables.put("branch", "refs/heads/" + name);
+        JsonNode data =
+                http.graphql("""
+                query($owner: String!, $name: String!, $base: String!,
+                      $targetOwner: String!, $targetName: String!, $branch: String!) {
+                  source: repository(owner: $owner, name: $name) { ref(qualifiedName: $base) { target { oid } } }
+                  target: repository(owner: $targetOwner, name: $targetName) {
+                    id ref(qualifiedName: $branch) { name }
+                  }
+                }""", variables, "Could not read the branches").path("data");
+        String oid = text(data.path("source").path("ref").path("target"), "oid");
+        String targetId = text(data.path("target"), "id");
+        if (oid.isBlank()) {
+            throw new IOException(source.repo().fullName() + " has no branch " + base);
+        }
+        if (targetId.isBlank()) {
+            throw new IOException("Could not find " + target.fullName());
+        }
+        if (!text(data.path("target").path("ref"), "name").isBlank()) {
+            throw new IOException(target.fullName() + " already has a branch " + name);
+        }
+        ObjectNode input = JSON.createObjectNode();
+        input.put("issue", source.issueId());
+        input.put("oid", oid);
+        input.put("name", name);
+        input.put("repository", targetId);
+        JsonNode reply = http.graphqlReply("""
+                mutation($issue: ID!, $oid: GitObjectID!, $name: String!, $repository: ID!) {
+                  createLinkedBranch(input: {issueId: $issue, oid: $oid, name: $name, repositoryId: $repository}) {
+                    linkedBranch { ref { name } }
+                  }
+                }""", input);
+        String refusal = "GitHub did not link the branch";
+        try {
+            GitHubHttp.refuseErrors(reply, refusal);
+            // GitHub answers without an error, and without a branch, when it does not create one
+            if (reply.path("data")
+                    .path("createLinkedBranch")
+                    .path("linkedBranch")
+                    .isObject()) {
+                return new CreatedBranch(true, "");
+            }
+            throw new IOException(refusal);
+        } catch (IOException refused) {
+            if (target.equals(source.repo())) {
+                throw refused;
+            }
+            ObjectNode ref = JSON.createObjectNode();
+            ref.put("ref", "refs/heads/" + name);
+            ref.put("sha", oid);
+            http.posted("/repos/" + target.fullName() + "/git/refs", ref);
+            return new CreatedBranch(false, refused.getMessage());
+        }
+    }
+
+    /** How often {@link #awaitFork} asks whether a new fork has its branches. */
+    static final int FORK_CHECKS = 20;
+
+    /** Blocking. Waits for GitHub to fill a new fork, asking every {@code pause}: it copies the branches afterwards. */
+    public void awaitFork(RepoRef fork, Duration pause) throws IOException {
+        for (int check = 0; check < FORK_CHECKS; check++) {
+            JsonNode found = http.partialGraphql(
+                    "query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {"
+                            + " defaultBranchRef { name } } }",
+                    GitHubHttp.variables(fork),
+                    "GitHub sent no answer");
+            if (!text(found.path("repository").path("defaultBranchRef"), "name").isBlank()) {
+                return;
+            }
+            try {
+                Thread.sleep(pause);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Stopped waiting for " + fork.fullName(), stopped);
+            }
+        }
+        throw new IOException("GitHub is still filling " + fork.fullName() + ": press b again in a moment");
     }
 
     /**

@@ -102,7 +102,14 @@ public enum PullOperation {
     /** Runs the check under the cursor of the checks popup again on the same commit, as GitHub's "Re-run" does. */
     RERUN_CHECK("Re-run check", "Re-running the check", "check started again"),
     /** Adds or removes a parent, a sub-issue or a dependency of the issue, as chosen in the relationships popup. */
-    RELATE("Change relationship", "Changing the relationship", "relationship changed");
+    RELATE("Change relationship", "Changing the relationship", "relationship changed"),
+    /**
+     * Creates a branch on GitHub linked to the issue, in its repository or the user's fork, forked first when there is
+     * none, then switches the clone to it when it can.
+     */
+    LINK_BRANCH("Create branch", "Creating the branch", "branch created"),
+    /** Fetches a branch linked to the issue into the clone and switches to it. Nothing changes on GitHub. */
+    SWITCH_BRANCH("Switch branch", "Switching the clone", "switched to its branch");
 
     private final String label;
     private final String progressive;
@@ -164,7 +171,7 @@ public enum PullOperation {
 
     /**
      * Whether the change comes from a popup that holds what it will write: an editor, the comment popup, the reaction
-     * popup, the Copilot popup, the update popup, the base popup, the lock popup, the relationships popup, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
+     * popup, the Copilot popup, the update popup, the base popup, the lock popup, the relationships popup, the branch popup, the linked items for a branch, or the checks popup for the runs it approves or the check it re-runs. The popup waits behind the confirm line.
      */
     public boolean edit() {
         return this == RENAME
@@ -182,6 +189,8 @@ public enum PullOperation {
                 || this == APPROVE_RUNS
                 || this == RERUN_CHECK
                 || this == RELATE
+                || this == LINK_BRANCH
+                || this == SWITCH_BRANCH
                 || this == LOCK
                 || moderates();
     }

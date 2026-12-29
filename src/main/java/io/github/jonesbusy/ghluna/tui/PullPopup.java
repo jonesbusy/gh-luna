@@ -3,6 +3,7 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.git.MergeConflicts;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchClient;
+import io.github.jonesbusy.ghluna.github.BranchSource;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -16,6 +17,7 @@ import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.IssueClient.TransferTarget;
 import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.LockReason;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullClient;
@@ -49,8 +51,8 @@ import java.util.stream.IntStream;
 
 /**
  * A popup over the pull request or issue screen: the title editor, the description editor, the comment composer, the
- * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the base popup, the lock popup, the checks popup
- * or the linked items.
+ * label picker, the diff, the commits, the merge popup, the comment popup, the reaction popup, the Copilot popup, the update popup, the base popup, the lock popup, the checks popup,
+ * the branch popup or the linked items.
  * One at a time.
  */
 public sealed interface PullPopup {
@@ -1742,48 +1744,136 @@ public sealed interface PullPopup {
     }
 
     /**
-     * The agent sessions on the item on screen, then the pull requests or issues linked to it, when there are several to
-     * choose from: Enter opens the one under the cursor.
+     * The agent sessions on the item on screen, then the pull requests or issues linked to it, then an issue's linked
+     * branches, when there are several to choose from: Enter opens the one under the cursor.
      *
      * @param sessions the ids of the runs, whose state is read as the list is drawn
      * @param unread why the linked items are not in, while they are not: they join the list once GitHub answers
      */
-    record Links(List<Long> sessions, List<Linked> items, List<String> people, int cursor, Optional<String> unread)
+    record Links(
+            List<Long> sessions,
+            List<Linked> items,
+            List<LinkedBranch> branches,
+            List<String> people,
+            int cursor,
+            Optional<String> unread)
             implements PullPopup {
-
-        Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) {
-            this(sessions, items, List.of(), cursor, unread);
-        }
-
-        Optional<String> person() {
-            int i = cursor - sessions.size() - items.size();
-            return i < 0 || i >= people.size() ? Optional.empty() : Optional.of(people.get(i));
-        }
 
         public Links {
             sessions = List.copyOf(sessions);
             items = List.copyOf(items);
+            branches = List.copyOf(branches);
             people = List.copyOf(people);
-            cursor = Clamp.index(cursor, sessions.size() + items.size() + people.size());
+            cursor = Clamp.index(cursor, sessions.size() + items.size() + branches.size() + people.size());
+        }
+
+        Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) {
+            this(sessions, items, List.of(), List.of(), cursor, unread);
         }
 
         Links moved(int delta) {
-            return new Links(sessions, items, people, cursor + delta, unread);
+            return new Links(sessions, items, branches, people, cursor + delta, unread);
         }
 
         /** The sessions keep the first rows, so the cursor stays on its row. */
-        Links withItems(List<Linked> value, Optional<String> why) {
-            return new Links(
-                    sessions, value, people, person().isPresent() ? cursor + value.size() - items.size() : cursor, why);
+        Links withItems(List<Linked> value, List<LinkedBranch> found, Optional<String> why) {
+            int added = value.size() - items.size() + found.size() - branches.size();
+            return new Links(sessions, value, found, people, person().isPresent() ? cursor + added : cursor, why);
         }
 
         Optional<Long> session() {
-            return cursor < sessions.size() ? Optional.of(sessions.get(cursor)) : Optional.empty();
+            return row(sessions, 0);
         }
 
         Optional<Linked> chosen() {
-            int index = cursor - sessions.size();
-            return index < 0 || index >= items.size() ? Optional.empty() : Optional.of(items.get(index));
+            return row(items, sessions.size());
+        }
+
+        Optional<LinkedBranch> branch() {
+            return row(branches, sessions.size() + items.size());
+        }
+
+        Optional<String> person() {
+            return row(people, sessions.size() + items.size() + branches.size());
+        }
+
+        private <T> Optional<T> row(List<T> rows, int first) {
+            int index = cursor - first;
+            return index < 0 || index >= rows.size() ? Optional.empty() : Optional.of(rows.get(index));
+        }
+
+        @Override
+        public Optional<PullChange> change() {
+            return branch().map(PullChange.SwitchBranch::new);
+        }
+    }
+
+    /**
+     * The branch to create for the issue on screen: its name, edited like a title, and the branch it starts from.
+     *
+     * @param requestId id of the read of {@code source}: an answer with another id is dropped
+     * @param source where the branch can go, empty while GitHub is asked
+     * @param failure why GitHub could not say
+     * @param base the branch picked to start from, empty for the default one
+     * @param picking the branches of the issue's repository, while Tab shows them to pick the base
+     */
+    record LinkBranch(
+            long requestId,
+            Title name,
+            Optional<BranchSource> source,
+            Optional<String> failure,
+            Optional<String> base,
+            Optional<Base> picking)
+            implements PullPopup {
+
+        static LinkBranch loading(long id, int number, String title) {
+            return new LinkBranch(
+                    id,
+                    Title.of(BranchName.suggested(number, title)),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        LinkBranch withName(Title value) {
+            return new LinkBranch(requestId, value, source, failure, base, picking);
+        }
+
+        LinkBranch withSource(BranchSource value) {
+            return new LinkBranch(requestId, name, Optional.of(value), Optional.empty(), base, picking);
+        }
+
+        LinkBranch withFailure(String message) {
+            return new LinkBranch(requestId, name, source, Optional.of(message), base, picking);
+        }
+
+        LinkBranch withPicking(Optional<Base> value) {
+            return new LinkBranch(requestId, name, source, failure, base, value);
+        }
+
+        LinkBranch startingFrom(String branch) {
+            return new LinkBranch(requestId, name, source, failure, Optional.of(branch), Optional.empty());
+        }
+
+        public Optional<String> startsFrom() {
+            return base.or(() -> source.map(BranchSource::defaultBranch));
+        }
+
+        /** Why Enter proposes nothing: GitHub has not answered, no repository can take the branch, or a bad name. */
+        public Optional<String> refusal() {
+            return failure.or(() -> source.isEmpty()
+                            ? Optional.of("Still asking GitHub where the branch can go")
+                            : source.get().refusal())
+                    .or(() -> BranchName.refusal(name.text()));
+        }
+
+        @Override
+        public Optional<PullChange> change() {
+            return refusal().isPresent()
+                    ? Optional.empty()
+                    : Optional.of(new PullChange.LinkBranch(
+                            source.orElseThrow(), name.text(), startsFrom().orElseThrow()));
         }
     }
 

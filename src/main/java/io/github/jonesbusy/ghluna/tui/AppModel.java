@@ -26,6 +26,7 @@ import io.github.jonesbusy.ghluna.github.AsyncMerge;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
+import io.github.jonesbusy.ghluna.github.BranchSource;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
@@ -53,6 +54,7 @@ import io.github.jonesbusy.ghluna.github.IssueTemplates;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.LabelClient;
 import io.github.jonesbusy.ghluna.github.Linked;
+import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Notification;
@@ -323,6 +325,25 @@ public final class AppModel {
         }
 
         record LoadTransferTargets(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /** Where a branch for the issue can go, reported through {@link #onBranchSource}. Read-only. */
+        record LoadBranchSource(long requestId, RepoRef repo, int number) implements Effect {}
+
+        /**
+         * Creates the confirmed branch on GitHub, then switches the clone at {@code checkout} to it, fetched from {@code
+         * remote}. Without a clone to switch, {@code stays} says why. Reported through {@link #onIssueActionDone}.
+         */
+        record LinkBranch(
+                long requestId,
+                int number,
+                PullChange.LinkBranch change,
+                Optional<Path> checkout,
+                Optional<String> remote,
+                Optional<String> stays)
+                implements Effect {}
+
+        /** Switches the clone to a branch linked to an issue, reported through {@link #onIssueActionDone}. */
+        record SwitchBranch(long requestId, Path path, PullCheckout checkout) implements Effect {}
 
         /**
          * Runs a confirmed change on an issue, reported through {@link #onIssueActionDone}. {@code change} holds the
@@ -3037,8 +3058,8 @@ public final class AppModel {
                         ? openTransfer()
                         : onOverview() && !state.helpVisible() ? openTags(Optional.empty(), Optional.empty()) : draft();
             case BRANCHES ->
-                popupAllowed() && pullOpen()
-                        ? branchOfPull()
+                popupAllowed()
+                        ? pullOpen() ? branchOfPull() : openLinkBranch()
                         : onOverview() && !state.helpVisible()
                                 ? state.open().path().isPresent()
                                         ? openBranches()
@@ -3679,9 +3700,7 @@ public final class AppModel {
         if (!state.typingRepoName() && (filtering() || typingScope())) {
             // A branch or tag name has no space, and a space in the branch picker marks the branch under the cursor
             String line = state.pickingBranch()
-                            || state.detailPopup()
-                                    .filter(PullPopup.Base.class::isInstance)
-                                    .isPresent()
+                            || state.pickingBase()
                             || state.repoPopup()
                                     .filter(RepoPopup.Tags.class::isInstance)
                                     .isPresent()
@@ -3713,6 +3732,9 @@ public final class AppModel {
         }
         return switch (state.detailPopup().or(state::discussionPopup).orElse(null)) {
             case PullPopup.Title title -> setPopup(title.typed(text.replaceAll("\\R+", " ")));
+            // A branch name has no space
+            case PullPopup.LinkBranch branch ->
+                setPopup(branch.withName(branch.name().typed(text.replaceAll("\\s+", ""))));
             case PullPopup.Body body -> bodyEdited(body.with(body.edit().typed(text)));
             // The preview is read-only: Ctrl+P or Esc goes back to the source first
             case PullPopup.Compose compose when compose.previewing() -> Effect.NONE;
@@ -3754,6 +3776,10 @@ public final class AppModel {
             case PullPopup.Update update -> updateCommand(update, command);
             case PullPopup.Transfer transfer -> transferCommand(transfer, command);
             case PullPopup.Base base -> baseCommand(base, command);
+            case PullPopup.LinkBranch branch ->
+                branch.picking()
+                        .map(base -> branchBaseCommand(branch, base, command))
+                        .orElseGet(() -> linkBranchCommand(branch, command));
             case PullPopup.Lock lock -> lockCommand(lock, command);
             case PullPopup.Checks checks -> checksCommand(checks, command);
             case PullPopup.Relations relations -> relationsCommand(relations, command);
@@ -5548,6 +5574,11 @@ public final class AppModel {
                 detail.linked().orElse(List.of()));
         Optional<List<Linked>> linked = detail.reachable();
         var people = people(detail);
+        List<LinkedBranch> branches = detail.branches();
+        if (!branches.isEmpty()) {
+            return setPopup(
+                    new PullPopup.Links(sessions, linked.orElse(List.of()), branches, people, 0, Optional.empty()));
+        }
         if (people.size() == 1 && sessions.isEmpty() && linked.orElse(List.of()).isEmpty())
             return profiles.show(nextId(), people.getFirst());
         if (people.isEmpty() && linked.isEmpty() && sessions.isEmpty()) {
@@ -5567,7 +5598,12 @@ public final class AppModel {
             return follow(items.getFirst());
         }
         return setPopup(new PullPopup.Links(
-                sessions, items, people, 0, linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
+                sessions,
+                items,
+                List.of(),
+                people,
+                0,
+                linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
     }
 
     /** Why the linked items of {@code detail} are not in. */
@@ -5589,6 +5625,7 @@ public final class AppModel {
             Optional<List<Linked>> linked = detail.get().reachable();
             setPopup(links.withItems(
                     linked.orElse(List.of()),
+                    detail.get().branches(),
                     linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail.get()))));
         }
     }
@@ -5791,11 +5828,15 @@ public final class AppModel {
                     setPopup(Optional.empty());
                     yield showSession(links.session().get());
                 }
+                if (links.branch().isPresent()) {
+                    yield openLinkedBranch(links.branch().get());
+                }
                 yield links.chosen().map(this::follow).orElse(Effect.NONE);
             }
             case OPEN_BROWSER ->
                 links.chosen()
                         .map(Linked::url)
+                        .or(() -> links.branch().map(LinkedBranch::url))
                         .or(() -> links.session()
                                 .flatMap(id -> agents.state().cloud().row(id))
                                 .map(row -> row.run().url()))
@@ -6963,6 +7004,13 @@ public final class AppModel {
         // A branch name has no space
         if (state.detailPopup().orElse(null) instanceof PullPopup.Base base) {
             return text.isBlank() ? Effect.NONE : setPopup(base.withFilter(base.filter() + text));
+        }
+        if (state.detailPopup().orElse(null) instanceof PullPopup.LinkBranch branch
+                && branch.picking().isPresent()) {
+            PullPopup.Base base = branch.picking().get();
+            return text.isBlank()
+                    ? Effect.NONE
+                    : setPopup(branch.withPicking(Optional.of(base.withFilter(base.filter() + text))));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -11671,6 +11719,14 @@ public final class AppModel {
     private void updateBase(long requestId, UnaryOperator<PullPopup.Base> change) {
         updatePullPopup(popup ->
                 popup instanceof PullPopup.Base base && base.requestId() == requestId ? change.apply(base) : popup);
+        if (state.issueOpen()
+                && state.open().work().issue().flatMap(IssueScreen::popup).orElse(null)
+                        instanceof PullPopup.LinkBranch branch) {
+            branch.picking()
+                    .filter(base -> base.requestId() == requestId)
+                    .ifPresent(base -> updateIssue(issue ->
+                            issue.withPopup(Optional.of(branch.withPicking(Optional.of(change.apply(base)))))));
+        }
     }
 
     // Comparing two refs
@@ -15772,6 +15828,7 @@ public final class AppModel {
                         List.of(loadPull(EnumSet.of(PullScreen.Part.HEAD, PullScreen.Part.CHECKS)), loadPullList()));
             // Read again above, whether it worked or not
             case CHECK_OUT -> Effect.NONE;
+            case LINK_BRANCH, SWITCH_BRANCH -> throw new IllegalStateException("Only an issue has linked branches");
             // The head says the branch is gone, so b is no longer offered
             case DELETE_BRANCH -> loadPull(EnumSet.of(PullScreen.Part.HEAD));
             // The merged pull request stays as it is: the new one is listed in the pull requests tab, and joins the
@@ -15913,7 +15970,9 @@ public final class AppModel {
                     REACT,
                     COPILOT_REVIEW,
                     APPROVE_RUNS,
-                    RERUN_CHECK -> false;
+                    RERUN_CHECK,
+                    LINK_BRANCH,
+                    SWITCH_BRANCH -> false;
         };
     }
 
@@ -16016,6 +16075,117 @@ public final class AppModel {
         };
     }
 
+    /** The key b on an issue: a branch linked to it, once GitHub said where it can go. */
+    private Effect openLinkBranch() {
+        return openEditor(item -> {
+            long id = nextId();
+            OpenRepo open = state.open();
+            int number = open.work().issue().orElseThrow().number();
+            setReader(Optional.empty());
+            setPopup(PullPopup.LinkBranch.loading(id, number, item.title()));
+            return new Effect.LoadBranchSource(id, open.repo(), number);
+        });
+    }
+
+    public void onBranchSource(long requestId, BranchSource source) {
+        updateLinkBranch(requestId, branch -> branch.withSource(source));
+    }
+
+    public void onBranchSourceFailure(long requestId, String message) {
+        updateLinkBranch(requestId, branch -> branch.withFailure(message));
+    }
+
+    private void updateLinkBranch(long requestId, UnaryOperator<PullPopup.LinkBranch> change) {
+        if (state.issueOpen()
+                && state.open().work().issue().flatMap(IssueScreen::popup).orElse(null)
+                        instanceof PullPopup.LinkBranch branch
+                && branch.requestId() == requestId) {
+            updateIssue(issue -> issue.withPopup(Optional.of(change.apply(branch))));
+        }
+    }
+
+    private Effect linkBranchCommand(PullPopup.LinkBranch branch, Command command) {
+        PullPopup.Title name = branch.name();
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case FOLD -> setPopup(branch.withName(name.left()));
+            case UNFOLD -> setPopup(branch.withName(name.right()));
+            case HOME -> setPopup(branch.withName(name.home()));
+            case END -> setPopup(branch.withName(name.end()));
+            case BACKSPACE -> setPopup(branch.withName(name.backspace()));
+            case DELETE -> setPopup(branch.withName(name.delete()));
+            case CLOSE_OVERLAY -> setPopup(Optional.empty());
+            case NEXT_TAB -> {
+                if (branch.source().isEmpty()) {
+                    yield Effect.NONE;
+                }
+                long id = nextId();
+                String defaultBranch = branch.source().get().defaultBranch();
+                setPopup(branch.withPicking(Optional.of(
+                        PullPopup.Base.loading(id, branch.startsFrom().orElse(defaultBranch), defaultBranch))));
+                yield new Effect.LoadGitHubBranches(id, branch.source().get().repo(), defaultBranch);
+            }
+            // The popup itself says what is missing
+            case OPEN, SAVE -> branch.change().isPresent() ? proposeIssue(PullOperation.LINK_BRANCH) : Effect.NONE;
+            default -> Effect.NONE;
+        };
+    }
+
+    /** The branches to start from: Enter takes the one under the cursor, Esc goes back to the name. */
+    private Effect branchBaseCommand(PullPopup.LinkBranch branch, PullPopup.Base base, Command command) {
+        int page = Math.max(1, AppView.readerRows(height) - 2);
+        Function<PullPopup.Base, Effect> show = next -> setPopup(branch.withPicking(Optional.of(next)));
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case MOVE_UP -> show.apply(base.moved(-1));
+            case MOVE_DOWN -> show.apply(base.moved(1));
+            case PAGE_UP -> show.apply(base.moved(-page));
+            case PAGE_DOWN -> show.apply(base.moved(page));
+            case HOME -> show.apply(base.moved(-FAR));
+            case END -> show.apply(base.moved(FAR));
+            case BACKSPACE ->
+                base.filter().isEmpty() ? Effect.NONE : show.apply(base.withFilter(withoutLast(base.filter())));
+            case CLOSE_OVERLAY ->
+                base.filter().isEmpty()
+                        ? setPopup(branch.withPicking(Optional.empty()))
+                        : show.apply(base.withFilter(""));
+            case OPEN ->
+                base.chosen().map(name -> setPopup(branch.startingFrom(name))).orElse(Effect.NONE);
+            default -> Effect.NONE;
+        };
+    }
+
+    /**
+     * Enter on a linked branch: proposes switching the clone to it, or says why the clone cannot. Without a clone, or for
+     * a fork this clone does not know, its repository opens on that branch, and Esc comes back to the issue.
+     */
+    private Effect openLinkedBranch(LinkedBranch branch) {
+        OpenRepo open = state.open();
+        boolean here = open.path().isPresent()
+                && (branch.repo().equals(open.repo())
+                        || RepoPlan.branchRemote(open, branch.repo()).isPresent());
+        if (here) {
+            Optional<String> refusal = RepoPlan.switchRefusal(open, branch.repo());
+            if (refusal.isEmpty()) {
+                return proposeIssue(PullOperation.SWITCH_BRANCH);
+            }
+            updateIssue(issue -> issue.withPopup(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
+            return Effect.NONE;
+        }
+        if (changeRunsInOpenRepo()) {
+            updateIssue(issue -> issue.withPopup(Optional.empty()).withNote(Optional.of(Note.refused(WAIT))));
+            return Effect.NONE;
+        }
+        setReader(Optional.empty());
+        updateIssue(issue -> issue.withPopup(Optional.empty()).withNote(Optional.empty()));
+        OpenRepo left = state.open();
+        setOpen(OpenRepo.of(branch.repo(), localClone(branch.repo()), cloneRoot)
+                .withWork(RepoWork.initial()
+                        .returningTo(left)
+                        .withRemote(RemoteFiles.reading(nextId(), Optional.of(branch.name())))));
+        return reloadRepo();
+    }
+
     /** Enter on an issue in the list: opens it and asks GitHub for it and its comments. Nothing changes on GitHub. */
     private Effect openIssue() {
         OpenRepo open = state.open();
@@ -16096,6 +16266,33 @@ public final class AppModel {
                 .withPopup(keptWhileRunning(current, operation))
                 .withRunning(Optional.of(operation))
                 .withNote(Optional.empty()));
+        if (operation == PullOperation.LINK_BRANCH) {
+            PullChange.LinkBranch branch = (PullChange.LinkBranch) change.orElseThrow();
+            Optional<String> stays = RepoPlan.switchRefusal(open, branch.target());
+            return new Effect.LinkBranch(
+                    id,
+                    issue.number(),
+                    branch,
+                    stays.isPresent() ? Optional.empty() : open.path(),
+                    RepoPlan.branchRemote(open, branch.target()),
+                    stays);
+        }
+        if (operation == PullOperation.SWITCH_BRANCH) {
+            LinkedBranch branch = ((PullChange.SwitchBranch) change.orElseThrow()).branch();
+            Optional<String> stays = RepoPlan.switchRefusal(open, branch.repo());
+            if (stays.isPresent()) {
+                setOpen(open);
+                updateIssue(current -> current.withProposed(Optional.empty())
+                        .withPopup(Optional.empty())
+                        .withNote(Optional.of(Note.refused(stays.get()))));
+                return Effect.NONE;
+            }
+            String remote = RepoPlan.branchRemote(open, branch.repo()).orElseThrow();
+            return new Effect.SwitchBranch(
+                    id,
+                    open.path().orElseThrow(),
+                    new PullCheckout(issue.number(), remote, Optional.of(branch.name())));
+        }
         return new Effect.RunIssue(id, operation, open.repo(), issue.number(), edit ? change : Optional.empty());
     }
 
@@ -16133,7 +16330,11 @@ public final class AppModel {
     }
 
     public void onIssueLinked(long requestId, int number, List<Linked> linked) {
-        updateIssuePart(number, issue -> issue.withLinked(requestId, linked));
+        onIssueLinked(requestId, number, linked, List.of());
+    }
+
+    public void onIssueLinked(long requestId, int number, List<Linked> linked, List<LinkedBranch> branches) {
+        updateIssuePart(number, issue -> issue.withLinked(requestId, linked, branches));
         fillLinks();
     }
 
@@ -16189,6 +16390,14 @@ public final class AppModel {
                 shutInLists(result.number(), done);
             }
             setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), done));
+        }
+        // Read again even when refused: the branch may exist all the same, or the clone be on it
+        if (result.operation() == PullOperation.LINK_BRANCH) {
+            Effect read = loadIssue(EnumSet.of(IssueScreen.Part.LINKED, IssueScreen.Part.EVENTS));
+            return state.open().path().isPresent() ? Effect.all(read, reloadClone()) : read;
+        }
+        if (result.operation() == PullOperation.SWITCH_BRANCH) {
+            return reloadClone();
         }
         if (result.ok() && result.operation() == PullOperation.COMMENT) {
             return postedCommentRead(loadIssue(EnumSet.of(IssueScreen.Part.COMMENTS)));
