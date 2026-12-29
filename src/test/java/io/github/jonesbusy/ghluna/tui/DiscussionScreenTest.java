@@ -432,4 +432,79 @@ class DiscussionScreenTest {
                 .onDiscussion(load.requestId(), new Conversation(detail(Optional.of(question)), List.of(), 0, false));
         ScreensGoldenTest.assertGolden("discussion-poll-80x24.txt", poll, 80, 24);
     }
+
+    @Test
+    void jumpListsReferencesAndPeopleInBothViews() {
+        AppModel model = onDiscussion();
+        for (boolean reader : List.of(false, true)) {
+            if (reader) model.update(Command.OPEN);
+            var ask = assertInstanceOf(Effect.ResolveMentions.class, model.update(Command.LINKED));
+            assertEquals(7, ask.references().getFirst().number());
+            assertTrue(frame(model).contains("mentions  @hubot"), frame(model));
+            if (!reader) model.update(Command.CLOSE_OVERLAY);
+        }
+        model.update(Command.MOVE_DOWN);
+        assertEquals(
+                "hubot",
+                Effects.find(model.update(Command.OPEN), Effect.LoadProfile.class)
+                        .login());
+    }
+
+    private AppModel withLink(String url) {
+        AppModel model = onTab();
+        model.discussions()
+                .onDiscussion(open(model).requestId(), conversation(List.of(comment("linked", 1, url)), 1, false));
+        model.update(Command.END);
+        return model;
+    }
+
+    @Test
+    void repositoryAndDiscussionReturnToTheirComment() {
+        String repo = "https://github.com/renovatebot/renovate";
+        for (String suffix : List.of("", "/discussions/41734")) {
+            AppModel model = withLink(repo + suffix);
+            var load = Effects.find(model.update(Command.LINKED), Effect.LoadRepo.class);
+            assertEquals("renovatebot/renovate", load.repo().fullName());
+            var next = model.onRepoInfo(load.requestId(), enabled());
+            if (!suffix.isEmpty())
+                assertEquals(
+                        41734,
+                        assertInstanceOf(Effect.LoadDiscussion.class, next).number());
+            assertEquals("back to discussion", escLabel(model));
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals("linked", on(model));
+        }
+    }
+
+    @Test
+    void disabledOrAbandonedDestinationDoesNotReadDiscussion() {
+        for (boolean leave : List.of(false, true)) {
+            AppModel model = withLink("https://github.com/o/r/discussions/1");
+            model.update(Command.OPEN);
+            model.update(Command.NEXT_LINK);
+            var load = Effects.find(model.update(Command.OPEN), Effect.LoadRepo.class);
+            if (leave) model.update(Command.CLOSE_OVERLAY);
+            assertSame(Effect.NONE, model.onRepoInfo(load.requestId(), enabled().withDiscussions(leave)));
+            if (!leave) assertTrue(model.state().open().note().isPresent());
+        }
+    }
+
+    @Test
+    void mixedLinksResolveOnlyNumberedItemsAndReturnFromAPull() {
+        AppModel model = withLink(
+                "https://github.com/o/r https://github.com/o/r/pull/42 https://github.com/o/r/discussions/3 @mona");
+        var ask = assertInstanceOf(Effect.ResolveMentions.class, model.update(Command.LINKED));
+        assertEquals(1, ask.references().size());
+        assertEquals(42, ask.references().getFirst().number());
+        assertTrue(frame(model).contains("discussion #3"), frame(model));
+        model.update(Command.MOVE_DOWN);
+        var resolve = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.OPEN));
+        model.onReference(resolve.requestId(), WorkItem.Kind.PULL_REQUEST);
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
+        assertEquals(
+                12,
+                Effects.find(model.update(Command.CLOSE_OVERLAY), Effect.LoadDiscussion.class)
+                        .number());
+        assertEquals("linked", on(model));
+    }
 }

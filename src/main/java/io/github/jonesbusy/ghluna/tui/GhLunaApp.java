@@ -1397,7 +1397,7 @@ public final class GhLunaApp extends ToolkitApp {
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             load.path().ifPresent(path -> pool.submit(() -> readClone(load.requestId(), path)));
             RepoInfo info = safelyInfo(() -> infos.details(load.repo()));
-            post(() -> model.onRepoInfo(load.requestId(), info));
+            post(() -> run(model.onRepoInfo(load.requestId(), info)));
             if (info instanceof RepoInfo.Details) {
                 // After the facts, so a fork shows at once
                 try {

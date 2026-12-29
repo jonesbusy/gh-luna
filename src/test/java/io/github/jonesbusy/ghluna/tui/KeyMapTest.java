@@ -795,6 +795,12 @@ class KeyMapTest {
     }
 
     @Test
+    void discussionLinksUseCapitalJ() {
+        assertEquals(Command.LINKED, KeyMap.actionFor(KeyEvent.ofChar('J'), KeyMap.Mode.BROWSE));
+        assertTrue(KeyMap.DISCUSSION_HINTS.contains(KeyMap.TEXT_LINKS_HINT));
+    }
+
+    @Test
     void sixOpensTheDiscussionsAndIsTextInAFilter() {
         assertEquals(Command.TAB_DISCUSSIONS, KeyMap.actionFor(KeyEvent.ofChar('6'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('6'), KeyMap.actionFor(KeyEvent.ofChar('6'), KeyMap.Mode.FILTER));

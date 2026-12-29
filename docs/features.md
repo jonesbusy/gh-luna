@@ -1100,6 +1100,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 
 ## Discussions
 
+- Press `J` on the description, a comment or a reply, or while reading it in full. Choose a mention, issue, pull request, repository or discussion with `Enter`. A single mention or repository link opens directly. `Esc` returns to the selected entry. A discussion URL opens the discussion from the top.
+
 - **Discussions tab (`6`):** the open discussions of the repository, the most recently updated first. The ones the
   repository pins come before them, marked `pinned`. Each row has the number, the title, the category, the state, the
   author (from about 100 columns), the comments without their replies, the upvotes and the age, with the selected

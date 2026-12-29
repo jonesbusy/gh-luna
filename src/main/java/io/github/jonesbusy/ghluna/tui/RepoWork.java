@@ -36,6 +36,7 @@ public record RepoWork(
         ReleasesTab releases,
         DiscussionsTab discussions,
         Optional<DiscussionScreen> discussion,
+        Optional<AppState.OpenRepo> returnRepo,
         RemoteFiles remote,
         ReadmeTile readme,
         YearCommits commits,
@@ -98,6 +99,7 @@ public record RepoWork(
                 ReleasesTab.initial(),
                 DiscussionsTab.initial(),
                 Optional.empty(),
+                Optional.empty(),
                 RemoteFiles.NONE,
                 ReadmeTile.UNREAD,
                 YearCommits.UNREAD,
@@ -119,6 +121,7 @@ public record RepoWork(
         ActionsTab actions = RepoWork.this.actions;
         ReleasesTab releases = RepoWork.this.releases;
         DiscussionsTab discussions = RepoWork.this.discussions;
+        Optional<AppState.OpenRepo> returnRepo = RepoWork.this.returnRepo;
         Optional<DiscussionScreen> discussion = RepoWork.this.discussion;
         RemoteFiles remote = RepoWork.this.remote;
         ReadmeTile readme = RepoWork.this.readme;
@@ -141,6 +144,7 @@ public record RepoWork(
                     releases,
                     discussions,
                     discussion,
+                    returnRepo,
                     remote,
                     readme,
                     commits,
@@ -173,6 +177,10 @@ public record RepoWork(
     /** Whether the tab on screen is a list of pull requests or issues, with a filter, an order and marks. */
     public boolean onItemList() {
         return section == Section.PULLS || section == Section.ISSUES;
+    }
+
+    RepoWork returningTo(AppState.OpenRepo repo) {
+        return copy(next -> next.returnRepo = Optional.of(repo));
     }
 
     public RepoWork withSection(Section value) {

@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * The list J opens over a text of the repository screen: the issues and pull requests it links to, each once, in reading
@@ -40,13 +41,39 @@ public record TextLinks(
      * @param url the link the text has to it, which o opens until GitHub gives the item's own
      * @param item what GitHub said it is, empty until it answers, or when it does not know it
      */
-    record Row(ItemRef reference, String url, Optional<Linked> item) {
+    record Row(ItemRef reference, String url, Optional<Linked> item, Optional<Destination> destination) {
+        Row(ItemRef reference, String url, Optional<Linked> item) {
+            this(reference, url, item, Optional.empty());
+        }
+
+        String label(RepoRef open) {
+            if (destination.isPresent()) {
+                Destination target = destination.get();
+                return target.repo().fullName()
+                        + (target.discussion() == 0 ? "" : " discussion #" + target.discussion());
+            }
+            if (person()) return "mentions  @" + url.substring(url.lastIndexOf("/") + 1);
+            return (reference.repo().equals(open) ? "" : reference.repo().fullName()) + "#" + reference.number();
+        }
+
         boolean person() {
-            return reference == null;
+            return reference == null && destination().isEmpty();
         }
 
         String link() {
             return item.map(Linked::url).filter(value -> !value.isBlank()).orElse(url);
+        }
+    }
+
+    record Destination(RepoRef repo, int discussion) {
+        private static final Pattern PAGE = Pattern.compile(
+                "https://github\\.com/([^/?#]+/[^/?#]+)(?:/discussions/([1-9][0-9]{0,8}))?/?(?:[?#]\\S*)?");
+
+        static Optional<Destination> parse(String url) {
+            var match = PAGE.matcher(url);
+            if (!match.matches()) return Optional.empty();
+            return RepoRef.parse(match.group(1))
+                    .map(repo -> new Destination(repo, match.group(2) == null ? 0 : Integer.parseInt(match.group(2))));
         }
     }
 
@@ -70,6 +97,15 @@ public record TextLinks(
         Set<String> seen = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         for (CommentText.Link link : links) {
+            if (place.startsWith("discussion:") && !link.mention()) {
+                var destination = Destination.parse(link.target());
+                if (destination.isPresent()) {
+                    var target = destination.get();
+                    if (seen.add(key(target.repo(), target.discussion())))
+                        rows.add(new Row(null, link.target(), Optional.empty(), destination));
+                    continue;
+                }
+            }
             Optional<ItemRef> reference = CommentText.numbered(link.target())
                     .flatMap(numbered -> RepoRef.parse(numbered.repo())
                             .map(repo -> new ItemRef(
@@ -89,6 +125,21 @@ public record TextLinks(
         return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
     }
 
+    static String discussionPlace(DiscussionScreen screen) {
+        return "discussion:" + screen.number() + ":"
+                + screen.selected().map(DiscussionScreen.Entry::id).orElse("");
+    }
+
+    static TextLinks discussion(DiscussionScreen screen, List<CommentText.Link> links, RepoRef repo) {
+        return of(
+                discussionPlace(screen),
+                "discussion #" + screen.number(),
+                links,
+                repo,
+                Optional.of(new ItemRef(repo, screen.number())),
+                List.of());
+    }
+
     /** The list over the text on screen, while that text is the one it was opened on. */
     static Optional<TextLinks> shown(AppState state, int width) {
         AppState.OpenRepo open = state.open();
@@ -96,6 +147,12 @@ public record TextLinks(
                 || open == null
                 || open.work().textLinks().isEmpty()) {
             return Optional.empty();
+        }
+        if (open.work().discussion().isPresent()) {
+            return open.work()
+                    .textLinks()
+                    .filter(list -> list.place()
+                            .equals(discussionPlace(open.work().discussion().get())));
         }
         Optional<String> place = state.reader().isPresent()
                 ? open.work()
@@ -163,7 +220,7 @@ public record TextLinks(
             return List.of();
         }
         return rows.subList(asked, rows.size()).stream()
-                .filter(row -> !row.person() && row.item().isEmpty())
+                .filter(row -> row.reference() != null && row.item().isEmpty())
                 .map(Row::reference)
                 .limit(IssueClient.MENTIONS_LIMIT)
                 .toList();
@@ -174,14 +231,14 @@ public record TextLinks(
         int next = asked;
         int count = 0;
         while (next < rows.size() && count < references.size()) {
-            if (!rows.get(next).person() && rows.get(next).item().isEmpty()) {
+            if (rows.get(next).reference() != null && rows.get(next).item().isEmpty()) {
                 count++;
             }
             next++;
         }
         // The rows past the last one asked that GitHub needs not be asked about count as asked too
         while (next < rows.size()
-                && (rows.get(next).person() || rows.get(next).item().isPresent())) {
+                && (rows.get(next).reference() == null || rows.get(next).item().isPresent())) {
             next++;
         }
         return new TextLinks(place, title, rows, cursor, id, next, failure);
@@ -195,7 +252,7 @@ public record TextLinks(
         Map<String, Linked> byKey = new HashMap<>();
         items.forEach(item -> byKey.putIfAbsent(key(item.repo(), item.number()), item));
         List<Row> filled = rows.stream()
-                .map(row -> row.person() || row.item().isPresent()
+                .map(row -> row.reference() == null || row.item().isPresent()
                         ? row
                         : new Row(
                                 row.reference(),
