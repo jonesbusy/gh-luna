@@ -72,6 +72,7 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
 import io.github.jonesbusy.ghluna.github.Reviewers;
@@ -5416,13 +5417,15 @@ public final class AppView {
 
     /** The review decision in words, for the selected item's facts: empty when the row shows none. */
     private static String reviewFact(WorkItem item) {
-        if (reviewWord(item).isEmpty()) {
-            return "";
-        }
-        return switch (item.review()) {
+        return reviewWord(item).isEmpty() ? "" : reviewWords(item.review());
+    }
+
+    static String reviewWords(ReviewDecision review) {
+        return switch (review) {
             case APPROVED -> "approved";
             case CHANGES_REQUESTED -> "changes requested";
-            default -> "review required";
+            case REQUIRED -> "review required";
+            case NONE, UNKNOWN -> "";
         };
     }
 
@@ -6682,6 +6685,9 @@ public final class AppView {
                     RepoPlan.defaultBranch(open).isPresent(),
                     Section.shown(open.info()));
             if (open.work().section() == Section.OVERVIEW) {
+                if (RepoPlan.forkable(open, state.picker().login())) {
+                    hints = KeyMap.withFork(hints);
+                }
                 Optional<RepoPlan.Offer> star = RepoPlan.starOffer(open);
                 if (star.isPresent()) {
                     hints = KeyMap.withStar(hints, star.get().operation() == RepoOperation.UNSTAR);

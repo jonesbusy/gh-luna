@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.FoundRepos;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
 import io.github.jonesbusy.ghluna.github.RepoInfo.Details;
@@ -205,6 +206,64 @@ class RepoActionTest {
         model.update(Command.CLOSE);
         assertTrue(popup(model).finished());
         assertTrue(popup(model).outcome().orElseThrow().text().contains("not yours"));
+    }
+
+    private static List<String> bar(AppModel model) {
+        return AppView.hintsFor(model.state()).stream()
+                .map(hint -> hint.key() + " " + hint.label())
+                .toList();
+    }
+
+    /** A clone of someone else's repository, with the signed-in user known. */
+    private static AppModel cloneOfSomeoneElse(GitStatus status) {
+        AppModel model = CloneFixtures.insideAClone(status);
+        model.onOwners(
+                model.state().picker().requestId(), new RepoListing.Owners("someone", "GH_TOKEN", List.of("my-org")));
+        return model;
+    }
+
+    @Test
+    void nOnTheOverviewForksTheRepositoryAndStaysThere() {
+        AppModel model = overview(UPSTREAM, false);
+        assertTrue(bar(model).contains("n fork"), bar(model).toString());
+
+        assertEquals(Effect.NONE, model.update(Command.FORK));
+        RepoAction.Fork fork = assertInstanceOf(RepoAction.Fork.class, popup(model));
+        assertEquals(UPSTREAM, fork.repo());
+        assertEquals(List.of("octocat", "my-org"), fork.targets());
+
+        Effect.CreateFork create = assertInstanceOf(Effect.CreateFork.class, model.update(Command.OPEN));
+        assertEquals(UPSTREAM, create.repo());
+        assertInstanceOf(
+                Effect.Load.class, model.onRepoActionDone(create.requestId(), true, "Forked into octocat/plugin"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoAction().isEmpty());
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
+        assertEquals(UPSTREAM, model.state().open().repo());
+    }
+
+    @Test
+    void nOnTheOverviewOfTheUsersOwnRepositoryForksNothing() {
+        AppModel model = overview(MINE, false);
+        assertFalse(bar(model).contains("n fork"), bar(model).toString());
+        assertEquals(Effect.NONE, model.update(Command.FORK));
+        assertTrue(model.state().repoAction().isEmpty());
+    }
+
+    @Test
+    void nInACloneForksOnTheDefaultBranchOnly() {
+        AppModel onDefault = cloneOfSomeoneElse(CloneFixtures.clean());
+        assertTrue(bar(onDefault).contains("n fork"), bar(onDefault).toString());
+        assertEquals(Effect.NONE, onDefault.update(Command.FORK));
+        assertInstanceOf(RepoAction.Fork.class, popup(onDefault));
+
+        AppModel pushed = cloneOfSomeoneElse(new GitStatus("feat/x", Optional.of("origin/feat/x"), 0, 0, 0, 0));
+        assertFalse(bar(pushed).contains("n fork"), bar(pushed).toString());
+        assertInstanceOf(Effect.LoadPullForm.class, pushed.update(Command.FORK));
+
+        AppModel unpushed = cloneOfSomeoneElse(new GitStatus("feat/x", Optional.empty(), 0, 0, 0, 0));
+        assertEquals(Effect.NONE, unpushed.update(Command.FORK));
+        assertTrue(unpushed.state().repoAction().isEmpty(), "the note says to push the branch first");
     }
 
     @Test

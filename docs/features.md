@@ -368,7 +368,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   50 in one request: yours first, then your organisations', both in the accent colour, then the others. `PgUp` and `PgDn` page,
   and `Enter` opens one. `s` syncs a fork's
   default branch from upstream. `n` forks another owner's repository into your account or one of your organisations,
-  chosen in a popup (your account first). It is refused when the destination already has a repository of that name or
+  chosen in a popup (your account first), from the list or from the repository's overview. On the overview of a clone,
+  `n` forks only on the default branch: on another branch it opens a [pull request](#local-clones). It is refused when the destination already has a repository of that name or
   a fork of it. `x` deletes one of your own forks once you type its full name, from the list or from the fork's
   overview; a repository that is not a fork, or that someone else owns, is never deleted. Deleting needs the
   `delete_repo` scope: `gh auth refresh -s delete_repo`.
@@ -1859,7 +1860,7 @@ stay, including anyone added while you were deciding. The assignee picker (`I`) 
 to follow work on GitHub: until the new task shows, Agents looks for it again every 10 seconds, up to three times. If
 GitHub refuses the assignment or the connection drops, `Enter` checks the issue again and keeps your instructions. It
 never assigns an issue Copilot already has. The agents screen shows the work on GitHub that **you** started, from
-gh-luna or from GitHub's site. What Copilot does for other people is not listed, even in a repository you visit:
+gh-luna or from GitHub's site. What Copilot does for other people is not listed, even in a repository you visit.
 
 Its rows name `✦ Copilot` as the agent, and one of these beside it. On a narrower terminal, the tile under the list
 says which:
@@ -1889,7 +1890,9 @@ times. Leave the screen to stop, or press `r` to start again. A read error stops
 usable. Signing out or changing accounts clears the cloud rows.
 
 - `Enter` shows the details: the repository, the pull request, the branch, and how the work stands, with its model and its
-  error. A task with several sessions lists each of them, the newest first.
+  error. The pull request has its own status, also in the tile under the list: `open`, `draft`, `closed` or `merged`, then `approved`,
+  `changes requested` or `review required` while it is open and GitHub gives a [review decision](#review-decision). A task that is `done`
+  does not mean that its pull request is ready for review. A task with several sessions lists each of them, the newest first.
 - **The log of a session:** in the details, choose a session with `↑` `↓` (the newest at first) and press `Enter`. The
   last 300 lines show and follow the work. Scroll up to read, `End` goes back to the newest lines. `Esc` stops the
   reading only: the session goes on. It needs a GitHub CLI with `gh agent-task view --log --follow`, signed in to the
