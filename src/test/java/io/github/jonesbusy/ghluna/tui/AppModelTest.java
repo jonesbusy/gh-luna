@@ -773,6 +773,19 @@ class AppModelTest {
     }
 
     @Test
+    void overviewLooksForMissingClonesUnderTheScanRootEvenWhenNewClonesGoBesideIt() {
+        Path root = forkClone().path();
+        AppModel model = insideForkClone(root, Optional.of(PLUGIN));
+        long id = model.state().open().requestId();
+        model.onRepoDone(id);
+        model.onWorkDone(id);
+        Effect.LoadRepo load = find(model.update(Command.REFRESH), Effect.LoadRepo.class);
+        assertTrue(load.path().isEmpty());
+        assertEquals(root, load.root());
+        assertEquals(ROOT, model.state().open().root());
+    }
+
+    @Test
     void aCloneAlreadyOnDiskIsUsedInsteadOfOffered() {
         AppModel model = openRow(3);
         AppState.OpenRepo open = model.state().open();

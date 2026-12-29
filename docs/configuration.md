@@ -8,7 +8,7 @@
 | --- | --- |
 | `gh-luna` | Start the TUI: inside a clone, the repository of its `origin` remote (then `upstream`, `github`, any other GitHub remote), the dashboard elsewhere |
 | `gh-luna --pick` | Start on the repository list, even inside a clone |
-| `gh-luna --root ~/git` | Scan this folder for clones (default: the current folder) |
+| `gh-luna --root ~/git` | Scan this folder (default: the current folder) and up to three levels below it for clones |
 | `gh-luna --repo owner/name` | Open one repository |
 | `gh-luna whoami` | Print your GitHub login as plain text (exit code 1 when no token works) |
 | `gh-luna smoke` | Render the first screen offline, for CI (no terminal, network or token needed) |
