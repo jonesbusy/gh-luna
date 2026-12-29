@@ -75,6 +75,12 @@ final class AgentView {
     /** Columns of the time: a run's clock up to {@code 9:59:59}, or how long ago it ended. */
     private static final int AGENT_TIME_WIDTH = 8;
 
+    /** Columns of how it works: the longest, {@code review}, and a space. */
+    private static final int AGENT_MODE_WIDTH = 7;
+
+    /** Below this many columns how it works goes: the tile under the list says it. */
+    private static final int AGENT_MODE_FROM = 100;
+
     /** Below this many columns the agent's name goes: the state, the repository and the question matter more. */
     private static final int AGENT_NAME_FROM = 70;
 
@@ -118,10 +124,15 @@ final class AgentView {
             int cursor = list.index(rows);
             int shown = Math.max(1, room - (filter.active() ? 1 : 0));
             int start = windowStart(rows.size(), cursor, shown);
+            // As wide as the longest number listed, in sight or not: scrolling moves no column
+            int itemWidth = rows.stream()
+                    .mapToInt(row -> itemNumber(row).length())
+                    .max()
+                    .orElse(0);
             // Only the rows in sight are laid out
             for (int index = start; index < Math.min(rows.size(), start + shown); index++) {
                 lines.add(MouseMap.picking(
-                        agentRow(rows.get(index), index == cursor, list.marked(), inner, now),
+                        agentRow(rows.get(index), index == cursor, list.marked(), itemWidth, inner, now),
                         Optional.empty(),
                         index));
             }
@@ -163,17 +174,22 @@ final class AgentView {
     }
 
     /**
-     * The cursor, the state in a symbol and a word, the agent, what it works on, the question, and how long it has run
-     * or how long ago it ended. Every part reads without colour.
+     * The cursor, the state in a symbol and a word, the agent, how it works, the repository, the issue or the pull
+     * request, the first question, and how long it has run or how long ago it ended. Every part reads without colour.
+     *
+     * @param itemWidth the columns of the longest number of the list, zero when no row has one
      */
-    private Line agentRow(AgentRow run, boolean selected, Set<Long> marks, int inner, Instant now) {
+    private Line agentRow(AgentRow run, boolean selected, Set<Long> marks, int itemWidth, int inner, Instant now) {
+        boolean moded = inner >= AGENT_MODE_FROM;
         boolean named = inner >= AGENT_NAME_FROM;
         int repoWidth = Math.min(26, Math.max(12, inner / 4));
         int fixed = 2
                 + (marks.isEmpty() ? 0 : 4)
                 + AGENT_STATE_WIDTH
                 + (named ? AGENT_NAME_WIDTH : 0)
+                + (moded ? AGENT_MODE_WIDTH : 0)
                 + repoWidth
+                + (itemWidth == 0 ? 0 : itemWidth + 1)
                 + AGENT_TIME_WIDTH;
         int questionWidth = Math.max(1, inner - fixed);
         String time = switch (run) {
@@ -187,7 +203,7 @@ final class AgentView {
                         : age(row.run().updated(), now);
         };
         // Where it runs always shows, also when the column of the agent goes
-        String title = !named && run instanceof CloudRow ? "✦ " + run.firstLine() : run.firstLine();
+        String title = !named && run instanceof CloudRow ? "✦ " + run.title() : run.title();
         List<Span> spans = new ArrayList<>();
         spans.add(view.marker(selected));
         if (!marks.isEmpty()) {
@@ -199,12 +215,22 @@ final class AgentView {
         if (named) {
             spans.add(Span.styled(pad(fit(run.agentName(), AGENT_NAME_WIDTH - 1), AGENT_NAME_WIDTH), theme.label()));
         }
+        if (moded) {
+            spans.add(Span.styled(pad(run.mode(), AGENT_MODE_WIDTH), theme.label()));
+        }
         spans.add(Span.styled(
                 fit(TerminalText.clean(run.subject()), repoWidth - 1) + " ", Style.EMPTY.fg(theme.reference())));
+        if (itemWidth > 0) {
+            spans.add(Span.styled(pad(itemNumber(run), itemWidth + 1), Style.EMPTY.fg(theme.reference())));
+        }
         spans.add(Span.styled(
                 fit(agentText(title), questionWidth - 1) + " ", run.running() ? Style.EMPTY.bold() : Style.EMPTY));
         spans.add(Span.styled(padLeft(time, AGENT_TIME_WIDTH), theme.label()));
         return view.selectable(spans, selected, inner);
+    }
+
+    private static String itemNumber(AgentRow run) {
+        return run.about().map(item -> "#" + item.number()).orElse("");
     }
 
     /** The run under the cursor in full: its question, the agent and the folder, and how it stands. */
@@ -218,16 +244,29 @@ final class AgentView {
         List<Line> lines;
         if (run.task().isEmpty()) {
             lines = List.of(
-                    Line.from(Span.styled(agentText(run.firstLine()), Style.EMPTY.bold())),
+                    Line.from(Span.styled(agentText(run.title()), Style.EMPTY.bold())),
                     Line.from(
                             Span.styled(run.kind().title() + " · ", theme.label()),
                             Span.styled(TerminalText.clean(run.subject()), Style.EMPTY.fg(theme.reference())),
+                            Span.styled(
+                                    run.runKind().context().isEmpty()
+                                            ? ""
+                                            : " · "
+                                                    + TerminalText.clean(
+                                                            run.runKind().context()),
+                                    theme.label()),
                             Span.styled(" · " + TerminalText.clean(run.folder().toString()), theme.label())),
                     Line.from(Span.styled(TerminalText.clean(stands), agentStyle(run.status()))));
         } else {
             var task = run.task().get();
             lines = List.of(
-                    line(task.label() + " · " + task.branch(), theme.label()),
+                    line(
+                            task.label() + " · "
+                                    + run.opened()
+                                            .map(pull -> "PR #" + pull.number() + " · ")
+                                            .orElse("")
+                                    + task.branch(),
+                            theme.label()),
                     line(task.folder().toString(), Style.EMPTY),
                     line(stands, agentStyle(run.status())));
         }
@@ -572,7 +611,7 @@ final class AgentView {
             return "branch   " + cleanUp.branch().orElseThrow();
         }
         AgentQuestion run = cleanUp.sessions().get(row - cleanUp.firstSession());
-        return "session  " + run.kind().title() + " · " + agentText(run.firstLine());
+        return "session  " + run.kind().title() + " · " + agentText(run.title());
     }
 
     /** A task to stop on GitHub, or Copilot's sessions off the list, which changes nothing there. */
@@ -655,8 +694,13 @@ final class AgentView {
         }
         if (removals.size() <= 1) {
             question.add(line(
-                    "\u201c" + agentText(named.firstLine())
-                            + (named.question().strip().contains("\n") ? " …" : "") + "\u201d",
+                    "\u201c" + agentText(named.title())
+                            + ((named.first().isBlank() ? named.question() : named.first())
+                                            .strip()
+                                            .contains("\n")
+                                    ? " …"
+                                    : "")
+                            + "\u201d",
                     theme.label()));
         }
         if (hidden > 0) {

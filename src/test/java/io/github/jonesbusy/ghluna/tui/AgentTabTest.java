@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.agent.Conversation.Ending;
 import io.github.jonesbusy.ghluna.agent.Conversation.Turn;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AgentQuestion.Status;
@@ -1104,6 +1105,76 @@ class AgentTabTest {
         // The removal is over: another one can start
         model.update(Command.DELETE);
         assertTrue(model.state().agents().list().proposed().isPresent());
+    }
+
+    private static void records(AppModel model, AgentTask task, boolean cut, Turn... turns) {
+        model.agents().onAgentRecorded(idOf(model, task), new Conversation(List.of(turns), cut, Optional.empty()));
+    }
+
+    @Test
+    void aRowKeepsTheFirstQuestionAndShowsThePullRequestItsTaskOpened() {
+        AppModel model = overview();
+        model.update(Command.SHOW_AGENTS);
+        AgentTask sort = task();
+        AgentTask filter = task();
+        model.agents()
+                .recovered(
+                        model.state().agents().list().checkId(),
+                        List.of(
+                                live(sort, new Tab("w1:p8", "term_8", "luna-3")),
+                                live(filter, new Tab("w1:p9", "term_9", "luna-4"))));
+        assertEquals("Write", row(model, sort).title(), "nothing is read yet");
+
+        Turn asked = turn("Sort the inbox", "Sorted, as other/tool does", Ending.DONE);
+        String base = "https://github.com/";
+        records(
+                model,
+                sort,
+                false,
+                asked,
+                turn(
+                        "Create a PR",
+                        "Like " + base + "other/tool/pull/7: " + base + "octocat/gh-luna/pull/3120.",
+                        Ending.DONE));
+        records(
+                model,
+                filter,
+                false,
+                turn("Filter the feed", "Done", Ending.DONE),
+                turn("Create a PR", "See " + base + "other/tool/pull/7", Ending.DONE));
+
+        assertEquals("Sort the inbox", row(model, sort).title());
+        assertEquals("Create a PR", row(model, sort).question());
+        assertEquals(
+                Optional.of(new ItemRef(PullFixtures.GH_LUNA, 3120)),
+                row(model, sort).about());
+        assertEquals("Filter the feed", row(model, filter).title());
+        assertEquals(Optional.empty(), row(model, filter).about(), "a link to another repository is not its own");
+
+        // The record grew too long: its start, with the first question and the link, is not read any more
+        records(model, sort, true, turn("Fix the review", "Fixed", Ending.DONE));
+        assertEquals("Sort the inbox", row(model, sort).title());
+        assertEquals(
+                Optional.of(new ItemRef(PullFixtures.GH_LUNA, 3120)),
+                row(model, sort).about());
+
+        String wide = ScreensGoldenTest.frame(model, 120, 24);
+        assertTrue(wide.contains("write"), wide);
+        List<String> rows = wide.lines()
+                .filter(line -> line.contains("Claude Code") && line.contains("write"))
+                .toList();
+        assertEquals(2, rows.size(), wide);
+        String first =
+                rows.stream().filter(line -> line.contains("#3120")).findFirst().orElseThrow();
+        String second = rows.stream()
+                .filter(line -> !line.contains("#3120"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(first.indexOf("Sort the inbox"), second.indexOf("Filter the feed"), wide);
+    }
+
+    private static AgentQuestion row(AppModel model, AgentTask task) {
+        return model.state().agents().run(idOf(model, task)).orElseThrow();
     }
 
     /** The agents screen on one finished task in its workspace. */

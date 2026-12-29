@@ -248,12 +248,14 @@ class AgentCloudTest {
     void aTaskWithoutABranchOrAPullRequestMayBeASyncedCliSession() {
         AppModel model = listed();
         select(model, "waiting");
-        assertEquals("✦ task", selected(model).agentName());
+        assertEquals("✦ Copilot", selected(model).agentName());
+        assertEquals("task", selected(model).mode());
         assertEquals("Copilot task", selected(model).place());
         select(model, "task");
-        assertEquals("✦ cloud", selected(model).agentName());
+        assertEquals("✦ Copilot", selected(model).agentName());
+        assertEquals("cloud", selected(model).mode());
         select(model, "review");
-        assertEquals("✦ review", selected(model).agentName(), "a review is never a session of the CLI");
+        assertEquals("review", selected(model).mode(), "a review is never a session of the CLI");
     }
 
     /** Copilot's task that opened #42 of the repository on screen, listed once the agents were read. */

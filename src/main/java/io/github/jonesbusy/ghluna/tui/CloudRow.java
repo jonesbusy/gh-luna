@@ -1,7 +1,9 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.CloudRun;
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.util.Optional;
 
 /** Copilot's work on GitHub on the agents screen: no folder, no process and no tab, with a link to the pull request. */
 public record CloudRow(long id, CloudRun run) implements AgentRow {
@@ -91,17 +93,31 @@ public record CloudRow(long id, CloudRun run) implements AgentRow {
 
     @Override
     public String agentName() {
-        if (review()) {
-            return "✦ review";
-        }
-        return originKnown() ? "✦ cloud" : "✦ task";
+        return "✦ Copilot";
     }
 
     @Override
-    public String firstLine() {
-        String number = run.pull().map(pull -> "#" + pull.ref().number() + " ").orElse("");
+    public String mode() {
+        if (review()) {
+            return "review";
+        }
+        return originKnown() ? "cloud" : "task";
+    }
+
+    @Override
+    public Optional<ItemRef> about() {
+        return run.pull().map(CloudRun.Pull::ref);
+    }
+
+    @Override
+    public String title() {
         String title = run.title().strip().lines().findFirst().orElse("");
-        return number + (title.isEmpty() ? "(no title)" : title);
+        return title.isEmpty() ? "(no title)" : title;
+    }
+
+    /** The title after the number of its pull request. */
+    public String firstLine() {
+        return about().map(pull -> "#" + pull.number() + " ").orElse("") + title();
     }
 
     @Override

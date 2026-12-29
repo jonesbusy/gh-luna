@@ -103,6 +103,7 @@ class AgentsScreenGoldenTest {
                 AgentKind.PI,
                 run.earlier(),
                 run.session(),
+                run.first(),
                 run.question(),
                 run.started(),
                 AgentQuestion.Status.NEEDS_YOU,
@@ -111,6 +112,7 @@ class AgentsScreenGoldenTest {
                 Optional.empty(),
                 "",
                 false,
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty());
         return model.state().withAgents(agents.with(needing));

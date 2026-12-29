@@ -36,6 +36,8 @@ import java.util.stream.Stream;
  * @param folder the clone it reads
  * @param earlier the questions before this one in the conversation, oldest first
  * @param session the agent's own id of the conversation, which continues it; empty until the agent gave it
+ * @param first what the user asked first, which names the run whatever follows; empty for a conversation found again
+ *     until its record is read
  * @param question what the user typed last
  * @param started when that question was asked; empty for a conversation found again until its record says
  * @param answer its answer so far, Markdown
@@ -47,6 +49,7 @@ import java.util.stream.Stream;
  *     hidden behind gh-luna, as in Herdr App
  * @param model the model it was asked with, kept through its follow-ups; empty for the agent's own default, and for a
  *     conversation found again, whose model is not known
+ * @param opened the pull request of its own repository that a Write task linked to last, taken for the one it opened
  */
 public record AgentQuestion(
         long id,
@@ -57,6 +60,7 @@ public record AgentQuestion(
         AgentKind kind,
         List<Exchange> earlier,
         Optional<String> session,
+        String first,
         String question,
         Optional<Instant> started,
         Status status,
@@ -66,10 +70,14 @@ public record AgentQuestion(
         String message,
         boolean seen,
         Optional<InTab> inTab,
-        Optional<ModelChoice> model)
+        Optional<ModelChoice> model,
+        Optional<ItemRef> opened)
         implements AgentRow {
 
     private static final Pattern ITEM = Pattern.compile("(?:Issue|PR) #(\\d{1,9})(?: review thread)?");
+
+    private static final Pattern PULL_LINK =
+            Pattern.compile("https://github\\.com/([\\w.-]+/[\\w.-]+)/pull/(\\d{1,9})(?!\\d)");
 
     /** A previous question and the answer so far, including a turn still in progress when the user steered. */
     public record Exchange(String question, String answer) {}
@@ -428,6 +436,7 @@ public record AgentQuestion(
                 List.of(),
                 Optional.empty(),
                 question,
+                question,
                 Optional.of(now),
                 Status.STARTING,
                 "",
@@ -436,6 +445,7 @@ public record AgentQuestion(
                 "",
                 false,
                 inTab,
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -488,6 +498,7 @@ public record AgentQuestion(
         return run.copy(next -> {
             // Until Codex shows its thread, the task only has the id its tab was launched under
             next.session = tab.awaitingThread() ? tab.thread() : tab.thread().or(() -> Optional.of(task.session()));
+            next.first = "";
             next.started = Optional.empty();
             next.status = status;
             next.answer = "";
@@ -852,6 +863,8 @@ public record AgentQuestion(
         Copy run = new Copy();
         run.earlier = before;
         run.question = asked;
+        run.first = first.isBlank() ? firstAsked(turns) : first;
+        run.opened = task().isEmpty() ? Optional.empty() : linkedPull(turns).or(() -> opened);
         run.started = begun;
         run.status = value;
         run.answer = said;
@@ -861,6 +874,28 @@ public record AgentQuestion(
         run.seen = seenNow;
         run.inTab = Optional.of(next);
         return run.made();
+    }
+
+    /** The oldest question of the record; of a cut one, the oldest that was read. */
+    private static String firstAsked(List<Conversation.Turn> turns) {
+        return turns.stream()
+                .map(turn -> shown(turn.question()))
+                .filter(text -> !text.isBlank())
+                .findFirst()
+                .orElse("");
+    }
+
+    /** The last pull request of this repository that the newest answer with one links to. */
+    private Optional<ItemRef> linkedPull(List<Conversation.Turn> turns) {
+        return turns.reversed().stream()
+                .flatMap(turn -> PULL_LINK
+                        .matcher(turn.answer())
+                        .results()
+                        .filter(link -> link.group(1).equalsIgnoreCase(repo.fullName()))
+                        .reduce((_, later) -> later)
+                        .stream())
+                .findFirst()
+                .map(link -> new ItemRef(repo, Integer.parseInt(link.group(2))));
     }
 
     private static Exchange exchange(Conversation.Turn turn) {
@@ -921,6 +956,16 @@ public record AgentQuestion(
     @Override
     public String agentName() {
         return kind.title();
+    }
+
+    @Override
+    public String mode() {
+        return task().isPresent() ? "write" : "read";
+    }
+
+    @Override
+    public Optional<ItemRef> about() {
+        return item().or(() -> opened);
     }
 
     @Override
@@ -998,6 +1043,7 @@ public record AgentQuestion(
         AgentKind kind = AgentQuestion.this.kind;
         List<Exchange> earlier = AgentQuestion.this.earlier;
         Optional<String> session = AgentQuestion.this.session;
+        String first = AgentQuestion.this.first;
         String question = AgentQuestion.this.question;
         Optional<Instant> started = AgentQuestion.this.started;
         Status status = AgentQuestion.this.status;
@@ -1008,11 +1054,12 @@ public record AgentQuestion(
         boolean seen = AgentQuestion.this.seen;
         Optional<InTab> inTab = AgentQuestion.this.inTab;
         Optional<ModelChoice> model = AgentQuestion.this.model;
+        Optional<ItemRef> opened = AgentQuestion.this.opened;
 
         AgentQuestion made() {
             return new AgentQuestion(
-                    id, turn, runKind, repo, folder, kind, earlier, session, question, started, status, answer, doing,
-                    ended, message, seen, inTab, model);
+                    id, turn, runKind, repo, folder, kind, earlier, session, first, question, started, status, answer,
+                    doing, ended, message, seen, inTab, model, opened);
         }
     }
 
@@ -1050,8 +1097,12 @@ public record AgentQuestion(
         return TerminalText.clean(text == null ? "" : text).strip().replaceAll("\\s+", " ");
     }
 
-    /** The first line of the question, for a title or the status line. */
     @Override
+    public String title() {
+        return (first.isBlank() ? question : first).strip().lines().findFirst().orElse("");
+    }
+
+    /** The first line of the last question. */
     public String firstLine() {
         return question.strip().lines().findFirst().orElse("");
     }

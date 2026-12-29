@@ -10254,7 +10254,7 @@ public final class AppView {
                         .orElseGet(() -> run.orElseThrow().kind().title());
                 spans.add(Span.styled(agent, referenceStyle()));
                 spans.add(Span.raw(" " + row.get().stateWord() + " · "
-                        + AgentView.agentText(row.get().firstLine())));
+                        + AgentView.agentText(task.map(CloudRow::firstLine).orElseGet(row.get()::title))));
             } else {
                 spans.add(Span.styled("removed", theme.label()));
             }
