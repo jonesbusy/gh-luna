@@ -119,6 +119,7 @@ public record Notification(
     public boolean openable() {
         return switch (subject) {
             case PULL_REQUEST, ISSUE -> number.isPresent();
+            case DISCUSSION -> true;
             case RELEASE -> release.isPresent();
             case ALERT -> alert.isPresent();
             default -> false;

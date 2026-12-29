@@ -251,16 +251,23 @@ public class PullClient {
     public WorkItem.Kind kind(RepoRef repo, int number) throws IOException {
         ObjectNode variables = GitHubHttp.variables(repo);
         variables.put("number", number);
-        JsonNode item =
-                http.graphql("""
+        JsonNode repository = http.partialGraphql("""
                         query($owner: String!, $name: String!, $number: Int!) {
-                          repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename } }
-                        }""", variables).path("data").path("repository").path("issueOrPullRequest");
+                          repository(owner: $owner, name: $name) {
+                            issueOrPullRequest(number: $number) { __typename }
+                            discussion(number: $number) { number }
+                          }
+                        }
+                        """, variables, "GitHub could not resolve the reference")
+                .path("repository");
+        if (repository.path("discussion").path("number").asInt() == number) return WorkItem.Kind.DISCUSSION;
+        JsonNode item = repository.path("issueOrPullRequest");
         return switch (text(item, "__typename")) {
             case "PullRequest" -> WorkItem.Kind.PULL_REQUEST;
             case "Issue" -> WorkItem.Kind.ISSUE;
             default ->
-                throw new IOException("GitHub has no issue or pull request #" + number + " in " + repo.fullName());
+                throw new IOException(
+                        "GitHub has no issue, pull request or discussion #" + number + " in " + repo.fullName());
         };
     }
 

@@ -264,7 +264,18 @@ public record DiscussionScreen(
             next.signIn = false;
         });
         List<String> ids = changed.entries().stream().map(Entry::id).toList();
-        int index = focus.or(() -> before).map(ids::indexOf).orElse(-1);
+        var changedEntries = changed.entries();
+        int index = focus.or(() -> before)
+                .map(target -> {
+                    if (target.startsWith("discussioncomment-")) {
+                        for (int i = 0; i < ids.size(); i++)
+                            if (target.equals("discussioncomment-"
+                                    + changedEntries.get(i).comment().id())) return i;
+                        return -1;
+                    }
+                    return ids.indexOf(target);
+                })
+                .orElse(-1);
         if (focus.isPresent() && (index >= 0 || !answer.reading())) {
             changed = changed.copy(next -> {
                 next.focus = Optional.empty();

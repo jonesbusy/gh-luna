@@ -423,13 +423,17 @@ public class IssueClient {
                     .append(index)
                     .append(") { ")
                     .append(EITHER_FIELDS)
-                    .append(" } }");
+                    .append(" } discussion(number: $k")
+                    .append(index)
+                    .append(") { number title url closed repository { nameWithOwner } } }");
         }
         JsonNode data =
                 http.partialGraphql("query(" + parameters + ") {" + fields + " }", variables, "GitHub sent no answer");
         List<Linked> links = new ArrayList<>();
         for (int index = 0; index < asked.size(); index++) {
-            either(data.path("m" + index).path("issueOrPullRequest"), Linked.Relation.MENTIONS)
+            var repository = data.path("m" + index);
+            either(repository.path("issueOrPullRequest"), Linked.Relation.MENTIONS)
+                    .or(() -> linkOf(repository.path("discussion"), WorkItem.Kind.DISCUSSION, Linked.Relation.MENTIONS))
                     .ifPresent(links::add);
         }
         return links;
@@ -569,11 +573,13 @@ public class IssueClient {
                 owner.get(),
                 number,
                 text(node, "title"),
-                switch (text(node, "state")) {
-                    case "MERGED" -> WorkItem.State.MERGED;
-                    case "CLOSED" -> WorkItem.State.CLOSED;
-                    default -> WorkItem.State.OPEN;
-                },
+                node.path("closed").asBoolean()
+                        ? WorkItem.State.CLOSED
+                        : switch (text(node, "state")) {
+                            case "MERGED" -> WorkItem.State.MERGED;
+                            case "CLOSED" -> WorkItem.State.CLOSED;
+                            default -> WorkItem.State.OPEN;
+                        },
                 text(node, "url"),
                 relation));
     }

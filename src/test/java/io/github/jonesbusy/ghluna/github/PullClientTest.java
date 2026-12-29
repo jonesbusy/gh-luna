@@ -1779,7 +1779,7 @@ class PullClientTest extends FakeGitHub {
         reply("POST", "/graphql", 200, "{\"data\":{\"repository\":{\"issueOrPullRequest\":null}}}");
         IOException missing =
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).kind(REPO, 12));
-        assertEquals("GitHub has no issue or pull request #12 in octocat/gh-luna", missing.getMessage());
+        assertEquals("GitHub has no issue, pull request or discussion #12 in octocat/gh-luna", missing.getMessage());
     }
 
     @Test
@@ -1889,5 +1889,17 @@ class PullClientTest extends FakeGitHub {
         client(Optional.of(TOKEN)).subscribe("D_1", Subscription.SUBSCRIBED);
         assertEquals(List.of("POST /graphql"), requests);
         assertTrue(lastBody.contains("\"id\":\"D_1\""));
+    }
+
+    @Test
+    void partialResultsResolveEitherKind() throws IOException {
+        reply("POST", "/graphql", 200, """
+ {"errors":[{"message":"missing issue"}],"data":{"repository":{"discussion":{"number":12}}}}
+ """);
+        assertEquals(WorkItem.Kind.DISCUSSION, client(Optional.of(TOKEN)).kind(REPO, 12));
+        reply("POST", "/graphql", 200, """
+ {"errors":[{"message":"missing discussion"}],"data":{"repository":{"issueOrPullRequest":{"__typename":"PullRequest"}}}}
+ """);
+        assertEquals(WorkItem.Kind.PULL_REQUEST, client(Optional.of(TOKEN)).kind(REPO, 12));
     }
 }

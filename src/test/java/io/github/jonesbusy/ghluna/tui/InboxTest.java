@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** The inbox: reading it, opening a thread, and the changes it proposes before Enter confirms them. */
@@ -569,5 +570,37 @@ class InboxTest {
         Effect.LoadInbox load = (Effect.LoadInbox) model.update(Command.CHANGE_SCOPE);
         model.onInbox(load.requestId(), List.of(REVIEW, MENTION));
         ScreensGoldenTest.assertGolden("inbox-unread-80x24.txt", model, 80, 24);
+    }
+
+    @Test
+    void inboxOnlyOpensOneExactDiscussion() {
+        for (int count : List.of(0, 1, 2)) {
+            var model = started(
+                    List.of(thread("1", GH_LUNA, Notification.Subject.DISCUSSION, 0, "Question", "mention", true, 3)));
+            model.update(Command.SHOW_INBOX);
+            model.update(Command.OPEN);
+            var find = assertInstanceOf(
+                    Effect.FindDiscussion.class,
+                    model.onRepoInfo(model.state().open().requestId(), DiscussionFixtures.enabled()));
+            var rows = IntStream.range(0, count)
+                    .mapToObj(i -> DiscussionFixtures.discussion(12 + i, "Question", DiscussionFixtures.QUESTIONS))
+                    .toList();
+            var effect = model.discussions()
+                    .foundTitle(find.requestId(), find.title(), DiscussionFixtures.page(rows, count, ""));
+            if (count == 1)
+                assertEquals(
+                        12,
+                        assertInstanceOf(Effect.LoadDiscussion.class, effect).number());
+            else {
+                assertTrue(model.state().open().work().discussion().isEmpty());
+                assertEquals(
+                        "Question",
+                        model.state().open().work().discussions().filter().keyword());
+            }
+            if (count == 1) {
+                model.update(Command.CLOSE_OVERLAY);
+                assertEquals(Screen.INBOX, model.state().screen());
+            }
+        }
     }
 }

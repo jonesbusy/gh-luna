@@ -65,7 +65,19 @@ public record TextLinks(
         }
     }
 
-    record Destination(RepoRef repo, int discussion) {
+    record Destination(RepoRef repo, int discussion, Optional<String> focus) {
+        Destination(RepoRef repo, int discussion) {
+            this(repo, discussion, Optional.empty());
+        }
+
+        static Optional<String> anchor(String url) {
+            int hash = url.indexOf('#');
+            return hash < 0
+                    ? Optional.empty()
+                    : Optional.of(url.substring(hash + 1))
+                            .filter(value -> value.matches("discussioncomment-[1-9][0-9]*"));
+        }
+
         private static final Pattern PAGE = Pattern.compile(
                 "https://github\\.com/([^/?#]+/[^/?#]+)(?:/discussions/([1-9][0-9]{0,8}))?/?(?:[?#]\\S*)?");
 
@@ -73,7 +85,8 @@ public record TextLinks(
             var match = PAGE.matcher(url);
             if (!match.matches()) return Optional.empty();
             return RepoRef.parse(match.group(1))
-                    .map(repo -> new Destination(repo, match.group(2) == null ? 0 : Integer.parseInt(match.group(2))));
+                    .map(repo -> new Destination(
+                            repo, match.group(2) == null ? 0 : Integer.parseInt(match.group(2)), anchor(url)));
         }
     }
 
@@ -97,7 +110,8 @@ public record TextLinks(
         Set<String> seen = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         for (CommentText.Link link : links) {
-            if (place.startsWith("discussion:") && !link.mention()) {
+            if (!link.mention()
+                    && (place.startsWith("discussion:") || link.target().contains("/discussions/"))) {
                 var destination = Destination.parse(link.target());
                 if (destination.isPresent()) {
                     var target = destination.get();

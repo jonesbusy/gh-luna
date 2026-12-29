@@ -91,7 +91,8 @@ public record FeedEvent(
         /** A repository: the one of the event, or the fork it made. */
         record Repository(RepoRef repo) implements Subject {}
 
-        /** A page gh-luna has no screen for: a discussion or a wiki. */
+        record Discussion(int number) implements Subject {}
+        /** A page without a numbered subject, such as a wiki. */
         record Page() implements Subject {}
     }
 

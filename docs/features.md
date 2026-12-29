@@ -128,7 +128,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Opening:** Enter opens a pull request or an issue on its screen, a release over its repository's
   [releases tab](#releases), the commits of a push or of a new branch over the repository's overview, and for a star or
   a fork the repository or the fork itself. `Esc` leads back to the feed. A deleted branch says there is nothing to open.
-  A discussion or a wiki has no screen here: `o` opens it in your browser, as it does any event.
+  Enter opens a discussion. For a wiki, `o` opens it in your browser, as it does any event.
 - **Filter:** `/` narrows the feed by event type, repository and actor: `-type:star -type:fork` hides stars and
   forks, `repo:octocat/` keeps one owner's repositories, `-actor:bot` leaves out the bots. A group keeps the events the
   filter keeps (`actor:monalisa` on a row of stars shows hers alone), and the tile title counts them (`42 of 300
@@ -703,7 +703,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   commit or any other link stays with `]` and `[`. The list opens at once with the references, and their state and
   title fill in as GitHub answers, with the same read-only GraphQL read as the mentions, 50 at a time: a text with more
   reads the next ones as the cursor nears them. In the `J` list, `●` marks an issue and `⎇` a pull request.
-  A preceding `✓` means closed and `◆` means merged. A reference GitHub does not return (a discussion, a private
+  A preceding `✓` means closed and `◆` means merged. A reference GitHub does not return (a private
   repository, a wrong number) keeps its row without a title. `Enter` opens the item in gh-luna, in this repository or
   another, and `Esc` then comes back to the text as a click does; `o` opens it in the browser, `O` copies its link,
   and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one
@@ -1102,7 +1102,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 
 ## Discussions
 
-- Press `J` on the description, a comment or a reply, or while reading it in full. Choose a mention, issue, pull request, repository or discussion with `Enter`. A single mention or repository link opens directly. `Esc` returns to the selected entry. A discussion URL opens the discussion from the top.
+- Press `J` on the description, a comment or a reply, or while reading it in full. Choose a mention, issue, pull request, repository or discussion with `Enter`. A single mention or repository link opens directly. `Esc` returns to the selected entry. A comment URL selects the comment when it is loaded.
 
 - **Discussions tab (`6`):** the open discussions of the repository, the most recently updated first. The ones the
   repository pins come before them, marked `pinned`. Each row has the number, the title, the category, the state, the
@@ -1147,6 +1147,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Answers and moderation:** `a` marks or unmarks an answer. The confirmation warns when replacing an answer. `H` lists allowed moderation actions. In the reader `e` edits your own comment.
 - **Start a discussion:** `n` lists categories GitHub lets you use. The editor loads the category form when present. Review the title and category before confirming. Use `o` in the category chooser to create a poll on GitHub.
 - **Manage:** `x` on a row or open discussion proposes closing it. Press `x` again to cycle resolved, outdated and duplicate. On a closed discussion it proposes reopening. `e` edits the title or, in the reader, the description. `w` moves categories, `l` picks labels and `z` offers lock reasons or unlocks. Enter confirms each change.
+- **Other screens:** open discussion events and notifications with Enter. Inbox titles must match exactly once. Otherwise the tab opens filtered by title. Follow a discussion URL, comment anchor or numbered reference from Markdown. Esc returns to the previous screen.
 - **Long discussions:** the newest 100 comments and the answer show at once and the older ones follow, up to 1000. The
   replies of a comment are read up to 1000 too. When GitHub has more, the last line or the comment says how many.
 - **Links:** `o` opens the comment or the reply under the cursor on GitHub, and `O` copies its link.

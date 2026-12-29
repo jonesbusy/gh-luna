@@ -939,6 +939,13 @@ public final class GhLunaApp extends ToolkitApp {
                                     else model.discussions().changed(change.requestId(), result);
                                 },
                                 message -> model.discussions().failed(change.requestId(), message)));
+            case AppModel.Effect.FindDiscussion find ->
+                background(
+                        "gh-luna-find-discussion",
+                        () -> read(
+                                () -> discussions.byTitle(find.repo(), find.title()),
+                                found -> run(model.discussions().foundTitle(find.requestId(), find.title(), found)),
+                                error -> model.discussions().onFoundFailure(find.requestId(), error)));
             case AppModel.Effect.LoadDiscussion load -> background("gh-luna-discussion", () -> loadDiscussion(load));
             case AppModel.Effect.LoadMoreDiscussions load ->
                 background("gh-luna-more-discussions", () -> loadMoreDiscussions(load));

@@ -350,9 +350,15 @@ public class FeedClient {
             case "DiscussionEvent" -> {
                 JsonNode discussion = payload.path("discussion");
                 String url = text(discussion, "html_url");
+                int number = discussion.path("number").asInt();
+                if (number <= 0 && url.startsWith(home + "/discussions/")) {
+                    String tail = url.substring((home + "/discussions/").length());
+                    if (tail.matches("[1-9][0-9]{0,8}")) number = Integer.parseInt(tail);
+                }
+                if (url.isEmpty() && number > 0) url = home + "/discussions/" + number;
                 yield new What(
                         action.equals("created") ? "opened" : done(action),
-                        new Subject.Page(),
+                        number > 0 ? new Subject.Discussion(number) : new Subject.Page(),
                         "discussion " + text(discussion, "title"),
                         url.isEmpty() ? home + "/discussions" : url);
             }
