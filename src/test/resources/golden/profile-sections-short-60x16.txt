@@ -13,4 +13,4 @@
 │   acme/a-repository-with-quite-a-lon... TypeScript  ★ 87 │
 │   octocat/dotfiles                                   ★ 0 │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back  enter  open  A  activity  o  browser  O  copy
+  esc  back  enter  open  P  packages  o  browser  O  copy

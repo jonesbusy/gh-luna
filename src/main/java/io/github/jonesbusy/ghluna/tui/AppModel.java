@@ -61,6 +61,8 @@ import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.NumberedAlert;
 import io.github.jonesbusy.ghluna.github.OpenPulls;
+import io.github.jonesbusy.ghluna.github.ProfileClient.PackageEntry;
+import io.github.jonesbusy.ghluna.github.ProfileClient.PackageOwner;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
 import io.github.jonesbusy.ghluna.github.PullDraft;
@@ -180,6 +182,10 @@ public final class AppModel {
 
     /** What the app loop must do after a transition. */
     public sealed interface Effect {
+        record LoadPackages(long requestId, PackageOwner owner) implements Effect {}
+
+        record LoadVersions(long requestId, PackageOwner owner, PackageEntry entry) implements Effect {}
+
         record LoadProfile(long requestId, String login) implements Effect {}
 
         Effect NONE = new Nothing();
@@ -1716,6 +1722,10 @@ public final class AppModel {
         this.width = width;
         this.height = height;
         if (profiles.page != null) {
+            if (profiles.page.packages() != null || action == Command.PUSH) {
+                return profiles.packages(
+                        action, pageRows, nextId(), state.picker().login());
+            }
             if (action == Command.CLOSE_OVERLAY && profiles.returnsFrom(Screen.PROFILE)) {
                 state = profiles.restore();
                 return Effect.NONE;

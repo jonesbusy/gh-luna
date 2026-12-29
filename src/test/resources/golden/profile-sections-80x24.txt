@@ -21,4 +21,4 @@
 
 
 
-  esc  back  enter  open  A  activity  ↑↓  move  o  browser  O  copy
+  esc  back  enter  open  P  packages  A  activity  o  browser  O  copy

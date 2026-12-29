@@ -133,6 +133,7 @@ confirm it.
   Press `n` on the tab to start a discussion.
   Use `x` to close or reopen a discussion and `e` to edit it.
   Open discussions from the inbox, the feed, or a numbered reference.
+- **GitHub Packages:** press `J` in the repository list, then `P` on the owner’s profile. Press Enter to inspect versions, tags and publication dates.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On

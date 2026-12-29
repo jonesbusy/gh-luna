@@ -60,6 +60,10 @@ lacks, and how much of each rate limit is left (see [Doctor](features.md#doctor)
 > Both sources give the token's full access, not read-only access. The GitHub CLI login grants `repo` by default,
 > which includes write access to every private repository you can reach. gh-luna never prints the token.
 
+### GitHub Packages
+
+Package browsing uses the same login. For a classic token, grant `read:packages` and make sure the account has read access to the package. With GitHub CLI, use `gh auth refresh -h github.com -s read:packages`.
+
 ## Colours
 
 `GH_LUNA_THEME` picks the palette: `luna` (the default), `dracula`, `catppuccin` (Mocha), `njord`, `carbonfox`, or

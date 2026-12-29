@@ -3,9 +3,12 @@ package io.github.jonesbusy.ghluna.tui;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Contributions;
+import io.github.jonesbusy.ghluna.github.ProfileClient.PackageEntry;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Pin;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
+import io.github.jonesbusy.ghluna.github.ProfileClient.Version;
 import io.github.jonesbusy.ghluna.github.RepoListing.Owners;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -21,6 +24,50 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class ProfileGoldenTest {
+    @Test
+    void packages() throws Exception {
+        var model = new AppModel(
+                new AppModel.Startup(Path.of("."), Optional.empty(), Optional.empty(), true), TestClock.FIXED);
+        model.profiles.show(101, "Team");
+        model.profiles.answer(
+                101,
+                Optional.of(new Profile(
+                        "Team", true, "", "", "", "", 0, List.of(), "", "", "", false, null, null, "", List.of(),
+                        false)),
+                "");
+        var before = model.state();
+        var load = (Effect.LoadPackages) model.update(KeyMap.actionFor(KeyEvent.ofChar('P'), KeyMap.Mode.BROWSE));
+        assertFrame("packages-loading-80x24.txt", model.state(), 80, 24);
+        var image = new PackageEntry(
+                "tools/api", "container", "", "https://github.com/orgs/Team/packages/container/package/tools%2Fapi");
+        model.profiles.listed(
+                load.requestId(), List.of(new PackageEntry("library", "maven", "Team/lib", ""), image), "");
+        model.update(Command.MOVE_DOWN);
+        assertFrame("packages-80x24.txt", model.state(), 80, 24);
+        var versions = (Effect.LoadVersions) model.update(Command.OPEN);
+        assertEquals(image, versions.entry());
+        model.profiles.versioned(
+                versions.requestId(),
+                List.of(new Version("sha256:" + "a".repeat(64), List.of("stable", "v1"), "2026-01-02")),
+                "");
+        assertFrame("versions-60x16.txt", model.state(), 60, 16);
+        assertEquals(new Effect.OpenUrl(image.url()), model.update(Command.OPEN_BROWSER));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(image, model.state().profile().packages().list().selected());
+        var retry = (Effect.LoadVersions) model.update(Command.OPEN);
+        model.profiles.versioned(retry.requestId(), List.of(), "Access denied");
+        model.profiles.versioned(versions.requestId(), List.of(), "");
+        assertFrame("versions-denied-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, model.state());
+        var empty = (Effect.LoadPackages) model.update(Command.PUSH);
+        model.profiles.listed(empty.requestId(), List.of(), "");
+        assertFrame("packages-empty-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, model.state());
+    }
+
     @Test
     void retrace() {
         var model = PullFixtures.openPull(PullFixtures.withComments(PullFixtures.clean(), List.of(), List.of()));

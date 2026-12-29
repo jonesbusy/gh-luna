@@ -1,7 +1,10 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.github.ProfileClient.Contributions;
+import io.github.jonesbusy.ghluna.github.ProfileClient.PackageEntry;
+import io.github.jonesbusy.ghluna.github.ProfileClient.PackageOwner;
 import io.github.jonesbusy.ghluna.github.ProfileClient.Profile;
+import io.github.jonesbusy.ghluna.github.ProfileClient.Version;
 import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -42,7 +45,11 @@ final class ProfileModel {
         return step.state();
     }
 
-    record Page(long id, String login, Profile data, String note, int cursor, Contributions year) {
+    record Page(long id, String login, Profile data, String note, int cursor, Contributions year, Packages packages) {
+        Page withPackages(Packages value) {
+            return new Page(id, login, data, note, cursor, year, value);
+        }
+
         /** The cursor stays on an entry when a refresh brings fewer of them. */
         Page {
             cursor = Math.clamp(
@@ -54,7 +61,7 @@ final class ProfileModel {
         }
 
         Page(long id, String login, Profile data, String note, int cursor) {
-            this(id, login, data, note, cursor, null);
+            this(id, login, data, note, cursor, null, null);
         }
 
         String url() {
@@ -81,6 +88,77 @@ final class ProfileModel {
         }
     }
 
+    record Rows<T>(long id, List<T> items, int cursor, String note) {
+        Rows<T> move(int delta) {
+            return new Rows<>(id, items, Math.clamp(cursor + delta, 0, Math.max(0, items.size() - 1)), note);
+        }
+
+        T selected() {
+            return items.isEmpty() ? null : items.get(cursor);
+        }
+    }
+
+    record Packages(PackageOwner owner, Rows<PackageEntry> list, Rows<Version> versions) {
+        Rows<?> shown() {
+            return versions == null ? list : versions;
+        }
+
+        Packages withVersions(Rows<Version> rows) {
+            return new Packages(owner, list, rows);
+        }
+    }
+
+    void listed(long id, List<PackageEntry> entries, String failure) {
+        var p = page == null ? null : page.packages();
+        if (p == null || p.list.id() != id || p.versions != null) return;
+        page = page.withPackages(new Packages(p.owner, new Rows<>(id, entries, 0, failure), null));
+    }
+
+    void versioned(long id, List<Version> entries, String failure) {
+        var p = page == null ? null : page.packages();
+        if (p == null || p.versions == null || p.versions.id() != id) return;
+        page = page.withPackages(p.withVersions(new Rows<>(id, entries, 0, failure)));
+    }
+
+    Effect packages(Action action, int rows, long id, Optional<String> viewer) {
+        var p = page.packages();
+        if (p == null) {
+            var data = page.data();
+            if (data == null) return Effect.NONE;
+            var owner = new PackageOwner(
+                    data.login(),
+                    data.organisation(),
+                    viewer.filter(data.login()::equalsIgnoreCase).isPresent());
+            page = page.withPackages(new Packages(owner, new Rows<>(id, List.of(), 0, "Reading packages…"), null));
+            return new Effect.LoadPackages(id, owner);
+        }
+        var entry = p.list.selected();
+        if (action == Command.CLOSE_OVERLAY) {
+            page = page.withPackages(p.versions == null ? null : p.withVersions(null));
+        } else if (action == Command.OPEN && entry != null && p.versions == null) {
+            page = page.withPackages(p.withVersions(new Rows<>(id, List.of(), 0, "Reading versions…")));
+            return new Effect.LoadVersions(id, p.owner, entry);
+        } else if (action == Command.OPEN_BROWSER
+                && entry != null
+                && !entry.url().isBlank()) {
+            return AppModel.browse(entry.url());
+        } else if (action instanceof Command command) {
+            int delta = switch (command) {
+                case MOVE_DOWN -> 1;
+                case MOVE_UP -> -1;
+                case PAGE_DOWN -> rows;
+                case PAGE_UP -> -rows;
+                default -> 0;
+            };
+            if (delta != 0)
+                page = page.withPackages(
+                        p.versions == null
+                                ? new Packages(p.owner, p.list.move(delta), null)
+                                : p.withVersions(p.versions.move(delta)));
+        }
+        return Effect.NONE;
+    }
+
     Page page;
 
     void year(long id, Contributions year) {
@@ -88,7 +166,7 @@ final class ProfileModel {
                 && page.id() == id
                 && page.data() != null
                 && !page.data().organisation())
-            page = new Page(id, page.login(), page.data(), page.note(), page.cursor(), year);
+            page = new Page(id, page.login(), page.data(), page.note(), page.cursor(), year, page.packages());
     }
 
     private final LinkedHashMap<String, Profile> cache = new LinkedHashMap<>();
@@ -127,11 +205,12 @@ final class ProfileModel {
             if (cache.size() > 32) cache.pollFirstEntry();
         }
         page = new Page(
-                id,
-                page.login(),
-                data.orElse(failure.isEmpty() ? null : page.data()),
-                data.isPresent() ? "" : failure.isEmpty() ? "No such user or organisation" : failure,
-                page.cursor());
+                        id,
+                        page.login(),
+                        data.orElse(failure.isEmpty() ? null : page.data()),
+                        data.isPresent() ? "" : failure.isEmpty() ? "No such user or organisation" : failure,
+                        page.cursor())
+                .withPackages(page.packages());
     }
 
     Effect act(Action action, int rows, long id) {
@@ -159,7 +238,8 @@ final class ProfileModel {
                     case PAGE_DOWN -> rows;
                     default -> -rows;
                 };
-                page = new Page(page.id(), page.login(), page.data(), page.note(), page.cursor() + delta, page.year());
+                page = new Page(
+                        page.id(), page.login(), page.data(), page.note(), page.cursor() + delta, page.year(), null);
             }
             default -> {}
         }
