@@ -3,12 +3,15 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentFiles;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
+import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +20,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 /** A clone on the overview, and the steps of the agent popup up to a question asked. No agent ever runs. */
 final class AgentFixtures {
@@ -161,5 +165,29 @@ final class AgentFixtures {
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
         return id;
+    }
+
+    /** An agent the user resumed in the worktree of a Write task, on the branch {@code feat/<number>}. */
+    static ResumedAgent resumedAgent(int number, String title, boolean working) {
+        Path worktree = Path.of("/work/trees/luna-" + new UUID(0, number));
+        return new ResumedAgent(
+                new ResumedAgent.Pane(
+                        AgentKind.CLAUDE,
+                        "w1:p" + number,
+                        "term_" + number,
+                        worktree,
+                        title,
+                        new Tab.Look(Tab.State.READY, working, 1)),
+                worktree,
+                PullFixtures.GH_LUNA,
+                Optional.of(CloneFixtures.CLONE),
+                Optional.of("feat/" + number));
+    }
+
+    /** Checks for agents again, and answers with {@code found}. */
+    static AppModel.Effect resumed(AppModel model, ResumedAgent... found) {
+        AppModel.Effect.CheckAgents check =
+                (AppModel.Effect.CheckAgents) model.agents().checkAgents();
+        return model.agents().onResumed(check.requestId(), Optional.of(List.of(found)));
     }
 }

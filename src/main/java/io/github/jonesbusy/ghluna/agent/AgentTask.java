@@ -2,7 +2,10 @@ package io.github.jonesbusy.ghluna.agent;
 
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -51,7 +54,32 @@ public record AgentTask(
         return source.resolveSibling(name(key));
     }
 
+    private static final String PREFIX = "luna-";
+
     private static String name(UUID key) {
-        return "luna-" + key;
+        return PREFIX + key;
+    }
+
+    /** The worktree of a Write task that {@code folder} is or is in, by its name alone; empty once it is gone. */
+    static Optional<Path> worktreeAround(Path folder) {
+        for (Path at = folder.toAbsolutePath().normalize(); at != null; at = at.getParent()) {
+            // Only a linked worktree has a file there
+            if (named(at) && Files.isRegularFile(at.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+                return Optional.of(at);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean named(Path folder) {
+        String name = folder.getFileName() == null ? "" : folder.getFileName().toString();
+        if (!name.startsWith(PREFIX)) {
+            return false;
+        }
+        try {
+            return name(UUID.fromString(name.substring(PREFIX.length()))).equals(name);
+        } catch (IllegalArgumentException another) {
+            return false;
+        }
     }
 }

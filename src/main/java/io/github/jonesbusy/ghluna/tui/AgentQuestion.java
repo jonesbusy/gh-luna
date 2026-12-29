@@ -400,6 +400,17 @@ public record AgentQuestion(
             return symbol;
         }
 
+        /** How an agent stands by Herdr alone, before or without its record. */
+        static Status of(Tab.Look look) {
+            return look.working()
+                    ? WORKING
+                    : switch (look.state()) {
+                        case BLOCKED -> NEEDS_YOU;
+                        case STARTING -> STARTING;
+                        default -> DONE;
+                    };
+        }
+
         /** The state in a word or two, as the agents screen lists it and its filter matches it. */
         public String word() {
             return word;
@@ -487,14 +498,7 @@ public record AgentQuestion(
                 : inTab(id, task.repo(), task.source(), task.kind(), ("Read-only " + task.context()).strip(), "", now)
                         .about(task.context());
         Tab tab = saved.tab();
-        Tab.Look look = saved.look();
-        Status status = look.working()
-                ? Status.WORKING
-                : switch (look.state()) {
-                    case BLOCKED -> Status.NEEDS_YOU;
-                    case STARTING -> Status.STARTING;
-                    default -> Status.DONE;
-                };
+        Status status = Status.of(saved.look());
         return run.copy(next -> {
             // Until Codex shows its thread, the task only has the id its tab was launched under
             next.session = tab.awaitingThread() ? tab.thread() : tab.thread().or(() -> Optional.of(task.session()));

@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import java.io.IOException;
@@ -23,15 +24,23 @@ final class AgentCheckouts {
         boolean busy(AgentQuestion run) throws IOException;
     }
 
+    /** The agent the user resumed in a worktree that is busy there, asked of the terminal now. */
+    @FunctionalInterface
+    interface Resumed {
+        Optional<ResumedAgent.Pane> busyIn(Path worktree) throws IOException;
+    }
+
     private final Git git;
     private final Supplier<AgentState> agents;
     private final Live live;
+    private final Resumed resumed;
 
     /** @param agents the agents as they are when it is asked, from any thread */
-    AgentCheckouts(Git git, Supplier<AgentState> agents, Live live) {
+    AgentCheckouts(Git git, Supplier<AgentState> agents, Live live, Resumed resumed) {
         this.git = git;
         this.agents = agents;
         this.live = live;
+        this.resumed = resumed;
     }
 
     /**
@@ -74,7 +83,25 @@ final class AgentCheckouts {
                 : runs.stream()
                         .filter(this::startedAgain)
                         .findFirst()
-                        .map(run -> AgentState.keeps(run, AgentQuestion.Status.WORKING));
+                        .map(run -> AgentState.keeps(run, AgentQuestion.Status.WORKING))
+                        .or(() -> resumedIn(worktree));
+    }
+
+    private Optional<String> resumedIn(Path worktree) {
+        Optional<ResumedAgent.Pane> busy;
+        try {
+            busy = resumed.busyIn(worktree);
+        } catch (IOException | RuntimeException unknown) {
+            // Without an answer, what gh-luna saw last holds
+            Path real = RepoPopup.Worktrees.realOf(worktree);
+            busy = agents.get().resumed().stream()
+                    .filter(row -> row.running()
+                            && RepoPopup.Worktrees.realOf(row.agent().worktree())
+                                    .equals(real))
+                    .map(row -> row.agent().pane())
+                    .findFirst();
+        }
+        return busy.map(pane -> AgentState.keeps(pane.kind(), AgentQuestion.Status.of(pane.look()), ""));
     }
 
     /** The same for a branch, by the worktrees of {@code clone} as they are now: an agent may have switched to it. */

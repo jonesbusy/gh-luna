@@ -5,6 +5,7 @@ import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
@@ -1047,6 +1048,15 @@ public final class AppModel {
         }
 
         record WaitCloud(long requestId, Duration delay) implements Effect {}
+
+        /**
+         * Looks after {@code delay} for the agents the user resumed in the worktrees of Write tasks:
+         * {@link AgentModel#onResumed}. Read-only.
+         */
+        record ReadResumed(long requestId, Duration delay) implements Effect {}
+
+        /** Moves the focus to an agent the user resumed: {@link AgentModel#onResumedFocused}. */
+        record FocusResumed(long rowId, ResumedAgent.Pane pane) implements Effect {}
 
         record ReadCloud(long requestId, List<RepoRef> repos) implements Effect {}
 
@@ -6653,6 +6663,7 @@ public final class AppModel {
             case AGENTS ->
                 agents.state().selectedRow().flatMap(row -> switch (row) {
                     case AgentQuestion run -> Optional.of(run.repo());
+                    case ResumedRow resumed -> Optional.of(resumed.agent().repo());
                     case CloudRow cloud -> cloud.run().repo();
                 });
             case PICKER ->
@@ -7906,6 +7917,7 @@ public final class AppModel {
     private Optional<String> agentUrl() {
         return agents.runs().selectedRow().map(row -> switch (row) {
             case AgentQuestion run -> "https://github.com/" + run.subject();
+            case ResumedRow resumed -> "https://github.com/" + resumed.subject();
             case CloudRow cloud -> cloud.run().url();
         });
     }

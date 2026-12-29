@@ -1,12 +1,16 @@
 package io.github.jonesbusy.ghluna.agent;
 
 import io.github.jonesbusy.ghluna.git.Git;
+import io.github.jonesbusy.ghluna.git.GitWorktree;
+import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 /** Prepares writable checkouts and rediscovers live conversations from the terminal. */
 public final class AgentTasks {
@@ -165,5 +169,71 @@ public final class AgentTasks {
 
     public List<Recovered> recover() throws IOException {
         return agents.tabs() ? agents.owned() : List.of();
+    }
+
+    /**
+     * The agents without gh-luna's identity in the worktrees of its Write tasks, those the user resumed after a crash.
+     * An agent anywhere else is the user's own business and is left out. Blocking.
+     *
+     * @param repository the repository of a worktree; one without any is left out
+     */
+    public List<ResumedAgent> resumed(Function<Path, Optional<RepoRef>> repository) throws IOException {
+        List<ResumedAgent> found = new ArrayList<>();
+        for (ResumedAgent.Pane pane : unowned()) {
+            Optional<Path> worktree = AgentTask.worktreeAround(pane.folder());
+            Optional<RepoRef> repo = worktree.flatMap(repository);
+            if (repo.isPresent()) {
+                found.add(checkedOut(pane, worktree.get(), repo.get()));
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    private ResumedAgent checkedOut(ResumedAgent.Pane pane, Path worktree, RepoRef repo) {
+        List<GitWorktree> worktrees = List.of();
+        try {
+            worktrees = git.worktrees(worktree);
+        } catch (IOException | RuntimeException unread) {
+            // Shown all the same: only the branch and the clone are missing
+        }
+        return new ResumedAgent(
+                pane,
+                worktree,
+                repo,
+                worktrees.stream()
+                        .filter(GitWorktree::main)
+                        .map(GitWorktree::path)
+                        .findFirst(),
+                worktrees.stream()
+                        .filter(each -> same(each.path(), worktree))
+                        .findFirst()
+                        .flatMap(GitWorktree::branch));
+    }
+
+    /** The agent the user resumed in {@code worktree} that is at work or waits for them, asked of Herdr now. Blocking. */
+    public Optional<ResumedAgent.Pane> busyIn(Path worktree) throws IOException {
+        return unowned().stream()
+                .filter(pane -> pane.look().busy())
+                .filter(pane -> AgentTask.worktreeAround(pane.folder())
+                        .filter(around -> same(around, worktree))
+                        .isPresent())
+                .findFirst();
+    }
+
+    /** Moves the focus to an agent the user resumed; false when it is gone. Blocking. */
+    public boolean focus(ResumedAgent.Pane pane) throws IOException {
+        return agents.focus(pane);
+    }
+
+    private List<ResumedAgent.Pane> unowned() throws IOException {
+        return agents.tabs() ? agents.unowned() : List.of();
+    }
+
+    private static boolean same(Path one, Path other) {
+        try {
+            return one.toRealPath().equals(other.toRealPath());
+        } catch (IOException gone) {
+            return false;
+        }
     }
 }

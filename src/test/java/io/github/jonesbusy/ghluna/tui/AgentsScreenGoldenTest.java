@@ -219,4 +219,17 @@ class AgentsScreenGoldenTest {
         model.update(Command.CLOSE);
         assertFrame("agents-tab-stop-80x24.txt", model.state(), 80, 24);
     }
+
+    @Test
+    void agentsTheUserResumed() throws IOException {
+        AppModel model = overview();
+        shown(model, Optional.empty());
+        AgentFixtures.resumed(
+                model,
+                AgentFixtures.resumedAgent(1, "Issue #195 linked branches", true),
+                AgentFixtures.resumedAgent(2, "", false));
+        assertFrame("agents-resumed-80x24.txt", model.state(), 80, 24);
+        assertFrame("agents-resumed-120x24.txt", model.state(), 120, 24);
+        assertFrame("agents-resumed-60x16.txt", model.state(), 60, 16);
+    }
 }
