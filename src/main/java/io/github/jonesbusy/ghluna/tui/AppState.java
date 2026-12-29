@@ -324,8 +324,15 @@ public record AppState(
      * The editor on screen that offers mentions and references, while its Markdown text takes the keys: one over the
      * open pull request or issue, else the new issue or pull request form.
      */
+    Optional<PullPopup> discussionPopup() {
+        return screen == Screen.REPOSITORY && open != null
+                ? open.work().discussion().flatMap(DiscussionScreen::popup)
+                : Optional.empty();
+    }
+
     public Optional<Completing> completingEditor() {
         Optional<Completing> editor = detailPopup()
+                .or(this::discussionPopup)
                 .filter(Completing.class::isInstance)
                 .map(Completing.class::cast)
                 .or(() -> repoPopup().filter(Completing.class::isInstance).map(Completing.class::cast));
@@ -354,6 +361,11 @@ public record AppState(
                 .offer(
                         edit,
                         detail.map(screen -> Completion.participants(screen.conversation()))
+                                .or(() -> open.work()
+                                        .discussion()
+                                        .map(screen -> Completion.participants(screen.entries().stream()
+                                                .map(DiscussionScreen.Entry::comment)
+                                                .toList())))
                                 .orElse(List.of()),
                         picker.login(),
                         held,
@@ -470,6 +482,7 @@ public record AppState(
                 || (screen() == Screen.FEED && feed().choosing().isPresent())
                 || reader().isPresent()
                 || detailPopup().isPresent()
+                || discussionPopup().isPresent()
                 || repoPopup().isPresent()
                 || bulkLabels().isPresent();
     }
@@ -479,6 +492,7 @@ public record AppState(
      * commands.
      */
     public boolean editingText() {
+        if (discussionPopup().orElse(null) instanceof PullPopup.Compose) return true;
         if (repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return true;
         }

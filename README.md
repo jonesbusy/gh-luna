@@ -123,6 +123,7 @@ confirm it.
   their replies, its poll and its reactions. Press `J` on an entry to follow mentions and links to repositories,
   pull requests, issues and discussions. Press `+` to react, `u` to toggle an upvote or `W` to change your subscription.
   Each change asks for confirmation.
+  Press `c` to comment or `R` to reply in a thread.
 - **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
   shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On

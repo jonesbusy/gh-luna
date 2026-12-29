@@ -143,6 +143,8 @@ filter, `Enter` asks GitHub's search for the same keyword instead of opening the
 shows what GitHub found beside the items it holds, in the tab's order. The tile title counts them (`77 found on
 GitHub`). A tab that holds every item filters it here, with no search.
 
+Posting discussion comments requires write access to Discussions. A refused post keeps the draft.
+
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
 GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
 including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.

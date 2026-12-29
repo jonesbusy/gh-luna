@@ -35,8 +35,9 @@ public record DiscussionScreen(
         boolean signIn,
         int cursor,
         Optional<AppState.OpenRepo.Note> note,
-        Edit edit) {
-    record Edit(Optional<PullPopup.React> picker, Optional<DiscussionOperation> proposed, long running) {
+        Edit edit,
+        Optional<String> focus) {
+    record Edit(Optional<PullPopup> picker, Optional<DiscussionOperation> proposed, long running) {
         static final Edit NONE = new Edit(Optional.empty(), Optional.empty(), 0);
 
         boolean active() {
@@ -105,7 +106,8 @@ public record DiscussionScreen(
                 false,
                 0,
                 Optional.empty(),
-                Edit.NONE);
+                Edit.NONE,
+                Optional.empty());
     }
 
     static DiscussionScreen opening(long id, Discussion row) {
@@ -119,7 +121,8 @@ public record DiscussionScreen(
                 false,
                 0,
                 Optional.empty(),
-                Edit.NONE);
+                Edit.NONE,
+                Optional.empty());
     }
 
     /** A copy to change by name, so no two components can be swapped. */
@@ -129,6 +132,7 @@ public record DiscussionScreen(
         boolean loading = DiscussionScreen.this.loading;
         Optional<String> failure = DiscussionScreen.this.failure;
         boolean signIn = DiscussionScreen.this.signIn;
+        Optional<String> focus = DiscussionScreen.this.focus;
         Edit edit = DiscussionScreen.this.edit;
         int cursor = DiscussionScreen.this.cursor;
         Optional<AppState.OpenRepo.Note> note = DiscussionScreen.this.note;
@@ -147,7 +151,8 @@ public record DiscussionScreen(
                 next.signIn,
                 next.cursor,
                 next.note,
-                next.edit);
+                next.edit,
+                next.focus);
     }
 
     /** The discussion with what GitHub last said of it. */
@@ -253,7 +258,15 @@ public record DiscussionScreen(
             next.signIn = false;
         });
         List<String> ids = changed.entries().stream().map(Entry::id).toList();
-        int index = before.map(ids::indexOf).orElse(-1);
+        int index = focus.or(() -> before).map(ids::indexOf).orElse(-1);
+        if (focus.isPresent() && (index >= 0 || !answer.reading())) {
+            changed = changed.copy(next -> {
+                next.focus = Optional.empty();
+                if (index < 0)
+                    next.note =
+                            Optional.of(AppState.OpenRepo.Note.info("Comment not found in the loaded conversation"));
+            });
+        }
         return index < 0 ? changed : changed.copy(next -> next.cursor = index);
     }
 
@@ -296,5 +309,24 @@ public record DiscussionScreen(
                         read.detail().subscription().orElse(Subscription.UNSUBSCRIBED) == Subscription.SUBSCRIBED
                                 ? Subscription.UNSUBSCRIBED
                                 : Subscription.SUBSCRIBED));
+    }
+
+    DiscussionScreen focusing(Optional<String> target) {
+        return copy(next -> next.focus = target);
+    }
+
+    Optional<PullPopup> popup() {
+        return edit.proposed().isEmpty() && edit.running() == 0 ? edit.picker() : Optional.empty();
+    }
+
+    Optional<String> parent() {
+        return selected()
+                .filter(entry -> entry.kind() != Kind.DESCRIPTION)
+                .flatMap(entry -> conversation.orElseThrow().comments().stream()
+                        .filter(thread -> thread.id().equals(entry.id())
+                                || thread.replies().stream()
+                                        .anyMatch(reply -> reply.id().equals(entry.id())))
+                        .map(DiscussionComment::id)
+                        .findFirst());
     }
 }

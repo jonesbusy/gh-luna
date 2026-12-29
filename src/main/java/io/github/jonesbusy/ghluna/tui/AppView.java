@@ -317,14 +317,23 @@ public final class AppView {
         if (confirm.isPresent()) {
             return stack(screen, confirm.get());
         }
-        if (state.screen() == Screen.REPOSITORY
-                && state.open()
-                        .work()
-                        .discussion()
-                        .filter(screenState -> screenState.edit().picker().isPresent())
-                        .isPresent()) {
-            var discussion = state.open().work().discussion().get();
-            return stack(screen, reactDialog(discussion.edit().picker().get(), discussion.number(), width));
+        if (state.discussionPopup().isPresent()) {
+            var discussion = state.open().work().discussion().orElseThrow();
+            return stack(
+                    screen,
+                    switch (state.discussionPopup().get()) {
+                        case PullPopup.Compose compose ->
+                            composeDialog(
+                                    compose,
+                                    discussion.number(),
+                                    discussion.note(),
+                                    state.open().textLinks(),
+                                    state.completionOffer(),
+                                    width,
+                                    height);
+                        case PullPopup.React react -> reactDialog(react, discussion.number(), width);
+                        default -> throw new IllegalStateException("Unknown discussion popup");
+                    });
         }
         if (state.upstream().isPresent()) {
             return stack(
@@ -7325,7 +7334,8 @@ public final class AppView {
         return switch (popup) {
             case PullPopup.Title title -> titleDialog(title, detail, width);
             case PullPopup.Body body -> bodyDialog(body, detail, offer, width, height);
-            case PullPopup.Compose compose -> composeDialog(compose, detail, open.textLinks(), offer, width, height);
+            case PullPopup.Compose compose ->
+                composeDialog(compose, detail.number(), detail.note(), open.textLinks(), offer, width, height);
             // Only a pull request has a diff to comment on
             case PullPopup.ReviewCompose compose ->
                 reviewComposeDialog(compose, (PullScreen) detail, offer, width, height);
@@ -8345,25 +8355,26 @@ public final class AppView {
      */
     private Element composeDialog(
             PullPopup.Compose compose,
-            DetailScreen detail,
+            int number,
+            Optional<AppState.OpenRepo.Note> noteShown,
             CommentText.Links links,
             Optional<Completion.Offer> offer,
             int width,
             int height) {
         TextEdit edit = compose.edit();
         String what = compose.replyTo()
-                .map(author -> " Reply to " + author + " on #" + detail.number())
-                .orElse(" New comment on #" + detail.number());
+                .map(author -> " Reply to " + author + " on #" + number)
+                .orElse(" New comment on #" + number);
         if (compose.followUp()) {
-            what = " ✦ Copilot cloud · PR #" + detail.number() + " · visible PR comment";
+            what = " ✦ Copilot cloud · PR #" + number + " · visible PR comment";
         }
         Line footer;
         if (compose.discarding()) {
             footer = warningLine("Esc again drops your comment; ctrl+s keeps it");
-        } else if (detail.note().filter(note -> !note.ok()).isPresent()) {
+        } else if (noteShown.filter(note -> !note.ok()).isPresent()) {
             footer = Line.from(
                     Span.styled(" ✗ ", Style.EMPTY.fg(theme.error()).bold()),
-                    Span.raw(detail.note().get().text()));
+                    Span.raw(noteShown.get().text()));
         } else if (compose.previewing()) {
             footer = line(" ctrl+p source · ctrl+s done, then enter to post", theme.label());
         } else {

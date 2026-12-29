@@ -1889,6 +1889,7 @@ public final class AppModel {
             };
         }
         if (!(action instanceof Command)
+                && !(state.editingText() && (action instanceof Action.Type || action instanceof Action.Paste))
                 && discussions
                         .shownDiscussion()
                         .filter(screen -> screen.edit().active())
@@ -2651,6 +2652,8 @@ public final class AppModel {
         if (state.sortMenu().isPresent()) {
             return sortMenuCommand(command);
         }
+        if (state.discussionPopup().orElse(null) instanceof PullPopup.Compose compose)
+            return composeCommand(compose, command);
         if (discussions
                 .shownDiscussion()
                 .filter(screen -> screen.edit().active())
@@ -3642,7 +3645,7 @@ public final class AppModel {
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewPull pull && pull.writing()) {
             return typeIntoPull(pull, text);
         }
-        return switch (state.detailPopup().orElse(null)) {
+        return switch (state.detailPopup().or(state::discussionPopup).orElse(null)) {
             case PullPopup.Title title -> setPopup(title.typed(text.replaceAll("\\R+", " ")));
             case PullPopup.Body body -> bodyEdited(body.with(body.edit().typed(text)));
             // The preview is read-only: Ctrl+P or Esc goes back to the source first
@@ -3821,6 +3824,7 @@ public final class AppModel {
 
     /** Ctrl+S in the composer: nothing to post keeps it open, so the reason shows beside the text it is about. */
     private Effect proposeComment(PullPopup.Compose compose) {
+        if (state.discussionPopup().isPresent()) return discussions.post(compose);
         if (compose.change().isEmpty()) {
             updateDetail(detail -> detail.withNote(Optional.of(Note.refused(compose.nothingToPost()))));
             return Effect.NONE;
@@ -3833,6 +3837,7 @@ public final class AppModel {
 
     /** An edit in the composer: the reason an earlier Ctrl+S gave goes, since the text changed. */
     private Effect typing(PullPopup.Compose compose) {
+        if (state.discussionPopup().isPresent()) return completingEdited(compose);
         updateDetail(detail -> detail.withPopup(Optional.of(compose)).withNote(Optional.empty()));
         return readCompletion();
     }
@@ -3940,7 +3945,10 @@ public final class AppModel {
         }
         RepoWork work = state.open().work();
         Optional<Completion.Choice> chosen = chosenCompletion();
-        Stream.of(work.detail().flatMap(DetailScreen::popup), work.popup())
+        Stream.of(
+                        work.detail().flatMap(DetailScreen::popup),
+                        work.popup(),
+                        work.discussion().flatMap(DiscussionScreen::popup))
                 .flatMap(Optional::stream)
                 .filter(Completing.class::isInstance)
                 .map(Completing.class::cast)
@@ -4022,7 +4030,10 @@ public final class AppModel {
             return false;
         }
         RepoWork work = state.open().work();
-        return Stream.of(work.detail().flatMap(DetailScreen::popup), work.popup())
+        return Stream.of(
+                        work.detail().flatMap(DetailScreen::popup),
+                        work.popup(),
+                        work.discussion().flatMap(DiscussionScreen::popup))
                 .flatMap(Optional::stream)
                 .filter(Completing.class::isInstance)
                 .map(Completing.class::cast)
@@ -6405,6 +6416,7 @@ public final class AppModel {
     }
 
     private Effect setPopup(Optional<? extends PullPopup> popup) {
+        if (state.discussionPopup().isPresent()) return discussions.popup(popup.map(PullPopup.class::cast));
         updateDetail(detail -> detail.withPopup(popup.map(PullPopup.class::cast)));
         return Effect.NONE;
     }

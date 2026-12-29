@@ -151,6 +151,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `+` | React to the description, comment or reply, including in the reader. Space toggles a reaction, Enter reviews the changes and Enter again confirms |
 | `u` | Upvote the selected discussion entry or remove your upvote. Enter confirms |
 | `W` | Subscribe to the discussion or unsubscribe. Enter confirms |
+| `c` `R` | Comment on a discussion or reply to the selected entry. Ctrl+P previews, Ctrl+S reviews and Enter posts |
 | `J` | In a discussion or its reader, follow mentions and links to issues, pull requests, repositories and discussions |
 | `Enter` | Discussions tab: open the [discussion](features.md#discussions). In a discussion: read the description, the comment or the reply under the cursor in full, where `Tab` chooses a link |
 | `w` | Discussions tab: choose the category to list, or all of them; `Esc` on the tab shows every category again |

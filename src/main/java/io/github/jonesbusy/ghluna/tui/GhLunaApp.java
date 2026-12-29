@@ -903,7 +903,11 @@ public final class GhLunaApp extends ToolkitApp {
                         "gh-luna-discussion-change",
                         () -> read(
                                 () -> changeDiscussion(change),
-                                result -> model.discussions().changed(change.requestId(), result),
+                                result -> {
+                                    if (result instanceof DiscussionOperation.Refresh refresh)
+                                        run(model.discussions().refreshAfter(change.requestId(), refresh));
+                                    else model.discussions().changed(change.requestId(), result);
+                                },
                                 message -> model.discussions().failed(change.requestId(), message)));
             case AppModel.Effect.LoadDiscussion load -> background("gh-luna-discussion", () -> loadDiscussion(load));
             case AppModel.Effect.LoadMoreDiscussions load ->
@@ -2671,6 +2675,9 @@ public final class GhLunaApp extends ToolkitApp {
     /** A discussion, reported as its comments arrive. */
     private DiscussionOperation.Result changeDiscussion(AppModel.Effect.RunDiscussion change) throws IOException {
         return switch (change.operation()) {
+            case DiscussionOperation.Post post ->
+                new DiscussionOperation.Refresh(
+                        Optional.of(discussions.comment(post.discussionId(), post.body(), post.parent())));
             case DiscussionOperation.React react -> {
                 var diff = react.change();
                 pulls.react(diff.subjectId(), diff.added(), diff.removed());

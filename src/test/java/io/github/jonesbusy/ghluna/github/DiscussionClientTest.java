@@ -442,4 +442,13 @@ class DiscussionClientTest extends FakeGitHub {
             assertEquals("DC_1", variables(bodies.size() - 1).path("id").asText());
         }
     }
+
+    @Test
+    void commentSendsTheParentOnlyForAReply() throws IOException {
+        reply("POST", "/graphql", 200, "{\"data\":{\"addDiscussionComment\":{\"comment\":{\"id\":\"DC_1\"}}}}");
+        assertEquals("DC_1", client().comment("D_1", "Hello", Optional.empty()));
+        assertFalse(variables(0).path("input").has("replyToId"));
+        client().comment("D_1", "Hello", Optional.of("parent"));
+        assertEquals("parent", variables(1).path("input").path("replyToId").asText());
+    }
 }
