@@ -286,7 +286,7 @@ class DashboardBulkTest {
     }
 
     @Test
-    void anApprovalKeepsTheMarksAndSaysSo() {
+    void anApprovedPullRequestIsUnmarkedAndTheNoteSaysSo() {
         AppModel model = dashboard();
         selectPull(model, 42);
         model.update(Command.MARK);
@@ -297,7 +297,7 @@ class DashboardBulkTest {
         model.onBulkDone(new BulkResult(
                 run, PullOperation.APPROVE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Approved #42"))));
 
-        assertEquals(List.of(42), marked(model));
+        assertEquals(List.of(), marked(model));
         Note note = model.state().dashboard().bulk().note().orElseThrow();
         assertTrue(note.ok());
         assertEquals("1 of 1 pull requests approved.", note.text());
@@ -320,7 +320,6 @@ class DashboardBulkTest {
 
         assertEquals(Screen.DASHBOARD, model.state().screen());
         assertTrue(model.state().dashboard().bulk().note().isEmpty());
-        assertEquals(List.of(42), marked(model), "the marks stay");
         String frame = Frames.toPlainText(Frames.render(
                 new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 100, 30), 100, 30));
         assertFalse(frame.contains("approved"), frame);
@@ -347,6 +346,23 @@ class DashboardBulkTest {
         assertEquals(
                 "1 of 1 pull requests approved.",
                 model.state().dashboard().bulk().note().orElseThrow().text());
+    }
+
+    @Test
+    void aPullRequestMarkedWhileTheChangeRunsStaysMarked() {
+        AppModel model = dashboard();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        model.update(Command.APPROVE);
+        long run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN))
+                .requestId();
+        selectPull(model, 43);
+        model.update(Command.MARK);
+
+        model.onBulkDone(new BulkResult(
+                run, PullOperation.APPROVE, List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Approved #42"))));
+
+        assertEquals(List.of(43), marked(model));
     }
 
     @Test

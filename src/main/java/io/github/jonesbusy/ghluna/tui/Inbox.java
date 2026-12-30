@@ -324,8 +324,9 @@ public record Inbox(
     }
 
     /**
-     * After a run: threads marked done leave the list and the marks, and so do threads marked read when only unread ones
-     * are listed; otherwise they show as read. The summary goes in the note.
+     * After a run: threads marked done leave the list, and so do threads marked read when only unread ones are listed;
+     * otherwise they show as read. The threads it changed are unmarked and a failed one stays marked to try again. The
+     * summary goes in the note.
      */
     Inbox applied(InboxResult result, Note summary) {
         Optional<Notification> before = selected();
@@ -341,8 +342,9 @@ public record Inbox(
         };
         List<Notification> next =
                 allRows().stream().map(after).flatMap(Optional::stream).toList();
-        List<Notification> marks =
-                triage.marked().stream().map(after).flatMap(Optional::stream).toList();
+        List<Notification> marks = triage.marked().stream()
+                .filter(thread -> !result.succeeded(thread.id()))
+                .toList();
         Inbox changed = new Inbox(
                 requestId,
                 threads.map(_ -> next),

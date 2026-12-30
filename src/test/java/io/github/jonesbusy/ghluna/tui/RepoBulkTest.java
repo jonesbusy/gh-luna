@@ -1,7 +1,9 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -11,6 +13,7 @@ import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -206,7 +209,7 @@ class RepoBulkTest {
     }
 
     @Test
-    void assignmentResultKeepsMarksAndReportsTheOutcome() {
+    void anAssignmentUnmarksThePullRequestAndReportsTheOutcome() {
         AppModel model = pulls();
         selectPull(model, 42);
         model.update(Command.MARK);
@@ -219,10 +222,69 @@ class RepoBulkTest {
                 PullOperation.ASSIGN,
                 List.of(new BulkResult.Outcome(GH_LUNA, 42, true, "Assigned #42"))));
 
-        assertEquals(List.of(42), marked(model));
+        assertEquals(List.of(), marked(model));
         assertEquals(
                 "1 of 1 items assigned to you.",
                 model.state().open().work().bulk().note().orElseThrow().text());
+    }
+
+    /** Marks 42 and 43, then gives them the label {@code ui}; 43 fails when {@code secondOk} is false. */
+    private static AppModel labelled(boolean secondOk) {
+        AppModel model = pulls();
+        selectPull(model, 42);
+        model.update(Command.MARK);
+        selectPull(model, 43);
+        model.update(Command.MARK);
+        Effect.LoadLabels load = assertInstanceOf(Effect.LoadLabels.class, model.update(Command.EDIT_LABELS));
+        model.onLabels(load.requestId(), List.of("ui"), Map.of());
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        assertEquals(PullOperation.RELABEL, run.operation());
+        assertEquals(List.of(42, 43), marked(model), "the marks stay until the answer");
+        model.onBulkDone(
+                new BulkResult(
+                        run.requestId(),
+                        PullOperation.RELABEL,
+                        List.of(
+                                new BulkResult.Outcome(GH_LUNA, 42, true, "Changed the labels of #42"),
+                                new BulkResult.Outcome(GH_LUNA, 43, secondOk, "Not Found"))),
+                run.labels());
+        return model;
+    }
+
+    private static boolean escGoesBack(AppModel model) {
+        return new AppView(Theme.MONO, "1.2.3", TestClock.FIXED)
+                .hintsFor(model.state()).stream()
+                        .anyMatch(
+                                hint -> hint.key().equals("esc") && hint.label().startsWith("back to "));
+    }
+
+    @Test
+    void labelledPullRequestsAreUnmarkedAndEscLeavesTheRepositoryAtOnce() {
+        AppModel model = labelled(true);
+
+        assertEquals(List.of(), marked(model));
+        assertTrue(model.state().open().work().bulk().note().orElseThrow().ok(), "the summary shows");
+        assertTrue(escGoesBack(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertNotEquals(Screen.REPOSITORY, model.state().screen());
+        assertTrue(model.state().open().work().bulk().note().isEmpty(), "the summary goes with the tab");
+    }
+
+    @Test
+    void aPullRequestWhoseLabelsFailedStaysMarkedAndEscClearsItFirst() {
+        AppModel model = labelled(false);
+
+        assertEquals(List.of(43), marked(model));
+        assertFalse(escGoesBack(model));
+
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(List.of(), marked(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertNotEquals(Screen.REPOSITORY, model.state().screen());
     }
 
     @Test

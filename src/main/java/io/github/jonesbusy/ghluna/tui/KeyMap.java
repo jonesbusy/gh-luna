@@ -1664,7 +1664,7 @@ public final class KeyMap {
     }
 
     /**
-     * As above. {@code escClears} is whether Esc first clears the marks or the last bulk note rather than going back.
+     * As above. {@code escClears} is whether Esc first clears the marks or a failed bulk note rather than going back.
      */
     public static List<Hint> repositoryTabHints(
             Section section,

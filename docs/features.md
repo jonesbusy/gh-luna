@@ -145,7 +145,8 @@ the background.
   the filter shows, or unmarks them when all are marked, and keeps the marks made under another filter. A thread marked done leaves
   the inbox until something new happens on it; gh-luna cannot bring it back, the inbox on GitHub can. A thread marked
   read leaves the list too while only unread threads are listed. After a thread is marked read or done, the inbox is
-  read again, so the list matches GitHub's. The line that counts what a change did goes when you leave the inbox.
+  read again, so the list matches GitHub's. The threads a change succeeded on are unmarked; a failed one stays marked to try
+  again. The line that counts what a change did goes when you leave the inbox.
 - **Read and unread:** the inbox lists read threads too at first, as GitHub's does, and its tile counts the unread
   ones. `c` lists unread threads only (the tile is then called *Unread*), and `c` again lists the read ones too. A
   thread marked done is never listed. `I` is the only key that marks a thread read. `/` filters and `S` sorts, see
@@ -1444,8 +1445,11 @@ marks.
   on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
   pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
   takes a while to see a change, so `r` can briefly show the old rows again.
+- **Marks after a change:** once a change ends, the items it succeeded on are unmarked. A failed one stays marked, so
+  the same key tries again on just those. Cancelling a proposal with `Esc` keeps the marks.
 - **The summary:** the line above the list counts what a change did once it ends. It stays until `Esc` or until you
-  leave the screen (open an item, switch tab, or go to another screen). A change still running when you leave reports
+  leave the screen (open an item, switch tab, or go to another screen). On a repository tab, `Esc` leaves at once when
+  nothing failed and nothing is marked. A change still running when you leave reports
   there when you come back.
 
 ## Coding agents
