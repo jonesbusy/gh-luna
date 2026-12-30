@@ -908,4 +908,26 @@ class DiscussionScreenTest {
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(12, screen(model).number());
     }
+
+    @Test
+    void theAuthorOfTheEntryOpensInBothViews() {
+        AppModel model = onDiscussion();
+        for (Command move : List.of(Command.HOME, Command.END)) {
+            model.update(move);
+            String author = screen(model).selected().orElseThrow().comment().author();
+            for (boolean reader : List.of(false, true)) {
+                if (reader) model.update(Command.OPEN);
+                assertTrue(AppView.hintsFor(model.state()).contains(KeyMap.AUTHOR_HINT));
+                var open = model.state().open();
+                assertEquals(
+                        author,
+                        assertInstanceOf(Effect.LoadProfile.class, model.update(Command.AUTHOR))
+                                .login());
+                model.update(Command.CLOSE_OVERLAY);
+                assertEquals(open, model.state().open());
+                assertEquals(reader, model.state().reader().isPresent());
+            }
+            model.update(Command.CLOSE_OVERLAY);
+        }
+    }
 }

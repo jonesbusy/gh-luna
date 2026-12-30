@@ -2035,6 +2035,35 @@ public final class AppModel {
         return profiles.show(nextId(), url.substring(url.lastIndexOf("/") + 1));
     }
 
+    /** The key @ on a pull request or an issue: the author of the description or the comment under the cursor. */
+    private Effect openSelectedAuthor() {
+        DetailScreen detail = state.open().work().detail().orElseThrow();
+        List<Comment> rows = detail.conversation();
+        if (rows.isEmpty() || detail.proposed().isPresent()) {
+            return Effect.NONE;
+        }
+        return openAuthor(rows.get(detail.clampedCursor()).author());
+    }
+
+    /** The profile of who wrote an entry of a conversation; Esc comes back to the entry, or to the reader. */
+    private Effect openAuthor(String author) {
+        if (!ProfileModel.profiled(author)) {
+            return refuseInConversation((author.isBlank() ? "ghost" : author) + " has no profile");
+        }
+        return movedOnFromReference() ? refuseInConversation(WAIT) : profiles.show(nextId(), author);
+    }
+
+    private Effect refuseInConversation(String reason) {
+        Optional<Note> note = Optional.of(Note.refused(reason));
+        RepoWork work = state.open().work();
+        if (work.detail().isPresent()) {
+            updateDetail(current -> current.withNote(note));
+        } else {
+            setOpen(state.open().withWork(work.withDiscussion(work.discussion().map(screen -> screen.withNote(note)))));
+        }
+        return Effect.NONE;
+    }
+
     private record PendingDiscussion(long id, int number, Optional<String> focus, Optional<String> title) {}
 
     private Effect fromHome(RepoRef repo, int number, Optional<String> title, Screen home) {
@@ -2922,6 +2951,13 @@ public final class AppModel {
                                 state.open().textLinks()))))
                         .orElse(Effect.NONE);
             }
+            if (command == Command.AUTHOR) {
+                return discussion
+                        .get()
+                        .selected()
+                        .map(entry -> openAuthor(entry.comment().author()))
+                        .orElse(Effect.NONE);
+            }
             Optional<Effect> handled = discussions.discussionCommand(discussion.get(), command, pageRows);
             if (handled.isPresent()) {
                 return handled.get();
@@ -3123,6 +3159,7 @@ public final class AppModel {
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
             }
             case LINKED -> popupAllowed() ? openLinked() : openListedSession();
+            case AUTHOR -> popupAllowed() ? openSelectedAuthor() : Effect.NONE;
             case RELATIONS -> {
                 if (popupAllowed() && (issueOpen() || pullOpen())) {
                     yield openRelations();
@@ -3297,6 +3334,7 @@ public final class AppModel {
             // The lock is on the whole conversation: offered on the description, as H is on a comment
             case LOCK -> reader.description() && popupAllowed() ? lockOrUnlock() : Effect.NONE;
             case LINKED -> openReaderLinks(reader, links);
+            case AUTHOR -> openAuthor(reader.comment().author());
             default -> Effect.NONE;
         };
     }

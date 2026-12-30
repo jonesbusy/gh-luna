@@ -271,6 +271,7 @@ Then:
 | `o` / `O` | Open link / copy it |
 | `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |
 | `J` | Pull request or issue: its agent sessions, linked items and mentions, including people. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues and pull requests it links to |
+| `@` | Pull request, issue or discussion: the profile of the author of the entry under the cursor or in the reader |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |
 
@@ -305,6 +306,8 @@ gh-luna --repo owner/name  # open one repository
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
 Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
+
+Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
 `J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 

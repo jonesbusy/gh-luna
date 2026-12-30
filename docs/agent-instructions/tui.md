@@ -621,3 +621,5 @@
 ## Profiles
 
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
+
+`@` opens the author of an entry of a conversation (`AppModel.openAuthor`), from the row or the reader. `ProfileModel.profiled` says who has a profile, for the key and for its hint. `J` stays for what the text links to, so a lone link opens at once.

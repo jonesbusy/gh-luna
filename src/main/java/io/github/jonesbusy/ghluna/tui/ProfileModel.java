@@ -19,6 +19,11 @@ import java.util.Optional;
 final class ProfileModel {
     static final String READING = "Reading profile…";
 
+    /** Whether GitHub has a profile for {@code author}: a bot and a deleted account have none. */
+    static boolean profiled(String author) {
+        return !author.isBlank() && !author.endsWith("[bot]") && !author.equalsIgnoreCase("ghost");
+    }
+
     record Destination(String name, AppState.Screen screen) {}
 
     record Step(AppState state, Page page, AppState.Screen destination) {}

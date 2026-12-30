@@ -97,6 +97,8 @@ public sealed interface Action {
         VIEW_DIFF,
         /** J: on a pull request, the issues it closes; on an issue, the pull requests that close it. */
         LINKED,
+        /** The key @: the profile of who wrote the description, the comment or the reply under the cursor, or in the reader. */
+        AUTHOR,
         /** K: on an issue, its parent, sub-issues and dependencies; on a pull request, the issues it closes. */
         RELATIONS,
         /** C: every check of a pull request's head commit, and the log of a GitHub Actions job among them. */

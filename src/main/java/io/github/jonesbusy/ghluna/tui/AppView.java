@@ -4246,7 +4246,11 @@ public final class AppView {
         boolean stacked = idle
                 && detail instanceof PullScreen pull
                 && pull.head().flatMap(PullRequest::stack).isPresent();
-        return KeyMap.withStack(
+        List<Comment> rows = detail.conversation();
+        boolean author = idle
+                && !rows.isEmpty()
+                && ProfileModel.profiled(rows.get(detail.clampedCursor()).author());
+        List<KeyMap.Hint> shown = KeyMap.withStack(
                 KeyMap.withLinked(
                         KeyMap.withSubscription(KeyMap.withLock(hints, lock, onDescription(detail)), subscription),
                         linked,
@@ -4254,6 +4258,7 @@ public final class AppView {
                                 .map(AppView::backName)
                                 .or(() -> detail.left().flatMap(AppView::leftName))),
                 stacked);
+        return KeyMap.withAuthor(shown, author);
     }
 
     private static boolean onSession(AppState state, DetailScreen detail) {
@@ -6238,10 +6243,11 @@ public final class AppView {
      */
     private static List<KeyMap.Hint> withReaderLinks(
             List<KeyMap.Hint> hints, AppState.Reader reader, AppState.OpenRepo open, int width) {
+        boolean author = ProfileModel.profiled(reader.comment().author());
         List<CommentText.Link> links = CommentText.links(
                 CommentText.layout(reader.comment().body(), readerTextWidth(width), open.textLinks()));
         if (links.isEmpty()) {
-            return hints;
+            return KeyMap.withAuthor(hints, author);
         }
         List<KeyMap.Hint> shown = new ArrayList<>(hints);
         List<KeyMap.Hint> added = new ArrayList<>(List.of(new KeyMap.Hint("tab", "link")));
@@ -6279,7 +6285,7 @@ public final class AppView {
         if (items) {
             shown.add(Math.max(0, shown.size() - 2), KeyMap.TEXT_LINKS_HINT);
         }
-        return List.copyOf(shown);
+        return KeyMap.withAuthor(List.copyOf(shown), author);
     }
 
     /**
