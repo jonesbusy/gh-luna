@@ -247,6 +247,10 @@ searches, and once you changed an item in gh-luna, choosing another context asks
 search are still read again. The search limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
 
+## Discarding changes
+
+`Delete` in the overview always asks for confirmation. No configuration setting skips this step.
+
 ## Worktrees
 
 The worktrees gh-luna creates, with `a` on [`Y`](features.md#local-clones) or for a

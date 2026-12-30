@@ -819,6 +819,21 @@ public final class GhLunaApp extends ToolkitApp {
                 editing = edit;
                 quit();
             }
+            case AppModel.Effect.Discard discard ->
+                background("gh-luna-discard", () -> {
+                    try {
+                        git.discard(
+                                discard.checkout(),
+                                discard.plan().status(),
+                                discard.plan().paths());
+                        post(() -> run(model.onDiscarded(
+                                discard.requestId(), new AppState.OpenRepo.Note(true, "Changes discarded"))));
+                    } catch (IOException | RuntimeException failure) {
+                        String message = "Discard failed: " + messageOf(failure);
+                        post(() ->
+                                run(model.onDiscarded(discard.requestId(), AppState.OpenRepo.Note.refused(message))));
+                    }
+                });
             case AppModel.Effect.CommitChanges commit -> background("gh-luna-commit", () -> commit(commit));
             case AppModel.Effect.LoadPullForm load -> background("gh-luna-pull-form", () -> loadPullForm(load));
             case AppModel.Effect.CreatePull create -> background("gh-luna-new-pull", () -> createPull(create));

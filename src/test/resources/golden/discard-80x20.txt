@@ -1,0 +1,20 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    feat/x, up to date with origin/feat/x                              │
+│ Changes   1 changed file, 1 untracked file, not committed                    │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ ╭ Discard changes? ────────────────────────────────────────────────────────╮ │
+│ │ This cannot be undone.                                                   │ │
+│ │ Delete src/App.java                                                      │ │
+│ │ enter discard 1 file · esc cancel                                        │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/ •                                                                     │
+│ README.md M                                                                  │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ 1 changed file, 1 untracked file: commit them (C) or stash them (z) to pull
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

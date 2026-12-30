@@ -9,6 +9,7 @@ import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
+import io.github.jonesbusy.ghluna.git.FileChange;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -1220,6 +1221,8 @@ public final class AppModel {
                 choices = choices.stream().map(List::copyOf).toList();
             }
         }
+
+        record Discard(long requestId, Path checkout, RepoPopup.Discard plan) implements Effect {}
 
         /**
          * Commits {@code paths} of the clone, or every change when empty, after the user confirmed it. Reported through
@@ -3067,7 +3070,8 @@ public final class AppModel {
             case SORT -> popupAllowed() && pullOpen() ? openStack() : sort();
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
-            case DELETE, SAVE, PREVIEW, SAVED_REPLIES, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
+            case DELETE -> onOverview() ? offerDiscard() : Effect.NONE;
+            case SAVE, PREVIEW, SAVED_REPLIES, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -10761,6 +10765,54 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    private Effect offerDiscard() {
+        OpenRepo open = state.open();
+        List<String> paths = open.work().files().selectedChanges(changedPaths());
+        if (paths.isEmpty()) return Effect.NONE;
+        GitStatus git = open.git().orElseThrow();
+        Optional<String> refusal = RepoPlan.cloneRefusal(open);
+        if (paths.stream().anyMatch(path -> git.files().get(path) == FileChange.CONFLICTED)) {
+            refusal = Optional.of("Finish or abort the merge before discarding conflicts");
+        }
+        if (refusal.isPresent()) {
+            setOpen(open.withNote(Optional.of(Note.refused(refusal.get()))));
+            return Effect.NONE;
+        }
+        return setRepoPopup(new RepoPopup.Discard(git, paths, 0, Optional.empty()));
+    }
+
+    private Effect discardCommand(RepoPopup.Discard plan, Command command) {
+        if (command == Command.QUIT) return Effect.QUIT;
+        if (plan.running().isPresent()) return Effect.NONE;
+        if (command == Command.CLOSE_OVERLAY) return setRepoPopup(Optional.empty());
+        if (command == Command.OPEN && RepoPlan.cloneRefusal(state.open()).isEmpty()) {
+            long id = nextId();
+            setRepoPopup(new RepoPopup.Discard(plan.status(), plan.paths(), plan.offset(), Optional.of(id)));
+            return new Effect.Discard(id, state.open().path().orElseThrow(), plan);
+        }
+        int delta = switch (command) {
+            case MOVE_DOWN -> 1;
+            case MOVE_UP -> -1;
+            default -> 0;
+        };
+        return setRepoPopup(new RepoPopup.Discard(
+                plan.status(),
+                plan.paths(),
+                Math.clamp(plan.offset() + delta, 0, plan.last(height)),
+                Optional.empty()));
+    }
+
+    public Effect onDiscarded(long id, Note note) {
+        OpenRepo open = state.open();
+        if (open == null
+                || !(open.work().popup().orElse(null) instanceof RepoPopup.Discard plan)
+                || plan.running().filter(request -> request == id).isEmpty()) return Effect.NONE;
+        RepoWork work = open.work().withPopup(Optional.empty());
+        if (note.ok()) work = work.withFiles(work.files().unmarked(plan.paths()));
+        setOpen(open.withWork(work).withNote(Optional.of(note)));
+        return isBusy(state.open()) ? Effect.NONE : reloadClone();
+    }
+
     /** C on the overview: the commit form, for the marked files or, with none marked, every change. */
     private Effect openCommit() {
         OpenRepo open = state.open();
@@ -11337,7 +11389,8 @@ public final class AppModel {
             case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
             case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
             case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
-            case RepoPopup.Commit _,
+            case RepoPopup.Discard _,
+                    RepoPopup.Commit _,
                     RepoPopup.ReleaseBase _,
                     RepoPopup.ReleasePage _,
                     RepoPopup.Rerun _,
@@ -11365,6 +11418,7 @@ public final class AppModel {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
             case RepoPopup.Changes changes -> localDiffCommand(changes, command);
+            case RepoPopup.Discard plan -> discardCommand(plan, command);
             case RepoPopup.Commit commit -> commitCommand(commit, command);
             case RepoPopup.NewPull pull -> newPullCommand(pull, command);
             case RepoPopup.NewIssue issue -> newIssueCommand(issue, command);
