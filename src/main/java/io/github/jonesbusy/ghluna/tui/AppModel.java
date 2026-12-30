@@ -2458,8 +2458,10 @@ public final class AppModel {
             setTextLinks(Optional.empty());
             return openPerson(row.url());
         }
-        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing) {
-            setTextLinks(Optional.empty());
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            if (showing.links().list().isPresent()) {
+                setTextLinks(Optional.empty());
+            }
             return row.item()
                     .map(item -> agents.openFromConversation(row.reference(), item.kind()))
                     .orElseGet(() -> agents.askInConversation(row.reference()));
@@ -9248,9 +9250,9 @@ public final class AppModel {
             return dashboard.withRelabelled(relabelled(result, labels));
         }
         if (result.operation() == PullOperation.REASSIGN) {
-            Dashboard changed = dashboard.withRelabelled(reassigned(result, labels));
+            Dashboard changed = dashboard;
             if (login.isEmpty()) {
-                return changed;
+                return changed.withRelabelled(reassigned(result, labels));
             }
             // The user's own place in the assigned tile follows the logins chosen, as i and u move it
             boolean mine = labels.stream().anyMatch(login.get()::equalsIgnoreCase);
@@ -9263,7 +9265,8 @@ public final class AppModel {
                             mine ? PullOperation.ASSIGN : PullOperation.UNASSIGN);
                 }
             }
-            return changed;
+            // Include rows that just joined from the repository.
+            return changed.withRelabelled(reassigned(result, labels));
         }
         if (isDraftChange(result.operation())) {
             return dashboard.withRelabelled(redrafted(result));
@@ -11982,12 +11985,16 @@ public final class AppModel {
 
     /** What a search found past the commits read, for the list that asked: on screen, or under the clone's commits. */
     public Effect onCommitsFound(long requestId, GitLog found) {
+        boolean visible =
+                shownHistory().filter(history -> searches(history, requestId)).isPresent();
         updateSearch(
                 requestId,
                 log -> log.withNames(found.names())
                         .searching(search -> search.found(requestId, found.commits(), found.more())));
-        return state.open() != null && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
-                ? checkRollups(history.shown(), found.commits())
+        return visible
+                ? shownHistory()
+                        .map(history -> checkRollups(history.shown(), found.commits()))
+                        .orElse(Effect.NONE)
                 : Effect.NONE;
     }
 
@@ -12543,8 +12550,9 @@ public final class AppModel {
 
     /** Older commits of the comparison, oldest first, for the read the cursor asked. */
     public Effect onCompareCommits(long requestId, List<Commit> page) {
+        int before = shownCompare().map(compare -> compare.read().size()).orElse(0);
         return updateCompareRead(requestId, compare -> compare.withOlder(page))
-                .map(compare -> checkRollups(compare.commits(), page))
+                .map(compare -> appendedChecks(compare.commits(), before))
                 .orElse(Effect.NONE);
     }
 
@@ -13034,11 +13042,10 @@ public final class AppModel {
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
     public Effect onHistory(long requestId, CommitClient.CommitPage page) {
+        int before = shownHistory().map(history -> history.read().size()).orElse(0);
         Optional<RepoPopup.History> shown = updateHistory(requestId, history -> history.withPage(page));
         return Effect.all(
-                shown.map(history -> checkRollups(history.commits(), page.commits()))
-                        .orElse(Effect.NONE),
-                readTags());
+                shown.map(history -> appendedChecks(history.commits(), before)).orElse(Effect.NONE), readTags());
     }
 
     /** The first page of the tags, asked once the history has commits to name them on. */
@@ -13070,6 +13077,18 @@ public final class AppModel {
 
     public void onHistoryFailure(long requestId, String message) {
         updateHistory(requestId, history -> history.withFailure(message));
+    }
+
+    private Optional<RepoPopup.History> shownHistory() {
+        return state.open() != null && state.open().work().popup().orElse(null) instanceof RepoPopup.History history
+                ? Optional.of(history)
+                : Optional.empty();
+    }
+
+    // Overlapping pages may repeat commits whose checks are still in flight.
+    private Effect appendedChecks(PullPopup.Commits list, int before) {
+        List<Commit> all = list.commits().orElseThrow();
+        return checkRollups(list, all.subList(before, all.size()));
     }
 
     private Optional<RepoPopup.History> updateHistory(long requestId, UnaryOperator<RepoPopup.History> change) {

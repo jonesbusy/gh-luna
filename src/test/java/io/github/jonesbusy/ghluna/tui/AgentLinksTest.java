@@ -354,6 +354,7 @@ class AgentLinksTest {
 
         Effect.ResolveReference asked = resolving(model.update(Command.LINKED));
         assertEquals(1234, asked.number());
+        assertEquals(Effect.NONE, model.update(Command.LINKED), "the same jump is pending");
         model.onReference(asked.requestId(), WorkItem.Kind.PULL_REQUEST);
         assertEquals(1234, model.state().open().work().pull().orElseThrow().number());
         model.update(Command.CLOSE_OVERLAY);
@@ -367,5 +368,16 @@ class AgentLinksTest {
                 List.of("https://github.com/quarkusio/quarkus/issues/34"),
                 links(model).stream().map(CommentText.Link::target).toList());
         assertEquals(List.of(), CommentText.mentions("See `#12`", "octocat/gh-luna"), "GitHub links none in code");
+    }
+
+    @Test
+    void openingTheLinksListCancelsAnEarlierJump() {
+        AppModel model = answered(ANSWER);
+        model.update(Command.NEXT_LINK);
+        var asked = resolving(model.update(Command.OPEN));
+        model.update(Command.LINKED);
+        assertTrue(showing(model).links().list().isPresent());
+        assertEquals(Effect.NONE, model.onReference(asked.requestId(), WorkItem.Kind.ISSUE));
+        assertTrue(showing(model).links().list().isPresent());
     }
 }

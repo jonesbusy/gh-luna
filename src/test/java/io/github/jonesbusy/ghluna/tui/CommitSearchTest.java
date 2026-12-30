@@ -398,4 +398,14 @@ class CommitSearchTest {
         model.onCommitsFound(search.requestId(), found(false, OLD_FIX));
         ScreensGoldenTest.assertGolden("history-search-found-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void aSearchClosedBeforeItsAnswerDoesNotAskForChecks() {
+        AppModel model = history(true);
+        model.update(Command.START_FILTER);
+        type(model, "crash");
+        var search = Effects.find(model.update(Command.OPEN), Effect.SearchCommits.class);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Effect.NONE, model.onCommitsFound(search.requestId(), found(false, COMMITS.getFirst())));
+    }
 }

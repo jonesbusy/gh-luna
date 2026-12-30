@@ -711,7 +711,7 @@ public sealed interface AgentPopup {
                 next.note = Optional.empty();
                 next.removal = Optional.empty();
                 next.worktree = WorktreeChoice.KEEP;
-                next.links = links.withList(Optional.empty()).withAsked(Optional.empty());
+                next.links = links.withList(Optional.empty());
             });
         }
     }

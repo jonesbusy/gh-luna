@@ -468,7 +468,7 @@ public record Dashboard(
      * catches up.
      */
     public Dashboard withRelabelled(UnaryOperator<WorkItem> change) {
-        return mapped(change).edited();
+        return mapped(change).anchoredTo(this).edited();
     }
 
     private Dashboard mapped(UnaryOperator<WorkItem> change) {

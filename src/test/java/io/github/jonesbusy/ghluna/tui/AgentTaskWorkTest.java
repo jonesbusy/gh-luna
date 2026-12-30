@@ -270,4 +270,26 @@ class AgentTaskWorkTest {
                         WORK.files()));
         assertGolden("agent-work-unknown-start-80x24.txt", model, 80, 24);
     }
+
+    @Test
+    void writeConversationShowsWorkKeysAndEscInsideThePopup() {
+        AppModel model = conversation();
+        assertWorkKeys(model);
+        model.update(Command.DELETE);
+        assertTrue(assertInstanceOf(AgentPopup.Showing.class, popup(model))
+                .removal()
+                .isPresent());
+        assertWorkKeys(model);
+    }
+
+    private static void assertWorkKeys(AppModel model) {
+        String frame = ScreensGoldenTest.frame(model, 80, 24);
+        assertTrue(
+                frame.lines()
+                        .anyMatch(line -> line.contains("diff")
+                                && line.contains("commits")
+                                && line.contains("esc")
+                                && line.contains("│")),
+                frame);
+    }
 }

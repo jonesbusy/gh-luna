@@ -281,7 +281,10 @@ class BranchHistoryTest {
         AppModel model = withHistory(commits(0, 3), true);
         Effect.LoadHistory next = assertInstanceOf(Effect.LoadHistory.class, model.update(Command.END));
 
-        model.onHistory(next.requestId(), new CommitClient.CommitPage(commits(2, 3), false));
+        var checks = assertInstanceOf(
+                Effect.LoadCheckRollups.class,
+                model.onHistory(next.requestId(), new CommitClient.CommitPage(commits(2, 3), false)));
+        assertEquals(2, checks.shas().size());
 
         assertEquals(commits(0, 5), history(model).commits().commits().orElseThrow());
     }
