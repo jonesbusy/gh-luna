@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
+import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -97,6 +98,7 @@ public sealed interface RepoPopup
                 RepoPopup.Categories,
                 RepoPopup.Run,
                 RepoPopup.Branches,
+                RepoPopup.Rewrite,
                 RepoPopup.Discard,
                 RepoPopup.Commit,
                 RepoPopup.NewPull,
@@ -4081,6 +4083,7 @@ public sealed interface RepoPopup
 
     /** Where the keys go in a form of a title and a text: the commit message, or a new pull request. */
     enum Field {
+        AMEND,
         TITLE,
         BODY,
         /** The repository a new pull request goes to: ← and → switch it. */
@@ -4144,6 +4147,8 @@ public sealed interface RepoPopup
         }
     }
 
+    record Rewrite(long id, Optional<Git.Lease> lease, int offset, boolean pushing) implements RepoPopup {}
+
     record Discard(GitStatus status, List<String> paths, int offset, Optional<Long> running) implements RepoPopup {
         int last(int height) {
             return Math.max(0, paths.size() - Math.max(1, height - 6));
@@ -4168,7 +4173,9 @@ public sealed interface RepoPopup
             Field focus,
             boolean proposed,
             Optional<Long> running,
-            Optional<String> note)
+            Optional<String> note,
+            Optional<Git.Head> amend,
+            Message draft)
             implements RepoPopup {
 
         public Commit {
@@ -4177,7 +4184,16 @@ public sealed interface RepoPopup
 
         static Commit of(String branch, List<String> paths, int changed) {
             return new Commit(
-                    branch, paths, changed, Message.of("", ""), Field.TITLE, false, Optional.empty(), Optional.empty());
+                    branch,
+                    paths,
+                    changed,
+                    Message.of("", ""),
+                    Field.TITLE,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Message.of("", ""));
         }
 
         /** Whether the editor takes the keys as text: not while the confirmation or the commit waits. */
@@ -4191,23 +4207,44 @@ public sealed interface RepoPopup
         }
 
         Commit withMessage(Message value) {
-            return new Commit(branch, paths, changed, value, focus, false, running, Optional.empty());
+            return new Commit(branch, paths, changed, value, focus, false, running, Optional.empty(), amend, draft);
         }
 
         Commit focused(Field value) {
-            return new Commit(branch, paths, changed, message, value, false, running, Optional.empty());
+            return new Commit(branch, paths, changed, message, value, false, running, Optional.empty(), amend, draft);
         }
 
         Commit withProposed(boolean value) {
-            return new Commit(branch, paths, changed, message, focus, value, running, Optional.empty());
+            return new Commit(branch, paths, changed, message, focus, value, running, Optional.empty(), amend, draft);
         }
 
         Commit started(long id) {
-            return new Commit(branch, paths, changed, message, focus, false, Optional.of(id), Optional.empty());
+            return new Commit(
+                    branch, paths, changed, message, focus, false, Optional.of(id), Optional.empty(), amend, draft);
         }
 
         Commit withNote(String value) {
-            return new Commit(branch, paths, changed, message, focus, false, Optional.empty(), Optional.of(value));
+            return new Commit(
+                    branch, paths, changed, message, focus, false, Optional.empty(), Optional.of(value), amend, draft);
+        }
+
+        Commit toggled(Optional<Git.Head> head) {
+            Message next = head.map(h -> {
+                        String[] parts = h.message().split("\n", 2);
+                        return Message.of(parts[0], parts.length == 2 ? parts[1].strip() : "");
+                    })
+                    .orElse(draft);
+            return new Commit(
+                    branch,
+                    paths,
+                    changed,
+                    next,
+                    Field.AMEND,
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    head,
+                    head.isPresent() ? message : draft);
         }
     }
 

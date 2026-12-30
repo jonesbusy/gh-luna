@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
@@ -143,13 +144,55 @@ class LocalGitFlowTest {
     }
 
     @Test
-    void aCleanCloneHasNothingToCommit() {
+    void cleanCloneCanAmendOnlyTheMessage() throws Exception {
         AppModel model = CloneFixtures.insideAClone(pushed());
         model.update(Command.CHECKS);
-        assertTrue(model.state().repoPopup().isEmpty());
+        model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        Effect.LoadHead load = assertInstanceOf(Effect.LoadHead.class, model.update(new Action.Type(' ')));
+        model.onAmendHead(
+                load.requestId(), new Git.Head("feat/x", "123456789", "Old title", Optional.of("origin/feat/x")));
+        model.update(Command.SAVE);
         assertEquals(
-                "Nothing to commit: the clone has no change",
-                open(model).note().orElseThrow().text());
+                Optional.of("Nothing to amend"),
+                ((RepoPopup.Commit) model.state().repoPopup().orElseThrow()).note());
+        model.update(Command.NEXT_TAB);
+        type(model, " changed");
+        model.update(Command.SAVE);
+        ScreensGoldenTest.assertGolden("amend-100x24.txt", model, 100, 24);
+        Effect.CommitChanges effect = assertInstanceOf(Effect.CommitChanges.class, model.update(Command.OPEN));
+        assertTrue(effect.paths().isEmpty());
+        assertTrue(effect.amend().isPresent());
+    }
+
+    @Test
+    void leaseNeedsConfirmation() throws Exception {
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("feat/x", Optional.of("origin/feat/x"), 1, 1, 0, 0));
+        Effect.CheckLease check = assertInstanceOf(Effect.CheckLease.class, model.update(Command.PUSH));
+        Git.Lease lease = new Git.Lease("feat/x", "origin", "new", "old", List.of("1234567 Previous title"));
+        model.onLease(check.requestId(), lease);
+        ScreensGoldenTest.assertGolden("lease-80x20.txt", model, 80, 20);
+        assertEquals(
+                lease,
+                assertInstanceOf(Effect.ForcePush.class, model.update(Command.OPEN))
+                        .lease());
+    }
+
+    @Test
+    void defaultBranchCannotBeRewritten() {
+        AppModel blocked = CloneFixtures.insideAClone(
+                new GitStatus("feat/x", Optional.of("origin/feat/x"), 1, 1, 0, 0).withBlocked(Set.of("origin")));
+        assertEquals(Effect.NONE, blocked.update(Command.PUSH));
+        assertTrue(open(blocked).note().isPresent());
+        AppModel model = CloneFixtures.insideAClone(new GitStatus("main", Optional.of("origin/main"), 1, 1, 1, 0));
+        assertEquals(Effect.NONE, model.update(Command.PUSH));
+        model.update(Command.CHECKS);
+        model.update(Command.NEXT_TAB);
+        model.update(Command.NEXT_TAB);
+        assertEquals(Effect.NONE, model.update(Command.MARK));
+        assertTrue(((RepoPopup.Commit) model.state().repoPopup().orElseThrow())
+                .note()
+                .isPresent());
     }
 
     @Test

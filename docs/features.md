@@ -583,6 +583,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `Enter` restores tracked files from HEAD, including staged changes and original names, and deletes staged new
   and untracked files. This cannot be undone. Finish or abort a merge before discarding conflicted files.
   `Esc` cancels. Discarded files lose their commit marks.
+- **Amend the last commit** in `C` with `Tab` twice and `space`. Edit the previous message or include marked files.
+  Without marks, even staged changes stay out. Git runs the usual hooks. The confirmation warns when the last
+  fetch shows the commit on the upstream. Amend and push with lease are unavailable on the default branch or
+  when gh-luna cannot identify it.
+- **Push with lease** using `P` after an amend or rebase. For a diverged branch tracking the same name, gh-luna
+  checks the latest branch reflog entry and requires the old tip to contain the upstream. Review the commits
+  the remote branch will lose before pressing `Enter`. Git rejects the push if the remote tip has changed.
+  Resolve other divergence in a terminal.
 - **From a branch to a pull request:** in the branch picker (`b`), a name no branch has is offered as a new branch,
   created from the current one with your changes. `space` marks changed files in the file tree (on a folder, all of
   its changed files); `C` writes the commit message and commits the marked files, or every change when none is
@@ -2061,7 +2069,8 @@ The full list of writes:
   request (fetch its branch, or `refs/pull/<number>/head` into the local branch `pr/<number>`, whose last commit fetched
   is kept in the clone's `refs/gh-luna/pull/<number>` until the branch is deleted), commit the
   marked files or every change (git's hooks run), discard listed changes (git restore and git clean -f),
-  push the branch (to the remote you pick when there are several),
+  amend the last commit (`git commit --amend`), push the branch (to the remote you pick when there are several),
+  replace a rewritten branch on its upstream (`git push --force-with-lease` with the reviewed remote tip),
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
   it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
   [blocked remotes](configuration.md#blocked-remotes)), add a worktree in [gh-luna's own folder](configuration.md#worktrees) (with a new branch when the

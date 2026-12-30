@@ -1457,6 +1457,34 @@ class GitTest {
     }
 
     @Test
+    void amendAndLease() throws Exception {
+        Path source = source();
+        Path clone = dir.resolve("clone");
+        git.clone(source.toString(), clone);
+        run(clone, "checkout", "-b", "topic");
+        Files.writeString(clone.resolve("README.md"), "two");
+        git.commit(clone, "second", List.of());
+        Files.writeString(clone.resolve("README.md"), "three");
+        Git.Head local = git.amendHead(clone);
+        assertTrue(local.pushed().isEmpty());
+        git.commit(clone, "second", List.of("README.md"), Optional.of(local));
+        git.push(clone, "origin");
+        Git.Head published = git.amendHead(clone);
+        assertEquals(Optional.of("origin/topic"), published.pushed());
+        Files.writeString(clone.resolve("other"), "keep staged");
+        run(clone, "add", "other");
+        git.commit(clone, "replacement", List.of(), Optional.of(published));
+        assertEquals(FileChange.ADDED, git.status(clone).files().get("other"));
+        git.pushWithLease(clone, git.lease(clone, "topic", "origin"));
+        git.commit(clone, "again", List.of(), Optional.of(git.amendHead(clone)));
+        Git.Lease lease = git.lease(clone, "topic", "origin");
+        run(source, "checkout", "topic");
+        run(source, "commit", "--allow-empty", "-m", "new remote work");
+        run(source, "checkout", "-b", "elsewhere");
+        assertThrows(IOException.class, () -> git.pushWithLease(clone, lease));
+    }
+
+    @Test
     void aCommitTakesTheMarkedFilesOnly() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

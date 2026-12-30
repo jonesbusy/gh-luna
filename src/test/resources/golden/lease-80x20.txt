@@ -1,0 +1,20 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    feat/x, 1 ahead, 1 behind origin/feat/x                            │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ ╭ Push with lease? ────────────────────────────────────────────────────────╮ │
+│ │ origin/feat/x will lose these commits:                                   │ │
+│ │ 1234567 Previous title                                                   │ │
+│ │ enter push with lease · ↑↓ scroll · esc cancel                           │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ feat/x has diverged from origin/feat/x (1 ahead, 1 behind): resolve it in a ...
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

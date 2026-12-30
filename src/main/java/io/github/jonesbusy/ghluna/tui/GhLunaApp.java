@@ -819,6 +819,36 @@ public final class GhLunaApp extends ToolkitApp {
                 editing = edit;
                 quit();
             }
+            case AppModel.Effect.CheckLease check ->
+                background("gh-luna-check-lease", () -> {
+                    try {
+                        Git.Lease lease = git.lease(check.checkout(), check.branch(), check.remote());
+                        post(() -> model.onLease(check.requestId(), lease));
+                    } catch (IOException | RuntimeException failure) {
+                        post(() -> run(model.onRewriteDone(
+                                check.requestId(), AppState.OpenRepo.Note.refused(messageOf(failure)))));
+                    }
+                });
+            case AppModel.Effect.ForcePush push ->
+                background("gh-luna-push-lease", () -> {
+                    try {
+                        git.pushWithLease(push.checkout(), push.lease());
+                        post(() -> run(model.onRewriteDone(
+                                push.requestId(), new AppState.OpenRepo.Note(true, "Pushed with lease"))));
+                    } catch (IOException | RuntimeException failure) {
+                        post(() -> run(model.onRewriteDone(
+                                push.requestId(), AppState.OpenRepo.Note.refused(messageOf(failure)))));
+                    }
+                });
+            case AppModel.Effect.LoadHead load ->
+                background("gh-luna-head", () -> {
+                    try {
+                        Git.Head head = git.amendHead(load.checkout());
+                        post(() -> model.onAmendHead(load.requestId(), head));
+                    } catch (IOException | RuntimeException failure) {
+                        post(() -> model.onCommitRefused(load.requestId(), messageOf(failure)));
+                    }
+                });
             case AppModel.Effect.Discard discard ->
                 background("gh-luna-discard", () -> {
                     try {
@@ -2101,13 +2131,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void commit(AppModel.Effect.CommitChanges commit) {
         try {
-            String id = git.commit(commit.checkout(), commit.message(), commit.paths());
+            String id = git.commit(commit.checkout(), commit.message(), commit.paths(), commit.amend());
             String files = commit.paths().isEmpty()
                     ? "every change"
                     : commit.paths().size() == 1
                             ? commit.paths().getFirst()
                             : commit.paths().size() + " files";
-            String text = "Committed " + files + (id.isEmpty() ? "" : " as " + id) + ".";
+            String text = (commit.amend().isPresent() ? "Amended the last commit" : "Committed " + files)
+                    + (id.isEmpty() ? "" : " as " + id) + ".";
             post(() -> run(model.onCommitted(commit.requestId(), text)));
         } catch (IOException | RuntimeException failure) {
             String message = "Commit failed: " + messageOf(failure);

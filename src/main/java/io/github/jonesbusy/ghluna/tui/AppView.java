@@ -445,6 +445,7 @@ public final class AppView {
                         case RepoPopup.Search search -> searchDialog(search, width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.CommitCompose compose -> commitComposeDialog(compose, width, height);
+                        case RepoPopup.Rewrite rewrite -> rewriteDialog(rewrite, width, height);
                         case RepoPopup.Discard plan -> discardDialog(plan, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, state.completionOffer(), width, height);
@@ -6580,6 +6581,7 @@ public final class AppView {
                     }
                     yield tag.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.NEW_TAG_HINTS;
                 }
+                case RepoPopup.Rewrite _ -> KeyMap.CONFIRM_HINTS;
                 case RepoPopup.Discard _ -> KeyMap.CONFIRM_HINTS;
                 case RepoPopup.Commit commit -> {
                     if (commit.proposed()) {
@@ -8098,10 +8100,22 @@ public final class AppView {
                 }
                 middle = proposed.closes() ? issueReasonChip(proposed, issue) : List.of();
             } else if (work.popup().orElse(null) instanceof RepoPopup.Commit commit && commit.proposed()) {
-                String files = commit.paths().isEmpty()
-                        ? "every change (" + plural(String.valueOf(commit.count()), "file") + ")"
-                        : plural(String.valueOf(commit.count()), "marked file");
-                question.add(questionLine("Commit " + files + " on " + commit.branch() + ": \u201c"
+                String files = commit.amend().isPresent() && commit.paths().isEmpty()
+                        ? "message only"
+                        : commit.paths().isEmpty()
+                                ? "every change (" + plural(String.valueOf(commit.count()), "file") + ")"
+                                : plural(String.valueOf(commit.count()), "marked file");
+                if (commit.amend().isPresent()) {
+                    var head = commit.amend().get();
+                    danger = head.pushed().isPresent();
+                    head.pushed()
+                            .ifPresent(remote -> question.add(line(
+                                    head.sha().substring(0, 7) + " is already on " + remote
+                                            + ": after the amend, P must force the push",
+                                    Style.EMPTY.fg(theme.error()))));
+                }
+                question.add(questionLine((commit.amend().isPresent() ? "Amend last commit, " : "Commit ") + files
+                        + " on " + commit.branch() + ": \u201c"
                         + commit.message().title().text().strip() + "\u201d?"));
                 commit.paths().stream().limit(6).forEach(path -> question.add(line("  " + path, theme.label())));
                 if (commit.paths().size() > 6) {
@@ -9218,6 +9232,30 @@ public final class AppView {
                 .length(height - 2);
     }
 
+    private Element rewriteDialog(RepoPopup.Rewrite r, int width, int height) {
+        List<Element> rows = new ArrayList<>();
+        Style red = Style.EMPTY.fg(theme.error());
+        r.lease()
+                .ifPresentOrElse(
+                        lease -> {
+                            rows.add(lineElement(line(
+                                    " " + lease.remote() + "/" + lease.branch() + " will lose these commits:",
+                                    red.bold())));
+                            lease.lost().stream()
+                                    .skip(r.offset())
+                                    .limit(Math.max(1, height - 6))
+                                    .forEach(text -> rows.add(lineElement(line(" " + text, red))));
+                            rows.add(lineElement(line(
+                                    r.pushing() ? " Pushing…" : " enter push with lease · ↑↓ scroll · esc cancel",
+                                    theme.label())));
+                        },
+                        () -> rows.add(lineElement(line(" Checking branch history…", theme.label()))));
+        return popup(" Push with lease? ", rows)
+                .borderColor(theme.error())
+                .width(readerWidth(width))
+                .length(rows.size() + 2);
+    }
+
     private Element discardDialog(RepoPopup.Discard plan, int width, int height) {
         Style red = Style.EMPTY.fg(theme.error());
         List<Element> rows = new ArrayList<>();
@@ -9252,7 +9290,7 @@ public final class AppView {
         boolean onTitle = commit.focus() == RepoPopup.Field.TITLE;
         List<Line> files = new ArrayList<>();
         Optional<GitStatus> git = open.git();
-        List<String> shown = commit.paths().isEmpty()
+        List<String> shown = commit.paths().isEmpty() && commit.amend().isEmpty()
                 ? git.map(status -> status.files().keySet().stream().sorted().toList())
                         .orElse(List.of())
                 : commit.paths();
@@ -9269,20 +9307,30 @@ public final class AppView {
         if (shown.size() > fileRows) {
             files.add(line(" … " + (shown.size() - fileRows) + " more", theme.label()));
         }
-        EditorRows body = editorRows(message.body(), room, !onTitle);
-        int bodyRows = Math.max(1, height - 2 - 6 - files.size() - 1);
+        EditorRows body = editorRows(message.body(), room, commit.focus() == RepoPopup.Field.BODY);
+        int bodyRows = Math.max(1, height - 2 - 7 - files.size() - 1);
         List<Element> elements = new ArrayList<>();
         elements.add(lineElement(
                 line(" Message", onTitle ? Style.EMPTY.fg(theme.accent()).bold() : theme.label())));
         elements.add(lineElement(titleLine(message.title(), room, onTitle)));
         elements.add(lineElement(line(
                 " Details",
-                onTitle ? theme.label() : Style.EMPTY.fg(theme.accent()).bold())));
+                commit.focus() == RepoPopup.Field.BODY
+                        ? Style.EMPTY.fg(theme.accent()).bold()
+                        : theme.label())));
         elements.add(lines(window(body.rows(), body.cursorRow(), bodyRows)));
-        String which = commit.paths().isEmpty()
-                ? " Every change · " + plural(String.valueOf(commit.count()), "file")
-                        + " (space in the tree marks some)"
-                : " Marked · " + plural(String.valueOf(commit.count()), "file");
+        elements.add(lineElement(line(
+                (commit.focus() == RepoPopup.Field.AMEND ? " ▶ " : "   ")
+                        + (commit.amend().isPresent() ? "[x]" : "[ ]") + " Amend the last commit",
+                commit.focus() == RepoPopup.Field.AMEND
+                        ? Style.EMPTY.fg(theme.accent()).bold()
+                        : theme.label())));
+        String which = commit.amend().isPresent() && commit.paths().isEmpty()
+                ? " Message only"
+                : commit.paths().isEmpty()
+                        ? " Every change · " + plural(String.valueOf(commit.count()), "file")
+                                + " (space in the tree marks some)"
+                        : " Marked · " + plural(String.valueOf(commit.count()), "file");
         elements.add(lineElement(line(which, theme.label())));
         elements.add(lines(files, files.size()));
         elements.add(lineElement(formFooter(
@@ -9290,7 +9338,7 @@ public final class AppView {
                 "Committing",
                 message.discarding(),
                 commit.note(),
-                " ctrl+s done, then enter to commit · tab message or details · esc back")));
+                " ctrl+s done · tab next · space toggle amend · esc back")));
         return popup(" Commit on " + commit.branch() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
