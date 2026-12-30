@@ -1041,6 +1041,7 @@ class AgentTabTest {
         model.agents().onTabSubmitted(launch.id(), "Run tests", false);
         model.agents().onTabSettled(launch.id(), "Run tests");
         assertTrue(run(model).message().contains("2 messages"), run(model).message());
+        assertTrue(run(model).message().contains("MCP server"));
         assertEquals("Fix the build\n\nRun tests", run(model).draft());
         assertEquals(task, run(model).task().orElseThrow());
         assertTrue(replying(model).write());

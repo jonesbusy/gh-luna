@@ -593,6 +593,8 @@ class AgentTasksTest {
                         "'agent start') echo '{\"error\":{\"code\":\"agent_start_failed\",\"message\":\"no\"}}' >&2; exit 1;"));
         IOException failed = assertThrows(IOException.class, () -> tasks.launch(task, Optional.empty()));
         assertTrue(failed.getMessage().contains("Inspect Herdr pane p7"), failed.getMessage());
+        assertTrue(failed.getMessage().contains("No message sent"));
+        assertTrue(failed.getMessage().contains("MCP server"));
         assertTrue(calls().contains("pane close p1"));
         assertFalse(calls().contains("pane close p7"));
 

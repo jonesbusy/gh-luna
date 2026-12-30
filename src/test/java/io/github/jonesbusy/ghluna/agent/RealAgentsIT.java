@@ -560,26 +560,9 @@ class RealAgentsIT {
     @Test
     @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
     void aWriteTaskHasTheWorkspaceOfItsWorktreeAndGoesWithIt() throws Exception {
-        installed(AgentKind.PI);
-        Path source = Files.createDirectory(root.resolve("source"));
-        git(source, "init", "-q", "-b", "main");
-        git(source, "commit", "-q", "--allow-empty", "-m", "initial");
-        String created = herdr("workspace", "create", "--cwd", root.toString(), "--label", "it", "--focus");
-        String workspace = created.replaceAll("(?s).*\"workspace_id\":\"([^\"]+)\".*", "$1");
-        Agents agents = inHerdr(workspace);
-        Git git = new Git();
-        AgentTrust trust = new AgentTrust(git, root.resolve("trust"));
-        trust.trust(trust.inspect(source));
-        AgentTasks tasks = new AgentTasks(git, trust, agents);
-        AgentTask task = AgentTask.plan(
-                new RepoRef("octo", "source"),
-                source,
-                AgentKind.PI,
-                "PR #12",
-                new WorktreeFolders(source.resolveSibling("worktrees")));
-        try {
-            tasks.prepare(task, "HEAD");
+        inWriteWorkspace(AgentKind.PI, (agents, tasks, task, workspace, git, trust) -> {
             Tab tab = tasks.launch(task, Optional.empty()).tab();
+            Path source = task.source();
             JsonNode space = workspaceOn(task.folder());
             assertEquals("source Write PR #12", space.path("label").asText());
             assertEquals(1, space.path("tab_count").asInt(), "no empty first tab");
@@ -607,6 +590,76 @@ class RealAgentsIT {
             assertFalse(Files.exists(task.folder()));
             assertTrue(workspaceOn(task.folder()).isMissingNode());
             git(source, "rev-parse", "--verify", task.branch());
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = AgentKind.class,
+            names = {"CLAUDE", "CODEX"})
+    @EnabledIfSystemProperty(named = "agents.herdr", matches = "true")
+    void aWriteTaskRecordsItsFirstPromptInTheBackground(AgentKind kind) throws Exception {
+        inWriteWorkspace(kind, (agents, tasks, task, workspace, git, trust) -> {
+            Tab tab = tasks.launch(task, Optional.empty()).tab();
+            // Only accept the trust dialog for the empty repository created by this test.
+            String screen = herdr("agent", "read", tab.pane());
+            if (screen.contains(task.source().toString())) {
+                if (kind == AgentKind.CLAUDE
+                        && screen.contains("Trust this repository?")
+                        && screen.contains("No, exit")) {
+                    herdr("pane", "send-keys", tab.pane(), "Down", "Enter");
+                } else if (kind == AgentKind.CODEX && screen.contains("1. Trust and continue")) {
+                    herdr("pane", "send-keys", tab.pane(), "Enter");
+                }
+            }
+            for (int i = 0; i < 30; i++) {
+                if (tab.awaitingThread()) tab = agents.checkThread(tab, task.folder());
+                if (!tab.awaitingThread() && agents.tabState(tab, task.folder()).state() == Tab.State.READY) break;
+                Thread.sleep(1000);
+            }
+            String prompt = "Reply with only the word apricot. Do not use tools.";
+            assertEquals(Tab.Sent.SENT, tasks.send(tab, task.folder(), prompt));
+            RecordReader record =
+                    agents.record(kind, task.folder(), tab.thread().orElse(task.session()), true);
+            Conversation conversation = Conversation.EMPTY;
+            for (int i = 0; i < 30 && conversation.turns().isEmpty(); i++) {
+                Thread.sleep(1000);
+                conversation = record.changed().orElse(conversation);
+            }
+            assertEquals(
+                    List.of(prompt),
+                    conversation.turns().stream()
+                            .map(Conversation.Turn::question)
+                            .toList());
+        });
+    }
+
+    private interface WriteCheck {
+        void check(Agents agents, AgentTasks tasks, AgentTask task, String workspace, Git git, AgentTrust trust)
+                throws Exception;
+    }
+
+    private void inWriteWorkspace(AgentKind kind, WriteCheck check) throws Exception {
+        installed(kind);
+        Path source = Files.createDirectory(root.resolve("source"));
+        git(source, "init", "-q", "-b", "main");
+        git(source, "commit", "-q", "--allow-empty", "-m", "initial");
+        String created = herdr("workspace", "create", "--cwd", root.toString(), "--label", "it", "--focus");
+        String workspace = created.replaceAll("(?s).*\"workspace_id\":\"([^\"]+)\".*", "$1");
+        Agents agents = inHerdr(workspace);
+        Git git = new Git();
+        AgentTrust trust = new AgentTrust(git, root.resolve("trust"));
+        trust.trust(trust.inspect(source));
+        AgentTasks tasks = new AgentTasks(git, trust, agents);
+        AgentTask task = AgentTask.plan(
+                new RepoRef("octo", "source"),
+                source,
+                kind,
+                "PR #12",
+                new WorktreeFolders(source.resolveSibling("worktrees")));
+        try {
+            tasks.prepare(task, "HEAD");
+            check.check(agents, tasks, task, workspace, git, trust);
         } finally {
             herdr(
                     "worktree",

@@ -340,7 +340,9 @@ final class Herdr implements Terminal {
         try {
             started = launch(tab, folder, start);
         } catch (Unanswered timeout) {
-            return afterTimeout(tab, kind).orElseThrow(() -> timeout);
+            return afterTimeout(tab, kind)
+                    .orElseThrow(
+                            () -> tab.writable() ? startupFailure(tab, kind, folder, timeout.getMessage()) : timeout);
         }
         if (started.ok()) {
             return new Started(tab, true);
@@ -354,10 +356,15 @@ final class Herdr implements Terminal {
             if (live.isPresent()) return live.get();
         }
         if (tab.owner().isPresent()) {
-            throw new IOException(kind.title() + " failed to start. Inspect Herdr pane " + tab.pane() + " in " + folder
-                    + ": " + started.message());
+            throw startupFailure(tab, kind, folder, started.message());
         }
         throw new IOException(kind.title() + " did not start in its Herdr tab: " + started.message());
+    }
+
+    private static IOException startupFailure(Tab tab, AgentKind kind, Path folder, String reason) {
+        String hint = tab.writable() ? " Check for a startup prompt or a stalled MCP server." : "";
+        return new IOException(kind.title() + " startup failed. No message sent. Inspect Herdr pane " + tab.pane() + "."
+                + hint + " " + reason + " (" + folder + ")");
     }
 
     /** The expected agent may be waiting at a dialog or have become ready since the timeout. */
