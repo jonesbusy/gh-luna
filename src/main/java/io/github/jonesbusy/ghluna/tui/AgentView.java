@@ -1036,7 +1036,8 @@ final class AgentView {
                 " " + fit(run.summary(now) + more, Math.max(1, width - 2)), agentStyle(run.status())));
     }
 
-    Element agentDialog(AppState state, AgentPopup popup, int width, int height, Instant now) {
+    Element agentDialog(
+            AppState state, AgentPopup popup, int width, int height, Instant now, List<KeyMap.Hint> statusKeys) {
         AgentState agents = state.agents();
         List<KeyMap.Hint> hints = popup instanceof AgentPopup.Showing ? List.of() : agentHints(state, popup, width);
         return switch (popup) {
@@ -1083,7 +1084,16 @@ final class AgentView {
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
                         .map(run -> {
-                            Element answer = agentRunDialog(run, showing, width, height, now);
+                            // When another dialog owns the status bar, keep the conversation's keys underneath.
+                            boolean covered = state.quitAsked()
+                                    || state.doctor().isPresent()
+                                    || showing.removal().isPresent()
+                                    || showing.links().list().isPresent()
+                                    || showing.opening() == AgentPopup.Showing.Opening.PROPOSED;
+                            List<KeyMap.Hint> keys = covered && run.hasWorktree()
+                                    ? agentHints(state, showing.left(), width)
+                                    : statusKeys;
+                            Element answer = agentRunDialog(keys, run, showing, width, height, now);
                             if (showing.removal().isPresent()) {
                                 AgentQuestion named = showing.removal().get();
                                 return stack(
@@ -2028,7 +2038,13 @@ final class AgentView {
     }
 
     /** A run: its state, the question, and the answer laid out from Markdown as it arrives. */
-    private Element agentRunDialog(AgentQuestion run, AgentPopup.Showing showing, int width, int height, Instant now) {
+    private Element agentRunDialog(
+            List<KeyMap.Hint> statusKeys,
+            AgentQuestion run,
+            AgentPopup.Showing showing,
+            int width,
+            int height,
+            Instant now) {
         int room = agentTextWidth(width);
         List<CommentText.Row> rows = AgentAnswerText.rows(run, room);
         int visible = agentVisibleRows(run, width, height);
@@ -2073,25 +2089,34 @@ final class AgentView {
             footer = line(" " + TerminalText.clean(showing.note().get()), theme.label());
         } else {
             String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
-            String keys;
-            if (run.tabbed()) {
-                keys = run.running()
-                        ? (run.steerable() ? " R steer ·" : "") + " x stop · t go to tab · esc hide, it keeps running"
-                        : (run.continuable() ? " R reply" : " y copy")
-                                + (run.continuable() || run.reachable() ? " · t go to tab" : "")
-                                + " · n new question · esc close";
+            if (run.hasWorktree()) {
+                List<Span> spans = new ArrayList<>(
+                        popupKeys(statusKeys, room - CharWidth.of(position)).spans());
+                spans.add(Span.styled(position, theme.label()));
+                footer = Line.from(spans);
             } else {
-                keys = run.running()
-                        ? " x stop · y copy · esc hide, it keeps running"
-                        : (run.continuable()
-                                        ? " R reply · " + (run.kind().readsInTab() ? "t open in Herdr" : "t command")
-                                        : " y copy")
-                                + " · n new question · esc close";
+                String keys;
+                if (run.tabbed()) {
+                    keys = run.running()
+                            ? (run.steerable() ? " R steer ·" : "")
+                                    + " x stop · t go to tab · esc hide, it keeps running"
+                            : (run.continuable() ? " R reply" : " y copy")
+                                    + (run.continuable() || run.reachable() ? " · t go to tab" : "")
+                                    + " · n new question · esc close";
+                } else {
+                    keys = run.running()
+                            ? " x stop · y copy · esc hide, it keeps running"
+                            : (run.continuable()
+                                            ? " R reply · "
+                                                    + (run.kind().readsInTab() ? "t open in Herdr" : "t command")
+                                            : " y copy")
+                                    + " · n new question · esc close";
+                }
+                if (run.removable()) {
+                    keys = " del remove ·" + keys;
+                }
+                footer = line(keys + position, theme.label());
             }
-            if (run.removable()) {
-                keys = " del remove ·" + keys;
-            }
-            footer = line(keys + position, theme.label());
         }
         elements.add(lineElement(footer));
         String model = run.model().map(_ -> " · " + modelName(run.model())).orElse("");

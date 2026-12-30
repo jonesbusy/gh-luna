@@ -261,7 +261,9 @@ public final class AppView {
         // their result is read
         List<Line> running = new ArrayList<>();
         if (state.profile() != null) {
-            return column(profileView.screen(state.profile(), width, height), statusBar(state, width));
+            return column(
+                    profileView.screen(state.profile(), width, height),
+                    statusBar(state, width, hintsFor(state, width)));
         }
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);
@@ -285,14 +287,15 @@ public final class AppView {
         };
         List<Element> parts = new ArrayList<>(List.of(header(state, width), body));
         running.forEach(line -> parts.add(lineElement(line)));
-        parts.add(statusBar(state, width));
+        List<KeyMap.Hint> hints = hintsFor(state, width);
+        parts.add(statusBar(state, width, hints));
         Element screen = column(parts.toArray(Element[]::new));
         // The agent popup covers what is under it, and only the doctor and the quit question go over it
         if (state.agents().popup().isPresent()) {
             AppState under = state.withQuitAsked(false).withDoctor(Optional.empty());
             Element shown = stack(
                     overlays(under, screen, width, height, now),
-                    agentView.agentDialog(state, state.agents().popup().get(), width, height, now));
+                    agentView.agentDialog(state, state.agents().popup().get(), width, height, now, hints));
             if (state.doctor().isPresent()) {
                 shown = stack(shown, doctorDialog(state.doctor().get(), width, height, now));
             }
@@ -6147,10 +6150,10 @@ public final class AppView {
      * Key chips, most useful first. When they do not fit, hints are dropped from the middle of the list rather than
      * cut at the edge: the first ones and the last two, help and quit, always stay.
      */
-    private Element statusBar(AppState state, int width) {
+    private Element statusBar(AppState state, int width, List<KeyMap.Hint> keys) {
         Element label = statusLabel(state, width);
         int room = width - 1 - statusLabelWidth(state, width);
-        List<KeyMap.Hint> hints = new ArrayList<>(hintsFor(state, width));
+        List<KeyMap.Hint> hints = new ArrayList<>(keys);
         // While the terminal has the mouse, clicks do nothing: the bar says so first, with the way back
         if (state.mouseReleased()) {
             hints.addFirst(KeyMap.SELECTING_HINT);
