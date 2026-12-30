@@ -1900,7 +1900,7 @@ public class Git {
         }
         String head = lastLine(run(worktree, List.of("rev-parse", "--verify", "HEAD")), "");
         Optional<String> base = workBase(worktree, head);
-        GitLog commits = base.isEmpty()
+        GitLog commits = base.isEmpty() || base.get().equals(head)
                 ? new GitLog(List.of(), Map.of(), false, Set.of(), List.of())
                 : log(worktree, List.of("--topo-order"), List.of(head, "^" + base.get()));
         return new TaskWork(base, head, commits, diff(worktree, base.orElse(head)));
@@ -1936,6 +1936,9 @@ public class Git {
         // Git gives the creation of a worktree no reason
         if (moves.isEmpty() || moves.getLast().length < 2 || !moves.getLast()[1].isBlank()) {
             return Optional.empty();
+        }
+        if (head.equals(moves.getLast()[0])) {
+            return Optional.of(head);
         }
         Set<String> added = new HashSet<>(run(worktree, List.of("rev-list", head, "^" + moves.getLast()[0], "--")));
         Optional<String> first = moves.reversed().stream()

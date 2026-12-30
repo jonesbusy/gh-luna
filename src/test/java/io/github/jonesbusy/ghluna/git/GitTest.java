@@ -1976,7 +1976,12 @@ class GitTest {
         Path worktree = taskWorktree();
         String start = head(worktree);
         assertEquals(
-                new TaskWork(Optional.of(start), start, git.work(worktree).commits(), List.of()), git.work(worktree));
+                new TaskWork(
+                        Optional.of(start),
+                        start,
+                        new GitLog(List.of(), Map.of(), false, Set.of(), List.of()),
+                        List.of()),
+                git.work(worktree));
         Files.writeString(dir.resolve("clone").resolve("README.md"), "the main clone is dirty\n");
 
         commitFile(worktree, "README.md", "one\ntwo\n");
