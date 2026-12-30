@@ -280,7 +280,9 @@ class CompareRefsTest {
     @Test
     void movingOntoTheOldestCommitReadAsksForTheOlderOnesFromTheSameComparison() {
         // GitHub sent the 250 newest of 260: the 10 older ones are the first page, oldest first
-        AppModel model = compared(250, 260);
+        AppModel model = pickingBase();
+        var first = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
+        model.onComparison(first.requestId(), comparison(commits(0, 250), 260));
 
         Effect.LoadCompareCommits load = assertInstanceOf(Effect.LoadCompareCommits.class, model.update(Command.END));
 
@@ -291,7 +293,9 @@ class CompareRefsTest {
 
         // The page holds the 100 oldest: only the 10 older than the ones read are kept, newest first
         List<Commit> oldestFirst = commits(160, 100).reversed();
-        model.onCompareCommits(load.requestId(), oldestFirst);
+        var checks =
+                assertInstanceOf(Effect.LoadCheckRollups.class, model.onCompareCommits(load.requestId(), oldestFirst));
+        assertEquals(10, checks.shas().size());
 
         RepoPopup.Compare compare = (RepoPopup.Compare) popup(model);
         assertEquals(260, compare.read().size());
