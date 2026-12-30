@@ -277,6 +277,28 @@ class InboxTest {
     }
 
     @Test
+    void aThreadTheChangeSucceededOnIsUnmarkedAndAFailedOneStaysMarked() {
+        AppModel model = inbox();
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertEquals(List.of(REVIEW, MENTION), model.state().inbox().triage().marked());
+        model.update(Command.MERGE);
+        Effect.RunInbox run = assertInstanceOf(Effect.RunInbox.class, model.update(Command.OPEN));
+
+        model.onInboxDone(new InboxResult(
+                run.requestId(),
+                InboxOperation.UNSUBSCRIBE,
+                List.of(
+                        new InboxResult.Outcome(REVIEW.id(), REVIEW.title(), true, ""),
+                        new InboxResult.Outcome(MENTION.id(), MENTION.title(), false, "Not Found"))));
+
+        Inbox inbox = model.state().inbox();
+        assertEquals(3, inbox.allRows().size(), "the threads stay listed");
+        assertEquals(List.of(MENTION), inbox.triage().marked());
+    }
+
+    @Test
     void unsubscribeKeepsTheThreadAndAFailureSaysWhy() {
         AppModel model = inbox();
         model.update(Command.MERGE);

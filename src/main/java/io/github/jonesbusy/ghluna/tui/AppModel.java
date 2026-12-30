@@ -8991,10 +8991,10 @@ public final class AppModel {
     }
 
     /**
-     * Applies the outcome of a bulk change. The marks stay, so the selection is still on screen; the note says what changed
-     * and what did not. After a merge or a close the searches are read again so the lists show GitHub's state. An
-     * assignment moves the items here instead: GitHub's search takes a while to see it, and reading it at once would put
-     * them back.
+     * Applies the outcome of a bulk change. The items it changed are unmarked and the failed ones stay marked; the note
+     * says what changed and what did not. After a merge or a close the searches are read again so the lists show GitHub's
+     * state. An assignment moves the items here instead: GitHub's search takes a while to see it, and reading it at once
+     * would put them back.
      */
     public Effect onBulkDone(BulkResult result) {
         return onBulkDone(result, List.of());
@@ -9126,32 +9126,29 @@ public final class AppModel {
                 state.dashboard(), result, labels, state.picker().login()));
         OpenRepo open = state.open();
         RepoWork work = open.work();
-        Dashboard.Bulk bulk = work.bulk();
-        Note note = new Note(result.allOk(), result.summary());
+        Dashboard.Bulk finished = work.bulk().finished(result);
         if (result.operation() == PullOperation.RELABEL) {
             UnaryOperator<WorkItem> change = relabelled(result, labels);
-            Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPanes(
                             work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
-                    .withBulk(changed.finished(note))));
+                    .withBulk(finished)));
             return loadWork();
         }
         if (isAssignment(result.operation())) {
-            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
+            setOpen(open.withWork(work.withBulk(finished)));
             return Effect.NONE;
         }
         if (result.operation() == PullOperation.REASSIGN) {
             UnaryOperator<WorkItem> change = reassigned(result, labels);
             setOpen(open.withWork(work.withPanes(
                             work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
-                    .withBulk(bulk.relabelled(change).finished(note))));
+                    .withBulk(finished)));
             return loadWork();
         }
         if (isDraftChange(result.operation())) {
             UnaryOperator<WorkItem> change = redrafted(result);
-            Dashboard.Bulk changed = bulk.relabelled(change);
             setOpen(open.withWork(work.withPanes(work.pulls().mapped(change, now()), work.issues())
-                    .withBulk(changed.finished(note))));
+                    .withBulk(finished)));
             return loadWork();
         }
         if (result.operation() != PullOperation.APPROVE
@@ -9159,11 +9156,10 @@ public final class AppModel {
                 && result.operation() != PullOperation.REOPEN
                 && !result.operation().pins()) {
             Predicate<WorkItem> kept = item -> !result.succeeded(item.repo(), item.number());
-            Dashboard.Bulk retainedBulk = bulk.retaining(kept);
             setOpen(open.withWork(
-                    shutIn(work, kept, closedBy(result.operation())).withBulk(retainedBulk.finished(note))));
+                    shutIn(work, kept, closedBy(result.operation())).withBulk(finished)));
         } else {
-            setOpen(open.withWork(work.withBulk(bulk.finished(note))));
+            setOpen(open.withWork(work.withBulk(finished)));
         }
         return loadWork();
     }
@@ -9196,8 +9192,7 @@ public final class AppModel {
         showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         Dashboard changed = changedOnDashboard(
                 state.dashboard(), result, labels, state.picker().login());
-        Note note = new Note(result.allOk(), result.summary());
-        setDashboard(changed.withBulk(changed.bulk().finished(note)));
+        setDashboard(changed.withBulk(changed.bulk().finished(result)));
         // The repository left for the dashboard keeps its lists: they show the change once it is back on screen
         OpenRepo open = state.open();
         if (open == null
@@ -17329,7 +17324,7 @@ public final class AppModel {
         if (state.screen() == Screen.REPOSITORY
                 && state.open().work().onItemList()
                 && !state.open().work().detailOpen()
-                && state.open().work().bulk().escapable()) {
+                && state.open().work().bulk().holdsEscape()) {
             OpenRepo open = state.open();
             RepoWork work = open.work();
             setOpen(open.withWork(work.withBulk(work.bulk().escaped())));

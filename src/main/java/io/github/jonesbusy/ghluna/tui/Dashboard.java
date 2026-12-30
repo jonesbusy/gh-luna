@@ -179,9 +179,18 @@ public record Dashboard(
                     Optional.empty());
         }
 
-        /** After a run: the marks stay, and the note says what happened. */
-        public Bulk finished(Note summary) {
-            return new Bulk(marked, Optional.empty(), Optional.empty(), Optional.of(summary));
+        /**
+         * After a run: the items it changed are unmarked, a failed one stays marked to try again, and so does one marked
+         * while it ran. The note says what happened.
+         */
+        public Bulk finished(BulkResult result) {
+            return new Bulk(
+                    marked.stream()
+                            .filter(item -> !result.succeeded(item.repo(), item.number()))
+                            .toList(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.of(new Note(result.allOk(), result.summary())));
         }
 
         /**
@@ -200,6 +209,16 @@ public record Dashboard(
 
         public boolean escapable() {
             return proposed.isPresent() || !marked.isEmpty() || note.isPresent();
+        }
+
+        /**
+         * Whether Esc on a repository tab acts here before it goes back. A summary with no failure does not hold it:
+         * leaving the tab drops it.
+         */
+        public boolean holdsEscape() {
+            return proposed.isPresent()
+                    || !marked.isEmpty()
+                    || note.filter(value -> !value.ok()).isPresent();
         }
 
         /** The marked items with the labels a run gave them, so the marks show what GitHub now has. */

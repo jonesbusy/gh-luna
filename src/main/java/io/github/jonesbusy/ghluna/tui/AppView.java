@@ -6949,7 +6949,7 @@ public final class AppView {
                                             .isEmpty()
                                     ? Optional.of("delete fork")
                                     : Optional.empty()),
-                    open.work().bulk().escapable(),
+                    open.work().bulk().holdsEscape(),
                     RepoPlan.gitSteps(
                             open,
                             open.work()
