@@ -514,4 +514,16 @@ class AgentSessionLinksTest {
         assertInstanceOf(
                 Effect.ReadCheckouts.class, model.agents().onTabState(run(model).id(), Tab.State.READY, true));
     }
+
+    @Test
+    void openingWorkCancelsThePendingJumpEvenAfterEsc() {
+        AppModel model = with(working(TASK));
+        model.update(Command.SHOW_AGENTS);
+        model.update(Command.OPEN);
+        Effect.ResolveReference asked = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.LINKED));
+        assertInstanceOf(Effect.LoadTaskWork.class, model.update(Command.VIEW_DIFF));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Effect.NONE, model.onReference(asked.requestId(), WorkItem.Kind.ISSUE));
+        assertTrue(shown(model).isPresent());
+    }
 }

@@ -1335,7 +1335,7 @@ final class AgentModel {
                 if (refusal.isPresent()) {
                     yield noteInRun(refusal.get().text());
                 }
-                setAgentPopup(showing.withRemoval(Optional.of(run)));
+                setAgentPopup(showing.left().withRemoval(Optional.of(run)));
                 yield Effect.NONE;
             }
             case CLOSE -> {
@@ -1354,7 +1354,7 @@ final class AgentModel {
                 if (!run.continuable()) {
                     yield noteInRun(notContinuable(run));
                 }
-                setAgentPopup(showing.withOpening(AgentPopup.Showing.Opening.PROPOSED));
+                setAgentPopup(showing.left().withOpening(AgentPopup.Showing.Opening.PROPOSED));
                 yield Effect.NONE;
             }
             case COPY_SHA -> {
@@ -1372,7 +1372,7 @@ final class AgentModel {
                 Optional<String> refusal = noWork(run);
                 yield refusal.isPresent()
                         ? noteInRun(refusal.get())
-                        : openWork(Optional.of(showing.withoutNote()), workTitle(run), run.folder(), command);
+                        : openWork(Optional.of(showing.left()), workTitle(run), run.folder(), command);
             }
             case SHOW_AGENTS -> {
                 closeAgentPopup();
@@ -1618,6 +1618,12 @@ final class AgentModel {
     /** Asks GitHub whether {@code target} is an issue or a pull request: {@link #onReference} then opens it. */
     Effect askInConversation(ItemRef target) {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
+            return Effect.NONE;
+        }
+        if (showing.links()
+                .asked()
+                .filter(asked -> asked.target().equals(target))
+                .isPresent()) {
             return Effect.NONE;
         }
         if (underConversation(target)) {

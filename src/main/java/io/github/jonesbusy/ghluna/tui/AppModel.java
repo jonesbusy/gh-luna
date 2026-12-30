@@ -2458,8 +2458,10 @@ public final class AppModel {
             setTextLinks(Optional.empty());
             return openPerson(row.url());
         }
-        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing) {
-            setTextLinks(Optional.empty());
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            if (showing.links().list().isPresent()) {
+                setTextLinks(Optional.empty());
+            }
             return row.item()
                     .map(item -> agents.openFromConversation(row.reference(), item.kind()))
                     .orElseGet(() -> agents.askInConversation(row.reference()));

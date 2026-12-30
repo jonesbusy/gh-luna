@@ -95,7 +95,7 @@ record ConversationLinks(Optional<Chosen> chosen, Optional<TextLinks> list, Opti
     }
 
     ConversationLinks withList(Optional<TextLinks> value) {
-        return new ConversationLinks(chosen, value, asked);
+        return new ConversationLinks(chosen, value, Optional.empty());
     }
 
     ConversationLinks withAsked(Optional<Asked> value) {
