@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -175,6 +176,32 @@ public class RepoInfoClient {
         } catch (IOException | RuntimeException e) {
             return RepoForks.failed(reason(e, value));
         }
+    }
+
+    /**
+     * Blocking. The forks of {@code repo} that the signed-in user owns or works on, whatever their names, the user's own
+     * first. GitHub picks them, so a popular repository costs one call too.
+     */
+    public List<RepoRef> ownForks(RepoRef repo) throws IOException {
+        JsonNode data = http.graphql(
+                        """
+                query($owner: String!, $name: String!) {
+                  viewer { login }
+                  repository(owner: $owner, name: $name) {
+                    forks(first: 100, affiliations: [OWNER, ORGANIZATION_MEMBER, COLLABORATOR]) {
+                      nodes { nameWithOwner }
+                    }
+                  }
+                }""", GitHubHttp.variables(repo), "GitHub did not give the forks of " + repo.fullName())
+                .path("data");
+        String login = Json.text(data.path("viewer"), "login");
+        return data.path("repository")
+                .path("forks")
+                .path("nodes")
+                .valueStream()
+                .flatMap(fork -> RepoRef.parse(Json.text(fork, "nameWithOwner")).stream())
+                .sorted(Comparator.comparing(fork -> !fork.owner().equalsIgnoreCase(login)))
+                .toList();
     }
 
     /** The repository with the same name under the user, when it is a fork of {@code repo}. */

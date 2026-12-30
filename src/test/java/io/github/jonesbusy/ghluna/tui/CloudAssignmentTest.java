@@ -20,14 +20,14 @@ class CloudAssignmentTest {
     private static final CopilotTarget TARGET = new CopilotTarget("main", false, "repo", "issue");
 
     private static Effect.CheckCopilot check(AppModel model) {
-        assertSame(Effect.NONE, model.update(Command.AGENT));
+        assertInstanceOf(Effect.FindOwnForks.class, model.update(Command.AGENT));
         return assertInstanceOf(Effect.CheckCopilot.class, model.update(Command.OPEN));
     }
 
     @Test
     void onlyConfirmationWritesEvenWithoutAClone() throws Exception {
         AppModel model = IssueFixtures.opened(IssueFixtures.open(), List.of());
-        assertSame(Effect.NONE, model.update(Command.AGENT));
+        assertInstanceOf(Effect.FindOwnForks.class, model.update(Command.AGENT));
         assertGolden("copilot-destination-80x24.txt", model, 80, 24);
         var read = assertInstanceOf(Effect.CheckCopilot.class, model.update(Command.OPEN));
         model.agents().onCopilotTarget(read.requestId(), TARGET);

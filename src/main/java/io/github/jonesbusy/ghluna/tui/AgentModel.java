@@ -35,6 +35,7 @@ import io.github.jonesbusy.ghluna.github.ThreadDetail;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
+import io.github.jonesbusy.ghluna.tui.AgentPopup.Destination.Place;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
@@ -326,11 +327,57 @@ final class AgentModel {
         Optional<Integer> issue = AgentTarget.cloudIssue(host.state(), host.width());
         if (issue.isPresent()) {
             OpenRepo open = host.state().open();
-            boolean local = open.path().isPresent();
-            setAgentPopup(new AgentPopup.Destination(open.repo(), issue.get(), local, !local));
-            return Effect.NONE;
+            return open.path().isPresent()
+                    ? choose(open.repo(), issue.get(), new Place.Here())
+                    : chooseWithoutClone(open.repo(), issue.get());
         }
         return openLocal();
+    }
+
+    static final String NO_CLONE = "No clone of this repository or of your fork was found";
+
+    static final String FORKS_UNREAD = "Your forks could not be read: esc, then : again";
+
+    private Effect choose(RepoRef repo, int number, Place place) {
+        setAgentPopup(new AgentPopup.Destination(repo, number, place, !(place instanceof Place.Here)));
+        return Effect.NONE;
+    }
+
+    /** The fork may be cloned when the repository is not. Copilot cloud can be chosen before GitHub names the forks. */
+    private Effect chooseWithoutClone(RepoRef repo, int number) {
+        if (host.clones().isEmpty() && host.state().picker().scanned()) {
+            return choose(repo, number, new Place.Missing(NO_CLONE));
+        }
+        long id = host.nextId();
+        choose(repo, number, new Place.Looking(id, Optional.empty()));
+        return new Effect.FindOwnForks(id, repo);
+    }
+
+    void onForks(long requestId, List<RepoRef> forks) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Destination choice
+                && choice.place() instanceof Place.Looking looking
+                && looking.requestId() == requestId) {
+            placeFork(choice, requestId, forks);
+        }
+    }
+
+    void onForksUnread(long requestId) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Destination choice
+                && choice.place() instanceof Place.Looking looking
+                && looking.requestId() == requestId) {
+            setAgentPopup(choice.in(new Place.Missing(FORKS_UNREAD)));
+        }
+    }
+
+    /** The cursor stays: the row of the local agent only becomes one to choose. */
+    private void placeFork(AgentPopup.Destination choice, long requestId, List<RepoRef> forks) {
+        Optional<Place> found = forks.stream()
+                .flatMap(fork -> host.localClone(fork).map(folder -> new Place.Fork(fork, folder)).stream())
+                .map(Place.class::cast)
+                .findFirst();
+        setAgentPopup(choice.in(found.orElseGet(() -> host.state().picker().scanned()
+                ? new Place.Missing(NO_CLONE)
+                : new Place.Looking(requestId, Optional.of(forks)))));
     }
 
     private Effect openLocal() {
@@ -339,8 +386,13 @@ final class AgentModel {
             return Effect.NONE;
         }
         AgentTarget target = found.get();
+        return ask(target, host.state().open().path().orElseThrow());
+    }
+
+    /** A question about {@code target}, an item of the open repository, for an agent in the clone {@code folder}. */
+    private Effect ask(AgentTarget target, Path folder) {
         OpenRepo open = host.state().open();
-        Effect find = newQuestion(open.repo(), open.path().orElseThrow(), target.context());
+        Effect find = newQuestion(open.repo(), folder, target.context());
         if (find == Effect.NONE) {
             return find;
         }
@@ -438,8 +490,13 @@ final class AgentModel {
                 .toList();
     }
 
-    /** The scan is over: the picker shows what it found, its cursor on the same clone. */
+    /** The scan is over: the picker shows what it found, its cursor on the same clone, and a fork's clone is known. */
     void onClones() {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Destination choice
+                && choice.place() instanceof Place.Looking looking
+                && looking.forks().isPresent()) {
+            placeFork(choice, looking.requestId(), looking.forks().get());
+        }
         if (agents.popup().orElse(null) instanceof AgentPopup.Picking picking) {
             List<AgentPopup.Picking.Choice> choices = new ArrayList<>(clones());
             picking.choices().stream()
@@ -687,7 +744,7 @@ final class AgentModel {
             return closeAgentPopup();
         }
         if (choice.local() && (command == Command.MOVE_DOWN || command == Command.MOVE_UP)) {
-            setAgentPopup(new AgentPopup.Destination(choice.repo(), choice.number(), true, !choice.cloud()));
+            setAgentPopup(choice.toggled());
         }
         if (command != Command.OPEN) {
             return Effect.NONE;
@@ -697,7 +754,9 @@ final class AgentModel {
             return Effect.NONE;
         }
         if (!choice.cloud()) {
-            return openLocal();
+            return choice.place() instanceof Place.Fork fork
+                    ? ask(AgentTarget.issue(host.state().open(), choice.number()), fork.folder())
+                    : openLocal();
         }
         return checkCopilot(choice.repo(), choice.number(), "");
     }

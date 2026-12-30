@@ -38,6 +38,7 @@ import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudSession;
+import io.github.jonesbusy.ghluna.tui.AgentPopup.Destination.Place;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -1140,12 +1141,22 @@ final class AgentView {
 
     private Element destinationDialog(AgentPopup.Destination choice, List<KeyMap.Hint> hints, int width) {
         List<Element> rows = new ArrayList<>();
-        if (choice.local()) {
-            rows.add(lineElement(line(
-                    (choice.cloud() ? "   " : " › ") + "Local agent · this clone",
-                    choice.cloud() ? theme.label() : Style.EMPTY.bold())));
-            rows.add(lineElement(line("     Runs on this machine · Ctrl+S starts it", theme.label())));
-        }
+        int room = readerWidth(width) - 5;
+        String clone = switch (choice.place()) {
+            case Place.Fork fork -> "your clone of " + fork.repo().fullName();
+            case Place.Here _ -> "this clone";
+            case Place.Looking _ -> "checking";
+            case Place.Missing _ -> "not available";
+        };
+        String about = switch (choice.place()) {
+            case Place.Here _, Place.Fork _ -> "Runs on this machine · Ctrl+S starts it";
+            case Place.Looking _ -> "Looking for a clone of your fork…";
+            case Place.Missing missing -> missing.why();
+        };
+        rows.add(lineElement(line(
+                (choice.cloud() ? "   " : " › ") + AppView.fit("Local agent · " + clone, room - 3),
+                choice.cloud() ? theme.label() : Style.EMPTY.bold())));
+        rows.add(lineElement(line("     " + about, theme.label())));
         rows.add(lineElement(line(
                 (choice.cloud() ? " › " : "   ") + "Copilot cloud · GitHub",
                 choice.cloud() ? Style.EMPTY.bold() : theme.label())));

@@ -45,6 +45,13 @@ record AgentTarget(String context, OptionalInt row) {
                 .map(WorkItem::number);
     }
 
+    /** The issue {@link #cloudIssue} found in {@code open}, for an agent in the clone of a fork. */
+    static AgentTarget issue(OpenRepo open, int number) {
+        return new AgentTarget(
+                IssueBrief.label(number),
+                open.work().detail().isPresent() ? OptionalInt.empty() : OptionalInt.of(number));
+    }
+
     /** Empty where there is nothing to ask about, without a clone, and under whatever takes the keys first. */
     static Optional<AgentTarget> on(AppState state, int width) {
         OpenRepo open = state.open();

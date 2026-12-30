@@ -974,6 +974,9 @@ public final class AppModel {
          */
         record LoadAgentThread(long requestId, String threadId) implements Effect {}
 
+        /** Which forks of {@code repo} the user has: one of them may be cloned when {@code repo} is not. */
+        record FindOwnForks(long requestId, RepoRef repo) implements Effect {}
+
         record CheckCopilot(long requestId, RepoRef repo, int number) implements Effect {}
 
         record AssignCopilot(long requestId, RepoRef repo, int number, CopilotTarget target, String instructions)
