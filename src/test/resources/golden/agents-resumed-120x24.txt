@@ -21,4 +21,4 @@
 │ /work/trees/luna-00000000-0000-0000-0000-000000000002                                                                │
 │ ✓ done · resumed by you, shown only                                                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  enter  go to it in Herdr  esc  back  g  repository  r  refresh  n  new question  /  filter  ?  help  q  quit
+  enter  go to it in Herdr  esc  back  v  diff  l  commits  g  repository  r  refresh  ?  help  q  quit

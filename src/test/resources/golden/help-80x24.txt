@@ -12,13 +12,13 @@
 │   ● #8  │!           Doctor: token, scopes, rate limits and tools  │      1d │
 │   ● #9  │: ; n a     Ask in a clone; agents (n asks); diff thread  │      1d │
 │   … 1 mo│tab ctrl+o  Agent popup: read/write (Herdr); model        │         │
-╰─────────│Open and change                                           │─────────╯
-╭ Reviewed│enter       Open, read, toggle a folder, or confirm       │─────────╮
-│   ● #100│o O ] l T V GitHub, copy, a link, history, tags, select   │s     3h │
-╰─────────│L           Overview: the repository's topics             │─────────╯
-╭ Selected│$           Security alerts; x dismisses, O copies link   │─────────╮
-│ #42  Cha│y           Copy a commit's hash or an alert's id         │         │
-│ open · p│i           Overview: git details; assign yourself        │go       │
-│ https://│I           Overview: commits over time, top committers   │         │
-╰─────────│u U b w P   Pull; default branch; branch, reset, push     │─────────╯
+╰─────────│v l         Write agent: diff, commits of its worktree    │─────────╯
+╭ Reviewed│Open and change                                           │─────────╮
+│   ● #100│enter       Open, read, toggle a folder, or confirm       │s     3h │
+╰─────────│o O ] l T V GitHub, copy, a link, history, tags, select   │─────────╯
+╭ Selected│L           Overview: the repository's topics             │─────────╮
+│ #42  Cha│$           Security alerts; x dismisses, O copies link   │         │
+│ open · p│y           Copy a commit's hash or an alert's id         │go       │
+│ https://│i           Overview: git details; assign yourself        │         │
+╰─────────│I           Overview: commits over time, top committers   │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

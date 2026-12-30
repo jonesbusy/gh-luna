@@ -3,7 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
+import io.github.jonesbusy.ghluna.git.TaskWork;
 import io.github.jonesbusy.ghluna.github.CloudSession;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CopilotTarget;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
 import java.nio.file.Path;
@@ -22,6 +24,78 @@ import java.util.stream.Stream;
  * closes it, or goes back from the question to the agents, and a run goes on behind it.
  */
 public sealed interface AgentPopup {
+    /**
+     * What a Write task did in its worktree: the diff of all of it, or its commits and over them the diff of one.
+     *
+     * @param back the conversation it was opened from, which Esc goes back to; empty from a list of agents
+     * @param title what the task is
+     * @param folder its worktree
+     * @param diff its request id is the read of the work, which {@code commits} waits for as well
+     * @param read what git answered last, empty until it does
+     * @param onCommits whether the commits show rather than the diff
+     */
+    record Work(
+            Optional<Showing> back,
+            String title,
+            Path folder,
+            PullPopup.Diff diff,
+            PullPopup.Commits commits,
+            Optional<TaskWork> read,
+            boolean onCommits)
+            implements AgentPopup {
+
+        static Work loading(long requestId, Optional<Showing> back, String title, Path folder, boolean onCommits) {
+            return new Work(
+                    back,
+                    title,
+                    folder,
+                    PullPopup.Diff.loading(requestId),
+                    // No checks are read for a commit GitHub may not have: no request has that id
+                    PullPopup.Commits.loading(requestId, 0),
+                    Optional.empty(),
+                    onCommits);
+        }
+
+        /** The same work read again: it stays on screen until the answer replaces it. */
+        Work rereading(long requestId) {
+            return with(diff.rereading(requestId));
+        }
+
+        /** The work read, with the cursor of the commits on the commit it was on. */
+        Work answered(TaskWork work, PullPopup.Diff files) {
+            List<Commit> found = work.commits().commits();
+            int at = commits.chosen()
+                    .map(commit -> found.stream().map(Commit::sha).toList().indexOf(commit.sha()))
+                    .orElse(0);
+            PullPopup.Commits listed = commits.withCommits(found);
+            return new Work(
+                    back,
+                    title,
+                    folder,
+                    files,
+                    listed.moved(Math.max(0, at) - listed.cursor()),
+                    Optional.of(work),
+                    onCommits);
+        }
+
+        Work failed(String message) {
+            return new Work(
+                    back, title, folder, diff.withFailure(message), commits.withFailure(message), read, onCommits);
+        }
+
+        Work with(PullPopup.Diff value) {
+            return new Work(back, title, folder, value, commits, read, onCommits);
+        }
+
+        Work with(PullPopup.Commits value) {
+            return new Work(back, title, folder, diff, value, read, onCommits);
+        }
+
+        Work showing(boolean commitsShown) {
+            return new Work(back, title, folder, diff, commits, read, commitsShown);
+        }
+    }
+
     /**
      * Where an agent works on an issue.
      *

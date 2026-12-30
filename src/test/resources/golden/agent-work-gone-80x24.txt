@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ ╭ Changes · Write issue #7 · octocat/gh-luna ──────────────────────────────╮─╮
+│ │ this worktree                                                            │ │
+│ │✗ Cannot read the files: There is no worktree at /work/trees/1            │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ line · tab commits · r read again · ←→ file · esc back                │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  line  tab  commits  r  read again  ←→  file  esc  back  q  quit

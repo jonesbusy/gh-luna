@@ -157,6 +157,9 @@ confirm it.
   In Herdr the task has a workspace of its own, under its repository.
   The worktree inherits the trust you gave the clone. Removing the task keeps its worktree, unless you tick it with `space` in the
   confirmation: uncommitted work is asked about once more. The branch stays. Worktrees provide no sandbox. See [delegation](docs/features.md#delegate-work-in-herdr).
+- **Check what a Write task changed** with `v` on its conversation or its row in Agents, also while it works: the diff of
+  its worktree, committed or not. `l` lists its commits. See
+  [the changes of a Write task](docs/features.md#the-changes-of-a-write-task).
 - **Sum up a pull request** with `:` on it, on its row or in its diff, or ask your own question about it. The agent gets its
   description and its diff, reads the clone and changes nothing. See
   [ask about a pull request](docs/features.md#ask-about-a-pull-request).

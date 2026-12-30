@@ -1947,4 +1947,126 @@ class GitTest {
                 List.of("main"),
                 git.branches(clone).stream().map(GitBranch::name).toList());
     }
+
+    /** A clone with its remote's default branch known, and the worktree of a task in it. */
+    private Path taskWorktree() throws Exception {
+        Path source = source();
+        run(dir, "clone", "--quiet", source.toString(), "clone");
+        Path worktree = dir.resolve("task");
+        git.addTask(dir.resolve("clone"), worktree, "luna/task", "HEAD");
+        return worktree;
+    }
+
+    private void commitFile(Path where, String file, String text) throws Exception {
+        Files.writeString(where.resolve(file), text);
+        run(where, "add", ".");
+        run(where, "commit", "--quiet", "-m", "change " + file);
+    }
+
+    private static List<String> paths(TaskWork work) {
+        return work.files().stream().map(FileDiff::path).toList();
+    }
+
+    private static List<String> headlines(TaskWork work) {
+        return work.commits().commits().stream().map(Commit::headline).toList();
+    }
+
+    @Test
+    void theWorkOfATaskIsItsCommitsAndWhatIsNotCommittedOncePerFile() throws Exception {
+        Path worktree = taskWorktree();
+        String start = head(worktree);
+        assertEquals(
+                new TaskWork(Optional.of(start), start, git.work(worktree).commits(), List.of()), git.work(worktree));
+        Files.writeString(dir.resolve("clone").resolve("README.md"), "the main clone is dirty\n");
+
+        commitFile(worktree, "README.md", "one\ntwo\n");
+        run(worktree, "commit", "--quiet", "--amend", "-m", "amended");
+        Files.writeString(worktree.resolve("README.md"), "one\ntwo\nthree\n");
+        Files.writeString(worktree.resolve("staged.txt"), "staged\n");
+        run(worktree, "add", "staged.txt");
+        Files.writeString(worktree.resolve("untracked.txt"), "untracked\n");
+
+        TaskWork work = git.work(worktree);
+        assertEquals(Optional.of(start), work.base());
+        assertEquals(head(worktree), work.head());
+        assertEquals(List.of("amended"), headlines(work));
+        assertEquals(List.of("README.md", "staged.txt", "untracked.txt"), paths(work));
+        assertEquals(2, work.files().getFirst().additions(), "the commit and the edit over it are one change");
+        assertEquals(work.files(), git.work(worktree).files(), "nothing was staged");
+    }
+
+    @Test
+    void theWorkOfATaskLeavesOutWhatItWasRebasedOn() throws Exception {
+        Path worktree = taskWorktree();
+        run(worktree, "switch", "--quiet", "-c", "feat/topic");
+        commitFile(worktree, "mine.txt", "mine\n");
+        commitFile(dir.resolve("source"), "upstream.txt", "upstream\n");
+        run(worktree, "fetch", "--quiet");
+        run(worktree, "rebase", "--quiet", "origin/main");
+
+        TaskWork work = git.work(worktree);
+        assertEquals(Optional.of(head(dir.resolve("source"))), work.base());
+        assertEquals(List.of("change mine.txt"), headlines(work));
+        assertEquals(List.of("mine.txt"), paths(work));
+    }
+
+    @Test
+    void theWorkOfATaskOnANewerBranchIsOnlyWhatIsNotCommittedUntilItCommits() throws Exception {
+        Path worktree = taskWorktree();
+        commitFile(dir.resolve("source"), "upstream.txt", "upstream\n");
+        run(worktree, "fetch", "--quiet");
+        run(worktree, "switch", "--quiet", "-c", "feat/topic", "origin/main");
+        Files.writeString(worktree.resolve("mine.txt"), "mine\n");
+
+        assertEquals(List.of("mine.txt"), paths(git.work(worktree)));
+        assertEquals(List.of(), headlines(git.work(worktree)));
+    }
+
+    @Test
+    void theWorkOfATaskLeavesOutTheDefaultBranchMergedIntoIt() throws Exception {
+        Path worktree = taskWorktree();
+        commitFile(worktree, "mine.txt", "mine\n");
+        commitFile(dir.resolve("source"), "upstream.txt", "upstream\n");
+        run(worktree, "fetch", "--quiet");
+        run(worktree, "merge", "--quiet", "-m", "merge", "origin/main");
+
+        TaskWork work = git.work(worktree);
+        assertEquals(List.of("mine.txt"), paths(work));
+        assertEquals(Set.of("merge", "change mine.txt"), Set.copyOf(headlines(work)));
+    }
+
+    @Test
+    void theWorkOfATaskStaysOnceItWasMerged() throws Exception {
+        Path worktree = taskWorktree();
+        commitFile(worktree, "mine.txt", "mine\n");
+        run(dir.resolve("source"), "pull", "--quiet", worktree.toString(), "luna/task");
+        run(worktree, "fetch", "--quiet");
+        assertEquals(List.of("mine.txt"), paths(git.work(worktree)));
+    }
+
+    @Test
+    void theWorkOfATaskWhoseStartIsForgottenIsWhatIsNotCommitted() throws Exception {
+        Path worktree = taskWorktree();
+        commitFile(worktree, "mine.txt", "mine\n");
+        Files.writeString(worktree.resolve("later.txt"), "later\n");
+        run(worktree, "reflog", "expire", "--expire=all", "HEAD");
+
+        TaskWork work = git.work(worktree);
+        assertEquals(Optional.empty(), work.base());
+        assertEquals(List.of("later.txt"), paths(work));
+        assertEquals(List.of(), headlines(work));
+    }
+
+    @Test
+    void theWorkOfATaskIsNeverReadFromTheCloneAroundAWorktreeThatIsGone() throws Exception {
+        Path source = source();
+        Path worktree = source.resolve("task");
+        git.addTask(source, worktree, "luna/task", "HEAD");
+        assertEquals(List.of(), git.work(worktree).files());
+        run(source, "worktree", "remove", "task");
+        Files.createDirectories(worktree);
+        assertTrue(assertThrows(IOException.class, () -> git.work(worktree))
+                .getMessage()
+                .contains("no worktree"));
+    }
 }

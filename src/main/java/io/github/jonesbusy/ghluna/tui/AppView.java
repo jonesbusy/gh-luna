@@ -10859,7 +10859,7 @@ public final class AppView {
                 height);
     }
 
-    private Element diffDialog(
+    Element diffDialog(
             PullPopup.Diff diff,
             String subject,
             String title,
@@ -11638,7 +11638,7 @@ public final class AppView {
      * @param cut the commits after which a shallow clone has no history
      * @param search the search the commits shown answer
      */
-    private record CommitExtras(
+    record CommitExtras(
             String source,
             Optional<CommitGraph> graph,
             Map<String, List<GitLog.Ref>> names,
@@ -12326,7 +12326,7 @@ public final class AppView {
      * @param last a row under the commits, such as the read of the next page
      * @param extras what only some lists show: the graph, the branches and tags
      */
-    private Element commitList(
+    Element commitList(
             PullPopup.Commits popup,
             String subject,
             String more,
