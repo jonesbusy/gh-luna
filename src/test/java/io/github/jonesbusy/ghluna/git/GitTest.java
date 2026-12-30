@@ -1428,6 +1428,35 @@ class GitTest {
     }
 
     @Test
+    void discardOnlyConfirmedLiteralFiles() throws Exception {
+        Path clone = dir.resolve("clone");
+        git.clone(source().toString(), clone);
+        Path readme = clone.resolve("README.md");
+        String original = Files.readString(readme);
+        Files.writeString(readme, "changed");
+        Files.writeString(clone.resolve("added"), "new");
+        run(clone, "add", "README.md", "added");
+        Files.writeString(clone.resolve("[a]"), "new");
+        Files.writeString(clone.resolve("a"), "keep");
+        git.discard(clone, git.status(clone), List.of("README.md", "added", "[a]"));
+        assertEquals(original, Files.readString(readme));
+        assertEquals(Map.of("a", FileChange.UNTRACKED), git.status(clone).files());
+        run(clone, "mv", "README.md", "new name");
+        git.discard(clone, git.status(clone), List.of("new name"));
+        assertEquals(original, Files.readString(readme));
+        assertFalse(Files.exists(clone.resolve("new name")));
+        Files.delete(readme);
+        git.discard(clone, git.status(clone), List.of("README.md"));
+        assertEquals(original, Files.readString(readme));
+        GitStatus before = git.status(clone);
+        Files.delete(clone.resolve("a"));
+        Files.createDirectory(clone.resolve("a"));
+        Files.writeString(clone.resolve("a/keep"), "safe");
+        assertThrows(IOException.class, () -> git.discard(clone, before, List.of("a")));
+        assertTrue(Files.exists(clone.resolve("a/keep")));
+    }
+
+    @Test
     void aCommitTakesTheMarkedFilesOnly() throws Exception {
         Path clone = dir.resolve("clone");
         git.clone(source().toString(), clone);

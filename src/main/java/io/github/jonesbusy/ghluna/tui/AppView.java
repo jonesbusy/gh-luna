@@ -445,6 +445,7 @@ public final class AppView {
                         case RepoPopup.Search search -> searchDialog(search, width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
                         case RepoPopup.CommitCompose compose -> commitComposeDialog(compose, width, height);
+                        case RepoPopup.Discard plan -> discardDialog(plan, width, height);
                         case RepoPopup.Commit commit -> commitDialog(commit, state.open(), width, height);
                         case RepoPopup.NewPull pull -> newPullDialog(pull, state.completionOffer(), width, height);
                         case RepoPopup.NewIssue issue ->
@@ -6579,6 +6580,7 @@ public final class AppView {
                     }
                     yield tag.running().isPresent() ? List.of(new KeyMap.Hint("q", "quit")) : KeyMap.NEW_TAG_HINTS;
                 }
+                case RepoPopup.Discard _ -> KeyMap.CONFIRM_HINTS;
                 case RepoPopup.Commit commit -> {
                     if (commit.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -9214,6 +9216,33 @@ public final class AppView {
         return popup(" " + newIssueTitle(issue, repo) + name + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
+    }
+
+    private Element discardDialog(RepoPopup.Discard plan, int width, int height) {
+        Style red = Style.EMPTY.fg(theme.error());
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(line(" This cannot be undone.", red.bold())));
+        int start = Math.min(plan.offset(), plan.last(height));
+        for (String path :
+                plan.paths().subList(start, Math.min(plan.paths().size(), start + Math.max(1, height - 6)))) {
+            String action = switch (plan.status().files().get(path)) {
+                case UNTRACKED -> "Delete ";
+                case ADDED -> "Unstage and delete ";
+                case RENAMED -> "Restore " + plan.status().origins().get(path) + " from HEAD, remove ";
+                default -> "Restore from HEAD ";
+            };
+            rows.add(lineElement(line(" " + action + path, red)));
+        }
+        rows.add(lineElement(line(
+                plan.running().isPresent()
+                        ? " Discarding…"
+                        : " enter discard " + plural(String.valueOf(plan.paths().size()), "file")
+                                + (plan.last(height) > 0 ? " · ↑↓ scroll" : "") + " · esc cancel",
+                theme.label())));
+        return popup(" Discard changes? ", rows)
+                .borderColor(theme.error())
+                .width(readerWidth(width))
+                .length(rows.size() + 2);
     }
 
     /** The commit form: the subject on one line, the details under it, then the files that go in. */

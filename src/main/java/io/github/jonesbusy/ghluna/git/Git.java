@@ -1455,6 +1455,48 @@ public class Git {
         return "Created " + branch + " and switched to it.";
     }
 
+    public void discard(Path repository, GitStatus confirmed, List<String> paths) throws IOException {
+        GitStatus current = status(repository);
+        if (!confirmed.sameWork(current) || !confirmed.origins().equals(current.origins())) {
+            throw new IOException("Changes have moved. Review them again");
+        }
+        List<String> restore = new ArrayList<>(
+                List.of("--literal-pathspecs", "restore", "--source=HEAD", "--staged", "--worktree", "--"));
+        List<String> clean = new ArrayList<>(List.of("--literal-pathspecs", "clean", "-f", "--"));
+        List<String> modules = submodules(repository);
+        for (String path : paths) {
+            FileChange change = current.files().get(path);
+            if (change == null
+                    || change == FileChange.CONFLICTED
+                    || modules.contains(path)
+                    || path.endsWith("/")
+                    || blocking(repository, path)
+                            .filter(parent -> !parent.equals(path))
+                            .isPresent()
+                    || Files.isDirectory(repository.resolve(path), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("Cannot discard " + path);
+            }
+            if (change == FileChange.UNTRACKED) {
+                clean.add(path);
+            } else {
+                restore.add(path);
+                if (change == FileChange.RENAMED) {
+                    String old = current.origins().get(path);
+                    if (old == null || blocking(repository, old).isPresent()) {
+                        throw new IOException("Cannot safely restore the original name of " + path);
+                    }
+                    restore.add(old);
+                }
+            }
+        }
+        if (restore.size() > 6) {
+            run(repository, restore);
+        }
+        if (clean.size() > 4) {
+            run(repository, clean);
+        }
+    }
+
     /**
      * Commits {@code paths}, as they are in the working tree, with {@code message}: new, changed and deleted files
      * alike, and a renamed file with the path it had. Other changes stay out, staged or not. With no path, every change

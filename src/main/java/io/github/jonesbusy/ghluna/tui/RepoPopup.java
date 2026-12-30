@@ -7,6 +7,7 @@ import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
 import io.github.jonesbusy.ghluna.git.GitSetting;
 import io.github.jonesbusy.ghluna.git.GitStash;
+import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.Kept;
@@ -96,6 +97,7 @@ public sealed interface RepoPopup
                 RepoPopup.Categories,
                 RepoPopup.Run,
                 RepoPopup.Branches,
+                RepoPopup.Discard,
                 RepoPopup.Commit,
                 RepoPopup.NewPull,
                 RepoPopup.File,
@@ -4139,6 +4141,12 @@ public sealed interface RepoPopup
         public String full() {
             String text = body.text().strip();
             return title.text().strip() + (text.isEmpty() ? "" : "\n\n" + text);
+        }
+    }
+
+    record Discard(GitStatus status, List<String> paths, int offset, Optional<Long> running) implements RepoPopup {
+        int last(int height) {
+            return Math.max(0, paths.size() - Math.max(1, height - 6));
         }
     }
 

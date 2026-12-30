@@ -231,20 +231,28 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
         return new FileTree(root, next, clampedCursor(), marked);
     }
 
-    /**
-     * Space: marks the changed file under the cursor, or unmarks it. On a folder, marks every changed file under it, or
-     * unmarks them all when they all are. A file without a change is never marked.
-     */
-    public FileTree toggledMark(Set<String> changed) {
+    /** The changed file under the cursor or all changed files under the selected folder. */
+    public List<String> selectedChanges(Set<String> changed) {
         Optional<Row> row = selected();
         if (row.isEmpty()) {
-            return this;
+            return List.of();
         }
         Node node = row.get().node();
         String prefix = node.path() + "/";
-        List<String> paths = changed.stream()
+        return changed.stream()
                 .filter(path -> node.directory() ? path.startsWith(prefix) : path.equals(node.path()))
+                .sorted()
                 .toList();
+    }
+
+    public FileTree unmarked(List<String> paths) {
+        Set<String> next = new HashSet<>(marked);
+        next.removeAll(paths);
+        return new FileTree(root, expanded, cursor, next);
+    }
+
+    public FileTree toggledMark(Set<String> changed) {
+        List<String> paths = selectedChanges(changed);
         if (paths.isEmpty()) {
             return this;
         }

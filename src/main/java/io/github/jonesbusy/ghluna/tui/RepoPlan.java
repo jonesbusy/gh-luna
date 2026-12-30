@@ -820,7 +820,7 @@ public record RepoPlan(
                         .isPresent();
     }
 
-    private static Optional<String> cloneRefusal(AppState.OpenRepo open) {
+    static Optional<String> cloneRefusal(AppState.OpenRepo open) {
         if (open.path().isEmpty()) {
             return Optional.of("Not cloned yet: press c to clone it");
         }

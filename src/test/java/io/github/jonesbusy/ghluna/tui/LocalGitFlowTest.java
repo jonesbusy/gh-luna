@@ -64,6 +64,30 @@ class LocalGitFlowTest {
     }
 
     @Test
+    void discardFolderOnlyAfterConfirmation() throws Exception {
+        AppModel model = CloneFixtures.insideAClone(changed());
+        model.update(Command.MARK);
+        model.update(Command.DELETE);
+        ScreensGoldenTest.assertGolden("discard-80x20.txt", model, 80, 20);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+        model.update(Command.DELETE);
+        Effect.Discard run = assertInstanceOf(Effect.Discard.class, model.update(Command.OPEN));
+        assertEquals(List.of("src/App.java"), run.plan().paths());
+        model.onDiscarded(run.requestId(), new AppState.OpenRepo.Note(true, "Discarded"));
+        assertTrue(open(model).work().files().marked().isEmpty());
+    }
+
+    @Test
+    void refuseConflicts() {
+        AppModel model = CloneFixtures.insideAClone(GitStatus.parse(
+                List.of("# branch.head feat/x", "u UU N... 100644 100644 100644 100644 abc abc abc README.md")));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.DELETE);
+        assertTrue(open(model).note().orElseThrow().text().contains("merge"));
+    }
+
+    @Test
     void spaceMarksFilesAndTheCommitTakesThem() {
         AppModel model = CloneFixtures.insideAClone(changed());
         // README.md is the second row, after the src folder
