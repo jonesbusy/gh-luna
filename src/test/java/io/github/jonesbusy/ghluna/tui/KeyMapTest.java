@@ -831,6 +831,8 @@ class KeyMapTest {
                 .toList();
         assertTrue(keys.indexOf("O") < keys.indexOf("r"), keys.toString());
         assertTrue(keys.contains("/") && keys.contains("S") && keys.contains("o"), keys.toString());
+        assertTrue(keys.contains("v"));
+        assertEquals(Command.VIEW_DIFF, KeyMap.actionFor(KeyEvent.ofChar('v'), KeyMap.Mode.BROWSE));
         assertEquals("files", KeyMap.releaseHints(false).get(1).label());
         assertEquals("notes", KeyMap.releaseHints(true).get(1).label());
     }

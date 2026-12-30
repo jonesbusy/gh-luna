@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues  Actions  Releases 3  Agents
+╭ Releases 1 of 3 ─────────────────────────────────────────╮
+│ / tag:rc1                                                │
+│ ╭ Compare releases ────────────────────────────────────╮ │
+│ │  Head  v2.0-rc1                                      │ │
+│ │  Base  v1.4.9                                        │ │
+│ │                                                      │ │
+│ │  v2.0-beta                                           │ │
+│ │› v1.4.9                                              │ │
+╰─│                                                      │─╯
+╭ │  ↑↓  choose    enter  compare    esc  back           │─╮
+│ ╰──────────────────────────────────────────────────────╯ │
+│ ! Pre-release · published 5d ago · by alice · 0 files    │
+│ https://github.com/octocat/gh-luna/releases/tag/v2.0-rc1 │
+╰──────────────────────────────────────────────────────────╯
+  enter  compare  ↑↓  choose  esc  back                    ✓

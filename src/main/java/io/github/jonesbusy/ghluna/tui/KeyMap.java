@@ -1829,6 +1829,7 @@ public final class KeyMap {
         }
         if (section == Section.RELEASES) {
             hints.add(new Hint("enter", "notes"));
+            hints.add(new Hint("v", "compare"));
             // Short, so it still fits a bar of 80 columns next to tab and esc
             hints.add(new Hint("O", "copy"));
         }

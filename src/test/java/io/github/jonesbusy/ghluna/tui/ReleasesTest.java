@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -110,6 +111,55 @@ class ReleasesTest {
 
     private static ReleasesTab tab(AppModel model) {
         return model.state().open().work().releases();
+    }
+
+    @Test
+    void compareAPrereleaseWithANewerMaintenanceReleaseOutsideTheFilter() throws IOException {
+        AppModel model = onReleases();
+        model.onReleases(
+                tab(model).requestId(),
+                List.of(
+                        release(4, "v2.0-rc1", "", false, true, false, 5),
+                        release(7, "v2.0-beta", "", false, true, false, 10),
+                        release(8, "v1.4.9", "", false, false, true, 1)));
+        model.update(Command.START_FILTER);
+        "tag:rc1".chars().forEach(c -> model.update(new Action.Type(c)));
+        assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
+        ReleasesTab before = tab(model);
+        assertEquals(Effect.NONE, model.update(Command.VIEW_DIFF));
+        assertEquals(Effect.NONE, model.update(Command.MOVE_DOWN));
+        ScreensGoldenTest.assertGolden("release-base-60x16.txt", model, 60, 16);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().popup().isEmpty());
+        assertEquals(before, tab(model));
+        model.update(Command.VIEW_DIFF);
+        model.update(Command.END);
+        Effect.LoadCompare load = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
+        assertEquals("v1.4.9", load.base());
+        assertEquals("v2.0-rc1", load.head());
+        model.onComparison(
+                load.requestId(), new Comparison(Comparison.Status.IDENTICAL, 0, 0, 0, "abc", List.of(), List.of()));
+        assertTrue(frame(model).contains("identical"), frame(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().popup().isEmpty());
+        assertEquals(before, tab(model));
+    }
+
+    private static String frame(AppModel model) {
+        return Frames.toPlainText(
+                Frames.render(new AppView(Theme.MONO, "1.2.3", TestClock.FIXED).render(model.state(), 80, 24), 80, 24));
+    }
+
+    @Test
+    void aDeletedTagLeavesTheReleasesAvailable() {
+        AppModel model = onReleases();
+        ReleasesTab before = tab(model);
+        model.update(Command.VIEW_DIFF);
+        Effect.LoadCompare load = assertInstanceOf(Effect.LoadCompare.class, model.update(Command.OPEN));
+        model.onComparisonFailure(load.requestId(), "Tag or branch missing or inaccessible");
+        assertTrue(frame(model).contains("Tag or branch missing"), frame(model));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, tab(model));
     }
 
     @Test

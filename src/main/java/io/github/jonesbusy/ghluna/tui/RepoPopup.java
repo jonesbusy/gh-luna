@@ -90,6 +90,7 @@ public sealed interface RepoPopup
                 RepoPopup.Tags,
                 RepoPopup.Topics,
                 RepoPopup.NewTag,
+                RepoPopup.ReleaseBase,
                 RepoPopup.ReleasePage,
                 RepoPopup.Workflows,
                 RepoPopup.Categories,
@@ -1034,6 +1035,7 @@ public sealed interface RepoPopup
                     Workflows _,
                     Categories _,
                     Run _,
+                    ReleaseBase _,
                     ReleasePage _,
                     Stacks _ -> true;
             case SecurityPopup security -> security.dismissal().isEmpty();
@@ -1858,6 +1860,17 @@ public sealed interface RepoPopup
     /** The branch or tag being chosen for the clone's graph: typing filters. */
     record RefPicker(String filter, int cursor) {}
 
+    /** A snapshot of loaded tags so incoming release pages cannot move the choice. */
+    record ReleaseBase(String head, List<String> tags, int cursor) implements RepoPopup {
+        ReleaseBase moved(int delta) {
+            return new ReleaseBase(head, tags, Clamp.index(cursor + delta, tags.size()));
+        }
+
+        String base() {
+            return tags.get(cursor);
+        }
+    }
+
     /**
      * Two refs compared on GitHub, {@code base...head}: the commits of the head that the base lacks, newest first, read
      * as the history reads a branch's. Enter opens one commit's diff; {@code v} the diff of the whole comparison, the files
@@ -1866,7 +1879,7 @@ public sealed interface RepoPopup
      * @param commits the commits read, the cursor and the diff shown; its request id is the comparison's
      * @param comparison GitHub's answer, empty while it is asked
      * @param reading the read of older commits, while it runs
-     * @param back the history the comparison was opened from, shown again by Esc
+     * @param back the history to restore on Esc, empty for the releases tab
      */
     record Compare(
             String base,
@@ -1874,10 +1887,10 @@ public sealed interface RepoPopup
             PullPopup.Commits commits,
             Optional<Comparison> comparison,
             Optional<Long> reading,
-            History back)
+            Optional<History> back)
             implements RepoPopup {
 
-        static Compare loading(long requestId, long rollupsId, String base, String head, History back) {
+        static Compare loading(long requestId, long rollupsId, String base, String head, Optional<History> back) {
             return new Compare(
                     base,
                     head,
@@ -1947,24 +1960,17 @@ public sealed interface RepoPopup
             Collections.reverse(older);
             List<io.github.jonesbusy.ghluna.github.Commit> all = new ArrayList<>(read());
             all.addAll(older);
-            // A page with nothing new ends the reads: the comparison counts no more than it lists
-            Optional<Comparison> counted = older.isEmpty()
-                    ? comparison.map(value -> new Comparison(
-                            value.status(),
-                            value.ahead(),
-                            value.behind(),
-                            all.size(),
-                            value.baseSha(),
-                            value.commits(),
-                            value.files()))
-                    : comparison;
-            return new Compare(base, head, commits.withCommits(all), counted, Optional.empty(), back);
+            if (older.isEmpty()) {
+                return withFailure("Incomplete comparison: GitHub returned no older commits");
+            }
+            return new Compare(base, head, commits.withCommits(all), comparison, Optional.empty(), back);
         }
 
         /** Whether older commits should be asked now: the cursor is on the last commit read and GitHub has more. */
         boolean wantsMore() {
             int read = read().size();
             return unread() > 0
+                    && commits.failure().isEmpty()
                     && reading.isEmpty()
                     && read > 0
                     && commits.cursor() == read - 1
@@ -2054,7 +2060,8 @@ public sealed interface RepoPopup
         }
 
         /** Picking one side of a comparison, over {@code history}: branches and tags. */
-        static GitHubBranches comparing(long requestId, String defaultBranch, History history, Comparing comparing) {
+        static GitHubBranches comparing(
+                long requestId, String defaultBranch, Optional<History> history, Comparing comparing) {
             return new GitHubBranches(
                     requestId,
                     defaultBranch,
@@ -2063,7 +2070,7 @@ public sealed interface RepoPopup
                     "",
                     0,
                     Optional.empty(),
-                    Optional.of(history),
+                    history,
                     Optional.empty(),
                     Optional.of(comparing),
                     Optional.empty());

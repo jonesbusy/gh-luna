@@ -163,10 +163,16 @@ public class CommitClient {
      * change. Asked without a page, GitHub lists the newest commits of the comparison and every file it lists.
      */
     public Comparison compare(RepoRef repo, String base, String head) throws IOException {
-        JsonNode node = http.send(
-                "GET",
-                "/repos/" + repo.fullName() + "/compare/" + GitHubHttp.ref(base) + "..." + GitHubHttp.ref(head),
-                Optional.empty());
+        String path = "/repos/" + repo.fullName() + "/compare/" + GitHubHttp.ref(base) + "..." + GitHubHttp.ref(head);
+        GitHubHttp.Response response = http.get(path);
+        if (response.status() == 404) {
+            throw new IOException("Tag or branch missing or inaccessible: "
+                    + GitHubHttp.failure(response, path).getMessage());
+        }
+        if (!response.ok()) {
+            throw GitHubHttp.failure(response, path);
+        }
+        JsonNode node = response.json();
         List<Commit> commits = new ArrayList<>();
         node.path("commits").forEach(commit -> commits.add(commit(commit)));
         Collections.reverse(commits);

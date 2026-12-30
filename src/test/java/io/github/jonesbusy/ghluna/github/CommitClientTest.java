@@ -73,6 +73,7 @@ class CommitClientTest extends FakeGitHub {
         IOException failure =
                 assertThrows(IOException.class, () -> client(Optional.of(TOKEN)).compare(REPO, "main", "nope"));
 
+        assertTrue(failure.getMessage().contains("Tag or branch missing"));
         assertTrue(failure.getMessage().contains("Not Found"), failure.getMessage());
     }
 

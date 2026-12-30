@@ -3073,10 +3073,14 @@ public final class AppModel {
             case ASSIGNEES -> editAssignees();
             case REVIEWERS -> openReviewers();
             case HISTORY -> onOverview() && !state.helpVisible() ? openHistory() : editLabels();
-            case VIEW_DIFF ->
-                state.screen() == Screen.PICKER
+            case VIEW_DIFF -> {
+                if (onReleases() && !state.helpVisible()) {
+                    yield chooseReleaseBase();
+                }
+                yield state.screen() == Screen.PICKER
                         ? proposeList(ListPlan.Key.VISIBILITY)
                         : popupAllowed() && pullOpen() ? openDiff() : onOverview() ? openLocalDiff() : Effect.NONE;
+            }
             case LINKED -> popupAllowed() ? openLinked() : openListedSession();
             case RELATIONS -> {
                 if (popupAllowed() && (issueOpen() || pullOpen())) {
@@ -11334,6 +11338,7 @@ public final class AppModel {
             case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
             case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
             case RepoPopup.Commit _,
+                    RepoPopup.ReleaseBase _,
                     RepoPopup.ReleasePage _,
                     RepoPopup.Rerun _,
                     RepoPopup.CancelRun _,
@@ -11373,6 +11378,7 @@ public final class AppModel {
             case SecurityPopup security -> this.security.securityCommand(security, command);
             case RepoPopup.Dispatch dispatch -> dispatchCommand(dispatch, command);
             case RepoPopup.ApproveRun approve -> approveRunCommand(approve, command);
+            case RepoPopup.ReleaseBase pick -> releaseBaseCommand(pick, command);
             case RepoPopup.ReleasePage page -> releaseCommand(page, command);
             case RepoPopup.History history -> historyCommand(history, command);
             case RepoPopup.CloneGraph clone -> cloneGraphCommand(clone, command);
@@ -11657,7 +11663,8 @@ public final class AppModel {
                 state.open().path().isPresent() ? openCloneGraph(Optional.empty(), Optional.of(history)) : Effect.NONE;
             case BRANCHES -> openGitHubBranches(Optional.of(history));
             case CHANGE_SCOPE ->
-                pickCompareSide(history, new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
+                pickCompareSide(
+                        Optional.of(history), new RepoPopup.Comparing(true, history.branch(), Optional.empty()));
             case TAGS -> openTags(history.shown().chosen(), Optional.of(history));
             case COPILOT -> {
                 graphShown = !history.graphShown();
@@ -12179,7 +12186,7 @@ public final class AppModel {
                     if (chosen.equals(comparing.current())) {
                         yield backTo(comparing.compare().map(RepoPopup.class::cast));
                     }
-                    RepoPopup.History history = branches.back().orElseThrow();
+                    Optional<RepoPopup.History> history = branches.back();
                     yield comparing.base()
                             ? openCompare(chosen.get(), comparing.other(), history)
                             : openCompare(comparing.other(), chosen.get(), history);
@@ -12230,7 +12237,7 @@ public final class AppModel {
      * c in the history, or c or b in a comparison: the branches and the tags on GitHub, to pick one side of a
      * comparison. Both are read at once, under one request id.
      */
-    private Effect pickCompareSide(RepoPopup.History history, RepoPopup.Comparing comparing) {
+    private Effect pickCompareSide(Optional<RepoPopup.History> history, RepoPopup.Comparing comparing) {
         OpenRepo open = state.open();
         Optional<String> branch = RepoPlan.defaultBranch(open);
         if (branch.isEmpty()) {
@@ -12246,7 +12253,7 @@ public final class AppModel {
     }
 
     /** Compares {@code base...head} on GitHub; Esc goes back to {@code history}. */
-    private Effect openCompare(String base, String head, RepoPopup.History history) {
+    private Effect openCompare(String base, String head, Optional<RepoPopup.History> history) {
         long id = nextId();
         setRepoPopup(RepoPopup.Compare.loading(id, nextId(), base, head, history));
         return new Effect.LoadCompare(id, state.open().repo(), base, head);
@@ -12310,7 +12317,7 @@ public final class AppModel {
                 browse(commits.chosen()
                         .map(commit -> repoUrl + "/commit/" + commit.sha())
                         .orElse(compareUrl));
-            case CLOSE_OVERLAY -> backTo(Optional.of(compare.back()));
+            case CLOSE_OVERLAY -> backTo(compare.back().map(RepoPopup.class::cast));
             default -> Effect.NONE;
         };
     }
@@ -14326,6 +14333,40 @@ public final class AppModel {
                 failure.isPresent()
                         ? grown.withNotice(Optional.of(Note.refused("Cannot read older releases: " + failure.get())))
                         : grown);
+    }
+
+    private Effect chooseReleaseBase() {
+        ReleasesTab tab = state.open().work().releases();
+        if (tab.selected().isEmpty()) {
+            return Effect.NONE;
+        }
+        String head = tab.selected().get().tag();
+        List<String> tags = tab.allRows().stream()
+                .map(Release::tag)
+                .filter(tag -> !tag.isBlank() && !tag.equals(head))
+                .distinct()
+                .toList();
+        if (head.isBlank() || tags.isEmpty()) {
+            String message = head.isBlank() ? "Missing release tag" : "Load a different tag to compare";
+            setReleases(tab.withNotice(Optional.of(Note.refused(message))));
+            return Effect.NONE;
+        }
+        return setRepoPopup(new RepoPopup.ReleaseBase(head, tags, 0));
+    }
+
+    private Effect releaseBaseCommand(RepoPopup.ReleaseBase pick, Command command) {
+        return switch (command) {
+            case QUIT -> Effect.QUIT;
+            case CLOSE_OVERLAY -> backTo(Optional.empty());
+            case OPEN -> openCompare(pick.base(), pick.head(), Optional.empty());
+            case MOVE_UP -> setRepoPopup(pick.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(pick.moved(1));
+            case PAGE_UP -> setRepoPopup(pick.moved(-DEFAULT_PAGE_ROWS));
+            case PAGE_DOWN -> setRepoPopup(pick.moved(DEFAULT_PAGE_ROWS));
+            case HOME -> setRepoPopup(pick.moved(-FAR));
+            case END -> setRepoPopup(pick.moved(FAR));
+            default -> Effect.NONE;
+        };
     }
 
     /** Enter on a release: its notes and files, from the list already read. */

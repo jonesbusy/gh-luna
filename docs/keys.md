@@ -239,6 +239,9 @@ browser either: `o` does.
 - **Releases tab:** show the release's notes and files (`Tab` moves between them, `O` copies the chosen file's link,
   `o` opens the release on GitHub, `]` and `[` choose a link in the notes).
 
+On Releases, press `v` to use the selected tag as the head. Choose a base with ↑/↓ and press Enter to compare.
+Press `v` again for changed files. Esc backs out one step at a time and keeps the release filter.
+
 ## Mouse
 
 | Mouse | Action |
