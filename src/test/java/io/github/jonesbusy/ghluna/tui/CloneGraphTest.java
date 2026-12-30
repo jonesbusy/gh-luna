@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.git.GitLog.Ref;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
+import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import java.io.IOException;
@@ -164,6 +165,16 @@ class CloneGraphTest {
         assertTrue(graph(model).commits().commits().isEmpty());
         model.onCloneGraphFailure(second.requestId(), "not a repository");
         assertEquals(Optional.of("not a repository"), graph(model).commits().failure());
+    }
+
+    @Test
+    void localSignatures() throws IOException {
+        List<Commit> commits = List.of(
+                new Commit("f2", "Unsigned", "alice", TestClock.NOW, Optional.of(Signature.LOCAL_UNSIGNED)),
+                new Commit("f1", "Signed", "alice", TestClock.NOW, Optional.of(Signature.LOCAL_SIGNED)),
+                new Commit("b2", "Unknown", "alice", TestClock.NOW, Optional.of(Signature.UNAVAILABLE)),
+                COMMITS.get(1));
+        ScreensGoldenTest.assertGolden("clone-signatures-80x24.txt", opened(page(commits, false, Set.of())), 80, 24);
     }
 
     @Test

@@ -2,6 +2,7 @@ package io.github.jonesbusy.ghluna.git;
 
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.process.Processes;
 import io.github.jonesbusy.ghluna.repo.CloneFiles;
@@ -1842,7 +1843,56 @@ public class Git {
         arguments.addAll(options);
         arguments.addAll(from);
         arguments.add("--");
-        return GitLog.parse(records(repository, arguments), GitLog.PAGE, shallow(repository), logRefs(repository));
+        List<String> page = records(repository, arguments);
+        return GitLog.parse(
+                page, GitLog.PAGE, shallow(repository), logRefs(repository), localSignatures(repository, page));
+    }
+
+    // %G? runs the configured verifier. Raw headers tell us whether a signature exists without starting it.
+    private Map<String, Signature> localSignatures(Path repository, List<String> page) {
+        if (page.isEmpty()) {
+            return Map.of();
+        }
+        List<String> hashes = page.stream()
+                .limit(GitLog.PAGE)
+                .map(record -> record.split("\u001f", 2)[0])
+                .filter(hash -> hash.matches("[0-9a-f]{40}|[0-9a-f]{64}"))
+                .toList();
+        List<String> args = new ArrayList<>(List.of(
+                "log",
+                "--no-show-signature",
+                "--no-color",
+                "--no-patch",
+                "--no-decorate",
+                "--pretty=raw",
+                "-z",
+                "--max-count=" + (GitLog.PAGE + 1)));
+        args.addAll(hashes);
+        args.addAll(List.of("--not", "--remotes", "--"));
+        Map<String, Signature> signatures = new HashMap<>();
+        try {
+            guard(repository);
+            Processes.Result result = execute(repository, args, TIMEOUT, false);
+            // With --pretty=raw, -z separates commits but does not terminate the last one.
+            List<String> raw = result.ok() ? splitRecords(result.output() + '\0') : List.of();
+            // A sparse search can reach the limit before every matching commit has been visited.
+            if (!result.ok() || raw.size() > GitLog.PAGE) {
+                hashes.forEach(hash -> signatures.put(hash, Signature.UNAVAILABLE));
+            }
+            for (String record : raw) {
+                int end = record.indexOf("\n\n");
+                if (end < 0 || !record.startsWith("commit ")) {
+                    continue;
+                }
+                String hash = record.substring(7, record.indexOf('\n'));
+                String headers = record.substring(0, end);
+                boolean signed = headers.contains("\ngpgsig ") || headers.contains("\ngpgsig-sha256 ");
+                signatures.put(hash, signed ? Signature.LOCAL_SIGNED : Signature.LOCAL_UNSIGNED);
+            }
+        } catch (IOException unavailable) {
+            hashes.forEach(hash -> signatures.put(hash, Signature.UNAVAILABLE));
+        }
+        return signatures;
     }
 
     /**

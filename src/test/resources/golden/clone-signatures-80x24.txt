@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ ╭ History of this clone ───────────────────────────────────────────────────╮─╮
+│ │ every branch and tag · 4 commits                                         │ │
+│ │› ● f2      ! feat/graph Unsigned                   alice           now   │ │
+│ │  ● f1      ? Signed                                alice           now   │ │
+╰─│  ● b2      ? Unknown                               alice           now   │─╯
+╭ │  ○ m1        HEAD→main +1 Change m1                alice           now   │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ! Unpushed · not signed                                                  │ │
+╰─│ enter diff · / search · tab GitHub · b branch · g graph · esc close      │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  move  enter  diff  tab  GitHub  /  search  esc  close  q  quit    ✓ 13:00

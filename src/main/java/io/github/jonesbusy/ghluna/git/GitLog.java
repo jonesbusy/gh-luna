@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.git;
 
 import io.github.jonesbusy.ghluna.github.Commit;
+import io.github.jonesbusy.ghluna.github.Signature;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -76,7 +77,8 @@ public record GitLog(
     }
 
     /** Reads the records of {@code git log -z --format=}{@link #FORMAT}: at most {@code limit}, one more says so. */
-    static GitLog parse(List<String> records, int limit, Set<String> cut, List<Ref> refs) {
+    static GitLog parse(
+            List<String> records, int limit, Set<String> cut, List<Ref> refs, Map<String, Signature> signatures) {
         List<Commit> commits = new ArrayList<>();
         Map<String, List<Ref>> names = new HashMap<>();
         for (String record : records.subList(0, Math.min(limit, records.size()))) {
@@ -87,7 +89,12 @@ public record GitLog(
             List<String> parents = Arrays.stream(fields[1].split(" "))
                     .filter(parent -> !parent.isEmpty())
                     .toList();
-            commits.add(new Commit(fields[0], fields[5].strip(), fields[2], instant(fields[3]))
+            commits.add(new Commit(
+                            fields[0],
+                            fields[5].strip(),
+                            fields[2],
+                            instant(fields[3]),
+                            Optional.ofNullable(signatures.get(fields[0])))
                     .withParents(parents)
                     .withBody(fields[6].strip()));
             List<Ref> here = names(fields[4]);
