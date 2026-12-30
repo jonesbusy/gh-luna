@@ -435,6 +435,7 @@ public final class AppView {
                                             RepoPlan.defaultBranch(state.open()).isPresent(),
                                             width,
                                             height);
+                        case RepoPopup.ReleaseBase pick -> releaseBaseDialog(pick, width, height);
                         case RepoPopup.Compare compare -> compareDialog(compare, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
@@ -6611,6 +6612,7 @@ public final class AppView {
                             && (run.stepsShown() || run.artifacts().cursor().isEmpty());
                     yield onRun && run.run().cancellable() ? KeyMap.withCancelRun(hints) : hints;
                 }
+                case RepoPopup.ReleaseBase _ -> KeyMap.COMPARE_PICK_HINTS;
                 case RepoPopup.ReleasePage page -> KeyMap.releaseHints(page.onFiles());
                 case RepoPopup.Watch watch -> {
                     if (watch.proposed()) {
@@ -9757,8 +9759,10 @@ public final class AppView {
             }
         }
         String enter = comparing.isPresent() ? "compare" : branches.overview().isPresent() ? "files" : "history";
-        rows.add(lineElement(
-                line(" enter " + enter + " · esc " + (branches.back().isPresent() ? "back" : "close"), theme.label())));
+        rows.add(lineElement(line(
+                " enter " + enter + " · esc "
+                        + (branches.back().isPresent() || comparing.isPresent() ? "back" : "close"),
+                theme.label())));
         String title = comparing
                 .map(side -> side.base()
                         ? " Base to compare " + side.other() + " with "
@@ -12150,6 +12154,24 @@ public final class AppView {
         return listDialog(" Branches and tags of this clone ", rows, inner, width, height);
     }
 
+    private Element releaseBaseDialog(RepoPopup.ReleaseBase pick, int width, int height) {
+        int inner = readerWidth(width) - 2;
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(line("  Head  " + fit(pick.head(), inner - 8), theme.label())));
+        rows.add(lineElement(line("  Base  " + fit(pick.base(), inner - 8), theme.label())));
+        rows.add(lineElement(Line.empty()));
+        int room = Math.max(1, height - 10);
+        int start = windowStart(pick.tags().size(), pick.cursor(), room);
+        for (int i = start; i < Math.min(start + room, pick.tags().size()); i++) {
+            boolean selected = i == pick.cursor();
+            rows.add(lineElement(selectable(
+                    List.of(marker(selected), Span.raw(fit(pick.tags().get(i), inner - 4))), selected, inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(chooseKeys("choose", "compare", "back")));
+        return popup(" Compare releases ", rows).width(readerWidth(width)).length(rows.size() + 2);
+    }
+
     /**
      * Two refs compared: the commits of the head that the base lacks, newest first, under how the head stands against the
      * base. Over them, the diff of one commit, or of the whole comparison.
@@ -12181,14 +12203,18 @@ public final class AppView {
                     height);
         }
         int unread = compare.unread();
-        Optional<Line> last = compare.reading().isPresent()
-                ? Optional.of(pending("Asking GitHub for older commits"))
-                : unread > 0
-                        ? Optional.of(line(
-                                "  " + plural(String.valueOf(unread), "older commit")
-                                        + " on GitHub: move down to read them",
-                                theme.label()))
-                        : Optional.empty();
+        Optional<Line> last = Optional.empty();
+        if (compare.reading().isPresent()) {
+            last = Optional.of(pending("Asking GitHub for older commits"));
+        } else if (unread > 0 && popup.failure().isEmpty()) {
+            last = Optional.of(
+                    compare.read().isEmpty()
+                            ? failure("Incomplete comparison: missing " + unread + " commits")
+                            : line(
+                                    "  " + plural(String.valueOf(unread), "older commit")
+                                            + " on GitHub: move down to read them",
+                                    theme.label()));
+        }
         String standing = compare.comparison()
                 .map(comparison -> " · "
                         + switch (comparison.status()) {
@@ -12202,7 +12228,11 @@ public final class AppView {
                 .orElse("");
         return commitList(
                 popup,
-                refs + standing,
+                refs
+                        + standing
+                        + (compare.comparison().filter(Comparison::filesCut).isPresent()
+                                ? " · files may be incomplete"
+                                : ""),
                 unread > 0 ? " of " + compare.comparison().orElseThrow().total() : "",
                 last,
                 CommitExtras.NONE,

@@ -116,6 +116,16 @@ class CompareRefsTest {
     }
 
     @Test
+    void anEmptyOlderPageDoesNotHideMissingCommits() {
+        AppModel model = compared(2, 5);
+        Effect.LoadCompareCommits load = assertInstanceOf(Effect.LoadCompareCommits.class, model.update(Command.END));
+        model.onCompareCommits(load.requestId(), List.of());
+        RepoPopup.Compare compare = (RepoPopup.Compare) popup(model);
+        assertEquals(3, compare.unread());
+        assertTrue(compare.commits().failure().orElseThrow().contains("Incomplete"));
+    }
+
+    @Test
     void cInTheHistoryAsksGitHubForItsBranchesAndTagsUnderOneRequest() {
         AppModel model = historyOfFeature();
 

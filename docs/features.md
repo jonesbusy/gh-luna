@@ -1153,6 +1153,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   pre-release (`!`) or a draft (`–`), and its age, with the selected release in full underneath. Drafts show only to
   users who can push. Enter shows its notes, then its files and the source code archives. The tab only reads: it never
   creates, edits or deletes a release.
+- **Compare tags:** press `v` on the release to use as the head. Choose any other loaded release tag as the base,
+  including a prerelease or a maintenance release hidden by the filter. Check both names and press Enter. Only then
+  does gh-luna ask GitHub for the comparison. Dates play no part in deciding which commits the head adds.
+  Enter opens a commit and `v` shows the changed files (GitHub lists up to 300). Esc returns from the comparison
+  to the selected release with its filter intact.
 - **Many releases:** they are read 100 at a time, as the issues are: the first page shows at once, the next ones are
   added as they arrive, up to 1000, and the tab counts every release (`1000 of 12703`). Moving the cursor near the end
   reads the next 500; the cursor stays on its release, and `r` reads again as many as you scrolled to. GitHub lists

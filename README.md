@@ -135,8 +135,8 @@ confirm it.
   Use `x` to close or reopen a discussion and `e` to edit it.
   Open discussions from the inbox, the feed, or a numbered reference.
 - **GitHub Packages:** press `J` in the repository list, then `P` on the owner’s profile. Press Enter to inspect versions, tags and publication dates.
-- **Releases:** notes, assets and download links copied to the clipboard. A repository with thousands of releases
-  shows the newest at once and reads older ones as you scroll.
+- **Releases:** notes, assets and download links copied to the clipboard. Press `v` to compare the selected tag with another
+  loaded release. A repository with thousands of releases shows the newest at once and reads older ones as you scroll.
 - **Bulk changes:** mark items with `space`, then approve, merge, close, reopen, draft, label or assign them all at once. On
   the repository list, a change that is hard to take back waits until you type what it does (`delete 3 forks`).
 - **GitHub-style filters:** `/` with qualifiers like `label:bug -is:draft`, and `S` to sort, for example ready for
