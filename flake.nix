@@ -7,11 +7,11 @@
   # Renovate updates both (see .github/renovate.json). Keep one line per platform.
   outputs = { nixpkgs, ... }:
     let
-      version = "0.0.11";
+      version = "0.0.12";
       releases = {
         aarch64-darwin = { platform = "osx-aarch_64"; hash = "sha256:351edd88afe136447a7af4f73aa500c9a8c2faef23a0c97b33746f384c9f44c8"; };
         aarch64-linux = { platform = "linux-aarch_64"; hash = "sha256:dcc45f3c3f36b7df40ba48b00b4938a08cdc3e8fcc76c26b9f1baf42cd0b7c86"; };
-        x86_64-linux = { platform = "linux-x86_64"; hash = "sha256:177510152c55813e44cf6e7708972a34fb903ca71e66a38983dfe074af609eb8"; };
+        x86_64-linux = { platform = "linux-x86_64"; hash = "sha256:d6bd97df6c313722af73899408c5ef19f5e82986c93e89d4f49d02d23cc60255"; };
       };
       systems = builtins.attrNames releases;
       forAllSystems = nixpkgs.lib.genAttrs systems;
