@@ -1,0 +1,16 @@
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
+╭ ╭ Changes · Write issue #7 · octocat/gh-luna ──────────╮─╮
+│ │ aaaaaaa → ccccccc · 2 files · +2 -1                  │ │
+│ │ M src/Parser.java +1 -1                              │ │
+│ │ A src/ParserTest.java +1 -0                          │ │
+│ │                                                      │ │
+│ │ ▌ src/Parser.java  +1 -1                             │ │
+│ │ @@ -1,2 +1,2 @@                                      │ │
+│ │  class Parser {                                      │ │
+╰─│ -    // todo                                         │─╯
+╭ │ +    int at;                                         │─╮
+│ │                                                      │ │
+│ │ ▌ src/ParserTest.java  +1 -0                         │ │
+│ │ ↑↓ line · tab commits · esc back  lines 1–10 of 12   │ │
+╰─╰──────────────────────────────────────────────────────╯─╯
+  ↑↓  line  tab  commits  esc  back  q  quit

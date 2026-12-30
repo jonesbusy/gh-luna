@@ -36,8 +36,10 @@ import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTrust;
 import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Quota;
+import io.github.jonesbusy.ghluna.git.TaskWork;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudSession;
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.tui.AgentPopup.Destination.Place;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -951,6 +954,10 @@ final class AgentView {
                 KeyMap.agentEditHints(
                         asking.several(), asking.switchable(), asking.follows().isEmpty(), asking.verb(asking.write()));
             case AgentPopup.Models _ -> KeyMap.AGENT_MODEL_HINTS;
+            case AgentPopup.Work work ->
+                work.onCommits() && work.commits().diff().isPresent()
+                        ? KeyMap.WORK_COMMIT_HINTS
+                        : KeyMap.workHints(work.onCommits(), work.back().isPresent() ? "back" : "close");
             case AgentPopup.Showing showing -> {
                 if (showing.removal().isPresent()) {
                     yield removalHints(List.of(showing.removal().get()), showing.worktree());
@@ -962,7 +969,9 @@ final class AgentView {
                     yield textLinksHints(showing.links().list().get());
                 }
                 Optional<AgentQuestion> run = state.agents().run(showing.runId());
-                List<KeyMap.Hint> hints = runHints(run, showing);
+                List<KeyMap.Hint> hints = run.filter(AgentQuestion::hasWorktree).isPresent()
+                        ? KeyMap.withWork(runHints(run, showing))
+                        : runHints(run, showing);
                 List<CommentText.Link> links = run.map(
                                 shown -> CommentText.links(AgentAnswerText.rows(shown, agentTextWidth(width))))
                         .orElse(List.of());
@@ -1070,6 +1079,7 @@ final class AgentView {
             case AgentPopup.Choosing choosing -> agentChooseDialog(choosing, agents.quotas(), width, now);
             case AgentPopup.Asking asking -> agentAskDialog(state, asking, width, height);
             case AgentPopup.Models picking -> agentModelDialog(picking, agents.models(), width, height);
+            case AgentPopup.Work work -> workDialog(work, hints, width, height);
             case AgentPopup.Showing showing ->
                 agents.run(showing.runId())
                         .map(run -> {
@@ -1092,6 +1102,62 @@ final class AgentView {
                         })
                         .orElseGet(() -> agentRefusedDialog(new AgentPopup.Refused("This run is gone"), width));
         };
+    }
+
+    /** The diff of the worktree of a task, its commits, or the diff of one, as a pull request shows its own. */
+    private Element workDialog(AgentPopup.Work work, List<KeyMap.Hint> hints, int width, int height) {
+        List<String> keys = hints.stream()
+                .filter(hint -> !hint.key().equals("q") && !hint.key().equals("pgup/dn"))
+                .map(hint -> hint.key() + " " + hint.label())
+                .toList();
+        Optional<PullPopup.Diff> one = work.commits().diff().filter(_ -> work.onCommits());
+        if (one.isPresent()) {
+            Commit commit = one.get().commit().orElseThrow();
+            return view.diffDialog(
+                    one.get(),
+                    " this worktree · " + commit.shortSha(),
+                    " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ",
+                    keys,
+                    false,
+                    "Asking git for the changed files",
+                    width,
+                    height);
+        }
+        String title = " " + (work.onCommits() ? "Commits" : "Changes") + " · " + TerminalText.clean(work.title());
+        title = fit(title, Math.max(8, readerWidth(width) - 5)).stripTrailing() + " ";
+        String between = work.read().map(AgentView::between).orElse(" this worktree");
+        if (!work.onCommits()) {
+            return view.diffDialog(
+                    work.diff(), between, title, keys, false, "Asking git for the changes", width, height);
+        }
+        Optional<Line> last = work.read()
+                .filter(read -> read.commits().more())
+                .map(_ -> line("  Only the newest commits are listed", theme.label()));
+        return view.commitList(
+                work.commits(),
+                between,
+                "",
+                last,
+                new AppView.CommitExtras(
+                        "git",
+                        Optional.empty(),
+                        work.read().map(read -> read.commits().names()).orElse(Map.of()),
+                        Set.of(),
+                        Optional.empty()),
+                title,
+                AppView.diffKeys(keys, work.diff(), false, KeyMap.DiffSpot.NONE, AppView.readerTextWidth(width)),
+                width,
+                height);
+    }
+
+    /** The commits the work of a task is between, by their short hashes. */
+    private static String between(TaskWork work) {
+        String head = work.head().substring(0, 7);
+        return work.base()
+                .map(base -> base.equals(work.head())
+                        ? " nothing committed on " + head
+                        : " " + base.substring(0, 7) + " → " + head)
+                .orElse(" start unknown, uncommitted only");
     }
 
     /**
@@ -2076,10 +2142,11 @@ final class AgentView {
                     row, list.escapable(), back, !list.marked().isEmpty());
         }
         if (agents.selectedRow().orElse(null) instanceof ResumedRow) {
-            return KeyMap.resumedRowHints(list.escapable(), back, !list.marked().isEmpty());
+            return KeyMap.withWork(KeyMap.resumedRowHints(
+                    list.escapable(), back, !list.marked().isEmpty()));
         }
         Optional<AgentQuestion> selected = agents.selected();
-        return KeyMap.agentsHints(
+        List<KeyMap.Hint> hints = KeyMap.agentsHints(
                 selected.isPresent(),
                 selected.map(AgentQuestion::running).orElse(false),
                 selected.filter(run -> run.steerable() || run.continuable()).isPresent(),
@@ -2087,5 +2154,6 @@ final class AgentView {
                 back,
                 !list.marked().isEmpty(),
                 selected.filter(run -> listsItems(run, state, width)).isPresent());
+        return selected.filter(AgentQuestion::hasWorktree).isPresent() ? KeyMap.withWork(hints) : hints;
     }
 }

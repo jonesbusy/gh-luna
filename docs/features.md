@@ -17,6 +17,7 @@
 - [Security alerts](#security-alerts)
 - [Bulk changes](#bulk-changes)
 - [Coding agents](#coding-agents)
+  - [The changes of a Write task](#the-changes-of-a-write-task)
   - [The model of an agent](#the-model-of-an-agent)
   - [Delegate work in Herdr](#delegate-work-in-herdr)
   - [Start from an issue](#start-from-an-issue)
@@ -1541,6 +1542,8 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    copies it, and `Esc` lets it go. `J` lists the issues and pull requests, and a click works as in the other texts.
    `Esc` on the item opened comes back to the conversation, at the same scroll and with the link still chosen (`back to
    the answer`); `Tab` there leaves for the tabs of its repository instead.
+   In the conversation of a Write task, `v` shows the diff of its worktree and `l` its commits: see
+   [the changes of a Write task](#the-changes-of-a-write-task).
 7. **Steer or follow up.** Press `R` on the answer or the selected row of the agents screen. The folder is checked
    again. Type your instructions, then press `Ctrl+S` to send them to the same read-only agent. When the reply is
    refused, such as for a folder that is gone, `Esc` goes back to the conversation.
@@ -1594,6 +1597,23 @@ Up to 4 questions run at once; past that the popup says so, and nothing waits in
 when `Ctrl+S` sends the question. An agent that is not signed in says so with the
 command that signs in. The answer, the tool names and the error messages are [text from outside](#text-from-outside):
 cleaned before they are drawn or copied, never run, and never posted anywhere.
+
+### The changes of a Write task
+
+`v` on the conversation of a Write task, or on its row of the agents screen or of the agents tab, shows what it changed so
+far in its worktree, also while the agent works. `l` shows its commits instead, and `Tab` goes between the two. It works
+too on the row of an agent [you resumed yourself](#agents-you-resumed-yourself).
+
+- **The diff is the net result**, once per file: the commits of the task, what is staged or not, and the untracked files.
+  Its first line names the two commits it is between (`1a2b3c4 → 5d6e7f8`).
+- **The commits** are listed newest first, at most 200. `Enter` shows the diff of one, `y` copies its hash and `Esc` goes back.
+- **Only the work of the task shows**, also after the agent switched to a branch of its own, rebased, or merged a newer
+  default branch of the remote. Git's reflog of the worktree says which commits were made there. When it no longer
+  goes back to the start (git forgets it after 90 days by default), gh-luna says `start unknown, uncommitted only`, and
+  shows just that.
+- **`r` reads it again**, and what shows stays meanwhile. It does not refresh by itself.
+- **Nothing is changed nor sent**: git only reads, and neither the agent nor GitHub is told. When the worktree is gone the popup says
+  so, and never shows your clone instead.
 
 ### What is left of an agent's plan
 

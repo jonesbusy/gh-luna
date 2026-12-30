@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ ╭ Commits · Write issue #7 · octocat/gh-luna ──────────────────────────────╮─╮
+│ │ aaaaaaa → ccccccc · 2 commits                                            │ │
+│ │› ccccccc Test the parser                           octocat          1h   │ │
+│ │  bbbbbbb Parse the header                          octocat          2h   │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │ ↑↓ move · enter diff · tab all changes · r read again · esc back         │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  ↑↓  move  enter  diff  tab  all changes  r  read again  esc  back  q  quit

@@ -20,6 +20,7 @@ import io.github.jonesbusy.ghluna.agent.ModelChoice;
 import io.github.jonesbusy.ghluna.agent.Quota;
 import io.github.jonesbusy.ghluna.agent.ResumedAgent;
 import io.github.jonesbusy.ghluna.agent.Tab;
+import io.github.jonesbusy.ghluna.git.TaskWork;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.CloudRun;
 import io.github.jonesbusy.ghluna.github.CloudRuns;
@@ -55,6 +56,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -730,6 +732,7 @@ final class AgentModel {
             case AgentPopup.Asking asking -> askingCommand(asking, command);
             case AgentPopup.Models picking -> modelsCommand(picking, command, pageRows);
             case AgentPopup.Showing showing -> showingCommand(showing, command, pageRows);
+            case AgentPopup.Work work -> workCommand(work, command, pageRows);
         };
     }
 
@@ -1362,12 +1365,166 @@ final class AgentModel {
                 yield new Effect.Copy(run.copied(), "the answer");
             }
             case FORK -> newQuestion(run.repo(), cloneOf(run), "");
+            case VIEW_DIFF, HISTORY -> {
+                if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+                    yield Effect.NONE;
+                }
+                Optional<String> refusal = noWork(run);
+                yield refusal.isPresent()
+                        ? noteInRun(refusal.get())
+                        : openWork(Optional.of(showing.withoutNote()), workTitle(run), run.folder(), command);
+            }
             case SHOW_AGENTS -> {
                 closeAgentPopup();
                 yield agentsReachable() ? showAgents(Optional.of(run.id())) : Effect.NONE;
             }
             default -> Effect.NONE;
         };
+    }
+
+    /** Why {@code run} has no work to show, or nothing when it has. */
+    private static Optional<String> noWork(AgentQuestion run) {
+        if (run.task().isEmpty()) {
+            return Optional.of("Read-only: this agent has no worktree and changes no file");
+        }
+        return run.hasWorktree() ? Optional.empty() : Optional.of("The worktree of this task is gone");
+    }
+
+    private static String workTitle(AgentQuestion run) {
+        return run.task().orElseThrow().label() + " · " + run.repo().fullName();
+    }
+
+    /** v and l: the diff of a worktree, or its commits. Both come from one read, so Tab goes between them at once. */
+    private Effect openWork(Optional<AgentPopup.Showing> back, String title, Path folder, Command command) {
+        long id = host.nextId();
+        setAgentPopup(AgentPopup.Work.loading(id, back, title, folder, command == Command.HISTORY));
+        return new Effect.LoadTaskWork(id, folder);
+    }
+
+    /** v and l on a row of a list of agents: Esc comes back to it. */
+    private Effect openRowWork(Command command) {
+        stopTyping();
+        AgentRow row = runs().selectedRow().orElse(null);
+        Optional<String> refusal = switch (row) {
+            case AgentQuestion run -> run.closing() ? Optional.of(TAB_CLOSING) : noWork(run);
+            case ResumedRow _ -> Optional.empty();
+            case CloudRow _ -> Optional.of("Copilot works on GitHub: it has no worktree here");
+            case null -> Optional.empty();
+        };
+        if (row == null) {
+            return Effect.NONE;
+        }
+        setAgentList(list().withCursor(Optional.of(row.id())).withNote(Optional.empty()));
+        if (refusal.isPresent()) {
+            return noted(refusal.get());
+        }
+        return switch (row) {
+            case AgentQuestion run -> openWork(Optional.empty(), workTitle(run), run.folder(), command);
+            case ResumedRow resumed ->
+                openWork(
+                        Optional.empty(),
+                        resumed.place() + " · " + resumed.subject(),
+                        resumed.agent().worktree(),
+                        command);
+            case CloudRow _ -> Effect.NONE;
+        };
+    }
+
+    private Effect workCommand(AgentPopup.Work work, Command command, int pageRows) {
+        PullPopup.Commits commits = work.commits();
+        if (work.onCommits() && commits.diff().isPresent()) {
+            return host.readDiff(
+                    commits.diff().get(),
+                    command,
+                    diff -> setWork(work.with(commits.withDiff(Optional.of(diff)))),
+                    () -> setWork(work.with(commits.withDiff(Optional.empty()))));
+        }
+        switch (command) {
+            case NEXT_TAB, PREVIOUS_TAB -> {
+                return setWork(work.showing(!work.onCommits()));
+            }
+            case HISTORY -> {
+                return setWork(work.showing(true));
+            }
+            case VIEW_DIFF -> {
+                return setWork(work.showing(false));
+            }
+            case REFRESH -> {
+                long id = host.nextId();
+                setWork(work.rereading(id));
+                return new Effect.LoadTaskWork(id, work.folder());
+            }
+            default -> {}
+        }
+        if (!work.onCommits()) {
+            return host.readDiff(work.diff(), command, diff -> setWork(work.with(diff)), () -> closeWork(work));
+        }
+        OptionalInt step = scrollStep(command, pageRows);
+        if (step.isPresent()) {
+            return setWork(work.with(commits.moved(step.getAsInt())));
+        }
+        return switch (command) {
+            case OPEN ->
+                commits.chosen()
+                        .<Effect>map(commit -> {
+                            long id = host.nextId();
+                            setWork(work.with(commits.withDiff(Optional.of(PullPopup.Diff.loading(id, commit)))));
+                            return new Effect.LoadLocalCommitDiff(id, work.folder(), commit.sha());
+                        })
+                        .orElse(Effect.NONE);
+            case COPY_SHA -> AppModel.copySha(commits.chosen());
+            case CLOSE_OVERLAY -> closeWork(work);
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect setWork(AgentPopup.Work work) {
+        setAgentPopup(work);
+        return Effect.NONE;
+    }
+
+    /** Back to the conversation, where a run that ended meanwhile is seen now, or to the list. */
+    private Effect closeWork(AgentPopup.Work work) {
+        if (work.back().isEmpty()) {
+            return closeAgentPopup();
+        }
+        agents.run(work.back().get().runId())
+                .filter(run -> !run.running())
+                .ifPresent(run -> agents = agents.with(run.withSeen()));
+        setAgentPopup(work.back().get());
+        return Effect.NONE;
+    }
+
+    /** What the task did, for the read that asked for it: read again, the cursors stay where they were. */
+    public void onTaskWork(long requestId, TaskWork read) {
+        updateWork(requestId, work -> {
+            if (work.diff().files().isEmpty()) {
+                return work.answered(read, work.diff().withFiles(read.files()));
+            }
+            int rows = DiffText.layout(read.files(), AppView.readerTextWidth(host.width()), false)
+                    .rows()
+                    .size();
+            return work.answered(
+                    read, work.diff().rereadAs(read.files(), AppView.diffRows(host.height(), work.diff()), rows));
+        });
+    }
+
+    public void onTaskWorkFailure(long requestId, String message) {
+        updateWork(requestId, work -> work.failed(message));
+    }
+
+    private void updateWork(long requestId, UnaryOperator<AgentPopup.Work> change) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Work work
+                && work.diff().requestId() == requestId) {
+            setAgentPopup(change.apply(work));
+        }
+    }
+
+    /** Changes the diff of the commit open in the work of a task, when {@code which} picks it. */
+    void updateCommitDiff(Predicate<PullPopup.Diff> which, UnaryOperator<PullPopup.Diff> change) {
+        if (agents.popup().orElse(null) instanceof AgentPopup.Work work) {
+            setAgentPopup(work.with(AppModel.changed(work.commits(), which, change)));
+        }
     }
 
     /**
@@ -2363,6 +2520,7 @@ final class AgentModel {
             case MARK, MARK_ALL -> Optional.of(markAgents(command == Command.MARK_ALL));
             case DELETE -> Optional.of(proposeAgents(AgentList.Change.REMOVE));
             case COPY_SHA -> Optional.of(copyAnswer());
+            case VIEW_DIFF, HISTORY -> Optional.of(openRowWork(command));
             case REFRESH -> Optional.of(checkAgents());
             case REPLY -> {
                 Optional<AgentQuestion> selected = runs().selected();

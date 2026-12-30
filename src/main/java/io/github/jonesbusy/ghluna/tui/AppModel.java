@@ -1256,6 +1256,9 @@ public final class AppModel {
         /** Opens the pull request the user confirmed, reported through {@link #onPullCreated} or {@link #onPullRefused}. */
         record CreatePull(long requestId, RepoRef repo, PullDraft draft) implements Effect {}
 
+        /** Reads what a task did in its worktree, reported through {@link AgentModel#onTaskWork}. Read-only. */
+        record LoadTaskWork(long requestId, Path worktree) implements Effect {}
+
         /** Reads what the clone changes for its diff, reported through {@link #onLocalDiff}. Read-only. */
         record LoadLocalDiff(long requestId, Path checkout) implements Effect {}
 
@@ -1648,6 +1651,26 @@ public final class AppModel {
         @Override
         public Effect textLinksCommand(TextLinks list, Command command, int pageRows) {
             return AppModel.this.textLinksCommand(list, command, pageRows);
+        }
+
+        @Override
+        public Effect readDiff(
+                PullPopup.Diff diff, Command command, Function<PullPopup.Diff, Effect> set, Supplier<Effect> close) {
+            return switch (command) {
+                case QUIT,
+                        MOVE_UP,
+                        MOVE_DOWN,
+                        PAGE_UP,
+                        PAGE_DOWN,
+                        HOME,
+                        END,
+                        FOLD,
+                        UNFOLD,
+                        OPEN,
+                        COPY_SHA,
+                        CLOSE_OVERLAY -> diffCommand(diff, command, false, set, close);
+                default -> Effect.NONE;
+            };
         }
 
         @Override
@@ -4688,7 +4711,7 @@ public final class AppModel {
     }
 
     /** The key y on a commit: its full hash on the clipboard. */
-    private static Effect copySha(Optional<Commit> commit) {
+    static Effect copySha(Optional<Commit> commit) {
         return commit.<Effect>map(chosen -> new Effect.Copy(chosen.sha(), "commit " + chosen.sha()))
                 .orElse(Effect.NONE);
     }
@@ -6622,6 +6645,7 @@ public final class AppModel {
 
     /** Changes the diff {@code which} picks, wherever it is shown. */
     private void updateDiff(Predicate<PullPopup.Diff> which, UnaryOperator<PullPopup.Diff> change) {
+        agents.updateCommitDiff(which, change);
         updatePullPopup(popup -> switch (popup) {
             case PullPopup.Diff diff when which.test(diff) -> change.apply(diff);
             case PullPopup.Commits commits -> changed(commits, which, change);
@@ -6642,7 +6666,7 @@ public final class AppModel {
     }
 
     /** The commits with the diff of the one open changed, when {@code which} picks it. */
-    private static PullPopup.Commits changed(
+    static PullPopup.Commits changed(
             PullPopup.Commits commits, Predicate<PullPopup.Diff> which, UnaryOperator<PullPopup.Diff> change) {
         return commits.diff().filter(which).isPresent()
                 ? commits.withDiff(commits.diff().map(change))

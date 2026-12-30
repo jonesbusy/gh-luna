@@ -18,6 +18,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1860,11 +1861,15 @@ public class Git {
      * only: nothing is staged. An untracked file too large or not text has no patch.
      */
     public List<FileDiff> diff(Path repository) throws IOException {
+        return diff(repository, "HEAD");
+    }
+
+    private List<FileDiff> diff(Path repository, String base) throws IOException {
         List<String> arguments = new ArrayList<>(List.of(
                 "-c",
                 "core.quotePath=false",
                 "diff",
-                "HEAD",
+                base,
                 "--ignore-submodules=dirty",
                 "--submodule=short",
                 "--no-color",
@@ -1881,6 +1886,93 @@ public class Git {
             files.add(LocalDiff.untracked(path, readable(repository, path)));
         }
         return files;
+    }
+
+    /**
+     * What was done in the worktree of a task since it began, committed or not. Read-only, without the network.
+     *
+     * @throws IOException when {@code worktree} is gone: the clone around it or beside it never answers instead
+     */
+    public TaskWork work(Path worktree) throws IOException {
+        // Git would look for a repository in the folders above
+        if (!Files.isRegularFile(worktree.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("There is no worktree at " + worktree);
+        }
+        String head = lastLine(run(worktree, List.of("rev-parse", "--verify", "HEAD")), "");
+        Optional<String> base = workBase(worktree, head);
+        GitLog commits = base.isEmpty()
+                ? new GitLog(List.of(), Map.of(), false, Set.of(), List.of())
+                : log(worktree, List.of("--topo-order"), List.of(head, "^" + base.get()));
+        return new TaskWork(base, head, commits, diff(worktree, base.orElse(head)));
+    }
+
+    /** A move of HEAD that made a commit, unlike a checkout, a reset or a fast-forward, which go to one there is. */
+    private static final Pattern COMMITTED = Pattern.compile(
+            "(commit|cherry-pick|revert|am)\\b.*|(rebase|pull)\\b.*\\((pick|reword|edit|squash|fixup|continue)\\): .*",
+            Pattern.DOTALL);
+
+    /**
+     * The commit the work in {@code worktree} is on top of. The worktree has a reflog of its own, from its creation on:
+     * the first commit made there that {@code head} still has tells it, whatever branch the agent switched to or
+     * rebased on, and without one nothing is committed. A default branch merged since moves it up. Empty when the
+     * reflog does not go back to the creation.
+     */
+    private Optional<String> workBase(Path worktree, String head) throws IOException {
+        List<String[]> moves = records(
+                        worktree,
+                        List.of(
+                                "log",
+                                "-g",
+                                "-z",
+                                "--no-patch",
+                                "--no-color",
+                                "--no-show-signature",
+                                "--format=%H%x1f%gs",
+                                "HEAD",
+                                "--"))
+                .stream()
+                .map(move -> move.split("\u001f", 2))
+                .toList();
+        // Git gives the creation of a worktree no reason
+        if (moves.isEmpty() || moves.getLast().length < 2 || !moves.getLast()[1].isBlank()) {
+            return Optional.empty();
+        }
+        Set<String> added = new HashSet<>(run(worktree, List.of("rev-list", head, "^" + moves.getLast()[0], "--")));
+        Optional<String> first = moves.reversed().stream()
+                .filter(move ->
+                        added.contains(move[0]) && COMMITTED.matcher(move[1]).matches())
+                .map(move -> move[0])
+                .findFirst();
+        if (first.isEmpty()) {
+            return Optional.of(head);
+        }
+        Optional<String> base = commit(worktree, first.get() + "^");
+        return base.isEmpty() ? base : Optional.of(mergedSince(worktree, base.get(), head));
+    }
+
+    /** {@code base}, or the newer commit of a remote's default branch that {@code head} was brought up to. */
+    private String mergedSince(Path worktree, String base, String head) throws IOException {
+        String newest = base;
+        for (String tip : run(worktree, List.of("for-each-ref", "--format=%(objectname)", "refs/remotes/*/HEAD"))) {
+            Optional<String> shared = mergeBase(worktree, head, tip);
+            // All of it is in the default branch once it was merged there: it is still the work of the task
+            if (shared.isPresent()
+                    && !shared.get().equals(head)
+                    && !shared.get().equals(newest)
+                    && ancestor(worktree, newest, shared.get())) {
+                newest = shared.get();
+            }
+        }
+        return newest;
+    }
+
+    private Optional<String> mergeBase(Path repository, String one, String other) {
+        try {
+            return Optional.of(lastLine(run(repository, List.of("merge-base", one, other)), ""))
+                    .filter(sha -> !sha.isEmpty());
+        } catch (IOException unrelated) {
+            return Optional.empty();
+        }
     }
 
     /**

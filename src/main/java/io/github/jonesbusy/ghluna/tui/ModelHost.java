@@ -11,7 +11,9 @@ import io.github.jonesbusy.ghluna.tui.AppState.Screen;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -59,6 +61,14 @@ interface ModelHost {
     Effect openTextLinks(TextLinks list, RepoRef repo);
 
     Effect textLinksCommand(TextLinks list, Command command, int pageRows);
+
+    /**
+     * The keys that read a diff of git's: the cursor, the files, the hash of its commit.
+     *
+     * @param set puts the diff back where it is shown
+     * @param close what Esc does
+     */
+    Effect readDiff(PullPopup.Diff diff, Command command, Function<PullPopup.Diff, Effect> set, Supplier<Effect> close);
 
     /** Shows {@code popup} over the repository, or none. */
     Effect setRepoPopup(Optional<? extends RepoPopup> popup);

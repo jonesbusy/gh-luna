@@ -958,6 +958,45 @@ public final class KeyMap {
         return steerable ? STEER_HINTS : TAB_HINTS;
     }
 
+    private static final List<Hint> WORK_HINTS = List.of(new Hint("v", "diff"), new Hint("l", "commits"));
+
+    /** {@code hints} of an agent with a worktree: what it did there comes right after Esc, as a narrow bar drops the middle ones. */
+    static List<Hint> withWork(List<Hint> hints) {
+        List<Hint> shown = new ArrayList<>(hints);
+        shown.addAll(shown.stream().map(Hint::key).toList().indexOf("esc") + 1, WORK_HINTS);
+        return List.copyOf(shown);
+    }
+
+    /** What a task did in its worktree: its diff, or its commits. {@code esc} is where Esc goes. */
+    static List<Hint> workHints(boolean onCommits, String esc) {
+        return onCommits
+                ? List.of(
+                        new Hint("↑↓", "move"),
+                        new Hint("enter", "diff"),
+                        new Hint("tab", "all changes"),
+                        new Hint("r", "read again"),
+                        new Hint("y", "copy sha"),
+                        new Hint("esc", esc),
+                        new Hint("q", "quit"))
+                : List.of(
+                        new Hint("↑↓", "line"),
+                        new Hint("tab", "commits"),
+                        new Hint("r", "read again"),
+                        new Hint("←→", "file"),
+                        new Hint("pgup/dn", "page"),
+                        new Hint("esc", esc),
+                        new Hint("q", "quit"));
+    }
+
+    /** The diff of one commit of a task, which GitHub may not have. */
+    static final List<Hint> WORK_COMMIT_HINTS = List.of(
+            new Hint("↑↓", "line"),
+            new Hint("y", "copy sha"),
+            new Hint("←→", "file"),
+            new Hint("pgup/dn", "page"),
+            new Hint("esc", "back"),
+            new Hint("q", "quit"));
+
     /** A run while the agent answers: Esc hides the popup and the agent goes on. */
     public static final List<Hint> AGENT_RUNNING_HINTS = List.of(
             new Hint("esc", "hide"),
@@ -2558,7 +2597,8 @@ public final class KeyMap {
                             new Hint("? q", "Help; quit after a question (ctrl+c: at once)"),
                             new Hint("!", "Doctor: token, scopes, rate limits and tools"),
                             new Hint(": ; n a", "Ask in a clone; agents (n asks); diff thread"),
-                            new Hint("tab ctrl+o", "Agent popup: read/write (Herdr); model"))),
+                            new Hint("tab ctrl+o", "Agent popup: read/write (Herdr); model"),
+                            new Hint("v l", "Write agent: diff, commits of its worktree"))),
             new HelpSection(
                     "Open and change",
                     List.of(

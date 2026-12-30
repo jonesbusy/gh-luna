@@ -867,6 +867,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.CommitChanges commit -> background("gh-luna-commit", () -> commit(commit));
             case AppModel.Effect.LoadPullForm load -> background("gh-luna-pull-form", () -> loadPullForm(load));
             case AppModel.Effect.CreatePull create -> background("gh-luna-new-pull", () -> createPull(create));
+            case AppModel.Effect.LoadTaskWork load -> background("gh-luna-task-work", () -> loadTaskWork(load));
             case AppModel.Effect.LoadLocalDiff load -> background("gh-luna-local-diff", () -> loadLocalDiff(load));
             case AppModel.Effect.ReadFile read -> background("gh-luna-file", () -> readFile(read));
             case AppModel.Effect.SearchFiles search -> background("gh-luna-search", () -> searchFiles(search));
@@ -2195,6 +2196,13 @@ public final class GhLunaApp extends ToolkitApp {
     /** The remote whose address names the repository on screen, else origin: a new branch is pushed there. */
     private String pushRemote(Path clone, RepoRef repo) {
         return GitHubRemotes.remoteFor(finder.remotes().read(clone), repo).orElse("origin");
+    }
+
+    private void loadTaskWork(AppModel.Effect.LoadTaskWork load) {
+        read(
+                () -> git.work(load.worktree()),
+                work -> model.agents().onTaskWork(load.requestId(), work),
+                message -> model.agents().onTaskWorkFailure(load.requestId(), message));
     }
 
     private void loadLocalDiff(AppModel.Effect.LoadLocalDiff load) {
