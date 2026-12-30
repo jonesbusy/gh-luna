@@ -31,6 +31,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, or a Markdown file. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
 | `N` | Inbox |
 | `F` | Dashboard, Search and Inbox open the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
+| `c` | Dashboard: a popup to choose the [context](features.md#context), everything, your own account, one of your organisations, or a login you type (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |
 | `c` | Feed: a popup to choose the source, what you follow, your own activity, then each of your organisations' (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |

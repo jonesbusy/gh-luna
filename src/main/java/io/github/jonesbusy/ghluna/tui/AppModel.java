@@ -269,7 +269,7 @@ public final class AppModel {
          * The dashboard searches, reported through {@link #onDashboard}. {@code refresh} asks GitHub even when the
          * saved searches are recent: set by {@code r}.
          */
-        record LoadDashboard(long requestId, boolean refresh) implements Effect {}
+        record LoadDashboard(long requestId, Optional<String> owner, boolean refresh) implements Effect {}
 
         /**
          * Parts of one pull request, each read on its own and reported as it arrives: {@link #onPullHead}, {@link
@@ -2844,6 +2844,9 @@ public final class AppModel {
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return sourceChooserCommand(command, pageRows);
         }
+        if (state.choosingContext()) {
+            return contextCommand(command);
+        }
         if (state.screen() == Screen.SEARCH) return searchCommand(command, pageRows);
         if (state.screen() == Screen.FEED) {
             return feedCommand(command, pageRows);
@@ -3156,6 +3159,15 @@ public final class AppModel {
                 }
                 if (state.screen() == Screen.REPOSITORY) {
                     yield repositoryCommand(RepoOperation.CLONE);
+                }
+                if (state.screen() == Screen.DASHBOARD
+                        && state.dashboard().bulk().proposed().isEmpty()) {
+                    Dashboard dashboard = state.dashboard();
+                    Optional<String> shown = contextOptions().stream()
+                            .filter(dashboard.context()::shows)
+                            .findFirst()
+                            .orElseThrow();
+                    setDashboard(dashboard.withChooser(Optional.of(new DashboardContext.Chooser(shown, "", ""))));
                 }
                 if (state.screen() == Screen.PICKER && !state.picker().context().open()) {
                     PickerState picker = state.picker();
@@ -7434,7 +7446,13 @@ public final class AppModel {
         if (state.editingText()) {
             return paste(text);
         }
-        if (state.screen() == Screen.PICKER && picker.context().open()) {
+        if (state.choosingContext()) {
+            if (isLoginCharacter(codePoint)) {
+                Dashboard dashboard = state.dashboard();
+                DashboardContext.Chooser chooser = dashboard.context().chooser().orElseThrow();
+                setDashboard(dashboard.withChooser(Optional.of(chooser.typed(chooser.login() + text))));
+            }
+        } else if (state.screen() == Screen.PICKER && picker.context().open()) {
             if (isLoginCharacter(codePoint)) {
                 Context context = picker.context();
                 setPicker(picker.withContext(new Context(true, context.cursor(), context.slug() + text, "", false)));
@@ -7448,9 +7466,10 @@ public final class AppModel {
         return Effect.NONE;
     }
 
-    /** Whether the scope dialog of the repository list takes an owner's name. */
+    /** Whether the scope dialog of the repository list, or the dashboard's context popup, takes an owner's name. */
     private boolean typingScope() {
-        return state.screen() == Screen.PICKER && state.picker().context().open();
+        return state.choosingContext()
+                || state.screen() == Screen.PICKER && state.picker().context().open();
     }
 
     /**
@@ -7705,7 +7724,55 @@ public final class AppModel {
     private Effect loadDashboard(boolean refresh) {
         long id = nextId();
         setDashboard(state.dashboard().withRequest(id));
-        return new Effect.LoadDashboard(id, refresh);
+        return new Effect.LoadDashboard(id, state.dashboard().context().owner(), refresh);
+    }
+
+    private List<Optional<String>> contextOptions() {
+        return state.dashboard()
+                .context()
+                .options(state.picker().login(), state.picker().organisations());
+    }
+
+    /** The context popup takes every key while it is open; a login is typed through {@link #type}. */
+    private Effect contextCommand(Command command) {
+        Dashboard dashboard = state.dashboard();
+        DashboardContext.Chooser chooser = dashboard.context().chooser().orElseThrow();
+        switch (command) {
+            case QUIT -> {
+                return Effect.QUIT;
+            }
+            case MOVE_UP -> setDashboard(dashboard.withChooser(Optional.of(chooser.moved(contextOptions(), -1))));
+            case MOVE_DOWN -> setDashboard(dashboard.withChooser(Optional.of(chooser.moved(contextOptions(), 1))));
+            case BACKSPACE -> {
+                if (!chooser.login().isEmpty()) {
+                    setDashboard(dashboard.withChooser(Optional.of(chooser.typed(withoutLast(chooser.login())))));
+                }
+            }
+            case CLOSE_OVERLAY ->
+                setDashboard(dashboard.withChooser(
+                        chooser.login().isEmpty() ? Optional.empty() : Optional.of(chooser.typed(""))));
+            case OPEN -> {
+                return chooseDashboardContext(dashboard, chooser);
+            }
+            default -> {}
+        }
+        return Effect.NONE;
+    }
+
+    /** Enter in the context popup: the login typed, or the option under the cursor. The one shown is not read again. */
+    private Effect chooseDashboardContext(Dashboard dashboard, DashboardContext.Chooser chooser) {
+        String login = chooser.login();
+        if (!login.isEmpty() && RepoRef.parse(login + "/x").isEmpty()) {
+            setDashboard(dashboard.withChooser(Optional.of(chooser.refused("Not a valid login"))));
+            return Effect.NONE;
+        }
+        Optional<String> owner = login.isEmpty() ? chooser.at() : Optional.of(login);
+        if (dashboard.context().shows(owner)) {
+            setDashboard(dashboard.withChooser(Optional.empty()));
+            return Effect.NONE;
+        }
+        setDashboard(dashboard.withOwner(owner));
+        return loadDashboard(dashboard.context().edited());
     }
 
     /** Changes scope and loads it. Clears the filter: it was typed for the old scope. */

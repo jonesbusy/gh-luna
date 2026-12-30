@@ -1239,6 +1239,7 @@ public final class KeyMap {
         hints.add(new Hint("l", "labels"));
         hints.add(new Hint("I", "assignees"));
         hints.add(new Hint("/", "filter"));
+        hints.add(new Hint("c", "context"));
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
@@ -2301,6 +2302,10 @@ public final class KeyMap {
             new Hint("enter", "load"),
             new Hint("esc", "close"));
 
+    /** The popup that chooses whose repositories the dashboard lists. */
+    public static final List<Hint> DASHBOARD_CONTEXT_HINTS = List.of(
+            new Hint("↑↓", "choose"), new Hint("type", "a login"), new Hint("enter", "show"), new Hint("esc", "close"));
+
     /** The quit confirmation: q again quits too. */
     public static final List<Hint> QUIT_HINTS = List.of(new Hint("enter q", "quit"), new Hint("esc", "cancel"));
 
@@ -2566,7 +2571,7 @@ public final class KeyMap {
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees and their agents"),
                             new Hint("J", "Profile in repos, Tab in scope, @ in links"),
-                            new Hint("c", "Comment; scope, clone, or show closed"),
+                            new Hint("c", "Comment; scope, context, clone, show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
                             new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),
                             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),

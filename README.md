@@ -23,6 +23,7 @@ confirm it.
 - **Dashboard:** your pull requests, review requests, everything assigned to you, and the open pull requests you
   already reviewed, in one screen. Each open pull request shows its checks (`✓ 4/4`, `✗ 3/4`, `⋯` while they run) and
   whether it is approved, has changes requested or still awaits approval, here and on a repository's pull requests tab.
+  `c` narrows it all to one organisation or user, on top of the filter of each tile.
 - **[Search](docs/features.md#search)** finds issues and pull requests across repositories. Try `is:pr author:@me` or
   add `repo:owner/name` to limit the search to one repository.
 - **Inbox:** your GitHub notifications, the read ones dimmed. Open a thread on its screen, mark it read or done, or unsubscribe from it, one at a time or all at once (`Ctrl+A`).
@@ -253,6 +254,7 @@ Then:
 | `/` in a text | Find a word in a conversation, a comment, release notes, a security alert or a Markdown file; `n` / `N` next / previous match |
 | `Tab` / `Shift+Tab` | Next / previous tab: Dashboard, Search, Inbox, Feed, Agents, Repositories, or the tabs of a repository |
 | `F` | Show the activity feed from Dashboard, Search or Inbox (`c` there: a popup to choose yours, or an organisation's) |
+| `c` | On the dashboard: choose the organisation or user whose work it lists, until you quit |
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | On an open issue or its row, choose Copilot cloud to assign it on GitHub (`Ctrl+S` proposes, `Enter` confirms). In a clone, ask a local agent about the repository from its overview, the row under the cursor of the pull requests and issues tabs, an open issue, PR or its diff, or the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). The status bar shows it where it works; elsewhere it does nothing |

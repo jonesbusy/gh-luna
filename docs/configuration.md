@@ -242,7 +242,8 @@ When you open a list, the saved copy shows first and GitHub's answer replaces it
 what is on screen until GitHub answers, so a pull request you merged does not come back from the saved copy. The four
 dashboard searches run side by side. GitHub confirms an unchanged repository, pull request, issue or release list
 without counting it against your rate limit. Dashboard searches have no such confirmation, so gh-luna reuses a search for five minutes
-after reading it, and asks again when you start it or press `r`. The review decisions and checks of a reused
+after reading it, and asks again when you start it or press `r`. Each [context](features.md#context) has its own saved
+searches, and once you changed an item in gh-luna, choosing another context asks GitHub again. The review decisions and checks of a reused
 search are still read again. The search limit is 30 requests a minute. If GitHub cannot answer, the saved copy stays on
 screen with a notice that gives the time it was saved and the reason.
 

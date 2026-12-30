@@ -1,0 +1,16 @@
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
+╭ Your pull requests 2 ────────────────────────────────────╮
+│ › ● #1     Change 1                   octocat/do...   3h │
+│   ●╭ Context ───────────────────────────────────────╮ 3h │
+│    │  login  ▏                                      │    │
+╰────│                                                │────╯
+╭ Rev│› Everything ✓                                  │────╮
+│ Non│  octocat (you)                                 │    │
+╰────│  octo-org                                      │────╯
+╭ Ass│  github                                        │────╮
+│ Non│                                                │    │
+╰────│  ↑↓  choose    enter  show    esc  close       │────╯
+╭ Rev╰────────────────────────────────────────────────╯────╮
+│ None                                                     │
+╰──────────────────────────────────────────────────────────╯
+  ↑↓  choose  type  a login  enter  show  esc  close       ✓

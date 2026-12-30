@@ -127,6 +127,10 @@ class WorkClientTest {
                 respond(exchange, 403, "{\"message\":\"API rate limit exceeded\"}");
                 return;
             }
+            if (unsearchable && path.startsWith("/search/")) {
+                respond(exchange, 422, "{\"message\":\"Validation Failed\"}");
+                return;
+            }
             if (!bodies.containsKey(path)) {
                 respond(exchange, 404, "{\"message\":\"Not Found\"}");
                 return;
@@ -169,6 +173,9 @@ class WorkClientTest {
         return Optional.of(address + (page + 1) + ">; rel=\"next\""
                 + (uncounted ? "" : ", " + address + last + ">; rel=\"last\""));
     }
+
+    /** Whether the searches name an account GitHub does not have. */
+    private volatile boolean unsearchable;
 
     /** Whether lists leave out their last page, as GitHub does for a very large one. */
     private boolean uncounted;
@@ -652,6 +659,7 @@ class WorkClientTest {
 
         private final List<WorkClient.Listed> rows = Collections.synchronizedList(new ArrayList<>());
         private final List<WorkClient.Query> failed = Collections.synchronizedList(new ArrayList<>());
+        private final List<Exception> failures = Collections.synchronizedList(new ArrayList<>());
         private final List<List<WorkItem>> decided = new ArrayList<>();
 
         @Override
@@ -663,6 +671,7 @@ class WorkClientTest {
         @Override
         public void failed(WorkClient.Query query, Exception failure) {
             failed.add(query);
+            failures.add(failure);
         }
 
         @Override
@@ -681,7 +690,7 @@ class WorkClientTest {
 
     private static DashboardReports dashboard(WorkClient client, boolean refresh) {
         DashboardReports reports = new DashboardReports();
-        client.dashboard(refresh, reports);
+        client.dashboard(Optional.empty(), refresh, reports);
         return reports;
     }
 
@@ -718,7 +727,7 @@ class WorkClientTest {
         DashboardReports reports = new DashboardReports();
         WorkClient client = client(Optional.of(TOKEN));
 
-        Thread load = Thread.ofVirtual().start(() -> client.dashboard(true, reports));
+        Thread load = Thread.ofVirtual().start(() -> client.dashboard(Optional.empty(), true, reports));
         try {
             assertTrue(reviewAsked.await(10, TimeUnit.SECONDS));
             assertEquals(4, reports.rows.size(), "the rows do not wait for the decisions");
@@ -1322,6 +1331,40 @@ class WorkClientTest {
 
         assertEquals(1, other.size(), "another account starts with no saved copy");
         assertTrue(other.get(0).savedAt().isEmpty());
+    }
+
+    @Test
+    void anOwnerNarrowsTheFourSearchesAndIsSavedApart() {
+        searchFinds(pullJson(42, "Add repository picker", false, null));
+        WorkClient client = client(Optional.of(TOKEN));
+        client.dashboard(Optional.empty(), false, new DashboardReports());
+        queries.clear();
+
+        client.dashboard(Optional.of("Octo-Org"), false, new DashboardReports());
+
+        assertEquals(4, queries.size(), "the searches of everything are not reused");
+        for (WorkClient.Query query : WorkClient.Query.values()) {
+            String terms = "q=" + (query.terms() + " user:octo-org").replace(' ', '+') + "&";
+            assertTrue(queries.stream().anyMatch(asked -> asked.startsWith(terms)), queries.toString());
+        }
+
+        queries.clear();
+        client.dashboard(Optional.of("octo-org"), false, new DashboardReports());
+        client.dashboard(Optional.empty(), false, new DashboardReports());
+        assertTrue(queries.isEmpty(), "each context reuses its own recent searches");
+    }
+
+    @Test
+    void anOwnerGitHubCannotSearchIsNamed() {
+        unsearchable = true;
+
+        DashboardReports reports = new DashboardReports();
+        client(Optional.of(TOKEN)).dashboard(Optional.of("nobody"), false, reports);
+
+        assertEquals(4, reports.failed.size());
+        reports.failures.forEach(failure -> assertEquals(
+                "GitHub has no account named nobody, or this token cannot search its repositories",
+                failure.getMessage()));
     }
 
     private static final String MINE_SEARCH = "/search/issues?q="

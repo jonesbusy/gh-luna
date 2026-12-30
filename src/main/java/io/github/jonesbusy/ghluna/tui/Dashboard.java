@@ -30,6 +30,7 @@ import java.util.function.UnaryOperator;
  * @param filters the filter of each group, in {@link Group} order: its keyword, whether stale items are hidden, and
  *     its order
  * @param progress the searches of the latest load still running, and when the last load finished
+ * @param context whose repositories every tile lists, whatever the filter of each
  */
 public record Dashboard(
         long requestId,
@@ -39,7 +40,8 @@ public record Dashboard(
         boolean chosen,
         Bulk bulk,
         List<ListFilter> filters,
-        Progress<Group> progress) {
+        Progress<Group> progress,
+        DashboardContext context) {
 
     public enum Group {
         MINE("Your pull requests"),
@@ -227,7 +229,8 @@ public record Dashboard(
                 false,
                 Bulk.none(),
                 Collections.nCopies(groups, ListFilter.initial()),
-                Progress.idle());
+                Progress.idle(),
+                DashboardContext.everything());
     }
 
     public boolean loaded() {
@@ -292,7 +295,7 @@ public record Dashboard(
             }
         }
         // Filtering a tile is a choice: the focus stays where the user put it, even when the tile empties
-        return new Dashboard(requestId, lists, focus, next, true, bulk, nextFilters, progress);
+        return new Dashboard(requestId, lists, focus, next, true, bulk, nextFilters, progress, context);
     }
 
     private List<WorkItem> without(List<WorkItem> items, List<Group> earlier) {
@@ -319,8 +322,10 @@ public record Dashboard(
                         chosen,
                         bulk,
                         filters,
-                        progress)
-                .anchoredTo(this);
+                        progress,
+                        context)
+                .anchoredTo(this)
+                .edited();
     }
 
     /** A pull request the user just opened joins their tile now, not when GitHub's search catches up. */
@@ -333,8 +338,10 @@ public record Dashboard(
                         chosen,
                         bulk,
                         filters,
-                        progress)
-                .anchoredTo(this);
+                        progress,
+                        context)
+                .anchoredTo(this)
+                .edited();
     }
 
     /**
@@ -346,7 +353,9 @@ public record Dashboard(
         List<Items> next = new ArrayList<>(lists);
         next.set(Group.REVIEW.ordinal(), placed(items(Group.REVIEW), item, !reviewed));
         next.set(Group.REVIEWED.ordinal(), placed(items(Group.REVIEWED), item, reviewed));
-        return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress).anchoredTo(this);
+        return new Dashboard(requestId, next, focus, cursors, chosen, bulk, filters, progress, context)
+                .anchoredTo(this)
+                .edited();
     }
 
     /** A pull request the user was just asked to review joins the review tile, and leaves it once no longer asked. */
@@ -359,18 +368,23 @@ public record Dashboard(
                         chosen,
                         bulk,
                         filters,
-                        progress)
-                .anchoredTo(this);
+                        progress,
+                        context)
+                .anchoredTo(this)
+                .edited();
     }
 
-    /** The list with the item first, or without it. A list still loading is left alone. */
-    private static Items placed(Items items, WorkItem item, boolean listed) {
+    /**
+     * The list with the item first, or without it, as is one of another owner than the context's. A list still loading is
+     * left alone.
+     */
+    private Items placed(Items items, WorkItem item, boolean listed) {
         if (!(items instanceof Items.Ready ready)) {
             return items;
         }
         List<WorkItem> rows = new ArrayList<>(ready.items());
         rows.removeIf(row -> Bulk.sameItem(row, item));
-        if (listed) {
+        if (listed && context.holds(item.repo())) {
             rows.add(0, item);
         }
         return new Items.Ready(rows, ready.notice(), ready.more());
@@ -388,7 +402,15 @@ public record Dashboard(
         List<ListFilter> nextFilters = new ArrayList<>(filters);
         nextFilters.set(group.ordinal(), filter(group).readAt(readAt));
         Dashboard next = new Dashboard(
-                        requestId, replaced(lists, group, value), focus, cursors, chosen, bulk, nextFilters, progress)
+                        requestId,
+                        replaced(lists, group, value),
+                        focus,
+                        cursors,
+                        chosen,
+                        bulk,
+                        nextFilters,
+                        progress,
+                        context)
                 .pruned()
                 .anchoredTo(this);
         if (!chosen && next.rows(focus).isEmpty()) {
@@ -416,8 +438,10 @@ public record Dashboard(
                         chosen,
                         bulk.retaining(item -> !gone.test(item)),
                         filters,
-                        progress)
-                .anchoredTo(this);
+                        progress,
+                        context)
+                .anchoredTo(this)
+                .edited();
     }
 
     /**
@@ -425,6 +449,10 @@ public record Dashboard(
      * catches up.
      */
     public Dashboard withRelabelled(UnaryOperator<WorkItem> change) {
+        return mapped(change).edited();
+    }
+
+    private Dashboard mapped(UnaryOperator<WorkItem> change) {
         return new Dashboard(
                 requestId,
                 lists.stream().map(items -> Items.mapped(items, change)).toList(),
@@ -433,7 +461,8 @@ public record Dashboard(
                 chosen,
                 bulk.relabelled(change),
                 filters,
-                progress);
+                progress,
+                context);
     }
 
     /**
@@ -444,7 +473,7 @@ public record Dashboard(
         record Key(RepoRef repo, int number) {}
         Map<Key, WorkItem> decided = new HashMap<>();
         read.forEach(item -> decided.put(new Key(item.repo(), item.number()), item));
-        return withRelabelled(item -> {
+        return mapped(item -> {
                     WorkItem known = decided.get(new Key(item.repo(), item.number()));
                     if (known == null) {
                         return item;
@@ -475,20 +504,61 @@ public record Dashboard(
     /** A new load: the searches start again, and the answers of any earlier load will be dropped. */
     public Dashboard withRequest(long id) {
         return new Dashboard(
-                id, lists, focus, cursors, chosen, bulk, filters, progress.started(EnumSet.allOf(Group.class)));
+                id,
+                lists,
+                focus,
+                cursors,
+                chosen,
+                bulk,
+                filters,
+                progress.started(EnumSet.allOf(Group.class)),
+                context);
+    }
+
+    /** Opens, updates or (with empty) closes the context popup. */
+    public Dashboard withChooser(Optional<DashboardContext.Chooser> value) {
+        return withContext(context.withChooser(value));
+    }
+
+    /**
+     * Lists the repositories of another owner, or of all of them. The rows of the old context go at once with their
+     * marks and any change proposed on them, so no key acts on an item the tiles no longer show. Each tile keeps its
+     * filter, its order and whether it hides stale items.
+     */
+    public Dashboard withOwner(Optional<String> owner) {
+        int groups = Group.values().length;
+        return new Dashboard(
+                requestId,
+                Collections.nCopies(groups, new Items.Loading()),
+                focus,
+                Collections.nCopies(groups, 0),
+                chosen,
+                new Bulk(List.of(), Optional.empty(), bulk.running(), Optional.empty()),
+                filters,
+                progress,
+                context.withOwner(owner));
+    }
+
+    private Dashboard edited() {
+        return withContext(context.withEdited());
+    }
+
+    private Dashboard withContext(DashboardContext value) {
+        return new Dashboard(requestId, lists, focus, cursors, chosen, bulk, filters, progress, value);
     }
 
     /** The search of the group has given its last answer. */
     public Dashboard withDone(Group group, Instant at) {
-        return new Dashboard(requestId, lists, focus, cursors, chosen, bulk, filters, progress.done(group, at));
+        return new Dashboard(
+                requestId, lists, focus, cursors, chosen, bulk, filters, progress.done(group, at), context);
     }
 
     public Dashboard withFocus(Group group) {
-        return new Dashboard(requestId, lists, group, cursors, chosen, bulk, filters, progress);
+        return new Dashboard(requestId, lists, group, cursors, chosen, bulk, filters, progress, context);
     }
 
     public Dashboard withBulk(Bulk value) {
-        return new Dashboard(requestId, lists, focus, cursors, chosen, value, filters, progress);
+        return new Dashboard(requestId, lists, focus, cursors, chosen, value, filters, progress, context);
     }
 
     /** Each tile's cursor stays on the item it was on before, wherever the new results put it. */
@@ -503,7 +573,7 @@ public record Dashboard(
                 }
             }
         }
-        return new Dashboard(requestId, lists, focus, next, chosen, bulk, filters, progress);
+        return new Dashboard(requestId, lists, focus, next, chosen, bulk, filters, progress, context);
     }
 
     /** The cursor of the focused tile, inside its list. */
@@ -527,7 +597,7 @@ public record Dashboard(
         next.set(
                 focus.ordinal(),
                 clamp((long) clampedCursor() + delta, rows(focus).size()));
-        return new Dashboard(requestId, lists, focus, next, chosen, bulk, filters, progress);
+        return new Dashboard(requestId, lists, focus, next, chosen, bulk, filters, progress, context);
     }
 
     /** Focuses the next or previous tile, stopping at the first and the last. Empty tiles take the focus too. */
@@ -535,14 +605,14 @@ public record Dashboard(
         Group[] all = Group.values();
         int index = Math.min(Math.max(focus.ordinal() + delta, 0), all.length - 1);
         Dashboard stopped = stoppedTyping();
-        return new Dashboard(requestId, lists, all[index], cursors, true, bulk, stopped.filters, progress);
+        return new Dashboard(requestId, lists, all[index], cursors, true, bulk, stopped.filters, progress, context);
     }
 
     /** No tile takes typed text any more; the keywords stay. A tile left while typing must not capture keys later. */
     public Dashboard stoppedTyping() {
         List<ListFilter> next =
                 filters.stream().map(filter -> filter.withTyping(false)).toList();
-        return new Dashboard(requestId, lists, focus, cursors, chosen, bulk, next, progress);
+        return new Dashboard(requestId, lists, focus, cursors, chosen, bulk, next, progress, context);
     }
 
     private static int clamp(long cursor, int size) {

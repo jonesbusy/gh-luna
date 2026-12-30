@@ -42,6 +42,21 @@ pull request its [checks](#pull-request-checks) and its [review decision](#revie
 Items nobody updated in the month before the list was read are [stale](configuration.md#stale-items) and hidden at
 first; `h` shows them.
 
+### Context
+
+`c` opens a popup that chooses whose repositories the dashboard lists: everything (at first), your own account, or one
+of your organisations, with the one shown marked. For any other organisation or user, such as a project you contribute
+to, type its login. `Enter` shows the choice and `Esc` closes the popup and keeps the dashboard as it was.
+
+- **All four tiles** follow the context, pull requests and issues alike, and a line above them names it.
+- **Independent of the filters:** `/`, `S` and `h` act on one tile, among what the context holds. Changing the context
+  keeps them, and `Esc` clears a filter but never the context: only `c` changes it.
+- **Asked of GitHub:** the owner is part of each search (`user:LOGIN`), so a tile lists the 30 most recently updated
+  items of that owner, not only those among the 30 of everything. A context takes four searches of the 30 a minute
+  GitHub allows.
+- **Marks go** with the rows of the old context, so a bulk change never acts on an item that is not shown.
+- **For this run only:** the context stays while you visit other screens, and the next start lists everything again.
+
 ### Review decision
 
 On the dashboard and on a repository's pull requests tab, each open pull request shows where its review stands, as

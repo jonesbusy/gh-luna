@@ -374,6 +374,9 @@ public final class AppView {
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return stack(screen, sourceDialog(state.feed(), state.picker().organisations(), height));
         }
+        if (state.choosingContext()) {
+            return stack(screen, contextDialog(state, height));
+        }
         if (state.reader().isPresent()) {
             return withTextLinksList(
                     stack(
@@ -5188,6 +5191,15 @@ public final class AppView {
             status = markedStatus(dashboard.bulk().marked());
         }
         int free = bodyRows;
+        Optional<String> owner = dashboard.context().owner();
+        if (owner.isPresent()) {
+            parts.add(cut(Text.from(Line.from(
+                            Span.styled(" Context ", theme.label()),
+                            Span.styled(owner.get(), Style.EMPTY.bold()),
+                            Span.styled("   c to change", theme.label()))))
+                    .length(1));
+            free -= 1;
+        }
         if (!status.isEmpty()) {
             parts.add(cut(Text.from(status)).length(1));
             free -= 1;
@@ -6370,6 +6382,9 @@ public final class AppView {
         if (state.screen() == Screen.FEED && state.feed().choosing().isPresent()) {
             return KeyMap.SOURCE_HINTS;
         }
+        if (state.choosingContext()) {
+            return KeyMap.DASHBOARD_CONTEXT_HINTS;
+        }
         Optional<TextLinks> textLinks = TextLinks.shown(state, width);
         if (textLinks.isPresent()) {
             return textLinksHints(textLinks.get());
@@ -7358,6 +7373,49 @@ public final class AppView {
         }
         rows.add(lineElement(line("enter show · esc close", theme.label())));
         return popup(" Source ", rows).width(SORT_DIALOG_WIDTH).length(rows.size() + 2);
+    }
+
+    private static final int CONTEXT_DIALOG_WIDTH = 50;
+
+    /**
+     * Whose repositories the dashboard lists: a login to type, then the options, the one shown ticked. While a login is
+     * typed Enter takes it, so no option is highlighted.
+     */
+    private Element contextDialog(AppState state, int height) {
+        DashboardContext context = state.dashboard().context();
+        DashboardContext.Chooser chooser = context.chooser().orElseThrow();
+        Optional<String> login = state.picker().login();
+        List<Optional<String>> options = context.options(login, state.picker().organisations());
+        int inner = CONTEXT_DIALOG_WIDTH - 4;
+        List<Element> rows = new ArrayList<>();
+        rows.add(lineElement(Line.from(
+                Span.styled("  login  ", theme.label()),
+                Span.styled(
+                        chooser.login() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+        if (!chooser.error().isEmpty()) {
+            rows.add(lineElement(line("  " + chooser.error(), Style.EMPTY.fg(theme.error()))));
+        }
+        rows.add(lineElement(Line.empty()));
+        int cursor = chooser.index(options);
+        int room = Math.max(1, height - DIALOG_CHROME_ROWS - 1);
+        int start = windowStart(options.size(), cursor, room);
+        for (int index = start; index < Math.min(options.size(), start + room); index++) {
+            Optional<String> option = options.get(index);
+            boolean selected = index == cursor && chooser.login().isEmpty();
+            List<Span> spans = new ArrayList<>();
+            spans.add(marker(selected));
+            spans.add(Span.raw(option.orElse("Everything")));
+            if (option.isPresent() && option.equals(login)) {
+                spans.add(Span.styled(" (you)", theme.label()));
+            }
+            if (context.shows(option)) {
+                spans.add(Span.styled(" ✓", Style.EMPTY.fg(theme.accent()).bold()));
+            }
+            rows.add(lineElement(selectable(spans, selected, inner)));
+        }
+        rows.add(lineElement(Line.empty()));
+        rows.add(lineElement(chooseKeys("choose", "show", "close")));
+        return popup(" Context ", rows).width(CONTEXT_DIALOG_WIDTH).length(rows.size() + 2);
     }
 
     private static String sourceLabel(FeedSource source) {
