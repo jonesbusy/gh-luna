@@ -462,6 +462,8 @@ deletes it. This history stays on disk when you confirm `Delete` in an answer po
 
 ## Blocked remotes
 
+A block also prevents a push with lease after an amend or rebase.
+
 gh-luna has no configuration file of its own for remotes: `x` in the remotes popup (`E` on the overview of a clone)
 writes the block in the clone's own git config, so it protects a plain `git push` from a terminal too:
 

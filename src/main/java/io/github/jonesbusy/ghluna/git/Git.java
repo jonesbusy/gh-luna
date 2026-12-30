@@ -1497,19 +1497,90 @@ public class Git {
         }
     }
 
+    public record Head(String branch, String sha, String message, Optional<String> pushed) {}
+
+    public Head amendHead(Path repository) throws IOException {
+        GitStatus git = status(repository);
+        String sha = commit(repository, "HEAD").orElseThrow(() -> new IOException("No commit to amend"));
+        String message = lastMessage(repository).orElseThrow(() -> new IOException("Cannot read the last message"));
+        return new Head(git.branch(), sha, message, git.upstream().filter(_ -> git.ahead() == 0));
+    }
+
+    public record Lease(String branch, String remote, String local, String expected, List<String> lost) {}
+
+    /** Only a branch rewrite whose previous tip contained the upstream can replace it. */
+    public Lease lease(Path repository, String branch, String remote) throws IOException {
+        requireRemote(remote);
+        GitStatus git = status(repository);
+        String ref = "refs/heads/" + branch;
+        if (!git.branch().equals(branch)
+                || git.ahead() == 0
+                || git.behind() == 0
+                || !config(repository, "branch." + branch + ".remote").equals(remote)
+                || !config(repository, "branch." + branch + ".merge").equals(ref)
+                || config(repository, "remote." + remote + ".pushurl").equals(GitRemote.BLOCKED_URL)
+                || run(repository, List.of("remote", "get-url", "--push", "--all", remote))
+                                .size()
+                        != 1) {
+            throw new IOException("Cannot replace this upstream");
+        }
+        String local = commit(repository, "HEAD").orElseThrow();
+        String expected = commit(repository, "@{upstream}").orElseThrow();
+        List<String> log = run(repository, List.of("reflog", "show", "-n", "2", "--format=%H %gs", ref));
+        if (log.size() != 2
+                || !(log.getFirst().startsWith(local + " commit (amend):")
+                        || log.getFirst().startsWith(local + " rebase (finish):"))
+                || !ancestor(repository, expected, log.getLast().split(" ")[0])) {
+            throw new IOException("The branch diverged. Resolve it in a terminal");
+        }
+        List<String> lost =
+                run(repository, List.of("log", "--no-show-signature", "--format=%h %s", local + ".." + expected));
+        if (lost.size() != git.behind()) throw new IOException("Refresh the clone before pushing");
+        return new Lease(branch, remote, local, expected, lost);
+    }
+
+    public void pushWithLease(Path repository, Lease confirmed) throws IOException {
+        if (!confirmed.equals(lease(repository, confirmed.branch(), confirmed.remote())))
+            throw new IOException("Branch changed. Review the push again");
+        String ref = "refs/heads/" + confirmed.branch();
+        run(
+                repository,
+                List.of(
+                        "push",
+                        "--quiet",
+                        "--no-recurse-submodules",
+                        "--no-follow-tags",
+                        "--force-with-lease=" + ref + ":" + confirmed.expected(),
+                        confirmed.remote(),
+                        confirmed.local() + ":" + ref),
+                NETWORK_TIMEOUT);
+    }
+
     /**
      * Commits {@code paths}, as they are in the working tree, with {@code message}: new, changed and deleted files
      * alike, and a renamed file with the path it had. Other changes stay out, staged or not. With no path, every change
      * is committed. Git's own hooks run. Returns the new commit's short id.
      */
     public String commit(Path repository, String message, List<String> paths) throws IOException {
+        return commit(repository, message, paths, Optional.empty());
+    }
+
+    public String commit(Path repository, String message, List<String> paths, Optional<Head> amend) throws IOException {
         if (message.isBlank()) {
             throw new IOException("A commit needs a message");
         }
         List<String> commit = new ArrayList<>(List.of("commit", "--quiet", "--cleanup=whitespace", "-m", message));
+        if (amend.isPresent()) {
+            if (!amend.get().equals(amendHead(repository)))
+                throw new IOException("HEAD changed. Open the composer again");
+            if (paths.isEmpty() && message.equals(amend.get().message())) throw new IOException("Nothing to amend");
+            commit.add("--amend");
+        }
         // Staging a submodule has git look inside it, under its own configuration: gh-luna leaves submodules to git
         List<String> submodules = submodules(repository);
-        if (paths.isEmpty()) {
+        if (paths.isEmpty() && amend.isPresent()) {
+            commit.add("--only");
+        } else if (paths.isEmpty()) {
             List<String> add = new ArrayList<>(List.of("add", "--all"));
             if (!submodules.isEmpty()) {
                 add.addAll(List.of("--", ":(top)"));

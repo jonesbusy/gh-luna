@@ -16,9 +16,9 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │                                                                          │ │
+│ │   [ ] Amend the last commit                                              │ │
 │ │ Marked · 1 file                                                          │ │
 │ │ M README.md                                                              │ │
-╰─│ ctrl+s done, then enter to commit · tab message or details · esc back    │─╯
+╰─│ ctrl+s done · tab next · space toggle amend · esc back                   │─╯
  1╰──────────────────────────────────────────────────────────────────────────╯
-  ctrl+s  done  tab  message or details  esc  back                      ✓ 13:00
+  ctrl+s  done  tab  next field  esc  back                              ✓ 13:00

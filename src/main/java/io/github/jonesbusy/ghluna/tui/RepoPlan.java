@@ -812,7 +812,7 @@ public record RepoPlan(
                 .isPresent();
     }
 
-    private static boolean onDefaultBranch(AppState.OpenRepo open) {
+    static boolean onDefaultBranch(AppState.OpenRepo open) {
         return open.info().orElse(null) instanceof RepoInfo.Details details
                 && open.git()
                         .map(GitStatus::branch)

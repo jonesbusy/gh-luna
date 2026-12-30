@@ -592,7 +592,7 @@ public final class KeyMap {
 
     /** The commit form: Ctrl+S proposes the commit, which Enter then confirms. */
     public static final List<Hint> COMMIT_HINTS =
-            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "message or details"), new Hint("esc", "back"));
+            List.of(new Hint("ctrl+s", "done"), new Hint("tab", "next field"), new Hint("esc", "back"));
 
     /** The new tag form: Ctrl+S proposes the tag, which Enter then confirms. */
     public static final List<Hint> NEW_TAG_HINTS =

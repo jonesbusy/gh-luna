@@ -10,6 +10,7 @@ import io.github.jonesbusy.ghluna.agent.Tab;
 import io.github.jonesbusy.ghluna.git.BranchDeletion;
 import io.github.jonesbusy.ghluna.git.CloneChange;
 import io.github.jonesbusy.ghluna.git.FileChange;
+import io.github.jonesbusy.ghluna.git.Git;
 import io.github.jonesbusy.ghluna.git.GitBranch;
 import io.github.jonesbusy.ghluna.git.GitLog;
 import io.github.jonesbusy.ghluna.git.GitRemote;
@@ -1222,13 +1223,21 @@ public final class AppModel {
             }
         }
 
+        record LoadHead(long requestId, Path checkout) implements Effect {}
+
+        record CheckLease(long requestId, Path checkout, String branch, String remote) implements Effect {}
+
+        record ForcePush(long requestId, Path checkout, Git.Lease lease) implements Effect {}
+
         record Discard(long requestId, Path checkout, RepoPopup.Discard plan) implements Effect {}
 
         /**
          * Commits {@code paths} of the clone, or every change when empty, after the user confirmed it. Reported through
          * {@link #onCommitted} or {@link #onCommitRefused}.
          */
-        record CommitChanges(long requestId, Path checkout, String message, List<String> paths) implements Effect {
+        record CommitChanges(
+                long requestId, Path checkout, String message, List<String> paths, Optional<Git.Head> amend)
+                implements Effect {
             public CommitChanges {
                 paths = List.copyOf(paths);
             }
@@ -3809,6 +3818,8 @@ public final class AppModel {
             return typeIntoDispatch(dispatch, text);
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
+            if (commit.focus() == RepoPopup.Field.AMEND)
+                return text.equals(" ") ? commitCommand(commit, Command.MARK) : Effect.NONE;
             return setRepoPopup(commit.withMessage(typed(commit.message(), commit.focus(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
@@ -9798,6 +9809,58 @@ public final class AppModel {
         };
     }
 
+    private boolean leaseAllowed(OpenRepo open, String remote) {
+        return canRewrite(open)
+                && open.running().isEmpty()
+                && open.git()
+                        .filter(g -> g.ahead() > 0
+                                && g.behind() > 0
+                                && !g.blocked().contains(remote)
+                                && g.upstream()
+                                        .filter((remote + "/" + g.branch())::equals)
+                                        .isPresent())
+                        .isPresent();
+    }
+
+    private Effect offerPush(OpenRepo open, String remote) {
+        if (!leaseAllowed(open, remote)) return propose(RepoOperation.PUSH);
+        long id = nextId();
+        setRepoPopup(new RepoPopup.Rewrite(id, Optional.empty(), 0, false));
+        return new Effect.CheckLease(
+                id, open.path().orElseThrow(), open.git().orElseThrow().branch(), remote);
+    }
+
+    public void onLease(long id, Git.Lease lease) {
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Rewrite r && r.id() == id)
+            setRepoPopup(new RepoPopup.Rewrite(id, Optional.of(lease), 0, false));
+    }
+
+    public Effect onRewriteDone(long id, Note note) {
+        if (!(state.repoPopup().orElse(null) instanceof RepoPopup.Rewrite r) || r.id() != id) return Effect.NONE;
+        setRepoPopup(Optional.empty());
+        setOpen(state.open().withNote(Optional.of(note)));
+        return note.ok() ? reloadClone() : Effect.NONE;
+    }
+
+    private Effect rewriteCommand(RepoPopup.Rewrite r, Command command) {
+        if (command == Command.QUIT) return Effect.QUIT;
+        if (r.pushing()) return Effect.NONE;
+        if (command == Command.CLOSE_OVERLAY) return setRepoPopup(Optional.empty());
+        if (r.lease().isEmpty()) return Effect.NONE;
+        Git.Lease lease = r.lease().get();
+        if (command == Command.OPEN && leaseAllowed(state.open(), lease.remote())) {
+            long id = nextId();
+            setRepoPopup(new RepoPopup.Rewrite(id, r.lease(), r.offset(), true));
+            return new Effect.ForcePush(id, state.open().path().orElseThrow(), lease);
+        }
+        int delta = command == Command.MOVE_UP ? -1 : command == Command.MOVE_DOWN ? 1 : 0;
+        return setRepoPopup(new RepoPopup.Rewrite(
+                r.id(),
+                r.lease(),
+                Math.clamp(r.offset() + delta, 0, Math.max(0, lease.lost().size() - Math.max(1, height - 6))),
+                false));
+    }
+
     /**
      * P on the overview: with more than one remote, the push popup picks where the branch goes, the remote it pushes
      * to by default first. With one, the push is proposed at once.
@@ -9809,7 +9872,7 @@ public final class AppModel {
         OpenRepo open = state.open();
         List<Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
         if (remotes.size() < 2 || open.running().isPresent()) {
-            return propose(RepoOperation.PUSH);
+            return open.git().isEmpty() ? propose(RepoOperation.PUSH) : offerPush(open, RepoPlan.pushRemote(open));
         }
         // Detached, a pull request's branch: no remote would take it, so the refusal comes first
         GitStatus git = open.git().orElseThrow();
@@ -9862,7 +9925,8 @@ public final class AppModel {
                             : setRepoPopup(target.choosing(Optional.of(name)));
                 }
                 setRepoPopup(target.choosing(Optional.of(name)));
-                Effect proposed = propose(RepoOperation.PUSH);
+                Effect proposed = offerPush(state.open(), name);
+                if (proposed instanceof Effect.CheckLease) yield proposed;
                 // A refusal leaves the popup on screen, with the reason in it and no remote waiting
                 if (state.open().proposed().isEmpty()) {
                     Optional<Note> refused = state.open().note();
@@ -10813,10 +10877,18 @@ public final class AppModel {
         return isBusy(state.open()) ? Effect.NONE : reloadClone();
     }
 
+    private boolean canRewrite(OpenRepo open) {
+        return open.path().isPresent()
+                && open.info().orElse(null) instanceof RepoInfo.Details details
+                && !details.defaultBranch().isBlank()
+                && !RepoPlan.onDefaultBranch(open)
+                && open.git().filter(g -> !g.detached() && g.pull().isEmpty()).isPresent();
+    }
+
     /** C on the overview: the commit form, for the marked files or, with none marked, every change. */
     private Effect openCommit() {
         OpenRepo open = state.open();
-        Optional<String> refusal = RepoPlan.commitRefusal(open);
+        Optional<String> refusal = canRewrite(open) ? Optional.empty() : RepoPlan.commitRefusal(open);
         if (refusal.isPresent()) {
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
             return Effect.NONE;
@@ -10832,7 +10904,7 @@ public final class AppModel {
     }
 
     /**
-     * The commit form: Tab moves between the subject and the details, Ctrl+S proposes the commit, Enter in the
+     * The commit form: Tab moves between the subject, details and amend option, Ctrl+S proposes the commit, Enter in the
      * confirmation runs it. Esc with edits asks first.
      */
     private Effect commitCommand(RepoPopup.Commit commit, Command command) {
@@ -10848,6 +10920,20 @@ public final class AppModel {
             };
         }
         RepoPopup.Message message = commit.message();
+        if (command == Command.MARK && commit.focus() == RepoPopup.Field.AMEND) {
+            if (commit.amend().isPresent()) return setRepoPopup(commit.toggled(Optional.empty()));
+            if (!canRewrite(state.open()))
+                return setRepoPopup(commit.withNote("Cannot amend on the default or an unknown branch"));
+            long id = nextId();
+            setRepoPopup(commit.started(id));
+            return new Effect.LoadHead(id, state.open().path().orElseThrow());
+        }
+        if (command == Command.SAVE
+                && commit.paths().isEmpty()
+                && commit.amend().isPresent()
+                && !message.changed()) return setRepoPopup(commit.withNote("Nothing to amend"));
+        if (command == Command.SAVE && commit.amend().isEmpty() && commit.changed() == 0)
+            return setRepoPopup(commit.withNote("No changes. Use Tab and space to amend"));
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case SAVE ->
@@ -10860,9 +10946,12 @@ public final class AppModel {
                 }
                 yield setRepoPopup(Optional.empty());
             }
-            case NEXT_TAB, PREVIOUS_TAB ->
-                setRepoPopup(commit.focused(
-                        commit.focus() == RepoPopup.Field.TITLE ? RepoPopup.Field.BODY : RepoPopup.Field.TITLE));
+            case NEXT_TAB, PREVIOUS_TAB -> {
+                List<RepoPopup.Field> fields =
+                        List.of(RepoPopup.Field.TITLE, RepoPopup.Field.BODY, RepoPopup.Field.AMEND);
+                yield setRepoPopup(commit.focused(
+                        fields.get((fields.indexOf(commit.focus()) + (command == Command.NEXT_TAB ? 1 : 2)) % 3)));
+            }
             default -> {
                 if (commit.focus() == RepoPopup.Field.TITLE
                         && (command == Command.OPEN || command == Command.MOVE_DOWN)) {
@@ -10871,6 +10960,7 @@ public final class AppModel {
                 if (commit.focus() == RepoPopup.Field.BODY && command == Command.MOVE_UP && atTop(message.body())) {
                     yield setRepoPopup(commit.focused(RepoPopup.Field.TITLE));
                 }
+                if (commit.focus() == RepoPopup.Field.AMEND) yield Effect.NONE;
                 yield editMessage(message, commit.focus(), command)
                         .map(edited -> setRepoPopup(commit.withMessage(edited)))
                         .orElse(Effect.NONE);
@@ -10878,17 +10968,29 @@ public final class AppModel {
         };
     }
 
+    public void onAmendHead(long id, Git.Head head) {
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Commit commit
+                && commit.running().filter(request -> request == id).isPresent()) {
+            setRepoPopup(
+                    commit.branch().equals(head.branch())
+                            ? commit.toggled(Optional.of(head))
+                            : commit.withNote("Branch changed"));
+        }
+    }
+
     /** Enter in the commit's confirmation: the only place a commit is made. */
     private Effect startCommit(RepoPopup.Commit commit) {
         OpenRepo open = state.open();
-        Optional<String> refusal = RepoPlan.commitRefusal(open);
+        Optional<String> refusal = commit.amend().isPresent()
+                ? (canRewrite(open) ? Optional.empty() : Optional.of("Cannot amend this branch"))
+                : RepoPlan.commitRefusal(open);
         if (refusal.isPresent()) {
             return setRepoPopup(commit.withNote(refusal.get()));
         }
         long id = nextId();
         setRepoPopup(commit.started(id));
         return new Effect.CommitChanges(
-                id, open.path().orElseThrow(), commit.message().full(), commit.paths());
+                id, open.path().orElseThrow(), commit.message().full(), commit.paths(), commit.amend());
     }
 
     /** git made the commit: the form closes, the marks go, and the clone is read again. */
@@ -11389,7 +11491,8 @@ public final class AppModel {
             case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
             case RepoPopup.Worktrees worktrees -> worktrees.list().requestId() == requestId;
             case RepoPopup.Stacks stacks -> stacks.requestId() == requestId;
-            case RepoPopup.Discard _,
+            case RepoPopup.Rewrite _,
+                    RepoPopup.Discard _,
                     RepoPopup.Commit _,
                     RepoPopup.ReleaseBase _,
                     RepoPopup.ReleasePage _,
@@ -11418,6 +11521,7 @@ public final class AppModel {
             case RepoPopup.Branches branches -> branchCommand(branches, command);
             case RepoPopup.File file -> fileCommand(file, command);
             case RepoPopup.Changes changes -> localDiffCommand(changes, command);
+            case RepoPopup.Rewrite rewrite -> rewriteCommand(rewrite, command);
             case RepoPopup.Discard plan -> discardCommand(plan, command);
             case RepoPopup.Commit commit -> commitCommand(commit, command);
             case RepoPopup.NewPull pull -> newPullCommand(pull, command);
