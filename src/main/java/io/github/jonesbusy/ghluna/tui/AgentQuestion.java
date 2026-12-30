@@ -750,7 +750,10 @@ public record AgentQuestion(
                 : inTab.orElseThrow().pending().getLast().unrecorded()
                         ? " did not record your last message: its delivery is unknown"
                         : " did not record an earlier message: its delivery is unknown";
-        return tabFailed(kind.title() + which + ". Check its Herdr tab (t)", now);
+        String hint = task().isPresent() && inTab.orElseThrow().record().turns().isEmpty()
+                ? ". Check Herdr (t) before retrying. A startup prompt or MCP server may be blocking input"
+                : ". Check its Herdr tab (t)";
+        return tabFailed(kind.title() + which + hint, now);
     }
 
     AgentQuestion closingTab(boolean value) {
