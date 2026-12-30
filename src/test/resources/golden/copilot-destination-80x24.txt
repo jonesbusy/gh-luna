@@ -6,14 +6,14 @@
 │ Labels    bug                                                                │
 │ https://github.com/octocat/gh-luna/issues/7                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-╭ Conversation 0 comments ─────────────────────────────────────────────────────╮
-│ ╭ Agent · octocat/gh-luna#7 ───────────────────────────────────────────────╮ │
+╭ ╭ Agent · octocat/gh-luna#7 ───────────────────────────────────────────────╮─╮
+│ │   Local agent · checking                                                 │ │
+│ │     Looking for a clone of your fork…                                    │ │
 │ │ › Copilot cloud · GitHub                                                 │ │
 │ │     Runs on GitHub, opens a pull request · Enter confirms                │ │
 │ │                                                                          │ │
-│ │  enter  select    esc  close                                             │ │
-╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-
+╰─│  enter  select    esc  close                                             │─╯
+  ╰──────────────────────────────────────────────────────────────────────────╯
 
 
 

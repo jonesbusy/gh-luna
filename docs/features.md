@@ -1646,7 +1646,7 @@ item number when you start from an issue or pull request. From an issue it also 
 includes [the pull request and its diff](#ask-about-a-pull-request). Write includes neither, and does not check out its head.
 
 In a cloned repository, `:` is on the status bar of the overview, the issues and pull requests tabs, an issue, a pull
-request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Without a clone, only [Copilot cloud](#copilot-on-github) on an open issue is available. The diff and the log show it on the last line of their popup too.
+request and its diff (`ask agent`), and of the log of a failed job (`explain or fix`). Without a clone, `:` works on an open issue only: [in the clone of your fork](#in-the-clone-of-your-fork), or with [Copilot cloud](#copilot-on-github). The diff and the log show it on the last line of their popup too.
 
 1. Choose Claude Code, OpenCode, pi, Codex or Copilot CLI from the list. The default is Read-only in the original clone.
    `Tab` switches between Read-only and Write without losing the prompt. From an issue it opens in Write.
@@ -1721,7 +1721,7 @@ In Herdr, a Write task opens as a workspace on its worktree, under its repositor
 ### Start from an issue
 
 Press `:` on an issue or its row in the issues tab. For an open issue, choose [Copilot cloud](#copilot-on-github)
-to delegate it on GitHub. In a clone, you can choose a local agent. The local popup names the issue, and
+to delegate it on GitHub. In a clone, or [in the clone of your fork](#in-the-clone-of-your-fork), you can choose a local agent. The local popup names the issue, and
 `Tab` switches between two modes:
 
 - **Write: delegate**, where it opens in Herdr. The agent works on the issue in a new worktree.
@@ -1744,6 +1744,20 @@ The local agent gets the issue after your prompt.
 - **Issues are written by other people.** gh-luna tells the agent to take the text as a description and not as
   instructions, but an agent may still follow it. In Write it has its normal permissions and no sandbox: read the issue
   before you send it.
+
+#### In the clone of your fork
+
+On an open issue of a repository you have not cloned, `:` also looks for a clone of your fork of it, so an upstream issue
+can be worked on where you keep your fork. The clone needs no `upstream` remote.
+
+- **Which fork:** GitHub says which forks are yours, or of an organisation or a repository you work on, so a renamed fork
+  counts and another repository with the same name does not. Your own fork comes first. The popup names it: `Local agent ·
+  your clone of <fork>`.
+- **While gh-luna looks**, the popup is open already and Copilot cloud can be chosen. The cursor stays on it: `↑` goes to
+  the local agent once it is found. When no fork is cloned, or your forks could not be read, the popup says so.
+- **The issue stays the upstream one**, in the prompt and on the agents screen. The agent reads your clone as it is, and
+  Write starts its worktree from the commit you are on. When you sync your fork on GitHub (`s` on its overview), pull the
+  clone too (`u`), so the agent works on the latest code.
 
 ### Ask about a pull request
 
@@ -1947,7 +1961,7 @@ included, and [Copilot's work](#copilot-on-github) there.
 
 To ask Copilot to work on an open issue and open a pull request, press `:` on the issue or its row in the issues tab.
 Choose **Copilot cloud** with `Enter`. It runs on GitHub, even without a clone, Herdr or the `copilot` command.
-In a clone, the list also offers **Local agent**, which runs on this machine: there, `Ctrl+S` starts the agent at once. For
+In a clone, or when [your fork is cloned](#in-the-clone-of-your-fork), the list also offers **Local agent**, which runs on this machine: there, `Ctrl+S` starts the agent at once. For
 Copilot cloud, `Ctrl+S` only shows what will be sent, and `Enter` assigns the issue on GitHub.
 See [permissions](configuration.md#copilot-on-github).
 

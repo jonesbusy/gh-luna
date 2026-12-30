@@ -215,6 +215,29 @@ class RepoInfoClientTest {
               "heads":{"totalCount":5},"tags":{"totalCount":7}}}}""";
 
     @Test
+    void theForksOfTheUserAreOneReadWithTheirOwnFirst() throws IOException {
+        graphqlBody = """
+                {"data":{"viewer":{"login":"octocat"},"repository":{"forks":{"nodes":[
+                  {"nameWithOwner":"acme/dotfiles"},{"nameWithOwner":"Octocat/my-dotfiles"}]}}}}""";
+
+        List<RepoRef> forks = client(Optional.of(TOKEN)).ownForks(new RepoRef("someone", "dotfiles"));
+
+        assertEquals(List.of(new RepoRef("octocat", "my-dotfiles"), new RepoRef("acme", "dotfiles")), forks);
+        assertEquals(1, queries.size());
+        assertTrue(queries.getFirst().contains("affiliations: [OWNER"), queries.getFirst());
+    }
+
+    @Test
+    void forksGitHubRefusesToGiveAreAFailure() {
+        graphqlBody = "{\"errors\":[{\"message\":\"Not allowed\"}]}";
+
+        IOException refused = assertThrows(
+                IOException.class, () -> client(Optional.of(TOKEN)).ownForks(new RepoRef("someone", "dotfiles")));
+
+        assertEquals("Not allowed", refused.getMessage());
+    }
+
+    @Test
     void theStatisticsAreOneGraphQlReadThenTheFirstCommitAndTheContributorsOnce() throws IOException {
         graphqlBody = STATS;
         RepoInfoClient client = client(Optional.of(TOKEN));

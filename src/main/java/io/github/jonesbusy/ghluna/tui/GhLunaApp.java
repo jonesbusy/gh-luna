@@ -1075,6 +1075,11 @@ public final class GhLunaApp extends ToolkitApp {
                         () -> pulls.threadDetail(load.threadId()),
                         detail -> model.agents().onAgentThread(load.requestId(), detail),
                         message -> model.agents().onAgentThreadFailure(load.requestId(), message));
+            case AppModel.Effect.FindOwnForks find ->
+                part(
+                        () -> infos.ownForks(find.repo()),
+                        forks -> model.agents().onForks(find.requestId(), forks),
+                        _ -> model.agents().onForksUnread(find.requestId()));
             case AppModel.Effect.CheckCopilot check ->
                 part(
                         () -> issues.copilotTarget(check.repo(), check.number()),

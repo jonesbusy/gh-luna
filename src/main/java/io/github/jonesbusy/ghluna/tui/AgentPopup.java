@@ -22,7 +22,41 @@ import java.util.stream.Stream;
  * closes it, or goes back from the question to the agents, and a run goes on behind it.
  */
 public sealed interface AgentPopup {
-    record Destination(RepoRef repo, int number, boolean local, boolean cloud) implements AgentPopup {}
+    /**
+     * Where an agent works on an issue.
+     *
+     * @param cloud whether the cursor is on Copilot cloud, the only choice until {@code place} is a clone
+     */
+    record Destination(RepoRef repo, int number, Place place, boolean cloud) implements AgentPopup {
+
+        /** The clone a local agent would work in. */
+        sealed interface Place {
+
+            /** The repository of the issue is cloned. */
+            record Here() implements Place {}
+
+            /** It is not, but {@code repo}, the user's fork of it, is. */
+            record Fork(RepoRef repo, Path folder) implements Place {}
+
+            /** @param forks the user's forks once GitHub gave them, while the scan for clones still runs */
+            record Looking(long requestId, Optional<List<RepoRef>> forks) implements Place {}
+
+            record Missing(String why) implements Place {}
+        }
+
+        /** Whether a local agent can be chosen. */
+        boolean local() {
+            return place instanceof Place.Here || place instanceof Place.Fork;
+        }
+
+        Destination in(Place found) {
+            return new Destination(repo, number, found, cloud);
+        }
+
+        Destination toggled() {
+            return new Destination(repo, number, place, !cloud);
+        }
+    }
 
     /** @param instructions those of an assignment that failed, empty at first */
     record Checking(RepoRef repo, int number, String instructions, long requestId) implements AgentPopup {}
