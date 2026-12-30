@@ -865,6 +865,17 @@ public final class GhLunaApp extends ToolkitApp {
                     }
                 });
             case AppModel.Effect.CommitChanges commit -> background("gh-luna-commit", () -> commit(commit));
+            case AppModel.Effect.LoadRemotePullForm load ->
+                background(
+                        "gh-luna-pull-form",
+                        () -> read(
+                                () -> pulls.pullForm(load.repo(), load.head()),
+                                form -> model.onPullForm(
+                                        load.requestId(),
+                                        List.of(new RepoPopup.NewPull.Target(load.repo(), load.base())),
+                                        form.template(),
+                                        Optional.of(form.message())),
+                                message -> model.onPullFormFailure(load.requestId(), message)));
             case AppModel.Effect.LoadPullForm load -> background("gh-luna-pull-form", () -> loadPullForm(load));
             case AppModel.Effect.CreatePull create -> background("gh-luna-new-pull", () -> createPull(create));
             case AppModel.Effect.LoadTaskWork load -> background("gh-luna-task-work", () -> loadTaskWork(load));

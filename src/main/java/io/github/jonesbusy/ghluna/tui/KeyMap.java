@@ -819,6 +819,10 @@ public final class KeyMap {
     public static final List<Hint> GITHUB_BRANCH_CLOSE_HINTS =
             List.of(new Hint("enter", "files"), new Hint("↑↓", "choose"), new Hint("esc", "close"));
 
+    static List<Hint> pullBranchHints(boolean base) {
+        return List.of(new Hint("enter", "choose"), new Hint("↑↓", "move"), new Hint("esc", base ? "back" : "close"));
+    }
+
     /** The diff of one commit: y copies its full hash, Esc goes back to the commits. */
     public static final List<Hint> COMMIT_DIFF_HINTS = List.of(
             new Hint("↑↓", "line"),
@@ -1924,6 +1928,7 @@ public final class KeyMap {
             hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
             hints.add(new Hint("c", closed ? "open only" : "show closed"));
             if (section == Section.PULLS) {
+                hints.add(new Hint("n", "new pull request"));
                 hints.add(new Hint("space", "mark"));
                 hints.add(new Hint("a m x", closed ? "approve, merge, close or reopen" : "approve, merge or close"));
                 hints.add(new Hint("t", "draft/ready"));

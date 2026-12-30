@@ -2024,8 +2024,35 @@ public sealed interface RepoPopup
             Optional<History> back,
             Optional<String> overview,
             Optional<Comparing> comparing,
-            Optional<List<String>> tags)
+            Optional<List<String>> tags,
+            Optional<PullPick> pullPick)
             implements RepoPopup {
+
+        /** The base picker keeps the head picker so Esc restores its filter and cursor. */
+        record PullPick(Optional<GitHubBranches> previous) {
+            Optional<String> head() {
+                return previous.flatMap(GitHubBranches::chosen);
+            }
+        }
+
+        GitHubBranches pickingPullBranch(Optional<GitHubBranches> previous) {
+            int at = previous.isEmpty()
+                    ? 0
+                    : branches.orElseThrow().stream().map(Branch::name).toList().indexOf(defaultBranch);
+            return new GitHubBranches(
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    cut,
+                    "",
+                    Math.max(0, at),
+                    failure,
+                    back,
+                    overview,
+                    comparing,
+                    tags,
+                    Optional.of(new PullPick(previous)));
+        }
 
         public GitHubBranches {
             branches = branches.map(List::copyOf);
@@ -2044,6 +2071,7 @@ public sealed interface RepoPopup
                     back,
                     Optional.empty(),
                     Optional.empty(),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -2059,6 +2087,7 @@ public sealed interface RepoPopup
                     Optional.empty(),
                     Optional.empty(),
                     Optional.of(shown),
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.empty());
         }
@@ -2077,6 +2106,7 @@ public sealed interface RepoPopup
                     history,
                     Optional.empty(),
                     Optional.of(comparing),
+                    Optional.empty(),
                     Optional.empty());
         }
 
@@ -2197,7 +2227,8 @@ public sealed interface RepoPopup
                     back,
                     overview,
                     comparing,
-                    tags);
+                    tags,
+                    pullPick);
         }
 
         /**
@@ -2226,7 +2257,8 @@ public sealed interface RepoPopup
                     back,
                     overview,
                     comparing,
-                    Optional.of(names));
+                    Optional.of(names),
+                    pullPick);
         }
 
         GitHubBranches withFailure(String message) {
@@ -2241,7 +2273,8 @@ public sealed interface RepoPopup
                     back,
                     overview,
                     comparing,
-                    tags);
+                    tags,
+                    pullPick);
         }
 
         /** The tags could not be read: the branches stay, with the reason. */
@@ -2257,12 +2290,24 @@ public sealed interface RepoPopup
                     back,
                     overview,
                     comparing,
-                    Optional.of(List.of()));
+                    Optional.of(List.of()),
+                    pullPick);
         }
 
         GitHubBranches withFilter(String value) {
             return new GitHubBranches(
-                    requestId, defaultBranch, branches, cut, value, 0, failure, back, overview, comparing, tags);
+                    requestId,
+                    defaultBranch,
+                    branches,
+                    cut,
+                    value,
+                    0,
+                    failure,
+                    back,
+                    overview,
+                    comparing,
+                    tags,
+                    pullPick);
         }
 
         GitHubBranches moved(int delta) {
@@ -2278,7 +2323,8 @@ public sealed interface RepoPopup
                     back,
                     overview,
                     comparing,
-                    tags);
+                    tags,
+                    pullPick);
         }
     }
 

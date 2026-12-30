@@ -337,14 +337,11 @@ class KeyMapTest {
     }
 
     @Test
-    void nOpensANewIssueOnlyOnTheIssuesTab() {
+    void nOffersANewPullOnThePullRequestsTab() {
         assertEquals(Command.FORK, KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.BROWSE));
         assertEquals(new Action.Type('n'), KeyMap.actionFor(KeyEvent.ofChar('n'), KeyMap.Mode.EDIT));
-        List<String> pulls =
-                KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "dashboard").stream()
-                        .map(KeyMap.Hint::key)
-                        .toList();
-        assertFalse(pulls.contains("n"), pulls.toString());
+        assertTrue(KeyMap.repositoryTabHints(Section.PULLS, Optional.empty(), false, false, "dashboard")
+                .contains(new KeyMap.Hint("n", "new pull request")));
     }
 
     @Test
@@ -921,5 +918,13 @@ class KeyMapTest {
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('o', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
         assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofChar('d', KeyModifiers.CTRL), KeyMap.Mode.BROWSE));
         assertEquals(Command.PREVIEW, KeyMap.actionFor(KeyEvent.ofChar('p', KeyModifiers.CTRL), KeyMap.Mode.EDIT));
+    }
+
+    @Test
+    void escapeReturnsFromBaseToHeadThenCloses() {
+        assertEquals(
+                new KeyMap.Hint("esc", "back"), KeyMap.pullBranchHints(true).getLast());
+        assertEquals(
+                new KeyMap.Hint("esc", "close"), KeyMap.pullBranchHints(false).getLast());
     }
 }

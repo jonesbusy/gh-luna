@@ -995,6 +995,35 @@ public class PullClient {
         http.patch("/repos/" + repo.fullName() + "/pulls/" + number, "body", description);
     }
 
+    /** The head commit message and the repository's default pull request template. */
+    public record PullForm(String message, Optional<String> template) {}
+
+    public PullForm pullForm(RepoRef repo, String head) throws IOException {
+        ObjectNode variables = GitHubHttp.variables(repo);
+        variables.put("head", "refs/heads/" + head);
+        JsonNode repository = http.graphql("""
+                query($owner: String!, $name: String!, $head: String!) {
+                  repository(owner: $owner, name: $name) {
+                    ref(qualifiedName: $head) { target { ... on Commit { message } } }
+                    pullRequestTemplates { filename body }
+                  }
+                }""", variables, "Could not read the pull request form")
+                .path("data")
+                .path("repository");
+        JsonNode commit = repository.path("ref").path("target");
+        if (!commit.hasNonNull("message")) {
+            throw new IOException("GitHub could not find the head branch " + head);
+        }
+        for (JsonNode template : repository.path("pullRequestTemplates")) {
+            String body = text(template, "body");
+            String filename = text(template, "filename");
+            if ((filename.isBlank() || "pull_request_template.md".equalsIgnoreCase(filename)) && !body.isBlank()) {
+                return new PullForm(text(commit, "message"), Optional.of(body));
+            }
+        }
+        return new PullForm(text(commit, "message"), Optional.empty());
+    }
+
     /**
      * Blocking. Opens a pull request in {@code repo}, which may be the parent of the fork that has the head branch.
      * GitHub's own reason comes with a refusal, such as a pull request that already exists for the branch.
