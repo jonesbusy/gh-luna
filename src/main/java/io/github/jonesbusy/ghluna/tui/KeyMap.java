@@ -1519,6 +1519,19 @@ public final class KeyMap {
     /** J lists the issues and pull requests a text links to, where it has any. */
     public static final Hint TEXT_LINKS_HINT = new Hint("J", "links");
 
+    /** The key @ opens the profile of who wrote the entry under the cursor. */
+    public static final Hint AUTHOR_HINT = new Hint("@", "author");
+
+    /** The key @ goes before the last two hints, where a narrow bar drops it first. */
+    static List<Hint> withAuthor(List<Hint> hints, boolean profiled) {
+        if (!profiled) {
+            return hints;
+        }
+        List<Hint> next = new ArrayList<>(hints);
+        next.add(Math.max(0, next.size() - 2), AUTHOR_HINT);
+        return List.copyOf(next);
+    }
+
     /** The relationships popup of an issue, or of a pull request the issues it closes: a adds one, Delete proposes removing the one under the cursor. */
     public static final List<Hint> RELATIONS_HINTS = List.of(
             new Hint("a", "add"),
@@ -2611,7 +2624,7 @@ public final class KeyMap {
                             new Hint("I", "Overview: commits over time, top committers"),
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees and their agents"),
-                            new Hint("J", "Profile in repos, Tab in scope, @ in links"),
+                            new Hint("J @", "Profile: J in repos, Tab in scope, @ author"),
                             new Hint("c", "Comment; scope, context, clone, show closed"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
                             new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),
@@ -2986,6 +2999,9 @@ public final class KeyMap {
         if (event.isChar('J')) {
             return Command.LINKED;
         }
+        if (event.isChar('@')) {
+            return Command.AUTHOR;
+        }
         if (event.isChar('K')) {
             return Command.RELATIONS;
         }
@@ -3081,6 +3097,10 @@ public final class KeyMap {
             changes.add(new Hint("z", row.locked() ? "unlock" : "lock"));
         });
         hints.addAll(2, changes);
-        return hints;
+        return withAuthor(
+                hints,
+                screen.selected()
+                        .filter(entry -> ProfileModel.profiled(entry.comment().author()))
+                        .isPresent());
     }
 }

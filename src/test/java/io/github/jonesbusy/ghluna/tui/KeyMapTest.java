@@ -85,6 +85,7 @@ class KeyMapTest {
         assertEquals(Command.MOVE_DOWN, KeyMap.actionFor(KeyEvent.ofChar('j'), KeyMap.Mode.BROWSE));
         assertEquals(Command.MOVE_UP, KeyMap.actionFor(KeyEvent.ofChar('k'), KeyMap.Mode.BROWSE));
         assertEquals(Command.LINKED, KeyMap.actionFor(KeyEvent.ofChar('J'), KeyMap.Mode.BROWSE));
+        assertEquals(Command.AUTHOR, KeyMap.actionFor(KeyEvent.ofChar('@'), KeyMap.Mode.BROWSE));
         assertEquals(Command.NEXT_LINK, KeyMap.actionFor(KeyEvent.ofChar(']'), KeyMap.Mode.BROWSE));
         assertEquals(Command.PREVIOUS_LINK, KeyMap.actionFor(KeyEvent.ofChar('['), KeyMap.Mode.BROWSE));
         assertEquals(Command.RELATIONS, KeyMap.actionFor(KeyEvent.ofChar('K'), KeyMap.Mode.BROWSE));

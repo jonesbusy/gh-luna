@@ -2227,6 +2227,8 @@ On the repository list, press `J` for the owner. In the scope dialog (`c`), pres
 
 Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
+Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
+
 `J` on an issue, pull request or open comment includes mentioned users once after linked items. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
 A profile has a section for the person or organisation, one for repositories (pinned ones first), one for organisations and one for contributions. The highlighted border shows where the cursor is. It starts on the profile itself, where `o` opens its GitHub page. Below 80 columns the organisations come under the repositories.
