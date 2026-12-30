@@ -500,6 +500,8 @@ EDITOR="code --wait" gh-luna
 
 ## Requirements
 
+Clone history reads signature headers even when `log.showSignature` is enabled. It needs no GPG or SSH verifier.
+
 - Java 25 for the runner JAR. The native executable has no dependencies.
 - `git` on the `PATH`, to read the remotes of local clones. gh-luna only runs `git` and `gh` from an absolute folder of
   the `PATH`: an empty or relative entry such as `.` is skipped, so a program in the current clone is never started. On

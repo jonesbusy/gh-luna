@@ -15,9 +15,15 @@ public record Signature(State state, String reason) {
     public enum State {
         VERIFIED,
         UNVERIFIED,
-        UNSIGNED
+        UNSIGNED,
+        LOCAL_UNSIGNED,
+        LOCAL_SIGNED,
+        UNAVAILABLE
     }
 
+    public static final Signature LOCAL_UNSIGNED = new Signature(State.LOCAL_UNSIGNED, "");
+    public static final Signature LOCAL_SIGNED = new Signature(State.LOCAL_SIGNED, "");
+    public static final Signature UNAVAILABLE = new Signature(State.UNAVAILABLE, "");
     public static final Signature VERIFIED = new Signature(State.VERIFIED, "");
     public static final Signature UNSIGNED = new Signature(State.UNSIGNED, "");
 
@@ -67,9 +73,12 @@ public record Signature(State state, String reason) {
         };
     }
 
-    /** What GitHub's badge says, with the reason when it is not verified. */
+    /** What the history shows, with the reason when it is not verified. */
     public String describe() {
         return switch (state) {
+            case LOCAL_UNSIGNED -> "Unpushed · not signed";
+            case LOCAL_SIGNED -> "Unpushed · signed (verification unavailable)";
+            case UNAVAILABLE -> "Signature status unavailable";
             case VERIFIED -> "Verified";
             case UNSIGNED -> "Not signed";
             case UNVERIFIED -> why().isEmpty() ? "Unverified" : "Unverified: " + why();

@@ -56,7 +56,8 @@ confirm it.
   behind the default branch), cloned or not, with its tags and a graph of its branches and merges (`g` hides it), searched by message or tag (`/`), or, in a
   clone, of every branch and tag git has (`Tab`, offline too), and compare two branches or tags there (`c`): the commits one has that the
   other lacks, and the diff of the whole range. Every list of commits read from GitHub shows each commit's checks as
-  GitHub does (`✓ 4/4`, `✗ 3/4`, `⋯` while they run). The history counts each commit's comments; its diff shows them, each
+  GitHub does (`✓ 4/4`, `✗ 3/4`, `⋯` while they run). Clone history flags unsigned unpushed commits with `!`.
+  The history counts each commit's comments; its diff shows them, each
   under its line, `c` comments on the commit or on the line under the cursor, and `e` and `Delete` edit or delete your
   own. A commit opens under its whole message, its author, committer and co-authors, its parents, its signature, its
   checks and the pull requests that contain it; `y` copies its full hash. The overview shows the README beside the files, from the clone's disk or,

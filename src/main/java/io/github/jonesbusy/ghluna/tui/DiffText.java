@@ -686,13 +686,15 @@ public final class DiffText {
                         switch (signature.state()) {
                                     case VERIFIED -> "✓ ";
                                     case UNVERIFIED -> "! ";
+                                    case LOCAL_UNSIGNED -> "! ";
+                                    case LOCAL_SIGNED, UNAVAILABLE -> "? ";
                                     case UNSIGNED -> "· ";
                                 }
                                 + signature.describe(),
                         switch (signature.state()) {
                             case VERIFIED -> Kind.PASSED;
                             case UNVERIFIED -> Kind.PENDING;
-                            case UNSIGNED -> Kind.FACT;
+                            case LOCAL_UNSIGNED, LOCAL_SIGNED, UNAVAILABLE, UNSIGNED -> Kind.FACT;
                         },
                         room,
                         rows));

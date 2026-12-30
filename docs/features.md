@@ -305,6 +305,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   GitHub and `Tab` goes back to GitHub's history. It is read 200 commits at a time, without the network: `l` opens
   it directly when GitHub cannot be reached. Stashes and git's internal refs are left out. A shallow clone marks the
   commits where its history stops with `! cut`.
+  Commits outside every remote-tracking branch count as unpushed, based on the last fetch. `!` means unsigned.
+  `?` means verification is unavailable. Select the commit to see whether git found a signature or the status
+  could not be read. The clone checks signature headers offline and never runs a verifier.
 - <a id="git-details"></a>**Git details:** `i` on the overview, cloned or not, shows the figures of the repository: how
   many commits its branch has, when the first and the latest were authored, its contributors, branches and tags. In a
   clone git counts them on the checked-out branch, without the network, adds the size its objects take on disk, and

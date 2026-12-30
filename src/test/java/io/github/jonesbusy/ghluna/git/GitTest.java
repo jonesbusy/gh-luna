@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.FileDiff;
+import io.github.jonesbusy.ghluna.github.Signature;
 import io.github.jonesbusy.ghluna.github.Tag;
 import io.github.jonesbusy.ghluna.repo.RepoStats;
 import java.io.IOException;
@@ -153,6 +154,43 @@ class GitTest {
 
     private static List<String> headlines(GitLog log) {
         return log.commits().stream().map(Commit::headline).toList();
+    }
+
+    @Test
+    void logFlagsOnlyUnpushedUnsignedCommitsEvenWithoutAVerifier() throws Exception {
+        Path source = source();
+        run(source, "update-ref", "refs/remotes/origin/main", "HEAD");
+        run(source, "commit", "--allow-empty", "-m", "unsigned", "-m", "gpgsig fake");
+        Path key = dir.resolve("signing");
+        assertEquals(
+                0,
+                new ProcessBuilder("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", key.toString())
+                        .start()
+                        .waitFor());
+        run(
+                source,
+                "-c",
+                "gpg.format=ssh",
+                "-c",
+                "user.signingkey=" + key,
+                "commit",
+                "-S",
+                "--allow-empty",
+                "-m",
+                "signed");
+        run(source, "config", "--global", "gpg.ssh.program", "missing-verifier");
+        run(source, "config", "log.showSignature", "true");
+
+        List<Commit> commits = git.log(source, Optional.empty(), 0).commits();
+        assertEquals(Optional.of(Signature.LOCAL_SIGNED), commits.getFirst().signature());
+        assertEquals(Optional.of(Signature.LOCAL_UNSIGNED), commits.get(1).signature());
+        assertTrue(commits.getLast().signature().isEmpty());
+        assertEquals(
+                Optional.of(Signature.LOCAL_UNSIGNED),
+                git.search(source, Optional.empty(), "unsigned", 0)
+                        .commits()
+                        .getFirst()
+                        .signature());
     }
 
     @Test

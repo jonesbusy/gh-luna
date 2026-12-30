@@ -12460,7 +12460,8 @@ public final class AppView {
         return commit.signature()
                 .map(signature -> switch (signature.state()) {
                     case VERIFIED -> Span.styled("✓ ", Style.EMPTY.fg(theme.success()));
-                    case UNVERIFIED -> Span.styled("! ", Style.EMPTY.fg(theme.warning()));
+                    case LOCAL_SIGNED, UNAVAILABLE -> Span.styled("? ", theme.label());
+                    case LOCAL_UNSIGNED, UNVERIFIED -> Span.styled("! ", Style.EMPTY.fg(theme.warning()));
                     case UNSIGNED -> Span.raw("  ");
                 })
                 .orElse(Span.raw("  "));
@@ -12469,7 +12470,8 @@ public final class AppView {
     private Line signatureLine(Signature signature) {
         return switch (signature.state()) {
             case VERIFIED -> line(" ✓ " + signature.describe(), Style.EMPTY.fg(theme.success()));
-            case UNVERIFIED -> line(" ! " + signature.describe(), Style.EMPTY.fg(theme.warning()));
+            case LOCAL_SIGNED, UNAVAILABLE -> line(" ? " + signature.describe(), theme.label());
+            case LOCAL_UNSIGNED, UNVERIFIED -> line(" ! " + signature.describe(), Style.EMPTY.fg(theme.warning()));
             case UNSIGNED -> line("   " + signature.describe(), theme.label());
         };
     }
@@ -12480,7 +12482,9 @@ public final class AppView {
                 .map(signature -> " · "
                         + switch (signature.state()) {
                             case VERIFIED -> "verified";
-                            case UNSIGNED -> "not signed";
+                            case LOCAL_SIGNED -> "signed (unchecked)";
+                            case UNAVAILABLE -> "signature unavailable";
+                            case LOCAL_UNSIGNED, UNSIGNED -> "not signed";
                             case UNVERIFIED -> "unverified";
                         })
                 .orElse("");
