@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -725,9 +726,10 @@ public class WorkClient {
     /**
      * Blocking. The dashboard's searches, side by side, as {@link #search} reads each. The rows do not wait for the
      * review decisions and the checks: once every search has answered, those of all their pull requests are asked
-     * together, each pull request once. A reused search asks them too, since it does not hold them.
+     * together, each pull request once. A reused search asks them too, since it does not hold them. With an
+     * {@code owner}, only the repositories of that user or organisation are searched, and saved apart.
      */
-    public void dashboard(boolean refresh, DashboardReporter reporter) {
+    public void dashboard(Optional<String> owner, boolean refresh, DashboardReporter reporter) {
         Token token;
         try {
             token = http.token();
@@ -737,16 +739,24 @@ public class WorkClient {
             }
             return;
         }
-        recallReviews(token, DASHBOARD_REVIEWS);
+        String savedReviews = DASHBOARD_REVIEWS
+                + owner.map(login -> "/" + login.toLowerCase(Locale.ROOT)).orElse("");
+        recallReviews(token, savedReviews);
         Map<Query, List<WorkItem>> rows = new ConcurrentHashMap<>();
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             for (Query query : Query.values()) {
                 pool.submit(() -> {
                     try {
-                        search(query, refresh, listed -> {
+                        search(query, owner, refresh, listed -> {
                             rows.put(query, listed.items());
                             reporter.listed(query, listed);
                         });
+                    } catch (GitHubHttp.Unprocessable refused) {
+                        reporter.failed(
+                                query,
+                                owner.map(login -> new IOException("GitHub has no account named " + login
+                                                + ", or this token cannot search its repositories"))
+                                        .orElse(refused));
                     } catch (IOException | RuntimeException failure) {
                         reporter.failed(query, failure);
                     }
@@ -764,7 +774,7 @@ public class WorkClient {
         List<WorkItem> items = List.copyOf(pulls.values());
         Instant started = Instant.now();
         readReviews(token, items);
-        saveReviews(token, DASHBOARD_REVIEWS, items, started);
+        saveReviews(token, savedReviews, items, started);
         reporter.decided(withReviews(items));
     }
 
@@ -775,9 +785,17 @@ public class WorkClient {
      * already known; {@link #dashboard} asks for the others.
      */
     void search(Query query, boolean refresh, Consumer<Listed> reporter) throws IOException {
+        search(query, Optional.empty(), refresh, reporter);
+    }
+
+    /** {@code user:} finds the repositories of an organisation as well as those of a user. */
+    private void search(Query query, Optional<String> owner, boolean refresh, Consumer<Listed> reporter)
+            throws IOException {
+        String terms = query.terms()
+                + owner.map(login -> " user:" + login.toLowerCase(Locale.ROOT)).orElse("");
         list(
                 "/search/issues?q="
-                        + URLEncoder.encode(query.terms(), StandardCharsets.UTF_8)
+                        + URLEncoder.encode(terms, StandardCharsets.UTF_8)
                         + "&sort=updated&order=desc&per_page="
                         + LIMIT,
                 Optional.empty(),

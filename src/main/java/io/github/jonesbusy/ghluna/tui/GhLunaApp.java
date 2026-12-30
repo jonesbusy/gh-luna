@@ -699,7 +699,9 @@ public final class GhLunaApp extends ToolkitApp {
         if (state.typingRepoName()) {
             return KeyMap.Mode.CONTEXT;
         }
-        if (state.screen() == AppState.Screen.PICKER && state.picker().context().open()) {
+        if (state.choosingContext()
+                || (state.screen() == AppState.Screen.PICKER
+                        && state.picker().context().open())) {
             return KeyMap.Mode.CONTEXT;
         }
         if (state.editingText()) {
@@ -1404,7 +1406,7 @@ public final class GhLunaApp extends ToolkitApp {
 
     private void loadDashboard(AppModel.Effect.LoadDashboard load) {
         try {
-            work.dashboard(load.refresh(), new WorkClient.DashboardReporter() {
+            work.dashboard(load.owner(), load.refresh(), new WorkClient.DashboardReporter() {
                 @Override
                 public void listed(WorkClient.Query query, WorkClient.Listed listed) {
                     show(query, shown(listed));

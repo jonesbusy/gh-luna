@@ -506,6 +506,11 @@ public record AppState(
         return help.visible();
     }
 
+    /** Whether the popup that chooses the dashboard's context is open: it takes a login. */
+    boolean choosingContext() {
+        return screen() == Screen.DASHBOARD && dashboard().context().chooser().isPresent();
+    }
+
     /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
     public boolean overlaid() {
         return helpVisible()
@@ -516,6 +521,7 @@ public record AppState(
                 || upstream().isPresent()
                 || sortMenu().isPresent()
                 || (screen() == Screen.FEED && feed().choosing().isPresent())
+                || choosingContext()
                 || reader().isPresent()
                 || detailPopup().isPresent()
                 || discussionPopup().isPresent()

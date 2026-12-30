@@ -699,8 +699,16 @@ final class GitHubHttp {
     /** GitHub's reason with the status and the path: for a list that could not be read, where a bare reason is vague. */
     static IOException listFailure(Response response, String path) {
         String message = response.message();
-        return new IOException(
-                message.isEmpty() ? statusOf(response, path) : message + " (" + statusOf(response, path) + ")");
+        String reason = message.isEmpty() ? statusOf(response, path) : message + " (" + statusOf(response, path) + ")";
+        return response.status() == 422 ? new Unprocessable(reason) : new IOException(reason);
+    }
+
+    /** GitHub understood the request and refused what it names, such as an account it cannot search. */
+    static final class Unprocessable extends IOException {
+
+        Unprocessable(String message) {
+            super(message);
+        }
     }
 
     private static String statusOf(Response response, String path) {

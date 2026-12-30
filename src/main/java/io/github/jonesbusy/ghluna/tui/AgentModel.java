@@ -2186,6 +2186,7 @@ final class AgentModel {
                 && host.state().reader().isEmpty()
                 && !(host.state().screen() == Screen.FEED
                         && host.state().feed().choosing().isPresent())
+                && !host.state().choosingContext()
                 && !(host.state().screen() == Screen.PICKER
                         && host.state().picker().context().open());
     }

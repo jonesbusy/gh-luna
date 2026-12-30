@@ -8,6 +8,9 @@
 - Dashboard (outside a clone, or `d`), inbox (`N`), feed (`F`), agents (`;`), repository list (`p`), and repository tabs (overview, pull
   requests, issues, actions, releases, agents, discussions). `Section.shown` is the tabs a repository has: the discussions one
   only where they are enabled, so never walk `Section.values()` to draw or cycle them.
+- `c` on the dashboard opens the context popup (`DashboardContext.Chooser`, keys in `AppModel.contextCommand`). The
+  owner chosen goes in `Effect.LoadDashboard` and in GitHub's searches; it is apart from the tiles' `ListFilter` and
+  never saved. A row added to a tile locally goes through `Dashboard.placed`, which leaves out another owner's.
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
   `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so

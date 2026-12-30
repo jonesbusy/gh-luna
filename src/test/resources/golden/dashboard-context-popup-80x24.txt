@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ Your pull requests 2 ────────────────────────────────────────────────────────╮
+│ › ● #1     Change 1                        octocat   octocat/dotfiles     3h │
+│   ● #2     Change 2                        octocat   Octo-Org/site        3h │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│              ╭ Context ───────────────────────────────────────╮              │
+╰──────────────│  login  ▏                                      │──────────────╯
+╭ Review reques│                                                │──────────────╮
+│ None         │› Everything ✓                                  │              │
+╰──────────────│  octocat (you)                                 │──────────────╯
+╭ Assigned to y│  octo-org                                      │──────────────╮
+│ None         │  github                                        │              │
+╰──────────────│                                                │──────────────╯
+╭ Reviewed by y│  ↑↓  choose    enter  show    esc  close       │──────────────╮
+│ None         ╰────────────────────────────────────────────────╯              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #1  Change 1                                                                 │
+│ open · pull request · octocat/dotfiles · by octocat · 3h ago                 │
+│ https://github.com/octocat/dotfiles/pull/1                                   │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  type  a login  enter  show  esc  close                    ✓ 13:00
