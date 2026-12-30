@@ -9250,9 +9250,9 @@ public final class AppModel {
             return dashboard.withRelabelled(relabelled(result, labels));
         }
         if (result.operation() == PullOperation.REASSIGN) {
-            Dashboard changed = dashboard.withRelabelled(reassigned(result, labels));
+            Dashboard changed = dashboard;
             if (login.isEmpty()) {
-                return changed;
+                return changed.withRelabelled(reassigned(result, labels));
             }
             // The user's own place in the assigned tile follows the logins chosen, as i and u move it
             boolean mine = labels.stream().anyMatch(login.get()::equalsIgnoreCase);
@@ -9265,7 +9265,8 @@ public final class AppModel {
                             mine ? PullOperation.ASSIGN : PullOperation.UNASSIGN);
                 }
             }
-            return changed;
+            // Include rows that just joined from the repository.
+            return changed.withRelabelled(reassigned(result, labels));
         }
         if (isDraftChange(result.operation())) {
             return dashboard.withRelabelled(redrafted(result));

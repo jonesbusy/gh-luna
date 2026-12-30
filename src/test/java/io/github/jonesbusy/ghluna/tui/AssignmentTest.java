@@ -450,4 +450,42 @@ class AssignmentTest {
 
         assertEquals(List.of(42, 7), numbers(model, Dashboard.Group.ASSIGNED));
     }
+
+    @Test
+    void aNewlyAssignedRepositoryRowJoinsTheDashboardWithTheChosenAssignees() {
+        AppModel model = signedIn();
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_TAB);
+        model.onPulls(model.state().open().listsId(), new Items.Ready(List.of(PullFixtures.item(43))));
+        model.update(Command.MARK);
+        var load = assertInstanceOf(Effect.LoadAssignees.class, model.update(Command.ASSIGNEES));
+        model.onAssignees(load.requestId(), List.of("octocat"));
+        model.update(Command.MARK);
+        model.update(Command.OPEN);
+        var run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
+        model.onBulkDone(
+                new BulkResult(
+                        run.requestId(),
+                        run.operation(),
+                        List.of(new BulkResult.Outcome(GH_LUNA, 43, true, "Assigned"))),
+                run.labels());
+        assertEquals(List.of("octocat"), assignees(model, Dashboard.Group.ASSIGNED, 43));
+    }
+
+    @Test
+    void aFilteredDashboardKeepsItsSelectionWhenAnEarlierRowBecomesADraft() {
+        Dashboard.Group group = Dashboard.Group.MINE;
+        Dashboard dashboard = Dashboard.initial()
+                .withItems(
+                        group,
+                        new Items.Ready(List.of(PullFixtures.item(1), PullFixtures.item(2), PullFixtures.item(3))),
+                        TestClock.NOW)
+                .withFilter(group, ListFilter.initial().withKeyword("-is:draft", false))
+                .moved(1);
+        int first = dashboard.rows(group).getFirst().number();
+        Dashboard changed = dashboard.withRelabelled(item ->
+                item.number() == first ? item.withShown(item.title(), true, item.labels(), item.labelColors()) : item);
+        assertEquals(2, changed.rows(group).size());
+        assertEquals(dashboard.selected(), changed.selected());
+    }
 }
