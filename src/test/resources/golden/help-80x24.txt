@@ -17,8 +17,8 @@
 │   ● #100│enter       Open, read, toggle a folder, or confirm       │s     3h │
 ╰─────────│o O ] l T   GitHub, copy, a link, history, tags           │─────────╯
 ╭ Selected│L           Overview: the repository's topics             │─────────╮
-│ #42  Cha│$           Security alerts; x dismisses, O copies link   │         │
-│ open · p│y           Copy a commit's hash or an alert's id         │go       │
-│ https://│i           Overview: git details; assign yourself        │         │
-╰─────────│I           Overview: commits over time, top committers   │─────────╯
+│ #42  Cha│,           Overview: settings (description, merging)     │         │
+│ open · p│$           Security alerts; x dismisses, O copies link   │go       │
+│ https://│y           Copy a commit's hash or an alert's id         │         │
+╰─────────│i           Overview: git details; assign yourself        │─────────╯
   ↑↓  move╰──────────────────────────────────────────────────────────╯  ✓ 13:00

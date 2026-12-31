@@ -1243,6 +1243,9 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.RerunRun rerun -> background("gh-luna-rerun-run", () -> rerunRun(rerun));
             case AppModel.Effect.CancelRun cancel -> background("gh-luna-cancel-run", () -> cancelRun(cancel));
             case AppModel.Effect.LoadTopics load -> background("gh-luna-topics", () -> loadTopics(load));
+            case AppModel.Effect.LoadSettings load -> background("gh-luna-settings", () -> loadSettings(load));
+            case AppModel.Effect.ChangeSettings change ->
+                background("gh-luna-settings-change", () -> changeSettings(change));
             case AppModel.Effect.ChangeTopic change -> background("gh-luna-topic", () -> changeTopic(change));
             case AppModel.Effect.LoadYearCommits load ->
                 countReads.add(
@@ -3298,6 +3301,21 @@ public final class GhLunaApp extends ToolkitApp {
                         topics,
                         (change.add() ? "Added the topic " : "Removed the topic ") + change.topic()),
                 message -> model.onTopicRefused(change.requestId(), message));
+    }
+
+    private void loadSettings(AppModel.Effect.LoadSettings load) {
+        read(
+                () -> infos.settings(load.repo()),
+                settings -> model.onSettings(load.requestId(), settings),
+                message -> model.onSettingsFailure(load.requestId(), message));
+    }
+
+    /** The one place a repository's settings change on GitHub: only changes the user confirmed in the popup reach it. */
+    private void changeSettings(AppModel.Effect.ChangeSettings change) {
+        read(
+                () -> infos.changeSettings(change.repo(), change.changes()),
+                settings -> model.onSettingsChanged(change.requestId(), settings),
+                message -> model.onSettingsRefused(change.requestId(), message));
     }
 
     private void loadYearCommits(AppModel.Effect.LoadYearCommits load) {

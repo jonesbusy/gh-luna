@@ -15,6 +15,8 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -653,6 +655,65 @@ public class RepoInfoClient {
         patchRepository(repo, body, privateRepo ? "make private" : "make public");
     }
 
+    /** Blocking. The settings of {@code repo} as they are now, read-only. */
+    public RepoSettings settings(RepoRef repo) throws IOException {
+        return settings(http.send("GET", "/repos/" + repo.fullName(), Optional.empty()));
+    }
+
+    /**
+     * Blocking. Sends {@code changes} and nothing else, and returns the settings GitHub then has. GitHub refuses it
+     * without the rights on the repository.
+     */
+    public RepoSettings changeSettings(RepoRef repo, RepoSettings.Changes changes) throws IOException {
+        ObjectNode body = GitHubHttp.JSON.createObjectNode();
+        changes.description().ifPresent(text -> body.put("description", text));
+        for (RepoSettings.Flag flag : RepoSettings.Flag.values()) {
+            if (changes.flags().containsKey(flag)) {
+                body.put(flag.api(), changes.flags().get(flag));
+            }
+        }
+        for (CommitText text : changes.messages()) {
+            body.put(messageField(text.method(), "title"), text.title());
+            body.put(messageField(text.method(), "message"), text.message());
+        }
+        return settings(patchRepository(repo, body, "change the settings of").json());
+    }
+
+    private static RepoSettings settings(JsonNode repository) {
+        JsonNode role = repository.path("permissions");
+        return new RepoSettings(
+                Json.text(repository, "description"),
+                mergeSettings(repository),
+                role.path("admin").asBoolean(false) || role.path("maintain").asBoolean(false),
+                repository.path("archived").asBoolean(false));
+    }
+
+    private static Optional<RepoSettings.Merge> mergeSettings(JsonNode repository) {
+        if (!repository.has(RepoSettings.Flag.MERGE_COMMITS.api())) {
+            return Optional.empty();
+        }
+        Set<RepoSettings.Flag> on = EnumSet.noneOf(RepoSettings.Flag.class);
+        for (RepoSettings.Flag flag : RepoSettings.Flag.values()) {
+            if (repository.path(flag.api()).asBoolean(false)) {
+                on.add(flag);
+            }
+        }
+        Map<MergeMethod, CommitText> messages = new EnumMap<>(MergeMethod.class);
+        for (MergeMethod method : List.of(MergeMethod.MERGE, MergeMethod.SQUASH)) {
+            CommitText.of(
+                            method,
+                            Json.text(repository, messageField(method, "title")),
+                            Json.text(repository, messageField(method, "message")))
+                    .ifPresent(text -> messages.put(method, text));
+        }
+        return Optional.of(new RepoSettings.Merge(on, messages));
+    }
+
+    /** {@code merge_commit_title}, or {@code squash_merge_commit_title} for a squash. */
+    private static String messageField(MergeMethod method, String part) {
+        return (method == MergeMethod.SQUASH ? "squash_merge_commit_" : "merge_commit_") + part;
+    }
+
     /** GitHub's limit on the topics of one repository. */
     public static final int TOPIC_LIMIT = 20;
 
@@ -706,12 +767,13 @@ public class RepoInfoClient {
                 .toList();
     }
 
-    private void patchRepository(RepoRef repo, ObjectNode body, String what) throws IOException {
+    /** Sends {@code body} to {@code repo} and returns GitHub's answer, or says why it refused. */
+    private GitHubHttp.Response patchRepository(RepoRef repo, ObjectNode body, String what) throws IOException {
         String path = "/repos/" + repo.fullName();
         GitHubHttp.Response response =
                 http.exchange(http.token(), "PATCH", path, Optional.of(body), Map.of(), GitHubHttp.TIMEOUT);
         if (response.ok()) {
-            return;
+            return response;
         }
         if (response.status() == 403 || response.status() == 404) {
             throw new IOException(

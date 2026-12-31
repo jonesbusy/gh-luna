@@ -336,6 +336,10 @@
   is kept through a refresh, but `reloadRepo` sets `RepoInfo.Watching.ASKING` and `withStarsAsking`, so the tile's top
   right never shows an old state as current. The watch popup's `onWatching` and `onWatched` update it too.
   `RepoPopup.Watch.read` says whether GitHub answered, so a null state offers the three states with none marked.
+- `,` on the overview (`Command.SETTINGS`) opens `RepoPopup.Settings`, read with `Effect.LoadSettings`. It holds the
+  settings GitHub has (`saved`) and the user's (`draft`); `changes()` is what differs, marked `*`, listed by
+  `confirmDialog` and sent by `Effect.ChangeSettings`. `editing` is the description typed in its own row
+  (`AppState.editingText`). `onSettingsChanged` puts GitHub's answer in the popup and the description on the overview.
 - The discussions tab (`Section.DISCUSSIONS`, state in `DiscussionsTab`) has its keys and answers in `DiscussionModel`,
   behind `ModelHost`, and its layout in `DiscussionView`: `AppModel` and `AppView` only route to them.
   `DiscussionScreen` (`RepoWork.discussion`) is one discussion open over the tab. It is not a `DetailScreen`: none of

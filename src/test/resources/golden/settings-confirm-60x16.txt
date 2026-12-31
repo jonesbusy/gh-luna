@@ -1,0 +1,16 @@
+ ◆╭ Confirm ─────────────────────────────────────────────╮
+╭ │ ? Change the settings of octocat/gh-luna?            │─╮
+│ │ Description: “Text and more and more and more and    │ │
+│ │ more and more and mor...”                            │ │
+│ │ Allow merge commits: on                              │ │
+╰─│ Allow squash merging: on                             │─╯
+╭ │ Allow rebase merging: off                            │─╮
+│ │ Allow auto-merge: on                                 │ │
+│ │ Always suggest updating branches: on                 │ │
+│ │ Delete head branches after a merge: on               │ │
+╰─│ Merge commit message: Default message                │─╯
+╭ │ Squash commit message: Default message               │─╮
+│ │                                                      │ │
+╰─│  enter  confirm    esc  cancel                       │─╯
+ m╰──────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit                     ✓

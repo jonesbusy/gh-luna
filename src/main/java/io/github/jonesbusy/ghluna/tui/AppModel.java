@@ -75,6 +75,7 @@ import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RepoSettings;
 import io.github.jonesbusy.ghluna.github.Review;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
@@ -737,6 +738,15 @@ public final class AppModel {
          * {@link #onTopicChanged} or {@link #onTopicRefused}.
          */
         record ChangeTopic(long requestId, RepoRef repo, String topic, boolean add) implements Effect {}
+
+        /** The settings of a repository, for the settings popup: reported through {@link #onSettings}. Read-only. */
+        record LoadSettings(long requestId, RepoRef repo) implements Effect {}
+
+        /**
+         * Changes settings of a repository, once the user confirmed them in the settings popup. Reported through
+         * {@link #onSettingsChanged} or {@link #onSettingsRefused}.
+         */
+        record ChangeSettings(long requestId, RepoRef repo, RepoSettings.Changes changes) implements Effect {}
 
         /** The workflows of a repository, reported through {@link #onWorkflows}. Read-only. */
         record LoadWorkflows(long requestId, RepoRef repo) implements Effect {}
@@ -3047,6 +3057,7 @@ public final class AppModel {
                 state.screen() == Screen.REPOSITORY && !detailOpen() && !state.helpVisible()
                         ? this.security.openSecurity(SecurityKind.DEPENDABOT)
                         : Effect.NONE;
+            case SETTINGS -> onOverview() && !state.helpVisible() ? openSettings() : Effect.NONE;
             case DRAFT -> draft();
             case TAGS ->
                 popupAllowed() && issueOpen()
@@ -3679,6 +3690,8 @@ public final class AppModel {
             case RepoPopup.NewPull pull when pull.writing() -> setRepoPopup(pull.withNote(reason));
             case RepoPopup.Commit commit when commit.writing() -> setRepoPopup(commit.withNote(reason));
             case RepoPopup.NewTag tag when tag.writing() -> setRepoPopup(tag.withNote(reason));
+            case RepoPopup.Settings settings
+            when settings.editing().isPresent() -> setRepoPopup(settings.withNote(Note.refused(reason)));
             case RepoPopup.CommitCompose compose when compose.writing() -> setRepoPopup(compose.withNote(reason));
             case RepoPopup.Dispatch dispatch
             when dispatch.writing() -> setRepoPopup(dispatch.withNote(Optional.of(reason)));
@@ -3727,6 +3740,12 @@ public final class AppModel {
             if (commit.focus() == RepoPopup.Field.AMEND)
                 return text.equals(" ") ? commitCommand(commit, Command.MARK) : Effect.NONE;
             return setRepoPopup(commit.withMessage(typed(commit.message(), commit.focus(), text)));
+        }
+        if (state.repoPopup().orElse(null) instanceof RepoPopup.Settings settings
+                && settings.editing().isPresent()) {
+            // GitHub refuses a line break or a control character in a description
+            String line = text.replaceAll("(\\R|\\p{Cntrl})+", " ");
+            return setRepoPopup(settings.withEditing(settings.editing().map(description -> description.typed(line))));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
             return setRepoPopup(tag.withMessage(typed(tag.message(), tag.focus(), text)));
@@ -11397,6 +11416,7 @@ public final class AppModel {
             case RepoPopup.GitHubBranches branches -> branches.requestId() == requestId;
             case RepoPopup.Tags tags -> tags.requestId() == requestId;
             case RepoPopup.Topics topics -> topics.requestId() == requestId;
+            case RepoPopup.Settings settings -> settings.requestId() == requestId;
             case RepoPopup.Search search -> search.requestId() == requestId;
             case RepoPopup.Stashes stashes -> stashes.list().requestId() == requestId;
             case RepoPopup.Remotes remotes -> remotes.list().requestId() == requestId;
@@ -11459,6 +11479,7 @@ public final class AppModel {
             case RepoPopup.NewTag tag -> newTagCommand(tag, command);
             case RepoPopup.CommitCompose compose -> commitComposeCommand(compose, command);
             case RepoPopup.Topics topics -> topicsCommand(topics, command);
+            case RepoPopup.Settings settings -> settingsCommand(settings, command);
             case RepoPopup.FindFile find -> findFileCommand(find, command);
             case RepoPopup.Search search -> searchCommand(search, command);
             case RepoPopup.DefaultBranch choice -> defaultBranchCommand(choice, command);
@@ -12936,6 +12957,151 @@ public final class AppModel {
                 .filter(RepoPopup.Topics.class::isInstance)
                 .map(RepoPopup.Topics.class::cast)
                 .filter(topics -> topics.running().filter(id -> id == requestId).isPresent());
+    }
+
+    // Settings
+
+    /** The comma on the overview: the repository's settings, read again from GitHub. */
+    private Effect openSettings() {
+        long id = nextId();
+        setRepoPopup(RepoPopup.Settings.loading(id));
+        return new Effect.LoadSettings(id, state.open().repo());
+    }
+
+    /**
+     * The settings: space changes the one under the cursor, e edits the description, Enter reviews the changes, and
+     * Enter in the confirmation sends them. Esc asks once before it drops changes not sent.
+     */
+    private Effect settingsCommand(RepoPopup.Settings settings, Command command) {
+        if (settings.editing().isPresent()) {
+            return settingsDescriptionCommand(settings, settings.editing().get(), command);
+        }
+        if (command == Command.QUIT) {
+            return Effect.QUIT;
+        }
+        if (settings.running().isPresent()) {
+            return Effect.NONE;
+        }
+        if (settings.proposed()) {
+            return switch (command) {
+                case OPEN -> startSettingsChange(settings);
+                case CLOSE_OVERLAY -> setRepoPopup(settings.proposing(false));
+                default -> Effect.NONE;
+            };
+        }
+        return switch (command) {
+            case MOVE_UP -> setRepoPopup(settings.moved(-1));
+            case MOVE_DOWN -> setRepoPopup(settings.moved(1));
+            case HOME, PAGE_UP -> setRepoPopup(settings.moved(-FAR));
+            case END, PAGE_DOWN -> setRepoPopup(settings.moved(FAR));
+            case MARK -> settings.editable() ? changeSetting(settings) : Effect.NONE;
+            case EDIT_TITLE -> settings.editable() ? editDescription(settings) : Effect.NONE;
+            case OPEN -> settings.editable() ? proposeSettings(settings) : Effect.NONE;
+            case CLOSE_OVERLAY ->
+                settings.changes().isEmpty() || settings.discarding()
+                        ? setRepoPopup(Optional.empty())
+                        : setRepoPopup(settings.askingToDiscard());
+            default -> Effect.NONE;
+        };
+    }
+
+    private Effect settingsDescriptionCommand(
+            RepoPopup.Settings settings, PullPopup.Title description, Command command) {
+        return switch (command) {
+            case CLOSE_OVERLAY -> setRepoPopup(settings.withEditing(Optional.empty()));
+            case OPEN, SAVE -> {
+                String text = description.text().strip();
+                int over = text.codePointCount(0, text.length()) - RepoSettings.DESCRIPTION_LIMIT;
+                yield over > 0
+                        ? setRepoPopup(settings.withNote(Note.refused("Too long by " + over + ": GitHub takes "
+                                + RepoSettings.DESCRIPTION_LIMIT + " characters")))
+                        : setRepoPopup(settings.withDraft(
+                                        settings.draft().orElseThrow().withDescription(text))
+                                .withEditing(Optional.empty()));
+            }
+            default ->
+                editLine(description, command)
+                        .map(edited -> setRepoPopup(settings.withEditing(Optional.of(edited))))
+                        .orElse(Effect.NONE);
+        };
+    }
+
+    private Effect editDescription(RepoPopup.Settings settings) {
+        return setRepoPopup(
+                settings.withEditing(settings.draft().map(draft -> PullPopup.Title.of(draft.description()))));
+    }
+
+    /** Space: switches the setting under the cursor, takes the next commit message, or edits the description. */
+    private Effect changeSetting(RepoPopup.Settings settings) {
+        RepoSettings draft = settings.draft().orElseThrow();
+        return switch (settings.selected().orElseThrow()) {
+            case RepoPopup.Settings.Row.Description _ -> editDescription(settings);
+            case RepoPopup.Settings.Row.Toggle toggle -> setRepoPopup(settings.withDraft(draft.toggled(toggle.flag())));
+            case RepoPopup.Settings.Row.Message message ->
+                draft.merge().orElseThrow().allows(message.method())
+                        ? setRepoPopup(settings.withDraft(draft.withNextMessage(message.method())))
+                        : setRepoPopup(settings.withNote(Note.refused("Allow this merge method first")));
+        };
+    }
+
+    private Effect proposeSettings(RepoPopup.Settings settings) {
+        if (settings.changes().isEmpty()) {
+            return setRepoPopup(settings.withNote(Note.info("Nothing changed")));
+        }
+        boolean mergeable = settings.draft()
+                .flatMap(RepoSettings::merge)
+                .map(merge -> Arrays.stream(MergeMethod.values()).anyMatch(merge::allows))
+                .orElse(true);
+        return setRepoPopup(
+                mergeable
+                        ? settings.proposing(true)
+                        : settings.withNote(Note.refused("GitHub needs at least one merge method")));
+    }
+
+    /** Enter in the confirmation of the settings: the only place a repository's settings change. */
+    private Effect startSettingsChange(RepoPopup.Settings settings) {
+        long id = nextId();
+        setRepoPopup(settings.started(id));
+        return new Effect.ChangeSettings(id, state.open().repo(), settings.changes());
+    }
+
+    public void onSettings(long requestId, RepoSettings settings) {
+        updateRepoPopup(requestId, RepoPopup.Settings.class, popup -> popup.withSettings(settings));
+    }
+
+    public void onSettingsFailure(long requestId, String message) {
+        updateRepoPopup(
+                requestId,
+                RepoPopup.Settings.class,
+                popup -> popup.withFailure("Cannot read the settings: " + message));
+    }
+
+    /** GitHub has the changes: the popup shows the settings it now has, and the overview the description. */
+    public void onSettingsChanged(long requestId, RepoSettings settings) {
+        runningSettingsChange(requestId).ifPresent(popup -> {
+            setRepoPopup(popup.changed(settings, "Settings changed"));
+            if (state.open().info().orElse(null) instanceof RepoInfo.Details details) {
+                setOpen(state.open()
+                        .withInfo(details.withAbout(Optional.of(settings.description()), details.homepage())));
+            }
+        });
+    }
+
+    public void onSettingsRefused(long requestId, String message) {
+        runningSettingsChange(requestId).ifPresent(popup -> setRepoPopup(popup.refused("Not changed: " + message)));
+    }
+
+    private Optional<RepoPopup.Settings> runningSettingsChange(long requestId) {
+        if (state.open() == null) {
+            return Optional.empty();
+        }
+        return state.open()
+                .work()
+                .popup()
+                .filter(RepoPopup.Settings.class::isInstance)
+                .map(RepoPopup.Settings.class::cast)
+                .filter(settings ->
+                        settings.running().filter(id -> id == requestId).isPresent());
     }
 
     /** A page of a branch's commits, for the history popup that asked for it: its first page or the next one. */
