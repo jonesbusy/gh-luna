@@ -5,12 +5,12 @@
 │ Changes   none                                                               │
 ╰───────╭ Switch, create or delete a branch ───────────────────────────╮───────╯
 ╭ GitHub│ branch  is:▏  is:gone is:local                               │itHub ─╮
-│ Fork  │› ● feature/login   local · origin ! gone                     │       │
-│ Defaul│  ● fix/typo        local ! gone                              │       │
-│ Topics│  ● local-only      local                                     │       │
-│ Commit│    main            current · origin · upstream               │       │
-│ Top   │    renovate/maven  upstream                                  │       │
-╰───────│  ● spike           local · origin                            │───────╯
+│ Fork  │› [x] feature/login   local · origin ! gone                   │       │
+│ Defaul│  [x] fix/typo        local ! gone                            │       │
+│ Topics│  [x] local-only      local                                   │       │
+│ Commit│      main            current · origin · upstream             │       │
+│ Top   │  [ ] renovate/maven  upstream                                │       │
+╰───────│  [x] spike           local · origin                          │───────╯
 ╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
 │ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
 │ README│                                                              │       │

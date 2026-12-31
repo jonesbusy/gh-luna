@@ -7,10 +7,10 @@
 ╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
 │ Fork      not a fork                                                         │
 │ ╭ Worktrees ───────────────────────────────────────────────────────────────╮ │
-│ │  ● main                main /work/gh-luna                                │ │
-│ │  ✓ feat/x              /work/gh-luna.worktrees/feat-x                    │ │
-│ │› ✓ feat/y              /work/gh-luna.worktrees/feat-y                    │ │
-╰─│    ccccccc (detached)  ✗ gone /tmp/old                                   │─╯
+│ │      ● main                main /work/gh-luna                            │ │
+│ │  [x]   feat/x              /work/gh-luna.worktrees/feat-x                │ │
+│ │› [x]   feat/y              /work/gh-luna.worktrees/feat-y                │ │
+╰─│  [ ]   ccccccc (detached)  ✗ gone /tmp/old                               │─╯
 ╭ │⋯ 1 of 2 done                                                             │─╮
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │ README.md                                                                    │

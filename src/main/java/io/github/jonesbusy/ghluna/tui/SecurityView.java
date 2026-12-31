@@ -163,10 +163,12 @@ final class SecurityView {
         int epssWidth = shown == SecurityKind.DEPENDABOT && wide ? 7 : 0;
         int ageWidth = 5;
         int severityWidth = 11;
+        boolean marks = !popup.marked().isEmpty();
         int summaryWidth = Math.max(
                 4,
                 inner
                         - 2
+                        - (marks ? AppView.CHECKBOX_WIDTH : 0)
                         - severityWidth
                         - packageWidth
                         - ecosystemWidth
@@ -179,10 +181,13 @@ final class SecurityView {
             SecurityAlert alert = alerts.get(index);
             boolean selected = index == popup.cursor();
             List<Span> spans = new ArrayList<>();
-            // A marked alert carries a +, as on the other lists
-            spans.add(Span.styled(
-                    (selected ? "›" : " ") + (popup.marked().contains(alert.id()) ? "+" : " "),
-                    Style.EMPTY.fg(theme.accent()).bold()));
+            spans.add(view.marker(selected));
+            // Once an alert is marked, every row keeps a column for the box so the columns stay aligned
+            if (marks) {
+                boolean dismissible =
+                        alert instanceof NumberedAlert && alert.state().equals("open");
+                spans.add(AppView.checkbox(popup.marked().contains(alert.id()), dismissible));
+            }
             spans.add(Span.styled(
                     pad(severitySymbol(alert.severity()) + " " + alert.severityLabel(), severityWidth),
                     severityStyle(alert.severity())));

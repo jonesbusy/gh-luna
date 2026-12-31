@@ -419,7 +419,7 @@ public final class AppView {
                     screen,
                     switch (state.repoPopup().get()) {
                         case RepoPopup.Branches branches ->
-                            branchDialog(branches, state.agents(), state.open().repo(), width, height, now);
+                            branchDialog(branches, state.agents(), state.open(), width, height, now);
                         case RepoPopup.File file ->
                             fileDialog(
                                     file,
@@ -1199,9 +1199,7 @@ public final class AppView {
                 flags.stream().mapToInt(span -> CharWidth.of(span.content())).sum();
         int nameWidth = Math.max(20, Math.min(48, inner - 4 - flagWidth - 2));
         List<Span> spans = new ArrayList<>(List.of(
-                Span.styled(
-                        (selected ? "›" : " ") + (marked ? "+" : " "),
-                        Style.EMPTY.fg(theme.accent()).bold()),
+                marker(selected, marked),
                 Span.styled(
                         entry.current() ? "● " : "○ ",
                         entry.current() ? Style.EMPTY.fg(theme.success()) : theme.label()),
@@ -2832,15 +2830,20 @@ public final class AppView {
                             agents.in(worktrees.folder(worktree)).stream().findFirst())
                     .toList();
             int agentWidth = agentColumn(there.stream().flatMap(Optional::stream));
+            boolean marks = !worktrees.marked().isEmpty();
+            int boxWidth = marks ? CHECKBOX_WIDTH : 0;
             for (int index = 0; index < list.list().size(); index++) {
                 GitWorktree worktree = list.list().get(index);
                 boolean selected = index == cursor;
-                List<Span> spans = new ArrayList<>(List.of(
-                        marker(selected),
-                        Span.styled(
-                                worktrees.isMarked(worktree) ? "✓ " : worktrees.isHere(worktree) ? "● " : "  ",
-                                Style.EMPTY.fg(theme.accent())),
-                        Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference()))));
+                List<Span> spans = new ArrayList<>(List.of(marker(selected)));
+                // Once a worktree is marked, every row keeps a column for the box so the names stay aligned
+                if (marks) {
+                    boolean removable = !worktrees.kept(worktree)
+                            && there.get(index).flatMap(AgentState::keeps).isEmpty();
+                    spans.add(checkbox(worktrees.isMarked(worktree), removable));
+                }
+                spans.add(Span.styled(worktrees.isHere(worktree) ? "● " : "  ", Style.EMPTY.fg(theme.accent())));
+                spans.add(Span.styled(fit(worktree.what(), branchWidth), Style.EMPTY.fg(theme.reference())));
                 spans.add(agentState(there.get(index), agentWidth));
                 String tags = (worktree.main() ? " main" : "")
                         + (worktree.locked().isPresent() ? " locked" : "")
@@ -2849,7 +2852,7 @@ public final class AppView {
                 spans.add(Span.raw(" "
                         + fit(
                                 worktree.path().toString(),
-                                Math.max(4, inner - branchWidth - agentWidth - tags.length() - 5))));
+                                Math.max(4, inner - boxWidth - branchWidth - agentWidth - tags.length() - 5))));
                 lines.add(selectable(spans, selected, inner));
             }
             window(lines, cursor, Math.max(1, readerRows(height) - 5)).forEach(row -> rows.add(lineElement(row)));
@@ -3416,7 +3419,8 @@ public final class AppView {
         if (status.isEmpty() && !inbox.triage().marked().isEmpty()) {
             int marked = inbox.triage().marked().size();
             status = Line.from(
-                    Span.styled(" + ", Style.EMPTY.fg(theme.accent()).bold()),
+                    marker(false, true),
+                    Span.raw(" "),
                     Span.raw(plural(String.valueOf(marked), "notification") + " marked"));
         }
         int free = bodyRows;
@@ -3509,9 +3513,9 @@ public final class AppView {
     }
 
     /**
-     * The cursor marker and a plus for a marked thread, a dot for an unread one, what it is about, its number and title,
-     * why it is there, its repository and age. An unread title is bold; a read row steps back whole, its age too, so
-     * the two read apart at a glance, with or without colour.
+     * The cursor marker and a dot for a marked thread, then a dot for an unread one, what it is about, its number and
+     * title, why it is there, its repository and age. An unread title is bold; a read row steps back whole, its age
+     * too, so the two read apart at a glance, with or without colour.
      */
     private Line inboxRow(Notification thread, boolean selected, boolean marked, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
@@ -3521,9 +3525,7 @@ public final class AppView {
         String number = thread.number().isPresent() ? "#" + thread.number().getAsInt() : "";
         int overflow = Math.max(0, CharWidth.of(number) + 1 - NUMBER_WIDTH);
         List<Span> spans = new ArrayList<>(List.of(
-                Span.styled(
-                        (selected ? "›" : " ") + (marked ? "+" : " "),
-                        Style.EMPTY.fg(theme.accent()).bold()),
+                marker(selected, marked),
                 Span.styled(
                         thread.unread() ? "● " : "  ",
                         Style.EMPTY.fg(theme.accent()).bold()),
@@ -5515,7 +5517,8 @@ public final class AppView {
     /** Shown when items are marked and nothing else needs the line: the keys that act on them are in the bar. */
     private Line markedStatus(List<WorkItem> marked) {
         return Line.from(
-                Span.styled(" + ", Style.EMPTY.fg(theme.accent()).bold()),
+                marker(false, true),
+                Span.raw(" "),
                 Span.raw(plural(String.valueOf(marked.size()), noun(marked)) + " marked"));
     }
 
@@ -5540,7 +5543,7 @@ public final class AppView {
 
     // Rows
 
-    /** The cursor marker and, after it, a plus for an item marked for a bulk change: both fit the two columns. */
+    /** The cursor marker and, after it, a dot for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(
             WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
         return crossRepoRow(item, selected, marked, "", facts, inner, now);
@@ -5551,11 +5554,8 @@ public final class AppView {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
         Columns columns = Columns.of(
                 inner - CharWidth.of(kind) - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, facts);
-        String mark = (selected ? "›" : " ") + (marked ? "+" : " ");
-        List<Span> spans = new ArrayList<>(List.of(
-                Span.styled(mark, Style.EMPTY.fg(theme.accent()).bold()),
-                kindIcon(item),
-                Span.styled(kind + number(item), theme.label())));
+        List<Span> spans = new ArrayList<>(
+                List.of(marker(selected, marked), kindIcon(item), Span.styled(kind + number(item), theme.label())));
         spans.addAll(titleSpans(item, columns));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
         spans.addAll(labelsAndAuthor(item, columns));
@@ -5710,10 +5710,8 @@ public final class AppView {
         boolean pulls = section == Section.PULLS;
         int branchWidth = pulls ? Math.min(24, Math.max(10, inner / 5)) : 0;
         Columns columns = Columns.of(inner - 2 - 2 - NUMBER_WIDTH - branchWidth - 9 - AGE_WIDTH, inner, pulls, facts);
-        List<Span> spans = new ArrayList<>(List.of(
-                Span.raw((selected ? "›" : " ") + (marked ? "+" : " ")),
-                kindIcon(item),
-                Span.styled(number(item), theme.label())));
+        List<Span> spans = new ArrayList<>(
+                List.of(marker(selected, marked), kindIcon(item), Span.styled(number(item), theme.label())));
         // Never dropped, as the place in a stack is: on a short row it keeps its symbol, and the title gives up the
         // cells
         String working = agent.map(run -> run.status().symbol()
@@ -5877,6 +5875,33 @@ public final class AppView {
     Span marker(boolean selected) {
         return Span.styled(
                 selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold());
+    }
+
+    /**
+     * The first two columns of a row on a main screen whose items {@code space} marks: the cursor, then a dot when it is
+     * marked. A popup has a {@link #checkbox} instead.
+     */
+    Span marker(boolean selected, boolean marked) {
+        return Span.styled(
+                (selected ? "›" : " ") + (marked ? "●" : " "),
+                Style.EMPTY.fg(theme.accent()).bold());
+    }
+
+    /** The columns of a {@link #checkbox}. */
+    static final int CHECKBOX_WIDTH = 4;
+
+    /** What {@code space} ticks in a popup. */
+    static Span checkbox(boolean ticked) {
+        return Span.styled(box(ticked), Style.EMPTY.bold());
+    }
+
+    /** As {@link #checkbox(boolean)}, blank on a row that {@code space} refuses. */
+    static Span checkbox(boolean ticked, boolean tickable) {
+        return ticked || tickable ? checkbox(ticked) : Span.raw(" ".repeat(CHECKBOX_WIDTH));
+    }
+
+    private static String box(boolean ticked) {
+        return ticked ? "[x] " : "[ ] ";
     }
 
     /** The selected row is highlighted across the whole tile, so the eye finds it at once. */
@@ -8580,7 +8605,7 @@ public final class AppView {
                 rows.add(lineElement(selectable(
                         List.of(
                                 marker(selected),
-                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                checkbox(ticked),
                                 // The heart is one column wide where the others take two: the words stay aligned
                                 Span.raw(reaction.emoji() + " ".repeat(3 - CharWidth.of(reaction.emoji()))),
                                 Span.styled(fit(reaction.words(), 12), Style.EMPTY),
@@ -9370,7 +9395,7 @@ public final class AppView {
         elements.add(lines(window(body.rows(), body.cursorRow(), bodyRows)));
         elements.add(lineElement(line(
                 (commit.focus() == RepoPopup.Field.AMEND ? " ▶ " : "   ")
-                        + (commit.amend().isPresent() ? "[x]" : "[ ]") + " Amend the last commit",
+                        + box(commit.amend().isPresent()) + "Amend the last commit",
                 commit.focus() == RepoPopup.Field.AMEND
                         ? Style.EMPTY.fg(theme.accent()).bold()
                         : theme.label())));
@@ -9710,7 +9735,12 @@ public final class AppView {
 
     /** The branch picker: the filter as typed, then the branches that match it, the current one marked. */
     private Element branchDialog(
-            RepoPopup.Branches branches, AgentState agents, RepoRef repo, int width, int height, Instant now) {
+            RepoPopup.Branches branches,
+            AgentState agents,
+            AppState.OpenRepo open,
+            int width,
+            int height,
+            Instant now) {
         if (branches.deletion().isPresent()) {
             return deletionDialog(branches.deletion().get(), width, height);
         }
@@ -9763,7 +9793,8 @@ public final class AppView {
                     .max()
                     .orElse(0);
             List<String> remotes = branches.remotes();
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - 26 - (marks ? 2 : 0) - pullWidth - agentWidth));
+            int nameWidth = Math.max(
+                    4, Math.min(longest + 1, inner - 26 - (marks ? CHECKBOX_WIDTH : 0) - pullWidth - agentWidth));
             // Only the rows that fit are laid out: a clone may have thousands of branches
             int start = windowStart(branches.rows(), cursor, visible);
             int end = Math.min(branches.rows(), start + visible);
@@ -9771,11 +9802,14 @@ public final class AppView {
                 GitBranch branch = shown.get(index);
                 boolean current = branch.name().equals(branches.current());
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
-                // Once a branch is marked, every row keeps a column for the mark so the names stay aligned
+                // Once a branch is marked, every row keeps a column for the box so the names stay aligned
                 if (marks) {
-                    spans.add(Span.styled(
-                            branches.marked().contains(branch.name()) ? "● " : "  ",
-                            Style.EMPTY.fg(theme.accent()).bold()));
+                    boolean deletable =
+                            RepoPlan.deleteBranchRefusal(open, branch).isEmpty()
+                                    && Optional.ofNullable(there.get(branch.name()))
+                                            .flatMap(AgentState::keeps)
+                                            .isEmpty();
+                    spans.add(checkbox(branches.marked().contains(branch.name()), deletable));
                 }
                 spans.add(Span.raw(fit(branch.name(), nameWidth)));
                 if (agentWidth > 0) {
@@ -9799,7 +9833,7 @@ public final class AppView {
                             inner)));
             lines.forEach(row -> rows.add(lineElement(row)));
             if (about) {
-                branchAbout(branches, repo, inner, now).forEach(row -> rows.add(lineElement(row)));
+                branchAbout(branches, open.repo(), inner, now).forEach(row -> rows.add(lineElement(row)));
             }
         }
         rows.add(lineElement(line(
@@ -10075,17 +10109,16 @@ public final class AppView {
                     .max()
                     .orElse(0);
             boolean marks = !tags.marked().isEmpty();
-            int nameWidth = Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16) - (marks ? 2 : 0)));
+            int nameWidth =
+                    Math.max(4, Math.min(longest + 1, inner - (tags.local() ? 30 : 16) - (marks ? CHECKBOX_WIDTH : 0)));
             int start = windowStart(tags.rows(), cursor, visible);
             int end = Math.min(tags.rows(), start + visible);
             for (int index = start; index < Math.min(end, shown.size()); index++) {
                 Tag tag = shown.get(index);
                 List<Span> spans = new ArrayList<>(List.of(marker(index == cursor)));
-                // Once a tag is marked, every row keeps a column for the mark so the names stay aligned
+                // Once a tag is marked, every row keeps a column for the box so the names stay aligned
                 if (marks) {
-                    spans.add(Span.styled(
-                            tags.marked().contains(tag.name()) ? "● " : "  ",
-                            Style.EMPTY.fg(theme.accent()).bold()));
+                    spans.add(checkbox(tags.marked().contains(tag.name())));
                 }
                 spans.add(Span.raw(fit(tag.name(), nameWidth)));
                 spans.add(Span.styled(" " + tag.shortCommit(), Style.EMPTY.fg(theme.reference())));
@@ -10448,7 +10481,7 @@ public final class AppView {
             }
             case RepoPopup.Settings.Row.Toggle toggle -> {
                 boolean on = draft.merge().orElseThrow().on().contains(toggle.flag());
-                spans.add(Span.styled(on ? "[x] " : "[ ] ", Style.EMPTY.bold()));
+                spans.add(checkbox(on));
                 spans.add(Span.raw(toggle.flag().label()));
             }
             case RepoPopup.Settings.Row.Message message -> {
@@ -10929,7 +10962,7 @@ public final class AppView {
                 lines.add(selectable(
                         List.of(
                                 marker(index == cursor),
-                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                checkbox(ticked),
                                 Span.styled(
                                         fit(name, Math.max(4, inner - 12)),
                                         pickedStyle(labels.picking(), labels.colors(), name)),
@@ -11039,7 +11072,7 @@ public final class AppView {
                 lines.add(selectable(
                         List.of(
                                 marker(index == cursor),
-                                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                                checkbox(ticked),
                                 Span.styled(
                                         fit(name, Math.max(4, inner - 16)),
                                         pickedStyle(labels.picking(), labels.colors(), name)),

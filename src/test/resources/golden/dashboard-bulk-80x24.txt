@@ -1,8 +1,8 @@
  ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
- + 2 pull requests marked
+ ● 2 pull requests marked
 ╭ Your pull requests 3 ────────────────────────────────────────────────────────╮
-│  +● #42    Change 42        ✓ enhancement ✓ approved octocat/gh-luna      3h │
-│ ›+● #43    Change 43        ✗             ○ awaiting octocat/gh-luna      3h │
+│  ●● #42    Change 42        ✓ enhancement ✓ approved octocat/gh-luna      3h │
+│ ›●● #43    Change 43        ✗             ○ awaiting octocat/gh-luna      3h │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Review requested 0 ──────────────────────────────────────────────────────────╮
 │ None                                                                         │

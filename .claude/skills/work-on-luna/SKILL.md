@@ -63,6 +63,24 @@ Check how Esc gets back before adding a screen, a popup or a jump from one scree
   apart from the list (`ReleasesTab.including`).
 - **Test the whole way back:** in the model, press Esc down to home and check `AppView.hintsFor(state)` at each step.
 
+### Marks and checkboxes
+
+What `space` selected looks the same everywhere. Where the list is drawn decides, not what it lists:
+
+| List | Mark | Helper |
+| --- | --- | --- |
+| On a main screen (dashboard, inbox, agents, repositories, pull requests, issues) | `●` right after the cursor, nothing when unmarked | `AppView.marker(selected, marked)` |
+| In the file tree of the overview | `●` before the name, after the tree's guides | `AppView.treeSpans` |
+| In a popup, for a bulk change or a choice | `[x]` or `[ ]` | `AppView.checkbox(ticked)` |
+
+- **Never write the symbol in a view**, and never another one (`+`, `✓`, `*`) for a selection: call the helper.
+- **A popup where marking is optional** (branches, tags, worktrees, security alerts) shows its boxes from the first mark
+  on. Every row then keeps the column (`AppView.CHECKBOX_WIDTH`, taken off the width of the text), blank where `space`
+  refuses the row: `checkbox(ticked, tickable)`, with the same condition as the refusal in the model.
+- **A mark never replaces another symbol.** A state such as the current worktree or an unread thread keeps its own
+  column, so a marked row still shows it.
+- **Test it:** a frame with a marked row, an unmarked one and, in a popup, one that cannot be marked.
+
 ### Popups
 
 Compare a new or changed popup with this list, then look at its golden frames as the user will see them.

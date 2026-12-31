@@ -181,8 +181,9 @@ final class AgentView {
     }
 
     /**
-     * The cursor, the state in a symbol and a word, the agent, how it works, the repository, the issue or the pull
-     * request, the first question, and how long it has run or how long ago it ended. Every part reads without colour.
+     * The cursor and the mark, the state in a symbol and a word, the agent, how it works, the repository, the issue or
+     * the pull request, the first question, and how long it has run or how long ago it ended. Every part reads
+     * without colour.
      *
      * @param itemWidth the columns of the longest number of the list, zero when no row has one
      */
@@ -191,7 +192,6 @@ final class AgentView {
         boolean named = inner >= AGENT_NAME_FROM;
         int repoWidth = Math.min(26, Math.max(12, inner / 4));
         int fixed = 2
-                + (marks.isEmpty() ? 0 : 4)
                 + AGENT_STATE_WIDTH
                 + (named ? AGENT_NAME_WIDTH : 0)
                 + (moded ? AGENT_MODE_WIDTH : 0)
@@ -214,11 +214,7 @@ final class AgentView {
         // Where it runs always shows, also when the column of the agent goes
         String title = !named && run instanceof CloudRow ? "✦ " + run.title() : run.title();
         List<Span> spans = new ArrayList<>();
-        spans.add(view.marker(selected));
-        if (!marks.isEmpty()) {
-            spans.add(
-                    Span.styled(marks.contains(run.id()) ? "[x] " : run.removable() ? "[ ] " : "    ", theme.label()));
-        }
+        spans.add(view.marker(selected, marks.contains(run.id())));
         spans.add(Span.styled(
                 pad(run.status().symbol() + " " + run.stateWord(), AGENT_STATE_WIDTH), agentStyle(run.status())));
         if (named) {
@@ -575,7 +571,7 @@ final class AgentView {
         List<Line> said = new ArrayList<>();
         said.add(Line.empty());
         said.add(Line.from(
-                Span.styled(ticked ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                AppView.checkbox(ticked),
                 Span.raw(
                         removals.size() == 1
                                 ? "Delete the worktree too"
@@ -645,7 +641,7 @@ final class AgentView {
             rows.add(lineElement(view.selectable(
                     List.of(
                             view.marker(selected),
-                            Span.styled(cleanUp.ticked().contains(row) ? "[x] " : "[ ] ", Style.EMPTY.bold()),
+                            AppView.checkbox(cleanUp.ticked().contains(row)),
                             Span.raw(fit(cleanUpRow(cleanUp, row), inner - 6))),
                     selected,
                     inner)));
