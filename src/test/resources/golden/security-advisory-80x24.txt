@@ -9,9 +9,9 @@
 │ │ People      by octocat · published by hubot · 4 credits                  │ │
 │ │                                                                          │ │
 │ │ Impact                                                                   │ │
-╰─│                                                                          │─╯
-╭ │ A crafted archive writes files outside the folder it is extracted to.    │─╮
 │ │                                                                          │ │
+╰─│ A crafted archive writes files outside the folder it is extracted to.    │─╯
+╭ │                                                                          │─╮
 │ │ Patches                                                                  │ │
 │ │                                                                          │ │
 │ │ Upgrade to 1.2.3.                                                        │ │

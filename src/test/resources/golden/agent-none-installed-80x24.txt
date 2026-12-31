@@ -9,12 +9,12 @@
 │ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
 │ │ ✗ No coding agent found on the PATH. gh-luna works with Claude Code      │ │
 │ │ (claude), OpenCode (opencode), pi (pi), Codex (codex), Copilot CLI       │ │
-╰─│ (copilot) and Hermes (hermes): install one and sign in to it, then ask   │─╯
-╭ │ again                                                                    │─╮
-│ │                                                                          │ │
+│ │ (copilot) and Hermes (hermes): install one and sign in to it, then ask   │ │
+╰─│ again                                                                    │─╯
+╭ │                                                                          │─╮
 │ │  esc  close                                                              │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ pom.xml                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,9 +9,9 @@
 │ │ Dependabot  Code scanning  Secret scanning  Advisories  2 of 4 open      │ │
 │ │/ npm                                                                     │ │
 │ │  ✗ critical lodash        npm      Prototype pollution in lodash    5d   │ │
-╰─│› ! medium   minimist      npm      Prototype pollution in mini...   3d   │─╯
-╭ │                                                                          │─╮
-│ │ #3 · web/package-lock.json · development · GHSA-p6mc-m468-83gw · CVE-2...│ │
+│ │› ! medium   minimist      npm      Prototype pollution in mini...   3d   │ │
+╰─│                                                                          │─╯
+╭ │ #3 · web/package-lock.json · development · GHSA-p6mc-m468-83gw · CVE-2...│─╮
 │ │ enter read · / filter · tab kind · o browser · O copy · esc clear        │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

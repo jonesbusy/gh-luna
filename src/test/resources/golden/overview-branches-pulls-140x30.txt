@@ -6,12 +6,12 @@
 ╰────────────────────────────────────────────────────────────────────╯│                                                                    │
 ╭ Commits ───────────────────────────────────────────────────────────╮│                                                                    │
 │ asking GitHub                                                      ││                                                                    │
-│                                                                    ││                                                                    │
-╰──────────────╭ Switch, create or delete a branch ────────────────────────────────────────────────────────────────────────╮───────────────╯
-╭ Files 2 ─────│ branch  ▏  is: pr: remote:                                                                                │───────────────╮
-│ ▶ src/       │› feat/branch-picker-cleanup  #343 ◆ merged local · origin ! gone                                          │               │
-│ README.md    │  feat/pull-closing-links     #346 ● open   origin                                                         │               │
-│              │  local-only                                local                                                          │               │
+│ Top       asking GitHub                                            ││                                                                    │
+│              ╭ Switch, create or delete a branch ────────────────────────────────────────────────────────────────────────╮               │
+╰──────────────│ branch  ▏  is: pr: remote:                                                                                │───────────────╯
+╭ Files 2 ─────│› feat/branch-picker-cleanup  #343 ◆ merged local · origin ! gone                                          │───────────────╮
+│ ▶ src/       │  feat/pull-closing-links     #346 ● open   origin                                                         │               │
+│ README.md    │  local-only                                local                                                          │               │
 │              │  main                                      current · origin · upstream                                    │               │
 │              │  spike                       #12 ✗ closed  worktree · origin                                              │               │
 │              │ ────────────────────────────────────────────────────────────────────────────────────────────────────────  │               │

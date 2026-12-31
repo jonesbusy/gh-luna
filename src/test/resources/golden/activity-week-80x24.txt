@@ -9,9 +9,9 @@
 │ │ carol-with-a-long-login    7  █████████████▋                             │ │
 │ │ dependabot[bot]            5  █████████▊                                 │ │
 │ │ erin                       4  ███████▊                                   │ │
-╰─│ frank                      3  █████▉                                     │─╯
-╭ │ grace                      3  █████▉                                     │─╮
-│ │ heidi                      2  ███▉                                       │ │
+│ │ frank                      3  █████▉                                     │ │
+╰─│ grace                      3  █████▉                                     │─╯
+╭ │ heidi                      2  ███▉                                       │─╮
 │ │ ivan                       2  ███▉                                       │ │
 │ │ person9                    2  ███▉                                       │ │
 │ │ person10                   1  ██                                         │ │

@@ -13,11 +13,11 @@
 │ Licence   MIT License                                                        │
 │ Website   gh-luna.example.org                                                │
 │ Commits   asking GitHub                                                      │
+│ Top       asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main

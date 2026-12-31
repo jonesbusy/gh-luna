@@ -9,11 +9,11 @@
 │ Defa╭ Git details ─────────────────────────────────────────────────────╮     │
 │ Topi│ Statistics  Config                                               │     │
 │ Comm│ From GitHub, on main                                             │     │
-╰─────│ Commits        none yet                                          │─────╯
-╭ File│ Branches       0                                                 │─────╮
-│ ▶ sr│ Tags           8                                                 │     │
-│ READ│ tab config · esc close                                           │     │
-│     ╰──────────────────────────────────────────────────────────────────╯     │
+│ Top │ Commits        none yet                                          │     │
+╰─────│ Branches       0                                                 │─────╯
+╭ File│ Tags           8                                                 │─────╮
+│ ▶ sr│ tab config · esc close                                           │     │
+│ READ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -6,11 +6,11 @@
 ╰─────────│ Weaknesses  CWE-22 Path Traversal                                                                │         │
 ╭ Commits │ Package     io.github.jonesbusy:gh-luna (maven) < 1.2.3 · patched 1.2.3 · 1 more                 │         │
 │ asking G│ Reported by @alice, @dave                                                                        │         │
-│         │ People      by octocat · published by hubot · 4 credits                                          │         │
-╰─────────│                                                                                                  │─────────╯
-╭ Files ──│ Impact                                                                                           │─────────╮
-│ ⋯ Readin│                                                                                                  │         │
-│         │ A crafted archive writes files outside the folder it is extracted to.                            │         │
+│ Top     │ People      by octocat · published by hubot · 4 credits                                          │         │
+│         │                                                                                                  │         │
+╰─────────│ Impact                                                                                           │─────────╯
+╭ Files ──│                                                                                                  │─────────╮
+│ ⋯ Readin│ A crafted archive writes files outside the folder it is extracted to.                            │         │
 │         │                                                                                                  │         │
 │         │ Patches                                                                                          │         │
 │         │                                                                                                  │         │

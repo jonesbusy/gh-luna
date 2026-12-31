@@ -9,9 +9,9 @@
 │ │                              Install · Keys                              │ │
 │ │                                                                          │ │
 │ │ gh-luna reads your pull requests, issues and checks.                     │ │
-╰─│                                                                          │─╯
-╭ │                                                        Made with Quarkus │─╮
 │ │                                                                          │ │
+╰─│                                                        Made with Quarkus │─╯
+╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

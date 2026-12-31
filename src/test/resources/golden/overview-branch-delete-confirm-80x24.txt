@@ -9,11 +9,11 @@
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Topics│ ? Delete feature/login locally and on origin?                │       │
 │ Commit│ ✗ Unmerged: work that is on no other branch or tag is lost.  │       │
-╰───────│ ! An open pull request from this branch closes on GitHub.    │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Top   │ ! An open pull request from this branch closes on GitHub.    │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

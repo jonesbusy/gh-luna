@@ -9,12 +9,12 @@
 │ Default   main                                                               │
 │ Topics╭ Quit ────────────────────────────────────────────────────────╮       │
 │ Commit│ ? Quit gh-luna?                                              │       │
-╰───────│ 1 Herdr tab stays open.                                      │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  quit    esc  cancel                                  │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │ 1 Herdr tab stays open.                                      │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  quit    esc  cancel                                  │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

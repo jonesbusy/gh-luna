@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ ⋯ Asking GitHub for the rule's help                                      │ │
 │ │                                                                          │ │
+│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

@@ -9,11 +9,11 @@
 │ Defaul│› ● feature/login  local · origin ! gone                      │       │
 │ Topics│  ● fix/typo       local ! gone                               │       │
 │ Commit│  ● local-only     local                                      │       │
-╰───────│  ● spike          local · origin                             │───────╯
-╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
-│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
-│ README│                                                              │       │
-│       │ space mark · del delete 4 marked · esc close                 │       │
+│ Top   │  ● spike          local · origin                             │       │
+╰───────│ ───────────────────────────────────────────────────────────  │───────╯
+╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
+│ ▶ src/│                                                              │       │
+│ README│ space mark · del delete 4 marked · esc close                 │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

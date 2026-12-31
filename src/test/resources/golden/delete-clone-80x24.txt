@@ -9,11 +9,11 @@
 │ Default │GitHub has no copy any more: this is the last one of      │         │
 │ Topics  │  · every branch, commit and stash in it                  │         │
 │ Commits │  · 2 changed files not committed                         │         │
-╰─────────│  · 1 untracked file                                      │─────────╯
-╭ Files 2 │  · ignored files, such as build output or local settings │─────────╮
-│ ▶ src/  │It cannot be undone.                                      │         │
-│ README.m│Type octocat/gh-luna to confirm:                          │         │
-│         │> octocat/gh▏                                             │         │
+│ Top     │  · 1 untracked file                                      │         │
+╰─────────│  · ignored files, such as build output or local settings │─────────╯
+╭ Files 2 │It cannot be undone.                                      │─────────╮
+│ ▶ src/  │Type octocat/gh-luna to confirm:                          │         │
+│ README.m│> octocat/gh▏                                             │         │
 │         ╰──────────────────────────────────────────────────────────╯         │
 │                                                                              │
 │                                                                              │

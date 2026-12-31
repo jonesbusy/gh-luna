@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Commit│ ? Push the tag v1.2.0 to origin? Only this tag is pushed,    │       │
-╰───────│ and a workflow triggered by tags may start.                  │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Top   │ and a workflow triggered by tags may start.                  │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

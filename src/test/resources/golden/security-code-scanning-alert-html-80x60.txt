@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ Message                                                                  │ │
 │ │                                                                          │ │
-╰─│ Revoke and change this password, as it is compromised.                   │─╯
-╭ │ It is read by connect & login.                                           │─╮
-│ │                                                                          │ │
+│ │ Revoke and change this password, as it is compromised.                   │ │
+╰─│ It is read by connect & login.                                           │─╯
+╭ │                                                                          │─╮
 │ │ Why is this an issue?                                                    │ │
 │ │                                                                          │ │
 │ │ A password written in the code can be read by anyone who can read the    │ │

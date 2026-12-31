@@ -9,9 +9,9 @@
 │ ╭ Worktrees ───────────────────────────────────────────────────────────────╮ │
 │ │› ● main                main /work/gh-luna                                │ │
 │ │    feat/x              locked /work/gh-luna.worktrees/feat-x             │ │
-╰─│    ccccccc (detached)  ✗ gone /tmp/old                                   │─╯
-╭ │                                                                          │─╮
-│ │ Branch  feat/new▏                                                        │ │
+│ │    ccccccc (detached)  ✗ gone /tmp/old                                   │ │
+╰─│                                                                          │─╯
+╭ │ Branch  feat/new▏                                                        │─╮
 │ │ /work/worktrees/gh-luna-a15ff337/feat-new                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

@@ -9,11 +9,11 @@
 │ Defaul│ ref  ▏                                                       │       │
 │ Topics│› Every branch and tag · shown                                │       │
 │ Commit│  main checked out                                            │       │
-╰───────│  feat/graph local                                            │───────╯
-╭ Files │  origin/main remote                                          │───────╮
-│ ▶ src/│  v1.0.0 tag                                                  │       │
-│ README│ enter list its commits · esc back                            │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │  feat/graph local                                            │       │
+╰───────│  origin/main remote                                          │───────╯
+╭ Files │  v1.0.0 tag                                                  │───────╮
+│ ▶ src/│ enter list its commits · esc back                            │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

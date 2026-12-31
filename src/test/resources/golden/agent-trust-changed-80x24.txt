@@ -9,9 +9,9 @@
 │ │ ! Changed since you trusted it: .mcp.json, .pi/hooks.ts                  │ │
 │ │                                                                          │ │
 │ │ Files that can make an agent run something:                              │ │
-╰─│   ! .mcp.json  changed                                                   │─╯
-╭ │   ! .claude/settings.json                                                │─╮
-│ │ Instructions only: AGENTS.md, CLAUDE.md                                  │ │
+│ │   ! .mcp.json  changed                                                   │ │
+╰─│   ! .claude/settings.json                                                │─╯
+╭ │ Instructions only: AGENTS.md, CLAUDE.md                                  │─╮
 │ │                                                                          │ │
 │ │ gh-luna asks read-only and leaves these settings out, but an agent       │ │
 │ │ started here by you reads them. Trust only a folder you know.            │ │

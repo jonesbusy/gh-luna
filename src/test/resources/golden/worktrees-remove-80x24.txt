@@ -9,11 +9,11 @@
 │ Defaul│ /work/gh-luna.worktrees/feat-x (feat/x)                      │       │
 │ Topics│ /work/gh-luna.worktrees/feat-y (feat/y)                      │       │
 │ Commit│ Uncommitted changes, untracked and ignored files (target/,   │       │
-╰───────│ a .env) are deleted for good. The branches stay in the       │───────╯
-╭ Files │ clone. In Herdr, a workspace open on one closes with its     │───────╮
-│ ▶ src/│ tabs.                                                        │       │
-│ README│                                                              │       │
-│       │  enter  confirm    esc  cancel                               │       │
+│ Top   │ a .env) are deleted for good. The branches stay in the       │       │
+╰───────│ clone. In Herdr, a workspace open on one closes with its     │───────╯
+╭ Files │ tabs.                                                        │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

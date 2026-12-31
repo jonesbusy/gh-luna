@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ Arbitrary file access during archive extraction                          │ │
 │ │                                                                          │ │
-╰─│ Extracting files from a malicious archive without validating the paths   │─╯
-╭ │ can write outside the destination folder.                                │─╮
-│ │                                                                          │ │
+│ │ Extracting files from a malicious archive without validating the paths   │ │
+╰─│ can write outside the destination folder.                                │─╯
+╭ │                                                                          │─╮
 │ │ Recommendation                                                           │ │
 │ │                                                                          │ │
 │ │ Check that each path stays under the destination.                        │ │

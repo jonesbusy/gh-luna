@@ -9,11 +9,11 @@
 │ Defaul│› feature/login   local · origin ! gone                       │       │
 │ Topics│  local-only      local                                       │       │
 │ Commit│  main            current · origin · upstream                 │       │
-╰───────│  renovate/maven  origin                                      │───────╯
-╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
-│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
-│ README│                                                              │       │
-│       │ enter switch · space mark · del delete · esc close           │       │
+│ Top   │  renovate/maven  origin                                      │       │
+╰───────│ ───────────────────────────────────────────────────────────  │───────╯
+╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
+│ ▶ src/│                                                              │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

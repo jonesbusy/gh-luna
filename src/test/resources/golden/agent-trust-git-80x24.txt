@@ -9,9 +9,9 @@
 │ │ Folder  /work/gh-luna                                                    │ │
 │ │ Git not run: this folder's own git config can run a program or reach     │ │
 │ │ outside it (core.sshcommand)                                             │ │
-╰─│ Git then runs what that config names, as you. Trust only a folder you    │─╯
-╭ │ made or got from someone you trust.                                      │─╮
-│ │ No agent runs where git may not.                                         │ │
+│ │ Git then runs what that config names, as you. Trust only a folder you    │ │
+╰─│ made or got from someone you trust.                                      │─╯
+╭ │ No agent runs where git may not.                                         │─╮
 │ │                                                                          │ │
 │ │  enter  trust    esc  cancel                                             │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │

@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Commit│ ? Update feature with 1 new commit from origin/feature?      │       │
-╰───────│                                                              │───────╯
-╭ Files │  enter  confirm    esc  cancel                               │───────╮
-│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │                                                              │       │
+╰───────│  enter  confirm    esc  cancel                               │───────╯
+╭ Files ╰──────────────────────────────────────────────────────────────╯───────╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

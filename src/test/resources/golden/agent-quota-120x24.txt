@@ -6,13 +6,13 @@
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ─────────╭ Choose the agent ──────────────────────────────────────────────────────────────╮                  │
 │ asking GitHub    │ Ask about octocat/gh-luna                                                      │                  │
-│                  │                                                     What is left of each plan  │                  │
-╰──────────────────│› Claude Code                       5h ████████░░   82%  week ██████░░░░   61%  │──────────────────╯
-╭ Files 3 ─────────│  Codex         resets in 42 min    5h ░░░░░░░░░░ ✗  0%  week █░░░░░░░░░ !  9%  │──────────────────╮
-│ ▶ src/           │  Copilot CLI                         1,050 of 1,500  credits ███████░░░   70%  │                  │
-│ README.md        │  OpenCode                                                                      │                  │
-│ pom.xml          │  pi                                                                            │                  │
-│                  │                                                                                │                  │
+│ Top       asking │                                                     What is left of each plan  │                  │
+│                  │› Claude Code                       5h ████████░░   82%  week ██████░░░░   61%  │                  │
+╰──────────────────│  Codex         resets in 42 min    5h ░░░░░░░░░░ ✗  0%  week █░░░░░░░░░ !  9%  │──────────────────╯
+╭ Files 3 ─────────│  Copilot CLI                         1,050 of 1,500  credits ███████░░░   70%  │──────────────────╮
+│ ▶ src/           │  OpenCode                                                                      │                  │
+│ README.md        │  pi                                                                            │                  │
+│ pom.xml          │                                                                                │                  │
 │                  │  ↑↓  agent    enter  choose    esc  cancel                                     │                  │
 │                  ╰────────────────────────────────────────────────────────────────────────────────╯                  │
 │                                              ││                                                                      │

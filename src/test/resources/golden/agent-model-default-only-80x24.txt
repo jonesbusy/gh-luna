@@ -9,12 +9,12 @@
 │ ╭ Model of Copilot CLI ────────────────────────────────────────────────────╮ │
 │ │ type to filter                                                           │ │
 │ │                                                                          │ │
-╰─│› Default model  as Copilot CLI is set up                                 │─╯
-╭ │                                                                          │─╮
-│ │ Copilot CLI gives no list of its models                                  │ │
+│ │› Default model  as Copilot CLI is set up                                 │ │
+╰─│                                                                          │─╯
+╭ │ Copilot CLI gives no list of its models                                  │─╮
 │ │  ↑↓  model    enter  choose    esc  cancel                               │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ pom.xml                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │

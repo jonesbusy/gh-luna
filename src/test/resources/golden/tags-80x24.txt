@@ -9,11 +9,11 @@
 │ Defa╭ Tags · push to origin ───────────────────────────────────────────╮     │
 │ Topi│ tag  ▏                                                           │     │
 │ Comm│› v1.2.0  1111111 1d   ! not pushed                               │     │
-╰─────│  v1.1.0  2222222 1mo  ✓ pushed                                   │─────╯
-╭ File│  v1.0.0  3333333 3mo  ✗ moved on origin                          │─────╮
-│ ▶ sr│ New tags go on the checked-out commit                            │     │
-│ READ╰──────────────────────────────────────────────────────────────────╯     │
-│                                                                              │
+│ Top │  v1.1.0  2222222 1mo  ✓ pushed                                   │     │
+╰─────│  v1.0.0  3333333 3mo  ✗ moved on origin                          │─────╯
+╭ File│ New tags go on the checked-out commit                            │─────╮
+│ ▶ sr╰──────────────────────────────────────────────────────────────────╯     │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

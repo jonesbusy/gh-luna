@@ -9,9 +9,9 @@
 │ │ • ./mvnw verify runs the unit tests and Spotless                         │ │
 │ │ • ./mvnw verify -Dnative builds the native executable                    │ │
 │ │                                                                          │ │
-╰─│ The entry point is GhLunaCommand, which starts picocli and the screen.   │─╯
+│ │ The entry point is GhLunaCommand, which starts picocli and the screen.   │ │
+╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

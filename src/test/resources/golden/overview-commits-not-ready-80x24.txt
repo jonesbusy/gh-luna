@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics    asking GitHub                                                      │
 │ Commits   not ready yet, GitHub is counting: r asks again                    │
+│ Top       asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

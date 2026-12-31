@@ -9,11 +9,11 @@
 │ Defa│ Commits        ⋯                                                 │     │
 │ Topi│ First commit   ⋯                                                 │     │
 │ Comm│ Latest commit  2026-12-12 · 3h ago                               │     │
-╰─────│ Contributors   ⋯                                                 │─────╯
-╭ File│ Branches       3 local, 17 remote                                │─────╮
-│ ▶ sr│ Tags           8                                                 │     │
-│ READ│ Size on disk   12.3 MiB                                          │     │
-│     │ Hash           SHA-1 · refs stored as files                      │     │
+│ Top │ Contributors   ⋯                                                 │     │
+╰─────│ Branches       3 local, 17 remote                                │─────╯
+╭ File│ Tags           8                                                 │─────╮
+│ ▶ sr│ Size on disk   12.3 MiB                                          │     │
+│ READ│ Hash           SHA-1 · refs stored as files                      │     │
 │     │ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │

@@ -9,9 +9,9 @@
 │ │     │ ? Open this conversation with Claude Code in a Herdr tab?    │     │ │
 │ │     │ Claude Code runs there as you set it up, with its normal     │     │ │
 │ │     │ tools: it may change files in /work/gh-luna.                 │     │ │
-╰─│     │ It goes on when gh-luna quits. What is said there does not   │     │─╯
-╭ │     │ show here.                                                   │     │─╮
-│ │     │                                                              │     │ │
+│ │     │ It goes on when gh-luna quits. What is said there does not   │     │ │
+╰─│     │ show here.                                                   │     │─╯
+╭ │     │                                                              │     │─╮
 │ │     │  enter  confirm    esc  back                                 │     │ │
 │ │     ╰──────────────────────────────────────────────────────────────╯     │ │
 │ │                                                                          │ │

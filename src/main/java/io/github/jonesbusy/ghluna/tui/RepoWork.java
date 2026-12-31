@@ -41,6 +41,7 @@ public record RepoWork(
         RemoteFiles remote,
         ReadmeTile readme,
         YearCommits commits,
+        TopCommitters committers,
         ChosenLink link,
         Optional<TextLinks> textLinks,
         TextSearch textSearch,
@@ -105,6 +106,7 @@ public record RepoWork(
                 RemoteFiles.NONE,
                 ReadmeTile.UNREAD,
                 YearCommits.UNREAD,
+                TopCommitters.UNREAD,
                 ChosenLink.NONE,
                 Optional.empty(),
                 TextSearch.NONE,
@@ -129,6 +131,7 @@ public record RepoWork(
         RemoteFiles remote = RepoWork.this.remote;
         ReadmeTile readme = RepoWork.this.readme;
         YearCommits commits = RepoWork.this.commits;
+        TopCommitters committers = RepoWork.this.committers;
         ChosenLink link = RepoWork.this.link;
         Optional<TextLinks> textLinks = RepoWork.this.textLinks;
         TextSearch textSearch = RepoWork.this.textSearch;
@@ -152,6 +155,7 @@ public record RepoWork(
                     remote,
                     readme,
                     commits,
+                    committers,
                     link,
                     textLinks,
                     textSearch,
@@ -254,6 +258,10 @@ public record RepoWork(
 
     public RepoWork withCommits(YearCommits value) {
         return copy(next -> next.commits = value);
+    }
+
+    public RepoWork withCommitters(TopCommitters value) {
+        return copy(next -> next.committers = value);
     }
 
     public RepoWork withBulk(Dashboard.Bulk value) {

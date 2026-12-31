@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Commit│ ? Remove the topic terminal-ui from octocat/gh-luna?         │       │
-╰───────│                                                              │───────╯
-╭ Files │  enter  confirm    esc  cancel                               │───────╮
-│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │                                                              │       │
+╰───────│  enter  confirm    esc  cancel                               │───────╯
+╭ Files ╰──────────────────────────────────────────────────────────────╯───────╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,9 +9,9 @@
 │ │ Dismissed   Risk is tolerable to this project · by octocat 3d ago        │ │
 │ │                                                                          │ │
 │ │ Dismissal comment                                                        │ │
-╰─│                                                                          │─╯
-╭ │ Only used by the build, never shipped.                                   │─╮
 │ │                                                                          │ │
+╰─│ Only used by the build, never shipped.                                   │─╯
+╭ │                                                                          │─╮
 │ │ Impact                                                                   │ │
 │ │                                                                          │ │
 │ │ Versions of lodash before 4.17.21 are vulnerable to prototype pollution  │ │

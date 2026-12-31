@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics    java · terminal-ui · github                                        │
 │ Commits   asking GitHub                                                      │
+│ Top       asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

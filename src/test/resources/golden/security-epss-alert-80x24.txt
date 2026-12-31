@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ Impact                                                                   │ │
 │ │                                                                          │ │
-╰─│ Versions of lodash before 4.17.21 are vulnerable to prototype pollution  │─╯
-╭ │ through the zipObjectDeep function.                                      │─╮
-│ │                                                                          │ │
+│ │ Versions of lodash before 4.17.21 are vulnerable to prototype pollution  │ │
+╰─│ through the zipObjectDeep function.                                      │─╯
+╭ │                                                                          │─╮
 │ │ Patches                                                                  │ │
 │ │                                                                          │ │
 │ │ Upgrade to 4.17.21.                                                      │ │

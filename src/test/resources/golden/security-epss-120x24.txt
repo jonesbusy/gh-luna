@@ -6,11 +6,11 @@
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
 │ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  4 open                                   │         │
-│         │                                                                                                  │         │
-╰─────────│› ✗ critical lodash             npm      web/package-lock.json       0.4% Prototype pol...   5d   │─────────╯
-╭ Files ──│  ✗ high     minimist           npm      web/package-lock.json      27.2% Prototype pol...   6d   │─────────╮
-│ ⋯ Readin│  ! medium   axios              npm      web/package-lock.json            Prototype pol...   3d   │         │
-│         │  · low      qs                 npm      web/package-lock.json      <0.1% Prototype pol...   4d   │         │
+│ Top     │                                                                                                  │         │
+│         │› ✗ critical lodash             npm      web/package-lock.json       0.4% Prototype pol...   5d   │         │
+╰─────────│  ✗ high     minimist           npm      web/package-lock.json      27.2% Prototype pol...   6d   │─────────╯
+╭ Files ──│  ! medium   axios              npm      web/package-lock.json            Prototype pol...   3d   │─────────╮
+│ ⋯ Readin│  · low      qs                 npm      web/package-lock.json      <0.1% Prototype pol...   4d   │         │
 │         │                                                                                                  │         │
 │         │ #5 · web/package-lock.json · runtime · direct · GHSA-p6mc-m468-83gw · CVE-2020-8203              │         │
 │         │ enter read · / filter · tab kind · o browser · O copy · esc close                                │         │

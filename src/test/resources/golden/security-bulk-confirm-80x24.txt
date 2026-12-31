@@ -9,10 +9,10 @@
 │ Defaul│ ? Dismiss 3 Dependabot alerts of octocat/gh-luna as “Risk    │       │
 │ Topics│ is tolerable to this project”, with the comment “build       │       │
 │ Commit│ tooling only”? #5, #3, #7                                    │       │
-╰───────│ GitHub closes them as dismissed, a few at a time; c lists    │───────╯
-╭ Files │ them and x reopens each.                                     │───────╮
-│ ⋯ Read│                                                              │       │
-│       │  enter  confirm    esc  cancel                               │       │
+│ Top   │ GitHub closes them as dismissed, a few at a time; c lists    │       │
+╰───────│ them and x reopens each.                                     │───────╯
+╭ Files │                                                              │───────╮
+│ ⋯ Read│  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

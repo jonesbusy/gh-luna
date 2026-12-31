@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ ╭ Activity ────────────────────────────────────────────────────────────────╮ │
 │ │ Week  Month  Year  All                                                   │ │
-╰─│ ✗ Cannot read the commits: GitHub answered 500                           │─╯
-╭ │ tab period · ↑↓ scroll · esc close                                       │─╮
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ │ ✗ Cannot read the commits: GitHub answered 500                           │ │
+╰─│ tab period · ↑↓ scroll · esc close                                       │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

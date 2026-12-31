@@ -9,9 +9,9 @@
 │ │  ! medium   pkg1095       npm      Prototype pollution in pkg1095  3mo   │ │
 │ │  ! medium   pkg1094       npm      Prototype pollution in pkg1094  3mo   │ │
 │ │  ! medium   pkg1093       npm      Prototype pollution in pkg1093  3mo   │ │
-╰─│  ! medium   pkg1092       npm      Prototype pollution in pkg1092  3mo   │─╯
-╭ │  ! medium   pkg1091       npm      Prototype pollution in pkg1091  3mo   │─╮
-│ │  ! medium   pkg1090       npm      Prototype pollution in pkg1090  3mo   │ │
+│ │  ! medium   pkg1092       npm      Prototype pollution in pkg1092  3mo   │ │
+╰─│  ! medium   pkg1091       npm      Prototype pollution in pkg1091  3mo   │─╯
+╭ │  ! medium   pkg1090       npm      Prototype pollution in pkg1090  3mo   │─╮
 │ │  ! medium   pkg1089       npm      Prototype pollution in pkg1089  3mo   │ │
 │ │  ! medium   pkg1088       npm      Prototype pollution in pkg1088  3mo   │ │
 │ │  ! medium   pkg1087       npm      Prototype pollution in pkg1087  3mo   │ │

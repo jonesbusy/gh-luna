@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ ╭ Activity ────────────────────────────────────────────────────────────────╮ │
 │ │ Week  Month  Year  All                                                   │ │
-╰─│ ⋯ Asking GitHub to count the commits                                     │─╯
-╭ │ tab period · ↑↓ scroll · esc close                                       │─╮
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ │ ⋯ Asking GitHub to count the commits                                     │ │
+╰─│ tab period · ↑↓ scroll · esc close                                       │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

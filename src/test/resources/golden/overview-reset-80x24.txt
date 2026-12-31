@@ -9,11 +9,11 @@
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Topics│ ? Reset to origin/main, dropping 2 changed files and 1       │       │
 │ Commit│ unpushed commit?                                             │       │
-╰───────│ Untracked files stay. Dropped changes cannot be recovered.   │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Top   │ Untracked files stay. Dropped changes cannot be recovered.   │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │
