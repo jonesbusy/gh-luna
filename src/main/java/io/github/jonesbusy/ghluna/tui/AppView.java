@@ -6854,6 +6854,8 @@ public final class AppView {
                 var discussion = open.work().discussion().get();
                 var hints = KeyMap.discussionHints(discussion);
                 if (discussion.row().isEmpty() && !discussion.edit().active()) {
+                    if (open.work().conversation().isPresent())
+                        return KeyMap.withLinked(hints, false, Optional.of("the answer"));
                     String back = open.work()
                             .returnRepo()
                             .map(AppView::returnLabel)

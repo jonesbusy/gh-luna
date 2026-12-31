@@ -72,6 +72,45 @@ class AgentLinksTest {
     }
 
     @Test
+    void selectedDiscussionOpensAtTheLinkedCommentAndEscRestoresTheAnswer() {
+        String url = "https://github.com/quarkusio/quarkus/discussions/32#discussioncomment-45";
+        AppModel model = answered(url);
+        model.update(Command.NEXT_LINK);
+        assertEquals(new Effect.OpenUrl(url), model.update(Command.OPEN_BROWSER));
+        var load = Effects.find(model.update(Command.OPEN), Effect.LoadDiscussion.class);
+        assertEquals(OTHER, load.repo());
+        assertTrue(hints(model).contains("esc back to the answer"));
+        assertEquals(32, load.number());
+        assertEquals(
+                Optional.of("discussioncomment-45"),
+                model.state().open().work().discussion().orElseThrow().focus());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Optional.of(url), chosen(model));
+    }
+
+    @Test
+    void discussionInTheLinksListOpensOverTheAnswer() {
+        String url = "https://github.com/octocat/gh-luna/discussions/32";
+        AppModel model = answered(url + " and #12");
+        model.update(Command.LINKED);
+        assertEquals(new Effect.OpenUrl(url), model.update(Command.OPEN_BROWSER));
+        assertEquals(
+                32,
+                Effects.find(model.update(Command.OPEN), Effect.LoadDiscussion.class)
+                        .number());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(showing(model).links().list().isEmpty());
+    }
+
+    @Test
+    void shortReferenceResolvedAsDiscussionOpensInLuna() {
+        assertEquals(
+                32,
+                Effects.find(opened(answered("#32"), WorkItem.Kind.DISCUSSION), Effect.LoadDiscussion.class)
+                        .number());
+    }
+
+    @Test
     void theKeysChooseCopyAndLetGoOfALink() {
         AppModel model = answered(ANSWER);
         assertTrue(hints(model).containsAll(List.of("] link", "J links")));

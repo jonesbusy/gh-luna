@@ -267,8 +267,8 @@ Then:
 | `1` – `6` | Overview, pull requests, issues, actions, releases, discussions |
 | `/` / `S` | Filter / sort |
 | `o` / `O` | Open link / copy it |
-| `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens a `#12` in gh-luna |
-| `J` | Pull request or issue: its agent sessions, linked items and mentions, including people. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues and pull requests it links to |
+| `]` / `[` | Choose a link in a comment, release notes, an alert, a Markdown file, the README or an agent's answer; `Enter` opens an issue, pull request or discussion`#12` in gh-luna |
+| `J` | Pull request or issue: its agent sessions, linked items and mentions, including people. Pull requests or issues tab: the agent session on the item. Session or agents screen: what it is about. In a text with links: the issues, pull requests and discussions it links to |
 | `@` | Pull request, issue or discussion: the profile of the author of the entry under the cursor or in the reader |
 | `?` | Help; `/` in it filters the shortcuts |
 | `q` | Quit (asks first; `Ctrl+C` quits at once) |

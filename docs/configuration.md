@@ -168,6 +168,8 @@ GitHub decides whether you can manage a discussion. It exposes no permission fla
 
 Discussion notifications open without marking them read. A missing or ambiguous title becomes the Discussions filter.
 
+Discussion links in agent answers open in gh-luna with Enter or `J` without any extra configuration.
+
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.
 GitHub controls which entries allow reactions and upvotes. `W` changes notifications for the whole discussion,
 including when the cursor is on a reply. Subscribing to an ignored discussion turns notifications back on.

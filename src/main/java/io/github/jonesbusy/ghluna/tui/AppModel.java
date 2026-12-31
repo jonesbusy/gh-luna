@@ -2439,7 +2439,8 @@ public final class AppModel {
     private Effect openTextLink(TextLinks.Row row) {
         if (row.destination().isPresent()) {
             setTextLinks(Optional.empty());
-            if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing) return new Effect.OpenUrl(row.url());
+            if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing)
+                return agents.openDiscussionFromConversation(row.destination().get());
             return jump(row.destination().get());
         }
         if (row.person()) {
@@ -2787,6 +2788,11 @@ public final class AppModel {
         }
         Optional<DiscussionScreen> discussion = discussions.shownDiscussion();
         if (discussion.isPresent()) {
+            if (command == Command.CLOSE_OVERLAY
+                    && state.open().work().conversation().isPresent()) {
+                return agents.backToConversation(
+                        state.open().work().conversation().get());
+            }
             if (command == Command.CLOSE_OVERLAY
                     && discussion.get().row().isEmpty()
                     && state.open().work().returnRepo().isEmpty()) {
