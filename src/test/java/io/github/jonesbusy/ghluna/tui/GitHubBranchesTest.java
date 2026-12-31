@@ -25,7 +25,10 @@ class GitHubBranchesTest {
     private static final BranchClient.BranchPage PAGE = new BranchClient.BranchPage(
             List.of(
                     new Branch("feat/picker", Optional.of(new Branch.Gap(3, 1))),
-                    new Branch("main", Optional.of(new Branch.Gap(0, 0))),
+                    new Branch(
+                            "main",
+                            Optional.of(new Branch.Gap(0, 0)),
+                            Optional.of(new Branch.Protection("main", 2, true, true, true, true, false, false))),
                     new Branch("fix/typo", Optional.of(new Branch.Gap(0, 12))),
                     new Branch("docs/old", Optional.of(new Branch.Gap(0, 0))),
                     new Branch("orphan", Optional.empty())),

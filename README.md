@@ -69,6 +69,7 @@ confirm it.
   See how many commits, contributors, branches and tags a repository has, and since when (`i`), cloned or not, and the
   git config that applies in a clone, its secrets masked (`Tab`). See its commits over time and its top committers (`I`),
   over the last week, month or year, or the whole history.
+  In commit history, press `b` to see which branches have classic protection and inspect the selected rule.
   Discard changes to a file or folder with `Delete` after reviewing the list.
   Amend the last commit with `C` and review the commits a push with lease (`P`) would replace.
   Create a branch, commit the files you mark, push, and open a pull request from it. Without a clone, press `n` on the

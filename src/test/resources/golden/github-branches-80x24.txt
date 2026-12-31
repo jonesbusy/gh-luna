@@ -3,19 +3,19 @@
 │ Path      /work/gh-luna                                                      │
 │ Branch    main, up to date with origin/main                                  │
 │ Changes   none                                                               │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
-│ Fork  ╭ Branches on GitHub ──────────────────────────────────────────╮       │
-│ Defaul│ branch  ▏                                                    │       │
-│ Topics│  feat/picker  3 ahead · 1 behind                             │       │
-│ Commit│› main         default · shown                                │       │
-│ Top   │  fix/typo     12 behind                                      │       │
-╰───────│  docs/old     even with main                                 │───────╯
-╭ Files │  orphan       no shared history                              │───────╮
-│ ▶ src/│ The 100 latest only: type a full name to list another        │       │
-│ README│ enter history · esc back                                     │       │
+╰───────╭ Branches on GitHub ──────────────────────────────────────────╮───────╯
+╭ GitHub│ branch  ▏                                                    │itHub ─╮
+│ Fork  │  feat/picker  3 ahead · 1 behind                             │       │
+│ Defaul│› main         default · protected · shown                    │       │
+│ Topics│  fix/typo     12 behind                                      │       │
+│ Commit│  docs/old     even with main                                 │       │
+│ Top   │  orphan       no shared history                              │       │
+╰───────│ Classic rule · main                                          │───────╯
+╭ Files │ Approvals: 2 + owners · Checks: up to date                   │───────╮
+│ ▶ src/│ Admins: bound · Force push: no · Delete: no                  │       │
+│ README│ The 100 latest only: type a full name to list another        │       │
+│       │ enter history · esc back                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

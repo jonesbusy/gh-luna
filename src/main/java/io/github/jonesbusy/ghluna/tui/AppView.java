@@ -9846,6 +9846,12 @@ public final class AppView {
         } else {
             List<Line> lines = new ArrayList<>();
             List<Branch> shown = branches.shown();
+            Optional<Branch.Protection> rule = branches.selected().flatMap(Branch::protection);
+            boolean protection = comparing.isEmpty()
+                    && shown.stream().anyMatch(b -> b.protection().isPresent());
+            if (protection) {
+                visible = Math.max(1, visible - 3);
+            }
             List<String> tags = branches.shownTags();
             int cursor = branches.clampedCursor();
             int longest = Stream.concat(shown.stream().map(Branch::name), tags.stream())
@@ -9866,11 +9872,30 @@ public final class AppView {
                 } else if (name.equals(branches.defaultBranch())) {
                     spans.add(Span.styled(" default", theme.label()));
                 }
+                if (protection && !tag && shown.get(index).protection().isPresent()) {
+                    spans.add(Span.styled(" · protected", theme.label()));
+                }
                 pickedSide(branches, name)
                         .ifPresent(side -> spans.add(Span.styled(" · " + side, Style.EMPTY.fg(theme.accent()))));
                 lines.add(selectable(spans, index == cursor, inner));
             }
             window(lines, cursor, visible).forEach(row -> rows.add(lineElement(row)));
+            if (protection) {
+                rows.add(lineElement(line(
+                        rule.map(r -> " Classic rule · " + r.pattern()).orElse(" No classic rule reported"),
+                        theme.label())));
+                rows.add(lineElement(line(
+                        rule.map(r -> " Approvals: " + r.approvals() + (r.codeOwners() ? " + owners" : "")
+                                        + " · Checks: " + (r.strict() ? "up to date" : r.checks() ? "required" : "off"))
+                                .orElse(""),
+                        theme.label())));
+                rows.add(lineElement(line(
+                        rule.map(r -> " Admins: " + (r.admins() ? "bound" : "exempt") + " · Force push: "
+                                        + (r.forcePushes() ? "yes" : "no") + " · Delete: "
+                                        + (r.deletions() ? "yes" : "no"))
+                                .orElse(""),
+                        theme.label())));
+            }
             if (comparing.isPresent() && branches.tags().isEmpty()) {
                 rows.add(lineElement(pending("Asking GitHub for the tags")));
             }
