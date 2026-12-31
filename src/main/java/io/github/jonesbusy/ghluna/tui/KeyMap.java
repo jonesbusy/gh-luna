@@ -689,6 +689,22 @@ public final class KeyMap {
         return List.copyOf(hints);
     }
 
+    /** The settings of a repository: space changes the one under the cursor, Enter reviews what changed. */
+    public static List<Hint> settingsHints(boolean editable) {
+        return editable
+                ? List.of(
+                        new Hint("space", "change"),
+                        new Hint("enter", "review"),
+                        new Hint("e", "description"),
+                        new Hint("↑↓", "move"),
+                        new Hint("esc", "close"))
+                : List.of(new Hint("↑↓", "move"), new Hint("esc", "close"));
+    }
+
+    /** The description typed in the settings: Enter keeps it for the review, Esc drops it. */
+    public static final List<Hint> SETTINGS_DESCRIPTION_HINTS =
+            List.of(new Hint("←→", "move"), new Hint("enter", "keep"), new Hint("esc", "cancel"));
+
     /** The new pull request form: Tab goes through its fields, ← → switch the target on its row. */
     public static final List<Hint> NEW_PULL_HINTS = List.of(
             new Hint("ctrl+s", "done"),
@@ -1871,7 +1887,8 @@ public final class KeyMap {
                 hints.add(new Hint("l", "history"));
             }
             hints.add(new Hint("T", "tags"));
-            // Changes are what a stash takes: E and Y, the remotes and worktrees, and L, the topics, are in the help
+            // Changes are what a stash takes: E and Y, the remotes and worktrees, and L and the comma, the topics and
+            // the settings, are in the help
             if (git.commit() && files) {
                 hints.add(new Hint("z", "stash"));
             }
@@ -2620,6 +2637,7 @@ public final class KeyMap {
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
                             new Hint("o O ] l T", "GitHub, copy, a link, history, tags"),
                             new Hint("L", "Overview: the repository's topics"),
+                            new Hint(",", "Overview: settings (description, merging)"),
                             new Hint("$", "Security alerts; x dismisses, O copies link"),
                             new Hint("y", "Copy a commit's hash or an alert's id"),
                             new Hint("i", "Overview: git details; assign yourself"),
@@ -2831,6 +2849,9 @@ public final class KeyMap {
         }
         if (event.isChar('$')) {
             return Command.SECURITY;
+        }
+        if (event.isChar(',')) {
+            return Command.SETTINGS;
         }
         if (event.isChar('p')) {
             return Command.SHOW_PICKER;

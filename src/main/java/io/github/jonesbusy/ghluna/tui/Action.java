@@ -80,6 +80,8 @@ public sealed interface Action {
         WATCH,
         /** $: the security alerts of the repository, from any of its tabs. */
         SECURITY,
+        /** The comma: on the overview, the settings of the repository: its description and how pull requests merge. */
+        SETTINGS,
         /** *: stars the repository on its overview, or unstars it. */
         STAR,
         /** g: the Copilot popup on a pull request, to ask Copilot for a review; on the overview, search the files; in a history, the graph. */

@@ -46,6 +46,7 @@ import io.github.jonesbusy.ghluna.github.CheckRollup;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
+import io.github.jonesbusy.ghluna.github.CommitText;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.Family;
@@ -61,6 +62,7 @@ import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.github.LinkedBranch;
 import io.github.jonesbusy.ghluna.github.Lock;
 import io.github.jonesbusy.ghluna.github.LockReason;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.Notification;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.PullDetail;
@@ -72,6 +74,7 @@ import io.github.jonesbusy.ghluna.github.Release;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.github.RepoSettings;
 import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.ReviewEvent;
 import io.github.jonesbusy.ghluna.github.ReviewThread;
@@ -444,6 +447,8 @@ public final class AppView {
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
                         case RepoPopup.Topics topics ->
                             topicsDialog(topics, state.open().repo(), width, height);
+                        case RepoPopup.Settings settings ->
+                            settingsDialog(settings, state.open().repo(), width, height);
                         case RepoPopup.FindFile find -> findFileDialog(find, width, height);
                         case RepoPopup.Search search -> searchDialog(search, width, height);
                         case RepoPopup.NewTag tag -> newTagDialog(tag, state.open(), width, height);
@@ -6529,6 +6534,7 @@ public final class AppView {
                     }
                     yield KeyMap.topicHints(topics.onNew(), topics.selected().isPresent());
                 }
+                case RepoPopup.Settings settings -> settingsHints(settings);
                 case RepoPopup.CommitCompose compose -> {
                     if (compose.proposed()) {
                         yield KeyMap.CONFIRM_HINTS;
@@ -8144,6 +8150,10 @@ public final class AppView {
                     && topics.proposed().isPresent()) {
                 question.add(questionLine(
                         topicQuestion(open.repo(), topics.proposed().get())));
+            } else if (work.popup().orElse(null) instanceof RepoPopup.Settings settings && settings.proposed()) {
+                question.add(
+                        questionLine("Change the settings of " + open.repo().fullName() + "?"));
+                question.addAll(settingsChanges(settings.changes()));
             } else if (work.popup().orElse(null) instanceof RepoPopup.PushTarget target
                     && target.tag().isPresent()
                     && target.chosen().isPresent()) {
@@ -10234,6 +10244,164 @@ public final class AppView {
         return change.add()
                 ? "Add the topic " + change.topic() + " to " + repo.fullName() + "?"
                 : "Remove the topic " + change.topic() + " from " + repo.fullName() + "?";
+    }
+
+    private static List<KeyMap.Hint> settingsHints(RepoPopup.Settings settings) {
+        if (settings.proposed()) {
+            return KeyMap.CONFIRM_HINTS;
+        }
+        if (settings.running().isPresent()) {
+            return List.of(new KeyMap.Hint("q", "quit"));
+        }
+        if (settings.saved().isEmpty()) {
+            return List.of(new KeyMap.Hint("esc", "close"));
+        }
+        return settings.editing().isPresent()
+                ? KeyMap.SETTINGS_DESCRIPTION_HINTS
+                : KeyMap.settingsHints(settings.editable());
+    }
+
+    /** Columns before the value of a setting: the marker, the mark of a change, and the longest name of a value. */
+    private static final int SETTING_VALUE = 17;
+
+    /**
+     * The settings of the repository: the description, then a checkbox for each merge setting, with the commit message
+     * of a method under it. A setting changed and not sent yet has a {@code *}.
+     */
+    private Element settingsDialog(RepoPopup.Settings settings, RepoRef repo, int width, int height) {
+        int inner = Math.min(readerTextWidth(width), 72);
+        List<Line> below = new ArrayList<>();
+        settings.failure()
+                .ifPresent(message -> wrap(failure(message), inner - 1).forEach(row -> below.add(padded(row))));
+        settings.saved()
+                .filter(saved -> saved.merge().isEmpty())
+                .ifPresent(_ -> below.add(
+                        line(fit(" GitHub shows the merge settings to who can push only", inner), theme.label())));
+        settings.saved()
+                .filter(_ -> !settings.editable())
+                .ifPresent(saved -> below.add(line(
+                        saved.archived()
+                                ? " Read-only: the repository is archived"
+                                : " Read-only: only its admins change the settings",
+                        theme.label())));
+        if (settings.saved().isEmpty() && settings.failure().isEmpty()) {
+            below.add(padded(pending("Asking GitHub for the settings")));
+        }
+        if (settings.running().isPresent()) {
+            below.add(padded(pending("Changing the settings")));
+        }
+        if (settings.discarding()) {
+            below.add(warningLine("Esc again drops your changes; enter reviews them"));
+        }
+        settings.note().ifPresent(note -> wrap(noteLine(note), inner - 1).forEach(row -> below.add(padded(row))));
+        below.add(Line.empty());
+        below.add(settingsKeys(settings, inner));
+
+        List<Line> lines = new ArrayList<>();
+        List<RepoPopup.Settings.Row> rows = settings.rows();
+        RepoSettings.Changes changes = settings.changes();
+        for (int index = 0; index < rows.size(); index++) {
+            boolean selected = index == settings.clampedCursor();
+            lines.add(settingRow(settings, rows.get(index), changes, selected, inner));
+        }
+        int visible = Math.max(1, height - 4 - below.size());
+        List<Element> elements = new ArrayList<>();
+        window(lines, settings.clampedCursor(), visible).forEach(row -> elements.add(lineElement(row)));
+        below.forEach(row -> elements.add(lineElement(row)));
+        return listDialog(" Settings of " + repo.fullName() + " ", elements, inner, width, height);
+    }
+
+    private Line settingRow(
+            RepoPopup.Settings settings,
+            RepoPopup.Settings.Row row,
+            RepoSettings.Changes changes,
+            boolean selected,
+            int inner) {
+        RepoSettings draft = settings.draft().orElseThrow();
+        boolean changed = switch (row) {
+            case RepoPopup.Settings.Row.Description _ -> changes.description().isPresent();
+            case RepoPopup.Settings.Row.Toggle toggle -> changes.flags().containsKey(toggle.flag());
+            case RepoPopup.Settings.Row.Message message ->
+                changes.messages().stream().anyMatch(text -> text.method() == message.method());
+        };
+        int room = inner - SETTING_VALUE;
+        List<Span> spans = new ArrayList<>();
+        spans.add(marker(selected));
+        spans.add(Span.styled(
+                changed ? "* " : "  ", Style.EMPTY.fg(theme.warning()).bold()));
+        switch (row) {
+            case RepoPopup.Settings.Row.Description _ -> {
+                spans.add(Span.raw(pad("Description", SETTING_VALUE - 4)));
+                if (settings.editing().isPresent()) {
+                    spans.addAll(cursorLine("", settings.editing().get(), room).spans());
+                    // Its own cursor shows where the keys go: the highlight of the row would hide it
+                    return Line.from(spans);
+                }
+                spans.add(
+                        draft.description().isEmpty()
+                                ? Span.styled("none", theme.label())
+                                : Span.raw(fit(draft.description(), room)));
+            }
+            case RepoPopup.Settings.Row.Toggle toggle -> {
+                boolean on = draft.merge().orElseThrow().on().contains(toggle.flag());
+                spans.add(Span.styled(on ? "[x] " : "[ ] ", Style.EMPTY.bold()));
+                spans.add(Span.raw(toggle.flag().label()));
+            }
+            case RepoPopup.Settings.Row.Message message -> {
+                RepoSettings.Merge merge = draft.merge().orElseThrow();
+                spans.add(Span.styled(pad("    Message", SETTING_VALUE - 4), theme.label()));
+                spans.add(
+                        merge.allows(message.method())
+                                ? Span.raw(Optional.ofNullable(merge.messages().get(message.method()))
+                                        .map(CommitText::label)
+                                        .orElse("unknown"))
+                                : Span.styled("not allowed", theme.label()));
+            }
+        }
+        return selectable(spans, selected, inner);
+    }
+
+    /** The keys of the settings, the same as in the status bar, the first ones when the popup is narrow. */
+    private Line settingsKeys(RepoPopup.Settings settings, int inner) {
+        List<KeyMap.Hint> hints = new ArrayList<>(settingsHints(settings));
+        // The arrows, then e, which space on the description does too, leave a narrow popup first
+        for (String spare : List.of("↑↓", "e")) {
+            int taken = hints.stream()
+                    .mapToInt(hint -> CharWidth.of(hint.key()) + CharWidth.of(hint.label()) + 6)
+                    .sum();
+            if (taken > inner) {
+                hints.removeIf(hint -> hint.key().equals(spare));
+            }
+        }
+        List<Span> spans = new ArrayList<>();
+        for (KeyMap.Hint hint : hints) {
+            spans.add(Span.styled(" " + hint.key() + " ", theme.keyChip()));
+            spans.add(Span.styled(" " + hint.label() + "   ", theme.keyLabel()));
+        }
+        return padded(Line.from(spans));
+    }
+
+    /** What the confirmation says of each change, a line each. */
+    private List<Line> settingsChanges(RepoSettings.Changes changes) {
+        List<Line> lines = new ArrayList<>();
+        // The user has just typed it: its start is enough, so the keys stay in view in a short terminal
+        changes.description()
+                .ifPresent(text -> lines.add(line(
+                        text.isEmpty()
+                                ? "Remove the description"
+                                : "Description: \u201c" + fit(text, 60).stripTrailing() + "\u201d",
+                        theme.label())));
+        for (RepoSettings.Flag flag : RepoSettings.Flag.values()) {
+            if (changes.flags().containsKey(flag)) {
+                lines.add(line(flag.label() + ": " + (changes.flags().get(flag) ? "on" : "off"), theme.label()));
+            }
+        }
+        for (CommitText text : changes.messages()) {
+            lines.add(line(
+                    (text.method() == MergeMethod.SQUASH ? "Squash" : "Merge") + " commit message: " + text.label(),
+                    theme.label()));
+        }
+        return lines;
     }
 
     /** Where a tag of the clone stands on the remote, with a symbol so it reads without colour. */

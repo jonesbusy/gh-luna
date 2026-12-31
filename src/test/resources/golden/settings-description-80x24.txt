@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰─╭ Settings of octocat/gh-luna ─────────────────────────────────────────────╮─╯
+╭ │›   Description  A read-only terminal UI for GitHub                       │─╮
+│ │    [x] Allow merge commits                                               │ │
+│ │        Message  Default message                                          │ │
+│ │    [x] Allow squash merging                                              │ │
+│ │        Message  Default message                                          │ │
+╰─│    [x] Allow rebase merging                                              │─╯
+╭ │    [ ] Allow auto-merge                                                  │─╮
+│ │    [ ] Always suggest updating branches                                  │ │
+│ │    [ ] Delete head branches after a merge                                │ │
+│ │                                                                          │ │
+│ │  ←→  move    enter  keep    esc  cancel                                  │ │
+│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  ←→  move  enter  keep  esc  cancel                                    ✓ 13:00

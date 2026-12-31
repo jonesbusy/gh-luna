@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -286,5 +287,87 @@ class RepoWritesTest {
         assertEquals(
                 "GitHub refused to change the topics of jenkinsci/plugin: it needs admin rights on the repository",
                 refused.getMessage());
+    }
+
+    private static final String SETTINGS = """
+            {"description":"A plugin","archived":false,"permissions":{"admin":true},
+             "allow_merge_commit":true,"allow_squash_merge":true,"allow_rebase_merge":false,"allow_auto_merge":true,
+             "allow_update_branch":false,"delete_branch_on_merge":false,
+             "merge_commit_title":"MERGE_MESSAGE","merge_commit_message":"PR_TITLE",
+             "squash_merge_commit_title":"PR_TITLE","squash_merge_commit_message":"PR_BODY"}""";
+
+    @Test
+    void theSettingsAreReadFromTheRepository() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin", SETTINGS);
+        assertEquals(
+                new RepoSettings(
+                        "A plugin",
+                        Optional.of(new RepoSettings.Merge(
+                                Set.of(
+                                        RepoSettings.Flag.MERGE_COMMITS,
+                                        RepoSettings.Flag.SQUASH,
+                                        RepoSettings.Flag.AUTO_MERGE),
+                                Map.of(
+                                        MergeMethod.MERGE,
+                                        CommitText.MERGE_DEFAULT,
+                                        MergeMethod.SQUASH,
+                                        CommitText.SQUASH_DESCRIPTION))),
+                        true,
+                        false),
+                client().settings(UPSTREAM));
+    }
+
+    @Test
+    void theMergeSettingsAreUnknownToAUserWhoCannotPush() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin", "{\"description\":null,\"permissions\":{\"admin\":false}}");
+        assertEquals(new RepoSettings("", Optional.empty(), false, false), client().settings(UPSTREAM));
+    }
+
+    @Test
+    void onlyTheSettingsThatChangedAreSent() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin", SETTINGS);
+        replies.put("PATCH /repos/jenkinsci/plugin", SETTINGS);
+        RepoSettings before = client().settings(UPSTREAM);
+        RepoSettings after = before.withDescription("Better")
+                .toggled(RepoSettings.Flag.MERGE_COMMITS)
+                .toggled(RepoSettings.Flag.DELETE_BRANCH)
+                .withNextMessage(MergeMethod.SQUASH);
+
+        assertEquals(before, client().changeSettings(UPSTREAM, after.since(before)), "GitHub's answer is what counts");
+
+        assertEquals(
+                "{\"description\":\"Better\",\"allow_merge_commit\":false,\"delete_branch_on_merge\":true,"
+                        + "\"squash_merge_commit_title\":\"COMMIT_OR_PR_TITLE\","
+                        + "\"squash_merge_commit_message\":\"COMMIT_MESSAGES\"}",
+                bodies.getLast());
+    }
+
+    @Test
+    void theMessageOfAMethodNoLongerAllowedIsNotSent() throws IOException {
+        replies.put("GET /repos/jenkinsci/plugin", SETTINGS);
+        RepoSettings before = client().settings(UPSTREAM);
+        RepoSettings.Changes changes = before.withNextMessage(MergeMethod.SQUASH)
+                .toggled(RepoSettings.Flag.SQUASH)
+                .since(before);
+        assertEquals(List.of(), changes.messages());
+        assertEquals(Map.of(RepoSettings.Flag.SQUASH, false), changes.flags());
+        assertTrue(before.toggled(RepoSettings.Flag.SQUASH)
+                .toggled(RepoSettings.Flag.SQUASH)
+                .since(before)
+                .isEmpty());
+    }
+
+    @Test
+    void refusedSettingsSayTheyNeedAdminRights() {
+        replies.put("PATCH /repos/jenkinsci/plugin", "{\"message\":\"Must have admin rights to Repository.\"}");
+        statuses.put("PATCH /repos/jenkinsci/plugin", 403);
+        RepoSettings.Changes changes = new RepoSettings.Changes(Optional.of(""), Map.of(), List.of());
+
+        IOException refused = assertThrows(IOException.class, () -> client().changeSettings(UPSTREAM, changes));
+
+        assertEquals(
+                "GitHub refused to change the settings of jenkinsci/plugin: it needs admin rights on the repository",
+                refused.getMessage());
+        assertEquals("{\"description\":\"\"}", bodies.getLast());
     }
 }

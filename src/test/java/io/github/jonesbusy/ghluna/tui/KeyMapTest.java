@@ -487,6 +487,18 @@ class KeyMapTest {
     }
 
     @Test
+    void theSettingsKeyIsInTheHelpAndTypedAsText() {
+        assertEquals(Command.SETTINGS, KeyMap.actionFor(KeyEvent.ofChar(','), KeyMap.Mode.BROWSE));
+        assertEquals(new Action.Type(','), KeyMap.actionFor(KeyEvent.ofChar(','), KeyMap.Mode.EDIT));
+        assertEquals(
+                List.of(","),
+                KeyMap.matching("settings").stream()
+                        .flatMap(section -> section.hints().stream())
+                        .map(KeyMap.Hint::key)
+                        .toList());
+    }
+
+    @Test
     void theTopicsKeyIsInTheHelpAndNotInTheBar() {
         assertEquals(Command.EDIT_LABELS, KeyMap.actionFor(KeyEvent.ofChar('L'), KeyMap.Mode.BROWSE));
         assertTrue(KeyMap.repositoryTabHints(Section.OVERVIEW, Optional.empty(), false, false, "repos").stream()

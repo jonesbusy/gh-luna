@@ -33,7 +33,9 @@
   unarchiving (`PATCH /repos/{repo}` with `archived`, `RepoInfoClient.setArchived`), changing visibility (`PATCH
   /repos/{repo}` with `visibility`, `RepoInfoClient.setVisibility`), adding or removing one topic (`PUT
   /repos/{repo}/topics` in `RepoInfoClient.changeTopic`, after it reads the topics again with `GET .../topics`: GitHub
-  only replaces the whole list, so a topic changed meanwhile is kept), starring and unstarring (`PUT` or `DELETE
+  only replaces the whole list, so a topic changed meanwhile is kept), changing the settings (`PATCH /repos/{repo}` in
+  `RepoInfoClient.changeSettings`, with `RepoSettings.since` only: the fields that differ from what was read, a commit
+  title always with its message, and never the message of a method that is off, which GitHub refuses), starring and unstarring (`PUT` or `DELETE
   /user/starred/{owner}/{repo}` in `RepoInfoClient.star`, the `*` proposal on the overview, or the list's bulk
   `RepoAction.Change.STAR` and `UNSTAR`), and on a
   pull request, approve (`POST .../pulls/{n}/reviews`), withdraw the user's review (`PUT

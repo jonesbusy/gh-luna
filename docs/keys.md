@@ -139,6 +139,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 | `A` | Overview, cloned or not: the repository's activity on the [feed](features.md#feed). `Esc` comes back to the overview. On a pull request, withdraw your review |
 | `i` | Overview, cloned or not: show the git details, the number of commits, contributors, branches and tags, the first and the latest commit, the hash algorithm, and the size of a clone. In a clone, `Tab` lists the git config that applies: `/` filters it, `y` copies the setting under the cursor (secrets stay masked). `Esc` closes |
 | `I` | Overview, cloned or not: the [commit activity](features.md#commit-activity), a graph of the commits over time and the top committers. `Tab` and `Shift+Tab` change the period (last week, last month, last year, all), `↑` `↓`, `PgUp` `PgDn`, `Home` `End` scroll the people, `r` counts again, `Esc` closes |
+| `,` | Overview: the repository's [settings](features.md#repositories): its description and how its pull requests merge. `space` changes the one under the cursor, `e` edits the description, `Enter` reviews the changes and `Enter` again sends them |
 | `L` | Overview: the repository's topics. Type a name to add it, `Delete` removes the topic under the cursor, each after a confirmation. Elsewhere, as `l` |
 | `c` | Commit history (`l`): compare its branch with a base, a branch or a tag picked from GitHub's (type to filter). In the comparison, `c` picks the base again, `b` the head, `s` swaps them, `v` shows the diff of the whole comparison, `Enter` the diff of one commit, `o` opens it on GitHub. In the diff of one commit (from the history, a comparison, or blame without a clone): comment on the line under the cursor, or on the whole commit when the cursor is on no line (Markdown; `Ctrl+S` proposes it, `Enter` posts it); on one of your own comments, `e` edits it and `Delete` proposes deleting it |
 | `s` | Overview of a fork: sync the fork's default branch from upstream on GitHub. Repository list: sync the marked forks, or the one under the cursor |
@@ -224,6 +225,8 @@ browser either: `o` does.
   then confirms the dismissal.
 - **Topics (`L` on the overview):** on a typed name the repository lacks, propose adding it as a topic. The change
   waits for `Enter` in the confirmation (`Esc` clears the filter, then closes).
+- **Settings (`,` on the overview):** review the changes, then send them from the confirmation. While the description is
+  typed, keep it for that review.
 - **Overview of a clone:** open or close the folder under the cursor, or show the file (`←` `→` shift long lines, `e`
   opens it in your editor). In the diff of the clone (`v`), on a line of a patch: show the file at that line (`Esc`
   goes back to the diff). In the file finder (`/`), show the file under the cursor; in the text search (`g`), search

@@ -21,14 +21,17 @@ import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitComment;
+import io.github.jonesbusy.ghluna.github.CommitText;
 import io.github.jonesbusy.ghluna.github.Comparison;
 import io.github.jonesbusy.ghluna.github.DiscussionCategory;
 import io.github.jonesbusy.ghluna.github.DiscussionClient.Destination;
 import io.github.jonesbusy.ghluna.github.IssueDraft;
 import io.github.jonesbusy.ghluna.github.IssueTemplate;
 import io.github.jonesbusy.ghluna.github.IssueTemplates;
+import io.github.jonesbusy.ghluna.github.MergeMethod;
 import io.github.jonesbusy.ghluna.github.PullClient;
 import io.github.jonesbusy.ghluna.github.Release;
+import io.github.jonesbusy.ghluna.github.RepoSettings;
 import io.github.jonesbusy.ghluna.github.RunApproval;
 import io.github.jonesbusy.ghluna.github.RunArtifact;
 import io.github.jonesbusy.ghluna.github.RunJob;
@@ -59,6 +62,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -68,7 +72,7 @@ import java.util.stream.Stream;
  * A popup over a repository tab: the branch picker, the file viewer, the diff of the clone, the commits of a branch or
  * the branches on GitHub over the overview, the new issue popup over the
  * issues tab, the workflow picker, a run, the run-workflow form, the approval of a held run and the re-run of a job over
- * the actions tab, a release over the releases tab, or the tags, a new tag, the topics, the file finder
+ * the actions tab, a release over the releases tab, or the tags, a new tag, the topics, the settings, the file finder
  * and the text search over the overview, or the security alerts over any tab. One at a time.
  */
 public sealed interface RepoPopup
@@ -91,6 +95,7 @@ public sealed interface RepoPopup
                 RepoPopup.GitHubBranches,
                 RepoPopup.Tags,
                 RepoPopup.Topics,
+                RepoPopup.Settings,
                 RepoPopup.NewTag,
                 RepoPopup.ReleaseBase,
                 RepoPopup.ReleasePage,
@@ -3031,6 +3036,188 @@ public sealed interface RepoPopup
                     Optional.of(AppState.OpenRepo.Note.refused(message)),
                     Optional.empty(),
                     Optional.empty());
+        }
+    }
+
+    /**
+     * The settings of the repository, opened with the comma on the overview and read again each time. Space changes the
+     * one under the cursor, and nothing leaves the popup until Enter reviews what changed and Enter in the confirmation
+     * sends it. Once GitHub has it, the popup shows the settings it then has.
+     *
+     * @param saved the settings GitHub has; empty while they are asked
+     * @param draft the same settings with the user's changes
+     * @param editing the description being typed
+     * @param discarding whether Esc asked once before dropping the changes
+     * @param failure why the settings could not be read
+     * @param note what the last change reported, or why something was refused
+     * @param proposed whether the confirmation waits for Enter
+     * @param running the request of the change once Enter confirmed it
+     */
+    record Settings(
+            long requestId,
+            Optional<RepoSettings> saved,
+            Optional<RepoSettings> draft,
+            int cursor,
+            Optional<PullPopup.Title> editing,
+            boolean discarding,
+            Optional<String> failure,
+            Optional<AppState.OpenRepo.Note> note,
+            boolean proposed,
+            Optional<Long> running)
+            implements RepoPopup {
+
+        /** A line of the popup the cursor can be on. */
+        public sealed interface Row {
+            record Description() implements Row {}
+
+            record Toggle(RepoSettings.Flag flag) implements Row {}
+
+            /** The commit message a merge method proposes, under the setting that allows the method. */
+            record Message(MergeMethod method) implements Row {}
+        }
+
+        static Settings loading(long requestId) {
+            return new Settings(
+                    requestId,
+                    Optional.empty(),
+                    Optional.empty(),
+                    0,
+                    Optional.empty(),
+                    false,
+                    Optional.empty(),
+                    Optional.empty(),
+                    false,
+                    Optional.empty());
+        }
+
+        /** The description, then the merge settings when GitHub gave them; none until the settings are read. */
+        public List<Row> rows() {
+            if (draft.isEmpty()) {
+                return List.of();
+            }
+            List<Row> rows = new ArrayList<>();
+            rows.add(new Row.Description());
+            if (draft.get().merge().isPresent()) {
+                for (RepoSettings.Flag flag : RepoSettings.Flag.values()) {
+                    rows.add(new Row.Toggle(flag));
+                    flag.method()
+                            .filter(method -> !CommitText.of(method).isEmpty())
+                            .ifPresent(method -> rows.add(new Row.Message(method)));
+                }
+            }
+            return List.copyOf(rows);
+        }
+
+        public int clampedCursor() {
+            return Clamp.index(cursor, rows().size());
+        }
+
+        public Optional<Row> selected() {
+            List<Row> rows = rows();
+            return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(clampedCursor()));
+        }
+
+        /** Whether the user may change the settings: GitHub refuses it without the role, and on an archived one. */
+        public boolean editable() {
+            return saved.filter(settings -> settings.editable() && !settings.archived())
+                    .isPresent();
+        }
+
+        /** What the user changed and GitHub does not have yet. */
+        public RepoSettings.Changes changes() {
+            return saved.isEmpty() || draft.isEmpty()
+                    ? new RepoSettings.Changes(Optional.empty(), Map.of(), List.of())
+                    : draft.get().since(saved.get());
+        }
+
+        /** A copy to change by name, so no two components can be swapped. */
+        private final class Copy {
+            Optional<RepoSettings> saved = Settings.this.saved;
+            Optional<RepoSettings> draft = Settings.this.draft;
+            int cursor = Settings.this.cursor;
+            Optional<PullPopup.Title> editing = Settings.this.editing;
+            boolean discarding;
+            Optional<String> failure = Settings.this.failure;
+            Optional<AppState.OpenRepo.Note> note = Optional.empty();
+            boolean proposed = Settings.this.proposed;
+            Optional<Long> running = Settings.this.running;
+
+            Settings made() {
+                return new Settings(
+                        requestId, saved, draft, cursor, editing, discarding, failure, note, proposed, running);
+            }
+        }
+
+        /** The note and the question of Esc are about the last key: any change drops them. */
+        private Settings copy(Consumer<Copy> change) {
+            Copy copy = new Copy();
+            change.accept(copy);
+            return copy.made();
+        }
+
+        Settings withSettings(RepoSettings value) {
+            return copy(next -> {
+                next.saved = Optional.of(value);
+                next.draft = Optional.of(value);
+                next.failure = Optional.empty();
+            });
+        }
+
+        Settings withFailure(String message) {
+            return copy(next -> next.failure = Optional.of(message));
+        }
+
+        Settings withDraft(RepoSettings value) {
+            return copy(next -> next.draft = Optional.of(value));
+        }
+
+        Settings withNote(AppState.OpenRepo.Note value) {
+            return copy(next -> next.note = Optional.of(value));
+        }
+
+        Settings moved(int delta) {
+            return copy(next -> next.cursor = Clamp.index(clampedCursor() + delta, rows().size()));
+        }
+
+        /** The description typed, on its row, or no longer. */
+        Settings withEditing(Optional<PullPopup.Title> value) {
+            return copy(next -> {
+                next.editing = value;
+                next.cursor = 0;
+            });
+        }
+
+        Settings askingToDiscard() {
+            return copy(next -> next.discarding = true);
+        }
+
+        Settings proposing(boolean value) {
+            return copy(next -> next.proposed = value);
+        }
+
+        Settings started(long id) {
+            return copy(next -> {
+                next.proposed = false;
+                next.running = Optional.of(id);
+            });
+        }
+
+        /** GitHub has the changes, and these settings. */
+        Settings changed(RepoSettings value, String message) {
+            return copy(next -> {
+                next.saved = Optional.of(value);
+                next.draft = Optional.of(value);
+                next.running = Optional.empty();
+                next.note = Optional.of(new AppState.OpenRepo.Note(true, message));
+            });
+        }
+
+        /** GitHub refused the changes: they stay in the popup, with its reason. */
+        Settings refused(String message) {
+            return copy(next -> {
+                next.running = Optional.empty();
+                next.note = Optional.of(AppState.OpenRepo.Note.refused(message));
+            });
         }
     }
 

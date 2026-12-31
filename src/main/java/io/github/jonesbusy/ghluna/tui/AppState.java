@@ -538,6 +538,10 @@ public record AppState(
         if (repoPopup().orElse(null) instanceof RepoPopup.Commit commit && commit.writing()) {
             return true;
         }
+        if (repoPopup().orElse(null) instanceof RepoPopup.Settings settings
+                && settings.editing().isPresent()) {
+            return true;
+        }
         if (repoPopup().orElse(null) instanceof RepoPopup.NewTag tag && tag.writing()) {
             return true;
         }

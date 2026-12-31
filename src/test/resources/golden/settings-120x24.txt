@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents              v1.2.3
+╭ Local clone ─────────────────────────────────────────────╮╭ GitHub ──────────────────────────── watch asking GitHub ─╮
+│ Path      /work/gh-luna                                  ││ Fork      not a fork                                     │
+│ Branch    main, up to date with origin/main              ││ Default   main                                           │
+│ Changes   none                                           ││ Topics    java                                           │
+╰─────────────────────╭ Settings of octocat/gh-luna ─────────────────────────────────────────────╮                     │
+╭ Commits ────────────│    Description  A read-only terminal UI for GitHub                       │                     │
+│ asking GitHub       │    [x] Allow merge commits                                               │                     │
+│                     │        Message  Default message                                          │                     │
+╰─────────────────────│  * [ ] Allow squash merging                                              │─────────────────────╯
+╭ Files 2 ────────────│        Message  not allowed                                              │─────────────────────╮
+│ ▶ src/              │    [x] Allow rebase merging                                              │                     │
+│ README.md           │    [ ] Allow auto-merge                                                  │                     │
+│                     │    [ ] Always suggest updating branches                                  │                     │
+│                     │› * [x] Delete head branches after a merge                                │                     │
+│                     │                                                                          │                     │
+│                     │  space  change    enter  review    e  description    esc  close          │                     │
+│                     ╰──────────────────────────────────────────────────────────────────────────╯                     │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+│                                              ││                                                                      │
+╰──────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  space  change  enter  review  e  description  ↑↓  move  esc  close                                            ✓ 13:00

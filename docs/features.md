@@ -398,6 +398,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   confirmation that names the topic, then the popup and the overview show the topics GitHub has. A name GitHub would
   refuse (anything but lowercase letters, digits and hyphens, up to 50) is not offered. GitHub lets only the
   repository's admins change its topics: a refusal is shown as it words it. `Esc` clears the filter, then closes.
+- **Settings:** `,` on the overview opens the settings of the repository, read again from GitHub: its description, the
+  merge methods it allows (merge commits, squash, rebase), the commit message each of the first two proposes, auto-merge,
+  whether GitHub always suggests updating a branch behind its base, and whether it deletes head branches after a merge.
+  `space` switches the setting under the cursor or takes the next message, and `e` edits the description (up to 350
+  characters, empty to remove it). A `*` marks what changed. Nothing is sent until `Enter` reviews the changes and
+  `Enter` again confirms them, and then only those changes are, so a setting someone else changed meanwhile is kept.
+  At least one merge method stays allowed, and the message of a method that is off cannot change. GitHub shows the
+  merge settings only to who can push, and lets only who administers the repository change them: for anyone else, and
+  on an archived repository, the popup is read-only. `Esc` asks once before it drops changes not sent.
 - **Files on GitHub:** the overview of a repository that is not cloned shows the files of the default branch, or of
   the branch picked with `b`, as a tree read from GitHub: the arrows move and open folders as in a clone. The root and the
   README show first, and the folders fill in behind them: the tile says *reading more* until then, and so does `/`. The
@@ -2144,7 +2153,10 @@ The full list of writes:
   unarchive, make public or private (once you type the name or the count). Up to 20 at once. Star or unstar the
   repository on screen, or up to 20 from the list (`PUT` or `DELETE /user/starred/{owner}/{repo}`). Add or remove one topic
   of the repository on screen (`PUT /repos/{repo}/topics`, with the topics read again just before, so a change made
-  meanwhile by someone else is kept).
+  meanwhile by someone else is kept). Change the settings of the repository on screen (`PATCH /repos/{repo}`, with only
+  the ones you changed among `description`, `allow_merge_commit`, `allow_squash_merge`, `allow_rebase_merge`,
+  `allow_auto_merge`, `allow_update_branch`, `delete_branch_on_merge`, `merge_commit_title` with `merge_commit_message`,
+  and `squash_merge_commit_title` with `squash_merge_commit_message`).
 - **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself)
   or between two branches of the same repository on GitHub without a clone, approve, withdraw your review (dismiss your latest approval or change request, and after an approval
   request your own review again), merge with the method you choose (as an admin or a bypass actor when branch protection
