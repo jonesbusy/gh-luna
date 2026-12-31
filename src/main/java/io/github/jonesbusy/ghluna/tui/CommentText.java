@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * A comment body laid out for the terminal: the basic Markdown GitHub comments use, turned into plain lines wrapped to a
@@ -314,7 +315,7 @@ public final class CommentText {
 
     private static final Pattern EMPHASIS = Pattern.compile("(\\*\\*|__)(\\S(?:.*?\\S)?)\\1");
 
-    /** The address of a link or an image, or one written bare: a tilde in it strikes nothing. */
+    /** The address of a link or an image, or one written bare: a tilde in it strikes nothing, nor is an emoji read. */
     private static final Pattern ADDRESS =
             Pattern.compile("]\\([^)]{0,2000}\\)|https?://[^\\s<>()\\[\\]]*[^\\s<>()\\[\\].,;:!?'\"~]");
 
@@ -1064,7 +1065,7 @@ public final class CommentText {
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
     static Marked marked(String line, Links links) {
-        String ticked = EMPHASIS.matcher(htmlImages(HtmlInline.apply(HtmlInline.strip(line), links)))
+        String ticked = EMPHASIS.matcher(emoji(htmlImages(HtmlInline.apply(HtmlInline.strip(line), links))))
                 .replaceAll("$2");
         BitSet code = new BitSet();
         String text = unticked(strikes(ticked), code);
@@ -1106,6 +1107,26 @@ public final class CommentText {
         return struck(out.toString(), marks);
     }
 
+    /** The text with its emoji shortcodes read, but those of a code span or an address, which stay as typed. */
+    private static String emoji(String text) {
+        if (text.indexOf(':') < 0) {
+            return text;
+        }
+        BitSet address = addresses(text);
+        HtmlBlocks.Ticks ticks = new HtmlBlocks.Ticks(text);
+        return Emoji.read(text, at -> !address.get(at) && ticks.outside(at));
+    }
+
+    /** The characters of a text that belong to an address. */
+    private static BitSet addresses(String text) {
+        BitSet address = new BitSet();
+        Matcher addresses = ADDRESS.matcher(text);
+        while (addresses.find()) {
+            address.set(addresses.start(), addresses.end());
+        }
+        return address;
+    }
+
     /**
      * The text with the tildes around its deleted text, one or two on each side as GitHub reads them, replaced by
      * {@link HtmlInline#STRIKE} and {@link HtmlInline#UNSTRIKE}. Those of a code span or an address stay as typed.
@@ -1114,11 +1135,7 @@ public final class CommentText {
         if (text.indexOf('~') < 0) {
             return text;
         }
-        BitSet address = new BitSet();
-        Matcher addresses = ADDRESS.matcher(text);
-        while (addresses.find()) {
-            address.set(addresses.start(), addresses.end());
-        }
+        BitSet address = addresses(text);
         HtmlBlocks.Ticks ticks = new HtmlBlocks.Ticks(text);
         // Where the last run of one tilde, and of two, that may open deleted text starts
         int[] open = {-1, -1};
@@ -1400,8 +1417,30 @@ public final class CommentText {
             out.append(name);
             marks.add(new Mark(start, out.length(), Tone.LINK, target));
         } else {
-            out.append(name.isEmpty() || name.equals(target) ? target : name + " (" + target + ")");
+            out.append(name.isEmpty() || name.equals(target) ? target : name + " (" + untracked(target) + ")");
         }
+    }
+
+    /**
+     * An address without the {@code utm_} parameters that only tell its site where a visitor comes from. Codecov's own
+     * lose their whole query: what is left of it only says which link was followed and what the page unfolds.
+     */
+    static String untracked(String address) {
+        int query = address.indexOf('?');
+        if (query < 0) {
+            return address;
+        }
+        int anchor = address.indexOf('#', query);
+        String page = address.substring(0, query);
+        String end = anchor < 0 ? "" : address.substring(anchor);
+        if (page.startsWith("https://app.codecov.io/")) {
+            return page + end;
+        }
+        String kept = Pattern.compile("&")
+                .splitAsStream(address.substring(query + 1, anchor < 0 ? address.length() : anchor))
+                .filter(parameter -> !parameter.startsWith("utm_"))
+                .collect(Collectors.joining("&"));
+        return page + (kept.isEmpty() ? "" : "?" + kept) + end;
     }
 
     /**

@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
  * by a blank row, a heading reads as a Markdown one, and the rows inside an {@code align="center"} or {@code "right"}
  * block are padded to the middle or the right of the width, which reads the same without colour. Its {@code <ul>},
  * {@code <ol>} and {@code <li>} read as the Markdown lists they stand for ({@link #lists}), and its {@code <pre>} blocks as
- * fenced code ({@link #pres}). Its tables are read by {@link HtmlTables}.
+ * fenced code ({@link #pres}). The {@code <Actions>} and {@code <action>} Updatecli puts around what it changed read as a
+ * {@code <div>} does, and the line breaks it writes as references as line breaks ({@link #breaks}). Its tables are read by {@link HtmlTables}.
  */
 final class HtmlBlocks {
 
@@ -27,15 +28,19 @@ final class HtmlBlocks {
 
     /** A tag of a block GitHub keeps, opening or closing. */
     private static final Pattern TAG =
-            Pattern.compile("<(/?)(p|div|h[1-6])(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("<(/?)(p|div|h[1-6]|actions?)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
 
     /** A tag {@link #split} puts on a line of its own: a block's, or a list's or a list item's. */
-    private static final Pattern SPLIT =
-            Pattern.compile("<(/?)(p|div|h[1-6]|ul|ol|li)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SPLIT = Pattern.compile(
+            "<(/?)(p|div|h[1-6]|actions?|ul|ol|li)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
 
     /** A line that is one tag of a list or of a list item. */
     private static final Pattern LIST_TAG =
             Pattern.compile("<(/?)(ul|ol|li)(?![\\w-])([^<>]{0,2000})>", Pattern.CASE_INSENSITIVE);
+
+    private static final String XML_BREAK = "&#xA;";
+
+    private static final Pattern XML_BREAKS = Pattern.compile(XML_BREAK);
 
     private static final Pattern PRE = Pattern.compile("<pre(?![\\w-])[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
 
@@ -99,9 +104,42 @@ final class HtmlBlocks {
         return out;
     }
 
-    /** The lines of a text as {@link CommentText} reads them: {@link #pres}, {@link #links}, {@link HtmlTables}, {@link #split}, {@link #lists}. */
+    /** The lines of a text as {@link CommentText} reads them: {@link #breaks}, {@link #pres}, {@link #links}, {@link HtmlTables}, {@link #split}, {@link #lists}. */
     static List<String> prepared(List<String> lines) {
-        return lists(split(HtmlTables.markdown(links(pres(lines)))));
+        return lists(split(HtmlTables.markdown(links(pres(breaks(lines))))));
+    }
+
+    /**
+     * The lines cut at each line break written as {@code &#xA;} outside code, as an XML writer such as Updatecli's
+     * writes those of a text: the list of files it updated, or a whole changelog in a {@code <pre>}. One outside the
+     * line's code spans tells such a writer, and all of them count then: a fence in the changelog looks like a code span
+     * until the line is cut. A table's line and a quote's stay whole.
+     */
+    static List<String> breaks(List<String> lines) {
+        if (lines.stream().noneMatch(line -> line.contains(XML_BREAK))) {
+            return lines;
+        }
+        List<String> out = new ArrayList<>(lines.size());
+        Fences fences = new Fences();
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
+            if (fences.takes(line) || line.stripLeading().startsWith(">")) {
+                out.add(line);
+                continue;
+            }
+            if (MarkdownTable.starts(line, lines, index)) {
+                int end = index + MarkdownTable.length(lines, index);
+                out.addAll(lines.subList(index, end));
+                index = end - 1;
+                continue;
+            }
+            if (outsideCode(XML_BREAKS, line).isEmpty()) {
+                out.add(line);
+                continue;
+            }
+            out.addAll(List.of(line.replace("&#xD;", "").replace("&#x9;", "\t").split(XML_BREAK, -1)));
+        }
+        return out;
     }
 
     /** Which fenced code a line is in, line after line. */
@@ -386,6 +424,8 @@ final class HtmlBlocks {
         String fenceHang = "";
         // The mark of the item opened, until its first line of text
         Optional<String> mark = Optional.empty();
+        // Whether a list just closed: the HTML indentation of the text after it would put it under the last item
+        boolean left = false;
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
             boolean inFence = fences.inside();
@@ -419,7 +459,8 @@ final class HtmlBlocks {
                     mark = Optional.empty();
                 }
                 if (open.isEmpty()) {
-                    out.add(line);
+                    out.add(left ? line.stripLeading() : line);
+                    left &= line.isBlank() || TAG.matcher(line.strip()).matches();
                 } else if (!line.isBlank()) {
                     String text = line.strip();
                     boolean block = TAG.matcher(text).matches();
@@ -471,6 +512,7 @@ final class HtmlBlocks {
                     if (open.get(at).id == target) {
                         open.subList(at, open.size()).clear();
                         if (open.isEmpty()) {
+                            left = true;
                             out.add("");
                         }
                         break;
@@ -633,7 +675,7 @@ final class HtmlBlocks {
         return align.find() ? Optional.of(align.group(1).toLowerCase(Locale.ROOT)) : Optional.empty();
     }
 
-    /** Whether the line is one tag of a paragraph, a division or a heading. */
+    /** Whether the line is one tag of a paragraph, a division, a heading or an Updatecli action. */
     static boolean block(String line) {
         return TAG.matcher(line.strip()).matches();
     }

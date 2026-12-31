@@ -65,6 +65,7 @@
   item of another repository opens through `AppModel.openElsewhere`: its repository replaces the open one, which the
   new screen keeps whole in `left`; once `back` is empty, Esc restores `left` and reloads it (`reloadRepo`). Tab leaves
   the whole trail.
+  `Emoji` reads the shortcodes (`:tada:`) from the resource `emoji.txt`, taken from github/gemoji, for `CommentText.marked`.
   `CommentText` marks GitHub's short references (`#12`, `GH-12`, `owner/name#12`, `owner/name@sha`) as links outside
   code, addresses and link text; `CommentText.Links.in` (`OpenRepo.textLinks`) names the repository `#12` belongs to.
   Opening a reference to an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) anywhere in a
