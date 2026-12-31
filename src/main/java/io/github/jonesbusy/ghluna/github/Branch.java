@@ -5,9 +5,24 @@ import java.util.Optional;
 /**
  * A branch of a repository on GitHub, and how far it has moved from the default branch.
  *
+ * @param protection the classic rule GitHub reports for this branch, if any
  * @param gap how far it is ahead of and behind the default branch, empty when GitHub cannot compare them
  */
-public record Branch(String name, Optional<Gap> gap) {
+public record Branch(String name, Optional<Gap> gap, Optional<Protection> protection) {
+    public Branch(String name, Optional<Gap> gap) {
+        this(name, gap, Optional.empty());
+    }
+
+    /** Selected settings of the matching classic branch protection rule. */
+    public record Protection(
+            String pattern,
+            int approvals,
+            boolean codeOwners,
+            boolean checks,
+            boolean strict,
+            boolean admins,
+            boolean forcePushes,
+            boolean deletions) {}
 
     public Branch {
         if (name == null || name.isBlank()) {

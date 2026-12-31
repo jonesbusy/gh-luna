@@ -21,6 +21,8 @@ Without a terminal (pipes, CI), `gh-luna` prints a hint and exits with code 2.
 gh-luna reads a token from `GH_TOKEN`, then from `gh auth token` (the GitHub CLI login). Without a token, the
 repository list shows local clones only.
 
+The GitHub branch list reads classic protection with the branch names using the same token. It requests no extra scopes.
+
 To open a pull request without a clone, a fine-grained token needs `Contents: Read-only` for the branches and
 head commit and `Pull requests: Read and write` to open the pull request.
 

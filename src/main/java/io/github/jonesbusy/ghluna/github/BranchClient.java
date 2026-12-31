@@ -128,7 +128,7 @@ public class BranchClient {
         if (after.isEmpty()) {
             variables.put("base", defaultBranch);
         }
-        String compare = after.isEmpty() ? " " + COMPARE_FIELD : "";
+        String compare = after.isEmpty() ? " " + BRANCH_FIELDS : "";
         return http.graphql(
                         "query($owner: String!, $name: String!, $limit: Int!, $after: String"
                                 + (after.isEmpty() ? ", $base: String!" : "") + """
@@ -146,14 +146,40 @@ public class BranchClient {
                 .path("refs");
     }
 
-    private static final String COMPARE_FIELD = "compare(headRef: $base) { aheadBy behindBy }";
+    private static final String BRANCH_FIELDS = """
+            compare(headRef: $base) { aheadBy behindBy }
+            branchProtectionRule {
+              pattern requiresApprovingReviews requiredApprovingReviewCount requiresCodeOwnerReviews
+              requiresStatusChecks requiresStrictStatusChecks isAdminEnforced allowsForcePushes allowsDeletions
+            }
+            """;
+
+    private static Branch branch(String name, JsonNode node) {
+        JsonNode rule = node.path("branchProtectionRule");
+        if (!rule.isObject()) {
+            return new Branch(name, gap(node));
+        }
+        boolean reviews = rule.path("requiresApprovingReviews").asBoolean(false);
+        boolean checks = rule.path("requiresStatusChecks").asBoolean(false);
+        return new Branch(
+                name,
+                gap(node),
+                Optional.of(new Branch.Protection(
+                        text(rule, "pattern"),
+                        reviews ? rule.path("requiredApprovingReviewCount").asInt(0) : 0,
+                        reviews && rule.path("requiresCodeOwnerReviews").asBoolean(false),
+                        checks,
+                        checks && rule.path("requiresStrictStatusChecks").asBoolean(false),
+                        rule.path("isAdminEnforced").asBoolean(false),
+                        rule.path("allowsForcePushes").asBoolean(false),
+                        rule.path("allowsDeletions").asBoolean(false))));
+    }
 
     private static Optional<DatedBranch> datedBranch(JsonNode node) {
         String name = text(node, "name");
         return name.isBlank()
                 ? Optional.empty()
-                : Optional.of(
-                        new DatedBranch(new Branch(name, gap(node)), instant(node.path("target"), "committedDate")));
+                : Optional.of(new DatedBranch(branch(name, node), instant(node.path("target"), "committedDate")));
     }
 
     /** The branch is the base of the comparison: the default branch's lead is what the branch lacks. */
@@ -176,7 +202,7 @@ public class BranchClient {
             if (branches.get(index).gap().isEmpty()) {
                 variables.put("b" + index, "refs/heads/" + branches.get(index).name());
                 parameters.append(", $b%d: String!".formatted(index));
-                fields.append(" b%1$d: GitHubHttp.ref(qualifiedName: $b%1$d) { %2$s }".formatted(index, COMPARE_FIELD));
+                fields.append(" b%1$d: ref(qualifiedName: $b%1$d) { %2$s }".formatted(index, BRANCH_FIELDS));
             }
         }
         if (fields.isEmpty()) {
@@ -192,7 +218,7 @@ public class BranchClient {
         for (int index = 0; index < branches.size(); index++) {
             Branch branch = branches.get(index);
             JsonNode ref = found.path("b" + index);
-            compared.add(branch.gap().isPresent() ? branch : new Branch(branch.name(), gap(ref)));
+            compared.add(ref.isObject() ? branch(branch.name(), ref) : branch);
         }
         return compared;
     }

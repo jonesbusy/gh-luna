@@ -1,16 +1,16 @@
  ◆  Overview  Pulls …  Issues  Actions  Releases  Agents
-╭ Pull requests … ─────────────────────────────────────────╮
-│ ⋯ Asking GitHub for pull requests                        │
-│ ╭ Head branch for new pull request ────────────────────╮ │
+╭ ╭ Head branch for new pull request ────────────────────╮─╮
 │ │ branch  ▏                                            │ │
 │ │› feat/picker  3 ahead · 1 behind                     │ │
-│ │  main         default                                │ │
+│ │  main         default · protected                    │ │
 │ │  fix/typo     12 behind                              │ │
 │ │  docs/old     even with main                         │ │
 │ │  orphan       no shared history                      │ │
+│ │ No classic rule reported                             │ │
+│ │                                                      │ │
+│ │                                                      │ │
 │ │ The 100 latest only: type a full name to list another│ │
 │ │ enter choose · esc close                             │ │
 │ ╰──────────────────────────────────────────────────────╯ │
-│                                                          │
 ╰──────────────────────────────────────────────────────────╯
   enter  choose  ↑↓  move  esc  close                      ⋯
