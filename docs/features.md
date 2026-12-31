@@ -367,7 +367,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   in a clone has none.
 - **Branches on GitHub:** `b` in the commit history, or on the overview of a repository that is not cloned, lists the
   repository's branches on GitHub, the most recently committed first, each with how many commits it is ahead of and
-  behind the default branch. Type to filter. In the history, Enter lists the commits of the branch under the cursor;
+  behind the default branch. A `protected` label marks a branch for which GitHub returns a classic protection rule.
+  Move to it to see the matching pattern, required approvals, code owner reviews, status checks (including whether
+  the branch must be up to date), admin enforcement and whether the rule allows force pushes or deletion.
+  An unmarked branch may still have restrictions. This view omits rulesets. Type to filter. In the history, Enter lists the commits of the branch under the cursor;
   on the overview, it shows that branch's files and README, and `l` then lists its commits. GitHub sends the 100
   latest branches: a full name typed that none of them has, another branch or a tag, is used as it is. A clone keeps
   its own `b`, the picker of its local branches.

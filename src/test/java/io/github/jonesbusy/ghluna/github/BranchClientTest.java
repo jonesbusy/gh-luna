@@ -53,6 +53,8 @@ class BranchClientTest extends FakeGitHub {
         reply("POST", "/graphql", 200, """
                 {"data":{"repository":{"refs":{"pageInfo":{"hasNextPage":false},"nodes":[
                   {"name":"main","target":{"committedDate":"2026-01-01T00:00:00Z"},
+                   "branchProtectionRule":{"pattern":"main","requiresApprovingReviews":true,"requiredApprovingReviewCount":2,
+                   "requiresCodeOwnerReviews":true,"requiresStatusChecks":true,"requiresStrictStatusChecks":true,"isAdminEnforced":true},
                    "compare":{"aheadBy":0,"behindBy":0}},
                   {"name":"feat/x","target":{"committedDate":"2026-02-01T00:00:00Z"},
                    "compare":{"aheadBy":4,"behindBy":2}},
@@ -64,7 +66,10 @@ class BranchClientTest extends FakeGitHub {
         assertEquals(
                 List.of(
                         new Branch("feat/x", Optional.of(new Branch.Gap(2, 4))),
-                        new Branch("main", Optional.of(new Branch.Gap(0, 0))),
+                        new Branch(
+                                "main",
+                                Optional.of(new Branch.Gap(0, 0)),
+                                Optional.of(new Branch.Protection("main", 2, true, true, true, true, false, false))),
                         new Branch("orphan", Optional.empty())),
                 page.branches(),
                 "the latest commit first, though GitHub lists branches by name");
@@ -312,6 +317,8 @@ class BranchClientTest extends FakeGitHub {
             assertEquals("main", page.branches().getLast().name(), "the default branch is never left out");
             assertEquals(BranchClient.BranchPage.Cut.OLDER, page.cut());
             assertEquals(3, asked.size());
+            assertTrue(asked.get(2).contains("b0: ref(qualifiedName"));
+            assertTrue(asked.get(2).contains("branchProtectionRule"));
             assertFalse(asked.get(2).contains("$b1"), "only the branches without counts are compared");
         } finally {
             paged.stop(0);
