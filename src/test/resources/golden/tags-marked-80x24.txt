@@ -8,9 +8,9 @@
 │ Fork      not a fork                                                         │
 │ Defa╭ Tags · push to origin ───────────────────────────────────────────╮     │
 │ Topi│ tag  ▏                                                           │     │
-│ Comm│  ● v1.2.0  1111111 1d   ! not pushed                             │     │
-│ Top │    v1.1.0  2222222 1mo  ✓ pushed                                 │     │
-╰─────│› ● v1.0.0  3333333 3mo  ✗ moved on origin                        │─────╯
+│ Comm│  [x] v1.2.0  1111111 1d   ! not pushed                           │     │
+│ Top │  [ ] v1.1.0  2222222 1mo  ✓ pushed                               │     │
+╰─────│› [x] v1.0.0  3333333 3mo  ✗ moved on origin                      │─────╯
 ╭ File│ New tags go on the checked-out commit                            │─────╮
 │ ▶ sr│ 2 marked · del delete                                            │     │
 │ READ╰──────────────────────────────────────────────────────────────────╯     │

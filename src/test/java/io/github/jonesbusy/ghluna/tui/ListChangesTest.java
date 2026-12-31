@@ -113,6 +113,19 @@ class ListChangesTest {
     }
 
     @Test
+    void aMarkedRepositoryCarriesADotOnItsRow() {
+        AppModel model = list();
+        mark(model, FORK_A);
+
+        String row = frame(model, 80, 24)
+                .lines()
+                .filter(line -> line.contains("octocat/fork-a"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(row.contains("●○ octocat/fork-a"), row);
+    }
+
+    @Test
     void spaceMarksAndUnmarksRepositoriesUpToTwenty() {
         List<RepoRef> many = new ArrayList<>();
         for (int index = 0; index < 25; index++) {

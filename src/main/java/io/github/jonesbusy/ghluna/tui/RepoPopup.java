@@ -977,6 +977,11 @@ public sealed interface RepoPopup
                     worktree.path(), worktree.path().toAbsolutePath().normalize());
         }
 
+        /** Whether {@code worktree} is never removed: the main one, the one on screen and a locked one. */
+        boolean kept(GitWorktree worktree) {
+            return worktree.main() || isHere(worktree) || worktree.locked().isPresent();
+        }
+
         /** Whether space marked {@code worktree}. */
         public boolean isMarked(GitWorktree worktree) {
             return marked.contains(worktree.path());

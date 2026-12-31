@@ -8,9 +8,9 @@
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
 │ │ Dependabot  Code  Secrets  Advisories  3 of 5 open · 3 marked            │ │
 │ │/ npm                                                                     │ │
-│ │ +✗ critical lodash        npm      Prototype pollution in lodash   1mo   │ │
-│ │›+! medium   minimist      npm      Prototype pollution in mini...   2d   │ │
-╰─│ +· low      qs            npm      Prototype pollution in qs        3d   │─╯
+│ │  [x] ✗ critical lodash        npm      Prototype pollution in ...  1mo   │ │
+│ │› [x] ! medium   minimist      npm      Prototype pollution in ...   2d   │ │
+╰─│  [x] · low      qs            npm      Prototype pollution in qs    3d   │─╯
 ╭ │                                                                          │─╮
 │ │ #3 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203   │ │
 │ │ enter read · / filter · tab kind · o browser · O copy · esc clear        │ │

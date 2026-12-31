@@ -1,8 +1,8 @@
  ◆ gh-luna    Dashboard   Search   Inbox 2   Feed   Agents   Repositories
- + 1 notification marked
+ ● 1 notification marked
 ╭ Inbox 2 · 2 unread ──────────────────────────────────────────────────────────╮
 │   ● pull    #42    Add the inbox           review    octocat/gh-luna      3h │
-│ ›+● issue   #7     Shell is slow           mention   octocat/dotfiles     5h │
+│ ›●● issue   #7     Shell is slow           mention   octocat/dotfiles     5h │
 │                                                                              │
 │                                                                              │
 │                                                                              │

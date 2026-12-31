@@ -6,10 +6,10 @@
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ GitHub╭ Switch, create or delete a branch ───────────────────────────╮itHub ─╮
 │ Fork  │ branch  ▏  is: pr: remote:origin                             │       │
-│ Defaul│  ● feature/login   local · origin ! gone                     │       │
-│ Topics│  ● local-only      local                                     │       │
-│ Commit│    main            current · origin                          │       │
-│ Top   │› ● renovate/maven  origin                                    │       │
+│ Defaul│  [x] feature/login   local · origin ! gone                   │       │
+│ Topics│  [x] local-only      local                                   │       │
+│ Commit│      main            current · origin                        │       │
+│ Top   │› [x] renovate/maven  origin                                  │       │
 ╰───────│ ───────────────────────────────────────────────────────────  │───────╯
 ╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
 │ ▶ src/│                                                              │       │

@@ -1425,7 +1425,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   advisory is never dismissed (GitHub closes one through an edit, which gh-luna does not make).
 - **Dismiss several:** `space` marks or unmarks the alert under the cursor (an open one: an advisory cannot be
   marked), and `Ctrl+A` marks every open alert the filter shows, or unmarks them all, as on the pull requests tab and
-  in the branch picker. The count says how many are marked (`· 3 marked`), and each marked row carries a `+`. `x` with
+  in the branch picker. The count says how many are marked (`· 3 marked`), and once one is marked each open alert shows
+  a box, `[x]` when marked. `x` with
   marks dismisses the marked alerts together: one reason among the kind's (marks are of one kind, since each tab is
   one kind), one optional comment, then one confirmation that names the count and the first few numbers (`Dismiss 12
   Dependabot alerts of owner/repo as "Risk is tolerable to this project", with no comment? #5, #6, #7, #8, #9 and 7
@@ -1443,6 +1444,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   GitHub: it never creates, edits, publishes or closes an advisory.
 
 ## Bulk changes
+
+Every list where `space` marks rows shows a mark the same way: a `●` right after the cursor on a main screen (dashboard,
+inbox, agents, repository list, pull requests and issues tabs), a `●` before the name in the file tree, and a box in a
+popup (branches, tags, worktrees, security alerts), `[x]` when marked and `[ ]` when not. In those popups the boxes appear
+with the first mark, and a row that cannot be marked has none.
 
 Mark items with `space` on the dashboard or on a repository's pull requests and issues tabs. Each tab acts on its own
 marks.
