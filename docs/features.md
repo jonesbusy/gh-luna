@@ -559,9 +559,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   [All Contributors](https://allcontributors.org) writes, reads as the same grid: its header is a `<thead>` row or a
   first row of `<th>`, a cell that spans columns or rows shows in the first of them, its `align` places its column, and
   columns and rows with no text are left out. The paragraphs, headings, lists, code and inner tables of a cell read as
-  its lines, also in a pipe table's cell. A table without a header, or a pipe table whose header is empty, is drawn without one, and when a column would have to
+  its lines, also in a pipe table's cell. A table of one row with a `<details>` in it, as the footer of an
+  [Updatecli](https://www.updatecli.io) pull request, is there for its layout only: its cells read as the blocks they
+  hold, one under the other. A table without a header, or a pipe table whose header is empty, is drawn without one, and when a column would have to
   cut a word (a narrow view, or a name with a long address) its cells read one under the other instead, each contributor
-  with what they did. A `<table>` never closed stays as typed. Any other HTML tag shows as it is written.
+  with what they did. A `<table>` never closed stays as typed. The `<Actions>` and `<action>`
+  tags of an Updatecli pull request do not show, and a line break it writes as `&#xA;` starts a new row, so the files
+  it changed and the changelogs it quotes read line by line. Any other HTML tag shows as it is written. An emoji
+  shortcode (`:white_check_mark:`, `:tada:`) reads as its emoji, by GitHub's rules: not in code, in an address or
+  inside a word. One GitHub draws as a picture of its own (`:octocat:`) stays as typed. The address shown after a link
+  to another site leaves out its `utm_` tracking parameters, and the whole query of a Codecov report.
 - **A clone's repository:** gh-luna started in a clone opens the repository of its `origin` remote when it is on
   GitHub, then `upstream`, then `github`, then any other GitHub remote. `origin` is what was cloned, so a fork's clone
   opens on the fork, and `f` leads to the parent. Every GitHub repository a remote names shows the same clone (its

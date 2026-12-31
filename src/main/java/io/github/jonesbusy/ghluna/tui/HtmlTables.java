@@ -18,7 +18,8 @@ import java.util.stream.Collectors;
  * table's cell holds one line, so the blocks of a cell (paragraphs, headings, lists, code, a table in the table) come as
  * its lines, a {@code <br>} between them; a Markdown table's own cells that hold such HTML are read the same way.
  *
- * <p>A cell that spans columns or rows shows in the first of them, and a column or a row with no text goes. A table
+ * <p>A table of one row that holds a {@code <details>} is there for its layout only: its cells read as the blocks they
+ * hold. A cell that spans columns or rows shows in the first of them, and a column or a row with no text goes. A table
  * whose closing tag never comes stays as typed.
  */
 final class HtmlTables {
@@ -37,6 +38,9 @@ final class HtmlTables {
     /** The tags of blocks {@link HtmlBlocks} leaves to the layout, each of which starts a line in a cell. */
     private static final Pattern BLOCK = Pattern.compile(
             "<(/?)(details|summary|blockquote|hr|dl|dt|dd)(?![\\w-])[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern DETAILS =
+            Pattern.compile("<details(?![\\w-])[^<>]{0,2000}>", Pattern.CASE_INSENSITIVE);
 
     /** Any tag a Markdown table's cell cannot show as it is. */
     private static final Pattern IN_CELL = Pattern.compile(
@@ -279,6 +283,16 @@ final class HtmlTables {
                 HtmlBlocks.apart(out);
                 out.addAll(text);
             }
+            if (holdsLayout()) {
+                HtmlBlocks.apart(out);
+                align.ifPresent(value -> out.add("<div align=\"" + value + "\">"));
+                for (Cell shown : rows.getFirst().cells()) {
+                    shown.text().toString().lines().dropWhile(String::isBlank).forEach(out::add);
+                }
+                align.ifPresent(value -> out.add("</div>"));
+                out.add("");
+                return;
+            }
             List<String> table = lines();
             if (table.isEmpty()) {
                 return;
@@ -289,6 +303,19 @@ final class HtmlTables {
             out.addAll(table);
             out.add("");
             align.ifPresent(value -> out.add("</div>"));
+        }
+
+        /**
+         * Whether the table only places blocks side by side, as Updatecli's footer does its logo and its options: one
+         * row, no header, and a {@code <details>} that a grid would flatten. Its cells read one under the other.
+         */
+        private boolean holdsLayout() {
+            return rows.size() == 1
+                    && !headed()
+                    && rows.getFirst().cells().stream()
+                            .anyMatch(shown -> HtmlBlocks.outsideCode(
+                                            DETAILS, shown.text().toString())
+                                    .isPresent());
         }
 
         /** The table's Markdown lines, none when no cell holds text. */
