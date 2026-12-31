@@ -70,7 +70,12 @@ public record FileTree(Node root, Set<String> expanded, int cursor, Set<String> 
                 at.directory |= folder;
             }
         }
-        FileTree next = new FileTree(top.build("", ""), expanded, cursor, marked);
+        return withRoot(top.build("", ""));
+    }
+
+    /** Apply a tree built in the background to the selection as it stands when the read finishes. */
+    FileTree withRoot(Node replacement) {
+        FileTree next = new FileTree(replacement, expanded, cursor, marked);
         Optional<String> shown = selected().map(row -> row.node().path());
         if (shown.isEmpty()) {
             return next;
