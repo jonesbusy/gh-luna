@@ -602,6 +602,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   keeps its upstream. A remote blocked against pushes is listed but refused. `n`, on the overview or the pull requests tab, opens a pull
   request from the pushed branch: into the fork's parent by default, or the repository itself (`←` `→` on *Into*),
   with the last commit's title and the pull request template of the clone (else the rest of the commit's message).
+  Without a clone, press `n` on the pull requests tab. Type to filter and press `Enter` to pick the head branch,
+  then the base in the same repository. The base starts on the default branch. The form uses the head commit's
+  title and the repository's pull request template, or the rest of the commit message when there is no template.
   Each step waits for `Ctrl+S`, then `Enter` in the confirmation, and a refusal says what to do first. The status
   bar of the overview leads with the step the clone allows now: `C commit all` (or `commit 2 marked`), `P push`, `n
   pull request` on a pushed branch with no open pull request, and `space mark` while there is something to commit.
@@ -2148,7 +2151,8 @@ The full list of writes:
   repository on screen, or up to 20 from the list (`PUT` or `DELETE /user/starred/{owner}/{repo}`). Add or remove one topic
   of the repository on screen (`PUT /repos/{repo}/topics`, with the topics read again just before, so a change made
   meanwhile by someone else is kept).
-- **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself), approve, withdraw your review (dismiss your latest approval or change request, and after an approval
+- **Pull requests:** open one from a clone's pushed branch (into the fork's parent or the repository itself)
+  or between two branches of the same repository on GitHub without a clone, approve, withdraw your review (dismiss your latest approval or change request, and after an approval
   request your own review again), merge with the method you choose (as an admin or a bypass actor when branch protection
   blocks it), merge a stacked pull request with the pull requests below it in its stack, with GitHub's asynchronous
   merge (`PUT /repos/{repo}/pulls/{n}/merge-async`, with the method, `merge_action: default` and the head you saw,

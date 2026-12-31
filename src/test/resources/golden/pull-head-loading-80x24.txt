@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls …  Issues …  Actions  Releases  Agents
+╭ Pull requests … ─────────────────────────────────────────────────────────────╮
+│ ⋯ Asking GitHub for pull requests                                            │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭ Head branch for new pull request ────────────────────────────╮       │
+│       │ branch  ▏                                                    │       │
+│       │⋯ Asking GitHub for the branches                              │       │
+│       │ enter choose · esc close                                     │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  choose  ↑↓  move  esc  close                                 ⋯ loading

@@ -6544,11 +6544,14 @@ public final class AppView {
                                     compare.commits().diff())
                             : KeyMap.COMPARE_HINTS;
                 case RepoPopup.GitHubBranches branches ->
-                    branches.comparing().isPresent()
-                            ? KeyMap.COMPARE_PICK_HINTS
-                            : branches.back().isPresent()
-                                    ? KeyMap.GITHUB_BRANCH_HINTS
-                                    : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
+                    branches.pullPick().isPresent()
+                            ? KeyMap.pullBranchHints(
+                                    branches.pullPick().get().head().isPresent())
+                            : branches.comparing().isPresent()
+                                    ? KeyMap.COMPARE_PICK_HINTS
+                                    : branches.back().isPresent()
+                                            ? KeyMap.GITHUB_BRANCH_HINTS
+                                            : KeyMap.GITHUB_BRANCH_CLOSE_HINTS;
                 case RepoPopup.Tags tags -> {
                     if (tags.running().isPresent()) {
                         yield List.of(new KeyMap.Hint("q", "quit"));
@@ -9796,8 +9799,9 @@ public final class AppView {
             }
         } else if (branches.rows() == 0) {
             String what = comparing.isPresent() ? "branch or tag" : "branch";
-            String does =
-                    comparing.isPresent() ? "compares " : branches.overview().isPresent() ? "shows " : "lists ";
+            String does = branches.pullPick().isPresent()
+                    ? "chooses "
+                    : comparing.isPresent() ? "compares " : branches.overview().isPresent() ? "shows " : "lists ";
             rows.add(lineElement(branches.typedName()
                     .map(name -> line(
                             " No " + what + " read matches: enter " + does + name + " if GitHub has it", theme.label()))
@@ -9844,16 +9848,22 @@ public final class AppView {
                         theme.label())));
             }
         }
-        String enter = comparing.isPresent() ? "compare" : branches.overview().isPresent() ? "files" : "history";
+        boolean picking = branches.pullPick().isPresent();
+        Optional<String> head = branches.pullPick().flatMap(RepoPopup.GitHubBranches.PullPick::head);
+        String enter = picking
+                ? "choose"
+                : comparing.isPresent() ? "compare" : branches.overview().isPresent() ? "files" : "history";
         rows.add(lineElement(line(
                 " enter " + enter + " · esc "
-                        + (branches.back().isPresent() || comparing.isPresent() ? "back" : "close"),
+                        + (head.isPresent() || branches.back().isPresent() || comparing.isPresent() ? "back" : "close"),
                 theme.label())));
-        String title = comparing
-                .map(side -> side.base()
-                        ? " Base to compare " + side.other() + " with "
-                        : " Head to compare with " + side.other() + " ")
-                .orElse(" Branches on GitHub ");
+        String title = picking
+                ? head.map(name -> " Base branch for " + name + " ").orElse(" Head branch for new pull request ")
+                : comparing
+                        .map(side -> side.base()
+                                ? " Base to compare " + side.other() + " with "
+                                : " Head to compare with " + side.other() + " ")
+                        .orElse(" Branches on GitHub ");
         return popup(title, rows)
                 .width(Math.min(readerWidth(width), inner + 4))
                 .length(Math.min(height - 2, rows.size() + 2));

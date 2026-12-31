@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.CommitClient;
+import io.github.jonesbusy.ghluna.github.PullDraft;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -205,5 +206,69 @@ class GitHubBranchesTest {
         Effect.LoadGitHubBranches load = (Effect.LoadGitHubBranches) model.update(Command.BRANCHES);
         model.onGitHubBranches(load.requestId(), PAGE);
         ScreensGoldenTest.assertGolden("github-branches-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void openBetweenTwoGitHubBranchesOnlyAfterConfirmation() throws IOException {
+        AppModel model = notCloned();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadGitHubBranches load = assertInstanceOf(Effect.LoadGitHubBranches.class, model.update(Command.FORK));
+        ScreensGoldenTest.assertGolden("pull-head-loading-80x24.txt", model, 80, 24);
+        model.onGitHubBranches(load.requestId(), PAGE);
+        type(model, "feat");
+        model.update(Command.OPEN);
+        assertEquals(Optional.of("main"), ((RepoPopup.GitHubBranches) popup(model)).chosen());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("feat", ((RepoPopup.GitHubBranches) popup(model)).filter());
+        model.update(Command.OPEN);
+        type(model, "fix");
+        Effect.LoadRemotePullForm form = assertInstanceOf(Effect.LoadRemotePullForm.class, model.update(Command.OPEN));
+        assertEquals("feat/picker", form.head());
+        assertEquals("fix/typo", form.base());
+        model.onPullForm(
+                form.requestId(),
+                List.of(new RepoPopup.NewPull.Target(form.repo(), form.base())),
+                Optional.of("## Problem"),
+                Optional.of("Add picker\n\nDetails"));
+        assertEquals(Effect.NONE, model.update(Command.SAVE));
+        assertTrue(((RepoPopup.NewPull) popup(model)).proposed());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(((RepoPopup.NewPull) popup(model)).writing());
+        model.update(Command.SAVE);
+        Effect.CreatePull create = assertInstanceOf(Effect.CreatePull.class, model.update(Command.OPEN));
+        assertEquals(PullFixtures.GH_LUNA, create.repo());
+        assertEquals(new PullDraft("Add picker", "## Problem", "feat/picker", "fix/typo"), create.draft());
+    }
+
+    @Test
+    void failedBranchReadClosesOntoPullRequests() throws IOException {
+        AppModel model = notCloned();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadGitHubBranches load = (Effect.LoadGitHubBranches) model.update(Command.FORK);
+        model.onGitHubBranchesFailure(load.requestId(), "Branches unavailable");
+        ScreensGoldenTest.assertGolden("pull-head-failure-80x24.txt", model, 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+        assertEquals(Section.PULLS, model.state().open().work().section());
+    }
+
+    private static AppModel choosingHead() {
+        AppModel model = notCloned();
+        model.update(Command.NEXT_TAB);
+        Effect.LoadGitHubBranches load = (Effect.LoadGitHubBranches) model.update(Command.FORK);
+        model.onGitHubBranches(load.requestId(), PAGE);
+        return model;
+    }
+
+    @Test
+    void pullHead60x16() throws IOException {
+        ScreensGoldenTest.assertGolden("pull-head-60x16.txt", choosingHead(), 60, 16);
+    }
+
+    @Test
+    void pullBase120x24() throws IOException {
+        AppModel model = choosingHead();
+        model.update(Command.OPEN);
+        ScreensGoldenTest.assertGolden("pull-base-120x24.txt", model, 120, 24);
     }
 }

@@ -1914,4 +1914,17 @@ class PullClientTest extends FakeGitHub {
  """);
         assertEquals(WorkItem.Kind.PULL_REQUEST, client(Optional.of(TOKEN)).kind(REPO, 12));
     }
+
+    @Test
+    void remotePullStartsWithHeadMessageAndDefaultTemplate() throws IOException {
+        reply("POST", "/graphql", 200, """
+                {"data":{"repository":{"ref":{"target":{"message":"New feature"}},
+                "pullRequestTemplates":[{"filename":"custom.md","body":"Other"},
+                {"filename":"PULL_REQUEST_TEMPLATE.md","body":"## Problem"}]}}}
+                """);
+        assertEquals(
+                new PullClient.PullForm("New feature", Optional.of("## Problem")),
+                client(Optional.of(TOKEN)).pullForm(REPO, "feat/new"));
+        assertTrue(lastBody.contains("refs/heads/feat/new"));
+    }
 }

@@ -1253,6 +1253,8 @@ public final class AppModel {
         record LoadPullForm(long requestId, Path checkout, RepoRef repo, String defaultBranch, Optional<RepoRef> parent)
                 implements Effect {}
 
+        record LoadRemotePullForm(long requestId, RepoRef repo, String head, String base) implements Effect {}
+
         /** Opens the pull request the user confirmed, reported through {@link #onPullCreated} or {@link #onPullRefused}. */
         record CreatePull(long requestId, RepoRef repo, PullDraft draft) implements Effect {}
 
@@ -11081,9 +11083,18 @@ public final class AppModel {
         }
     }
 
-    /** n on the overview or the pull requests tab: a new pull request from the branch checked out in the clone. */
+    /** A new pull request from the checked-out branch, or between two branches on GitHub. */
     private Effect openNewPull() {
         OpenRepo open = state.open();
+        if (repoPullList()
+                && open.path().isEmpty()
+                && RepoPlan.defaultBranch(open).isPresent()) {
+            String branch = RepoPlan.defaultBranch(open).orElseThrow();
+            long id = nextId();
+            setRepoPopup(RepoPopup.GitHubBranches.loading(id, branch, Optional.empty())
+                    .pickingPullBranch(Optional.empty()));
+            return new Effect.LoadGitHubBranches(id, open.repo(), branch);
+        }
         Optional<String> refusal = RepoPlan.pullRefusal(open);
         if (refusal.isPresent()) {
             setOpen(open.withProposed(Optional.empty()).withNote(Optional.of(Note.refused(refusal.get()))));
@@ -12396,14 +12407,26 @@ public final class AppModel {
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(branches.withFilter(""))
-                        : backTo(branches.comparing()
-                                .flatMap(RepoPopup.Comparing::compare)
-                                .<RepoPopup>map(RepoPopup.class::cast)
-                                .or(() -> branches.back().map(RepoPopup.class::cast)));
+                        : branches.pullPick().isPresent()
+                                ? backTo(branches.pullPick().get().previous().map(RepoPopup.class::cast))
+                                : backTo(branches.comparing()
+                                        .flatMap(RepoPopup.Comparing::compare)
+                                        .<RepoPopup>map(RepoPopup.class::cast)
+                                        .or(() -> branches.back().map(RepoPopup.class::cast)));
             case OPEN -> {
                 Optional<String> chosen = branches.chosen();
                 if (chosen.isEmpty()) {
                     yield Effect.NONE;
+                }
+                if (branches.pullPick().isPresent()) {
+                    Optional<String> head = branches.pullPick().get().head();
+                    if (head.isEmpty()) {
+                        yield setRepoPopup(branches.pickingPullBranch(Optional.of(branches)));
+                    }
+                    long id = nextId();
+                    RepoRef repo = state.open().repo();
+                    setRepoPopup(RepoPopup.NewPull.loading(id, repo, head.get()));
+                    yield new Effect.LoadRemotePullForm(id, repo, head.get(), chosen.get());
                 }
                 if (branches.comparing().isPresent()) {
                     RepoPopup.Comparing comparing = branches.comparing().get();
