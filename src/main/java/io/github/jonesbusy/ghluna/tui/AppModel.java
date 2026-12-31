@@ -125,7 +125,6 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -2457,6 +2456,7 @@ public final class AppModel {
      */
     private Effect openTextLink(TextLinks.Row row) {
         if (row.destination().isPresent()) {
+            if (row.destination().get().file().isPresent()) return new Effect.OpenUrl(row.url());
             setTextLinks(Optional.empty());
             if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing)
                 return agents.openDiscussionFromConversation(row.destination().get());
@@ -5706,15 +5706,6 @@ public final class AppModel {
      * The key J: the one agent session on the item, or the one linked or mentioned item in this repository, opens at
      * once; several, or one elsewhere, open the list to choose from. Nothing changes on GitHub.
      */
-    static List<String> people(DetailScreen detail) {
-        var names = new LinkedHashMap<String, String>();
-        for (var comment : detail.conversation())
-            for (var link :
-                    CommentText.links(CommentText.layout(comment.body(), 120, CommentText.Links.in("owner/repo"))))
-                if (link.mention()) names.putIfAbsent(link.login().toLowerCase(Locale.ROOT), link.login());
-        return List.copyOf(names.values());
-    }
-
     private Effect openLinked() {
         DetailScreen detail = state.open().work().detail().orElseThrow();
         if (detail.proposed().isPresent()) {
@@ -5730,35 +5721,41 @@ public final class AppModel {
                 new ItemRef(repo, detail.number()),
                 detail.linked().orElse(List.of()));
         Optional<List<Linked>> linked = detail.reachable();
-        var people = people(detail);
+        var links = detail.conversation().stream()
+                .flatMap(comment ->
+                        CommentText.links(CommentText.layout(
+                                        comment.body(), 120, state.open().textLinks()))
+                                .stream())
+                .toList();
+        var others = TextLinks.pagesAndPeople(links, true);
         List<LinkedBranch> branches = detail.branches();
         if (!branches.isEmpty()) {
             return setPopup(
-                    new PullPopup.Links(sessions, linked.orElse(List.of()), branches, people, 0, Optional.empty()));
+                    new PullPopup.Links(sessions, linked.orElse(List.of()), branches, others, 0, Optional.empty()));
         }
-        if (people.size() == 1 && sessions.isEmpty() && linked.orElse(List.of()).isEmpty())
-            return profiles.show(nextId(), people.getFirst());
-        if (people.isEmpty() && linked.isEmpty() && sessions.isEmpty()) {
+        if (others.size() == 1 && sessions.isEmpty() && linked.orElse(List.of()).isEmpty())
+            return openTextLink(others.getFirst());
+        if (others.isEmpty() && linked.isEmpty() && sessions.isEmpty()) {
             updateDetail(current -> current.withNote(Optional.of(Note.refused(unreadLinks(detail)))));
             return Effect.NONE;
         }
         List<Linked> items = linked.orElse(List.of());
-        if (people.isEmpty() && linked.isPresent() && items.isEmpty() && sessions.size() == 1) {
+        if (others.isEmpty() && linked.isPresent() && items.isEmpty() && sessions.size() == 1) {
             return showSession(sessions.getFirst());
         }
-        if (people.isEmpty() && items.isEmpty() && sessions.isEmpty()) {
+        if (others.isEmpty() && items.isEmpty() && sessions.isEmpty()) {
             updateDetail(current ->
                     current.withNote(Optional.of(Note.info("No linked issues, pull requests or mentioned users"))));
             return Effect.NONE;
         }
-        if (people.isEmpty() && sessions.isEmpty() && items.size() == 1) {
+        if (others.isEmpty() && sessions.isEmpty() && items.size() == 1) {
             return follow(items.getFirst());
         }
         return setPopup(new PullPopup.Links(
                 sessions,
                 items,
                 List.of(),
-                people,
+                others,
                 0,
                 linked.isPresent() ? Optional.empty() : Optional.of(unreadLinks(detail))));
     }
@@ -5966,13 +5963,13 @@ public final class AppModel {
     }
 
     private Effect linksCommand(PullPopup.Links links, Command command) {
-        if (links.person().isPresent()) {
-            String login = links.person().get();
+        if (links.other().isPresent()) {
+            var row = links.other().get();
             if (command == Command.OPEN) {
                 setPopup(Optional.empty());
-                return profiles.show(nextId(), login);
+                return openTextLink(row);
             }
-            if (command == Command.OPEN_BROWSER) return new Effect.OpenUrl("https://github.com/" + login);
+            if (command == Command.OPEN_BROWSER) return new Effect.OpenUrl(row.url());
         }
         return switch (command) {
             case QUIT -> Effect.QUIT;

@@ -49,6 +49,8 @@ public record TextLinks(
         String label(RepoRef open) {
             if (destination.isPresent()) {
                 Destination target = destination.get();
+                if (target.file().isPresent())
+                    return target.repo().fullName() + "/" + target.file().get();
                 return target.repo().fullName()
                         + (target.discussion() == 0 ? "" : " discussion #" + target.discussion());
             }
@@ -65,7 +67,21 @@ public record TextLinks(
         }
     }
 
-    record Destination(RepoRef repo, int discussion, Optional<String> focus) {
+    record Destination(RepoRef repo, int discussion, Optional<String> focus, Optional<String> file) {
+        Destination(RepoRef repo, int discussion, Optional<String> focus) {
+            this(repo, discussion, focus, Optional.empty());
+        }
+
+        private static final Pattern FILE =
+                Pattern.compile("https://github[.]com/([^/?#]+/[^/?#]+)/blob/([^/?#]+/[^?#]+)(?:[?#].*)?");
+
+        static Optional<Destination> conversation(String url) {
+            var match = FILE.matcher(url);
+            if (!match.matches()) return parse(url);
+            return RepoRef.parse(match.group(1))
+                    .map(repo -> new Destination(repo, 0, Optional.empty(), Optional.of(match.group(2))));
+        }
+
         Destination(RepoRef repo, int discussion) {
             this(repo, discussion, Optional.empty());
         }
@@ -133,10 +149,27 @@ public record TextLinks(
                 rows.add(new Row(reference.get(), link.target(), Optional.ofNullable(byKey.get(key))));
             }
         }
+        rows.addAll(pagesAndPeople(links, place.startsWith("comment:")));
+        return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
+    }
+
+    static List<Row> pagesAndPeople(List<CommentText.Link> links, boolean includePages) {
+        Set<String> seen = new HashSet<>();
+        List<Row> rows = new ArrayList<>();
+        if (includePages) {
+            for (var link : links) {
+                if (link.mention()) continue;
+                var destination = Destination.conversation(link.target());
+                if (destination.isEmpty() || destination.get().discussion() != 0) continue;
+                var target = destination.get();
+                if (seen.add(target.file().isPresent() ? link.target() : key(target.repo(), 0)))
+                    rows.add(new Row(null, link.target(), Optional.empty(), destination));
+            }
+        }
         for (var link : links)
             if (link.mention() && seen.add("@" + link.login().toLowerCase(Locale.ROOT)))
                 rows.add(new Row(null, link.target(), Optional.empty()));
-        return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
+        return List.copyOf(rows);
     }
 
     static String discussionPlace(DiscussionScreen screen) {
