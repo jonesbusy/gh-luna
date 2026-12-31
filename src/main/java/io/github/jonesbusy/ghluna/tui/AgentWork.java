@@ -830,7 +830,11 @@ final class AgentWork {
 
         private Optional<String> refusal = Optional.empty();
         private Tab.State state;
-        private boolean working;
+        private volatile boolean working;
+
+        /** What the screen was last told of {@link #working}: a look that failed tells it nothing. */
+        private boolean shownWorking;
+
         private Record record;
 
         /** Whether the screen was told that the pane of a write task could not be verified, and nothing else since. */
@@ -874,9 +878,9 @@ final class AgentWork {
             this.tab = tab.orElse(null);
         }
 
-        /** Whether the screen needs its ticks: the tab opens, a message waits, or the agent answers. */
+        /** Whether the screen needs its ticks: the tab opens, a message waits, or the agent answers or works. */
         boolean busy() {
-            return tab == null || !outbox.isEmpty() || answering;
+            return tab == null || !outbox.isEmpty() || answering || working;
         }
 
         void wake() {
@@ -941,7 +945,7 @@ final class AgentWork {
                 record = null;
                 exportedAt = -1;
                 state = opened.ready() ? Tab.State.READY : Tab.State.BLOCKED;
-                answers.tabOpened(runId, opened);
+                opened(opened);
                 if (focused) {
                     answers.tabFocused(runId, Optional.empty());
                 }
@@ -952,9 +956,14 @@ final class AgentWork {
             }
         }
 
+        /** Tells the screen that the tab is open, which it takes as not working until told so. */
+        private void opened(Agents.Opened opened) {
+            shownWorking = false;
+            answers.tabOpened(runId, opened);
+        }
+
         /** One look at the tab; false once it is gone for good or was closed. */
         private boolean step() throws InterruptedException {
-            boolean wasWorking = working;
             Tab.State now;
             try {
                 Tab.Look look = tools.tabState(tab, folder);
@@ -966,7 +975,7 @@ final class AgentWork {
                         record = null;
                         // Herdr already changed the pane metadata. Keep it even if the next lookup fails.
                         state = Tab.State.BLOCKED;
-                        answers.tabOpened(runId, new Agents.Opened(tab, session.orElseThrow(), false));
+                        opened(new Agents.Opened(tab, session.orElseThrow(), false));
                         look = tools.tabState(tab, folder);
                     }
                 }
@@ -1032,12 +1041,13 @@ final class AgentWork {
             if (lost) {
                 lost = false;
                 if (!dropped && session.isPresent()) {
-                    answers.tabOpened(runId, new Agents.Opened(tab, session.orElseThrow(), now != Tab.State.BLOCKED));
+                    opened(new Agents.Opened(tab, session.orElseThrow(), now != Tab.State.BLOCKED));
                 }
                 dropped = false;
             }
-            if (now != state || wasWorking != working) {
+            if (now != state || shownWorking != working) {
                 state = now;
+                shownWorking = working;
                 answers.tabState(runId, now, working);
             }
             if (focus) {
@@ -1103,6 +1113,7 @@ final class AgentWork {
                     unsettled = Optional.of(message);
                 } else if (sent == Tab.Sent.BLOCKED) {
                     state = Tab.State.BLOCKED;
+                    shownWorking = working;
                     answers.tabState(runId, state, working);
                 }
             } catch (IOException | RuntimeException failed) {

@@ -315,6 +315,7 @@ class AgentWorkTest {
         final List<String> uncertain = Collections.synchronizedList(new ArrayList<>());
         final List<String> settled = Collections.synchronizedList(new ArrayList<>());
         final AtomicInteger ticks = new AtomicInteger();
+        final List<Boolean> working = Collections.synchronizedList(new ArrayList<>());
 
         @Override
         public void found(long requestId, AgentLookup lookup) {
@@ -383,6 +384,7 @@ class AgentWorkTest {
 
         @Override
         public void tabState(long runId, Tab.State state, boolean working) {
+            this.working.add(working);
             answers.add(state);
         }
 
@@ -924,6 +926,32 @@ class AgentWorkTest {
         Thread.sleep(100);
         assertEquals(List.of("what?"), tools.sent);
         assertEquals(List.of("open new"), tools.calls);
+    }
+
+    @Test
+    void theEndOfTheWorkIsSaidEvenWhenItCameWhileHerdrDidNotAnswer() throws InterruptedException {
+        FakeTools tools = new FakeTools();
+        tools.working = true;
+        Recorded answers = new Recorded();
+        AgentWork work = quick(tools, answers);
+        work.talk(
+                1,
+                AgentKind.CLAUDE,
+                CLONE,
+                Optional.of("s-1"),
+                Optional.of(FakeTools.TAB),
+                Optional.empty(),
+                "t",
+                false);
+        eventually(() -> answers.working.equals(List.of(true)));
+
+        tools.unavailable = true;
+        int reads = tools.reads.get();
+        eventually(() -> tools.reads.get() > reads + 2);
+        tools.working = false;
+        tools.unavailable = false;
+        eventually(() -> answers.working.equals(List.of(true, false)));
+        work.forget(1);
     }
 
     @Test

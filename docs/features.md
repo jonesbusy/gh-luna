@@ -1529,6 +1529,9 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    `~/.codex/sessions`, OpenCode through `opencode session export`), at most its last 8 MB. What you type in the tab, and its answers, show in gh-luna too.
    OpenCode's record costs a run of its command each time, so gh-luna reads it when Herdr says the agent started or ended
    an answer, every 2 seconds at most while it answers, and every 30 seconds otherwise.
+   When an answer ended but Herdr says the agent still works, such as on a background agent, the run stays `working` until
+   Herdr says it is idle. Herdr does not see everything an agent leaves in the background: with a shell command of Claude
+   Code still running, it says the agent is idle, and the run shows `done`.
    It stays read-only there: the same file reading tools only, no shell, edit, web or MCP tool (Codex has its read-only
    sandbox instead), none of the repository's own agent settings (OpenCode runs with a server of its own and gh-luna's read-only agent, and gh-luna
    sends nothing more to a conversation another OpenCode agent answered). What gh-luna sends is
