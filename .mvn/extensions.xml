@@ -1,0 +1,7 @@
+<extensions>
+  <extension>
+    <groupId>eu.maveniverse.maven.muninn</groupId>
+    <artifactId>extension3</artifactId>
+    <version>0.2.0</version>
+  </extension>
+</extensions>

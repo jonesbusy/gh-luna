@@ -5,6 +5,8 @@ picocli and TamboUI, built with the Maven wrapper and shipped as a native execut
 
 ## Commands
 
+- Coding agents should set `MUNINN_OUTPUT=json` when running Maven commands. This enables the Muninn core extension
+  and produces a compact JSON build report.
 - `./mvnw verify`: the full check (unit tests, Spotless, integration tests on the runner JAR). Run it before a commit.
 - `./mvnw spotless:apply`: format Java and `pom.xml`.
 - `./mvnw test -Dgolden.update=true`: rewrite the golden frames after a deliberate UI change. Review the diff.
