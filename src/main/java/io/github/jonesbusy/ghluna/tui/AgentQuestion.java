@@ -163,7 +163,7 @@ public record AgentQuestion(
     /**
      * A conversation in a tab of Herdr: the tab is the conversation, and its agent's own record is what shows here, the
      * messages typed in the tab with their answers included. Herdr's state only says whether the agent waits for the
-     * user; whether a message arrived and an answer ended is the record's to say.
+     * user, or still works once its turn ended; whether a message arrived and an answer ended is the record's to say.
      *
      * @param tab the tab as Herdr named it, while it is open; empty while it opens and once it is gone
      * @param opening whether gh-luna asked Herdr to open it and has no answer yet
@@ -171,6 +171,7 @@ public record AgentQuestion(
      * @param kept the messages given up: not sent, or never seen in the record. {@code R} offers them again
      * @param record the agent's record as read last
      * @param blocked whether Herdr says the agent waits for the user, such as a question of its own
+     * @param working whether Herdr says the agent works, which it may in the background after its turn ended
      * @param stopped whether {@code x} stopped the turn on the record: it shows stopped until a new turn
      * @param failure why the last message could not go, until another one goes
      * @param closing whether {@code Delete} asked Herdr to close the tab, and the row waits for its answer
@@ -182,6 +183,7 @@ public record AgentQuestion(
             List<Pending> kept,
             Conversation record,
             boolean blocked,
+            boolean working,
             boolean stopped,
             Optional<String> failure,
             boolean closing) {
@@ -193,7 +195,16 @@ public record AgentQuestion(
 
         private static InTab of(Optional<Tab> tab, boolean opening, List<Pending> pending, boolean blocked) {
             return new InTab(
-                    tab, opening, pending, List.of(), Conversation.EMPTY, blocked, false, Optional.empty(), false);
+                    tab,
+                    opening,
+                    pending,
+                    List.of(),
+                    Conversation.EMPTY,
+                    blocked,
+                    false,
+                    false,
+                    Optional.empty(),
+                    false);
         }
 
         static InTab opening(String message) {
@@ -225,12 +236,13 @@ public record AgentQuestion(
             List<Pending> kept = InTab.this.kept;
             Conversation record = InTab.this.record;
             boolean blocked = InTab.this.blocked;
+            boolean working = InTab.this.working;
             boolean stopped = InTab.this.stopped;
             Optional<String> failure = InTab.this.failure;
             boolean closing = InTab.this.closing;
 
             InTab made() {
-                return new InTab(tab, opening, pending, kept, record, blocked, stopped, failure, closing);
+                return new InTab(tab, opening, pending, kept, record, blocked, working, stopped, failure, closing);
             }
         }
 
@@ -246,6 +258,7 @@ public record AgentQuestion(
                 next.tab = Optional.of(value);
                 next.opening = false;
                 next.blocked = !ready;
+                next.working = false;
                 next.failure = Optional.empty();
             });
         }
@@ -255,6 +268,7 @@ public record AgentQuestion(
                 next.tab = value;
                 next.opening = isOpening;
                 next.blocked = false;
+                next.working = working && value.isPresent();
             });
         }
 
@@ -274,8 +288,11 @@ public record AgentQuestion(
             });
         }
 
-        InTab withBlocked(boolean value) {
-            return copy(next -> next.blocked = value);
+        InTab withState(boolean isBlocked, boolean isWorking) {
+            return copy(next -> {
+                next.blocked = isBlocked;
+                next.working = isWorking;
+            });
         }
 
         /** What was given up is dropped: the editor offered it with this message. */
@@ -691,7 +708,7 @@ public record AgentQuestion(
             boolean cutShort = !current.pending().isEmpty() || current.record().answering() && !current.stopped();
             return fromTab(cutShort ? gone.failed(tabLost()) : gone, now);
         }
-        InTab next = current.withBlocked(state == Tab.State.BLOCKED);
+        InTab next = current.withState(state == Tab.State.BLOCKED, working);
         if (current.record().turns().isEmpty()
                 && current.pending().isEmpty()
                 && !current.stopped()
@@ -699,7 +716,7 @@ public record AgentQuestion(
                 && state == Tab.State.READY
                 && current.open()) {
             Status live = working ? Status.WORKING : Status.DONE;
-            if (status == live && !current.blocked()) return this;
+            if (status == live && !current.blocked()) return copy(run -> run.inTab = Optional.of(next));
             return copy(run -> {
                 run.status = live;
                 run.doing = "";
@@ -831,7 +848,11 @@ public record AgentQuestion(
             Conversation.Turn turn = last.get();
             value = switch (turn.ending()) {
                 case ANSWERING -> next.stopped() ? Status.STOPPED : Status.WORKING;
-                case DONE -> Status.DONE;
+                case DONE -> {
+                    // A turn ends in the record while what it left in the background goes on
+                    if (!next.working() || !next.open()) yield Status.DONE;
+                    yield next.stopped() ? Status.STOPPED : Status.WORKING;
+                }
                 case STOPPED -> Status.STOPPED;
                 case FAILED -> Status.FAILED;
             };

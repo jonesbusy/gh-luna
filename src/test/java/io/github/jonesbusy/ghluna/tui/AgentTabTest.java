@@ -531,6 +531,53 @@ class AgentTabTest {
     }
 
     @Test
+    void aRunWhoseTurnEndedStillWorksWhileHerdrSaysSo() {
+        AppModel model = overview();
+        Effect.TabAgent ask = asked(model, "How is it built?");
+        long id = ask.runId();
+        Conversation ended = record(turn(sent("How is it built?"), "I wait for the build.", Ending.DONE));
+        model.agents().onTabOpened(id, new Agents.Opened(TAB, "c-1", true));
+        model.agents().onTabState(id, Tab.State.READY, true);
+        model.agents().onAgentRecorded(id, ended);
+        assertEquals(Status.WORKING, run(model).status());
+        assertEquals("I wait for the build.", run(model).answer());
+        assertEquals(Optional.empty(), run(model).ended());
+        assertTrue(run(model).steerable());
+
+        model.agents().onTabState(id, Tab.State.BLOCKED, false);
+        assertEquals(Status.NEEDS_YOU, run(model).status());
+        model.agents().onTabState(id, Tab.State.READY, true);
+        assertEquals(Status.WORKING, run(model).status());
+        model.agents().onTabState(id, Tab.State.READY, false);
+        assertEquals(Status.DONE, run(model).status());
+        assertTrue(run(model).ended().isPresent());
+
+        // It works again by itself, then its tab closes
+        model.agents().onTabState(id, Tab.State.READY, true);
+        assertEquals(Status.WORKING, run(model).status());
+        model.agents().onTabState(id, Tab.State.GONE, false);
+        assertEquals(Status.DONE, run(model).status());
+    }
+
+    @Test
+    void xStopsARunThatOnlyWorksInTheBackground() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.agents().onTabState(id, Tab.State.READY, true);
+        assertEquals(new Effect.StopTab(id), model.update(Command.CLOSE));
+        assertEquals(Status.STOPPED, run(model).status());
+    }
+
+    @Test
+    void aFailedTurnStaysFailedWhateverHerdrSays() {
+        AppModel model = answered();
+        long id = run(model).id();
+        model.agents().onTabState(id, Tab.State.READY, true);
+        model.agents().onAgentRecorded(id, record(turn(sent("How is it built?"), "", Ending.FAILED)));
+        assertEquals(Status.FAILED, run(model).status());
+    }
+
+    @Test
     void tOnlyMovesTheFocusAndOpensAClosedTabAgain() {
         AppModel model = answered();
         Effect.TabAgent go = assertInstanceOf(Effect.TabAgent.class, model.update(Command.DRAFT));
