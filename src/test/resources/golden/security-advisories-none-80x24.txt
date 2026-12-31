@@ -9,9 +9,9 @@
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
 │ │ Dependabot  Code scanning  Secret scanning  Advisories  0 in all         │ │
 │ │                                                                          │ │
-╰─│ ✓ No security advisories.                                                │─╯
+│ │ ✓ No security advisories.                                                │ │
+╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │ tab kind · o browser · O copy · esc close                                │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

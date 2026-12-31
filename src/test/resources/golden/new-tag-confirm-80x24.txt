@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ Topics╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Commit│ ? Create the tag v1.3.0 on the checked-out commit of main?   │       │
-╰───────│ It is an annotated tag: “Release 1.3.0”. Nothing is pushed.  │───────╯
-╭ Files │                                                              │───────╮
-│ ▶ src/│  enter  confirm    esc  cancel                               │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Top   │ It is an annotated tag: “Release 1.3.0”. Nothing is pushed.  │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

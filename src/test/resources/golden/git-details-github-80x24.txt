@@ -9,11 +9,11 @@
 │ Defa│ From GitHub, on main                                             │     │
 │ Topi│ Commits        12,345                                            │     │
 │ Comm│ First commit   2024-06-25 · 2y ago                               │     │
-╰─────│ Latest commit  2026-12-12 · 3h ago                               │─────╯
-╭ File│ Contributors   not available                                     │─────╮
-│ ▶ sr│ Branches       20                                                │     │
-│ READ│ Tags           8                                                 │     │
-│     │ Hash           SHA-256                                           │     │
+│ Top │ Latest commit  2026-12-12 · 3h ago                               │     │
+╰─────│ Contributors   not available                                     │─────╯
+╭ File│ Branches       20                                                │─────╮
+│ ▶ sr│ Tags           8                                                 │     │
+│ READ│ Hash           SHA-256                                           │     │
 │     │ tab config · esc close                                           │     │
 │     ╰──────────────────────────────────────────────────────────────────╯     │
 │                                                                              │

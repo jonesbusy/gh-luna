@@ -9,9 +9,9 @@
 │ │ • ./╭ Confirm ─────────────────────────────────────────────────────╮     │ │
 │ │ • ./│ ? Remove the run of Claude Code about octocat/gh-luna, with  │     │ │
 │ │     │ its answer?                                                  │     │ │
-╰─│ The │ gh-luna cannot bring it back: y copies the answer first.     │n.   │─╯
-╭ │     │ “How is gh-luna built and tested?”                           │     │─╮
-│ │     │                                                              │     │ │
+│ │ The │ gh-luna cannot bring it back: y copies the answer first.     │n.   │ │
+╰─│     │ “How is gh-luna built and tested?”                           │     │─╯
+╭ │     │                                                              │     │─╮
 │ │     │  enter  confirm    esc  cancel                               │     │ │
 │ │     ╰──────────────────────────────────────────────────────────────╯     │ │
 │ │                                                                          │ │

@@ -9,11 +9,11 @@
 │ Defaul╭ Delete a branch ─────────────────────────────────────────────╮       │
 │ Topics│ branch  feature/login                                        │       │
 │ Commit│  Delete locally  ✓ merged                                    │       │
-╰───────│  Delete on origin  ✓ merged                                  │───────╯
-╭ Files │› Delete locally and on origin  ✗ unmerged                    │───────╮
-│ ▶ src/│ enter delete, after a confirmation · esc back                │       │
-│ README╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
+│ Top   │  Delete on origin  ✓ merged                                  │       │
+╰───────│› Delete locally and on origin  ✗ unmerged                    │───────╯
+╭ Files │ enter delete, after a confirmation · esc back                │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

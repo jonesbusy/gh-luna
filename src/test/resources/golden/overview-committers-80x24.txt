@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, up to date with origin/main                                  │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Default   main                                                               │
+│ Topics    asking GitHub                                                      │
+│ Commits   201 in the last year  ▁▂▄▆▄▁▃▅█▁▂▄▆▄▁▃▅█▁▂▄▆▄▁▃▅                   │
+│ Top       alice 1,528, bob 250, carol-with-a-long-login 161, 3 more          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────────────────────────────────────────────╮
+│ ▶ src/                                                                       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  back  :  ask agent  b  branch  ?  help  q  quit                  ✓ 13:00

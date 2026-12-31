@@ -6,11 +6,11 @@
 ╰──────────────────────────────────────────────────────────╯│                                                          │
 ╭ Commits ╭ Security ────────────────────────────────────────────────────────────────────────────────────────╮         │
 │ asking G│ Dependabot  Code scanning  Secret scanning  Advisories  2 open, 3 closed                         │         │
-│         │                                                                                                  │         │
-╰─────────│› ! medium              minimist           npm      package-lock.json        Prototype ...   2d   │─────────╯
-╭ Files ──│  · low                 jackson-databind   maven    pom.xml                  Prototype ...   1d   │─────────╮
-│ ⋯ Readin│  ✗ critical dismissed  lodash             npm      package-lock.json        Prototype ...   8d   │         │
-│         │  ✗ high     fixed      axios              npm      package-lock.json        Prototype ...   9d   │         │
+│ Top     │                                                                                                  │         │
+│         │› ! medium              minimist           npm      package-lock.json        Prototype ...   2d   │         │
+╰─────────│  · low                 jackson-databind   maven    pom.xml                  Prototype ...   1d   │─────────╯
+╭ Files ──│  ✗ critical dismissed  lodash             npm      package-lock.json        Prototype ...   8d   │─────────╮
+│ ⋯ Readin│  ✗ high     fixed      axios              npm      package-lock.json        Prototype ...   9d   │         │
 │         │  · low      auto-di... qs                 npm      package-lock.json        Prototype ...  10d   │         │
 │         │                                                                                                  │         │
 │         │ #3 · package-lock.json · runtime · GHSA-p6mc-m468-83gw · CVE-2020-8203                           │         │

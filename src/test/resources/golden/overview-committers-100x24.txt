@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pulls 1   Issues 1   Actions   Releases   Agents  v1.2.3
+╭ Local clone ───────────────────────────────────╮╭ GitHub ────────────────── watch asking GitHub ─╮
+│ Path      /work/gh-luna                        ││ Fork      not a fork                           │
+│ Branch    main, up to date with origin/main    ││ Default   main                                 │
+│ Changes   none                                 ││ Topics    asking GitHub                        │
+╰────────────────────────────────────────────────╯│                                                │
+╭ Commits 201 in the last year ──────────────────╮│                                                │
+│   ▁▅   ▃█  ▁▅   ▃█  ▁▅   ▃                     ││                                                │
+│ ▁▅███▃▇██▁▅███▃▇██▁▅███▃▇█                     ││                                                │
+│ Top       alice 1,528, bob 250, 4 more         ││                                                │
+╰────────────────────────────────────────────────╯╰────────────────────────────────────────────────╯
+╭ Files 2 ─────────────────────────────╮╭ README ──────────────────────────────────────────────────╮
+│ ▶ src/                               ││ ⋯ Reading the README                                     │
+│ README.md                            ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+│                                      ││                                                          │
+╰──────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+ main is up to date with origin/main
+  esc  back  :  ask agent  b  branch  tab  pull requests  l  history  ?  help  q  quit      ✓ 13:00

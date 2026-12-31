@@ -9,9 +9,9 @@
 │ │ Files that can make an agent run something:                              │ │
 │ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
 │ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
+│ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
 ╰─│   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │─╯
 ╭ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │─╮
-│ │   ! .claude/skills/a-very-long-folder-name-that-an-agent-pl...  changed  │ │
 │ │   … and 296 more                                                         │ │
 │ │ Instructions only: .claude/rules/a-very-long...,                         │ │
 │ │ .claude/rules/a-very-long..., .claude/rules/a-very-long... and 197 more  │ │

@@ -1831,31 +1831,49 @@ public final class AppModel {
     }
 
     /**
-     * The commits of the last year are read when the overview shows and they are due. Leaving the repository's screens
-     * drops a read still waiting for GitHub: they are due again for the next visit.
+     * The commits of the last year and who made them are read when the overview shows and they are due. Leaving the
+     * repository's screens drops a read still waiting for GitHub: it is due again for the next visit.
      */
     private Effect withCommitsShown(Effect effect) {
         if (state.open() == null) {
             return effect;
         }
         YearCommits commits = state.open().work().commits();
+        TopCommitters committers = state.open().work().committers();
         if (state.screen() != Screen.REPOSITORY) {
             if (commits.requestId() != 0) {
                 setCommits(commits.stale());
             }
+            if (committers.requestId() != 0) {
+                setCommitters(committers.stale());
+            }
             return effect;
         }
-        if (!commits.due() || !onOverview()) {
+        if (!onOverview()) {
             return effect;
         }
-        Effect read = loadYearCommits();
-        return Effect.all(effect, read);
+        Effect shown = commits.due() ? Effect.all(effect, loadYearCommits()) : effect;
+        return committers.due() ? Effect.all(shown, loadCommitters()) : shown;
     }
 
     private Effect loadYearCommits() {
         long id = nextId();
         setCommits(state.open().work().commits().requesting(id));
         return new Effect.LoadYearCommits(id, state.open().repo());
+    }
+
+    private Effect loadCommitters() {
+        long id = nextId();
+        setCommitters(state.open().work().committers().requesting(id));
+        return new Effect.LoadCommitActivity(id, state.open().repo());
+    }
+
+    private void setCommitters(TopCommitters committers) {
+        setOpen(state.open().withWork(state.open().work().withCommitters(committers)));
+    }
+
+    private boolean wantsCommitters(long requestId) {
+        return state.open() != null && state.open().work().committers().waitsFor(requestId);
     }
 
     private void setCommits(YearCommits commits) {
@@ -1865,6 +1883,7 @@ public final class AppModel {
     /** Whether a count of commits is still of use: the wait for GitHub to finish it stops when it is not. */
     public boolean wantsCount(long requestId) {
         return wantsYearCommits(requestId)
+                || wantsCommitters(requestId)
                 || state.open() != null
                         && state.open().work().popup().orElse(null) instanceof RepoPopup.CommitActivity activity
                         && waitsFor(activity, requestId);
@@ -9309,8 +9328,10 @@ public final class AppModel {
         }
         if (onOverview()) {
             effects.add(loadYearCommits());
+            effects.add(loadCommitters());
         } else {
             setCommits(state.open().work().commits().stale());
+            setCommitters(state.open().work().committers().stale());
         }
         effects.addAll(searchesAgain(true, true, true));
         // The lists mark what an agent works on, also in a tab opened before this start
@@ -12093,8 +12114,17 @@ public final class AppModel {
         return LocalDate.ofInstant(now(), ZoneOffset.UTC);
     }
 
-    /** The whole history by week and by person, or GitHub still counting it. */
+    /** The whole history by week and by person, or GitHub still counting it: for the overview, or for the popup. */
     public void onCommitActivity(long requestId, ActivityClient.Read read) {
+        if (wantsCommitters(requestId)) {
+            TopCommitters committers = state.open().work().committers();
+            setCommitters(
+                    switch (read) {
+                        case ActivityClient.Read.Ready ready -> committers.answered(ready.activity(), today());
+                        case ActivityClient.Read.NotReady _ -> committers.stillCounting();
+                    });
+            return;
+        }
         updateRepoPopup(requestId, RepoPopup.CommitActivity.class, activity -> switch (read) {
             case ActivityClient.Read.Ready ready -> activity.answered(ready.activity(), today());
             case ActivityClient.Read.NotReady _ -> activity.stillCounting();
@@ -12102,6 +12132,10 @@ public final class AppModel {
     }
 
     public void onCommitActivityFailure(long requestId, String message) {
+        if (wantsCommitters(requestId)) {
+            setCommitters(state.open().work().committers().failed(message));
+            return;
+        }
         updateRepoPopup(requestId, RepoPopup.CommitActivity.class, activity -> activity.failed(message));
     }
 

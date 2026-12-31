@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ ╭ Links in Claude Code's answer ───────────────────────────────────────╮ │ │
 │ │ │›  ● #12                   Slow startup                               │ │ │
-╰─│ │   ⎇ quarkusio/quarkus#34  Slow startup                               │ │─╯
-╭ │ │                                                                      │ │─╮
-│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ │   ⎇ quarkusio/quarkus#34  Slow startup                               │ │ │
+╰─│ │                                                                      │ │─╯
+╭ │ │  enter  open    o  browser    esc  close                             │ │─╮
 │ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

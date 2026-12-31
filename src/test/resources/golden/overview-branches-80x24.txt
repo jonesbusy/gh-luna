@@ -9,11 +9,11 @@
 │ Defaul│ branch  feat▏                                                │       │
 │ Topics│  feature/login   local                                       │       │
 │ Commit│› feature/logout  local                                       │       │
-╰───────│  + new branch feat                                           │───────╯
-╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
-│ ▶ src/│⋯ Asking GitHub for the pull requests                         │       │
-│ README│                                                              │       │
-│       │ enter switch · space mark · del delete · esc close           │       │
+│ Top   │  + new branch feat                                           │       │
+╰───────│ ───────────────────────────────────────────────────────────  │───────╯
+╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
+│ ▶ src/│                                                              │       │
+│ README│ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

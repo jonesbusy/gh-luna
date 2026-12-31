@@ -231,6 +231,11 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   commits are read after the overview shows, its place kept meanwhile, and are counted once per head commit of the
   branch. GitHub can need a moment to count them: gh-luna asks again for a few seconds, then says `not ready yet`, and
   `r` asks again. A year without a commit says `none in the last year`.
+- **Top committers of the last year:** under those commits, the overview's `Top` line names the people with the most
+  commits in the last year, up to five, each with their number, then how many others there are
+  (`alice 528, bob 250, 19 more`). It names as many as fit, and goes before the commits do on a low terminal. They are
+  counted as in the [commit activity](#commit-activity), which `I` opens for everyone and for other periods, so their
+  numbers can add up to another total than the one above. `95+ more` means that GitHub left contributors out.
 - <a id="commit-activity"></a>**Commit activity:** `I` on the overview, cloned or not, opens the activity popup: a graph
   of the commits per week on the default branch, then who made them, the most active first, each with a bar and their
   number of commits. It opens on the last year. `Tab` and `Shift+Tab` move between the last week, the last month, the

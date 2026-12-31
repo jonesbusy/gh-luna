@@ -9,10 +9,10 @@
 │ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
 │ Topics│ ? Reopen the Dependabot alert #8 in octocat/gh-luna,         │       │
 │ Commit│ dismissed as “Risk is tolerable to this project” by          │       │
-╰───────│ octocat?                                                     │───────╯
-╭ Files │ GitHub lists it as open again; x can dismiss it again.       │───────╮
-│ ⋯ Read│                                                              │       │
-│       │  enter  confirm    esc  cancel                               │       │
+│ Top   │ octocat?                                                     │       │
+╰───────│ GitHub lists it as open again; x can dismiss it again.       │───────╯
+╭ Files │                                                              │───────╮
+│ ⋯ Read│  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

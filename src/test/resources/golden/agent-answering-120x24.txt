@@ -6,13 +6,13 @@
 ╰─────────│                                                                                                  │         │
 ╭ Commits │ How it builds                                                                                    │         │
 │ asking G│                                                                                                  │         │
-│         │ • ./mvnw verify runs the unit tests and Spotless                                                 │         │
-╰─────────│ • ./mvnw verify -Dnative builds the native executable                                            │─────────╯
-╭ Files 3 │                                                                                                  │─────────╮
-│ ▶ src/  │ The entry point is GhLunaCommand, which starts                                                   │         │
+│ Top     │ • ./mvnw verify runs the unit tests and Spotless                                                 │         │
+│         │ • ./mvnw verify -Dnative builds the native executable                                            │         │
+╰─────────│                                                                                                  │─────────╯
+╭ Files 3 │ The entry point is GhLunaCommand, which starts                                                   │─────────╮
+│ ▶ src/  │                                                                                                  │         │
 │ README.m│                                                                                                  │         │
 │ pom.xml │                                                                                                  │         │
-│         │                                                                                                  │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │

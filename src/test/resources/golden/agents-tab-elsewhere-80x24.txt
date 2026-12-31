@@ -9,12 +9,12 @@
 │ Default   main                                                               │
 │ Topics    asking GitHub                                                      │
 │ Commits   asking GitHub                                                      │
+│ Top       asking GitHub                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 ╭ Files 3 ─────────────────────────────────────────────────────────────────────╮
 │ ▶ src/                                                                       │
 │ README.md                                                                    │
 │ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ ╭ Activity ────────────────────────────────────────────────────────────────╮ │
 │ │ Week  Month  Year  All                                                   │ │
-╰─│ No commit yet                                                            │─╯
-╭ │                                                                          │─╮
-│ │ tab period · ↑↓ scroll · esc close                                       │ │
+│ │ No commit yet                                                            │ │
+╰─│                                                                          │─╯
+╭ │ tab period · ↑↓ scroll · esc close                                       │─╮
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

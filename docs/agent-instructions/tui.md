@@ -319,8 +319,11 @@
   refused by `RepoPlan.pushRefusal`, the tag push and the branch deletion, with `RepoPlan.blockedWords`.
 - The commits of the last year are `RepoWork.commits` (`YearCommits`), read by `Effect.LoadYearCommits` only when the
   overview shows (`AppModel.withCommitsShown`), so a pull request opened from the dashboard does not ask for them. The
-  read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCounts` interrupts it once `AppModel.wantsCount` says no. `AppView.commitsShown` decides from the terminal's size and the facts alone, never from the answer or the note, so
+  read can wait seconds for GitHub: `GhLunaApp.stopUnwantedCounts` interrupts it once `AppModel.wantsCount` says no. `AppView.yearLines` decides from the terminal's size and the facts alone, never from the answer or the note, so
   that nothing moves when they come.
+- The `Top` line under them is `RepoWork.committers` (`TopCommitters`), read, kept and stopped with them but with its own
+  request id, by the popup's `Effect.LoadCommitActivity`: `onCommitActivity` tells the two apart by id. It keeps only the
+  few people the line can name, worked out when the answer comes.
 - `I` on the overview (`Command.ASSIGNEES`, which picks assignees elsewhere) opens `RepoPopup.CommitActivity`, read with
   `Effect.LoadCommitActivity` and stopped by `wantsCount` as above. It keeps the whole `Activity`, so Tab only works out
   the `Figures` of another period, in the model and not on every frame. `AppView.activityShares` splits the rows between

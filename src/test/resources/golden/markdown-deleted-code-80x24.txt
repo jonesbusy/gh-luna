@@ -9,9 +9,9 @@
 │ │   ─ sh                                                                   │ │
 │ │   ./mvnw package                                                         │ │
 │ │                                                                          │ │
-╰─│   ─ java                                                                 │─╯
-╭ │   int answer = 42;                                                       │─╮
-│ │                                                                          │ │
+│ │   ─ java                                                                 │ │
+╰─│   int answer = 42;                                                       │─╯
+╭ │                                                                          │─╮
 │ │   no language                                                            │ │
 │ │                                                                          │ │
 │ │ ┃ Tip                                                                    │ │

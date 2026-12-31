@@ -6,13 +6,13 @@
 ╰─────────│                                                                                                  │         │
 ╭ Commits │                                                                                                  │         │
 │ asking G│                                                                                                  │         │
-│         │                                                                                                  │         │
-╰─────────│             ╭ Links in Claude Code's answer ───────────────────────────────────────╮             │─────────╯
-╭ Files 3 │             │›  ● #12                   Slow startup                               │             │─────────╮
-│ ▶ src/  │             │   ⎇ quarkusio/quarkus#34  Slow startup                               │             │         │
-│ README.m│             │                                                                      │             │         │
-│ pom.xml │             │  enter  open    o  browser    esc  close                             │             │         │
-│         │             ╰──────────────────────────────────────────────────────────────────────╯             │         │
+│ Top     │                                                                                                  │         │
+│         │             ╭ Links in Claude Code's answer ───────────────────────────────────────╮             │         │
+╰─────────│             │›  ● #12                   Slow startup                               │             │─────────╯
+╭ Files 3 │             │   ⎇ quarkusio/quarkus#34  Slow startup                               │             │─────────╮
+│ ▶ src/  │             │                                                                      │             │         │
+│ README.m│             │  enter  open    o  browser    esc  close                             │             │         │
+│ pom.xml │             ╰──────────────────────────────────────────────────────────────────────╯             │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │

@@ -9,12 +9,12 @@
 │ │ Ask about octocat/gh-luna                                                │ │
 │ │                                               What is left of each plan  │ │
 │ │› Claude Code                                        ⋯ reading its quota  │ │
-╰─│  OpenCode                                                                │─╯
-╭ │  pi                                                                      │─╮
-│ │                                                                          │ │
+│ │  OpenCode                                                                │ │
+╰─│  pi                                                                      │─╯
+╭ │                                                                          │─╮
 │ │ ! Esc again drops your question; enter keeps it                          │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ pom.xml                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ • Homebrew: brew install gh-luna                                         │ │
 │ │ • Nix: nix run                                                           │ │
+│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

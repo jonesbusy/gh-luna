@@ -73,7 +73,7 @@ confirm it.
   Amend the last commit with `C` and review the commits a push with lease (`P`) would replace.
   Create a branch, commit the files you mark, push, and open a pull request from it. Without a clone, press `n` on the
   pull requests tab to choose the head and base branches on GitHub. List the tags (`T`), create one
-  on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website, topics and stars on the overview, with a graph of its commits per week over the last year and how you watch it, add or remove a topic (`L`), change its description and merge settings (`,`), and star or unstar the
+  on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website, topics and stars on the overview, with a graph of its commits per week over the last year, its top committers and how you watch it, add or remove a topic (`L`), change its description and merge settings (`,`), and star or unstar the
   repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
   once, here and on the remote, filtered by remote, gone or the state of their pull request (`is:gone`, `-remote:upstream`, `pr:merged`), see whether each one's pull request was merged, mark them all at once (`Ctrl+A`), update the default branch without leaving yours, or pull your own. Stash and unstash

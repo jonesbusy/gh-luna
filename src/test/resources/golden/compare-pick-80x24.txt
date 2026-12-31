@@ -9,11 +9,11 @@
 │ Defaul│ ref  ▏                                                       │       │
 │ Topics│  feat/picker  · head                                         │       │
 │ Commit│› main         default                                        │       │
-╰───────│  fix/typo                                                    │───────╯
-╭ Files │  v1.1.0       tag                                            │───────╮
-│ ▶ src/│  v1.0.0       tag                                            │       │
-│ README│ enter compare · esc back                                     │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │  fix/typo                                                    │       │
+╰───────│  v1.1.0       tag                                            │───────╯
+╭ Files │  v1.0.0       tag                                            │───────╮
+│ ▶ src/│ enter compare · esc back                                     │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ ╭ Activity ────────────────────────────────────────────────────────────────╮ │
 │ │ Week  Month  Year  All                                                   │ │
-╰─│ not ready yet, GitHub is counting: r asks again                          │─╯
-╭ │ tab period · ↑↓ scroll · esc close                                       │─╮
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ │ not ready yet, GitHub is counting: r asks again                          │ │
+╰─│ tab period · ↑↓ scroll · esc close                                       │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

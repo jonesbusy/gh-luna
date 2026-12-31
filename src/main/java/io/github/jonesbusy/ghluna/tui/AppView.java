@@ -1289,22 +1289,30 @@ public final class AppView {
                 .ifPresent(homepage -> github.add(field("Website", List.of(Span.styled(homepage, referenceStyle())))));
         Element facts;
         int factRows = factRows(open, width, bodyRows);
-        boolean commits = commitsShown(open, width, bodyRows);
+        int yearLines = yearLines(open, width, bodyRows);
         Panel cloneTile = fitted("Local clone", "", false, clone);
         if (width >= WIDE) {
             int left = width - githubWidth(width);
             int graphRows = factRows - CLONE_LINES - 2 * TILE_ROWS;
             facts = row(
-                            commits
-                                    ? column(cloneTile, commitsTile(open, left - TILE_COLUMNS, graphRows))
+                            yearLines > 0
+                                    ? column(
+                                                    cloneTile,
+                                                    commitsTile(open, left - TILE_COLUMNS, graphRows, yearLines > 1))
                                             .fill()
                                     : cloneTile.fill(),
-                            githubTile(open, github, Optional.empty(), githubWidth(width))
+                            githubTile(open, github, List.of(), githubWidth(width))
                                     .length(githubWidth(width)))
                     .length(factRows);
         } else {
-            Optional<Element> last =
-                    commits ? Optional.of(commitsRow(open, width - TILE_COLUMNS - LABEL_WIDTH)) : Optional.empty();
+            int valueRoom = width - TILE_COLUMNS - LABEL_WIDTH;
+            List<Element> last = new ArrayList<>();
+            if (yearLines > 0) {
+                last.add(commitsRow(open, valueRoom));
+            }
+            if (yearLines > 1) {
+                last.add(lineElement(field("Top", committers(open, valueRoom))));
+            }
             facts = column(cloneTile, githubTile(open, github, last, width)).length(factRows);
         }
         List<Line> activity = overviewActivity(open, plan);
@@ -1392,19 +1400,30 @@ public final class AppView {
 
     /** Rows of everything above the files: the fact tiles, with the commits of the year when they show. */
     private static int factRows(AppState.OpenRepo open, int width, int bodyRows) {
-        return commitsShown(open, width, bodyRows) ? withCommits(tileRows(open, width), width) : tileRows(open, width);
+        return withYear(tileRows(open, width), width, yearLines(open, width, bodyRows));
     }
 
-    /** Whether the commits of the year show: they never push out a fact, nor leave the files without room. */
-    private static boolean commitsShown(AppState.OpenRepo open, int width, int bodyRows) {
+    /**
+     * How much of the last year shows: 2 for its commits and who made them, 1 for the commits alone, 0 for neither.
+     * They never push out a fact, nor leave the files without room.
+     */
+    private static int yearLines(AppState.OpenRepo open, int width, int bodyRows) {
         int rows = tileRows(open, width);
-        int with = withCommits(rows, width);
-        return with == rows || bodyRows - with - TILE_ROWS >= MIN_FILE_ROWS;
+        for (int lines = 2; lines > 0; lines--) {
+            int with = withYear(rows, width, lines);
+            if (with == rows || bodyRows - with - TILE_ROWS >= MIN_FILE_ROWS) {
+                return lines;
+            }
+        }
+        return 0;
     }
 
-    /** From WIDE a tile under the clone's, which GitHub's taller tile often leaves room for; below, one more row. */
-    private static int withCommits(int rows, int width) {
-        return width >= WIDE ? Math.max(rows, CLONE_LINES + GRAPH_ROWS + 2 * TILE_ROWS) : rows + 1;
+    /** From WIDE a tile under the clone's, which GitHub's taller tile often leaves room for; below, a row for each. */
+    private static int withYear(int rows, int width, int yearLines) {
+        if (yearLines == 0 || width < WIDE) {
+            return rows + yearLines;
+        }
+        return Math.max(rows, CLONE_LINES + GRAPH_ROWS + yearLines - 1 + 2 * TILE_ROWS);
     }
 
     /** Rows the overview's two fact tiles take at {@code width}: side by side from WIDE, one over the other below. */
@@ -1423,15 +1442,69 @@ public final class AppView {
         return width >= WIDE ? width / 2 : width;
     }
 
-    /** The commits of the last year under the clone's facts: the total in the title, the graph under it. */
-    private Panel commitsTile(AppState.OpenRepo open, int inner, int rows) {
+    /**
+     * The commits of the last year under the clone's facts: the total in the title, the graph under it, then who made
+     * them on the last row when {@code people}.
+     */
+    private Panel commitsTile(AppState.OpenRepo open, int inner, int rows, boolean people) {
         Optional<Activity> year = yearWithCommits(open);
-        if (year.isEmpty()) {
-            return tile("Commits", "", false, lines(List.of(Line.from(commitsStatus(open)))))
-                    .fill();
-        }
-        return tile("Commits", yearTotal(open, year.get()), false, bars(year.get(), inner, rows))
+        int graphRows = people ? rows - 1 : rows;
+        Element graph = year.isPresent()
+                ? row(bars(year.get(), inner, graphRows)).length(graphRows)
+                : lines(List.of(Line.from(commitsStatus(open))), graphRows);
+        return tile(
+                        "Commits",
+                        year.map(value -> yearTotal(open, value)).orElse(""),
+                        false,
+                        people
+                                ? column(graph, lineElement(field("Top", committers(open, inner - LABEL_WIDTH))))
+                                : graph)
                 .fill();
+    }
+
+    /**
+     * Those with the most commits in the last year, as many as fit in {@code room}, each with their number, then how many
+     * others there are: {@code alice 528, bob 250, 19 more}.
+     */
+    private List<Span> committers(AppState.OpenRepo open, int room) {
+        TopCommitters committers = open.work().committers();
+        if (committers.figures().isPresent()) {
+            TopCommitters.Figures figures = committers.figures().get();
+            if (figures.top().isEmpty()) {
+                return List.of(quiet("nobody in the last year"));
+            }
+            List<Span> spans = List.of();
+            for (int named = figures.top().size(); named > 0; named--) {
+                spans = named(figures, named);
+                if (spans.stream()
+                                .mapToInt(span -> CharWidth.of(span.content()))
+                                .sum()
+                        <= room) {
+                    break;
+                }
+            }
+            return spans;
+        }
+        if (committers.counting()) {
+            return List.of(Span.styled("not ready yet", Style.EMPTY.fg(theme.warning())));
+        }
+        return withoutFigures(open, committers.failure());
+    }
+
+    private List<Span> named(TopCommitters.Figures figures, int count) {
+        List<Span> spans = new ArrayList<>();
+        for (Activity.Ranked ranked : figures.top().subList(0, count)) {
+            if (!spans.isEmpty()) {
+                spans.add(quiet(", "));
+            }
+            spans.add(Span.raw(ranked.person().name()));
+            spans.add(quiet(" " + grouped(ranked.commits())));
+        }
+        int others = figures.everyone() - count;
+        if (others > 0) {
+            spans.add(quiet(", " + others + (figures.cut() ? "+" : "") + " more"));
+        }
+        return spans;
     }
 
     /** The same on one row of GitHub's tile: the total, then the graph in what is left, if that is enough for one. */
@@ -1491,13 +1564,16 @@ public final class AppView {
                 case ActivityClient.Read.Ready _ -> List.of(quiet("none in the last year" + onDefaultBranch(open)));
             };
         }
+        return withoutFigures(open, commits.failure());
+    }
+
+    /** What stands for figures GitHub has not given. */
+    private List<Span> withoutFigures(AppState.OpenRepo open, Optional<String> failure) {
         // GitHub gave no facts either, and their row says why
         if (open.info().filter(info -> !(info instanceof RepoInfo.Details)).isPresent()) {
             return List.of(quiet("not available"));
         }
-        return commits.failure()
-                .map(message -> failure(message).spans())
-                .orElseGet(() -> List.of(quiet("asking GitHub")));
+        return failure.map(message -> failure(message).spans()).orElseGet(() -> List.of(quiet("asking GitHub")));
     }
 
     /** One bar per week, or per few weeks when the year does not fit in {@code columns}. */
@@ -1573,12 +1649,13 @@ public final class AppView {
      * GitHub's fact tile, with how the user watches the repository at its top right, in words. On a tile too narrow for
      * both, the watch state follows the title.
      *
-     * @param last a row under the lines
+     * @param last the rows under the lines
      */
-    private Panel githubTile(AppState.OpenRepo open, List<Line> lines, Optional<Element> last, int outer) {
-        int rows = lines.size() + (last.isPresent() ? 1 : 0);
-        Element content = last.<Element>map(row -> column(lines(lines, lines.size()), row))
-                .orElseGet(() -> lines(lines));
+    private Panel githubTile(AppState.OpenRepo open, List<Line> lines, List<Element> last, int outer) {
+        int rows = lines.size() + last.size();
+        List<Element> parts = new ArrayList<>(List.of(lines(lines, lines.size())));
+        parts.addAll(last);
+        Element content = last.isEmpty() ? lines(lines) : column(parts.toArray(Element[]::new));
         if (details(open).isEmpty()) {
             return tile("GitHub", "", false, content).length(rows + TILE_ROWS);
         }

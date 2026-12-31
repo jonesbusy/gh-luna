@@ -9,9 +9,9 @@
 │ │     │ 3 Dependabot alerts: #5, #3, #7                              │     │ │
 │ │› ✗ c│                                                              │mo   │ │
 │ │  ✗ h│ Reason  A fix has already been started                       │1y   │ │
-╰─│  ! m│ Comment none                                                 │2d   │─╯
-╭ │  · l│                                                              │1d   │─╮
-│ │  · l│ ! Dismissed 2 of 3; GitHub refused 1:                        │3d   │ │
+│ │  ! m│ Comment none                                                 │2d   │ │
+╰─│  · l│                                                              │1d   │─╯
+╭ │  · l│ ! Dismissed 2 of 3; GitHub refused 1:                        │3d   │─╮
 │ │     │   #3: Validation Failed                                      │     │ │
 │ │ #5 ·╰──────────────────────────────────────────────────────────────╯0-...│ │
 │ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │

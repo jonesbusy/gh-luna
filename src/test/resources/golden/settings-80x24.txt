@@ -9,9 +9,9 @@
 │ │        Message  Default message                                          │ │
 │ │  * [ ] Allow squash merging                                              │ │
 │ │        Message  not allowed                                              │ │
-╰─│    [x] Allow rebase merging                                              │─╯
-╭ │    [ ] Allow auto-merge                                                  │─╮
-│ │    [ ] Always suggest updating branches                                  │ │
+│ │    [x] Allow rebase merging                                              │ │
+╰─│    [ ] Allow auto-merge                                                  │─╯
+╭ │    [ ] Always suggest updating branches                                  │─╮
 │ │› * [x] Delete head branches after a merge                                │ │
 │ │                                                                          │ │
 │ │  space  change    enter  review    e  description    esc  close          │ │

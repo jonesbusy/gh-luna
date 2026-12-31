@@ -9,9 +9,9 @@
 │ │ 6         System.out.println("Hello, a line long enough to be cut at th  │ │
 │ │ 7     }                                                                  │ │
 │ │ 8 }                                                                      │ │
+│ │                                                                          │ │
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

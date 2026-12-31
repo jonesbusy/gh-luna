@@ -9,9 +9,9 @@
 │ │                                                                          │ │
 │ │ ✗ Cannot read the security advisories: GitHub refused the security       │ │
 │ │ advisories (Must have admin rights to Repository.): a classic token      │ │
-╰─│ needs the repo scope, a fine-grained token the "Repository security      │─╯
-╭ │ advisories" read permission, and you need admin access (or the security  │─╮
-│ │ manager role) to the repository                                          │ │
+│ │ needs the repo scope, a fine-grained token the "Repository security      │ │
+╰─│ advisories" read permission, and you need admin access (or the security  │─╯
+╭ │ manager role) to the repository                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ tab kind · o browser · O copy · esc close                                │ │

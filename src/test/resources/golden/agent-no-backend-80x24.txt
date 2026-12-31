@@ -9,12 +9,12 @@
 │ Default   main                                                               │
 │ ╭ Ask an agent ────────────────────────────────────────────────────────────╮ │
 │ │ ✗ Agents need gh-luna to run in Herdr or Herdr App: https://herdr.dev    │ │
-╰─│                                                                          │─╯
-╭ │  esc  close    o  open the link                                          │─╮
-│ ╰──────────────────────────────────────────────────────────────────────────╯ │
+│ │                                                                          │ │
+╰─│  esc  close    o  open the link                                          │─╯
+╭ ╰──────────────────────────────────────────────────────────────────────────╯─╮
+│ ▶ src/                                                                       │
 │ README.md                                                                    │
 │ pom.xml                                                                      │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

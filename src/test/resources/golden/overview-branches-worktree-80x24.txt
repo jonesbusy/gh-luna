@@ -9,11 +9,11 @@
 │ Defaul│ branch  ▏  is: pr: remote:origin                             │       │
 │ Topics│› side  worktree · origin                                     │       │
 │ Commit│  main  current · origin                                      │       │
-╰───────│ ───────────────────────────────────────────────────────────  │───────╯
-╭ Files │⋯ Asking GitHub for the pull requests                         │───────╮
-│ ▶ src/│                                                              │       │
-│ README│ enter switch · space mark · del delete · esc close           │       │
-│       ╰──────────────────────────────────────────────────────────────╯       │
+│ Top   │ ───────────────────────────────────────────────────────────  │       │
+╰───────│⋯ Asking GitHub for the pull requests                         │───────╯
+╭ Files │                                                              │───────╮
+│ ▶ src/│ enter switch · space mark · del delete · esc close           │       │
+│ README╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -9,11 +9,11 @@
 │ Defaul│› feat/branch-picke... #343 ◆ merged local · origin ! gone    │       │
 │ Topics│  feat/pull-closing... #346 ● open   origin                   │       │
 │ Commit│  local-only                         local                    │       │
-╰───────│  main                               current · origin · ups...│───────╯
-╭ Files │  spike                #12 ✗ closed  worktree · origin        │───────╮
-│ ▶ src/│ ───────────────────────────────────────────────────────────  │       │
-│ README│ #343 Filter the branch picker by remote or gone and mark...  │       │
-│       │ merged into main 3h ago · ✓ nothing new since                │       │
+│ Top   │  main                               current · origin · ups...│       │
+╰───────│  spike                #12 ✗ closed  worktree · origin        │───────╯
+╭ Files │ ───────────────────────────────────────────────────────────  │───────╮
+│ ▶ src/│ #343 Filter the branch picker by remote or gone and mark...  │       │
+│ README│ merged into main 3h ago · ✓ nothing new since                │       │
 │       │ enter switch · space mark · del delete · esc close           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

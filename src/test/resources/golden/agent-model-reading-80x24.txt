@@ -9,12 +9,12 @@
 │ ╭ Model of Claude Code ────────────────────────────────────────────────────╮ │
 │ │ type to filter                                                           │ │
 │ │                                                                          │ │
-╰─│› Default model  as Claude Code is set up                                 │─╯
-╭ │                                                                          │─╮
-│ │ ⋯ Asking Claude Code for its models                                      │ │
+│ │› Default model  as Claude Code is set up                                 │ │
+╰─│                                                                          │─╯
+╭ │ ⋯ Asking Claude Code for its models                                      │─╮
 │ │  ↑↓  model    enter  choose    esc  cancel                               │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ pom.xml                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │

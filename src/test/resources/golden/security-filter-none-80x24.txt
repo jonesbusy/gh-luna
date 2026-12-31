@@ -9,9 +9,9 @@
 │ ╭ Security ────────────────────────────────────────────────────────────────╮ │
 │ │ Dependabot  Code scanning  Secret scanning  Advisories  0 of 4 open      │ │
 │ │/ severity:critical -lodash▏                                              │ │
-╰─│ No alert matches: esc clears the filter                                  │─╯
+│ │ No alert matches: esc clears the filter                                  │ │
+╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
-│ │                                                                          │ │
 │ │ type to filter · tab complete · enter read · esc clear                   │ │
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
 │                                                                              │

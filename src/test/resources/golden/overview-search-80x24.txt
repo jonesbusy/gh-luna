@@ -9,11 +9,11 @@
 │ Default   main                                                               │
 │ ╭ Search the files ────────────────────────────────────────────────────────╮ │
 │ │ text  render▏  3 matches                                                 │ │
-╰─│  src/App.java:3                      render(screen);                     │─╯
-╭ │› src/App.java:12                     void render(Screen screen) {        │─╮
-│ │  README.md:8                         It can Render nothing yet.          │ │
+│ │  src/App.java:3                      render(screen);                     │ │
+╰─│› src/App.java:12                     void render(Screen screen) {        │─╯
+╭ │  README.md:8                         It can Render nothing yet.          │─╮
 │ ╰──────────────────────────────────────────────────────────────────────────╯ │
-│                                                                              │
+│ README.md                                                                    │
 │                                                                              │
 │                                                                              │
 │                                                                              │

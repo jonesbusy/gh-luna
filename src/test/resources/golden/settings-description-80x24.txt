@@ -9,9 +9,9 @@
 │ │        Message  Default message                                          │ │
 │ │    [x] Allow squash merging                                              │ │
 │ │        Message  Default message                                          │ │
-╰─│    [x] Allow rebase merging                                              │─╯
-╭ │    [ ] Allow auto-merge                                                  │─╮
-│ │    [ ] Always suggest updating branches                                  │ │
+│ │    [x] Allow rebase merging                                              │ │
+╰─│    [ ] Allow auto-merge                                                  │─╯
+╭ │    [ ] Always suggest updating branches                                  │─╮
 │ │    [ ] Delete head branches after a merge                                │ │
 │ │                                                                          │ │
 │ │  ←→  move    enter  keep    esc  cancel                                  │ │

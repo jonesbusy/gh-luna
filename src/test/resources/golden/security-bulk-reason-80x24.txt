@@ -9,9 +9,9 @@
 │ │     │ 3 Dependabot alerts: #5, #3, #7                              │     │ │
 │ │›+✗ c│                                                              │mo   │ │
 │ │  ✗ h│ Why dismiss it?                                              │1y   │ │
-╰─│ +! m│› A fix has already been started                              │2d   │─╯
-╭ │  · l│  No bandwidth to fix this                                    │1d   │─╮
-│ │ +· l│  Risk is tolerable to this project                           │3d   │ │
+│ │ +! m│› A fix has already been started                              │2d   │ │
+╰─│  · l│  No bandwidth to fix this                                    │1d   │─╯
+╭ │ +· l│  Risk is tolerable to this project                           │3d   │─╮
 │ │     │  This alert is inaccurate or incorrect                       │     │ │
 │ │ #5 ·│  Vulnerable code is not actually used                        │0-...│ │
 │ │ ente╰──────────────────────────────────────────────────────────────╯     │ │

@@ -9,11 +9,11 @@
 │ Defaul│   feature/login   locally and on origin                      │       │
 │ Topics│   local-only      locally                                    │       │
 │ Commit│   renovate/maven  on origin                                  │       │
-╰───────│ ✗ Unmerged: work that is on no other branch or tag is lost.  │───────╯
-╭ Files │ ! An open pull request from any of these branches closes on  │───────╮
-│ ▶ src/│ GitHub.                                                      │       │
-│ README│                                                              │       │
-│       │  enter  confirm    esc  cancel                               │       │
+│ Top   │ ✗ Unmerged: work that is on no other branch or tag is lost.  │       │
+╰───────│ ! An open pull request from any of these branches closes on  │───────╯
+╭ Files │ GitHub.                                                      │───────╮
+│ ▶ src/│                                                              │       │
+│ README│  enter  confirm    esc  cancel                               │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 │                                                                              │

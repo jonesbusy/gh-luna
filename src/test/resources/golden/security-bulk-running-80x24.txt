@@ -9,9 +9,9 @@
 │ │     ╭ Dismiss in octocat/gh-luna ──────────────────────────────────╮     │ │
 │ │›+✗ c│ 3 Dependabot alerts: #5, #3, #7                              │mo   │ │
 │ │  ✗ h│                                                              │1y   │ │
-╰─│ +! m│ Reason  Risk is tolerable to this project                    │2d   │─╯
-╭ │  · l│ Comment build tooling only                                   │1d   │─╮
-│ │ +· l│                                                              │3d   │ │
+│ │ +! m│ Reason  Risk is tolerable to this project                    │2d   │ │
+╰─│  · l│ Comment build tooling only                                   │1d   │─╯
+╭ │ +· l│                                                              │3d   │─╮
 │ │     │ ⋯ Asking GitHub to dismiss them: 1 of 3 done                 │     │ │
 │ │ #5 ·╰──────────────────────────────────────────────────────────────╯0-...│ │
 │ │ enter read · / filter · tab kind · o browser · O copy · esc close        │ │

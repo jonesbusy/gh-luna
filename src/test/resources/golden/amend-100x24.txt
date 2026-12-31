@@ -6,12 +6,12 @@
 ╰────────────────────────────────────────────────╯│                                                │
 ╭ Commits ───────────────────────────────────────╮│                                                │
 │ asking GitHub                                  ││                                                │
-│                 ╭ Confirm ─────────────────────────────────────────────────────╮                 │
-╰─────────────────│ 1234567 is already on origin/feat/x: after the amend, P      │─────────────────╯
-╭ Files 2 ────────│ must force the push                                          │─────────────────╮
-│ ▶ src/          │ ? Amend last commit, message only on feat/x: “Old title      │                 │
-│ README.md       │ changed”?                                                    │                 │
-│                 │                                                              │                 │
+│ Top       asking╭ Confirm ─────────────────────────────────────────────────────╮                 │
+│                 │ 1234567 is already on origin/feat/x: after the amend, P      │                 │
+╰─────────────────│ must force the push                                          │─────────────────╯
+╭ Files 2 ────────│ ? Amend last commit, message only on feat/x: “Old title      │─────────────────╮
+│ ▶ src/          │ changed”?                                                    │                 │
+│ README.md       │                                                              │                 │
 │                 │  enter  confirm    esc  cancel                               │                 │
 │                 ╰──────────────────────────────────────────────────────────────╯                 │
 │                                      ││                                                          │
