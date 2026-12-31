@@ -11327,7 +11327,7 @@ public final class AppView {
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         // A pull request that only closes issues says so in the title: the word would say the same on every row
         boolean closesOnly = detail instanceof PullScreen
-                && links.people().isEmpty()
+                && links.others().isEmpty()
                 && links.sessions().isEmpty()
                 && links.branches().isEmpty()
                 && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
@@ -11384,9 +11384,9 @@ public final class AppView {
                     selected,
                     inner));
         }
-        for (String login : links.people()) {
+        for (var row : links.others()) {
             boolean selected = rows.size() == links.cursor();
-            rows.add(selectable(List.of(marker(selected), Span.raw("mentions  @" + login)), selected, inner));
+            rows.add(selectable(List.of(marker(selected), Span.raw(row.label(from))), selected, inner));
         }
         int noteRows = links.unread().isPresent() ? 1 : 0;
         int room = Math.max(1, height - 2 - 2 - 2 - noteRows);

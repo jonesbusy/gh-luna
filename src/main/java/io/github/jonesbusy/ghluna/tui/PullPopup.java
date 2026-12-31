@@ -1814,7 +1814,7 @@ public sealed interface PullPopup {
             List<Long> sessions,
             List<Linked> items,
             List<LinkedBranch> branches,
-            List<String> people,
+            List<TextLinks.Row> others,
             int cursor,
             Optional<String> unread)
             implements PullPopup {
@@ -1823,8 +1823,8 @@ public sealed interface PullPopup {
             sessions = List.copyOf(sessions);
             items = List.copyOf(items);
             branches = List.copyOf(branches);
-            people = List.copyOf(people);
-            cursor = Clamp.index(cursor, sessions.size() + items.size() + branches.size() + people.size());
+            others = List.copyOf(others);
+            cursor = Clamp.index(cursor, sessions.size() + items.size() + branches.size() + others.size());
         }
 
         Links(List<Long> sessions, List<Linked> items, int cursor, Optional<String> unread) {
@@ -1832,13 +1832,13 @@ public sealed interface PullPopup {
         }
 
         Links moved(int delta) {
-            return new Links(sessions, items, branches, people, cursor + delta, unread);
+            return new Links(sessions, items, branches, others, cursor + delta, unread);
         }
 
         /** The sessions keep the first rows, so the cursor stays on its row. */
         Links withItems(List<Linked> value, List<LinkedBranch> found, Optional<String> why) {
             int added = value.size() - items.size() + found.size() - branches.size();
-            return new Links(sessions, value, found, people, person().isPresent() ? cursor + added : cursor, why);
+            return new Links(sessions, value, found, others, other().isPresent() ? cursor + added : cursor, why);
         }
 
         Optional<Long> session() {
@@ -1853,8 +1853,8 @@ public sealed interface PullPopup {
             return row(branches, sessions.size() + items.size());
         }
 
-        Optional<String> person() {
-            return row(people, sessions.size() + items.size() + branches.size());
+        Optional<TextLinks.Row> other() {
+            return row(others, sessions.size() + items.size() + branches.size());
         }
 
         private <T> Optional<T> row(List<T> rows, int first) {

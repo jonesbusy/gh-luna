@@ -170,6 +170,8 @@ GitHub decides whether you can manage a discussion. It exposes no permission fla
 
 Discussion notifications open without marking them read. A missing or ambiguous title becomes the Discussions filter.
 
+On issues, pull requests and open comments, `J` opens GitHub repositories in gh-luna and file links in your browser without extra configuration.
+
 Discussion links in agent answers open in gh-luna with Enter or `J` without any extra configuration.
 
 Inside a discussion, [`J`](keys.md#actions-releases-and-discussions) lists links in the selected entry without changing the tab filter.

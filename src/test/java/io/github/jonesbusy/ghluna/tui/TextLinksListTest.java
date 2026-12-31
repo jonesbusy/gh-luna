@@ -37,6 +37,31 @@ import org.junit.jupiter.api.Test;
  */
 class TextLinksListTest {
     @Test
+    void repositoryAndFileInCommentAndConversation() {
+        String file = "https://github.com/jonesbusy/gh-luna/blob/main/docs/features.md#delegate-work-in-herdr";
+        String body =
+                "[repo](https://github.com/jenkinsci/archetypes) [again](https://github.com/jenkinsci/archetypes/) [docs]("
+                        + file + ")";
+        var model = reading(PullFixtures.openPull(
+                withComments(clean(), List.of(comment("octocat", body, "2026-12-01T10:00:00Z")), List.of())));
+        model.update(Command.LINKED);
+        var rows = model.state().open().work().textLinks().orElseThrow().rows();
+        assertEquals(2, rows.size());
+        assertEquals(
+                "jenkinsci/archetypes",
+                rows.getFirst().label(model.state().open().repo()));
+        model.update(Command.MOVE_DOWN);
+        assertEquals(new Effect.OpenUrl(file), model.update(Command.OPEN));
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.LINKED);
+        model.update(Command.OPEN);
+        assertEquals("jenkinsci/archetypes", model.state().open().repo().fullName());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().detail().isPresent());
+    }
+
+    @Test
     void pageMentions() throws IOException {
         for (var model : List.of(onRelease("by @Alice in #7"), onMarkdown("by @Alice"), onAdvisory("by @Alice"))) {
             model.update(Command.NEXT_LINK);
@@ -65,8 +90,9 @@ class TextLinksListTest {
         model.update(Command.LINKED);
         ProfileGoldenTest.assertFrame("profile-item-links-80x24.txt", model.state(), 80, 24);
         assertEquals(
-                List.of("Alice", "Bob"),
-                ((PullPopup.Links) model.state().detailPopup().orElseThrow()).people());
+                List.of("mentions  @Alice", "mentions  @Bob"),
+                ((PullPopup.Links) model.state().detailPopup().orElseThrow())
+                        .others().stream().map(row -> row.label(null)).toList());
     }
 
     @Test
