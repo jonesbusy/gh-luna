@@ -1548,9 +1548,12 @@ final class AgentModel {
                 yield Optional.of(Effect.NONE);
             }
             case OPEN ->
-                chosen.map(link -> conversationReference(run, link.target())
-                        .map(this::askInConversation)
-                        .orElse(Effect.NONE));
+                chosen.map(link -> TextLinks.Destination.parse(link.target())
+                        .filter(target -> target.discussion() > 0)
+                        .map(this::openDiscussionFromConversation)
+                        .orElseGet(() -> conversationReference(run, link.target())
+                                .map(this::askInConversation)
+                                .orElse(Effect.NONE)));
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY ->
                 chosen.map(link -> {
@@ -1651,17 +1654,23 @@ final class AgentModel {
         return (own ? "" : target.repo().fullName()) + "#" + target.number();
     }
 
+    Effect openDiscussionFromConversation(TextLinks.Destination target) {
+        return openFromConversation(
+                new ItemRef(target.repo(), target.discussion()), WorkItem.Kind.DISCUSSION, target.focus());
+    }
+
     /**
      * Opens an item the conversation links to, whatever the screen under the popup. That screen, the repository open and
      * the popup are kept with the item, and Esc brings them back.
      */
     Effect openFromConversation(ItemRef target, WorkItem.Kind kind) {
+        return openFromConversation(target, kind, Optional.empty());
+    }
+
+    private Effect openFromConversation(ItemRef target, WorkItem.Kind kind, Optional<String> focus) {
         if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing) || !linksTakeKeys(showing)) {
             return Effect.NONE;
         }
-        if (kind == WorkItem.Kind.DISCUSSION)
-            return new Effect.OpenUrl(
-                    "https://github.com/" + target.repo().fullName() + "/discussions/" + target.number());
         if (underConversation(target)) {
             return closeAgentPopup();
         }
@@ -1674,11 +1683,21 @@ final class AgentModel {
                 open -> open.repo().fullName().equalsIgnoreCase(target.repo().fullName()));
         OpenRepo open = same.map(AgentModel::cleared)
                 .orElseGet(() -> OpenRepo.of(target.repo(), clone(target, showing), cloneRoot));
-        boolean pull = kind == WorkItem.Kind.PULL_REQUEST;
-        RepoWork work = open.work().withSection(pull ? Section.PULLS : Section.ISSUES);
-        work = pull
-                ? work.withPull(Optional.of(PullScreen.opening(target.number(), false)))
-                : work.withIssue(Optional.of(IssueScreen.opening(target.number(), false)));
+        RepoWork work = switch (kind) {
+            case PULL_REQUEST ->
+                open.work()
+                        .withSection(Section.PULLS)
+                        .withPull(Optional.of(PullScreen.opening(target.number(), false)));
+            case ISSUE ->
+                open.work()
+                        .withSection(Section.ISSUES)
+                        .withIssue(Optional.of(IssueScreen.opening(target.number(), false)));
+            case DISCUSSION ->
+                open.work()
+                        .withSection(Section.DISCUSSIONS)
+                        .withDiscussion(Optional.of(DiscussionScreen.linked(host.nextId(), target.number())
+                                .focusing(focus)));
+        };
         work = work.withConversation(new ConversationBack(
                 host.state().screen(), host.state().home(), left, agents.list().back(), showing.left()));
         host.showScreen(
@@ -1691,6 +1710,9 @@ final class AgentModel {
         if (same.isEmpty()) {
             // It also asks GitHub for the item, since the work now holds it
             return host.reloadRepo();
+        }
+        if (work.discussion().isPresent()) {
+            return new Effect.LoadDiscussion(work.discussion().get().requestId(), open.repo(), target.number());
         }
         return host.loadItem();
     }

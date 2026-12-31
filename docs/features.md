@@ -1551,11 +1551,11 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about
    the same repository, in a conversation of its own, Read-only or Write.
-   An issue, a pull request or a commit the answers name (`#12`, `GH-12`, `owner/name#12`, or a GitHub address) is a
+   An issue, a pull request, a discussion or a commit the answers name (`#12`, `GH-12`, `owner/name#12`, or a GitHub address) is a
    link, also while the agent answers and when it wrote the reference alone between backticks. `#12` is in the repository of the question, whichever is on screen, and your own
    questions show as typed, without links. `]` and `[` choose a link through the whole conversation, which stops
-   following the answer; `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the browser, `O`
-   copies it, and `Esc` lets it go. `J` lists the issues and pull requests.
+   following the answer; `Enter` opens an issue, a pull request or a discussion in gh-luna, `o` opens any link in the browser, `O`
+   copies it, and `Esc` lets it go. `J` lists the issues, pull requests and discussions.
    `Esc` on the item opened comes back to the conversation, at the same scroll and with the link still chosen (`back to
    the answer`); `Tab` there leaves for the tabs of its repository instead.
    In the conversation of a Write task, `v` shows the diff of its worktree and `l` its commits: see

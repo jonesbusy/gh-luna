@@ -48,7 +48,7 @@ public record RepoWork(
 
     public RepoWork {
         // It goes with the item: once that is left, a later one must not lead back to the conversation
-        conversation = pull.isEmpty() && issue.isEmpty() ? Optional.empty() : conversation;
+        conversation = pull.isEmpty() && issue.isEmpty() && discussion.isEmpty() ? Optional.empty() : conversation;
     }
 
     /**
