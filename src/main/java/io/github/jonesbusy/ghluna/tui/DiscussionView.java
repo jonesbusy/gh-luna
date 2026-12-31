@@ -105,7 +105,7 @@ final class DiscussionView {
                 start = AppView.windowStart(rows.size(), cursor, room);
             }
             for (int index = start; index < Math.min(rows.size(), start + room); index++) {
-                lines.add(MouseMap.picking(row(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+                lines.add(row(rows.get(index), index == cursor, inner, now));
             }
             if (start + room >= rows.size() && room > 1) {
                 older.ifPresent(lines::add);

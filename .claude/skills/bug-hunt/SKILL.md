@@ -105,7 +105,7 @@ A refresh of something already on screen must keep it until the answer replaces 
 - **The same endpoint read twice** for one effect, or an `Effect.Batch` whose effects read the same data.
 - **Work on every frame.** A key press or a tick renders the whole view, so heavy work there repeats constantly.
   Examples: laying out a large log, diff or Markdown text, filtering and sorting a long list twice, building rows
-  that are not shown, rendering a frame for a mouse event that never reads it.
+  that are not shown.
 - **A memo missed twice per frame.** A single-entry memo (`DiffText.layout`) called by the view and by the hints with
   different arguments (`onGitHub` true and false) evicts itself on each call.
 - **An unmemoised `rows()` asked many times per frame.** The hints call `selected()` and `ListPlan.of` once per offered

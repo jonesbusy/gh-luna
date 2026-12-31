@@ -1,7 +1,5 @@
 package io.github.jonesbusy.ghluna.tui;
 
-import java.util.Optional;
-
 /** User intents. Input maps to these; the model only sees actions, never raw keys. */
 public sealed interface Action {
 
@@ -53,8 +51,6 @@ public sealed interface Action {
          * paste would be.
          */
         PASTE,
-        /** The middle button: in an editor, the primary selection of X11 or Wayland, pasted. */
-        PASTE_SELECTION,
         BACKSPACE,
         DELETE,
         SAVE,
@@ -114,10 +110,7 @@ public sealed interface Action {
         SHOW_PICKER,
         SHOW_DASHBOARD,
         /** N: the inbox, the signed-in user's GitHub notifications. */
-        SHOW_SEARCH,
         SHOW_INBOX,
-        /** The feed: a click on its tab, or F on the dashboard and the inbox. */
-        SHOW_FEED,
         /** ;: the agents screen, every coding agent run of the session, from any screen. */
         SHOW_AGENTS,
         TAB_OVERVIEW,
@@ -125,19 +118,12 @@ public sealed interface Action {
         TAB_ISSUES,
         TAB_ACTIONS,
         TAB_RELEASES,
-        /** A click on the agents tab of a repository: ; shows the runs of every repository. */
-        TAB_AGENTS,
         /** 6: the discussions tab, on a repository that has them. */
         TAB_DISCUSSIONS,
         /** O: copies to the clipboard the link o would open, or in a release the download link of the chosen file. */
         COPY_LINK,
         /** y: copies the full hash of the commit on view. */
         COPY_SHA,
-        /**
-         * V: releases the mouse so the terminal selects and copies text as usual, or captures it again for clicks and
-         * the wheel.
-         */
-        SELECT_TEXT,
         /** !: the doctor popup, over any screen: the token, its scopes, the rate limits and the local tools. */
         DOCTOR,
         /**
@@ -157,22 +143,6 @@ public sealed interface Action {
     /** A printable character typed while a filter, the scope dialog, the branch picker or an editor takes text. */
     record Type(int codePoint) implements Action {}
 
-    /**
-     * A click on a list row: selects the row at {@code index} of the list on screen, then opens it as Enter would. On
-     * the dashboard, {@code tile} says which tile the row belongs to. Never confirms a proposal.
-     */
-    record Pick(Optional<Dashboard.Group> tile, int index) implements Action {}
-
     /** Text pasted into the terminal: typed into an open editor, ignored elsewhere. */
     record Paste(String text) implements Action {}
-
-    /** The wheel over the README tile on the overview: scrolls it by {@code rows}, up when negative. */
-    record ScrollReadme(int rows) implements Action {}
-
-    /** A click on a link: opens it in the browser, as {@code o} would. */
-    record OpenLink(String url, boolean mention) implements Action {
-        public OpenLink(String url) {
-            this(url, false);
-        }
-    }
 }

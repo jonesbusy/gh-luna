@@ -288,14 +288,14 @@ class RepoBulkTest {
     }
 
     @Test
-    void aClickNeverConfirmsTheProposedBulkChange() {
+    void movingNeverConfirmsTheProposedBulkChange() {
         AppModel model = pulls();
         selectPull(model, 42);
         model.update(Command.MARK);
         model.update(Command.MERGE);
         assertTrue(model.state().open().work().bulk().proposed().isPresent());
 
-        Effect effect = model.update(new Action.Pick(Optional.empty(), 1));
+        Effect effect = model.update(Command.MOVE_DOWN);
 
         assertEquals(Effect.NONE, effect);
         assertTrue(model.state().open().work().bulk().proposed().isPresent());

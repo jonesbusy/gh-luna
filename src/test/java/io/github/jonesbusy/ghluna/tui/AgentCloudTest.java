@@ -1028,7 +1028,8 @@ class AgentCloudTest {
         AppModel model = overview();
         long check = opened(model).requestId();
         model.update(Command.CLOSE_OVERLAY);
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         model.agents().onCloudRuns(check, all());
 
         AgentRuns shown = model.state().agentRuns();

@@ -1589,27 +1589,6 @@ final class AgentModel {
                                 numbered.number())));
     }
 
-    /**
-     * A click on a link of the conversation. One the conversation does not have is under the popup, at its edge: it does
-     * nothing.
-     */
-    Effect openConversationLink(String url) {
-        if (!(agents.popup().orElse(null) instanceof AgentPopup.Showing showing)
-                || !linksTakeKeys(showing)
-                || showing.links().list().isPresent()) {
-            return Effect.NONE;
-        }
-        Optional<AgentQuestion> run = agents.run(showing.runId());
-        if (run.isEmpty()
-                || CommentText.links(AgentAnswerText.rows(run.get(), AgentView.agentTextWidth(host.width()))).stream()
-                        .noneMatch(link -> link.target().equals(url))) {
-            return Effect.NONE;
-        }
-        return conversationReference(run.get(), url)
-                .map(this::askInConversation)
-                .orElseGet(() -> browse(url));
-    }
-
     /** Whether nothing asked over the conversation waits: a removal, or the way to the agent's own interface. */
     private static boolean linksTakeKeys(AgentPopup.Showing showing) {
         return showing.removal().isEmpty() && showing.opening() == AgentPopup.Showing.Opening.NO;
@@ -2414,7 +2393,7 @@ final class AgentModel {
     }
 
     /**
-     * {@code ;}, Tab or a click on its tab: the agents screen over the screen on view, which Esc goes back to. The
+     * {@code ;}, or Tab: the agents screen over the screen on view, which Esc goes back to. The
      * cursor goes to {@code runId}, or to the run the row above the status bar announced; every run that ended then
      * counts as seen. The backend and the agents are looked for again, so the screen can say why none can start.
      */

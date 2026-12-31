@@ -293,7 +293,7 @@ class CommentTextTest {
     }
 
     @Test
-    void aLinkToGitHubReadsAsItsTextAndOpensOnAClick() {
+    void aLinkToGitHubReadsAsItsTextAndKeepsItsTarget() {
         Row row = CommentText.layout("See [the issue](https://github.com/o/r/issues/1) now.", 40)
                 .getFirst();
 
@@ -313,7 +313,7 @@ class CommentTextTest {
     }
 
     @Test
-    void aBareOrAngledGitHubAddressOpensOnAClick() {
+    void aBareOrAngledGitHubAddressKeepsItsTarget() {
         Row row = CommentText.layout("Read https://github.com/o/r. Or <https://github.com/o/s>", 60)
                 .getFirst();
 

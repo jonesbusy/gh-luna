@@ -332,8 +332,8 @@ class NewIssueTest {
     @Test
     void aClipboardThatCannotBeReadSaysSoInTheEditor() {
         AppModel model = chooser(IssueTemplates.none("octocat/gh-luna"));
-        assertEquals(new Effect.ReadClipboard(false), model.update(Command.PASTE));
-        model.onClipboardUnread(false);
+        assertEquals(new Effect.ReadClipboard(), model.update(Command.PASTE));
+        model.onClipboardUnread();
         assertTrue(frame(model).contains("Cannot read the clipboard here"), frame(model));
         assertTrue(popup(model).writing());
     }

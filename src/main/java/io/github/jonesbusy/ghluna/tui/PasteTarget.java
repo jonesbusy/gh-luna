@@ -13,7 +13,7 @@ import java.util.function.Consumer;
 
 /**
  * The whole screen, holding the focus to take what the terminal pastes: TamboUI offers a paste to the focused element
- * only, never to a global handler. It answers no key and no click, which go on to the global handler.
+ * only, never to a global handler. It answers no keys, which go on to the global handler.
  */
 final class PasteTarget implements Element {
 
@@ -38,7 +38,6 @@ final class PasteTarget implements Element {
         return ID;
     }
 
-    /** A click on what cannot take the focus would clear it, with no frame after to give it back. */
     @Override
     public boolean isFocusable() {
         return true;

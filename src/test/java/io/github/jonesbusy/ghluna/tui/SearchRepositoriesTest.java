@@ -276,12 +276,11 @@ class SearchRepositoriesTest {
     }
 
     @Test
-    void aClickWhileTypingOpensTheRepositoryInsteadOfSearching() {
+    void movingThenPressingEnterOpensTheRepositoryInsteadOfSearching() {
         AppModel model = list();
         type(model, "notes");
-        int row = shown(model).indexOf(OTHER.fullName());
-
-        model.update(new Action.Pick(Optional.empty(), row));
+        model.update(Command.END);
+        model.update(Command.OPEN);
 
         assertEquals(Screen.REPOSITORY, model.state().screen());
         assertEquals(OTHER, model.state().open().repo());

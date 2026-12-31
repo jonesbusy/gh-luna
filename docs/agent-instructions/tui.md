@@ -67,7 +67,7 @@
   the whole trail.
   `CommentText` marks GitHub's short references (`#12`, `GH-12`, `owner/name#12`, `owner/name@sha`) as links outside
   code, addresses and link text; `CommentText.Links.in` (`OpenRepo.textLinks`) names the repository `#12` belongs to.
-  A click on an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) anywhere in a
+  Opening a reference to an issue or pull request of any repository (`AppModel.openLink`, `CommentText.numbered`) anywhere in a
   repository runs `Effect.ResolveReference` (GraphQL `issueOrPullRequest`, read-only), under `ReferenceRead`, which
   keeps `AppModel.referencePlace` (the item, the `LinkedText.place`, or the tab): the answer is dropped once the user
   left it or began a change (`movedOnFromReference`). `onReference` opens it through `openItem` on a detail screen,
@@ -88,11 +88,11 @@
   (`TextLinks`), not `PullPopup.Links`: the text's issues and pull requests, each once, without the item on screen,
   tied to its `place` as `ChosenLink` is (`TextLinks.readerPlace` for the comment popup), so the text underneath stays
   untouched. `TextLinks.shown` decides whether it shows; `AppModel.dispatch` gives it the keys before the comment
-  popup, the page and the README, `act` drops clicks under it, and `AppView.withTextLinksList` draws it over them.
+  popup, the page and the README, and `AppView.withTextLinksList` draws it over them.
   It asks `Effect.ResolveMentions` under its own id, `IssueClient.MENTIONS_LIMIT` references at a time
   (`TextLinks.wanted`, as the cursor nears the rows not asked); `onMentions` and `onMentionsFailure` match that id
   first, so an answer for a list closed since is dropped, and a failure keeps the rows. Enter opens a row GitHub
-  answered through `openItem` or `openOverPage`, any other through `openReference`, after the same checks as a click.
+  answered through `openItem` or `openOverPage`, any other through `openReference`.
   `C` opens the checks popup (`PullPopup.Checks`): every check of the head commit, read with the pull request. Enter on
   a GitHub Actions check opens its job's log over the popup (`LogView`), Esc goes back to the checks. A job that runs
   shows its steps in the same view, followed by `LogView.live` (`AppModel.onJob`, `onJobDue`) until it finishes, then its log. The workflow
@@ -165,8 +165,7 @@
   GitHub, `Effect.LoadLocalCommitDiff` with `git show` in a clone), answered through `onDiff` as the history's is. From `AppView.WIDE`, the
   overview, cloned or not, puts `AppView.readmeTile` beside the files: `RepoWork.readme` (`ReadmeTile`), GitHub's
   through `onReadme`, or the clone's, chosen by `Readmes.choose` and read from disk with the files (`Effect.LoadRepo`),
-  through `onLocalReadme`. The wheel over it is `MouseMap.Wheel`, which becomes `Action.ScrollReadme`, bounded by
-  `AppView.readmeRows`. `R` (`Command.REPLY`) on the overview sets `ReadmeTile.focused` (`AppView.readmeFocused`):
+  through `onLocalReadme`. `R` (`Command.REPLY`) on the overview sets `ReadmeTile.focused` (`AppView.readmeFocused`):
   `AppModel.readmeCommand` then takes the scroll keys, Enter (the whole README in a `RepoPopup.File`, from the text
   held) and Esc, and `KeyMap.README_HINTS` fill the bar. Below `AppView.WIDE`, `R` opens that popup at once. A GitHub
   answer after a clone was made is dropped. Both forms edit a `RepoPopup.Message` and follow the new issue flow: Ctrl+S proposes, Enter in
@@ -438,7 +437,7 @@
   text `y` copies. The status bar never offers `!`: only the help lists it.
 - `:` (`Command.AGENT`) opens the agent popup (`AgentPopup`, held with the runs in `AgentState`, which the model keeps
   outside the screens as it does `stackMerge`, and `AppModel.state()` hands to the view). `AppModel.dispatch` gives it
-  every key after the doctor's; `act` sends it typed and pasted text and drops clicks. `AgentTarget.on` alone says what
+  every key after the doctor's; `act` sends it typed and pasted text. `AgentTarget.on` alone says what
   `:` asks about, for `AgentModel.openAgent` and for the hint of every status bar: where it is empty, the key does nothing
   and is not shown. Add a place to ask from there, never in one of the two. On the overview of a clone it
   starts `Effect.FindAgents` (`AgentPopup.Looking`, answered by `onAgentsFound` with an `AgentLookup`): a refusal shows
@@ -571,17 +570,9 @@
   the description or a comment). In
   these modes letters are text, never commands, so `q` is typed and only Ctrl+C quits.
 - When you add or change a key, update `docs/keys.md` (and the quick start table in `README.md` if it lists the key) and the `KeyMapTest` cases.
-- `V` (`Command.SELECT_TEXT`) works on every screen and popup: `AppModel.command` flips `mouseReleased`, kept in the
-  model across screens, and returns `Effect.MouseCapture`, which `GhLunaApp` applies to the backend. The terminal never
-  reports its own copy, so `AppModel.update` captures the mouse again on the next action, in an `Effect.Batch` with
-  that action's effect. `Esc` there only captures the mouse: it never goes back from the screen just copied from. A screen started
-  again after the editor reads the flag in `configure()`. `AppState.mouseReleased` only shows it in the status bar.
 - Bracketed paste is on: a paste is one `PasteEvent`. Outside `Mode.BROWSE` it becomes `Action.Paste`; in browse
   mode it is dropped, so pasted text never runs as keys. `AppModel.paste` types it into a filter or the scope, never
   into the name that confirms a deletion.
-- `MouseMap` is the only place that turns a mouse event into an `Action`. The view marks clickable tabs, rows and
-  links with `MouseMap.clicking` or `MouseMap.picking`; a click reads the mark from the rendered frame. A click never
-  confirms a proposal. Test new click targets in `MouseMapTest`.
 
 ## Colour and monochrome
 

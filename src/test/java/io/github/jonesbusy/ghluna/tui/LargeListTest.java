@@ -315,14 +315,13 @@ class LargeListTest {
     }
 
     @Test
-    void aClickNearTheEndReadsTheNextPagesToo() {
+    void endLoadsMoreAndEnterOpensTheSelectedIssue() {
         AppModel model = onALargeIssueList();
-        int last = issuePane(model).rows().size() - 1;
 
-        Effect opened = model.update(new Action.Pick(Optional.empty(), last));
+        Effect opened = model.update(Command.END);
 
         assertFalse(Effects.find(opened, Effect.LoadMoreWork.class).pullRequests());
-        Effects.find(opened, Effect.LoadIssue.class);
+        Effects.find(model.update(Command.OPEN), Effect.LoadIssue.class);
         assertTrue(model.state().open().work().issue().isPresent());
     }
 }

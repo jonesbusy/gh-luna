@@ -63,7 +63,7 @@ confirm it.
   checks and the pull requests that contain it; `y` copies its full hash. The overview shows the README beside the files, from the clone's disk or,
   without a clone, straight from GitHub, where you can also browse a branch's files; `R` moves the keys to it to scroll
   it. Any Markdown file opens laid out, GitHub's alerts (`> [!NOTE]` and the rest), `<details>` blocks, HTML lists, links and `<pre>` code, tables (Markdown or HTML, as All Contributors writes them) and centred `<p align="center">` headers included, its deleted text struck through, its fenced code under the name of its language and in colour,
-  like its `diff` blocks, its badges as chips (a GitHub Actions one with its status) and its links a click away. Blame any file (`b` in
+  like its `diff` blocks, its badges as chips (a GitHub Actions one with its status) and its links selectable with `]` and `[`. Blame any file (`b` in
   the file viewer) and jump from a line to its commit. Find a file by name (`/`), cloned or not, search the text of a
   clone's files (`g`) and open the file at a match, or at a line of the local diff (Enter).
   See how many commits, contributors, branches and tags a repository has, and since when (`i`), cloned or not, and the
@@ -73,8 +73,7 @@ confirm it.
   Amend the last commit with `C` and review the commits a push with lease (`P`) would replace.
   Create a branch, commit the files you mark, push, and open a pull request from it. Without a clone, press `n` on the
   pull requests tab to choose the head and base branches on GitHub. List the tags (`T`), create one
-  on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website (a click
-  opens it, `o` the repository on GitHub), topics and stars on the overview, with a graph of its commits per week over the last year and how you watch it, add or remove a topic (`L`), and star or unstar the
+  on any commit and push it, or straight on GitHub without a clone, so a release can follow, or delete tags locally, on the remote, or both. See the repository's description, licence, website, topics and stars on the overview, with a graph of its commits per week over the last year and how you watch it, add or remove a topic (`L`), and star or unstar the
   repository (`*`). List the repositories you starred with the `starred` scope (`c` in the list), and unstar up to
   20 of them at once (`space` marks, `*` unstars). Clean up branches, several at
   once, here and on the remote, filtered by remote, gone or the state of their pull request (`is:gone`, `-remote:upstream`, `pr:merged`), see whether each one's pull request was merged, mark them all at once (`Ctrl+A`), update the default branch without leaving yours, or pull your own. Stash and unstash
@@ -113,18 +112,17 @@ confirm it.
   review requests and approvals, pushed and force-pushed commits, merges.
 - **References:** `#12`, `GH-12`, `owner/name#12` and commit references in a description or a comment read as links,
   and a pasted address of an issue, a pull request or a commit reads as GitHub shows it (`owner/name#12`, `#12
-  (comment)`, `owner/name@abc1234`). A click on one opens it in gh-luna, in this repository or another (`Esc` comes
-  back), a commit opens in the browser; in the comment popup, `Tab` chooses one, `Enter` opens it and `o` opens it in
-  the browser. Release notes, security alerts and advisories, Markdown files and the README tile work the same way:
-  a click opens a reference in gh-luna, `]` and `[` choose one from the keyboard, and `Esc` comes back to the same
+  (comment)`, `owner/name@abc1234`). In the comment reader, release notes, security alerts and advisories,
+  Markdown files and the focused README tile, choose a link with `]` or `[`. Press `Enter` to open an issue or pull
+  request in gh-luna or `o` to open the link in the browser. `Esc` comes back to the same
   place. `J` in any of these texts, and in the comment popup, lists the issues and pull requests it links to, each once
   with its state and title, to open one in gh-luna or in the browser.
 - **Mentions and references while writing:** in every Markdown editor (a comment, a description, a review and its line
   comments, a new issue or pull request), `@` lists the conversation's participants and the users who can be assigned,
   and `#` the repository's issues and pull requests, filtered as you type. A number or words that match none of them
   are looked up on GitHub, so an old item is offered too.
-- **Paste:** `Ctrl+V` pastes the system's clipboard where you type, and the middle button the primary selection in an
-  editor, besides the terminal's own paste.
+- **Copy and paste:** drag to select text on any screen or popup and copy it with your terminal. Use the terminal's
+  paste shortcut or `Ctrl+V` where you type.
 - **GitHub Actions:** browse runs by job and step, list their artifacts, read and copy job logs divided by step and opened at the
   first error, follow a job that runs until its log opens, re-run a job, the failed jobs or a whole run, cancel a queued or running run, start `workflow_dispatch` workflows, and
   approve the runs of a pull request from a fork or from Copilot cloud agent that wait for a maintainer, after a warning.
@@ -199,8 +197,7 @@ confirm it.
   sends the question, under a line that names the agent, what it may do and its folder. It runs only inside
   [Herdr](https://herdr.dev) or Herdr App; see [coding agents](docs/features.md#coding-agents).
 - **Works offline:** lists are cached on disk and shown instantly, and the `local` scope needs no token at all.
-- **Fits your terminal:** native binaries for Linux, macOS and Windows, mouse support (`V` hands the mouse back to the
-  terminal to copy text), six themes, and `NO_COLOR`.
+- **Fits your terminal:** native binaries for Linux, macOS and Windows, six themes, and `NO_COLOR`.
 
 See [all features](docs/features.md) for the details.
 
@@ -265,7 +262,7 @@ Then:
 | `A` | On a repository's overview: its activity feed |
 | `I` | On a repository's overview: its commits over time and its top committers |
 | `:` | On an open issue or its row, choose Copilot cloud to assign it on GitHub (`Ctrl+S` proposes, `Enter` confirms), or a local agent when the repository or your fork of it is cloned. In a clone, ask a local agent about the repository from its overview, the row under the cursor of the pull requests and issues tabs, an open issue, PR or its diff, or the log of a failed job. The issue, the PR with its diff (Read-only) or the log goes with the prompt, which is optional there. `Ctrl+S` sends. In Herdr, `Tab` switches between Read-only (ask, explain, sum up) and Write (delegate, fix). The status bar shows it where it works; elsewhere it does nothing |
-| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, the agents you resumed in its worktrees after a crash, and the Copilot tasks and reviews you started on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write. A repository’s own Agents tab (`Tab` or a click) lists its runs alone, with the same keys |
+| `;` | The agents screen, also a tab of the header: this session’s runs and live gh-luna tabs in Herdr, the agents you resumed in its worktrees after a crash, and the Copilot tasks and reviews you started on GitHub. `n` there picks a clone and asks a new question about it, Read-only or Write. A repository’s own Agents tab (`Tab`) lists its runs alone, with the same keys |
 | `$` | On a repository: its security alerts (Dependabot, code scanning, secret scanning) and advisories; `Tab` switches, `x` dismisses an alert |
 | `1` – `6` | Overview, pull requests, issues, actions, releases, discussions |
 | `/` / `S` | Filter / sort |
@@ -298,7 +295,7 @@ gh-luna --repo owner/name  # open one repository
 | Guide | Contents |
 | --- | --- |
 | [Features](docs/features.md) | Every screen and action, and the full list of what gh-luna writes |
-| [Keys](docs/keys.md) | Every key binding and the mouse |
+| [Keys](docs/keys.md) | Every key binding |
 | [Configuration](docs/configuration.md) | Command line, authentication, themes, filtering and sorting, cache, trusted folders, requirements |
 | [Development](docs/development.md) | Building from source, tests, project layout, releases |
 
@@ -306,7 +303,7 @@ gh-luna --repo owner/name  # open one repository
 
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
-Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
+To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 

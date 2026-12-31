@@ -622,20 +622,19 @@ public final class AppView {
                 tabs = repositoryTabs(work, shown, running, true, TabCounts.TIGHT);
             }
         } else {
-            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD, Action.Command.SHOW_DASHBOARD));
+            tabs.add(tab("Dashboard", state.screen() == Screen.DASHBOARD));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Search", state.screen() == Screen.SEARCH, Action.Command.SHOW_SEARCH));
+            tabs.add(tab("Search", state.screen() == Screen.SEARCH));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab(
-                    "Inbox" + inboxCount(state.inbox()), state.screen() == Screen.INBOX, Action.Command.SHOW_INBOX));
+            tabs.add(tab("Inbox" + inboxCount(state.inbox()), state.screen() == Screen.INBOX));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Feed", state.screen() == Screen.FEED, Action.Command.SHOW_FEED));
+            tabs.add(tab("Feed", state.screen() == Screen.FEED));
             tabs.add(Span.styled(" ", theme.band()));
-            tabs.add(tab("Agents", state.screen() == Screen.AGENTS, Action.Command.SHOW_AGENTS));
+            tabs.add(tab("Agents", state.screen() == Screen.AGENTS));
             tabs.add(Span.styled(" ", theme.band()));
             String repositories =
                     width < Line.from(tabs).width() + CharWidth.of(" ◆  Repositories ") ? "Repos" : "Repositories";
-            tabs.add(tab(repositories, state.screen() == Screen.PICKER, Action.Command.SHOW_PICKER));
+            tabs.add(tab(repositories, state.screen() == Screen.PICKER));
             // On a narrow terminal the brand gives up its name, so the last tab is not cut
             if (width < CharWidth.of(brand) + Line.from(tabs).width()) {
                 brand = " ◆ ";
@@ -703,38 +702,22 @@ public final class AppView {
                     || (active && counts == TabCounts.ACTIVE)
                     || (section == Section.AGENTS && running > 0);
             String text = label + (counted ? tabCount(work, section, running) : "");
-            tabs.add(
-                    counts == TabCounts.TIGHT
-                            ? tabSpan(text, active, tabAction(section))
-                            : tab(text, active, tabAction(section)));
+            tabs.add(counts == TabCounts.TIGHT ? tabSpan(text, active) : tab(text, active));
             tabs.add(Span.styled(" ", theme.band()));
         }
         return tabs;
     }
 
-    private Span tab(String label, boolean active, Action click) {
-        return tabSpan(" " + label + " ", active, click);
+    private Span tab(String label, boolean active) {
+        return tabSpan(" " + label + " ", active);
     }
 
-    private Span tabSpan(String text, boolean active, Action click) {
-        return Span.styled(text, MouseMap.clicking(active ? theme.activeTab() : theme.inactiveTab(), click));
+    private Span tabSpan(String text, boolean active) {
+        return Span.styled(text, active ? theme.activeTab() : theme.inactiveTab());
     }
 
-    private static Action tabAction(Section section) {
-        return switch (section) {
-            case OVERVIEW -> Action.Command.TAB_OVERVIEW;
-            case PULLS -> Action.Command.TAB_PULLS;
-            case ISSUES -> Action.Command.TAB_ISSUES;
-            case ACTIONS -> Action.Command.TAB_ACTIONS;
-            case RELEASES -> Action.Command.TAB_RELEASES;
-            case AGENTS -> Action.Command.TAB_AGENTS;
-            case DISCUSSIONS -> Action.Command.TAB_DISCUSSIONS;
-        };
-    }
-
-    /** A link the user can click to open in the browser. */
     Line link(String url) {
-        return line(url, MouseMap.clicking(Style.EMPTY.fg(theme.accent()).underlined(), new Action.OpenLink(url)));
+        return line(url, Style.EMPTY.fg(theme.accent()).underlined());
     }
 
     private static String tabCount(RepoWork work, Section section, long running) {
@@ -984,7 +967,7 @@ public final class AppView {
                                     .starsFor(picker.filter(), item.entry().repo()),
                             inner);
             };
-            lines.add(MouseMap.picking(row, Optional.empty(), index));
+            lines.add(row);
         }
         return lines;
     }
@@ -1296,16 +1279,9 @@ public final class AppView {
                 field("Topics", topicSpans(open))));
         details(open).flatMap(RepoInfo.Details::stars).ifPresent(stars -> github.add(field("Stars", starSpans(stars))));
         details(open).flatMap(RepoInfo.Details::licence).ifPresent(licence -> github.add(field("Licence", licence)));
-        // A click opens the website: o opens the repository's own page on GitHub
         details(open)
                 .flatMap(RepoInfo.Details::homepage)
-                .ifPresent(homepage -> github.add(field(
-                        "Website",
-                        List.of(Span.styled(
-                                homepage,
-                                RepoPlan.website(open)
-                                        .map(url -> MouseMap.clicking(referenceStyle(), new Action.OpenLink(url)))
-                                        .orElse(referenceStyle()))))));
+                .ifPresent(homepage -> github.add(field("Website", List.of(Span.styled(homepage, referenceStyle())))));
         Element facts;
         int factRows = factRows(open, width, bodyRows);
         boolean commits = commitsShown(open, width, bodyRows);
@@ -1401,7 +1377,7 @@ public final class AppView {
 
     /**
      * Rows of text in the README tile at {@code height}: the overview's body, less the facts, the lines of activity
-     * under the files and the tile's borders. The model bounds the wheel with it.
+     * under the files and the tile's borders. The model bounds scrolling with it.
      */
     static int readmeRows(AppState.OpenRepo open, int width, int height) {
         int bodyRows = height - CHROME_ROWS;
@@ -1686,10 +1662,9 @@ public final class AppView {
     }
 
     /**
-     * The README from the row the wheel scrolled it to, laid out from Markdown as a comment is, or as plain text. When
+     * The README from its first visible row, laid out from Markdown as a comment is, or as plain text. When
      * it does not fit, the last row says how much is left. R gives it the keys, which then scroll it, and Enter on it
-     * reads it all. A clone's README with local changes carries the letter the tree shows. The wheel over the tile
-     * scrolls it.
+     * reads it all. A clone's README with local changes carries the letter the tree shows.
      *
      * @param unavailable why there is nothing to read yet: the tree is still read (blank) or could not be
      */
@@ -1736,7 +1711,7 @@ public final class AppView {
                 shown.set(shown.size() - 1, line("… " + plural(String.valueOf(left), "more line"), theme.label()));
             }
         }
-        return tile(title, note, focused, lines(shown)).style(MouseMap.wheeling(Style.EMPTY));
+        return tile(title, note, focused, lines(shown));
     }
 
     /** A folder in the accent colour, bold; a dotfile or dot folder as secondary text; any other file as plain text. */
@@ -1858,18 +1833,15 @@ public final class AppView {
                     }
                     PullFacts facts = section == Section.PULLS ? PullFacts.of(visible) : PullFacts.NONE;
                     for (int index = start; index < Math.min(visible.size(), start + room); index++) {
-                        lines.add(MouseMap.picking(
-                                listRow(
-                                        section,
-                                        visible.get(index),
-                                        index == cursor,
-                                        bulk.isMarked(visible.get(index)),
-                                        agentWorking(agents, visible.get(index)),
-                                        facts,
-                                        inner,
-                                        now),
-                                Optional.empty(),
-                                index));
+                        lines.add(listRow(
+                                section,
+                                visible.get(index),
+                                index == cursor,
+                                bulk.isMarked(visible.get(index)),
+                                agentWorking(agents, visible.get(index)),
+                                facts,
+                                inner,
+                                now));
                     }
                     selected = Optional.of(visible.get(cursor));
                     if (start + room >= visible.size() && room > 1) {
@@ -1934,8 +1906,7 @@ public final class AppView {
             int cursor = actions.clampedCursor();
             List<Line> shown = new ArrayList<>();
             for (int index = 0; index < rows.size(); index++) {
-                shown.add(MouseMap.picking(
-                        runRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+                shown.add(runRow(rows.get(index), index == cursor, inner, now));
             }
             int room = Math.max(1, bodyRows - TILE_ROWS - DETAIL_ROWS - lines.size());
             lines.addAll(window(shown, cursor, room));
@@ -2038,8 +2009,7 @@ public final class AppView {
             }
             // Only the rows that fit are drawn: a tab can hold thousands of releases
             for (int index = start; index < Math.min(rows.size(), start + room); index++) {
-                lines.add(MouseMap.picking(
-                        releaseRow(rows.get(index), index == cursor, inner, now), Optional.empty(), index));
+                lines.add(releaseRow(rows.get(index), index == cursor, inner, now));
             }
             if (start + room >= rows.size() && room > 1) {
                 older.ifPresent(lines::add);
@@ -3384,10 +3354,7 @@ public final class AppView {
             int cursor = inbox.clampedCursor();
             for (int index = 0; index < rows.size(); index++) {
                 Notification thread = rows.get(index);
-                lines.add(MouseMap.picking(
-                        inboxRow(thread, index == cursor, inbox.isMarked(thread), inner, now),
-                        Optional.empty(),
-                        index));
+                lines.add(inboxRow(thread, index == cursor, inbox.isMarked(thread), inner, now));
             }
             lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
         }
@@ -3526,7 +3493,7 @@ public final class AppView {
         Line field = draft.active()
                 ? filterLine(end(draft.keyword(), inner - 3), draft.typing(), GlobalSearch.QUALIFIERS)
                 : line("/ Type a GitHub query", theme.label());
-        lines.add(field.patchStyle(MouseMap.clicking(Style.EMPTY, Action.Command.START_FILTER)));
+        lines.add(field);
         String count = "";
         if (search.query().isEmpty()) {
             lines.add(line("  e.g. is:pr author:@me label:bug", theme.label()));
@@ -3543,17 +3510,14 @@ public final class AppView {
             PullFacts facts = PullFacts.of(visible);
             int index = start;
             for (WorkItem item : visible) {
-                lines.add(MouseMap.picking(
-                        crossRepoRow(
-                                item,
-                                index == search.cursor(),
-                                false,
-                                item.kind() == WorkItem.Kind.PULL_REQUEST ? "PR    " : "Issue ",
-                                facts,
-                                inner,
-                                now),
-                        Optional.empty(),
-                        index));
+                lines.add(crossRepoRow(
+                        item,
+                        index == search.cursor(),
+                        false,
+                        item.kind() == WorkItem.Kind.PULL_REQUEST ? "PR    " : "Issue ",
+                        facts,
+                        inner,
+                        now));
                 index++;
             }
         } else
@@ -3599,10 +3563,7 @@ public final class AppView {
                 lines.add(
                         index == rows.size()
                                 ? feedEnd(feed)
-                                : MouseMap.picking(
-                                        feedRow(feed, rows.get(index), index == cursor, inner, now),
-                                        Optional.empty(),
-                                        index));
+                                : feedRow(feed, rows.get(index), index == cursor, inner, now));
             }
         }
         String events = feed.groups().isEmpty()
@@ -4745,7 +4706,7 @@ public final class AppView {
 
     /**
      * {@code spans} with the matches of a search drawn over them: bold and underlined, the current one reversed, so they
-     * stand apart without colour. What a click on a span does stays.
+     * stand apart without colour.
      */
     List<Span> found(List<Span> spans, List<TextSearch.Piece> pieces) {
         if (pieces == null || pieces.isEmpty()) {
@@ -4953,7 +4914,7 @@ public final class AppView {
     /**
      * A row's spans with its links and badges drawn over them: a link in the accent, underlined, a badge as a chip, its
      * label reversed and what it says in its status's colour. Deleted text is struck through and reads as secondary text,
-     * so it stands apart in a terminal that draws no line. A link or a badge opens its GitHub page on a click.
+     * so it stands apart in a terminal that draws no line.
      */
     List<Span> markedSpans(List<Span> plain, List<CommentText.Run> runs, Set<Integer> chosen) {
         List<Span> spans = new ArrayList<>();
@@ -4999,12 +4960,7 @@ public final class AppView {
             // The link Tab chose: a link turns into a chip, a badge, already one, takes a line under it
             style = run.tone() == CommentText.Tone.LINK ? style.reversed() : style.underlined();
         }
-        return Span.styled(
-                piece,
-                run.target().isEmpty()
-                        ? style
-                        : MouseMap.clicking(
-                                style, new Action.OpenLink(run.target(), run.tone() == CommentText.Tone.MENTION)));
+        return Span.styled(piece, style);
     }
 
     private Style toneStyle(CommentText.Tone tone, SyntaxTheme syntax, Style plain) {
@@ -5258,10 +5214,7 @@ public final class AppView {
                 int cursor = dashboard.clampedCursor();
                 for (int index = 0; index < rows.size(); index++) {
                     WorkItem item = rows.get(index);
-                    lines.add(MouseMap.picking(
-                            dashboardRow(item, index == cursor, dashboard.isMarked(item), facts, inner, now),
-                            Optional.of(group),
-                            index));
+                    lines.add(dashboardRow(item, index == cursor, dashboard.isMarked(item), facts, inner, now));
                 }
                 lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
             }
@@ -5300,8 +5253,7 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         for (int index = 0; index < Math.min(limit, rows.size()); index++) {
             WorkItem item = rows.get(index);
-            lines.add(MouseMap.picking(
-                    dashboardRow(item, false, dashboard.isMarked(item), facts, inner, now), Optional.of(group), index));
+            lines.add(dashboardRow(item, false, dashboard.isMarked(item), facts, inner, now));
         }
         int more = rows.size() - limit;
         if (more > 0 && limit > 0) {
@@ -6159,10 +6111,6 @@ public final class AppView {
         Element label = statusLabel(state, width);
         int room = width - 1 - statusLabelWidth(state, width);
         List<KeyMap.Hint> hints = new ArrayList<>(keys);
-        // While the terminal has the mouse, clicks do nothing: the bar says so first, with the way back
-        if (state.mouseReleased()) {
-            hints.addFirst(KeyMap.SELECTING_HINT);
-        }
         // Esc keeps its chip on a narrow bar; where it goes back to is in the header
         if (chipsWidth(hints) > room) {
             hints.replaceAll(hint -> hint.label().startsWith("back to ") ? new KeyMap.Hint(hint.key(), "back") : hint);

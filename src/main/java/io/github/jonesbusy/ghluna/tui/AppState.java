@@ -32,7 +32,6 @@ public record AppState(
         Optional<RepoAction> repoAction,
         Optional<SortMenu> sortMenu,
         boolean quitAsked,
-        boolean mouseReleased,
         Optional<Doctor> doctor,
         Optional<StackMerge> stackMerge,
         AgentState agents,
@@ -41,7 +40,7 @@ public record AppState(
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
-     * mouse, the stack merge and the agents.
+     * stack merge and the agents.
      */
     public AppState(
             Screen screen,
@@ -67,7 +66,6 @@ public record AppState(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
-                false,
                 false,
                 Optional.empty(),
                 Optional.empty(),
@@ -179,7 +177,6 @@ public record AppState(
         Optional<RepoAction> repoAction = AppState.this.repoAction;
         Optional<SortMenu> sortMenu = AppState.this.sortMenu;
         boolean quitAsked = AppState.this.quitAsked;
-        boolean mouseReleased = AppState.this.mouseReleased;
         Optional<Doctor> doctor = AppState.this.doctor;
         Optional<StackMerge> stackMerge = AppState.this.stackMerge;
         AgentState agents = AppState.this.agents;
@@ -202,7 +199,6 @@ public record AppState(
                     repoAction,
                     sortMenu,
                     quitAsked,
-                    mouseReleased,
                     doctor,
                     stackMerge,
                     agents,
@@ -279,10 +275,6 @@ public record AppState(
     /** The confirmation that q opens: Enter or q again quits, Esc stays. */
     AppState withQuitAsked(boolean value) {
         return copy(next -> next.quitAsked = value);
-    }
-
-    AppState withMouseReleased(boolean value) {
-        return copy(next -> next.mouseReleased = value);
     }
 
     /** The stack merge running on GitHub, or its result until the next key. */
@@ -511,7 +503,7 @@ public record AppState(
         return screen() == Screen.DASHBOARD && dashboard().context().chooser().isPresent();
     }
 
-    /** Whether the help or a dialog covers the screen: a click on what lies under it does nothing. */
+    /** Whether the help or a dialog covers the screen. */
     public boolean overlaid() {
         return helpVisible()
                 || doctor.isPresent()

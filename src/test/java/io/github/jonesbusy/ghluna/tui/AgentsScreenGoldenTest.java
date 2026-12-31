@@ -194,7 +194,8 @@ class AgentsScreenGoldenTest {
     void theTabOfARepositoryWithNothingAsked() throws IOException {
         AppModel model = overview();
         AgentFixtures.askedIn(model, "acme/api", "Asked elsewhere?");
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertFrame("agents-tab-empty-80x24.txt", model.state(), 80, 24);
     }
 
@@ -211,7 +212,8 @@ class AgentsScreenGoldenTest {
         model.agents().onAgentEvents(other, List.of(new AgentEvent.TextAdded("None."), new AgentEvent.Done()));
         clock.set(TestClock.NOW);
         assertFrame("agents-tab-elsewhere-80x24.txt", model.state(), 80, 24);
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertFrame("agents-tab-80x24.txt", model.state(), 80, 24);
         assertFrame("agents-tab-120x24.txt", model.state(), 120, 24);
         assertFrame("agents-tab-60x16.txt", model.state(), 60, 16);

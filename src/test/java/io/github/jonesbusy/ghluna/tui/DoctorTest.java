@@ -270,7 +270,6 @@ class DoctorTest {
         assertEquals(Effect.NONE, model.update(Command.SHOW_DASHBOARD));
         assertEquals(AppState.Screen.PICKER, model.state().screen());
         assertEquals(Effect.NONE, model.update(new Action.Type('x')));
-        assertEquals(Effect.NONE, model.update(new Action.Pick(Optional.empty(), 0)));
         assertTrue(model.state().doctor().isPresent());
     }
 

@@ -25,7 +25,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `]` `[` | Choose the next or previous link or reference (`#12`, `owner/name#12`, a link to an issue, a pull request or any GitHub page) in the text on screen, reversed and scrolled into view: release notes, the text of a security alert or advisory, a Markdown file, the README tile once `R` gave it the keys, the answer of a [coding agent](features.md#coding-agents), and the comment popup (where `Tab` does the same). Then `Enter` opens an issue or a pull request in gh-luna, in this repository or another (`Esc` comes back to the same place), `o` opens the link in the browser, `O` copies it, and `Esc` lets it go. On a stacked pull request: open the pull request just above (`]`) or just below (`[`) it in its stack, without the stack popup; `Esc` comes back |
 | `←` `→` | Repository list: fold or unfold the group under the cursor. Overview: close or open the folder under the cursor (`←` on a file goes to its folder, `→` on an open folder goes into it). In the file viewer: shift long lines |
 | `-` | Overview: close every folder of the file tree |
-| `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` or a click opens it |
+| `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` opens it |
 | `d` | Dashboard |
 | `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` refreshes. |
 | `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, or a Markdown file. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
@@ -36,7 +36,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `p` | Repository list (`P` too, except on a repository, where it pushes from the overview and pins issues) |
 | `Enter` | Open the item or repository, or confirm a proposal. See [Enter in detail](#enter-in-detail) |
 | `Esc` | Close help (clearing its typed word first) or a popup, clear a filter, a proposal or the marks, or go back (from a pull request or an issue, back to its tab, or to the dashboard when it was opened there) |
-| `o` | Open the selected pull request, issue, workflow run, release or discussion on GitHub in your browser (among the jobs and steps of a run, the job or the step under the cursor; in a discussion, the comment or the reply under the cursor; on an artifact of a run, its archive; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself, its website being a click on the `Website` line. In the repository list: the repository under the cursor |
+| `o` | Open the selected pull request, issue, workflow run, release or discussion on GitHub in your browser (among the jobs and steps of a run, the job or the step under the cursor; in a discussion, the comment or the reply under the cursor; on an artifact of a run, its archive; in a log, its job; in the viewer of a file read from GitHub, the file). On the overview: the repository itself. In the repository list: the repository under the cursor |
 | `O` | Copy to the clipboard the link `o` would open, without opening it. The status line says it was copied. In a release, the download link of the chosen file instead |
 | `y` | A commit, its view or a list of commits (a pull request's, the history of GitHub or of a clone, a comparison): copy the commit's full hash to the clipboard |
 | `r` | Refresh the current screen. The status bar shows `⋯ refreshing`, then the time of the read (`✓ 13:04`), or `✗ not updated` when GitHub could not answer |
@@ -246,34 +246,19 @@ browser either: `o` does.
 On Releases, press `v` to use the selected tag as the head. Choose a base with ↑/↓ and press Enter to compare.
 Press `v` again for changed files. Esc backs out one step at a time and keeps the release filter.
 
-## Mouse
-
-| Mouse | Action |
-| --- | --- |
-| Click a tab | Switch to it, as `Tab` or `1` to `5` would |
-| Click a row | Select it and open it, as `Enter` would. A click never confirms a proposal |
-| Click a link | Open it in your browser, as `o` would. A reference to an issue or a pull request (`#12`, `GH-12`, `owner/name#12`, or a link to it) opens it in gh-luna instead, with its repository when it is in another one, wherever it is drawn: a pull request or an issue (as `J` does), release notes, a security alert or advisory, a Markdown file, the README tile or a coding agent's answer. `Esc` comes back to the same place, at the same scroll. A commit or any other link still opens in the browser |
-| Wheel | Move the selection, as `↑` `↓` would. Over the README tile of the overview, scroll the README |
-| Middle click | In an editor, paste the primary selection (X11 and Wayland), as a middle click does elsewhere |
-
-Clicks do nothing while the help or a dialog is open. Terminals without mouse reporting send no mouse events, and the
-keys keep working.
-
 ## Copy and paste
 
-gh-luna captures the mouse for clicks and the wheel, so a plain drag selects nothing. Two ways to copy text from the
-screen, such as a title, a link, a branch or a log line:
+Drag to select text on any screen or popup, then use your terminal's copy shortcut. A selection can include borders
+and neighbouring tiles. Wrapped lines copy as separate lines, and a refresh or a running agent can clear a selection
+when the terminal redraws it. Use `O` for a link or `y` for the text offered on the current screen.
 
-| Key | Action |
-| --- | --- |
-| `V` | Release the mouse: drag to select and copy as the terminal always does. `Esc` gives the mouse back to gh-luna for clicks and the wheel, and does nothing else. Any other key gives it back too, and still does its usual job. Works on any screen and over any popup; the status bar starts with `esc end text selection` meanwhile |
-| `Shift` + drag | Select without releasing the mouse, in most terminals (`Option` on macOS Terminal and iTerm2) |
+Your terminal decides whether the wheel sends arrow keys. To scroll the README tile, press `R` and use `↑` `↓` or
+`PgUp` `PgDn`. Terminals that paste the primary selection with the middle button can do so directly.
 
 | Key | Paste |
 | --- | --- |
-| The terminal's paste key | `Ctrl+Shift+V` on most Linux terminals, `Cmd+V` on macOS, `Ctrl+V` or a right click in Windows Terminal |
+| The terminal's paste key | `Ctrl+Shift+V` on most Linux terminals, `Cmd+V` on macOS, `Ctrl+V` in Windows Terminal |
 | `Ctrl+V` | Reads the system's clipboard and pastes it, where the terminal does not paste with that key itself. Over SSH there is no clipboard to read: the status line says to use the terminal's key |
-| Middle click | In an editor, the primary selection of X11 or Wayland: the text last selected |
 
 A paste goes into the editors and forms (a title, a description, a comment, a commit message), the filter and the
 scope dialog. A one-line field, such as a title or the filter, turns its line breaks into spaces. Anywhere else gh-luna
@@ -287,7 +272,7 @@ and most terminals have it on), or paste only into an editor.
 
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
-Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
+To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
@@ -295,7 +280,7 @@ Press `@` on a description, a comment or a discussion reply, or while reading it
 
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
 
-The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
+The same mention keys work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
 Press `P` on a profile for GitHub Packages. Move with `↑` and `↓` or Page Up and Page Down. Enter loads versions and tags. Press `o` to open the package on GitHub. Esc returns to the package list, then to the profile.
 

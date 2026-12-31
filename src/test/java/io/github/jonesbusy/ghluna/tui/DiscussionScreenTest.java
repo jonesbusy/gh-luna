@@ -896,10 +896,18 @@ class DiscussionScreenTest {
         model.update(Command.OPEN);
         model.update(Command.NEXT_TAB);
         var resolve = Effects.find(model.update(Command.OPEN), Effect.ResolveReference.class);
-        model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE);
-        var load = Effects.find(
-                model.update(new Action.OpenLink("https://github.com/o/r/discussions/12#discussioncomment-45", false)),
-                Effect.LoadRepo.class);
+        var issue = Effects.find(model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE), Effect.LoadIssue.class);
+        model.onIssueHead(
+                issue.requestId(),
+                IssueFixtures.issue(
+                        WorkItem.State.OPEN,
+                        "",
+                        List.of(),
+                        List.of(),
+                        "https://github.com/o/r/discussions/12#discussioncomment-45"));
+        model.update(Command.OPEN);
+        model.update(Command.NEXT_LINK);
+        var load = Effects.find(model.update(Command.OPEN), Effect.LoadRepo.class);
         var read = assertInstanceOf(Effect.LoadDiscussion.class, model.onRepoInfo(load.requestId(), enabled()));
         model.discussions().onDiscussion(read.requestId(), conversation(List.of(), 0, false));
         assertTrue(screen(model).note().isPresent());

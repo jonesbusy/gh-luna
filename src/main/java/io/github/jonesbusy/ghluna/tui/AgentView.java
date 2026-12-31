@@ -140,10 +140,7 @@ final class AgentView {
                     .orElse(0);
             // Only the rows in sight are laid out
             for (int index = start; index < Math.min(rows.size(), start + shown); index++) {
-                lines.add(MouseMap.picking(
-                        agentRow(rows.get(index), index == cursor, list.marked(), itemWidth, inner, now),
-                        Optional.empty(),
-                        index));
+                lines.add(agentRow(rows.get(index), index == cursor, list.marked(), itemWidth, inner, now));
             }
         }
         if (filter.active()) {

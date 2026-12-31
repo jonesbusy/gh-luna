@@ -50,35 +50,31 @@ final class Clipboard {
 
     /**
      * The commands that print the clipboard, to try in order, on the system {@code osName} names with the environment
-     * {@code env}; with {@code selection}, those that print the primary selection, which only X11 and Wayland have.
+     * {@code env}.
      */
-    static List<List<String>> readCommands(String osName, Map<String, String> env, boolean selection) {
+    static List<List<String>> readCommands(String osName, Map<String, String> env) {
         if (env.containsKey("SSH_CONNECTION") || env.containsKey("SSH_TTY")) {
             return List.of();
         }
         String os = osName.toLowerCase(Locale.ROOT);
         if (os.contains("mac")) {
-            return selection ? List.of() : List.of(List.of("pbpaste"));
+            return List.of(List.of("pbpaste"));
         }
         List<String> powershell = List.of("-NoProfile", "-Command", "Get-Clipboard");
         if (os.contains("win")) {
-            return selection
-                    ? List.of()
-                    : List.of(concat(
-                            Executables.system("WindowsPowerShell\\v1.0\\powershell", env.get("SystemRoot")),
-                            powershell));
+            return List.of(concat(
+                    Executables.system("WindowsPowerShell\\v1.0\\powershell", env.get("SystemRoot")), powershell));
         }
         List<List<String>> commands = new ArrayList<>();
-        if (!selection && (env.containsKey("WSL_DISTRO_NAME") || env.containsKey("WSL_INTEROP"))) {
+        if (env.containsKey("WSL_DISTRO_NAME") || env.containsKey("WSL_INTEROP")) {
             commands.add(concat("powershell.exe", powershell));
         }
         if (env.containsKey("WAYLAND_DISPLAY")) {
-            commands.add(
-                    selection ? List.of("wl-paste", "--primary", "--no-newline") : List.of("wl-paste", "--no-newline"));
+            commands.add(List.of("wl-paste", "--no-newline"));
         }
         if (env.containsKey("DISPLAY")) {
-            commands.add(List.of("xclip", "-o", "-selection", selection ? "primary" : "clipboard"));
-            commands.add(List.of("xsel", selection ? "--primary" : "--clipboard", "--output"));
+            commands.add(List.of("xclip", "-o", "-selection", "clipboard"));
+            commands.add(List.of("xsel", "--clipboard", "--output"));
         }
         return List.copyOf(commands);
     }

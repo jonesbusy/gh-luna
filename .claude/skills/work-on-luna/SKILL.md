@@ -15,7 +15,7 @@ One action always crosses the same layers. Follow an existing key end to end bef
 
 | Layer | Where | What it does |
 | --- | --- | --- |
-| Key | `tui/KeyMap.java` (mouse: `MouseMap.java`) | The only place a key becomes an `Action` |
+| Key | `tui/KeyMap.java` | The only place a key becomes an `Action` |
 | State | `tui/AppModel.java`, `tui/AgentModel.java` for the coding agents, `tui/SecurityModel.java` for the security popup, `tui/DiscussionModel.java` for the discussions, records such as `OpenRepo`, `RepoWork`, `Pane`, `PullScreen`, `IssueScreen`, `Dashboard`, `PickerState` | Pure transition, returns an `AppModel.Effect` |
 | Effect | `AppModel.Effect` records, run in `tui/GhLunaApp.java` | Calls a client off the UI thread, then `post(...)`s the answer |
 | GitHub / git | `github/*Client.java`, `git/Git.java`, `process/Processes` | Blocking calls, errors mapped in one place |
