@@ -761,25 +761,22 @@ public final class GhLunaApp extends ToolkitApp {
                                 () -> profiles.versions(load.owner(), load.entry()),
                                 result -> model.profiles.versioned(load.requestId(), result, ""),
                                 failure -> model.profiles.versioned(load.requestId(), List.of(), failure)));
-            case AppModel.Effect.LoadProfile load ->
+            case AppModel.Effect.LoadProfile load -> {
                 background(
                         "gh-luna-profile",
                         () -> read(
                                 () -> profiles.profile(load.login()),
-                                result -> {
-                                    model.profiles.answer(load.requestId(), result, "");
-                                    if (model.profiles.page != null
-                                            && model.profiles.page.id() == load.requestId()
-                                            && result.isPresent()
-                                            && !result.get().organisation())
-                                        background(
-                                                "gh-luna-contributions",
-                                                () -> read(
-                                                        () -> profiles.contributions(load.login()),
-                                                        year -> model.profiles.year(load.requestId(), year),
-                                                        ignored -> {}));
-                                },
+                                result -> model.profiles.answer(load.requestId(), result, ""),
                                 failure -> model.profiles.answer(load.requestId(), Optional.empty(), failure)));
+                if (load.contributions()) {
+                    background(
+                            "gh-luna-contributions",
+                            () -> read(
+                                    () -> profiles.contributions(load.login()),
+                                    year -> model.profiles.year(load.requestId(), year),
+                                    ignored -> {}));
+                }
+            }
             case AppModel.Effect.LoadBranches load -> background("gh-luna-branches", () -> loadBranches(load));
             case AppModel.Effect.LoadBranchPulls load ->
                 background("gh-luna-branch-pulls", () -> loadBranchPulls(load));
@@ -1549,7 +1546,7 @@ public final class GhLunaApp extends ToolkitApp {
                 readFiles(
                         load.requestId(),
                         load.path(),
-                        readStatus(load.requestId(), load.path()).orElse(List.of()));
+                        beside(() -> readStatus(load.requestId(), load.path()).orElse(List.of())));
             }
         } finally {
             post(() -> model.onRepoDone(load.requestId()));
@@ -1601,13 +1598,14 @@ public final class GhLunaApp extends ToolkitApp {
                 }
                 readStatus(requestId, path);
             });
-            List<String> deleted = List.of();
-            try {
-                deleted = git.status(path).deleted();
-            } catch (IOException | RuntimeException unread) {
-                // Reported by the status read after the fetch, which fails for the same reason
-            }
-            readFiles(requestId, path, deleted);
+            readFiles(requestId, path, beside(() -> {
+                try {
+                    return git.status(path).deleted();
+                } catch (IOException | RuntimeException unread) {
+                    // Reported by the status read after the fetch
+                    return List.of();
+                }
+            }));
         }
     }
 
@@ -1645,19 +1643,27 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /** The files git lists in the clone, with the {@code deleted} ones, then the README among those still there. */
-    private void readFiles(long requestId, Path path, List<String> deleted) {
+    private void readFiles(long requestId, Path path, CompletableFuture<List<String>> deletions) {
         List<String> files;
         try {
             files = git.files(path);
         } catch (IOException | RuntimeException failure) {
+            deletions.join();
             String message = "Could not list the files: " + messageOf(failure);
             post(() -> model.onRepoFailure(requestId, message));
             post(() -> model.onLocalReadmeFailure(requestId, message));
             return;
         }
-        List<String> all =
-                Stream.concat(files.stream(), deleted.stream()).distinct().toList();
-        post(() -> model.onFiles(requestId, all));
+        List<String> deleted = deletions.join();
+        List<String> all = deleted.isEmpty()
+                ? files
+                : Stream.concat(files.stream(), deleted.stream()).toList();
+        FileTree.Node root = FileTree.of(all).root();
+        post(() -> model.onFiles(requestId, root));
+        if (deleted.isEmpty()) {
+            readLocalReadme(requestId, path, files);
+            return;
+        }
         Set<String> gone = Set.copyOf(deleted);
         readLocalReadme(
                 requestId,

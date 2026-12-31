@@ -167,14 +167,22 @@ final class ProfileModel {
     Page page;
 
     void year(long id, Contributions year) {
-        if (page != null
-                && page.id() == id
-                && page.data() != null
-                && !page.data().organisation())
-            page = new Page(id, page.login(), page.data(), page.note(), page.cursor(), year, page.packages());
+        if (page == null
+                || page.id() != id
+                || (!page.reading() && !page.note().isEmpty())
+                || (page.data() != null && page.data().organisation())) return;
+        page = new Page(id, page.login(), page.data(), page.note(), page.cursor(), year, page.packages());
+        if (page.data() != null) remember();
     }
 
-    private final LinkedHashMap<String, Profile> cache = new LinkedHashMap<>();
+    private record Cached(Profile profile, Contributions year) {}
+
+    private final LinkedHashMap<String, Cached> cache = new LinkedHashMap<>();
+
+    private void remember() {
+        cache.put(page.login().toLowerCase(Locale.ROOT), new Cached(page.data(), page.year()));
+        if (cache.size() > 32) cache.pollFirstEntry();
+    }
 
     static Optional<String> owner(PickerState picker) {
         var context = picker.context();
@@ -199,23 +207,24 @@ final class ProfileModel {
     }
 
     Effect show(long id, String login) {
-        page = new Page(id, login, cache.get(login.toLowerCase(Locale.ROOT)), READING, 0);
-        return new Effect.LoadProfile(id, login);
+        Cached known = cache.getOrDefault(login.toLowerCase(Locale.ROOT), new Cached(null, null));
+        page = new Page(id, login, known.profile(), READING, 0, known.year(), null);
+        return new Effect.LoadProfile(
+                id, login, known.profile() == null || !known.profile().organisation());
     }
 
     void answer(long id, Optional<Profile> data, String failure) {
         if (page == null || page.id() != id) return;
-        if (data.isPresent()) {
-            cache.put(page.login().toLowerCase(Locale.ROOT), data.get());
-            if (cache.size() > 32) cache.pollFirstEntry();
-        }
+        Profile profile = data.orElse(failure.isEmpty() ? null : page.data());
         page = new Page(
-                        id,
-                        page.login(),
-                        data.orElse(failure.isEmpty() ? null : page.data()),
-                        data.isPresent() ? "" : failure.isEmpty() ? "No such user or organisation" : failure,
-                        page.cursor())
-                .withPackages(page.packages());
+                id,
+                page.login(),
+                profile,
+                data.isPresent() ? "" : failure.isEmpty() ? "No such user or organisation" : failure,
+                page.cursor(),
+                data.isEmpty() || profile.organisation() ? null : page.year(),
+                page.packages());
+        if (data.isPresent()) remember();
     }
 
     Effect act(Action action, int rows, long id) {

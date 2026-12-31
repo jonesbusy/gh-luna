@@ -21,6 +21,16 @@ class FileTreeTest {
     }
 
     @Test
+    void aBackgroundReadKeepsTheLatestCursorOpenFoldersAndMarks() {
+        var replacement = FileTree.of(List.of("docs/index.md", "src/main/App.java", "src/test/AppTest.java"));
+        var selected = FileTree.of(PATHS).unfolded().moved(1).toggledMark(Set.of("src/main/App.java"));
+        var refreshed = selected.withRoot(replacement.root());
+        assertEquals("src/main", selected(refreshed));
+        assertEquals(Set.of("src/main/App.java"), refreshed.marked());
+        assertEquals(selected.expanded(), refreshed.expanded());
+    }
+
+    @Test
     void showsTheTopLevelFoldersFirstThenFilesByName() {
         assertEquals(List.of("src", "README.md", "pom.xml"), visible(FileTree.of(PATHS)));
     }

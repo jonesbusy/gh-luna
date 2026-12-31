@@ -188,7 +188,7 @@ public final class AppModel {
 
         record LoadVersions(long requestId, PackageOwner owner, PackageEntry entry) implements Effect {}
 
-        record LoadProfile(long requestId, String login) implements Effect {}
+        record LoadProfile(long requestId, String login, boolean contributions) implements Effect {}
 
         Effect NONE = new Nothing();
         Effect QUIT = new Quit();
@@ -15684,10 +15684,14 @@ public final class AppModel {
      * cursor stay where they were.
      */
     public void onFiles(long requestId, List<String> paths) {
+        onFiles(requestId, FileTree.of(paths).root());
+    }
+
+    void onFiles(long requestId, FileTree.Node root) {
         if (isCurrent(requestId)) {
             RepoWork work = state.open().work();
             setOpen(state.open()
-                    .withWork(work.withFiles(work.files().withPaths(paths))
+                    .withWork(work.withFiles(work.files().withRoot(root))
                             .withRemote(work.remote().replaced())));
         }
     }

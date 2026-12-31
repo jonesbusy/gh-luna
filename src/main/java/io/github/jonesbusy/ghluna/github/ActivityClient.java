@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 
 /**
  * The commit activity of one repository, read-only, from GitHub's statistics. GitHub computes them on first request and
- * answers {@code 202} with an empty body until they are ready, so each read is asked again after {@link #PAUSE}, up to
+ * answers {@code 202} with an empty body until they are ready, so each read is asked again with increasing delays, up to
  * {@link #TRIES} times; past that the answer is {@link Read.NotReady}, which is not an error.
  *
  * <p>The wait blocks the calling thread, so a caller runs it off the UI thread and cancels it by interrupting that
@@ -39,8 +39,8 @@ public class ActivityClient {
     /** Asks GitHub this many times before it reports the statistics not ready. */
     static final int TRIES = 4;
 
-    /** How long GitHub is given between two asks. */
-    static final Duration PAUSE = Duration.ofSeconds(3);
+    /** First delay. Waiting 1, 3 and 5 seconds keeps the last attempt at nine seconds. */
+    static final Duration PAUSE = Duration.ofSeconds(1);
 
     /** What one read of the statistics gave: the activity, or GitHub still computing it. */
     public sealed interface Read {
@@ -131,7 +131,7 @@ public class ActivityClient {
                 if (attempt >= TRIES) {
                     return new Read.NotReady();
                 }
-                pause(path);
+                pause(path, attempt);
                 continue;
             }
             if (response.status() == 204) {
@@ -144,9 +144,9 @@ public class ActivityClient {
         }
     }
 
-    private void pause(String path) throws IOException {
+    private void pause(String path, int attempt) throws IOException {
         try {
-            Thread.sleep(pause);
+            Thread.sleep(pause.multipliedBy(2L * attempt - 1));
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
             throw new IOException(

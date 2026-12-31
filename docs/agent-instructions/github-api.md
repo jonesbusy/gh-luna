@@ -224,7 +224,7 @@
   52 weekly totals of `all`, oldest first) and the whole history from `GET /repos/{repo}/stats/contributors` (one entry
   per contributor, at most 100, or about 500 for some repositories: `Activity.contributorsCut` says so), two separate
   calls. GitHub answers `202` with `{}`
-  while it computes them: the read is asked again after `ActivityClient.PAUSE`, up to `ActivityClient.TRIES`, then
+  while it computes them: the read is asked again after 1, 3 and 5 seconds, up to `ActivityClient.TRIES`, then
   `Read.NotReady`, which is neither an error nor an empty activity. A `204`, or an empty list, is an empty repository.
   The wait blocks, so the caller runs it off the UI thread and cancels it by interrupting. `stats/contributors` credits
   a commit to each co-author and leaves out most merge commits, so its totals differ from the participation's. Both reads first ask for the

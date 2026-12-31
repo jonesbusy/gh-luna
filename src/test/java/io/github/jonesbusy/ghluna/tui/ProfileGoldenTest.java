@@ -183,6 +183,19 @@ class ProfileGoldenTest {
         assertFrame("profile-year-60x16.txt", model.state(), 60, 16);
         model.profiles.year(11, new Contributions(0, List.of(0), false));
         assertFrame("profile-quiet-80x24.txt", model.state(), 80, 24);
+        var profile = model.profiles.page.data();
+        var previous = model.profiles.page.year();
+        model.profiles.show(12, "alice");
+        assertEquals(previous, model.profiles.page.year());
+        model.profiles.answer(12, Optional.of(profile), "");
+        assertEquals(previous, model.profiles.page.year());
+
+        model.profiles.show(13, "Other");
+        var early = new Contributions(4, List.of(4), false);
+        model.profiles.year(13, early);
+        model.profiles.answer(13, Optional.of(profile), "");
+        model.profiles.year(12, previous);
+        assertEquals(early, model.profiles.page.year());
     }
 
     @Test
