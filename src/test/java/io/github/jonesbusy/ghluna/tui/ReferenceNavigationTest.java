@@ -28,12 +28,19 @@ class ReferenceNavigationTest {
                 List.of()));
     }
 
+    static Effect openCommentLink(AppModel model, Command direction) {
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(direction);
+        return model.update(Command.OPEN);
+    }
+
     @Test
-    void aClickOnAReferenceHereAsksWhatItIsThenOpensItAndEscComesBack() {
+    void aReferenceHereAsksWhatItIsThenOpensItAndEscComesBack() {
         AppModel model = withReferences();
 
         Effect.ResolveReference resolve =
-                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(SEVEN)));
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.NEXT_LINK));
 
         assertEquals(7, resolve.number());
         assertEquals(PullFixtures.GH_LUNA, resolve.repo());
@@ -55,7 +62,7 @@ class ReferenceNavigationTest {
     void aPullRequestOpensOnItsOwnScreen() {
         AppModel model = withReferences();
         Effect.ResolveReference resolve =
-                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(SEVEN)));
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.NEXT_LINK));
 
         Effect.LoadPull load = assertInstanceOf(
                 Effect.LoadPull.class, model.onReference(resolve.requestId(), WorkItem.Kind.PULL_REQUEST));
@@ -79,7 +86,7 @@ class ReferenceNavigationTest {
         RepoRef tamboui = new RepoRef("tamboui", "tamboui");
 
         Effect.ResolveReference resolve =
-                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(ELSEWHERE)));
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.PREVIOUS_LINK));
 
         assertEquals(tamboui, resolve.repo());
         assertEquals(659, resolve.number());
@@ -102,11 +109,11 @@ class ReferenceNavigationTest {
 
     @Test
     void aReferenceToTheRepositoryInAnotherCaseOpensHere() {
-        AppModel model = withReferences();
+        AppModel model = PullFixtures.openPull(withComments(
+                clean(), List.of(comment("octocat", "Octocat/GH-Luna#7", "2026-12-01T10:00:00Z")), List.of()));
 
-        Effect.ResolveReference resolve = assertInstanceOf(
-                Effect.ResolveReference.class,
-                model.update(new Action.OpenLink("https://github.com/Octocat/GH-Luna/issues/7")));
+        Effect.ResolveReference resolve =
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.NEXT_LINK));
 
         assertEquals(PullFixtures.GH_LUNA, resolve.repo());
         assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
@@ -117,8 +124,9 @@ class ReferenceNavigationTest {
     void anAnswerForAPullRequestLeftIsDropped() {
         AppModel model = withReferences();
         Effect.ResolveReference resolve =
-                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(SEVEN)));
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.NEXT_LINK));
 
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
 
         assertEquals(Effect.NONE, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
@@ -129,7 +137,7 @@ class ReferenceNavigationTest {
     void aFailureSaysWhyOnTheScreen() {
         AppModel model = withReferences();
         Effect.ResolveReference resolve =
-                assertInstanceOf(Effect.ResolveReference.class, model.update(new Action.OpenLink(SEVEN)));
+                assertInstanceOf(Effect.ResolveReference.class, openCommentLink(model, Command.NEXT_LINK));
 
         model.onReferenceFailure(resolve.requestId(), "Not Found");
 

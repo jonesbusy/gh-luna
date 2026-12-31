@@ -2588,9 +2588,6 @@ public final class KeyMap {
                 new Hint("q", "quit"));
     }
 
-    /** Leads the status bar while V leaves the mouse to the terminal's own text selection, until the next key. */
-    public static final Hint SELECTING_HINT = new Hint("esc", "end text selection");
-
     /** A group of the help popup's shortcuts, under a heading. */
     public record HelpSection(String title, List<Hint> hints) {
 
@@ -2621,7 +2618,7 @@ public final class KeyMap {
                     "Open and change",
                     List.of(
                             new Hint("enter", "Open, read, toggle a folder, or confirm"),
-                            new Hint("o O ] l T V", "GitHub, copy, a link, history, tags, select"),
+                            new Hint("o O ] l T", "GitHub, copy, a link, history, tags"),
                             new Hint("L", "Overview: the repository's topics"),
                             new Hint("$", "Security alerts; x dismisses, O copies link"),
                             new Hint("y", "Copy a commit's hash or an alert's id"),
@@ -2987,9 +2984,6 @@ public final class KeyMap {
         }
         if (event.isChar('v')) {
             return Command.VIEW_DIFF;
-        }
-        if (event.isChar('V')) {
-            return Command.SELECT_TEXT;
         }
         if (event.isChar('b')) {
             return Command.BRANCHES;

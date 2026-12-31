@@ -380,23 +380,11 @@ class TextSearchTest {
     }
 
     @Test
-    void aClickOnALinkEndsTheTyping() {
-        AppModel model = TextReferenceNavigationTest.onRelease("Fixes #7.");
-        type(model, "fix");
-        assertInstanceOf(
-                Effect.ResolveReference.class,
-                model.update(new Action.OpenLink("https://github.com/octocat/gh-luna/issues/7")));
-        assertFalse(model.state().filtering());
-        assertEquals("fix", search(model).keyword());
-    }
-
-    @Test
     void theSearchHoldsOnlyInItsText() {
         AppModel model = TextReferenceNavigationTest.onRelease("Fixes the token, see #7.");
         find(model, "token");
-        Effect.ResolveReference resolve = assertInstanceOf(
-                Effect.ResolveReference.class,
-                model.update(new Action.OpenLink("https://github.com/octocat/gh-luna/issues/7")));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.OPEN));
         model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE);
         assertTrue(TextSearch.shown(model.state()).isEmpty());
         model.update(Command.CLOSE_OVERLAY);

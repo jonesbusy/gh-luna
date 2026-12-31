@@ -392,7 +392,8 @@ class AgentsScreenTest {
     @Test
     void escGoesBackToTheStartPageTabLeft() {
         AppModel model = overview();
-        model.update(Command.SHOW_FEED);
+        model.update(Command.SHOW_DASHBOARD);
+        model.update(Command.FORKS);
         assertInstanceOf(Effect.CheckAgents.class, model.update(Command.NEXT_TAB));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("esc", "back to feed")));
         model.update(Command.CLOSE_OVERLAY);
@@ -861,7 +862,7 @@ class AgentsScreenTest {
     }
 
     @Test
-    void tabShiftTabAndAClickReachTheAgentsTabWithoutAskingAnything() {
+    void tabAndShiftTabReachTheAgentsTabWithoutAskingAnything() {
         AppModel model = overview();
         model.update(Command.TAB_RELEASES);
         assertEquals(Effect.NONE, model.update(Command.NEXT_TAB));
@@ -871,8 +872,6 @@ class AgentsScreenTest {
         assertEquals(Section.OVERVIEW, model.state().open().work().section());
         assertEquals(Effect.NONE, model.update(Command.PREVIOUS_TAB));
         assertEquals(Section.AGENTS, model.state().open().work().section());
-        model.update(Command.TAB_OVERVIEW);
-        assertEquals(Effect.NONE, model.update(Command.TAB_AGENTS), "what a click on the tab sends");
         assertEquals(Optional.of(REPO), model.state().agentsTab());
 
         model.update(Command.CLOSE_OVERLAY);
@@ -888,7 +887,8 @@ class AgentsScreenTest {
         model.agents()
                 .recovered(agents(model).list().checkId(), List.of(task(new RepoRef("Octocat", "GH-Luna"), 1, true)));
         long worktree = agents(model).runs().getLast().id();
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
 
         assertEquals(
                 Set.of(one, worktree), Set.copyOf(tabRows(model)), "every worktree, whatever the case of the name");
@@ -919,7 +919,8 @@ class AgentsScreenTest {
         ended(model, one);
         assertTrue(header(model).contains("Agents 1"), header(model));
 
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         model.update(Command.START_FILTER);
         AgentFixtures.type(model, "is:done");
         assertEquals(List.of(one), tabRows(model));
@@ -938,7 +939,8 @@ class AgentsScreenTest {
         long one = asked(model, "One?");
         long two = asked(model, "Two?");
         long other = AgentFixtures.askedIn(model, "acme/api", "Other?");
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         model.update(Command.MOVE_DOWN);
         assertEquals(one, selectedOnTab(model));
 
@@ -968,7 +970,8 @@ class AgentsScreenTest {
         AgentFixtures.type(model, "Two");
         model.update(Command.COPILOT);
         assertEquals(Screen.REPOSITORY, model.state().screen());
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertEquals(List.of(two, one), tabRows(model));
         model.update(Command.START_FILTER);
         AgentFixtures.type(model, "One");
@@ -997,7 +1000,8 @@ class AgentsScreenTest {
             model.update(Command.MOVE_DOWN);
         }
         model.update(Command.COPILOT);
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertTrue(onTab(model).list().marked().isEmpty());
 
         model.update(Command.MARK_ALL);
@@ -1023,7 +1027,8 @@ class AgentsScreenTest {
         ended(model, one, other);
         assertEquals(other, agents(model).reported().orElseThrow().id());
 
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertTrue(run(model, one).seen());
         assertEquals(one, selectedOnTab(model), "the cursor is on the end announced");
         assertFalse(run(model, other).seen());
@@ -1042,7 +1047,8 @@ class AgentsScreenTest {
         AppModel model = overview();
         long one = asked(model, "One?");
         long other = AgentFixtures.askedIn(model, "acme/api", "Other?");
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
 
         model.agents().onTabFocused(other, Optional.of("acme failed"));
         assertTrue(onTab(model).list().note().isEmpty());
@@ -1055,12 +1061,13 @@ class AgentsScreenTest {
     }
 
     @Test
-    void aClickSortAndTheKeysOfAnotherTabStayOnTheRunsOfTheTab() {
+    void enterSortAndTheKeysOfAnotherTabStayOnTheRunsOfTheTab() {
         AppModel model = overview();
         long one = asked(model, "One?");
         long two = asked(model, "Two?");
         AgentFixtures.askedIn(model, "acme/api", "Other?");
-        model.update(Command.TAB_AGENTS);
+        model.update(Command.TAB_RELEASES);
+        model.update(Command.NEXT_TAB);
         assertEquals(List.of(two, one), tabRows(model));
 
         model.update(Command.SORT);
@@ -1076,7 +1083,8 @@ class AgentsScreenTest {
             assertEquals(Optional.of(REPO), model.state().agentsTab());
         }
         assertFalse(keys(model).contains("g repository"), "it is there already");
-        model.update(new Action.Pick(Optional.empty(), 1));
+        model.update(Command.END);
+        model.update(Command.OPEN);
         assertEquals(two, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
     }
 

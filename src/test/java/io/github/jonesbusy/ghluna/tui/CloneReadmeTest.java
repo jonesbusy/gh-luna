@@ -6,15 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.buffer.Buffer;
-import dev.tamboui.tui.event.MouseButton;
-import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.git.GitStatus;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -22,7 +19,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** The README of a clone on its overview: beside the files from 100 columns, R to read it all, the wheel over it. */
+/** The README of a clone on its overview: beside the files from 100 columns, R to read it all. */
 class CloneReadmeTest {
 
     private static final AppView VIEW = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
@@ -61,19 +58,6 @@ class CloneReadmeTest {
         return Frames.render(VIEW.render(model.state(), width, height), width, height);
     }
 
-    /** The wheel, down, over the first cell of {@code text} on screen. */
-    private static Action wheelOver(AppModel model, String text, int width, int height) {
-        Buffer buffer = screen(model, width, height);
-        List<String> rows = new ArrayList<>(List.of(Frames.toPlainText(buffer).split("\n")));
-        for (int y = 0; y < rows.size(); y++) {
-            int x = rows.get(y).indexOf(text);
-            if (x >= 0) {
-                return MouseMap.actionFor(MouseEvent.scrollDown(x, y), buffer, false);
-            }
-        }
-        throw new AssertionError("\"" + text + "\" is not on screen");
-    }
-
     @Test
     void theReadmeOfTheCloneIsKeptForItsOverview() {
         AppModel model = withReadme(README, 120, 24);
@@ -95,9 +79,11 @@ class CloneReadmeTest {
     }
 
     @Test
-    void aRefreshKeepsWhereTheWheelLeftTheSameReadme() {
+    void aRefreshKeepsTheReadmeScroll() {
         AppModel model = withReadme(LONG, 120, 24);
-        model.update(new Action.ScrollReadme(6));
+        model.update(Command.REPLY);
+        for (int i = 0; i < 6; i++) model.update(Command.MOVE_DOWN);
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.REFRESH);
 
         model.onLocalReadme(model.state().open().requestId(), Optional.of(LONG));
@@ -238,28 +224,6 @@ class CloneReadmeTest {
     }
 
     @Test
-    void theWheelScrollsTheReadmeWithinItsRows() {
-        AppModel model = withReadme(LONG, 120, 24);
-        int rows = LONG.text().split("\n").length;
-
-        model.update(new Action.ScrollReadme(-3));
-        assertEquals(0, tile(model).scroll());
-        model.update(new Action.ScrollReadme(1000));
-
-        int room = AppView.readmeRows(model.state().open(), 120, 24);
-        assertEquals(rows - room, tile(model).scroll());
-        assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("Line 60."));
-    }
-
-    @Test
-    void theWheelOverTheReadmeScrollsItAndOverTheFilesMovesTheCursor() {
-        AppModel model = withReadme(LONG, 120, 24);
-
-        assertEquals(new Action.ScrollReadme(MouseMap.WHEEL_ROWS), wheelOver(model, "Line 1.", 120, 24));
-        assertEquals(Command.MOVE_DOWN, wheelOver(model, "src/", 120, 24));
-    }
-
-    @Test
     void theTileSaysHowMuchIsLeft() {
         AppModel model = withReadme(LONG, 120, 24);
         int left = LONG.text().split("\n").length
@@ -308,19 +272,6 @@ class CloneReadmeTest {
         ScreensGoldenTest.assertGolden("overview-clone-readme-viewer-80x24.txt", model, 80, 24);
     }
 
-    /** A click on the first cell of {@code text} on screen. */
-    private static Action clickOn(AppModel model, String text, int width, int height) {
-        Buffer buffer = screen(model, width, height);
-        List<String> rows = new ArrayList<>(List.of(Frames.toPlainText(buffer).split("\n")));
-        for (int y = 0; y < rows.size(); y++) {
-            int x = rows.get(y).indexOf(text);
-            if (x >= 0) {
-                return MouseMap.actionFor(MouseEvent.press(MouseButton.LEFT, x, y), buffer, false);
-            }
-        }
-        throw new AssertionError("\"" + text + "\" is not on screen");
-    }
-
     private static final String BADGE = "https://github.com/octocat/gh-luna/actions/workflows/ci.yml/badge.svg";
 
     private static final ContentClient.Readme LINKED = new ContentClient.Readme("README.md", """
@@ -330,12 +281,13 @@ class CloneReadmeTest {
             """.formatted(BADGE));
 
     @Test
-    void aRelativeLinkInTheReadmeOpensOnGitHubOnAClick() {
+    void aRelativeLinkInTheReadmeOpensOnGitHub() {
         AppModel model = withReadme(LINKED, 120, 24);
-
+        model.update(Command.REPLY);
+        model.update(Command.PREVIOUS_LINK);
         assertEquals(
-                new Action.OpenLink("https://github.com/octocat/gh-luna/blob/HEAD/docs/guide.md"),
-                clickOn(model, "guide", 120, 24));
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/blob/HEAD/docs/guide.md"),
+                model.update(Command.OPEN_BROWSER));
         assertFalse(Frames.toPlainText(screen(model, 120, 24)).contains("docs/guide.md"));
     }
 
@@ -347,8 +299,10 @@ class CloneReadmeTest {
         model.onBadges(model.state().open().requestId(), Map.of(BADGE, "passing"));
 
         assertTrue(Frames.toPlainText(screen(model, 120, 24)).contains("CI  ✓ passing"));
+        model.update(Command.REPLY);
+        model.update(Command.NEXT_LINK);
         assertEquals(
-                new Action.OpenLink("https://github.com/octocat/gh-luna/actions"), clickOn(model, "passing", 120, 24));
+                new Effect.OpenUrl("https://github.com/octocat/gh-luna/actions"), model.update(Command.OPEN_BROWSER));
     }
 
     @Test

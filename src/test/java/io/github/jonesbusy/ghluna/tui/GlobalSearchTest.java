@@ -44,7 +44,7 @@ class GlobalSearchTest {
 
     @Test
     void showsTheResetTimeAndKeepsTheQueryWhenAnEditIsCancelled() {
-        model.update(Command.SHOW_SEARCH);
+        model.update(Command.NEXT_TAB);
         Effect.GlobalQuery query = submit(model, "is:issue");
         model.onGlobalSearch(query.requestId(), new Items.Failed("GitHub's search limit is spent until 16:42"));
         assertTrue(ScreensGoldenTest.frame(model, 60, 16).contains("16:42"));
@@ -58,7 +58,7 @@ class GlobalSearchTest {
 
     @Test
     void ignoresLateResultsAndGrowsAtTheEnd() {
-        model.update(Command.SHOW_SEARCH);
+        model.update(Command.NEXT_TAB);
         Effect.GlobalQuery old = submit(model, "is:pr");
         Effect.GlobalQuery query = submit(model, " author:@me");
         model.onGlobalSearch(old.requestId(), new Items.Failed("late"));

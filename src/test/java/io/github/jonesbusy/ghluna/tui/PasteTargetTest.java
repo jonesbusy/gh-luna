@@ -12,8 +12,6 @@ import dev.tamboui.toolkit.focus.FocusManager;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.tui.event.KeyEvent;
-import dev.tamboui.tui.event.MouseButton;
-import dev.tamboui.tui.event.MouseEvent;
 import dev.tamboui.tui.event.PasteEvent;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,14 +49,6 @@ class PasteTargetTest {
     }
 
     @Test
-    void aPasteStillArrivesAfterAClickThatNothingAnswers() {
-        // No frame in between: the runner draws one only for an event that was handled
-        router.route(MouseEvent.press(MouseButton.LEFT, 5, 5));
-        router.route(new PasteEvent("text"));
-        assertEquals(List.of("text"), pasted);
-    }
-
-    @Test
     void aPasteStillArrivesAfterAnEscThatNothingAnswers() {
         if (router.route(KeyEvent.ofKey(KeyCode.ESCAPE)).isHandled()) {
             frame();
@@ -68,11 +58,9 @@ class PasteTargetTest {
     }
 
     @Test
-    void keysAndClicksStillReachTheGlobalHandler() {
+    void keysStillReachTheGlobalHandler() {
         KeyEvent key = KeyEvent.ofChar('n');
-        MouseEvent click = MouseEvent.press(MouseButton.LEFT, 5, 5);
         router.route(key);
-        router.route(click);
-        assertEquals(List.of(key, click), global);
+        assertEquals(List.of(key), global);
     }
 }

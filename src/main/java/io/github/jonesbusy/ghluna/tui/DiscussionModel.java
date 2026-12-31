@@ -146,16 +146,8 @@ final class DiscussionModel {
                 host.setWork(open().work().withDiscussion(Optional.empty()));
                 yield Optional.of(Effect.NONE);
             }
-            case QUIT,
-                    EXIT,
-                    TOGGLE_HELP,
-                    OPEN_BROWSER,
-                    COPY_LINK,
-                    SELECT_TEXT,
-                    SHOW_DASHBOARD,
-                    SHOW_INBOX,
-                    SHOW_FEED,
-                    SHOW_PICKER -> Optional.empty();
+            case QUIT, EXIT, TOGGLE_HELP, OPEN_BROWSER, COPY_LINK, SHOW_DASHBOARD, SHOW_INBOX, SHOW_PICKER ->
+                Optional.empty();
             default -> Optional.of(Effect.NONE);
         };
     }

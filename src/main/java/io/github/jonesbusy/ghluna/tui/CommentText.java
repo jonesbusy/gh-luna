@@ -102,7 +102,7 @@ public final class CommentText {
         HUNK,
         /** A diff's file lines: {@code diff --git}, {@code index}, {@code ---} and {@code +++}. */
         META,
-        /** The text of a link to a GitHub page, which a click opens. */
+        /** The text of a link to a GitHub page. */
         LINK,
         MENTION,
         /** A badge's label. */
@@ -120,7 +120,7 @@ public final class CommentText {
     /**
      * The next {@code length} characters of a row, in one tone.
      *
-     * @param target the GitHub page a click on them opens, or empty
+     * @param target the GitHub page they refer to, or empty
      * @param struck whether they are deleted text, shown struck through
      */
     public record Run(int length, Tone tone, String target, boolean struck) {
@@ -1048,7 +1048,7 @@ public final class CommentText {
         return HtmlInline.restore(marked(text, Links.NONE).text());
     }
 
-    /** Characters {@code start} to {@code end} of a laid out text, in one tone, opening {@code target} on a click. */
+    /** Characters {@code start} to {@code end} of a laid out text, in one tone, with link destination {@code target}. */
     record Mark(int start, int end, Tone tone, String target, boolean struck) {
 
         Mark(int start, int end, Tone tone, String target) {
@@ -1060,7 +1060,7 @@ public final class CommentText {
 
     /**
      * A line's inline Markdown laid out: emphasis and code marks go, deleted text is marked as
-     * struck; a link to a GitHub page reads as its text, which a click opens, and any other link as its text then its address; an image reads as its alt text, as a link to
+     * struck; a link to a GitHub page reads as its text, and any other link as its text then its address; an image reads as its alt text, as a link to
      * itself or to the link around it; a badge reads as a chip, its label then what it says, when that is known.
      */
     static Marked marked(String line, Links links) {

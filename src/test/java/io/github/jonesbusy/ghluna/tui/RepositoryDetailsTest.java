@@ -5,9 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.tamboui.buffer.Buffer;
-import dev.tamboui.tui.event.MouseButton;
-import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoInfoClient;
 import io.github.jonesbusy.ghluna.github.Subscription;
@@ -192,11 +189,11 @@ class RepositoryDetailsTest {
     }
 
     @Test
-    void oOnTheOverviewOpensTheRepositoryOnGitHubAndAClickOpensTheWebsite() {
+    void oOnTheOverviewOpensTheRepositoryOnGitHub() {
         AppModel model = read(Subscription.UNSUBSCRIBED);
         assertEquals(new Effect.OpenUrl("https://github.com/octocat/gh-luna"), model.update(Command.OPEN_BROWSER));
         assertTrue(AppView.hintsFor(model.state(), 120).contains(new KeyMap.Hint("o", "browser")));
-        assertEquals(new Action.OpenLink("https://gh-luna.example.org"), clickOn(model, "gh-luna.example.org", 120));
+        assertTrue(frame(model, 120).contains("gh-luna.example.org"));
     }
 
     @Test
@@ -206,28 +203,6 @@ class RepositoryDetailsTest {
         String frame = frame(model, 80);
         assertFalse(frame.contains("Website"), frame);
         assertFalse(frame.contains("Licence"), frame);
-    }
-
-    @Test
-    void onlyAWebLinkIsClickable() {
-        AppModel model = CloneFixtures.insideAClone(
-                CloneFixtures.clean(),
-                new RepoInfo.Details(PullFixtures.GH_LUNA, false, Optional.empty(), "main")
-                        .withAbout(Optional.empty(), Optional.of("file:///etc/passwd")));
-        assertEquals(Optional.empty(), RepoPlan.website(model.state().open()));
-        assertFalse(clickOn(model, "file:///etc/passwd", 120) instanceof Action.OpenLink);
-    }
-
-    private static Action clickOn(AppModel model, String text, int width) {
-        Buffer buffer = Frames.render(VIEW.render(model.state(), width, 24), width, 24);
-        String[] rows = Frames.toPlainText(buffer).split("\n");
-        for (int y = 0; y < rows.length; y++) {
-            int x = rows[y].indexOf(text);
-            if (x >= 0) {
-                return MouseMap.actionFor(MouseEvent.press(MouseButton.LEFT, x, y), buffer, false);
-            }
-        }
-        throw new AssertionError("\"" + text + "\" is not on screen");
     }
 
     @Test

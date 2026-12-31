@@ -918,10 +918,10 @@ public final class AppModel {
         record Copy(String text, String what) implements Effect {}
 
         /**
-         * Reads the system's clipboard, or its primary selection, and pastes the text as an {@link Action.Paste}; a
+         * Reads the system's clipboard and pastes the text as an {@link Action.Paste}; a
          * clipboard that cannot be read is reported through {@link #onClipboardUnread}. Nothing leaves the machine.
          */
-        record ReadClipboard(boolean selection) implements Effect {}
+        record ReadClipboard() implements Effect {}
 
         /**
          * Reads the account, the token's scopes, the rate limits, the tools and the agents' quotas for the doctor popup.
@@ -1101,12 +1101,6 @@ public final class AppModel {
                 hidden = Map.copyOf(hidden);
             }
         }
-
-        /**
-         * Captures the mouse for clicks and the wheel, or releases it so the terminal selects and copies text as it
-         * does outside gh-luna.
-         */
-        record MouseCapture(boolean captured) implements Effect {}
 
         /**
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
@@ -1399,11 +1393,6 @@ public final class AppModel {
     /** Whether the histories draw their graph: g changes it for every branch opened after. */
     private boolean graphShown = true;
 
-    /**
-     * Whether V released the mouse, until V again or any other key. Kept here, since a new screen starts a new state.
-     */
-    private boolean mouseReleased;
-
     /** The stack merge GitHub runs, followed whatever the screen, or its result until the next key. */
     private Optional<StackMerge> stackMerge = Optional.empty();
 
@@ -1453,7 +1442,7 @@ public final class AppModel {
     /** The read of the comments after the user's own comment was posted: the cursor then goes to it, the newest. */
     private long postedCommentRead;
 
-    /** The reference clicked or chosen, while GitHub says whether it is an issue or a pull request. */
+    /** The reference chosen, while GitHub says whether it is an issue or a pull request. */
     private Optional<ReferenceRead> referenceRead = Optional.empty();
 
     /**
@@ -1539,8 +1528,7 @@ public final class AppModel {
     final ProfileModel profiles = new ProfileModel();
 
     public AppState state() {
-        return state.withMouseReleased(mouseReleased)
-                .withStackMerge(stackMerge)
+        return state.withStackMerge(stackMerge)
                 .withAgents(agents.state())
                 .withProfile(
                         profiles.page,
@@ -1731,11 +1719,6 @@ public final class AppModel {
         }
     }
 
-    /** Whether the terminal should leave the mouse to its own text selection. */
-    public boolean mouseReleased() {
-        return mouseReleased;
-    }
-
     /**
      * Loads the picker, and whatever the first screen shows: the repository, or the dashboard with the inbox, whose
      * unread threads the header counts. Elsewhere the inbox is read the first time it is shown.
@@ -1799,13 +1782,6 @@ public final class AppModel {
             return ProfileModel.owner(state.picker())
                     .map(login -> profiles.show(nextId(), login))
                     .orElse(Effect.NONE);
-        // The terminal never says when its selection was copied: the next key after it hands the mouse back
-        boolean recapture = mouseReleased && action != Command.SELECT_TEXT;
-        // Esc then only ends the selection: going back as well would leave the screen just copied from
-        if (recapture && action == Command.CLOSE_OVERLAY) {
-            mouseReleased = false;
-            return new Effect.MouseCapture(true);
-        }
         Place before = place();
         Screen home = state.home();
         // A finished stack merge was on screen: the key read it, so it goes
@@ -1821,13 +1797,7 @@ public final class AppModel {
         if (state.onAgents() && !place().equals(before)) {
             agents.shownAgain();
         }
-        effect = withCommitsShown(withFeedShown(before.screen(), home, effect));
-        if (!recapture) {
-            return effect;
-        }
-        mouseReleased = false;
-        Effect capture = new Effect.MouseCapture(true);
-        return Effect.all(capture, effect);
+        return withCommitsShown(withFeedShown(before.screen(), home, effect));
     }
 
     /**
@@ -1992,12 +1962,10 @@ public final class AppModel {
         if ((state.quitAsked() || state.doctor().isPresent()) && !(action instanceof Command)) {
             return Effect.NONE;
         }
-        // The agent popup covers the screen: text goes to its question, and a click lands on nothing under it
         if (agents.state().popup().isPresent() && !(action instanceof Command)) {
             return switch (action) {
                 case Action.Type typed -> agents.typeQuestion(new String(Character.toChars(typed.codePoint())));
                 case Action.Paste paste -> agents.typeQuestion(paste.text());
-                case Action.OpenLink link -> agents.openConversationLink(link.url());
                 default -> Effect.NONE;
             };
         }
@@ -2012,26 +1980,13 @@ public final class AppModel {
             return Effect.NONE;
         }
         return switch (action) {
-            case Command command
-            when command == Command.PASTE || command == Command.PASTE_SELECTION ->
-                pasteClipboard(command == Command.PASTE_SELECTION);
+            case Command.PASTE -> pasteClipboard();
             case Command command -> command(command, Math.max(1, pageRows));
             case Action.Type typed -> type(typed.codePoint());
-            case Action.Pick pick -> pick(pick);
-            case Action.OpenLink link -> {
-                // The link may leave the text: coming back to it must not type into its search
-                stopFinding();
-                yield link.mention() ? openPerson(link.url()) : openLink(link.url());
-            }
             case Action.Paste paste -> paste(paste.text());
-            case Action.ScrollReadme scroll -> scrollReadme(scroll.rows());
         };
     }
 
-    /**
-     * A click on a link: an issue or a pull request, of this repository or another, opens in gh-luna from any text of a
-     * repository, as J opens a linked one; any other link opens on GitHub.
-     */
     private Effect openPerson(String url) {
         if (state.screen() != Screen.REPOSITORY || state.editingText() || movedOnFromReference()) return Effect.NONE;
         return profiles.show(nextId(), url.substring(url.lastIndexOf("/") + 1));
@@ -2185,7 +2140,7 @@ public final class AppModel {
         }
     }
 
-    /** GitHub said what the reference is: it opens, unless the user has left the place it was clicked on. */
+    /** GitHub said what the reference is: it opens, unless the user has left the place it was chosen. */
     public Effect onReference(long requestId, WorkItem.Kind kind) {
         Optional<ItemRef> asked = agents.answeredInConversation(requestId);
         if (asked.isPresent()) {
@@ -2208,7 +2163,7 @@ public final class AppModel {
     }
 
     /**
-     * Whether the user began something else since the click: opening the reference now would drop the text being
+     * Whether the user began something else since choosing the reference: opening the reference now would drop the text being
      * written, or the answer of the change that runs.
      */
     private boolean movedOnFromReference() {
@@ -2354,14 +2309,6 @@ public final class AppModel {
                 && state.open().repo().equals(read.get().repo())
                 && referencePlace().equals(read.get().place());
         return still ? read : Optional.empty();
-    }
-
-    /** The wheel over the README tile: scrolls it, bounded so its last row stays at the bottom of the tile. */
-    private Effect scrollReadme(int rows) {
-        if (state.overlaid() || !onOverview() || state.open().proposed().isPresent()) {
-            return Effect.NONE;
-        }
-        return setReadme(readme -> readme.scrolled(rows, readmeLast()));
     }
 
     /** The scroll that puts the README's last row at the bottom of its tile. */
@@ -2595,109 +2542,9 @@ public final class AppModel {
         return openReadme();
     }
 
-    /**
-     * A click on a row: moves the selection there, then opens it as Enter would. A click never confirms a proposal, and
-     * does nothing while a dialog, the help or a proposal is on screen.
-     */
-    private Effect pick(Action.Pick pick) {
-        if (state.overlaid()) {
-            return Effect.NONE;
-        }
-        return switch (state.screen()) {
-            case PROFILE -> throw new IllegalStateException();
-            case AGENTS -> pickAgent(pick.index());
-            case DASHBOARD -> {
-                Dashboard dashboard = state.dashboard();
-                if (dashboard.bulk().proposed().isPresent()) {
-                    yield Effect.NONE;
-                }
-                if (pick.tile().isPresent() && pick.tile().get() != dashboard.focus()) {
-                    dashboard = dashboard.movedTile(
-                            pick.tile().get().ordinal() - dashboard.focus().ordinal());
-                }
-                setDashboard(dashboard.moved(pick.index() - dashboard.clampedCursor()));
-                yield open();
-            }
-            case INBOX -> {
-                Inbox inbox = state.inbox();
-                if (inbox.triage().proposed().isPresent()
-                        || pick.index() >= inbox.rows().size()) {
-                    yield Effect.NONE;
-                }
-                setInbox(inbox.withCursor(pick.index()));
-                yield open();
-            }
-            case SEARCH -> {
-                if (pick.index() >= state.search().rows().size()) yield Effect.NONE;
-                stopTyping();
-                state = state.withSearch(
-                        state.search().moved(pick.index() - state.search().cursor()));
-                yield openResult();
-            }
-            case FEED -> {
-                if (pick.index() >= state.feed().rows().size()) {
-                    yield Effect.NONE;
-                }
-                setFeed(state.feed().withCursor(pick.index()));
-                yield open();
-            }
-            case PICKER -> {
-                PickerState picker = state.picker();
-                if (picker.context().open() || pick.index() >= picker.rows().size()) {
-                    yield Effect.NONE;
-                }
-                // A click ends the typing, as a move does in the other lists: Enter while typing would search GitHub
-                stopTyping();
-                setPicker(state.picker().withCursor(pick.index()));
-                yield open();
-            }
-            case REPOSITORY -> {
-                RepoWork work = state.open().work();
-                // A click never confirms: Enter on a list confirms the bulk change proposed there
-                if (state.open().proposed().isPresent()
-                        || work.detailOpen()
-                        || work.discussion().isPresent()
-                        || work.bulk().proposed().isPresent()) {
-                    yield Effect.NONE;
-                }
-                if (work.section() == Section.AGENTS) {
-                    yield pickAgent(pick.index());
-                }
-                int cursor = switch (work.section()) {
-                    case OVERVIEW, AGENTS -> -1;
-                    case PULLS -> work.pulls().clampedCursor();
-                    case ISSUES -> work.issues().clampedCursor();
-                    case ACTIONS -> work.actions().clampedCursor();
-                    case RELEASES -> work.releases().clampedCursor();
-                    case DISCUSSIONS -> work.discussions().clampedCursor();
-                };
-                if (cursor < 0) {
-                    yield Effect.NONE;
-                }
-                // Near its end a list asks for its next pages, whichever way the cursor comes there
-                Effect grown = move(pick.index() - cursor);
-                yield Effect.all(grown, open());
-            }
-        };
-    }
-
-    private Effect pickAgent(int index) {
-        List<AgentRow> rows = agents.runs().rows();
-        if (agents.list().proposed().isPresent() || index >= rows.size()) {
-            return Effect.NONE;
-        }
-        agents.setAgentList(agents.list().withCursor(Optional.of(rows.get(index).id())));
-        return agents.openAnswer();
-    }
-
     private Effect command(Command command, int pageRows) {
         if (command == Command.EXIT) {
             return Effect.QUIT;
-        }
-        // V works over every screen, popup and dialog: the text to copy may be in any of them
-        if (command == Command.SELECT_TEXT) {
-            mouseReleased = !mouseReleased;
-            return new Effect.MouseCapture(!mouseReleased);
         }
         // Q asks for reviewers on a pull request, and quits as q everywhere else
         if (command == Command.REVIEWERS && !reviewersKey()) {
@@ -2975,15 +2822,12 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case REFRESH -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
-            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
-            case SHOW_FEED -> showFeed();
             case TAB_OVERVIEW -> selectTab(Section.OVERVIEW);
             case TAB_PULLS -> selectTab(Section.PULLS);
             case TAB_ISSUES -> selectTab(Section.ISSUES);
             case TAB_ACTIONS -> selectTab(Section.ACTIONS);
             case TAB_RELEASES -> selectTab(Section.RELEASES);
-            case TAB_AGENTS -> selectTab(Section.AGENTS);
             case TAB_DISCUSSIONS -> selectTab(Section.DISCUSSIONS);
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
@@ -3126,7 +2970,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER -> openInBrowser();
             // command() answers V and O before any screen sees them
-            case SELECT_TEXT, COPY_LINK, COPY_SHA, DOCTOR, AGENT, SHOW_AGENTS -> Effect.NONE;
+            case COPY_LINK, COPY_SHA, DOCTOR, AGENT, SHOW_AGENTS -> Effect.NONE;
             case UPSTREAM -> upstream();
             // On a repository or the list, F shows its forks; the dashboard has none
             case FORKS -> state.screen() == Screen.DASHBOARD ? showFeed() : forks();
@@ -3146,7 +2990,7 @@ public final class AppModel {
             case COMPLETE -> complete();
             case BACKSPACE -> backspace();
             case DELETE -> onOverview() ? offerDiscard() : Effect.NONE;
-            case SAVE, PREVIEW, SAVED_REPLIES, AGENT_MODEL, MARK_ALL, PASTE, PASTE_SELECTION -> Effect.NONE;
+            case SAVE, PREVIEW, SAVED_REPLIES, AGENT_MODEL, MARK_ALL, PASTE -> Effect.NONE;
             case EDIT_TITLE -> popupAllowed() ? openTitleEditor() : onOverview() ? editSelectedFile() : Effect.NONE;
             case EDIT_LABELS -> editLabels();
             case ASSIGNEES -> editAssignees();
@@ -3816,26 +3660,20 @@ public final class AppModel {
         return state.picker().login().filter(comment.author()::equalsIgnoreCase).isPresent();
     }
 
-    /**
-     * Ctrl+V, or the middle button: the clipboard, or the primary selection, is read, then pasted where the keys type.
-     * The middle button pastes in an editor only, and a name typed to confirm a deletion takes no paste.
-     */
-    private Effect pasteClipboard(boolean selection) {
+    private Effect pasteClipboard() {
         if (state.typingRepoName() || state.quitAsked() || state.doctor().isPresent()) {
             return Effect.NONE;
         }
-        boolean typing = state.editingText() || !selection && (filtering() || typingScope());
-        return typing ? new Effect.ReadClipboard(selection) : Effect.NONE;
+        boolean typing = state.editingText() || filtering() || typingScope();
+        return typing ? new Effect.ReadClipboard() : Effect.NONE;
     }
 
     /**
      * The clipboard could not be read: the terminal's own paste key still works. An editor over the repository says so
      * itself, as it covers the repository's note.
      */
-    public void onClipboardUnread(boolean selection) {
-        String reason = selection
-                ? "Cannot read the primary selection here: paste with the terminal's key"
-                : "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals";
+    public void onClipboardUnread() {
+        String reason = "Cannot read the clipboard here: paste with the terminal's key, ctrl+shift+v on most terminals";
         switch (state.repoPopup().orElse(null)) {
             case RepoPopup.NewIssue issue when issue.writing() -> setRepoPopup(issue.withNote(Optional.of(reason)));
             case RepoPopup.NewPull pull when pull.writing() -> setRepoPopup(pull.withNote(reason));
@@ -7600,7 +7438,7 @@ public final class AppModel {
         }
     }
 
-    /** Enter, a click-through and a cursor move end typing: the keyword stays, and the keys are commands again. */
+    /** Enter and a cursor move end typing: the keyword stays, and the keys are commands again. */
     private void stopTyping() {
         if (state.screen() == Screen.PICKER) {
             PickerState picker = state.picker();
@@ -8081,7 +7919,7 @@ public final class AppModel {
 
     /**
      * The keys 1 to 6: the tabs of the open repository. Elsewhere they do nothing, nor does 6 where no discussions are
-     * enabled, and only a click or Tab reaches the agents tab. The actions, releases and discussions tabs read their lists the first time they are shown.
+     * enabled, and only Tab or Shift+Tab reaches the agents tab. The actions, releases and discussions tabs read their lists the first time they are shown.
      */
     private Effect selectTab(Section section) {
         if (state.screen() == Screen.REPOSITORY
@@ -8495,7 +8333,6 @@ public final class AppModel {
             return work.issue().get().head().map(Issue::url);
         }
         return switch (work.section()) {
-            // The repository's own page: its website, when it names one, is a click away on the overview
             case OVERVIEW, AGENTS ->
                 Optional.of("https://github.com/" + open.repo().fullName());
             case PULLS -> work.pulls().selected().map(WorkItem::url);
@@ -17529,7 +17366,7 @@ public final class AppModel {
             // R replies on a pull request; here, as elsewhere, it refreshes
             case REFRESH, REPLY -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
-            case SHOW_FEED, FORKS -> showFeed();
+            case FORKS -> showFeed();
             case SHOW_PICKER -> showPicker();
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);
@@ -17798,7 +17635,7 @@ public final class AppModel {
                 else state = state.withSearch(GlobalSearch.EMPTY);
                 yield Effect.NONE;
             }
-            case SHOW_FEED, FORKS -> showFeed();
+            case FORKS -> showFeed();
             default -> homeListCommand(command, pageRows);
         };
     }
@@ -17857,7 +17694,6 @@ public final class AppModel {
             case QUIT -> Effect.QUIT;
             case REFRESH, REPLY -> refresh();
             case SHOW_DASHBOARD -> showDashboard();
-            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
             // P pushes on the overview only, and shows the repository list elsewhere
             case SHOW_PICKER, PUSH -> showPicker();
@@ -18456,12 +18292,9 @@ public final class AppModel {
                     TAB_ISSUES,
                     TAB_ACTIONS,
                     TAB_RELEASES,
-                    TAB_AGENTS,
                     TAB_DISCUSSIONS,
                     SHOW_DASHBOARD,
-                    SHOW_SEARCH,
                     SHOW_INBOX,
-                    SHOW_FEED,
                     SHOW_PICKER,
                     PUSH,
                     SECURITY,
@@ -18484,9 +18317,8 @@ public final class AppModel {
         return switch (command) {
             case QUIT -> Effect.QUIT;
             case SHOW_DASHBOARD -> showDashboard();
-            case SHOW_SEARCH -> showSearch();
             case SHOW_INBOX -> showInbox();
-            case SHOW_FEED, FORKS -> showFeed();
+            case FORKS -> showFeed();
             case SHOW_PICKER, PUSH -> showPicker();
             case NEXT_TAB -> cycleTab(true);
             case PREVIOUS_TAB -> cycleTab(false);

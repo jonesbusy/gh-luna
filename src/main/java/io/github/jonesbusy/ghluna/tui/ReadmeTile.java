@@ -14,7 +14,7 @@ import java.util.Optional;
  * @param read whether the answer came: the README, none, or a failure
  * @param readme the README's path and text
  * @param failure why it could not be read
- * @param scroll the first row the tile shows, moved by the wheel over it or by the keys while it has the focus
+ * @param scroll the first row the tile shows, moved by the keys while it has the focus
  * @param focused whether R moved the keys to the tile from the files: the arrows then scroll it
  * @param links where its relative links lead on GitHub, and what its GitHub Actions badges say once read
  */

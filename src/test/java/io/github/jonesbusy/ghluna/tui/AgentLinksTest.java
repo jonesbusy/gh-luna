@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
-/** The links of an agent's conversation: chosen, listed, clicked, opened, and the way back to it. */
+/** The links of an agent's conversation: chosen, listed, opened, and the way back to it. */
 class AgentLinksTest {
 
     private static final RepoRef OTHER = RepoRef.parse("quarkusio/quarkus").orElseThrow();
@@ -284,7 +284,6 @@ class AgentLinksTest {
         Effect.ResolveMentions asked = assertInstanceOf(Effect.ResolveMentions.class, model.update(Command.LINKED));
         assertEquals(List.of(new ItemRef(PullFixtures.GH_LUNA, 12), new ItemRef(OTHER, 34)), asked.references());
         assertEquals(KeyMap.withCopyLink(KeyMap.LINKS_HINTS), AppView.hintsFor(model.state()));
-        assertEquals(Effect.NONE, model.update(new Action.OpenLink(ISSUES + 12)), "the list covers the text");
         model.onMentionsFailure(asked.requestId(), "offline");
         assertEquals(
                 Optional.of("offline"),
@@ -323,12 +322,13 @@ class AgentLinksTest {
     }
 
     @Test
-    void aClickOpensALinkOfTheConversationAlone() {
+    void bracketsWrapFromTheCommitToTheIssue() {
         AppModel model = answered(ANSWER);
-        assertEquals(Effect.NONE, model.update(new Action.OpenLink(ISSUES + 77)), "a link under the popup");
+        model.update(Command.PREVIOUS_LINK);
         String commit = "https://github.com/octocat/gh-luna/commit/abc1234";
-        assertEquals(new Effect.OpenUrl(commit), model.update(new Action.OpenLink(commit)));
-        long id = resolving(model.update(new Action.OpenLink(ISSUES + 12))).requestId();
+        assertEquals(new Effect.OpenUrl(commit), model.update(Command.OPEN_BROWSER));
+        model.update(Command.NEXT_LINK);
+        long id = resolving(model.update(Command.OPEN)).requestId();
         model.onReference(id, WorkItem.Kind.ISSUE);
         assertEquals(12, model.state().open().work().issue().orElseThrow().number());
     }
@@ -338,7 +338,6 @@ class AgentLinksTest {
         AppModel model = answered(ANSWER);
         model.update(Command.NEXT_LINK);
         model.update(Command.DELETE);
-        assertEquals(Effect.NONE, model.update(new Action.OpenLink(ISSUES + 12)));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(showing(model).removal().isEmpty());
         assertEquals(Optional.of(ISSUES + 12), chosen(model));

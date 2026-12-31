@@ -260,7 +260,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Repository screens:** an overview (local clone, branch, fork), every open pull request, every open issue, the
   latest GitHub Actions runs and the latest releases. The overview's GitHub tile starts with the repository's
   description (`About`), wrapped to the tile and cut after three rows, and adds the licence GitHub recognises
-  (`MIT License`) and the website, which a click opens in the browser (`o` opens the repository itself on GitHub). Each is left out when the repository has none. The open counts are on the
+  (`MIT License`) and the website (`o` opens the repository itself on GitHub). Each is left out when the repository has none. The open counts are on the
   tabs, as GitHub counts them: an issues tab counts issues only, without the pull requests GitHub's issue listing mixes
   in. The pull requests and issues are read 100 at a time, the newest first: the first page shows at once, and the
   next ones are added as they arrive, up to 1000. On a list GitHub has more of, the tile says how far it reaches
@@ -494,18 +494,16 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   with any extension, in any case. A Markdown README is laid out as a comment is; any other shows as plain text. The
   tile carries the file's letter when it has local changes (`M modified`, `A added`, `U untracked`), and is read
   again with the files: on `r`, after `e`, and after a branch switch, an update, a pull or a reset. When it does not
-  fit, its last line says how much is left (`… 140 more lines`). The mouse wheel over it scrolls it, and over the
-  files still moves the cursor. `R` moves the keys from the files to the README, whose border lights up: `↑` `↓`,
+  fit, its last line says how much is left (`… 140 more lines`). `R` moves the keys from the files to the README, whose border lights up: `↑` `↓`,
   `PgUp` `PgDn`, `Home` `End` scroll it, Enter reads it whole in the file viewer, and `Esc` or `R` gives the keys back
   to the files. While it has the keys, `]` and `[` choose a link in it: `Enter` opens an issue or a pull request in
-  gh-luna, `o` opens the link in the browser, and `Esc` lets it go, then gives the keys back; a click on a reference
-  opens it too, and `Esc` comes back to the README, scrolled as it was. Below 100 columns, where there is no tile, `R`
+  gh-luna, `o` opens the link in the browser, and `Esc` lets it go, then gives the keys back. After opening an item, `Esc` returns to the same scroll position. Below 100 columns, where there is no tile, `R`
   reads it whole straight away. Enter on the README in
   the tree shows it laid out too: `e` still opens it in your editor, and `b` blames its source lines.
 - **Markdown:** Enter on any Markdown file in the tree, in any folder (`.md`, `.MD`, `.markdown` and the other
   Markdown extensions, in any case), shows it laid out as the README is, cloned or not. Headings, lists, task lists,
   quotes, rules and fenced code keep their shape. A link to a GitHub page reads as its text, underlined in the accent,
-  and a click opens it in the browser; a short reference such as `#12` or `owner/name#12`, or a link to an issue or a
+  and `o` opens the selected link in the browser. A short reference such as `#12` or `owner/name#12`, or a link to an issue or a
   pull request, opens in gh-luna, and `]` and `[` choose one from the keyboard (see
   [References in the conversation](#pull-requests)); a relative link (`docs/guide.md`, `../LICENSE`) or an in-page one (`#install`)
   opens the file on GitHub, on the branch shown, or on the default branch for a clone. Any other link reads as its
@@ -755,15 +753,14 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   conversation with ` (comment)`, a review with ` (review)`, a pull request's files with ` (files)`, and a commit as
   `abc1234` in the repository and `owner/name@abc1234` elsewhere. A `[text](address)` link keeps its text, and an
   address in code reads as written. The comment preview (`Ctrl+P`), release notes and Markdown files show them the
-  same way. A click on one, or on a link to an issue or a pull request, opens it in gh-luna, in
+  same way. In the comment reader, choose a reference with `]` or `[` and press `Enter` to open it in
   place of the pull request or issue on screen, as `J` opens a linked item: one GraphQL read asks GitHub whether the
   number is an issue or a pull request, then its screen opens, and `Esc` comes back to the conversation. One of
   another repository opens with its repository, as the dashboard opens an item, and `Esc` brings back the repository
-  left, with the item it showed (`back to owner/name#42`). A click on a commit, or on any other link, opens it in the
-  browser. In the popup Enter opens, `Tab` and `Shift+Tab` (or `]` and `[`) choose a link or a reference (reversed),
+  left, with the item it showed (`back to owner/name#42`). In the comment reader, `Tab` and `Shift+Tab` (or `]` and `[`) choose a link or a reference (reversed),
   `o` opens it in the browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna.
   Release notes, the text of a security alert or advisory, Markdown files and the README tile read references the
-  same way, and a click on one opens it in gh-luna too. There `Tab` has another use, so `]` and `[` choose a link
+  same way. There `Tab` has another use, so `]` and `[` choose a link
   (reversed, scrolled into view): `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the
   browser, `O` copies it, and `Esc` lets the link go before it closes the page. The release, the alert, the file or the
   README stays behind the item, and `Esc` comes back to it as it was, scroll and chosen link included (`back to
@@ -776,7 +773,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   reads the next ones as the cursor nears them. In the `J` list, `●` marks an issue and `⎇` a pull request.
   A preceding `✓` means closed and `◆` means merged. A reference GitHub does not return (a private
   repository, a wrong number) keeps its row without a title. `Enter` opens the item in gh-luna, in this repository or
-  another, and `Esc` then comes back to the text as a click does; `o` opens it in the browser, `O` copies its link,
+  another, and `Esc` then comes back to the text; `o` opens it in the browser, `O` copies its link,
   and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one
   item of this repository opens it at once; one that links to none says `No issue or pull request is linked here`.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
@@ -1186,8 +1183,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **From the inbox:** Enter on a release thread opens this tab on that release, its notes and files shown. One older
   than the ones listed is read by itself and added to the list. `Esc` closes the release onto the list, and `Esc` again
   goes back to the inbox.
-- **References in the notes:** release notes are mostly lists of `#1234`. A click on one, or on a link to an issue or
-  a pull request, opens it in gh-luna, in this repository or another; `]` and `[` choose one from the keyboard
+- **References in the notes:** release notes are mostly lists of `#1234`. Use `]` and `[` to choose a reference
   (`Tab` stays the switch between the notes and the files), then `Enter` opens it, `o` opens it in the browser and
   `O` copies it. `Esc` comes back to the release, at the same place in its notes (see
   [References in the conversation](#pull-requests)).
@@ -1196,8 +1192,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `xsel`). Without one, or over SSH, it asks the terminal to copy the link (OSC 52): most terminals do, some only once
   allowed in their settings, and inside tmux `set-clipboard on` or `allow-passthrough on` is needed.
 - **Paste from the clipboard:** `Ctrl+V` reads the system's clipboard where you type (`pbpaste`, PowerShell's
-  `Get-Clipboard` on Windows and under WSL, `wl-paste`, `xclip` or `xsel`), and the middle button pastes the primary
-  selection in an editor (`wl-paste --primary`, `xclip` or `xsel`). Over SSH there is nothing to read, and the status
+  `Get-Clipboard` on Windows and under WSL, `wl-paste`, `xclip` or `xsel`). Over SSH there is nothing to read, and the status
   line says to use the terminal's paste key. See [Copy and paste](keys.md#copy-and-paste).
 
 ## Discussions
@@ -1313,8 +1308,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and CVE identifiers, its EPSS score and percentile (`EPSS 0.42% · 73rd percentile`), its CVSS score and vector when GitHub has one, the vulnerable versions, the first patched version
   (or `no fix yet`), the manifest, its scope and whether the dependency is direct or transitive, then the advisory's description, laid out from Markdown, which the
   arrows scroll. `o` opens the alert on GitHub, `Esc` goes back to the list.
-- **References in an alert:** a click on `#12`, `owner/name#12` or a link to an issue or a pull request in the text
-  of an alert or an advisory opens it in gh-luna; `]` and `[` choose one, and while one is chosen `Enter` opens it
+- **References in an alert:** use `]` and `[` to choose a reference such as `#12` or `owner/name#12` in an alert or advisory. Press `Enter` to open it
   (instead of the fixing pull request, the file or the place), `o` opens it in the browser and `Esc` lets it go. `Esc`
   on the item comes back to the alert, scrolled as it was.
 - **Code scanning:** `Tab` (or `Shift+Tab`) moves to the next kind of alert, coming round after the last, and reads
@@ -1399,7 +1393,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   *Used in tests*. Enter takes the reason under the cursor. Then a comment, which may stay empty: the keys type it
   (280 characters at most, GitHub's limit) and Enter goes on. Last, the confirmation names the repository, the kind of
   alert, its number, the reason and the comment: Enter alone dismisses it, `Esc` goes back one step at a time (to the
-  comment, to the reason, then out), and a mouse click never confirms. GitHub marks a Dependabot or code scanning alert
+  comment, to the reason, then out). GitHub marks a Dependabot or code scanning alert
   `dismissed` and a secret scanning alert `resolved` (a secret stays valid until its provider revokes it). The page then
   shows the alert as GitHub has it, the list is read again so the alert leaves the open ones, and a line says
   `Dismissed #5: …`. A refusal leaves the alert as it was and says why: writing needs the same `security_events` (or
@@ -1417,7 +1411,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Reopen one:** `x` on a dismissed Dependabot or code scanning alert, or a resolved secret scanning alert (listed
   with `c`), in the list or on its page, proposes reopening it. The confirmation names the kind, the number, the
   repository and how it was closed (`Reopen the Dependabot alert #8 in owner/repo, dismissed as "Risk is tolerable to
-  this project" by octocat?`): Enter alone reopens it, `Esc` cancels, and a mouse click never confirms. The page then
+  this project" by octocat?`): Enter alone reopens it, `Esc` cancels. The page then
   shows the alert open, the list is read again and a line says `Reopened #8`; a refusal says why, with the same scope
   and permission as a dismissal. A fixed or auto-dismissed alert is not reopened: GitHub reopens it itself if the
   vulnerability comes back, and `x` says so. A secret's resolution comment is never read, before or after.
@@ -1542,7 +1536,7 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    link, also while the agent answers and when it wrote the reference alone between backticks. `#12` is in the repository of the question, whichever is on screen, and your own
    questions show as typed, without links. `]` and `[` choose a link through the whole conversation, which stops
    following the answer; `Enter` opens an issue or a pull request in gh-luna, `o` opens any link in the browser, `O`
-   copies it, and `Esc` lets it go. `J` lists the issues and pull requests, and a click works as in the other texts.
+   copies it, and `Esc` lets it go. `J` lists the issues and pull requests.
    `Esc` on the item opened comes back to the conversation, at the same scroll and with the link still chosen (`back to
    the answer`); `Tab` there leaves for the tabs of its repository instead.
    In the conversation of a Write task, `v` shows the diff of its worktree and `l` its commits: see
@@ -1907,7 +1901,7 @@ The worktrees (`Y`) and the branch picker (`b`) show how the agent in each one s
 ### Agents screen
 
 `;` opens the agents screen from any screen, and so does its tab in the header, between Feed and Repositories (`Tab`,
-`Shift+Tab` or a click): every run from this session and live gh-luna tabs across repositories, the agents
+`Shift+Tab`): every run from this session and live gh-luna tabs across repositories, the agents
 [you resumed](#agents-you-resumed-yourself) in gh-luna's worktrees, then
 [Copilot's work on GitHub](#copilot-on-github). It waits
 while a popup could hold something not sent yet: any popup over a pull request or an issue, a form or a picker of the
@@ -1967,7 +1961,7 @@ it can be asked once the worktree is gone.
 
 ### Agents tab of a repository
 
-Each repository has an Agents tab after its releases (`Tab`, `Shift+Tab` or a click): the
+Each repository has an Agents tab after its releases (`Tab`, `Shift+Tab`): the
 [agents screen](#agents-screen) with the runs of that repository alone, those in its worktrees and the ended ones
 included, and [Copilot's work](#copilot-on-github) there.
 
@@ -2099,7 +2093,7 @@ cursor, change the window title or ask the terminal a question. The text itself 
 
 > [!IMPORTANT]
 > gh-luna changes nothing until you confirm. Every change opens a popup that names it exactly: Enter confirms, Esc
-> cancels. A mouse click never confirms.
+> cancels.
 
 The full list of writes:
 
@@ -2229,7 +2223,7 @@ Its own files are written without a popup, since they change nothing in a reposi
 
 On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
 
-Click an @mention in a description or comment to open the profile. In the comment reader use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
+To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
@@ -2239,7 +2233,7 @@ A profile has a section for the person or organisation, one for repositories (pi
 
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
 
-The same mention keys and clicks work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
+The same mention keys work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
 User profiles load a year of visible contributions separately. Weekly bars combine on narrower screens and give way to the total alone below 20 rows. Privacy settings and token access affect the total.
 

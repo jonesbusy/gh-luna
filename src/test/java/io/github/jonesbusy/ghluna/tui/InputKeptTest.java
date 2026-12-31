@@ -31,8 +31,8 @@ class InputKeptTest {
         AppModel model = PullFixtures.openPull(
                 withComments(clean(), List.of(comment("octocat", "See #7.", "2026-12-01T10:00:00Z")), List.of()));
         Effect.ResolveReference resolve = assertInstanceOf(
-                Effect.ResolveReference.class,
-                model.update(new Action.OpenLink("https://github.com/octocat/gh-luna/issues/7")));
+                Effect.ResolveReference.class, ReferenceNavigationTest.openCommentLink(model, Command.NEXT_LINK));
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CHANGE_SCOPE);
         type(model, "Thanks");
 

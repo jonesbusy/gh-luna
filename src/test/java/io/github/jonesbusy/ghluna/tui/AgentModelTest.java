@@ -77,11 +77,7 @@ class AgentModelTest {
     void elsewhereColonDoesNothing() {
         AppModel model = overview();
         for (Command screen : List.of(
-                Command.TAB_ACTIONS,
-                Command.TAB_RELEASES,
-                Command.SHOW_DASHBOARD,
-                Command.SHOW_INBOX,
-                Command.SHOW_FEED)) {
+                Command.TAB_ACTIONS, Command.TAB_RELEASES, Command.SHOW_DASHBOARD, Command.SHOW_INBOX, Command.FORKS)) {
             model.update(screen);
 
             assertEquals(Effect.NONE, model.update(Command.AGENT), screen.name());

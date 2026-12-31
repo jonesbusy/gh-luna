@@ -103,7 +103,7 @@ class FeedTest {
         assertEquals(Screen.FEED, model.state().home());
 
         model.update(Command.SHOW_DASHBOARD);
-        assertEquals(Effect.NONE, model.update(Command.SHOW_FEED));
+        assertEquals(Effect.NONE, model.update(Command.FORKS));
 
         Effect.LoadFeed again = assertInstanceOf(Effect.LoadFeed.class, model.update(Command.REFRESH));
         assertEquals(Effect.NONE, model.update(Command.REFRESH), "a read already on its way is not repeated");
@@ -258,9 +258,11 @@ class FeedTest {
     }
 
     @Test
-    void aClickOnARowOpensIt() {
+    void enterOpensTheSelectedRow() {
         AppModel model = feed(EVENTS);
-        model.update(new Action.Pick(Optional.empty(), 2));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
         assertEquals(7, model.state().open().work().issue().orElseThrow().number());
     }
 
@@ -337,14 +339,14 @@ class FeedTest {
         model.update(Command.SHOW_DASHBOARD);
         assertEquals(Effect.NONE, model.onFeedDue(wait), "nobody looks at the feed");
 
-        assertInstanceOf(Effect.LoadFeed.class, model.update(Command.SHOW_FEED), "its wait is over: read at once");
+        assertInstanceOf(Effect.LoadFeed.class, model.update(Command.FORKS), "its wait is over: read at once");
     }
 
     @Test
     void aFeedShownAgainBeforeItsWaitEndsIsNotReadSooner() {
         AppModel model = feed(EVENTS);
         model.update(Command.SHOW_INBOX);
-        model.update(Command.SHOW_FEED);
+        model.update(Command.FORKS);
         assertInstanceOf(
                 Effect.LoadFeed.class, model.onFeedDue(model.state().feed().waitId()));
     }

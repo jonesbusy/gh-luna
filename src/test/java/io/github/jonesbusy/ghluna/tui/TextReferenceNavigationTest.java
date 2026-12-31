@@ -28,7 +28,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A reference in a release's notes, an alert's text, a Markdown file or the README opens in gh-luna, by a click or by
+ * A reference in a release's notes, an alert's text, a Markdown file or the README opens in gh-luna, by
  * the link ] chose, and Esc comes back to the same place.
  */
 class TextReferenceNavigationTest {
@@ -137,11 +137,13 @@ class TextReferenceNavigationTest {
     }
 
     @Test
-    void aClickOnAReferenceInTheNotesOpensItHereAndACommitOnGitHub() {
+    void aReferenceInTheNotesOpensItHereAndACommitOnGitHub() {
         AppModel model = onRelease(TEXT);
 
-        assertEquals(new Effect.OpenUrl(COMMIT), model.update(new Action.OpenLink(COMMIT)));
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.PREVIOUS_LINK);
+        assertEquals(new Effect.OpenUrl(COMMIT), model.update(Command.OPEN_BROWSER));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
         assertInstanceOf(Effect.LoadPull.class, model.onReference(resolve.requestId(), WorkItem.Kind.PULL_REQUEST));
         assertEquals(7, model.state().open().work().pull().orElseThrow().number());
 
@@ -174,8 +176,10 @@ class TextReferenceNavigationTest {
     @Test
     void anAnswerForAReleaseLeftIsDropped() {
         AppModel model = onRelease(TEXT);
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
 
+        model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
 
         assertEquals(Effect.NONE, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
@@ -185,7 +189,9 @@ class TextReferenceNavigationTest {
     @Test
     void aFailureSaysWhyOnTheRelease() {
         AppModel model = onRelease(TEXT);
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(ELSEWHERE)));
+        model.update(Command.NEXT_LINK);
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
 
         model.onReferenceFailure(resolve.requestId(), "Not Found");
 
@@ -208,10 +214,13 @@ class TextReferenceNavigationTest {
         model.onReleases(id, List.of(release(TEXT)));
         assertEquals("v2.0.0", page(model).release().tag());
 
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
         assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
         assertEquals(7, model.state().open().work().issue().orElseThrow().number());
 
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("v2.0.0", page(model).release().tag());
         model.update(Command.CLOSE_OVERLAY);
         assertEquals("v2.0.0", page(model).release().tag());
         model.update(Command.CLOSE_OVERLAY);
@@ -315,9 +324,10 @@ class TextReferenceNavigationTest {
     }
 
     @Test
-    void aClickOnAReferenceInAnAdvisoryOpensItHere() {
+    void aReferenceInAnAdvisoryOpensItHere() {
         AppModel model = onAdvisory("Reported in #7.");
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
         assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals("GHSA-abcd-efgh-ijkl", alertPage(model).alert().id());
@@ -366,9 +376,10 @@ class TextReferenceNavigationTest {
     }
 
     @Test
-    void aClickOnAReferenceInAMarkdownFileOpensItHere() {
+    void aReferenceInAMarkdownFileOpensItHere() {
         AppModel model = onMarkdown("See #7.");
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
         assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals("NOTES.md", file(model).path());
@@ -420,9 +431,11 @@ class TextReferenceNavigationTest {
     }
 
     @Test
-    void aClickOnAReferenceInTheReadmeOpensItHere() {
+    void aReferenceInTheReadmeOpensItHere() {
         AppModel model = withReadme("See #7.");
-        Effect.ResolveReference resolve = resolve(model.update(new Action.OpenLink(SEVEN)));
+        model.update(Command.REPLY);
+        model.update(Command.NEXT_LINK);
+        Effect.ResolveReference resolve = resolve(model.update(Command.OPEN));
         assertInstanceOf(Effect.LoadIssue.class, model.onReference(resolve.requestId(), WorkItem.Kind.ISSUE));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(Section.OVERVIEW, model.state().open().work().section());

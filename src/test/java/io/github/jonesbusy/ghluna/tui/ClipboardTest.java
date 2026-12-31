@@ -48,44 +48,29 @@ class ClipboardTest {
 
     @Test
     void ctrlVReadsTheClipboardWithTheSystemsCommand() {
-        assertEquals(List.of(List.of("pbpaste")), Clipboard.readCommands("Mac OS X", Map.of(), false));
+        assertEquals(List.of(List.of("pbpaste")), Clipboard.readCommands("Mac OS X", Map.of()));
         assertEquals(
                 List.of(List.of(
                         "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
                         "-NoProfile",
                         "-Command",
                         "Get-Clipboard")),
-                Clipboard.readCommands("Windows 11", Map.of("SystemRoot", "C:\\Windows"), false));
+                Clipboard.readCommands("Windows 11", Map.of("SystemRoot", "C:\\Windows")));
         assertEquals(
                 List.of(
                         List.of("powershell.exe", "-NoProfile", "-Command", "Get-Clipboard"),
                         List.of("wl-paste", "--no-newline")),
-                Clipboard.readCommands(
-                        "Linux", Map.of("WSL_DISTRO_NAME", "Ubuntu", "WAYLAND_DISPLAY", "wayland-0"), false));
+                Clipboard.readCommands("Linux", Map.of("WSL_DISTRO_NAME", "Ubuntu", "WAYLAND_DISPLAY", "wayland-0")));
         assertEquals(
                 List.of(List.of("xclip", "-o", "-selection", "clipboard"), List.of("xsel", "--clipboard", "--output")),
-                Clipboard.readCommands("Linux", Map.of("DISPLAY", ":0"), false));
-    }
-
-    @Test
-    void theMiddleButtonReadsThePrimarySelectionWhichOnlyX11AndWaylandHave() {
-        assertEquals(
-                List.of(
-                        List.of("wl-paste", "--primary", "--no-newline"),
-                        List.of("xclip", "-o", "-selection", "primary"),
-                        List.of("xsel", "--primary", "--output")),
-                Clipboard.readCommands("Linux", Map.of("WAYLAND_DISPLAY", "wayland-0", "DISPLAY", ":0"), true));
-        assertTrue(Clipboard.readCommands("Mac OS X", Map.of(), true).isEmpty());
-        assertTrue(Clipboard.readCommands("Windows 11", Map.of(), true).isEmpty());
-        assertTrue(Clipboard.readCommands("Linux", Map.of("WSL_DISTRO_NAME", "Ubuntu"), true)
-                .isEmpty());
+                Clipboard.readCommands("Linux", Map.of("DISPLAY", ":0")));
     }
 
     @Test
     void overSshThereIsNoClipboardToRead() {
-        assertTrue(Clipboard.readCommands("Linux", Map.of("SSH_CONNECTION", "1 2 3 4", "DISPLAY", ":0"), false)
+        assertTrue(Clipboard.readCommands("Linux", Map.of("SSH_CONNECTION", "1 2 3 4", "DISPLAY", ":0"))
                 .isEmpty());
-        assertTrue(Clipboard.readCommands("Mac OS X", Map.of("SSH_TTY", "/dev/pts/1"), false)
+        assertTrue(Clipboard.readCommands("Mac OS X", Map.of("SSH_TTY", "/dev/pts/1"))
                 .isEmpty());
     }
 

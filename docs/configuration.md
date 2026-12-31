@@ -524,7 +524,7 @@ Clone history reads signature headers even when `log.showSignature` is enabled. 
 - A UTF-8 terminal of at least 60×16. The layout is designed for 80×24, and from 100 columns the overview places its
   tiles side by side.
 
-The terminal, mouse capture included, is restored on every exit, including errors and `SIGTERM`. If a crash ever
+The terminal is restored on every exit, including errors and `SIGTERM`. If a crash ever
 leaves it broken, run `reset`.
 
 ## Profiles

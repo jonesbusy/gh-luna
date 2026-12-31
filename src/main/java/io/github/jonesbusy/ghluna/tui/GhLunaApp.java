@@ -1,6 +1,5 @@
 package io.github.jonesbusy.ghluna.tui;
 
-import dev.tamboui.buffer.Buffer;
 import dev.tamboui.layout.Size;
 import dev.tamboui.terminal.Backend;
 import dev.tamboui.toolkit.app.ToolkitApp;
@@ -12,7 +11,6 @@ import dev.tamboui.tui.bindings.BindingSets;
 import dev.tamboui.tui.bindings.Bindings;
 import dev.tamboui.tui.event.Event;
 import dev.tamboui.tui.event.KeyEvent;
-import dev.tamboui.tui.event.MouseEvent;
 import io.github.jonesbusy.ghluna.agent.AgentEvent;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentTasks;
@@ -274,12 +272,13 @@ public final class GhLunaApp extends ToolkitApp {
 
     @Override
     protected TuiConfig configure() {
+        return terminalConfig();
+    }
+
+    static TuiConfig terminalConfig() {
         return TuiConfig.builder()
                 .bindings(BINDINGS)
                 .shutdownHook(true)
-                // Clicks and the wheel, unless V released the mouse before the editor took the terminal. TamboUI
-                // turns the capture off again when the app stops
-                .mouseCapture(!model.mouseReleased())
                 // A paste arrives as one event, never as keys that a list would run as commands
                 .bracketedPaste(true)
                 .resizeGracePeriod(Duration.ofMillis(50))
@@ -490,15 +489,6 @@ public final class GhLunaApp extends ToolkitApp {
                 return EventResult.HANDLED;
             }
         }
-        if (event instanceof MouseEvent mouse) {
-            Size size = runner().tuiRunner().terminal().size();
-            AppState state = model.state();
-            Action action = MouseMap.actionFor(mouse, () -> onScreen(state, size), overlay(state));
-            if (action != Action.Command.NONE) {
-                run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
-                return EventResult.HANDLED;
-            }
-        }
         return EventResult.UNHANDLED;
     }
 
@@ -511,12 +501,11 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Ctrl+V or the middle button: the first clipboard command that answers gives the text, pasted on the screen's
+     * Ctrl+V: the first clipboard command that answers gives the text, pasted on the screen's
      * thread. Each runs without a shell, and none sends anything anywhere.
      */
-    private void readClipboard(AppModel.Effect.ReadClipboard read) {
-        for (List<String> command :
-                Clipboard.readCommands(System.getProperty("os.name", ""), System.getenv(), read.selection())) {
+    private void readClipboard() {
+        for (List<String> command : Clipboard.readCommands(System.getProperty("os.name", ""), System.getenv())) {
             try {
                 Processes.Result result = Processes.run(command, Optional.empty(), Map.of(), false, CLIPBOARD_TIMEOUT);
                 if (result.ok()) {
@@ -530,18 +519,7 @@ public final class GhLunaApp extends ToolkitApp {
                 // Not installed, or no display to reach: the next command may still read it
             }
         }
-        post(() -> model.onClipboardUnread(read.selection()));
-    }
-
-    /** The frame on screen, drawn again off the terminal so a click can read what lies under it. */
-    private Buffer onScreen(AppState state, Size size) {
-        return Frames.render(view.render(state, size.width(), size.height()), size.width(), size.height());
-    }
-
-    private static boolean overlay(AppState state) {
-        return state.overlaid()
-                || (state.screen() == AppState.Screen.PICKER
-                        && state.picker().context().open());
+        post(model::onClipboardUnread);
     }
 
     private AppState state() {
@@ -903,7 +881,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadSavedReplies load ->
                 background("gh-luna-saved-replies", () -> loadSavedReplies(load));
             case AppModel.Effect.LoadReferences load -> background("gh-luna-references", () -> loadReferences(load));
-            case AppModel.Effect.ReadClipboard read -> background("gh-luna-clipboard", () -> readClipboard(read));
+            case AppModel.Effect.ReadClipboard _ -> background("gh-luna-clipboard", this::readClipboard);
             case AppModel.Effect.SearchReferences search ->
                 background("gh-luna-reference-pause", () -> pauseReferenceSearch(search));
             case AppModel.Effect.LoadReactions load -> background("gh-luna-reactions", () -> loadReactions(load));
@@ -1065,7 +1043,6 @@ public final class GhLunaApp extends ToolkitApp {
                                 found -> model.discussions().onCategories(load.requestId(), found),
                                 message -> model.discussions().onCategoriesFailure(load.requestId(), message)));
             case AppModel.Effect.LoadRelease load -> background("gh-luna-release", () -> loadRelease(load));
-            case AppModel.Effect.MouseCapture capture -> captureMouse(capture.captured());
             case AppModel.Effect.Copy copy -> background("gh-luna-copy", () -> copy(copy));
             case AppModel.Effect.FindAgents find -> agents.find(find.requestId(), find.folder());
             case AppModel.Effect.ListModels list -> agents.models(list.requestId(), list.kind(), list.folder());
@@ -3088,21 +3065,6 @@ public final class GhLunaApp extends ToolkitApp {
             return new InboxResult.Outcome(thread.id(), thread.title(), true, "");
         } catch (IOException | RuntimeException failure) {
             return new InboxResult.Outcome(thread.id(), thread.title(), false, messageOf(failure));
-        }
-    }
-
-    /** Turns the terminal's mouse reporting on or off. While it is off, the terminal selects text as it does anywhere. */
-    private void captureMouse(boolean captured) {
-        try {
-            Backend backend = runner().tuiRunner().terminal().backend();
-            if (captured) {
-                backend.enableMouseCapture();
-            } else {
-                backend.disableMouseCapture();
-            }
-            backend.flush();
-        } catch (IOException unwritable) {
-            // The terminal takes no output: the next frame fails the same way, so there is nothing to report here
         }
     }
 

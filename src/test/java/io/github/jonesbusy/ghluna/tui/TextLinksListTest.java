@@ -377,11 +377,11 @@ class TextLinksListTest {
     }
 
     @Test
-    void aClickOnTheTextUnderTheListDoesNothing() {
+    void bracketsDoNotOpenLinksUnderTheList() {
         AppModel model = onRelease(TEXT);
         model.update(Command.LINKED);
 
-        assertEquals(Effect.NONE, model.update(new Action.OpenLink(SEVEN)));
+        assertEquals(Effect.NONE, model.update(Command.NEXT_LINK));
         assertTrue(listShown(model));
     }
 
