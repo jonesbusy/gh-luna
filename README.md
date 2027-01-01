@@ -19,6 +19,11 @@ workflow together in one terminal. I wanted to go from a GitHub issue to an agen
 the pull request to review the code.
 GitHub is still at the centre of my workflow. These days I barely open the GitHub web app.
 
+I also built Luna to manage [multiple repositories](docs/features.md#repositories). I can clone a project,
+update local branches and sync forks from the same list. When reviews pile up, I can select several pull
+requests and [approve or merge them in a batch](docs/features.md#bulk-changes). Within one repository,
+I can also add labels to several pull requests at once.
+
 I can give an agent its own Git worktree and keep reviewing another pull request.
 When the agent needs me, I can jump straight back to its session. I use [Herdr](https://herdr.dev), a terminal
 multiplexer, for that part of the workflow.
@@ -98,7 +103,7 @@ Delegating changes requires Herdr. Herdr App supports read-only questions.
 
 ## Screenshots
 
-Explore [demo-luna](https://github.com/jonesbusy/demo-luna) in ten screens. Select any image for the full-size view.
+Explore [demo-luna](https://github.com/jonesbusy/demo-luna) in twelve screens. Select any image for the full-size view.
 
 | Read the README beside the file tree | Open a file with syntax highlighting |
 | --- | --- |
@@ -111,6 +116,10 @@ Explore [demo-luna](https://github.com/jonesbusy/demo-luna) in ten screens. Sele
 | Draft a review with `w` | Jump from the PR to its issue with `J` |
 | --- | --- |
 | ![Draft a review with `w`](docs/demo/screenshots/review.png) | ![Jump from the PR to its issue with `J`](docs/demo/screenshots/jump.png) |
+
+| Choose an agent and check remaining quotas (sample values) | Switch between Read-only and Write with `Tab` |
+| --- | --- |
+| ![Agent picker with sample plan quotas](docs/demo/screenshots/picker.png) | ![Codex prompt in Write mode with Read-only available](docs/demo/screenshots/prompt.png) |
 
 | See which agent needs you with `;` | Switch worktrees with `Y` |
 | --- | --- |
