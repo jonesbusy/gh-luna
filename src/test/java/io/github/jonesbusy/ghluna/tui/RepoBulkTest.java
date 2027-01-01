@@ -60,14 +60,14 @@ class RepoBulkTest {
     }
 
     @Test
-    void aMarkedPullRequestCarriesADotOnItsRow() {
+    void aMarkedPullRequestCarriesAnAsteriskOnItsRow() {
         AppModel model = pulls();
         selectPull(model, 42);
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("› ● #42"));
 
         model.update(Command.MARK);
 
-        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("●● #42"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("*● #42"));
     }
 
     @Test

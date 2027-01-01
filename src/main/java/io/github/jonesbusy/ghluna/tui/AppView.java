@@ -1891,7 +1891,7 @@ public final class AppView {
         }
         Optional<FileChange> change = git.flatMap(status -> status.change(node.path()));
         if (files.marked().contains(node.path()) && change.isPresent()) {
-            spans.add(Span.styled("● ", Style.EMPTY.fg(theme.accent()).bold()));
+            spans.add(Span.styled(MARK + " ", Style.EMPTY.fg(theme.accent()).bold()));
         }
         spans.add(Span.styled(node.name(), treeStyle(node.name())));
         change.ifPresent(value -> spans.add(Span.styled(" " + value.letter(), changeStyle(value))));
@@ -3569,7 +3569,7 @@ public final class AppView {
     }
 
     /**
-     * The cursor marker and a dot for a marked thread, then a dot for an unread one, what it is about, its number and
+     * The cursor marker and an asterisk for a marked thread, then a dot for an unread one, what it is about, its number and
      * title, why it is there, its repository and age. An unread title is bold; a read row steps back whole, its age
      * too, so the two read apart at a glance, with or without colour.
      */
@@ -5600,7 +5600,7 @@ public final class AppView {
 
     // Rows
 
-    /** The cursor marker and, after it, a dot for an item marked for a bulk change: both fit the two columns. */
+    /** The cursor marker and, after it, an asterisk for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(
             WorkItem item, boolean selected, boolean marked, ListFacts facts, int inner, Instant now) {
         return crossRepoRow(item, selected, marked, "", facts, inner, now);
@@ -5963,13 +5963,15 @@ public final class AppView {
                 selected ? "› " : "  ", Style.EMPTY.fg(theme.accent()).bold());
     }
 
+    private static final String MARK = "*";
+
     /**
-     * The first two columns of a row on a main screen whose items {@code space} marks: the cursor, then a dot when it is
-     * marked. A popup has a {@link #checkbox} instead.
+     * The first two columns of a row on a main screen whose items {@code space} marks: the cursor, then an asterisk
+     * when marked. A popup has a {@link #checkbox} instead.
      */
     Span marker(boolean selected, boolean marked) {
         return Span.styled(
-                (selected ? "›" : " ") + (marked ? "●" : " "),
+                (selected ? "›" : " ") + (marked ? MARK : " "),
                 Style.EMPTY.fg(theme.accent()).bold());
     }
 

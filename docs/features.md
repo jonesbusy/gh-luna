@@ -1472,8 +1472,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 
 ## Bulk changes
 
-Every list where `space` marks rows shows a mark the same way: a `●` right after the cursor on a main screen (dashboard,
-inbox, agents, repository list, pull requests and issues tabs), a `●` before the name in the file tree, and a box in a
+Every list where `space` marks rows shows a mark the same way: an `*` right after the cursor on a main screen (dashboard,
+inbox, agents, repository list, pull requests and issues tabs), an `*` before the name in the file tree, and a box in a
 popup (branches, tags, worktrees, security alerts), `[x]` when marked and `[ ]` when not. In those popups the boxes appear
 with the first mark, and a row that cannot be marked has none.
 
