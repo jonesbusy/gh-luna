@@ -595,7 +595,7 @@
 - A new palette is a `Palette.builder(...)` constant added to `Palette.ALL`, then listed in `docs/configuration.md`.
   `GH_LUNA_THEME` picks it by name.
 - With `NO_COLOR` or `TERM=dumb`, the screen is monochrome. Key chips and the selection are reversed.
-- What `space` marked is a `●` on a main screen (`AppView.marker(selected, marked)`) and a `[x]` in a popup
+- What `space` marked is an `*` on a main screen (`AppView.marker(selected, marked)`) and a `[x]` in a popup
   (`AppView.checkbox`), never another symbol. See Marks and checkboxes in the `work-on-luna` skill.
 - Every status also carries a symbol (`✓`, `!`, `✗`), so the meaning survives without colour. Keep that rule for any
   new status.

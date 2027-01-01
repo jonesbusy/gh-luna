@@ -67,6 +67,9 @@ class IssueBulkTest {
     void spaceMarksIssuesOnTheIssuesTab() {
         AppModel model = bothMarked();
         assertEquals(List.of(7, 8), numbers(model.state().open().work().bulk().marked()));
+        String frame = ScreensGoldenTest.frame(model, 80, 24);
+        assertTrue(frame.contains(" *● #7"), frame);
+        assertTrue(frame.contains("›*● #8"), frame);
     }
 
     @Test

@@ -113,7 +113,7 @@ class ListChangesTest {
     }
 
     @Test
-    void aMarkedRepositoryCarriesADotOnItsRow() {
+    void aMarkedRepositoryCarriesAnAsteriskOnItsRow() {
         AppModel model = list();
         mark(model, FORK_A);
 
@@ -122,7 +122,7 @@ class ListChangesTest {
                 .filter(line -> line.contains("octocat/fork-a"))
                 .findFirst()
                 .orElseThrow();
-        assertTrue(row.contains("●○ octocat/fork-a"), row);
+        assertTrue(row.contains("*○ octocat/fork-a"), row);
     }
 
     @Test

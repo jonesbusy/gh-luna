@@ -1,7 +1,7 @@
  ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
 ╭ Agents 2 · 2 marked · ⋯ GitHub · keeps 20 ───────────────────────────────────╮
-│ ›●✓ done      Claude Code octocat/gh-luna    How do I test it?           now │
-│  ●✓ done      Claude Code octocat/gh-luna    How is it built?            now │
+│ ›*✓ done      Claude Code octocat/gh-luna    How do I test it?           now │
+│  *✓ done      Claude Code octocat/gh-luna    How is it built?            now │
 │                                                                              │
 │                                                                              │
 │                                                                              │
