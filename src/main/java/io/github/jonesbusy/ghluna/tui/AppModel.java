@@ -1374,7 +1374,8 @@ public final class AppModel {
                 List<BranchDeletion> deletions,
                 List<Kept> kept,
                 Optional<String> remote,
-                Optional<GitStatus> confirmed)
+                Optional<GitStatus> confirmed,
+                Optional<RepoRef> forkParent)
                 implements Effect {
 
             public Run {
@@ -9654,6 +9655,20 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    void onUpstreamClone(long id, RepoRef parent) {
+        if (!isCurrentAction(id) || state.open().running().orElse(null) != RepoOperation.CLONE) {
+            return;
+        }
+        OpenRepo open = state.open().withRunning(Optional.empty());
+        setOpen(open);
+        if (onOverview()
+                && open.work().popup().isEmpty()
+                && open.path().isEmpty()
+                && RepoPlan.forkParent(open).filter(parent::equals).isPresent()) {
+            propose(RepoOperation.ADD_FORK_REMOTE);
+        }
+    }
+
     /** Checks the proposal again before it runs: the clone may have changed since it was shown. */
     private Effect start(RepoOperation operation) {
         OpenRepo open = state.open();
@@ -9695,7 +9710,8 @@ public final class AppModel {
                 deletions,
                 kept,
                 remote,
-                operation == RepoOperation.RESET ? open.git() : Optional.empty());
+                operation == RepoOperation.RESET ? open.git() : Optional.empty(),
+                RepoPlan.forkParent(open));
     }
 
     /** The branch picked in the picker, while its switch waits for Enter. */
@@ -15505,6 +15521,11 @@ public final class AppModel {
     /** Empty when the operation is allowed now, otherwise the reason in words. */
     private static Optional<String> refusal(OpenRepo open, RepoOperation operation) {
         RepoPlan plan = RepoPlan.of(open);
+        if (operation == RepoOperation.ADD_FORK_REMOTE) {
+            return open.path().isEmpty() && RepoPlan.forkParent(open).isPresent()
+                    ? Optional.empty()
+                    : Optional.of("The clone or fork changed. Try again.");
+        }
         if (operation == RepoOperation.SYNC_FORK) {
             return plan.syncFork().isPresent() ? Optional.empty() : Optional.of(syncRefusal(open.info()));
         }

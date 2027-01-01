@@ -4,6 +4,7 @@ package io.github.jonesbusy.ghluna.repo;
 public enum RepoOperation {
     /** Clone the repository into the scanned folder. */
     CLONE("Clone"),
+    ADD_FORK_REMOTE("Add fork remote"),
     /** Bring the checked-out branch up to its upstream, when that needs no merge. */
     UPDATE("Update"),
     /** Check out the default branch, then update it. */

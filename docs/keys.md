@@ -114,7 +114,7 @@ These act on the threads marked with `space` (or `Ctrl+A` for every one listed),
 
 | Key | Action |
 | --- | --- |
-| `c` | Overview of a repository not yet cloned: clone it into the scanned folder, or beside the clone gh-luna was started in |
+| `c` | Overview of a repository not yet cloned: clone it into the scanned folder, or beside the clone gh-luna was started in. If the fork's parent is already there, confirm again to add and fetch the fork as a remote |
 | `u` | Overview of a clone: pull the branch you are on from its upstream (fast-forward only), to bring in commits pushed there. On a detached commit, switch to the default branch and update it |
 | `U` | Overview of a clone, on a branch other than the default one: choose between *switch to the default branch and update it* (first, so `U` `Enter` `Enter` does it) and *update the default branch and stay on your branch* (fast-forward only). `Enter` proposes the row, `Esc` closes. On the default branch, as `u`. Elsewhere, as `u` |
 | `B` | Overview of a clone: as `u`. On a pull request, change its base branch (see [Pull requests and issues](#pull-requests-and-issues)) |

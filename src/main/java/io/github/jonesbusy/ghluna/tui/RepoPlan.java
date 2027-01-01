@@ -48,6 +48,14 @@ public record RepoPlan(
      */
     public record Offer(RepoOperation operation, String text) {}
 
+    static Optional<RepoRef> forkParent(AppState.OpenRepo open) {
+        return open.info()
+                .filter(RepoInfo.Details.class::isInstance)
+                .map(RepoInfo.Details.class::cast)
+                .filter(details -> details.fork() && details.repo().equals(open.repo()))
+                .flatMap(RepoInfo.Details::parent);
+    }
+
     /** Local changes are never touched: the update waits until the clone is clean. */
     public static RepoPlan of(AppState.OpenRepo open) {
         Optional<RepoInfo.Details> details =

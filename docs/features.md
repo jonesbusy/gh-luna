@@ -588,7 +588,9 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   none, as `gh config get git_protocol` says). When gh-luna was started inside a clone, the new clone goes beside it
   instead, never inside it. Opening the overview checks for a clone with the repository's name directly under
   the scanned folder, even if the scan missed it. Only a confirmed clone checks the destination beside the current
-  checkout and reuses a matching clone there. When git cannot log in, the
+  checkout and reuses a matching clone there. If the destination already has a remote for the fork's
+  parent reported by GitHub, a second confirmation offers to add and fetch the fork as a remote named after
+  its owner. No existing remote or branch changes. Press `Esc` to leave the checkout untouched. When git cannot log in, the
   error says how to fix it.
 - **Git on a clone:** `u` pulls the branch you are on from its upstream, without a merge commit: on a feature branch,
   it brings in what was pushed there (a merge commit from GitHub's *Update branch*, for example), and on the default
