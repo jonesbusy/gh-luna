@@ -11,6 +11,7 @@ import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.RepoForks;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.RepoListing;
+import io.github.jonesbusy.ghluna.repo.CloneFinder;
 import io.github.jonesbusy.ghluna.repo.CloneFinder.LocalClone;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Match;
 import io.github.jonesbusy.ghluna.repo.GitHubRemotes.Remote;
@@ -21,12 +22,15 @@ import io.github.jonesbusy.ghluna.repo.RepoScope;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
 import io.github.jonesbusy.ghluna.tui.AppState.Screen;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class AppModelTest {
 
@@ -552,6 +556,49 @@ class AppModelTest {
         model.update(Command.UPDATE);
         assertTrue(model.state().open().proposed().isEmpty());
         assertTrue(model.state().open().note().orElseThrow().text().contains("press c"));
+    }
+
+    @Test
+    void onlyTheUpstreamRemoteMatchesEvenWhenTheFolderNameIsTheSame(@TempDir Path root) throws IOException {
+        Path folder = Files.createDirectory(root.resolve("dotfiles"));
+        String url = "git@github.com:upstream/dotfiles.git";
+        CloneFinder finder = new CloneFinder(_ -> List.of(new Remote("origin", url)));
+        RepoRef parent = new RepoRef("upstream", "dotfiles");
+        assertTrue(GhLunaApp.matchingRemote(finder, folder, parent).isEmpty());
+        Files.createDirectory(folder.resolve(".git"));
+        assertEquals(Optional.of(url), GhLunaApp.matchingRemote(finder, folder, parent));
+        assertTrue(GhLunaApp.matchingRemote(finder, folder, DOTFILES).isEmpty());
+    }
+
+    @Test
+    void cancellingTheForkRemoteLeavesTheForkUncloned() {
+        AppModel model = openRow(3);
+        model.onRepoInfo(model.state().open().requestId(), details(DOTFILES, true));
+        model.update(Command.CHANGE_SCOPE);
+        AppModel.Effect.Run clone = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        model.onUpstreamClone(clone.requestId(), PLUGIN);
+        assertEquals(Effect.NONE, model.update(Command.CLOSE_OVERLAY));
+        assertTrue(model.state().open().proposed().isEmpty());
+        assertTrue(model.state().open().path().isEmpty());
+        assertTrue(model.state().open().running().isEmpty());
+    }
+
+    @Test
+    void upstreamCloneNeedsSeparateConfirmationBeforeAddingTheFork() {
+        AppModel model = openRow(3);
+        model.onRepoInfo(model.state().open().requestId(), details(DOTFILES, true));
+        model.update(Command.CHANGE_SCOPE);
+        AppModel.Effect.Run clone = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        assertEquals(Optional.of(PLUGIN), clone.forkParent());
+        model.onUpstreamClone(clone.requestId() + 1, PLUGIN);
+        assertTrue(model.state().open().proposed().isEmpty());
+        model.onUpstreamClone(clone.requestId(), PLUGIN);
+        assertEquals(
+                Optional.of(RepoOperation.ADD_FORK_REMOTE), model.state().open().proposed());
+        assertTrue(model.state().open().path().isEmpty());
+        AppModel.Effect.Run add = find(model.update(Command.OPEN), AppModel.Effect.Run.class);
+        assertEquals(RepoOperation.ADD_FORK_REMOTE, add.operation());
+        assertEquals(Optional.of(PLUGIN), add.forkParent());
     }
 
     @Test

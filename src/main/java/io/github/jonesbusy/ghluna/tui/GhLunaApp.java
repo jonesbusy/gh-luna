@@ -1719,14 +1719,18 @@ public final class GhLunaApp extends ToolkitApp {
      * a remote that names the repository. Reads only.
      */
     private Optional<Path> existingClone(Path folder, RepoRef repo) {
+        return matchingRemote(finder, folder, repo).map(_ -> folder);
+    }
+
+    static Optional<String> matchingRemote(CloneFinder finder, Path folder, RepoRef repo) {
         if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)
                 || !Files.isDirectory(folder.resolve(".git"), LinkOption.NOFOLLOW_LINKS)) {
             return Optional.empty();
         }
-        boolean named = finder.remotes().read(folder).stream()
-                .anyMatch(remote ->
-                        GitHubRemotes.fromUrl(remote.url()).filter(repo::equals).isPresent());
-        return named ? Optional.of(folder) : Optional.empty();
+        return finder.remotes().read(folder).stream()
+                .map(GitHubRemotes.Remote::url)
+                .filter(url -> GitHubRemotes.fromUrl(url).filter(repo::equals).isPresent())
+                .findFirst();
     }
 
     /** gh's {@code git_protocol} for github.com, when gh is installed and has one. */
@@ -1747,23 +1751,41 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Clones into the scanned folder. A folder already there that is a clone of the repository is used as it is; any
-     * other folder in the way is left alone and named.
+     * Clones into the scanned folder. A folder already there that is a clone of the repository is used as it is. An
+     * upstream match returns empty while a separate confirmation waits to add the fork remote.
      */
-    private OperationResult cloneInto(AppModel.Effect.Run operation, List<String> knownUrls) throws IOException {
+    private Optional<OperationResult> cloneInto(AppModel.Effect.Run operation, List<String> knownUrls)
+            throws IOException {
         Path destination = operation.root().resolve(operation.repo().name());
         if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
             Optional<Path> found = existingClone(destination, operation.repo());
             if (found.isEmpty()) {
-                throw new IOException(destination + " already exists and is not a clone of "
-                        + operation.repo().fullName() + ": move it away, then press c again");
+                Optional<String> upstream =
+                        operation.forkParent().flatMap(parent -> matchingRemote(finder, destination, parent));
+                if (upstream.isEmpty()) {
+                    throw new IOException(
+                            "No matching remote for " + operation.repo().fullName() + " in " + destination);
+                }
+                if (operation.operation() == RepoOperation.CLONE) {
+                    post(() -> model.onUpstreamClone(
+                            operation.requestId(), operation.forkParent().orElseThrow()));
+                    return Optional.empty();
+                }
+                String url = CloneUrls.forRepo(operation.repo(), Optional.empty(), List.of(upstream.get()));
+                String message = git.change(
+                        destination, new CloneChange.AddRemote(operation.repo().owner(), url));
+                return Optional.of(new OperationResult(
+                        operation.requestId(), operation.operation(), true, message, Optional.of(destination)));
             }
-            return new OperationResult(
+            return Optional.of(new OperationResult(
                     operation.requestId(),
-                    RepoOperation.CLONE,
+                    operation.operation(),
                     true,
                     "Already cloned in " + destination + ": using it",
-                    found);
+                    found));
+        }
+        if (operation.operation() == RepoOperation.ADD_FORK_REMOTE) {
+            throw new IOException("The upstream clone is no longer there");
         }
         String url = CloneUrls.forRepo(operation.repo(), ghProtocol(), knownUrls);
         try {
@@ -1771,21 +1793,28 @@ public final class GhLunaApp extends ToolkitApp {
         } catch (IOException failure) {
             throw new IOException(CloneUrls.withHint(messageOf(failure)), failure);
         }
-        return new OperationResult(
+        return Optional.of(new OperationResult(
                 operation.requestId(),
-                RepoOperation.CLONE,
+                operation.operation(),
                 true,
                 "Cloned " + url + " into " + destination,
-                Optional.of(destination));
+                Optional.of(destination)));
     }
 
     private void perform(AppModel.Effect.Run operation, List<String> knownUrls) {
         OperationResult result;
         try {
-            result = operation.operation() == RepoOperation.CLONE
-                    ? cloneInto(operation, knownUrls)
-                    : new OperationResult(
-                            operation.requestId(), operation.operation(), true, apply(operation), Optional.empty());
+            if (operation.operation() == RepoOperation.CLONE
+                    || operation.operation() == RepoOperation.ADD_FORK_REMOTE) {
+                Optional<OperationResult> cloned = cloneInto(operation, knownUrls);
+                if (cloned.isEmpty()) {
+                    return;
+                }
+                result = cloned.get();
+            } else {
+                result = new OperationResult(
+                        operation.requestId(), operation.operation(), true, apply(operation), Optional.empty());
+            }
         } catch (IOException | RuntimeException failure) {
             result = new OperationResult(
                     operation.requestId(),
@@ -1801,7 +1830,7 @@ public final class GhLunaApp extends ToolkitApp {
     /** Blocking. Runs an operation on the clone, or on the repository on GitHub, and says what it did. */
     private String apply(AppModel.Effect.Run operation) throws IOException {
         return switch (operation.operation()) {
-            case CLONE -> throw new IllegalStateException("A clone answers with its folder");
+            case CLONE, ADD_FORK_REMOTE -> throw new IllegalStateException("A clone answers with its folder");
             case UPDATE, PULL -> git.pull(clone(operation));
             case SWITCH_AND_UPDATE -> {
                 git.switchTo(clone(operation), operation.defaultBranch());

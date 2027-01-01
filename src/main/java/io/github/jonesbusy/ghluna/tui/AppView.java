@@ -6136,6 +6136,10 @@ public final class AppView {
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
     private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+        if (operation == RepoOperation.ADD_FORK_REMOTE) {
+            return "Add and fetch " + open.repo().fullName() + " as remote "
+                    + open.repo().owner() + "?";
+        }
         if (operation == RepoOperation.STAR || operation == RepoOperation.UNSTAR) {
             return RepoPlan.starOffer(open)
                             .map(RepoPlan.Offer::text)
@@ -8295,6 +8299,15 @@ public final class AppView {
             } else if (open.proposed().isPresent()) {
                 RepoOperation proposed = open.proposed().get();
                 question.add(questionLine(proposal(open, RepoPlan.of(open), proposed)));
+                if (proposed == RepoOperation.ADD_FORK_REMOTE) {
+                    question.add(line(
+                            "Upstream: "
+                                    + RepoPlan.forkParent(open)
+                                            .map(RepoRef::fullName)
+                                            .orElse("unknown"),
+                            theme.label()));
+                    question.add(line(open.root().resolve(open.repo().name()).toString(), theme.label()));
+                }
                 if (proposed == RepoOperation.RESET) {
                     question.add(line(RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
                     danger = true;
