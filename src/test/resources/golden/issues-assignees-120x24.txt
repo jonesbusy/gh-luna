@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 3   Actions   Releases   Agents              v1.2.3
+╭ Issues 3 ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   ● #31    Better repository screen                                                    @octocat        open      11d │
+│ › ● #106   Block a remote to avoid an accidental push                                  @a-very-l... +2 open      11d │
+│   ● #7     Crash on start                                           bug                                open      11d │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ #106  Block a remote to avoid an accidental push                                                                     │
+│ open · issue · assigned to a-very-long-login, bob, carol · octocat/gh-luna · by alice · 11d ago                      │
+│ https://github.com/octocat/gh-luna/issues/106                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  :  ask agent  r  refresh  /  filter  S  sort  ↑↓  move  o  browser  ?  help  q  quit ✓ 13:00

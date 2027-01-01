@@ -196,6 +196,9 @@ public final class AppView {
     private static final int LABEL_WIDTH = 10;
     private static final int MIN_TITLE_WIDTH = 12;
 
+    /** The fewest title cells left beside the assignee column: on a narrower row the title wins. */
+    private static final int MIN_ASSIGNED_TITLE = 20;
+
     /** The review column: a symbol, the longest word ({@code awaiting} or {@code approved}) and a space. */
     private static final int REVIEW_WIDTH = 11;
 
@@ -1928,7 +1931,7 @@ public final class AppView {
                         room--;
                         start = windowStart(visible.size(), cursor, room);
                     }
-                    PullFacts facts = section == Section.PULLS ? PullFacts.of(visible) : PullFacts.NONE;
+                    ListFacts facts = section == Section.PULLS ? ListFacts.of(visible) : ListFacts.ofIssues(visible);
                     for (int index = start; index < Math.min(visible.size(), start + room); index++) {
                         lines.add(listRow(
                                 section,
@@ -3620,7 +3623,7 @@ public final class AppView {
             int start = windowStart(ready.items().size(), search.cursor(), room);
             List<WorkItem> visible =
                     ready.items().subList(start, Math.min(ready.items().size(), start + room));
-            PullFacts facts = PullFacts.of(visible);
+            ListFacts facts = ListFacts.of(visible);
             int index = start;
             for (WorkItem item : visible) {
                 lines.add(crossRepoRow(
@@ -5287,7 +5290,7 @@ public final class AppView {
         Dashboard.Group focus = dashboard.focus();
         Optional<Dashboard.Row> selected = dashboard.selected();
         // One column for every tile, so the rows of all of them stay in line
-        PullFacts facts = PullFacts.of(Arrays.stream(Dashboard.Group.values())
+        ListFacts facts = ListFacts.of(Arrays.stream(Dashboard.Group.values())
                 .flatMap(group -> dashboard.rows(group).stream())
                 .toList());
 
@@ -5356,7 +5359,7 @@ public final class AppView {
 
     /** The first {@code limit} rows of a tile without the focus, then how many more; none leaves the count alone. */
     private List<Line> peek(
-            Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, PullFacts facts) {
+            Dashboard dashboard, Dashboard.Group group, int inner, Instant now, int limit, ListFacts facts) {
         List<WorkItem> rows = dashboard.rows(group);
         if (rows.isEmpty()) {
             return limit == 0
@@ -5574,12 +5577,12 @@ public final class AppView {
 
     /** The cursor marker and, after it, a dot for an item marked for a bulk change: both fit the two columns. */
     private Line dashboardRow(
-            WorkItem item, boolean selected, boolean marked, PullFacts facts, int inner, Instant now) {
+            WorkItem item, boolean selected, boolean marked, ListFacts facts, int inner, Instant now) {
         return crossRepoRow(item, selected, marked, "", facts, inner, now);
     }
 
     private Line crossRepoRow(
-            WorkItem item, boolean selected, boolean marked, String kind, PullFacts facts, int inner, Instant now) {
+            WorkItem item, boolean selected, boolean marked, String kind, ListFacts facts, int inner, Instant now) {
         int repoWidth = Math.min(28, Math.max(12, inner / 4));
         Columns columns = Columns.of(
                 inner - CharWidth.of(kind) - 2 - 2 - NUMBER_WIDTH - repoWidth - AGE_WIDTH, inner, true, facts);
@@ -5587,50 +5590,59 @@ public final class AppView {
                 List.of(marker(selected, marked), kindIcon(item), Span.styled(kind + number(item), theme.label())));
         spans.addAll(titleSpans(item, columns));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
-        spans.addAll(labelsAndAuthor(item, columns));
+        spans.addAll(labelsAndPeople(item, columns));
         spans.add(Span.styled(fit(item.repo().fullName(), repoWidth - 1) + " ", theme.label()));
         spans.add(Span.styled(padLeft(age(item.updatedAt(), now), AGE_WIDTH), ageStyle(item.updatedAt(), now)));
         return selectable(spans, selected, inner);
     }
 
     /**
-     * What the open pull requests of a list have to show, which gives the review and the checks columns their cells: a
+     * What the rows of a list have to show, which gives the review, the checks and the assignee columns their cells: a
      * list where no row has any keeps them for the other columns.
      *
      * @param checks the cells of the widest checks, the space after them included; 0 when no row has any
+     * @param assignees whether an issue of the issues tab is assigned
      */
-    private record PullFacts(boolean reviews, int checks) {
+    private record ListFacts(boolean reviews, int checks, boolean assignees) {
 
-        static final PullFacts NONE = new PullFacts(false, 0);
+        static ListFacts ofIssues(List<WorkItem> items) {
+            return new ListFacts(
+                    false, 0, items.stream().anyMatch(item -> !item.assignees().isEmpty()));
+        }
 
-        static PullFacts of(List<WorkItem> items) {
+        static ListFacts of(List<WorkItem> items) {
             // From the highest total alone, so a check that passes never moves the columns
             int most = 0;
             for (WorkItem item : items) {
                 most = Math.max(most, shownChecks(item).total());
             }
             CheckRollup widest = new CheckRollup(CheckRollup.State.SUCCESS, most, most);
-            return new PullFacts(
-                    showsReviews(items), most == 0 ? 0 : checksText(widest).length() + 1);
+            return new ListFacts(
+                    showsReviews(items), most == 0 ? 0 : checksText(widest).length() + 1, false);
         }
     }
 
     /**
-     * The widths of the title, checks, labels, author and review columns, out of the {@code free} cells a row leaves
-     * them. On a narrow terminal the author and the count of the checks go first, then the labels, then the review, then
-     * the mark of the checks, so the title keeps {@link #MIN_TITLE_WIDTH} cells.
+     * The widths of the title, checks, labels, assignee, author and review columns, out of the {@code free} cells a row
+     * leaves them. On a narrow terminal the assignee goes first, as the selected item's facts name it too, then the
+     * author and the count of the checks, then the labels, then the review, then the mark of the checks, so the title
+     * keeps {@link #MIN_TITLE_WIDTH} cells.
      */
-    private record Columns(int title, int checks, int labels, int author, int review) {
+    private record Columns(int title, int checks, int labels, int assignee, int author, int review) {
 
         Columns withoutTitle(int cells) {
-            return new Columns(title - cells, checks, labels, author, review);
+            return new Columns(title - cells, checks, labels, assignee, author, review);
         }
 
-        static Columns of(int free, int inner, boolean withAuthor, PullFacts facts) {
+        static Columns of(int free, int inner, boolean withAuthor, ListFacts facts) {
             int labels = Math.min(20, Math.max(10, inner / 6));
             int author = withAuthor ? Math.min(16, Math.max(10, inner / 7)) : 0;
             int review = facts.reviews() ? REVIEW_WIDTH : 0;
             int checks = facts.checks();
+            int assignee = facts.assignees() ? Math.min(18, Math.max(12, inner / 7)) : 0;
+            if (free - checks - labels - assignee - author - review < MIN_ASSIGNED_TITLE) {
+                assignee = 0;
+            }
             if (free - checks - labels - author - review < MIN_TITLE_WIDTH) {
                 author = 0;
                 checks = Math.min(checks, CHECKS_MARK_WIDTH);
@@ -5645,23 +5657,28 @@ public final class AppView {
                 checks = 0;
             }
             return new Columns(
-                    Math.max(MIN_TITLE_WIDTH, free - checks - labels - author - review),
+                    Math.max(MIN_TITLE_WIDTH, free - checks - labels - assignee - author - review),
                     checks,
                     labels,
+                    assignee,
                     author,
                     review);
         }
     }
 
     /**
-     * The labels in GitHub's colours, the author and the review decision, each in its column; a column with no width is
-     * left out.
+     * The labels in GitHub's colours, the assignee, the author and the review decision, each in its column; a column
+     * with no width is left out.
      */
-    private List<Span> labelsAndAuthor(WorkItem item, Columns columns) {
+    private List<Span> labelsAndPeople(WorkItem item, Columns columns) {
         List<Span> spans = new ArrayList<>();
         if (columns.labels() > 0) {
             spans.addAll(labelSpans(item.labels(), item.labelColors(), columns.labels() - 1));
             spans.add(Span.raw(" "));
+        }
+        if (columns.assignee() > 0) {
+            spans.add(Span.styled(
+                    pad(assigneeText(item.assignees(), columns.assignee() - 1), columns.assignee()), theme.label()));
         }
         if (columns.author() > 0) {
             spans.add(Span.styled(pad(fit(item.author(), columns.author() - 1), columns.author()), theme.label()));
@@ -5670,6 +5687,15 @@ public final class AppView {
             spans.add(Span.styled(pad(reviewWord(item), columns.review()), reviewStyle(item)));
         }
         return spans;
+    }
+
+    /** {@code @alice +2}: the first assignee, cut to leave room for how many more there are; empty when unassigned. */
+    static String assigneeText(List<String> assignees, int width) {
+        if (assignees.isEmpty()) {
+            return "";
+        }
+        String more = assignees.size() == 1 ? "" : " +" + (assignees.size() - 1);
+        return fit("@" + assignees.getFirst(), width - more.length()) + more;
     }
 
     /** The checks a row shows: those of an open pull request, once read; none for a closed one or an issue. */
@@ -5726,14 +5752,17 @@ public final class AppView {
         };
     }
 
-    /** A pull request shows its author and branch, an issue its labels; the status and the age are the same for both. */
+    /**
+     * A pull request shows its author and branch, an issue its labels and assignee; the status and the age are the same
+     * for both.
+     */
     private Line listRow(
             Section section,
             WorkItem item,
             boolean selected,
             boolean marked,
             Optional<AgentQuestion> agent,
-            PullFacts facts,
+            ListFacts facts,
             int inner,
             Instant now) {
         boolean pulls = section == Section.PULLS;
@@ -5749,7 +5778,7 @@ public final class AppView {
         agent.ifPresent(run -> spans.add(Span.styled(working, agentView.agentStyle(run.status()))));
         spans.addAll(titleSpans(item, columns.withoutTitle(CharWidth.of(working))));
         spans.add(checksMark(shownChecks(item), "", columns.checks()));
-        spans.addAll(labelsAndAuthor(item, columns));
+        spans.addAll(labelsAndPeople(item, columns));
         // A pull request's branch is a name to act on
         if (pulls) {
             spans.add(Span.styled(pad(fit(item.branch().orElse(""), branchWidth - 1), branchWidth), referenceStyle()));
@@ -5858,6 +5887,9 @@ public final class AppView {
             heading.addAll(labelSpans(item.labels(), item.labelColors()));
         }
         List<String> facts = new ArrayList<>(List.of(kind, item.repo().fullName(), "by " + item.author(), updated));
+        if (item.kind() == WorkItem.Kind.ISSUE && !item.assignees().isEmpty()) {
+            facts.add(1, "assigned to " + String.join(", ", item.assignees()));
+        }
         if (!reviewFact(item).isEmpty()) {
             facts.add(1, reviewFact(item));
         }
