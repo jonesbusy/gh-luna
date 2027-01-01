@@ -1,10 +1,14 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.Linked;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -50,7 +54,12 @@ public record TextLinks(
             if (destination.isPresent()) {
                 Destination target = destination.get();
                 if (target.file().isPresent())
-                    return target.repo().fullName() + "/" + target.file().get();
+                    return target.repo().fullName() + "/" + target.file().get()
+                            + target.focus().map(f -> "#" + f).orElse("");
+                if (target.sha().isPresent())
+                    return target.repo().fullName() + "@"
+                            + Commit.shortSha(target.sha().get())
+                            + target.focus().map(f -> "#" + f).orElse("");
                 return target.repo().fullName()
                         + (target.discussion() == 0 ? "" : " discussion #" + target.discussion());
             }
@@ -67,19 +76,46 @@ public record TextLinks(
         }
     }
 
-    record Destination(RepoRef repo, int discussion, Optional<String> focus, Optional<String> file) {
+    record Destination(
+            RepoRef repo, int discussion, Optional<String> focus, Optional<String> file, Optional<String> sha) {
         Destination(RepoRef repo, int discussion, Optional<String> focus) {
-            this(repo, discussion, focus, Optional.empty());
+            this(repo, discussion, focus, Optional.empty(), Optional.empty());
         }
 
-        private static final Pattern FILE =
-                Pattern.compile("https://github[.]com/([^/?#]+/[^/?#]+)/blob/([^/?#]+/[^?#]+)(?:[?#].*)?");
+        private static final Pattern CODE_LINK = Pattern.compile(
+                "https://github[.]com/([^/?#]+/[^/?#]+)/(?:blob/([^/?#]+/[^?#]+)|(?:pull/[0-9]+/commits|commit)/([a-fA-F0-9]{7,40})/?)(?:[?][^#]*)?(?:#(.+))?");
 
-        static Optional<Destination> conversation(String url) {
-            var match = FILE.matcher(url);
-            if (!match.matches()) return parse(url);
-            return RepoRef.parse(match.group(1))
-                    .map(repo -> new Destination(repo, 0, Optional.empty(), Optional.of(match.group(2))));
+        static Optional<Destination> codeLink(String url) {
+            var match = CODE_LINK.matcher(url);
+            if (!match.matches()) return Optional.empty();
+            try {
+                var file = Optional.ofNullable(match.group(2)).map(Destination::decode);
+                if (file.isPresent()
+                        && Arrays.stream(file.get().split("/", -1))
+                                .anyMatch(s -> s.isBlank()
+                                        || s.equals(".")
+                                        || s.equals("..")
+                                        || s.chars().anyMatch(Character::isISOControl))) return Optional.empty();
+                var focus = Optional.ofNullable(match.group(4)).map(Destination::decode);
+                if (focus.stream().anyMatch(f -> f.chars().anyMatch(Character::isISOControl))) return Optional.empty();
+                return RepoRef.parse(match.group(1))
+                        .map(repo -> new Destination(
+                                repo,
+                                0,
+                                focus,
+                                file,
+                                Optional.ofNullable(match.group(3)).map(s -> s.toLowerCase(Locale.ROOT))));
+            } catch (IllegalArgumentException malformed) {
+                return Optional.empty();
+            }
+        }
+
+        private static String decode(String value) {
+            return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
+        }
+
+        boolean code() {
+            return file.isPresent() || sha.isPresent();
         }
 
         Destination(RepoRef repo, int discussion) {
@@ -149,21 +185,26 @@ public record TextLinks(
                 rows.add(new Row(reference.get(), link.target(), Optional.ofNullable(byKey.get(key))));
             }
         }
-        rows.addAll(pagesAndPeople(links, place.startsWith("comment:")));
+        rows.addAll(pagesAndPeople(links, place.startsWith("comment:"), !place.startsWith("agent:")));
         return new TextLinks(place, title, rows, 0, 0, 0, Optional.empty());
     }
 
     static List<Row> pagesAndPeople(List<CommentText.Link> links, boolean includePages) {
+        return pagesAndPeople(links, includePages, true);
+    }
+
+    private static List<Row> pagesAndPeople(List<CommentText.Link> links, boolean includePages, boolean includeCode) {
         Set<String> seen = new HashSet<>();
+        Set<Destination> destinations = new HashSet<>();
         List<Row> rows = new ArrayList<>();
-        if (includePages) {
+        if (includePages || includeCode) {
             for (var link : links) {
                 if (link.mention()) continue;
-                var destination = Destination.conversation(link.target());
+                var destination = Destination.codeLink(link.target())
+                        .or(() -> includePages ? Destination.parse(link.target()) : Optional.empty());
                 if (destination.isEmpty() || destination.get().discussion() != 0) continue;
                 var target = destination.get();
-                if (seen.add(target.file().isPresent() ? link.target() : key(target.repo(), 0)))
-                    rows.add(new Row(null, link.target(), Optional.empty(), destination));
+                if (destinations.add(target)) rows.add(new Row(null, link.target(), Optional.empty(), destination));
             }
         }
         for (var link : links)

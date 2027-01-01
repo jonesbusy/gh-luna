@@ -99,8 +99,10 @@ class TextReferenceNavigationTest {
         model.update(Command.PREVIOUS_LINK);
         assertTrue(page(model).scroll() > 0, "the chosen link scrolls into view");
         assertEquals(new Effect.OpenUrl(COMMIT), model.update(Command.OPEN_BROWSER));
-        assertEquals(Effect.NONE, model.update(Command.OPEN), "Enter opens no commit in gh-luna");
-        assertFalse(hints(model).contains(new KeyMap.Hint("enter", "open")));
+        assertTrue(hints(model).contains(new KeyMap.Hint("enter", "open")));
+        assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.OPEN));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(new Effect.OpenUrl(COMMIT), model.update(Command.OPEN_BROWSER));
 
         model.update(Command.PREVIOUS_LINK);
         model.update(Command.PREVIOUS_LINK);

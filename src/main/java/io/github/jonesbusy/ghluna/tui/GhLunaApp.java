@@ -860,6 +860,13 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.SearchFiles search -> background("gh-luna-search", () -> searchFiles(search));
             case AppModel.Effect.LoadRemoteFiles load ->
                 background("gh-luna-remote-files", () -> loadRemoteFiles(load));
+            case AppModel.Effect.ReadBlob blob ->
+                background(
+                        "gh-luna-blob",
+                        () -> read(
+                                () -> contents.blob(blob.repo(), blob.target()),
+                                value -> model.onBlob(blob.requestId(), value),
+                                message -> model.onDiffFailure(blob.requestId(), message)));
             case AppModel.Effect.ReadRemoteFile read -> background("gh-luna-remote-file", () -> readRemoteFile(read));
             case AppModel.Effect.LoadBlame load -> background("gh-luna-blame", () -> loadBlame(load));
             case AppModel.Effect.LoadLocalCommitDiff load ->

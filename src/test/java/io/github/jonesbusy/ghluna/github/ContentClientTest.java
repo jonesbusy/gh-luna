@@ -90,6 +90,20 @@ class ContentClientTest {
                 + Base64.getMimeEncoder().encodeToString(bytes).replace("\r\n", "\\n") + "\"}";
     }
 
+    @Test
+    void blobResolvesSlashBranchThenPinsTheFile() throws IOException {
+        String first = HEAD + "&sha=feature";
+        String branch = first + "%2Fone";
+        String contents = "GET /repos/octocat/gh-luna/contents/docs/a.md?ref=" + SHA;
+        replies.put(first, new Reply(422, "{}"));
+        replies.put(branch, new Reply(200, head()));
+        replies.put(contents, new Reply(200, file("hello")));
+        assertEquals(new ContentClient.Blob("docs/a.md", SHA, "hello"), client().blob(REPO, "feature/one/docs/a.md"));
+        assertEquals(List.of(first, branch, contents), requests);
+        replies.put(contents, new Reply(200, file("hello\0world")));
+        assertThrows(IOException.class, () -> client().blob(REPO, "feature/one/docs/a.md"));
+    }
+
     /** What a read gave, in order. */
     private static final class Given implements ContentClient.Answers {
         private final List<ContentClient.Tree> trees = Collections.synchronizedList(new ArrayList<>());

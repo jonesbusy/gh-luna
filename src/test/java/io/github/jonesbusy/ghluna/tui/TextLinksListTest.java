@@ -51,7 +51,9 @@ class TextLinksListTest {
                 "jenkinsci/archetypes",
                 rows.getFirst().label(model.state().open().repo()));
         model.update(Command.MOVE_DOWN);
-        assertEquals(new Effect.OpenUrl(file), model.update(Command.OPEN));
+        assertEquals(new Effect.OpenUrl(file), model.update(Command.OPEN_BROWSER));
+        assertInstanceOf(Effect.ReadBlob.class, model.update(Command.OPEN));
+        assertEquals(new Effect.OpenUrl(file), model.update(Command.OPEN_BROWSER));
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.CLOSE_OVERLAY);
         model.update(Command.LINKED);
@@ -172,9 +174,11 @@ class TextLinksListTest {
 
     private static List<String> rows(AppModel model) {
         return list(model).rows().stream()
-                .map(row -> row.reference().repo().fullName() + "#"
-                        + row.reference().number() + " "
-                        + row.item().map(Linked::title).orElse("?"))
+                .map(row -> row.reference() == null
+                        ? row.label(GH_LUNA)
+                        : row.reference().repo().fullName() + "#"
+                                + row.reference().number() + " "
+                                + row.item().map(Linked::title).orElse("?"))
                 .toList();
     }
 
@@ -196,7 +200,11 @@ class TextLinksListTest {
                 resolve.references(),
                 "each once, in reading order, without the commit");
         assertEquals(
-                List.of("octocat/gh-luna#7 ?", "tamboui/tamboui#659 ?", "octocat/gh-luna#12 ?"),
+                List.of(
+                        "octocat/gh-luna#7 ?",
+                        "tamboui/tamboui#659 ?",
+                        "octocat/gh-luna#12 ?",
+                        "octocat/gh-luna@f14d7de"),
                 rows(model),
                 "the rows show at once, before GitHub answers");
         assertEquals(KeyMap.withCopyLink(KeyMap.LINKS_HINTS), AppView.hintsFor(model.state()));
@@ -207,7 +215,8 @@ class TextLinksListTest {
                 List.of(
                         "octocat/gh-luna#7 Crash on start",
                         "tamboui/tamboui#659 Wide characters in a table cell",
-                        "octocat/gh-luna#12 Open #12 references"),
+                        "octocat/gh-luna#12 Open #12 references",
+                        "octocat/gh-luna@f14d7de"),
                 rows(model),
                 "each row keeps its place");
         assertEquals(0, list(model).requestId());
@@ -238,6 +247,7 @@ class TextLinksListTest {
         AppModel model = onRelease(TEXT);
         model.onMentions(mentions(model.update(Command.LINKED)).requestId(), List.of(CRASH, WIDE_CELLS, TWELVE));
         model.update(Command.END);
+        model.update(Command.MOVE_UP);
 
         Effect.LoadPull load = assertInstanceOf(Effect.LoadPull.class, model.update(Command.OPEN));
 
@@ -278,7 +288,7 @@ class TextLinksListTest {
 
     @Test
     void aSingleLinkHereOpensAtOnce() {
-        AppModel model = onRelease("Fixes #7, again #7, and " + COMMIT + ".");
+        AppModel model = onRelease("Fixes #7, again #7.");
 
         Effect.ResolveReference resolve = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.LINKED));
 
@@ -300,7 +310,7 @@ class TextLinksListTest {
 
     @Test
     void aTextWithoutAnyIssueOrPullRequestSaysSo() throws IOException {
-        AppModel model = onRelease("Built from " + COMMIT + ".");
+        AppModel model = onRelease("Built from `f14d7de`.");
         assertFalse(AppView.hintsFor(model.state(), 200).contains(KeyMap.TEXT_LINKS_HINT));
 
         assertEquals(Effect.NONE, model.update(Command.LINKED));
@@ -310,7 +320,7 @@ class TextLinksListTest {
                 List.of(new KeyMap.Hint("esc", "close"), new KeyMap.Hint("q", "quit")),
                 AppView.hintsFor(model.state()));
         String frame = ScreensGoldenTest.frame(model, 80, 24);
-        assertTrue(frame.contains("No issue or pull request is linked here"), frame);
+        assertTrue(frame.contains("No GitHub links or mentions here"), frame);
         model.update(Command.CLOSE_OVERLAY);
         assertFalse(listShown(model));
         page(model);
@@ -390,7 +400,7 @@ class TextLinksListTest {
         model.onMentionsFailure(resolve.requestId(), "Bad credentials");
 
         assertEquals("Bad credentials", list(model).failure().orElseThrow());
-        assertEquals(3, list(model).rows().size());
+        assertEquals(4, list(model).rows().size());
         assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Cannot read the titles: Bad credentials"));
         assertEquals(new Effect.OpenUrl(SEVEN), model.update(Command.OPEN_BROWSER), "o opens the text's link");
         // Its kind unknown, the item is asked of GitHub as a link is
@@ -460,7 +470,7 @@ class TextLinksListTest {
 
         mentions(model.update(Command.LINKED));
 
-        assertEquals(3, list(model).rows().size());
+        assertEquals(4, list(model).rows().size());
         assertEquals("GHSA-abcd-efgh-ijkl", list(model).title());
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(
@@ -491,6 +501,7 @@ class TextLinksListTest {
         assertEquals("NOTES.md", list(model).title());
         model.onMentions(resolve.requestId(), List.of(CRASH));
         model.update(Command.END);
+        model.update(Command.MOVE_UP);
         Effect.ResolveReference open = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.OPEN));
         assertEquals(12, open.number());
         assertInstanceOf(Effect.LoadPull.class, model.onReference(open.requestId(), WorkItem.Kind.PULL_REQUEST));
@@ -517,7 +528,7 @@ class TextLinksListTest {
         mentions(model.update(Command.LINKED));
 
         TextLinks list = TextLinks.shown(model.state(), WIDE).orElseThrow();
-        assertEquals(3, list.rows().size());
+        assertEquals(4, list.rows().size());
         assertEquals(KeyMap.withCopyLink(KeyMap.LINKS_HINTS), AppView.hintsFor(model.state(), WIDE));
         model.update(Command.CLOSE_OVERLAY);
         assertTrue(model.state().open().work().readme().focused(), "the README keeps the keys");
