@@ -13,6 +13,8 @@ public enum RepoOperation {
     PULL("Pull"),
     /** Bring the local default branch up to its upstream without switching to it. */
     UPDATE_DEFAULT("Update default branch"),
+    /** Make the local default branch pull from a remote, when its configuration names none. */
+    TRACK_DEFAULT("Set where the default branch pulls from"),
     /** Update the fork's default branch from the upstream, on GitHub. */
     SYNC_FORK("Sync fork"),
     /** Make the checked-out branch match its upstream, dropping local changes and commits not pushed. */

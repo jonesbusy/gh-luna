@@ -6135,10 +6135,14 @@ public final class AppView {
     }
 
     /** Names the operation's outcome in plain words, and the exact change it will make. */
-    private static String proposal(AppState.OpenRepo open, RepoPlan plan, RepoOperation operation) {
+    private static String proposal(
+            AppState.OpenRepo open, RepoPlan plan, RepoOperation operation, Optional<String> login) {
         if (operation == RepoOperation.ADD_FORK_REMOTE) {
             return "Add and fetch " + open.repo().fullName() + " as remote "
                     + open.repo().owner() + "?";
+        }
+        if (operation == RepoOperation.TRACK_DEFAULT) {
+            return RepoPlan.trackDefault(open, login).map(RepoPlan.Offer::text).orElse(operation.label()) + "?";
         }
         if (operation == RepoOperation.STAR || operation == RepoOperation.UNSTAR) {
             return RepoPlan.starOffer(open)
@@ -8300,7 +8304,8 @@ public final class AppView {
                 }
             } else if (open.proposed().isPresent()) {
                 RepoOperation proposed = open.proposed().get();
-                question.add(questionLine(proposal(open, RepoPlan.of(open), proposed)));
+                question.add(questionLine(proposal(
+                        open, RepoPlan.of(open), proposed, state.picker().login())));
                 if (proposed == RepoOperation.ADD_FORK_REMOTE) {
                     question.add(line(
                             "Upstream: "
@@ -8309,6 +8314,9 @@ public final class AppView {
                                             .orElse("unknown"),
                             theme.label()));
                     question.add(line(open.root().resolve(open.repo().name()).toString(), theme.label()));
+                }
+                if (proposed == RepoOperation.TRACK_DEFAULT) {
+                    question.add(line("Only the clone's git config changes: no commit, no file.", theme.label()));
                 }
                 if (proposed == RepoOperation.RESET) {
                     question.add(line(RepoPlan.RESET_KEEPS, Style.EMPTY.fg(theme.warning())));
