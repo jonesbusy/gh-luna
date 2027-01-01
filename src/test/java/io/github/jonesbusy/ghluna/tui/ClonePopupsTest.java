@@ -644,4 +644,111 @@ class ClonePopupsTest {
         model.update(Command.CLOSE_OVERLAY);
         assertInstanceOf(RepoPopup.Tags.class, model.state().repoPopup().orElseThrow());
     }
+
+    private static final Remote PARENT = new Remote("upstream", "git@github.com:jenkins-infra/gh-luna.git");
+
+    private static GitStatus untracking(String branch, Remote... remotes) {
+        return remotes(new GitStatus(branch, Optional.empty(), 0, 0, 0, 0), Set.of(), remotes)
+                .withUntracking(Set.of("main"));
+    }
+
+    private static RepoInfo fork() {
+        return new RepoInfo.Details(
+                PullFixtures.GH_LUNA, true, Optional.of(new RepoRef("jenkins-infra", "gh-luna")), "main");
+    }
+
+    private static Optional<RepoOperation> proposed(AppModel model) {
+        return model.state().open().proposed();
+    }
+
+    @Test
+    void openingACloneWhoseDefaultBranchPullsFromNowhereOffersTheFork() {
+        AppModel model = CloneFixtures.insideAClone(untracking("main", PARENT, ORIGIN), fork());
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+
+        Effect.Run run = assertInstanceOf(Effect.Run.class, model.update(Command.OPEN));
+        assertEquals(RepoOperation.TRACK_DEFAULT, run.operation());
+        assertEquals(Optional.of("origin"), run.remote());
+        assertEquals("main", run.defaultBranch());
+    }
+
+    @Test
+    void theOnlyRemoteIsOfferedAlsoOnAnotherBranchAndWithoutAUser() {
+        AppModel model = CloneFixtures.insideAClone(untracking("feat/x", ORIGIN));
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+    }
+
+    @Test
+    void theUsersForkWinsOverTheRepositoryOnScreenOnceTheUserIsKnown() {
+        AppModel model = CloneFixtures.insideAClone(untracking("main", ORIGIN, FORK));
+        assertTrue(proposed(model).isEmpty(), "origin may be the parent");
+
+        model.onOwners(model.state().picker().requestId(), new RepoListing.Owners("me", "GH_TOKEN", List.of()));
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+        assertEquals(
+                Optional.of("me"),
+                assertInstanceOf(Effect.Run.class, model.update(Command.OPEN)).remote());
+    }
+
+    @Test
+    void escAnswersTheOfferForGoodWhileUAndShiftUStillRepair() {
+        AppModel model = CloneFixtures.insideAClone(untracking("main", ORIGIN));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(proposed(model).isEmpty());
+        model.onGitStatus(model.state().open().requestId(), untracking("main", ORIGIN));
+        assertTrue(proposed(model).isEmpty(), "a refresh does not ask again");
+
+        model.update(Command.UPDATE);
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.UPDATE_DEFAULT);
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+    }
+
+    @Test
+    void aTrackedDefaultBranchOrACloneWithoutARemoteIsLeftAlone() {
+        assertTrue(proposed(CloneFixtures.insideAClone(CloneFixtures.withOrigin(CloneFixtures.clean())))
+                .isEmpty());
+        assertTrue(proposed(CloneFixtures.insideAClone(untracking("main"))).isEmpty());
+    }
+
+    @Test
+    void removingTheRemoteTheDefaultBranchPullsFromOffersAnotherOnceThePopupCloses() {
+        GitStatus tracked = new GitStatus("main", Optional.of("upstream/main"), 0, 0, 0, 0);
+        AppModel model = CloneFixtures.insideAClone(untracking("main", PARENT, ORIGIN), fork());
+        model.update(Command.CLOSE_OVERLAY);
+        model.onGitStatus(model.state().open().requestId(), remotes(tracked, Set.of(), PARENT, ORIGIN));
+
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.REMOTES));
+        model.onRemotes(
+                read.requestId(),
+                List.of(
+                        new GitRemote("upstream", PARENT.url(), Optional.empty(), false),
+                        new GitRemote("origin", ORIGIN.url(), Optional.empty(), false)));
+        model.update(Command.DELETE);
+        Effect.ChangeClone change = assertInstanceOf(Effect.ChangeClone.class, model.update(Command.OPEN));
+        assertEquals(new CloneChange.RemoveRemote("upstream"), change.change());
+        model.onCloneChanged(change.requestId(), true, "Removed the remote upstream.");
+
+        model.onGitStatus(model.state().open().requestId(), untracking("main", ORIGIN));
+        assertTrue(proposed(model).isEmpty(), "the popup still takes the keys");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().repoPopup().isEmpty());
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model), "Esc answered the earlier offer only");
+    }
+
+    @Test
+    void aStatusReadBeforeTheRemotesChangedOffersNothing() {
+        AppModel model = CloneFixtures.insideAClone(untracking("main", PARENT, ORIGIN), fork());
+        model.update(Command.CLOSE_OVERLAY);
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.REMOTES));
+        model.onRemotes(read.requestId(), List.of(new GitRemote("origin", ORIGIN.url(), Optional.empty(), false)));
+        model.update(Command.CLOSE);
+        Effect.ChangeClone change = assertInstanceOf(Effect.ChangeClone.class, model.update(Command.OPEN));
+        model.onCloneChanged(change.requestId(), true, "Done.");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(proposed(model).isEmpty(), "its remotes may be gone");
+        model.onGitStatus(model.state().open().requestId(), untracking("main", ORIGIN));
+        assertEquals(Optional.of(RepoOperation.TRACK_DEFAULT), proposed(model));
+    }
 }

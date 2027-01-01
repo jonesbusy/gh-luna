@@ -480,6 +480,11 @@ When `c` finds the fork's parent at the clone destination, the suggested remote 
 HTTPS protocol and the fork owner's login as its name. If that name is taken, use `E` on the parent
 and `a` to choose a different name. To make the fork `origin` afterwards, rename the remotes with `e` there.
 
+## Where the default branch pulls from
+
+You do not need to edit `.git/config` for this: when `branch.<default>.remote` or `.merge` is missing, or names a remote
+that is gone, gh-luna offers to [set them](features.md#local-clones), to your fork when the clone has several remotes.
+
 ## Blocked remotes
 
 A block also prevents a push with lease after an amend or rebase.

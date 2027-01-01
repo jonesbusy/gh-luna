@@ -109,6 +109,11 @@ public record RepoPlan(
         if (git.detached()) {
             return switchTo(defaultBranch, git, sync, details.isPresent());
         }
+        if (git.upstream().isEmpty()
+                && untrackingDefault(open).filter(git.branch()::equals).isPresent()) {
+            return new RepoPlan(
+                    Optional.empty(), sync, Optional.of(git.branch() + " has no branch to pull from: u sets it"));
+        }
         // u brings in what was pushed to the branch you are on: U is the one that goes to the default branch
         RepoPlan current = updateCurrent(git.branch(), git, sync);
         if (!defaultBranch.equals(git.branch())) {
@@ -555,6 +560,57 @@ public record RepoPlan(
                 .filter(RepoInfo.Details.class::isInstance)
                 .map(info -> ((RepoInfo.Details) info).defaultBranch())
                 .filter(name -> !name.isBlank());
+    }
+
+    /**
+     * The remote the default branch should pull from: the only one, else the user's fork, else the repository on
+     * screen. Empty when the clone has no remote.
+     */
+    static Optional<String> pullRemote(AppState.OpenRepo open, Optional<String> login) {
+        List<GitHubRemotes.Remote> remotes = open.git().map(GitStatus::remotes).orElse(List.of());
+        if (remotes.size() == 1) {
+            return Optional.of(remotes.getFirst().name());
+        }
+        List<GitHubRemotes.Match> matches = GitHubRemotes.all(remotes);
+        List<GitHubRemotes.Match> own = matches.stream()
+                .filter(match ->
+                        login.filter(match.repo().owner()::equalsIgnoreCase).isPresent())
+                .toList();
+        return own.stream()
+                .filter(match -> match.repo().equals(open.repo()))
+                .findFirst()
+                .or(() -> own.stream().findFirst())
+                .map(match -> match.remote().name())
+                .or(() -> remoteOf(remotes, open.repo()))
+                .or(() -> remotes.stream().findFirst().map(GitHubRemotes.Remote::name));
+    }
+
+    /** Whether {@link #pullRemote} can tell the fork from its parent: not before GitHub said who is signed in. */
+    static boolean pullRemoteKnown(AppState.OpenRepo open, Optional<String> login) {
+        return login.isPresent()
+                || forkParent(open).isPresent()
+                || open.git().filter(git -> git.remotes().size() == 1).isPresent();
+    }
+
+    /** The default branch, when the clone has it and its git configuration does not say where it pulls from. */
+    private static Optional<String> untrackingDefault(AppState.OpenRepo open) {
+        return defaultBranch(open)
+                .filter(branch -> open.git()
+                        .filter(git ->
+                                !git.remotes().isEmpty() && git.untracking().contains(branch))
+                        .isPresent());
+    }
+
+    /** The repair of a default branch that pulls from nowhere. Changes in the clone do not matter: no file is touched. */
+    static Optional<Offer> trackDefault(AppState.OpenRepo open, Optional<String> login) {
+        if (open.path().isEmpty() || cloneGone(open)) {
+            return Optional.empty();
+        }
+        return untrackingDefault(open)
+                .flatMap(branch -> pullRemote(open, login)
+                        .map(remote -> new Offer(
+                                RepoOperation.TRACK_DEFAULT,
+                                branch + " has no branch to pull from. Make it pull from " + remote + "/" + branch)));
     }
 
     /** Why U cannot update the default branch now: empty when it can. Changes in the clone do not matter. */

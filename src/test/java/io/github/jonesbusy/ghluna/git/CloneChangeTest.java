@@ -14,6 +14,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -432,5 +433,89 @@ class CloneChangeTest {
         assertEquals("Pushed main to fork; it still tracks origin.", message);
         assertEquals(Optional.of("origin/main"), git.status(clone).upstream());
         assertEquals(1, git.status(clone).ahead(), "origin has not got it");
+    }
+
+    /** The clone of a user who added their fork beside the parent, whose main follows no remote. */
+    private Path anUntrackedMain() throws Exception {
+        Path clone = aClone();
+        run(dir, "clone", "--quiet", "--bare", "origin.git", "fork.git");
+        run(clone, "remote", "add", "fork", dir.resolve("fork.git").toString());
+        run(clone, "branch", "--unset-upstream", "main");
+        return clone;
+    }
+
+    @Test
+    void aBranchThatPullsFromNowhereIsFoundAndRepaired() throws Exception {
+        Path clone = anUntrackedMain();
+        assertEquals(Set.of("main"), git.untracking(clone));
+        String before = run(clone, "rev-parse", "HEAD");
+
+        // The fork was never fetched: the repair reads its branch first
+        assertEquals("main now pulls from fork/main.", git.track(clone, "fork", "main"));
+
+        assertEquals(Set.of(), git.untracking(clone));
+        assertEquals(Optional.of("fork/main"), git.status(clone).upstream());
+        assertEquals("fork", run(clone, "config", "branch.main.remote").strip());
+        assertEquals(
+                "refs/heads/main", run(clone, "config", "branch.main.merge").strip());
+        assertEquals(before, run(clone, "rev-parse", "HEAD"));
+    }
+
+    @Test
+    void removingTheRemoteABranchPullsFromLeavesItToRepair() throws Exception {
+        Path clone = anUntrackedMain();
+        git.track(clone, "fork", "main");
+        git.change(clone, new CloneChange.RemoveRemote("fork"));
+        assertEquals(Set.of("main"), git.untracking(clone));
+    }
+
+    @Test
+    void aBranchThatNamesAMissingRemoteIsToRepairButOneThatFollowsALocalBranchIsNot() throws Exception {
+        Path clone = aClone();
+        run(clone, "config", "branch.main.remote", "gone");
+        run(clone, "branch", "--track", "feat/x.y", "main");
+        assertEquals(Set.of("main"), git.untracking(clone));
+    }
+
+    @Test
+    void aRepairWorksOfflineAndRefusesARemoteWithoutTheBranch() throws Exception {
+        Path clone = anUntrackedMain();
+        run(clone, "remote", "set-url", "origin", dir.resolve("moved.git").toString());
+        assertEquals("main now pulls from origin/main.", git.track(clone, "origin", "main"));
+
+        run(clone, "branch", "only-here");
+        assertThrows(IOException.class, () -> git.track(clone, "fork", "only-here"));
+        assertThrows(IOException.class, () -> git.track(clone, "fork", "missing"));
+        assertThrows(IOException.class, () -> git.track(clone, "--all", "main"));
+        assertEquals(Set.of("only-here"), git.untracking(clone));
+    }
+
+    @Test
+    void aFetchReadsEveryRemoteWhenGitWouldNotKnowWhichOne() throws Exception {
+        Path clone = anUntrackedMain();
+        run(clone, "remote", "rename", "origin", "upstream");
+        git.fetch(clone);
+        assertTrue(
+                git.branches(clone).stream().anyMatch(branch -> branch.remotes().contains("fork")));
+
+        run(clone, "config", "branch.main.remote", "gone");
+        git.fetch(clone);
+    }
+
+    @Test
+    void aBranchTwoRemotesHaveIsCreatedFromThePreferredOne() throws Exception {
+        Path clone = anUntrackedMain();
+        run(clone, "fetch", "--quiet", "--all");
+        run(clone, "switch", "--quiet", "--create", "feat/x");
+        run(clone, "branch", "--delete", "--force", "main");
+        assertThrows(IOException.class, () -> git.switchTo(clone, "main"));
+
+        git.switchTo(clone, "main", Optional.of("fork"));
+        assertEquals(Optional.of("fork/main"), git.status(clone).upstream());
+
+        // One the clone has keeps what it tracks
+        git.switchTo(clone, "feat/x", Optional.of("fork"));
+        git.switchTo(clone, "main", Optional.of("origin"));
+        assertEquals(Optional.of("fork/main"), git.status(clone).upstream());
     }
 }

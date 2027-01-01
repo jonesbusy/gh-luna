@@ -50,7 +50,7 @@ confirm it.
   alert (or every alert marked with `space` or `Ctrl+A`) with GitHub's reason for its kind and an optional comment, or
   reopens a dismissed or resolved one, each after a
   confirmation that names it; the only changes the popup makes.
-- **Repositories:** local clones merged with every repository your token can reach. Clone, add a fork to an existing upstream checkout, update, switch branch,
+- **Repositories:** local clones merged with every repository your token can reach. Clone, add a fork to an existing upstream checkout, repair a default branch that pulls from nowhere, update, switch branch,
   fork and sync, with a file viewer that hands a file to your editor (`e`) and the diff of your local changes (`v`).
   Read the commit history of any branch on GitHub (`l`, then `b` to pick the branch, with how far each is ahead of and
   behind the default branch), cloned or not, with its tags and a graph of its branches and merges (`g` hides it), searched by message or tag (`/`), or, in a

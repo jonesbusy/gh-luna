@@ -281,7 +281,83 @@ public class Git {
      * the last fetch are pruned, so a local branch that tracked one reads as gone.
      */
     public void fetch(Path repository) throws IOException {
-        run(repository, List.of("fetch", "--quiet", "--prune", "--no-recurse-submodules"), NETWORK_TIMEOUT);
+        List<String> arguments = new ArrayList<>(List.of("fetch", "--quiet", "--prune", "--no-recurse-submodules"));
+        if (!fetchesByDefault(repository)) {
+            arguments.add("--all");
+        }
+        run(repository, arguments, NETWORK_TIMEOUT);
+    }
+
+    /**
+     * Whether a fetch without a remote finds one: the remote of the checked-out branch, else the only remote, else
+     * {@code origin}. Git fails when that remote is not there.
+     */
+    private boolean fetchesByDefault(Path repository) throws IOException {
+        List<String> remotes = remotes(repository).stream().map(GitRemote::name).toList();
+        String tracked = checkedOut(repository)
+                .map(branch -> config(repository, "branch." + branch + ".remote"))
+                .orElse("");
+        return remotes.isEmpty()
+                || (tracked.isEmpty()
+                        ? remotes.size() == 1 || remotes.contains("origin")
+                        : remotes.contains(tracked) || !GitRemote.validName(tracked));
+    }
+
+    /**
+     * The local branches whose configuration names no remote branch to pull from: none was ever set, or its remote is
+     * gone. One that follows an address or another local branch was set that way, and is left out.
+     */
+    public Set<String> untracking(Path repository) throws IOException {
+        Set<String> remotes = remotes(repository).stream().map(GitRemote::name).collect(Collectors.toSet());
+        Map<String, String> settings = new HashMap<>();
+        List<String> lines;
+        try {
+            lines = run(repository, List.of("config", "--get-regexp", "^branch\\..*\\.(remote|merge)$"));
+        } catch (IOException none) {
+            // git config exits 1 when nothing matches: no branch tracks anything
+            lines = List.of();
+        }
+        for (String line : lines) {
+            int space = line.indexOf(' ');
+            if (space > 0) {
+                settings.put(line.substring(0, space), line.substring(space + 1).strip());
+            }
+        }
+        Set<String> found = new HashSet<>();
+        for (String ref : run(repository, List.of("for-each-ref", "--format=%(refname)", "refs/heads"))) {
+            String branch = ref.substring("refs/heads/".length());
+            String remote = settings.getOrDefault("branch." + branch + ".remote", "");
+            boolean named = remotes.contains(remote) || !remote.isEmpty() && !GitRemote.validName(remote);
+            if (!named
+                    || settings.getOrDefault("branch." + branch + ".merge", "").isEmpty()) {
+                found.add(branch);
+            }
+        }
+        return found;
+    }
+
+    /** Makes the local {@code branch} pull from the branch of the same name on {@code remote}. Moves no commit. */
+    public String track(Path repository, String remote, String branch) throws IOException {
+        requireRemote(remote);
+        requireBranch(branch);
+        String local = "refs/heads/" + branch;
+        String tracked = "refs/remotes/" + remote + "/" + branch;
+        if (commit(repository, local).isEmpty()) {
+            throw new IOException("No local branch " + branch);
+        }
+        try {
+            run(
+                    repository,
+                    List.of("fetch", "--quiet", "--no-recurse-submodules", remote, "+" + local + ":" + tracked),
+                    NETWORK_TIMEOUT);
+        } catch (IOException unreachable) {
+            // Offline, the branch as last fetched is enough to follow it
+            if (commit(repository, tracked).isEmpty()) {
+                throw unreachable;
+            }
+        }
+        run(repository, List.of("branch", "--quiet", "--set-upstream-to=" + tracked, "--", branch));
+        return branch + " now pulls from " + remote + "/" + branch + ".";
     }
 
     // Stashes, remotes and worktrees
@@ -737,6 +813,23 @@ public class Git {
         // Quiet: the changes git lists after a switch would have it look inside each submodule
         run(repository, List.of("switch", "--quiet", "--", branch), HOOKS_TIMEOUT);
         return "Switched to " + branch + ".";
+    }
+
+    /**
+     * The same, but a branch the clone lacks is created from the one on {@code preferred} when it is there: git refuses
+     * a bare name that two remotes have.
+     */
+    public String switchTo(Path repository, String branch, Optional<String> preferred) throws IOException {
+        requireBranch(branch);
+        if (preferred.isPresent() && commit(repository, "refs/heads/" + branch).isEmpty()) {
+            requireRemote(preferred.get());
+            String tracked = "refs/remotes/" + preferred.get() + "/" + branch;
+            if (commit(repository, tracked).isPresent()) {
+                run(repository, List.of("switch", "--quiet", "--create", branch, "--track", tracked), HOOKS_TIMEOUT);
+                return "Switched to " + branch + ".";
+            }
+        }
+        return switchTo(repository, branch);
     }
 
     /** The branch of a pull request made by {@link #checkOut}, by its name. */

@@ -1292,6 +1292,15 @@ class ScreensGoldenTest {
     }
 
     @Test
+    void trackDefaultBranch80x24() throws IOException {
+        AppModel model =
+                CloneFixtures.insideAClone(CloneFixtures.withOrigin(new GitStatus("main", Optional.empty(), 0, 0, 0, 0))
+                        .withUntracking(Set.of("main")));
+        assertGolden("track-default-80x24.txt", model, 80, 24);
+        assertSmall(model);
+    }
+
+    @Test
     void worktrees80x24() throws IOException {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         AppModel.Effect.ReadClone read = (AppModel.Effect.ReadClone) model.update(Command.WORKTREES);

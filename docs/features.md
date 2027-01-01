@@ -605,6 +605,15 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   untracked files stay. When the upstream tracks a path that is an untracked or ignored file in the clone, or a path
   under such a file or an untracked link, the reset is refused and names it. A switch waits until no tracked file is changed; untracked files may stay, and git refuses the
   switch when one is in the way. `u` on a branch that is already up to date says so as information, not as an error.
+- **Default branch without a remote to pull from:** when the clone's git configuration does not say where the default
+  branch pulls from (never set, or its remote was removed), gh-luna offers to set it when the repository opens, and
+  again once you close the remotes (`E`) after a change there. It picks the only remote, or your fork when there are
+  several, else the remote of the repository on screen. `Enter` fetches that branch and makes yours track it
+  (`git branch --set-upstream-to`): no commit and no file changes, and nothing is pushed. After `Esc` it does not ask
+  again until the remotes change or gh-luna restarts, but `u` on the default branch, or `U` anywhere, still offers it.
+  A default branch that already pulls from a remote, the parent included, is left as it is. A switch to a branch the
+  clone lacks and several remotes have takes it from that same remote, and when git would not know which remote to
+  fetch, every one is fetched.
 - **Discard changes** with `Delete` on a file or folder in the overview. Review the list with ↑ and ↓.
   `Enter` restores tracked files from HEAD, including staged changes and original names, and deletes staged new
   and untracked files. This cannot be undone. Finish or abort a merge before discarding conflicted files.
@@ -2145,7 +2154,7 @@ The full list of writes:
   amend the last commit (`git commit --amend`), push the branch (to the remote you pick when there are several),
   replace a rewritten branch on its upstream (`git push --force-with-lease` with the reviewed remote tip),
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
-  it, rename a remote (`git remote rename`), remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
+  it, rename a remote (`git remote rename`), remove a remote, set the remote branch the default branch pulls from (`git branch --set-upstream-to`), block or unblock pushes to a remote (in the clone's `.git/config`, see
   [blocked remotes](configuration.md#blocked-remotes)), add a worktree in [gh-luna's own folder](configuration.md#worktrees) (with a new branch when the
   name has none), remove worktrees with their uncommitted changes (`git worktree remove --force`), prune worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote

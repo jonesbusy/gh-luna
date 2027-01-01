@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ Local clone ─────────────────────────────────────────────────────────────────╮
+│ Path      /work/gh-luna                                                      │
+│ Branch    main, no upstream branch                                           │
+│ Changes   none                                                               │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ GitHub ──────────────────────────────────────────────── watch asking GitHub ─╮
+│ Fork      not a fork                                                         │
+│ Defaul╭ Confirm ─────────────────────────────────────────────────────╮       │
+│ Topics│ ? main has no branch to pull from. Make it pull from         │       │
+│ Commit│ origin/main?                                                 │       │
+│ Top   │ Only the clone's git config changes: no commit, no file.     │       │
+╰───────│                                                              │───────╯
+╭ Files │  enter  confirm    esc  cancel                               │───────╮
+│ ▶ src/╰──────────────────────────────────────────────────────────────╯       │
+│ README.md                                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ main has no branch to pull from: u sets it
+  enter  confirm  esc  cancel  q  quit                                  ✓ 13:00

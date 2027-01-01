@@ -1426,6 +1426,12 @@ public final class AppModel {
     /** The branch picker a deletion closed, until the picker comes back after it with the pull requests it found. */
     private Optional<RepoPopup.Branches> deletedFrom = Optional.empty();
 
+    /** The clones whose default branch was offered a remote to pull from: Esc is an answer until their remotes change. */
+    private final Set<Path> trackingAsked = new HashSet<>();
+
+    /** Whether the remotes changed since the status on screen was read: it may name one that is gone. */
+    private boolean remotesChanged;
+
     /** Ids for repository loads and operations. Shared by all of them, so a result never matches a newer request. */
     private long sequence;
 
@@ -1807,6 +1813,7 @@ public final class AppModel {
         if (state.onAgents() && !place().equals(before)) {
             agents.shownAgain();
         }
+        offerTracking();
         return withCommitsShown(withFeedShown(before.screen(), home, effect));
     }
 
@@ -7524,6 +7531,7 @@ public final class AppModel {
             PickerState found = picker.withOwners(owners);
             setPicker(found.withContext(
                     found.context().withCursor(Math.max(0, found.options().indexOf(chosen)))));
+            offerTracking();
         }
     }
 
@@ -7544,6 +7552,7 @@ public final class AppModel {
                 agents.cloudAccount(Optional.of(found.login()));
             }
             answerList(current -> current.withRemote(listing));
+            offerTracking();
         }
     }
 
@@ -9568,6 +9577,11 @@ public final class AppModel {
             return Effect.NONE;
         }
         OpenRepo open = state.open();
+        if (untracking(open)
+                && (RepoPlan.onDefaultBranch(open)
+                        || open.git().filter(GitStatus::detached).isPresent())) {
+            return propose(RepoOperation.TRACK_DEFAULT);
+        }
         RepoPlan plan = RepoPlan.of(open);
         if (plan.update().isPresent()) {
             return propose(plan.update().get().operation());
@@ -9589,6 +9603,9 @@ public final class AppModel {
             return Effect.NONE;
         }
         OpenRepo open = state.open();
+        if (untracking(open)) {
+            return propose(RepoOperation.TRACK_DEFAULT);
+        }
         Optional<String> defaultBranch = RepoPlan.defaultBranch(open);
         if (defaultBranch.isPresent()
                 && open.git()
@@ -9655,6 +9672,40 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    private boolean untracking(OpenRepo open) {
+        return RepoPlan.trackDefault(open, state.picker().login()).isPresent();
+    }
+
+    /**
+     * Asks once per clone, and again after a change of its remotes, to give the default branch a remote to pull from.
+     * Waits until nothing else takes the keys on the overview.
+     */
+    private void offerTracking() {
+        if (profiles.page != null
+                || state.screen() != Screen.REPOSITORY
+                || !onOverview()
+                || state.helpVisible()
+                || state.quitAsked()
+                || state.filtering()
+                || state.doctor().isPresent()
+                || agents.state().popup().isPresent()
+                || remotesChanged) {
+            return;
+        }
+        OpenRepo open = state.open();
+        if (open.path().isEmpty()
+                || trackingAsked.contains(open.path().get())
+                || open.running().isPresent()
+                || open.proposed().isPresent()
+                || open.work().popup().isPresent()
+                || !RepoPlan.pullRemoteKnown(open, state.picker().login())
+                || !untracking(open)) {
+            return;
+        }
+        trackingAsked.add(open.path().get());
+        setOpen(open.withProposed(Optional.of(RepoOperation.TRACK_DEFAULT)));
+    }
+
     void onUpstreamClone(long id, RepoRef parent) {
         if (!isCurrentAction(id) || state.open().running().orElse(null) != RepoOperation.CLONE) {
             return;
@@ -9698,7 +9749,12 @@ public final class AppModel {
                 .filter(RepoInfo.Details.class::isInstance)
                 .map(info -> ((RepoInfo.Details) info).defaultBranch())
                 .orElse("");
-        Optional<String> remote = operation == RepoOperation.PUSH ? RepoPlan.chosenRemote(open) : Optional.empty();
+        Optional<String> remote = switch (operation) {
+            case PUSH -> RepoPlan.chosenRemote(open);
+            case TRACK_DEFAULT, SWITCH_AND_UPDATE, SWITCH_BRANCH ->
+                RepoPlan.pullRemote(open, state.picker().login());
+            default -> Optional.empty();
+        };
         return new Effect.Run(
                 id,
                 operation,
@@ -10489,6 +10545,10 @@ public final class AppModel {
             case RepoPopup.Remotes _ -> Effect.CloneList.REMOTES;
             default -> Effect.CloneList.WORKTREES;
         };
+        if (kind == Effect.CloneList.REMOTES) {
+            remotesChanged = true;
+            state.open().path().ifPresent(trackingAsked::remove);
+        }
         RepoPopup current = popup.get();
         if (current instanceof RepoPopup.Worktrees worktrees) {
             current = worktrees.withProgress(Optional.empty());
@@ -15529,8 +15589,13 @@ public final class AppModel {
     private static final int SHIFT = 8;
 
     /** Empty when the operation is allowed now, otherwise the reason in words. */
-    private static Optional<String> refusal(OpenRepo open, RepoOperation operation) {
+    private Optional<String> refusal(OpenRepo open, RepoOperation operation) {
         RepoPlan plan = RepoPlan.of(open);
+        if (operation == RepoOperation.TRACK_DEFAULT) {
+            return untracking(open)
+                    ? Optional.empty()
+                    : Optional.of("The default branch already has a branch to pull from");
+        }
         if (operation == RepoOperation.ADD_FORK_REMOTE) {
             return open.path().isEmpty() && RepoPlan.forkParent(open).isPresent()
                     ? Optional.empty()
@@ -15666,6 +15731,7 @@ public final class AppModel {
                                 Optional.of(DiscussionScreen.linked(id, number).focusing(pending.focus())))));
                 return new Effect.LoadDiscussion(id, open.repo(), number);
             }
+            offerTracking();
         }
         return Effect.NONE;
     }
@@ -15707,6 +15773,8 @@ public final class AppModel {
             if (state.open().work().popup().orElse(null) instanceof RepoPopup.Stashes stashes) {
                 setRepoPopup(stashes.withChanges(status.changed() + status.untracked()));
             }
+            remotesChanged = false;
+            offerTracking();
         }
     }
 

@@ -1631,8 +1631,10 @@ public final class GhLunaApp extends ToolkitApp {
     /** The clone's git status, and the files it says are deleted; empty when git could not tell. */
     private Optional<List<String>> readStatus(long requestId, Path path) {
         try {
-            GitStatus status =
-                    git.status(path).withRemotes(finder.remotes().read(path)).withBlocked(blockedRemotes(path));
+            GitStatus status = git.status(path)
+                    .withRemotes(finder.remotes().read(path))
+                    .withBlocked(blockedRemotes(path))
+                    .withUntracking(hint(() -> git.untracking(path), Set.of()));
             post(() -> model.onGitStatus(requestId, status));
             return Optional.of(status.deleted());
         } catch (IOException | RuntimeException failure) {
@@ -1833,13 +1835,13 @@ public final class GhLunaApp extends ToolkitApp {
             case CLONE, ADD_FORK_REMOTE -> throw new IllegalStateException("A clone answers with its folder");
             case UPDATE, PULL -> git.pull(clone(operation));
             case SWITCH_AND_UPDATE -> {
-                git.switchTo(clone(operation), operation.defaultBranch());
+                git.switchTo(clone(operation), operation.defaultBranch(), operation.remote());
                 yield "On " + operation.defaultBranch() + ". " + git.pull(clone(operation));
             }
             case RESET -> git.reset(clone(operation), operation.confirmed());
             case SWITCH_BRANCH -> {
                 String branch = operation.branch().orElseThrow();
-                git.switchTo(clone(operation), branch);
+                git.switchTo(clone(operation), branch, operation.remote());
                 // A local branch without an upstream has nothing to pull from: the switch alone is the change
                 yield "On " + branch + ". "
                         + (git.hasUpstream(clone(operation))
@@ -1848,6 +1850,8 @@ public final class GhLunaApp extends ToolkitApp {
             }
             case CREATE_BRANCH ->
                 git.createBranch(clone(operation), operation.branch().orElseThrow());
+            case TRACK_DEFAULT ->
+                git.track(clone(operation), operation.remote().orElseThrow(), operation.defaultBranch());
             case UPDATE_DEFAULT -> git.updateBranch(clone(operation), operation.defaultBranch());
             case DELETE_BRANCH ->
                 git.deleteBranches(

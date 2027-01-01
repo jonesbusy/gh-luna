@@ -22,6 +22,7 @@ import java.util.Set;
  * @param pull the pull request the checked-out branch was made for, which has no branch to push to
  * @param remotes the clone's remotes, empty until they are read
  * @param blocked the names of the remotes gh-luna blocked against pushes
+ * @param untracking the local branches whose configuration names no remote branch to pull from
  */
 public record GitStatus(
         String branch,
@@ -34,7 +35,8 @@ public record GitStatus(
         Map<String, String> origins,
         Optional<Integer> pull,
         List<Remote> remotes,
-        Set<String> blocked) {
+        Set<String> blocked,
+        Set<String> untracking) {
 
     /** Branch name git prints for a detached HEAD. */
     public static final String DETACHED = "(detached)";
@@ -46,6 +48,7 @@ public record GitStatus(
         pull = pull == null ? Optional.empty() : pull;
         remotes = remotes == null ? List.of() : List.copyOf(remotes);
         blocked = blocked == null ? Set.of() : Set.copyOf(blocked);
+        untracking = untracking == null ? Set.of() : Set.copyOf(untracking);
     }
 
     public GitStatus(
@@ -59,7 +62,7 @@ public record GitStatus(
             Map<String, String> origins,
             Optional<Integer> pull,
             List<Remote> remotes) {
-        this(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, Set.of());
+        this(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, Set.of(), Set.of());
     }
 
     public GitStatus(
@@ -91,15 +94,33 @@ public record GitStatus(
 
     public GitStatus withPull(Optional<Integer> value) {
         return new GitStatus(
-                branch, upstream, ahead, behind, changed, untracked, files, origins, value, remotes, blocked);
+                branch,
+                upstream,
+                ahead,
+                behind,
+                changed,
+                untracked,
+                files,
+                origins,
+                value,
+                remotes,
+                blocked,
+                untracking);
     }
 
     public GitStatus withRemotes(List<Remote> value) {
-        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, value, blocked);
+        return new GitStatus(
+                branch, upstream, ahead, behind, changed, untracked, files, origins, pull, value, blocked, untracking);
     }
 
     public GitStatus withBlocked(Set<String> value) {
-        return new GitStatus(branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, value);
+        return new GitStatus(
+                branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, value, untracking);
+    }
+
+    public GitStatus withUntracking(Set<String> value) {
+        return new GitStatus(
+                branch, upstream, ahead, behind, changed, untracked, files, origins, pull, remotes, blocked, value);
     }
 
     /** The remote the checked-out branch tracks, from its upstream's name, when it has one. */
