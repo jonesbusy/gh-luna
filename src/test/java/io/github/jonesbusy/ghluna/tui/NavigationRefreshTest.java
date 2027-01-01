@@ -80,6 +80,97 @@ class NavigationRefreshTest {
         text.codePoints().forEach(c -> model.update(new Action.Type(c)));
     }
 
+    // Search
+
+    @Test
+    void aPullRequestClosedFromTheSearchShowsClosedThere() {
+        AppModel model = searched();
+        long read = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(read, PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.CLOSE);
+        Effect.RunPull close = Effects.find(model.update(Command.OPEN), Effect.RunPull.class);
+        assertEquals(PullOperation.CLOSE, close.operation());
+        model.onPullActionDone(new PullActionResult(close.requestId(), PullOperation.CLOSE, 42, true, "Closed"));
+        while (model.state().screen() == Screen.REPOSITORY) {
+            model.update(Command.CLOSE_OVERLAY);
+        }
+        assertEquals(Screen.SEARCH, model.state().screen());
+        assertEquals(
+                List.of(WorkItem.State.CLOSED, WorkItem.State.OPEN),
+                model.state().search().rows().stream().map(WorkItem::state).toList());
+    }
+
+    @Test
+    void theSearchFollowsTheLabelsReadWithThePullRequest() {
+        AppModel model = searched();
+        long read = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullHead(read, PullFixtures.labelled("bug"));
+        assertEquals(List.of("bug"), model.state().search().rows().getFirst().labels());
+    }
+
+    @Test
+    void refreshingTheSearchKeepsTheRowsThePagesAndTheCursor() {
+        AppModel model = home();
+        model.update(Command.NEXT_TAB);
+        Effect.GlobalQuery query = GlobalSearchTest.submit(model, "is:pr");
+        model.onGlobalSearch(
+                query.requestId(), new Items.Ready(List.of(PullFixtures.item(42)), Optional.empty(), true));
+        Effect.GlobalQuery more = assertInstanceOf(Effect.GlobalQuery.class, model.update(Command.MOVE_DOWN));
+        model.onGlobalSearch(
+                more.requestId(),
+                new Items.Ready(
+                        List.of(PullFixtures.item(43)), Optional.empty(), false, 2, false, OptionalInt.empty()));
+        model.update(Command.END);
+        assertEquals(43, model.state().search().selected().orElseThrow().number());
+
+        Effect.GlobalQuery again = assertInstanceOf(Effect.GlobalQuery.class, model.update(Command.REFRESH));
+        assertEquals(1, again.page());
+        assertEquals(2, again.pages());
+        assertEquals(2, model.state().search().rows().size());
+        assertEquals(Effect.NONE, model.update(Command.REFRESH), "the read runs already");
+        model.onGlobalSearch(
+                again.requestId(),
+                new Items.Ready(List.of(PullFixtures.item(44), PullFixtures.item(43), PullFixtures.item(42))));
+        assertEquals(43, model.state().search().selected().orElseThrow().number());
+    }
+
+    @Test
+    void aFailedRefreshKeepsTheResultsAndSaysWhy() {
+        AppModel model = searched();
+        Effect.GlobalQuery again = assertInstanceOf(Effect.GlobalQuery.class, model.update(Command.REFRESH));
+        model.onGlobalSearch(again.requestId(), new Items.Failed("No network"));
+        assertEquals(2, model.state().search().rows().size());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 16).contains("No network"));
+    }
+
+    @Test
+    void theSearchSaysWhatACopyDid() {
+        AppModel model = searched();
+        model.onCopied(new Note(true, "Link copied"));
+        assertTrue(ScreensGoldenTest.frame(model, 80, 16).contains("Link copied"));
+        model.update(Command.MOVE_DOWN);
+        assertFalse(ScreensGoldenTest.frame(model, 80, 16).contains("Link copied"));
+    }
+
+    @Test
+    void aResultDoesNotOpenOverAChangeThatRuns() {
+        AppModel model = searched();
+        long read = PullFixtures.openedPull(model.update(Command.OPEN));
+        model.onPullDetail(read, PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.CLOSE);
+        Effect.RunPull close = Effects.find(model.update(Command.OPEN), Effect.RunPull.class);
+        model.update(Command.CLOSE_OVERLAY);
+        if (model.state().screen() == Screen.SEARCH) {
+            model.update(Command.MOVE_DOWN);
+            assertEquals(Effect.NONE, model.update(Command.OPEN));
+            assertEquals(Screen.SEARCH, model.state().screen());
+            assertTrue(model.state().search().note().isPresent());
+        }
+        model.onPullActionDone(new PullActionResult(close.requestId(), PullOperation.CLOSE, 42, true, "Closed"));
+        assertEquals(
+                WorkItem.State.CLOSED, model.state().search().rows().getFirst().state());
+    }
+
     // Force push
 
     @Test

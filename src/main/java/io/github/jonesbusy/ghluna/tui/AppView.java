@@ -3584,7 +3584,8 @@ public final class AppView {
         } else if (search.results() instanceof Items.Ready ready) {
             count = ready.items().size()
                     + (ready.total().isPresent() ? " of " + ready.total().getAsInt() : "");
-            if (search.requestId() != 0) lines.add(pending("Loading more results"));
+            if (search.note().isPresent()) lines.add(noteLine(search.note().get()));
+            else if (search.loading()) lines.add(pending(search.growing() ? "Loading more results" : "Refreshing"));
             else ready.notice().ifPresent(message -> lines.add(failure(message)));
             if (ready.items().isEmpty()) lines.add(line("No matches", theme.label()));
             int room = Math.max(1, bodyRows - TILE_ROWS - lines.size());

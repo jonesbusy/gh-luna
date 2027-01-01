@@ -713,7 +713,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadMoreWork load -> background("gh-luna-more-work", () -> loadMoreWork(load));
             case AppModel.Effect.GlobalQuery query ->
                 background("gh-luna-search", () -> {
-                    Items answer = findWork(query.terms(), query.page(), 1);
+                    Items answer = findWork(query.terms(), query.page(), query.pages());
                     post(() -> model.onGlobalSearch(query.requestId(), answer));
                 });
             case AppModel.Effect.SearchWork search -> background("gh-luna-search", () -> searchWork(search));

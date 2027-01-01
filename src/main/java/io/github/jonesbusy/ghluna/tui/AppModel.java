@@ -1130,7 +1130,7 @@ public final class AppModel {
          */
         record LoadInbox(long requestId, boolean unreadOnly) implements Effect {}
 
-        record GlobalQuery(long requestId, String terms, int page) implements Effect {}
+        record GlobalQuery(long requestId, String terms, int page, int pages) implements Effect {}
 
         /**
          * The activity feed, reported through {@link #onFeed}, {@link #onFeedUnchanged}, {@link #onFeedFailure} or
@@ -1990,6 +1990,7 @@ public final class AppModel {
                             open.work().withBulk(open.work().bulk().withNote(Optional.empty()))));
                 }
             }
+            case SEARCH -> state = state.withSearch(state.search().withNote(Optional.empty()));
             case PICKER, PROFILE, AGENTS -> {}
         }
     }
@@ -4465,17 +4466,18 @@ public final class AppModel {
                                 + state.open().repo().fullName()));
         // GitHub took it off every item: the dashboard, read once, would show it until a refresh
         RepoRef repo = state.open().repo();
-        setDashboard(state.dashboard()
-                .withRelabelled(item ->
-                        item.repo().equals(repo) && item.labels().stream().anyMatch(name::equalsIgnoreCase)
-                                ? item.withShown(
-                                        item.title(),
-                                        item.draft(),
-                                        item.labels().stream()
-                                                .filter(label -> !label.equalsIgnoreCase(name))
-                                                .toList(),
-                                        item.labelColors())
-                                : item));
+        UnaryOperator<WorkItem> unlabelled =
+                item -> item.repo().equals(repo) && item.labels().stream().anyMatch(name::equalsIgnoreCase)
+                        ? item.withShown(
+                                item.title(),
+                                item.draft(),
+                                item.labels().stream()
+                                        .filter(label -> !label.equalsIgnoreCase(name))
+                                        .toList(),
+                                item.labelColors())
+                        : item;
+        setDashboard(state.dashboard().withRelabelled(unlabelled));
+        showInSearch(unlabelled);
         Effect item = !onItem
                 ? Effect.NONE
                 : issueOpen()
@@ -7622,6 +7624,7 @@ public final class AppModel {
     private void showDecisions(Items items) {
         if (items instanceof Items.Ready ready) {
             setDashboard(state.dashboard().withDecisions(ready.items()));
+            showInSearch(Dashboard.decided(ready.items()));
         }
     }
 
@@ -8409,6 +8412,8 @@ public final class AppModel {
             setInbox(inbox.withTriage(inbox.triage().withNote(Optional.of(note))));
         } else if (state.screen() == Screen.FEED) {
             setFeed(state.feed().withNote(Optional.of(note)));
+        } else if (state.screen() == Screen.SEARCH) {
+            state = state.withSearch(state.search().withNote(Optional.of(note)));
         } else if (state.screen() == Screen.REPOSITORY && state.open().work().detailOpen()) {
             updateDetail(detail -> detail.withNote(Optional.of(note)));
         } else if (state.agentsTab().isPresent()) {
@@ -8961,12 +8966,31 @@ public final class AppModel {
     public Effect onBulkDone(BulkResult result, List<String> labels) {
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
+            bulkInSearch(result, labels);
             return withOpenItem(onDashboardBulkDone(result, labels), result);
         }
         if (state.open() != null && runs(state.open().work().bulk(), result)) {
+            bulkInSearch(result, labels);
             return withOpenItem(onRepoBulkDone(result, labels), result);
         }
         return Effect.NONE;
+    }
+
+    /** What a bulk change made of the search results; the assignments go through {@link #showAssignment}. */
+    private void bulkInSearch(BulkResult result, List<String> labels) {
+        Predicate<WorkItem> changed = item -> result.succeeded(item.repo(), item.number());
+        PullOperation operation = result.operation();
+        if (operation == PullOperation.RELABEL) {
+            showInSearch(relabelled(result, labels));
+        } else if (operation == PullOperation.REASSIGN) {
+            showInSearch(reassigned(result, labels));
+        } else if (isDraftChange(operation)) {
+            showInSearch(redrafted(result));
+        } else if (operation == PullOperation.REOPEN) {
+            showInSearch(changed, item -> item.withState(WorkItem.State.OPEN));
+        } else if (leavesTheLists(operation)) {
+            showInSearch(changed, item -> item.withState(closedBy(operation)));
+        }
     }
 
     /** An item opened while the change ran on it was maybe read before its turn came: it is read again. */
@@ -9036,6 +9060,7 @@ public final class AppModel {
         }
         UnaryOperator<WorkItem> change = selfAssigned(changed, login.get(), operation == PullOperation.ASSIGN);
         setDashboard(state.dashboard().withRelabelled(change));
+        showInSearch(change);
         if (state.open() != null) {
             RepoWork work = state.open().work();
             setOpen(state.open()
@@ -9136,10 +9161,10 @@ public final class AppModel {
     /** The lists after the item on screen was closed or merged from it. */
     private void shutInLists(int number, PullOperation operation) {
         OpenRepo open = state.open();
-        setOpen(open.withWork(shutIn(
-                open.work(),
-                item -> item.number() != number || !item.repo().equals(open.repo()),
-                closedBy(operation))));
+        Predicate<WorkItem> shut =
+                item -> item.number() == number && item.repo().equals(open.repo());
+        setOpen(open.withWork(shutIn(open.work(), shut.negate(), closedBy(operation))));
+        showInSearch(shut, item -> item.withState(closedBy(operation)));
     }
 
     private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
@@ -9262,7 +9287,7 @@ public final class AppModel {
             case AGENTS -> agents.checkAgents();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
             case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
-            case SEARCH -> submitSearch(false);
+            case SEARCH -> state.search().loading() ? Effect.NONE : readSearch(false);
             case FEED -> state.feed().loading() ? Effect.NONE : loadFeed();
             case REPOSITORY -> {
                 if (isBusy(state.open())) {
@@ -16172,8 +16197,10 @@ public final class AppModel {
                 item -> merge.pulls().contains(item.number()) && item.repo().equals(merge.repo());
         if (merge.status() == AsyncMerge.Status.MERGED) {
             setDashboard(state.dashboard().withoutItems(taken));
+            showInSearch(taken, item -> item.withState(WorkItem.State.MERGED));
         }
-        if (!state.open().repo().equals(merge.repo())) {
+        // The repositories of a profile's owner replace the open repository with none
+        if (state.open() == null || !state.open().repo().equals(merge.repo())) {
             return Effect.NONE;
         }
         return switch (merge.status()) {
@@ -16494,9 +16521,10 @@ public final class AppModel {
             movedOnDashboard(read.repo(), item.number(), before.assignees(), item.assignees());
             askedOnDashboard(read.repo(), item.number(), before.reviewRequests(), reviewRequests);
         });
-        setDashboard(state.dashboard()
-                .withRelabelled(row ->
-                        row.number() == item.number() && row.repo().equals(read.repo()) ? shown.apply(row) : row));
+        Predicate<WorkItem> same =
+                row -> row.number() == item.number() && row.repo().equals(read.repo());
+        setDashboard(state.dashboard().withRelabelled(row -> same.test(row) ? shown.apply(row) : row));
+        showInSearch(same, row -> shown.apply(row).withState(now));
     }
 
     /**
@@ -17321,6 +17349,9 @@ public final class AppModel {
                                 work.pulls(),
                                 work.issues().filtered(item -> item.number() != result.number(), now()))));
                 setDashboard(changedOnDashboard(state.dashboard(), repo, result.number(), done));
+                state = state.withSearch(state.search()
+                        .without(item ->
+                                item.number() == result.number() && item.repo().equals(repo)));
                 Effect back = closeDetail();
                 showNote(new Note(true, result.message()));
                 return state.open() != null && state.open().repo().equals(repo)
@@ -17936,9 +17967,11 @@ public final class AppModel {
 
     private Effect searchCommand(Command command, int pageRows) {
         return switch (command) {
-            case OPEN -> state.search().draft().typing() ? submitSearch(false) : openResult();
+            case OPEN -> state.search().draft().typing() ? submitSearch() : openResult();
             case CLOSE_OVERLAY -> {
                 if (state.search().draft().typing()) stopTyping();
+                else if (state.search().note().isPresent())
+                    state = state.withSearch(state.search().withNote(Optional.empty()));
                 else state = state.withSearch(GlobalSearch.EMPTY);
                 yield Effect.NONE;
             }
@@ -17948,35 +17981,62 @@ public final class AppModel {
     }
 
     private Effect openResult() {
-        return state.search()
-                .selected()
-                .map(item -> openDetail(
-                        item.repo(), item.number(), item.kind() == WorkItem.Kind.PULL_REQUEST, Screen.SEARCH))
-                .orElse(Effect.NONE);
+        Optional<WorkItem> selected = state.search().selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        if (changeRunsInOpenRepo()) {
+            showNote(Note.refused(WAIT));
+            return Effect.NONE;
+        }
+        WorkItem item = selected.get();
+        return openDetail(item.repo(), item.number(), item.kind() == WorkItem.Kind.PULL_REQUEST, Screen.SEARCH);
     }
 
-    private Effect submitSearch(boolean more) {
-        GlobalSearch search = state.search();
-        String terms = search.draft().keyword().strip();
+    private Effect submitSearch() {
+        String terms = state.search().draft().keyword().strip();
         if (terms.isEmpty()) {
             state = state.withSearch(GlobalSearch.EMPTY);
             return Effect.NONE;
         }
-        int page = more && search.results() instanceof Items.Ready ready ? ready.pages() + 1 : 1;
         long id = nextId();
-        state = state.withSearch(search.requesting(terms, id, more));
-        return new Effect.GlobalQuery(id, terms, page);
+        state = state.withSearch(state.search().searching(terms, id));
+        return new Effect.GlobalQuery(id, terms, 1, 1);
+    }
+
+    /** The page after the results, or with {@code more} false every page on screen again: the results stay meanwhile. */
+    private Effect readSearch(boolean more) {
+        GlobalSearch search = state.search();
+        if (search.query().isEmpty()) {
+            return Effect.NONE;
+        }
+        int pages = search.results() instanceof Items.Ready ready ? ready.pages() : 1;
+        long id = nextId();
+        boolean shown = search.results() instanceof Items.Ready;
+        state = state.withSearch(shown ? search.reading(id, more) : search.searching(search.query(), id));
+        return more
+                ? new Effect.GlobalQuery(id, search.query(), pages + 1, 1)
+                : new Effect.GlobalQuery(id, search.query(), 1, pages);
+    }
+
+    /** The search results follow a change made here, as the dashboard does: neither is searched again after it. */
+    private void showInSearch(UnaryOperator<WorkItem> change) {
+        state = state.withSearch(state.search().mapped(change));
+    }
+
+    private void showInSearch(Predicate<WorkItem> changed, UnaryOperator<WorkItem> change) {
+        showInSearch(item -> changed.test(item) ? change.apply(item) : item);
     }
 
     private Effect moveSearch(int delta) {
-        GlobalSearch search = state.search().moved(delta);
+        GlobalSearch search = state.search().moved(delta).withNote(Optional.empty());
         state = state.withSearch(search);
         return delta > 0
                         && search.requestId() == 0
                         && search.results() instanceof Items.Ready ready
                         && ready.more()
                         && search.cursor() == search.rows().size() - 1
-                ? submitSearch(true)
+                ? readSearch(true)
                 : Effect.NONE;
     }
 
