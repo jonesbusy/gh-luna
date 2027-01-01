@@ -478,7 +478,7 @@ deletes it. This history stays on disk when you confirm `Delete` in an answer po
 
 When `c` finds the fork's parent at the clone destination, the suggested remote uses the parent's SSH or
 HTTPS protocol and the fork owner's login as its name. If that name is taken, use `E` on the parent
-and `a` to choose a different name.
+and `a` to choose a different name. To make the fork `origin` afterwards, rename the remotes with `e` there.
 
 ## Blocked remotes
 

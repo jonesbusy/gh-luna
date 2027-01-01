@@ -33,6 +33,8 @@ final class CloneChangeText {
                 "Add the remote " + add.name() + " at " + GitSetting.masked(add.url()) + " and fetch it?";
             case CloneChange.RemoveRemote remove ->
                 "Remove the remote " + remove.name() + " and its remote branches from the clone?";
+            case CloneChange.RenameRemote rename ->
+                "Rename the remote " + rename.name() + " to " + rename.newName() + "?";
             case CloneChange.BlockRemote block ->
                 block.block()
                         ? "Block pushes to " + block.remote().name() + "?"
@@ -60,6 +62,9 @@ final class CloneChangeText {
             case CloneChange.DropStash _ -> Optional.of("The stash is lost: gh-luna cannot bring it back.");
             case CloneChange.RemoveRemote _ ->
                 Optional.of("Local branches that track it keep their commits, but no longer have an upstream.");
+            case CloneChange.RenameRemote rename ->
+                Optional.of("Its remote branches become " + rename.newName()
+                        + "/…, and the local branches that track them follow.");
             case CloneChange.BlockRemote block ->
                 Optional.of(
                         block.block()

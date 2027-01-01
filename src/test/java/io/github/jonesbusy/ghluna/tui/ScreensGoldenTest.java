@@ -1281,6 +1281,14 @@ class ScreensGoldenTest {
                         new GitRemote("release", "git@github.com:release/gh-luna.git", Optional.empty(), true)));
         assertGolden("remotes-80x24.txt", model, 80, 24);
         assertSmall(model);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.EDIT_TITLE);
+        assertGolden("remote-rename-80x24.txt", model, 80, 24);
+        assertSmall(model);
+        "-me".codePoints().forEach(point -> model.update(new Action.Type(point)));
+        model.update(Command.OPEN);
+        assertGolden("remote-rename-confirm-80x24.txt", model, 80, 24);
+        assertSmall(model);
     }
 
     @Test

@@ -196,6 +196,24 @@ class CloneChangeTest {
     }
 
     @Test
+    void aRenamedRemoteKeepsItsBlockItsBranchesAndTheBranchesThatTrackIt() throws Exception {
+        Path clone = aClone();
+        String branch = git.status(clone).branch();
+        git.change(clone, new CloneChange.BlockRemote(git.remotes(clone).getFirst(), true));
+
+        assertEquals(
+                "Renamed the remote origin to upstream.",
+                git.change(clone, new CloneChange.RenameRemote("origin", "upstream")));
+
+        GitRemote renamed = git.remotes(clone).getFirst();
+        assertEquals("upstream", renamed.name());
+        assertTrue(renamed.blocked());
+        assertEquals(Optional.of("upstream/" + branch), git.status(clone).upstream());
+        assertTrue(git.branches(clone).stream().anyMatch(one -> one.remotes().contains("upstream")));
+        assertThrows(IOException.class, () -> git.change(clone, new CloneChange.RenameRemote("upstream", "-x")));
+    }
+
+    @Test
     void anUnblockPutsBackThePushAddressARemoteHad() throws Exception {
         Path clone = aClone();
         run(

@@ -441,6 +441,7 @@ public class Git {
                 run(repository, List.of("remote", "remove", remove.name()));
                 yield "Removed the remote " + remove.name() + ".";
             }
+            case CloneChange.RenameRemote rename -> renameRemote(repository, rename);
             case CloneChange.BlockRemote block -> blockRemote(repository, block);
             case CloneChange.AddWorktree add -> addWorktree(repository, add);
             case CloneChange.RemoveWorktrees remove -> removeWorktrees(repository, remove, progress, check);
@@ -506,6 +507,18 @@ public class Git {
             return "Added the remote " + add.name() + ", but could not fetch it: " + unreachable.getMessage();
         }
         return "Added the remote " + add.name() + " and fetched its branches.";
+    }
+
+    /** A block moves with the remote, since git renames its whole section of the configuration. */
+    private String renameRemote(Path repository, CloneChange.RenameRemote rename) throws IOException {
+        for (String name : List.of(rename.name(), rename.newName())) {
+            if (!GitRemote.validName(name)) {
+                throw new IOException("Not a remote name: " + name);
+            }
+        }
+        // git moves every remote branch, one by one: stopped halfway, a large clone is left between the two names
+        run(repository, List.of("remote", "rename", rename.name(), rename.newName()), NETWORK_TIMEOUT);
+        return "Renamed the remote " + rename.name() + " to " + rename.newName() + ".";
     }
 
     /** The push address of a blocked remote is git's, so a plain git push from a terminal is refused too. */

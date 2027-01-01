@@ -19,6 +19,9 @@ public sealed interface CloneChange {
 
     record RemoveRemote(String name) implements CloneChange {}
 
+    /** Renames a remote: its remote branches and the branches that track them follow. */
+    record RenameRemote(String name, String newName) implements CloneChange {}
+
     /** Blocks pushes to a remote, or allows them again. */
     record BlockRemote(GitRemote remote, boolean block) implements CloneChange {}
 

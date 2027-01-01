@@ -10141,7 +10141,8 @@ public final class AppModel {
 
     /**
      * The remotes: a types a new remote's name and address (Enter on a suggestion fills them in), Delete removes the
-     * remote under the cursor, x blocks or unblocks its pushes, o opens it on GitHub and y copies its address.
+     * remote under the cursor, e renames it, x blocks or unblocks its pushes, o opens it on GitHub and y copies its
+     * address.
      */
     private Effect remotesCommand(RepoPopup.Remotes remotes, Command command) {
         RepoPopup.ListState<GitRemote> list = remotes.list();
@@ -10155,13 +10156,16 @@ public final class AppModel {
                 case COMPLETE, NEXT_TAB -> setList(remotes, list.withInput(Optional.of(input.next())));
                 case OPEN -> {
                     String name = input.value(0);
-                    String url = input.value(1);
                     if (!GitRemote.validName(name)) {
                         yield setList(
                                 remotes,
                                 list.withInput(Optional.of(input))
                                         .withNote(Note.refused("Type a name: letters, digits, - _ or .")));
                     }
+                    if (remotes.renamed().isPresent()) {
+                        yield proposeRename(remotes, input, remotes.renamed().get(), name);
+                    }
+                    String url = input.value(1);
                     if (!GitRemote.validUrl(url)) {
                         yield setList(
                                 remotes,
@@ -10178,17 +10182,12 @@ public final class AppModel {
         }
         Optional<GitRemote> selected = remotes.selected();
         return switch (command) {
-            case APPROVE ->
-                setList(
-                        remotes,
-                        list.withInput(
-                                Optional.of(RepoPopup.LineInput.of(List.of("Name", "Address"), List.of("", "")))));
+            case APPROVE -> setRepoPopup(remotes.adding("", ""));
+            case EDIT_TITLE ->
+                selected.map(remote -> setRepoPopup(remotes.renaming(remote))).orElse(Effect.NONE);
             case OPEN ->
                 remotes.suggestion()
-                        .map(suggestion -> setList(
-                                remotes,
-                                list.withInput(Optional.of(RepoPopup.LineInput.of(
-                                        List.of("Name", "Address"), List.of(suggestion.name(), suggestion.url()))))))
+                        .map(suggestion -> setRepoPopup(remotes.adding(suggestion.name(), suggestion.url())))
                         .orElse(Effect.NONE);
             case DELETE -> {
                 if (selected.isEmpty()) {
@@ -10223,6 +10222,17 @@ public final class AppModel {
                         .orElse(Effect.NONE);
             default -> Effect.NONE;
         };
+    }
+
+    private Effect proposeRename(RepoPopup.Remotes remotes, RepoPopup.LineInput input, String name, String newName) {
+        RepoPopup.ListState<GitRemote> typed = remotes.list().withInput(Optional.of(input));
+        if (newName.equals(name)) {
+            return refuse(remotes, typed, "Type another name: it is already " + name);
+        }
+        if (remotes.list().list().stream().anyMatch(remote -> remote.name().equals(newName))) {
+            return refuse(remotes, typed, "The clone already has " + newName);
+        }
+        return propose(remotes, remotes.list(), new CloneChange.RenameRemote(name, newName));
     }
 
     /**
@@ -10422,7 +10432,7 @@ public final class AppModel {
         updateRepoPopup(
                 requestId,
                 RepoPopup.Remotes.class,
-                popup -> popup.with(popup.list().withItems(remotes)));
+                popup -> popup.arrived(remotes, state.open().repo()));
     }
 
     public void onWorktrees(long requestId, List<GitWorktree> worktrees, List<String> branches) {

@@ -2506,6 +2506,11 @@ public final class KeyMap {
         return List.of(new Hint("enter", "propose"), new Hint("tab", tab), new Hint("esc", "stop typing"));
     }
 
+    /** A line typed alone in a popup, where Tab has nothing to do. */
+    public static List<Hint> inputHints() {
+        return List.of(new Hint("enter", "propose"), new Hint("esc", "stop typing"));
+    }
+
     /** The stashes: the row that stashes the changes, or a stash. */
     public static List<Hint> stashHints(boolean onNew, boolean onStash) {
         List<Hint> hints = new ArrayList<>();
@@ -2532,6 +2537,7 @@ public final class KeyMap {
         }
         hints.add(new Hint("a", "add"));
         if (onRemote) {
+            hints.add(new Hint("e", "rename"));
             hints.add(new Hint("x", blocked ? "unblock" : "block"));
             hints.add(new Hint("del", "remove"));
             hints.add(new Hint("o", "GitHub"));
