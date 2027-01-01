@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌙 gh-luna
+# 🌙 luna
 
 **Review pull requests, follow CI and work with coding agents from your terminal.**
 
