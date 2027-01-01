@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import dev.tamboui.text.CharWidth;
 import io.github.jonesbusy.ghluna.agent.AgentKind;
 import io.github.jonesbusy.ghluna.agent.AgentSubject;
 import io.github.jonesbusy.ghluna.agent.AgentTask;
@@ -1998,7 +1999,9 @@ public final class AppModel {
         if ((state.quitAsked() || state.doctor().isPresent()) && !(action instanceof Command)) {
             return Effect.NONE;
         }
-        if (agents.state().popup().isPresent() && !(action instanceof Command)) {
+        if (agents.state().popup().isPresent()
+                && !(action instanceof Command)
+                && TextSearch.shown(state()).filter(TextSearch::typing).isEmpty()) {
             return switch (action) {
                 case Action.Type typed -> agents.typeQuestion(new String(Character.toChars(typed.codePoint())));
                 case Action.Paste paste -> agents.typeQuestion(paste.text());
@@ -2682,6 +2685,8 @@ public final class AppModel {
         }
         // The agent popup opens over any screen and takes every key but the doctor's
         if (agents.state().popup().isPresent()) {
+            Optional<Effect> search = textSearchCommand(command);
+            if (search.isPresent()) return search.get();
             return agents.agentCommand(agents.state().popup().get(), command, pageRows);
         }
         if (command == Command.AGENT && !state.helpVisible()) {
@@ -6733,6 +6738,8 @@ public final class AppModel {
     // Text search
 
     private Effect setTextSearch(TextSearch value) {
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Work task)
+            return agents.setWork(task.with(value));
         setOpen(state.open().withWork(state.open().work().withTextSearch(value)));
         return Effect.NONE;
     }
@@ -6742,11 +6749,11 @@ public final class AppModel {
      * for any other key, and where the screen shows no text to search: the screen handles them.
      */
     private Optional<Effect> textSearchCommand(Command command) {
-        Optional<String> place = TextSearch.place(state);
+        Optional<String> place = TextSearch.place(state());
         if (place.isEmpty()) {
             return Optional.empty();
         }
-        Optional<TextSearch> shown = TextSearch.shown(state);
+        Optional<TextSearch> shown = TextSearch.shown(state());
         if (command == Command.START_FILTER) {
             TextSearch search = shown.orElseGet(
                     () -> new TextSearch(place.get(), "", true, state.reader().isPresent(), "", -1));
@@ -6785,7 +6792,7 @@ public final class AppModel {
 
     /** Ends the typing of a search: the keyword stays, and one left empty goes. */
     private void stopFinding() {
-        TextSearch.shown(state)
+        TextSearch.shown(state())
                 .filter(TextSearch::typing)
                 .ifPresent(search ->
                         setTextSearch(search.keyword().isBlank() ? TextSearch.NONE : search.withTyping(false)));
@@ -6810,8 +6817,28 @@ public final class AppModel {
         }
     }
 
+    private Searched searchedDiff(PullPopup.Diff diff, boolean github, Consumer<PullPopup.Diff> move) {
+        var rows = TextSearch.patchRows(
+                DiffText.layout(diff, AppView.readerTextWidth(width), github).rows());
+        return new Searched(
+                List.of(new TextSearch.Source(rows)),
+                CommentText.Links.NONE,
+                0,
+                diff.cursor(),
+                spot -> move.accept(diff.movedTo(spot.row(), AppView.diffRows(height, diff), rows.size())));
+    }
+
     /** Called only where {@link TextSearch#place} names a text. */
     private Searched searched() {
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Work task) {
+            return searchedDiff(
+                    task.shownDiff().orElseThrow(),
+                    false,
+                    moved -> agents.setWork(
+                            task.onCommits()
+                                    ? task.with(task.commits().withDiff(Optional.of(moved)))
+                                    : task.with(moved)));
+        }
         OpenRepo open = state.open();
         CommentText.Links links = open.textLinks();
         if (state.reader().isPresent()) {
@@ -6824,6 +6851,53 @@ public final class AppModel {
                     AppView.readerRows(height),
                     reader.scroll(),
                     (row, last) -> setReader(Optional.of(reader.scrolled(row - reader.scroll(), last))));
+        }
+        RepoPopup popup = state.repoPopup().orElse(null);
+        Optional<PullPopup.Diff> patch = TextSearch.diff(state);
+        if (patch.isPresent()) {
+            PullPopup.Diff diff = patch.get();
+            boolean github = switch (popup) {
+                case RepoPopup.Changes _, RepoPopup.Stashes _, RepoPopup.CloneGraph _ -> false;
+                case RepoPopup.File file -> file.commit().isPresent();
+                case null, default -> true;
+            };
+            return searchedDiff(diff, github, moved -> {
+                switch (popup) {
+                    case RepoPopup.Changes _ -> setRepoPopup(new RepoPopup.Changes(moved));
+                    case RepoPopup.Stashes stashes -> setRepoPopup(stashes.withDiff(Optional.of(moved)));
+                    case null, default -> updateDiff(current -> current == diff, _ -> moved);
+                }
+            });
+        }
+        int visible = AppView.readerRows(height);
+        Optional<LogView> job = TextSearch.log(state);
+        if (job.isPresent()) {
+            LogView log = job.get();
+            var rows = TextSearch.logRows(
+                    log.layout(AppView.readerTextWidth(width)).rows());
+            return new Searched(List.of(new TextSearch.Source(rows)), links, 0, log.scroll(), spot -> {
+                if (spot.row() < log.scroll() || spot.row() >= log.scroll() + visible)
+                    updateLog(
+                            log.requestId(),
+                            current -> current.scrolledTo(spot.row() - visible / 2, rows.size() - visible));
+            });
+        }
+        if (popup instanceof RepoPopup.File file && !file.laidOut()) {
+            var rows = TextSearch.fileRows(file.text().orElseThrow());
+            int cursor = file.blaming().map(RepoPopup.Blaming::cursor).orElse(file.scroll());
+            return new Searched(List.of(new TextSearch.Source(rows)), links, 0, cursor, spot -> {
+                int row = spot.row();
+                int scroll = row < file.scroll() || row >= file.scroll() + visible ? row - visible / 2 : file.scroll();
+                int column = CharWidth.of(rows.get(row).text().substring(0, spot.column()));
+                int room =
+                        AppView.codeRoom(width, file.lineCount(), file.blaming().isPresent());
+                int left = column < file.column() || column >= file.column() + room
+                        ? Math.max(0, column - room / 3)
+                        : file.column();
+                setRepoPopup(file.withBlaming(file.blaming().map(blame -> blame.withCursor(row)))
+                        .scrolledTo(scroll, file.lineCount() - visible)
+                        .shifted(left - file.column()));
+            });
         }
         int inner = width - AppView.TILE_COLUMNS;
         if (open.work().detailOpen()) {
@@ -6929,7 +7003,7 @@ public final class AppModel {
 
     /** The comment popup opened from a searched conversation starts on the match it was on, or on its first one. */
     private void showFound() {
-        Optional<TextSearch> search = TextSearch.shown(state);
+        Optional<TextSearch> search = TextSearch.shown(state());
         if (search.isEmpty()) {
             return;
         }
@@ -7330,7 +7404,7 @@ public final class AppModel {
         }
         PickerState picker = state.picker();
         String text = new String(Character.toChars(codePoint));
-        Optional<TextSearch> finding = TextSearch.shown(state).filter(TextSearch::typing);
+        Optional<TextSearch> finding = TextSearch.shown(state()).filter(TextSearch::typing);
         if (finding.isPresent()) {
             return find(finding.get(), finding.get().keyword() + text);
         }

@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ line · enter commit · o commit on github · esc back                   │ │
+│ │ ↑↓ line · enter commit · o commit on github · / find · esc back          │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   enter  commit  ↑↓  line  o  commit  O  copy  esc  back  q  quit       ✓ 13:00

@@ -1291,11 +1291,12 @@ class ActionsTest {
         AppModel model = onLog(new JobLog(numbered(3), 0, List.of()));
         AppView view = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
         String wide = Frames.toPlainText(Frames.render(view.render(model.state(), 140, 24), 140, 24));
-        assertTrue(wide.contains("o browser · esc back"), wide);
+        assertTrue(wide.contains("o browser · / find · esc back"), wide);
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "scroll")));
 
         press(model, Command.MARK);
 
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("/", "find")));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "select")));
         assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("↑↓", "scroll")));
     }

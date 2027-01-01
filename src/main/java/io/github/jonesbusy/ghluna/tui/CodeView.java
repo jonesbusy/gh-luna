@@ -154,7 +154,7 @@ final class CodeView {
             return cached.lines();
         }
         // A file that ends with a line break has no last line to show
-        String plain = TerminalText.clean(TextEdit.normalised(text)).replace("\t", "    ");
+        String plain = plain(text);
         if (plain.endsWith("\n")) {
             plain = plain.substring(0, plain.length() - 1);
         }
@@ -237,5 +237,9 @@ final class CodeView {
             }
         }
         return Line.from(spans);
+    }
+
+    static String plain(String text) {
+        return TerminalText.clean(TextEdit.normalised(text)).replace("\t", "    ");
     }
 }

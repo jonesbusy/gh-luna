@@ -19,6 +19,6 @@
 ╭ Run ────│                                                                                                  │─────────╮
 │ Write is│                                                                                                  │         │
 │ /work/tr│                                                                                                  │         │
-│ ✓ Answer│ ↑↓ line · tab commits · r read again · ←→ file · esc back                                        │         │
+│ ✓ Answer│ ↑↓ line · tab commits · r read again · ←→ file · / find · esc back                               │         │
 ╰─────────╰──────────────────────────────────────────────────────────────────────────────────────────────────╯─────────╯
-  ↑↓  line  tab  commits  r  read again  ←→  file  pgup/dn  page  esc  back  q  quit
+  ↑↓  line  tab  commits  r  read again  ←→  file  pgup/dn  page  /  find  esc  back  q  quit

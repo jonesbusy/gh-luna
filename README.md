@@ -146,8 +146,8 @@ confirm it.
   review first. On a repository with more pull requests or issues than gh-luna has read, `Enter` asks GitHub's search
   for the same keyword. On the repository list, `Enter` searches every repository on GitHub, so `opencode` finds the
   original and its forks, which open without a clone.
-- **[Find in a text](docs/features.md#find-in-a-text):** `/` in a pull request, an issue, a discussion, release notes or a security
-  alert finds a word in the description and every comment, and `n` / `N` go from match to match.
+- **[Find in a text](docs/features.md#find-in-a-text):** `/` in a pull request, an issue, a discussion, release notes, a security
+  alert, a diff, a file or a job log finds text as you type. Use `n` and `N` to go from match to match.
 - **Assign an issue to [Copilot cloud](docs/features.md#copilot-on-github)** with `:` on an open issue or its row.
   Choose Copilot cloud, add optional instructions and press `Ctrl+S`, then `Enter` to confirm. Copilot works on GitHub
   without a clone, Herdr or Copilot CLI. It may use GitHub AI credits and Actions minutes. Follow the task on `;`.
@@ -256,7 +256,7 @@ Then:
 | `↑` `↓` / `Enter` | Move and open |
 | `d` / `N` / `p` | Dashboard / inbox / repository list |
 | `/` on Search | Search GitHub issues and pull requests across repositories. `Enter` searches, then opens a result |
-| `/` in a text | Find a word in a conversation, a comment, release notes, a security alert or a Markdown file; `n` / `N` next / previous match |
+| `/` in a text | Find a word in a conversation, a comment, release notes, a security alert, a diff, a file or a job log; `n` / `N` next / previous match |
 | `Tab` / `Shift+Tab` | Next / previous tab: Dashboard, Search, Inbox, Feed, Agents, Repositories, or the tabs of a repository |
 | `F` | Show the activity feed from Dashboard, Search or Inbox (`c` there: a popup to choose yours, or an organisation's) |
 | `c` | On the dashboard: choose the organisation or user whose work it lists, until you quit |

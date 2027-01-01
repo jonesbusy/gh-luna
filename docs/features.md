@@ -99,14 +99,19 @@ On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and
 
 ## Find in a text
 
-`/` finds a word or a phrase in what people wrote, wherever gh-luna shows it:
+`/` finds a word or a phrase in the following places.
 
 - the conversation of a [pull request](#pull-requests), an [issue](#issues) or a [discussion](#discussions): the
   description, the comments and the replies
 - the popup that reads one of them in full (`Enter`)
 - a [release](#releases)'s notes
 - the text of a [security alert or advisory](#security-alerts)
-- a Markdown file in the file viewer, the README included
+- a file in the viewer, including source code, blame and Markdown
+- a diff, including its file index, patches and visible comments, in a repository or an agent worktree
+- a job log once its text has loaded
+
+In a diff or blame, the cursor moves to the matching row. Long source lines shift sideways to show the match.
+Diffs and logs are searched one displayed row at a time. In a log, clear a copy selection before searching.
 
 The first match shows while you type, from where you are in the text. `Enter` ends the typing, then `n` and `N` go to
 the next and the previous match, past the last one back to the first. Every match is bold and underlined, the current

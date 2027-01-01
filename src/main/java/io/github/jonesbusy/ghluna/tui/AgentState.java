@@ -366,9 +366,15 @@ public record AgentState(
                 || popup.orElse(null) instanceof AgentPopup.Assignment assignment && !assignment.proposed();
     }
 
-    /** Whether the keys type the filter of the models. */
+    /** Whether the keys type a model filter or a search in a worktree diff. */
     public boolean filtering() {
-        return popup.orElse(null) instanceof AgentPopup.Models;
+        return popup.orElse(null) instanceof AgentPopup.Models
+                || popup.orElse(null) instanceof AgentPopup.Work work
+                        && work.search().typing()
+                        && work.shownDiff()
+                                .map(TextSearch::diffPlace)
+                                .filter(work.search().place()::equals)
+                                .isPresent();
     }
 
     /** A copy to change by name, so no two components can be swapped. */

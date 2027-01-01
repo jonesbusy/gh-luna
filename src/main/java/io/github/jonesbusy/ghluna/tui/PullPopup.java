@@ -894,6 +894,15 @@ public sealed interface PullPopup {
             Optional<About> about)
             implements PullPopup {
 
+        boolean proposing() {
+            return comments().flatMap(CommitComments::deletion).isPresent()
+                    || threads()
+                            .filter(threads -> threads.deletion().isPresent()
+                                    || threads.resolution().isPresent())
+                            .isPresent()
+                    || viewed().flatMap(PullPopup.Viewed::toggle).isPresent();
+        }
+
         public Diff {
             files = files.map(List::copyOf);
         }
