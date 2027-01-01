@@ -489,19 +489,22 @@ public record Dashboard(
      * it is, and the cursors stay on their items when a filter on the review lets rows in or out.
      */
     public Dashboard withDecisions(List<WorkItem> read) {
+        return mapped(decided(read)).anchoredTo(this);
+    }
+
+    /** Gives a row the review decision and the checks {@code read} has for it. */
+    static UnaryOperator<WorkItem> decided(List<WorkItem> read) {
         record Key(RepoRef repo, int number) {}
         Map<Key, WorkItem> decided = new HashMap<>();
         read.forEach(item -> decided.put(new Key(item.repo(), item.number()), item));
-        return mapped(item -> {
-                    WorkItem known = decided.get(new Key(item.repo(), item.number()));
-                    if (known == null) {
-                        return item;
-                    }
-                    WorkItem reviewed =
-                            known.review() == ReviewDecision.UNKNOWN ? item : item.withReview(known.review());
-                    return known.checks().map(reviewed::withChecks).orElse(reviewed);
-                })
-                .anchoredTo(this);
+        return item -> {
+            WorkItem known = decided.get(new Key(item.repo(), item.number()));
+            if (known == null) {
+                return item;
+            }
+            WorkItem reviewed = known.review() == ReviewDecision.UNKNOWN ? item : item.withReview(known.review());
+            return known.checks().map(reviewed::withChecks).orElse(reviewed);
+        };
     }
 
     private static List<Items> replaced(List<Items> lists, Group group, Items value) {

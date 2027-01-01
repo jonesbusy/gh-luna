@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  /  query  ↑↓  pick  enter  open  r  refresh  esc  clear  tab  next
+  /  query  enter  open  r  refresh  esc  clear  tab  inbox  ?  help  q  quit
