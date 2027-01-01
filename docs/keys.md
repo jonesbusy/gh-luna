@@ -28,7 +28,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` opens it |
 | `d` | Dashboard |
 | `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` searches again and keeps the results and the cursor until the answer comes. `o` opens the result in the browser, `O` copies its link. |
-| `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, or a Markdown file. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
+| `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, a diff, a file (including blame) or a loaded job log. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
 | `N` | Inbox |
 | `F` | Dashboard, Search and Inbox open the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
 | `c` | Dashboard: a popup to choose the [context](features.md#context), everything, your own account, one of your organisations, or a login you type (`↑` `↓` choose, `Enter` shows it, `Esc` closes) |

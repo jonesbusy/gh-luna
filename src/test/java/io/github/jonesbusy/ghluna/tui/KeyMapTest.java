@@ -16,6 +16,17 @@ import org.junit.jupiter.api.Test;
 
 class KeyMapTest {
     @Test
+    void jobLogsOfferFindAndGiveEscapeBackAfterClearing() {
+        AppModel model = ActionsTest.onLog();
+        var before = AppView.hintsFor(model.state());
+        assertTrue(before.contains(new KeyMap.Hint("/", "find")));
+        model.update(KeyMap.actionFor(KeyEvent.ofChar('/'), KeyMap.Mode.BROWSE));
+        assertEquals(KeyMap.FIND_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, AppView.hintsFor(model.state()));
+    }
+
+    @Test
     void scopeProfile() {
         assertTrue(KeyMap.CONTEXT_HINTS.contains(new KeyMap.Hint("tab", "profile")));
     }

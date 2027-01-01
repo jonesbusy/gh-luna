@@ -111,6 +111,20 @@ class AgentTaskWorkTest {
     }
 
     @Test
+    void aWorktreeDiffTakesSearchKeysOverTheAgentsScreen() {
+        AppModel model = listed(true);
+        read(model, Command.VIEW_DIFF, WORK);
+        model.update(Command.START_FILTER);
+        assertTrue(model.state().agents().filtering());
+        model.update(new Action.Paste("todo"));
+        model.update(Command.OPEN);
+        assertTrue(shown(model).diff().cursor() > 0);
+        assertEquals("todo", shown(model).search().keyword());
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(shown(model).search().active());
+    }
+
+    @Test
     void theDiffOfAConversationIsReadFromItsWorktreeAndEscGoesBack() {
         AppModel model = conversation();
         assertTrue(

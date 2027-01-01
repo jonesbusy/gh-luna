@@ -19,6 +19,6 @@
 ╭ │                                                                          │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
-│ │ ↑↓ line · tab commits · r read again · ←→ file · esc back                │ │
+│ │ ↑↓ line · tab commits · r read again · ←→ file · / find · esc back       │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
   ↑↓  line  tab  commits  r  read again  ←→  file  esc  back  q  quit

@@ -10,6 +10,7 @@ import dev.tamboui.buffer.Buffer;
 import dev.tamboui.style.Modifier;
 import dev.tamboui.style.Style;
 import io.github.jonesbusy.ghluna.github.Comment;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.HideReason;
 import io.github.jonesbusy.ghluna.github.PullRequest;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -28,6 +29,51 @@ import org.junit.jupiter.api.Test;
 class TextSearchTest {
 
     private static final KeyMap.Hint FIND = new KeyMap.Hint("/", "find");
+
+    @Test
+    void aLongSourceLineShiftsToTheMatch() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.onFiles(model.state().open().requestId(), List.of("App.java"));
+        model.update(Command.MOVE_DOWN);
+        Effect.ReadFile read = assertInstanceOf(Effect.ReadFile.class, model.update(Command.OPEN));
+        model.onFile(read.requestId(), "// " + "x".repeat(130) + "needle");
+        find(model, "NEEDLE");
+        assertTrue(frame(model).contains("needle"), frame(model));
+        assertTrue(TextReferenceNavigationTest.file(model).column() > 0);
+    }
+
+    @Test
+    void aJobLogSearchScrollsBackFromTheError() {
+        AppModel model = ActionsTest.onLog();
+        find(model, "checkout");
+        assertTrue(frame(model).contains("actions/checkout"), frame(model));
+        assertTrue(frame(model).contains("1 of 1"), frame(model));
+    }
+
+    @Test
+    void searchMovesTheDiffCursorAndEscKeepsTheDiffOpen() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        Effect.LoadDiff load = assertInstanceOf(Effect.LoadDiff.class, model.update(Command.VIEW_DIFF));
+        String patch = "@@ -1 +1,42 @@\n-Needle\n" + "+other\n".repeat(41) + "+needle";
+        model.onDiff(load.requestId(), List.of(new FileDiff("app.txt", "", "modified", 42, 1, Optional.of(patch))));
+        assertTrue(hints(model).contains(FIND));
+        find(model, "needle");
+        assertTrue(frame(model).contains("1 of 2"), frame(model));
+        int first = diff(model).cursor();
+        model.update(Command.SHOW_INBOX);
+        assertTrue(diff(model).cursor() > first);
+        assertTrue(frame(model).contains("+needle"));
+        model.update(Command.FORK);
+        assertEquals(first, diff(model).cursor());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(first, diff(model).cursor());
+        assertFalse(search(model).active());
+    }
+
+    private static PullPopup.Diff diff(AppModel model) {
+        return assertInstanceOf(
+                PullPopup.Diff.class, model.state().detailPopup().orElseThrow());
+    }
 
     /** Forty lines, the word on the thirtieth only. */
     private static final String LONG = IntStream.rangeClosed(1, 40)

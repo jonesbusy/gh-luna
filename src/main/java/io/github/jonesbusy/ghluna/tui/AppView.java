@@ -431,21 +431,29 @@ public final class AppView {
                                     width,
                                     height,
                                     now);
-                        case RepoPopup.Changes changes -> localDiffDialog(changes, width, height);
+                        case RepoPopup.Changes changes ->
+                            localDiffDialog(state.open().work().textSearch(), changes, width, height);
                         case RepoPopup.History history ->
-                            historyDialog(history, state.open().path().isPresent(), width, height);
+                            historyDialog(
+                                    state.open().work().textSearch(),
+                                    history,
+                                    state.open().path().isPresent(),
+                                    width,
+                                    height);
                         case RepoPopup.GitDetails details -> gitDetailsDialog(details, width, height, now);
                         case RepoPopup.CommitActivity activity -> commitActivityDialog(activity, width, height);
                         case RepoPopup.CloneGraph clone ->
                             clone.picking().isPresent()
                                     ? refPickerDialog(clone, clone.picking().get(), width, height)
                                     : cloneGraphDialog(
+                                            state.open().work().textSearch(),
                                             clone,
                                             RepoPlan.defaultBranch(state.open()).isPresent(),
                                             width,
                                             height);
                         case RepoPopup.ReleaseBase pick -> releaseBaseDialog(pick, width, height);
-                        case RepoPopup.Compare compare -> compareDialog(compare, width, height);
+                        case RepoPopup.Compare compare ->
+                            compareDialog(state.open().work().textSearch(), compare, width, height);
                         case RepoPopup.GitHubBranches branches -> gitHubBranchesDialog(branches, width, height);
                         case RepoPopup.Tags tags -> tagsDialog(tags, width, height, now);
                         case RepoPopup.Topics topics ->
@@ -471,7 +479,12 @@ public final class AppView {
                                     height);
                         case RepoPopup.Run run ->
                             run.log().isPresent()
-                                    ? logDialog(run.log().get(), jobOffered(state), width, height)
+                                    ? logDialog(
+                                            state.open().work().textSearch(),
+                                            run.log().get(),
+                                            jobOffered(state),
+                                            width,
+                                            height)
                                     : run.stepsShown()
                                             ? runStepsDialog(run, width, height, now)
                                             : runDialog(run, width, height, now);
@@ -498,6 +511,7 @@ public final class AppView {
                         case RepoPopup.Stashes stashes ->
                             stashes.diff().isPresent()
                                     ? diffDialog(
+                                            state.open().work().textSearch(),
                                             stashes.diff().get(),
                                             " "
                                                     + stashes.selected()
@@ -3280,13 +3294,19 @@ public final class AppView {
      * The log of a job, from its first error when it has one; ← and → jump between its steps. {@code agent} is whether
      * : hands the job to a coding agent.
      */
-    private Element logDialog(LogView log, boolean agent, int width, int height) {
+    private Element logDialog(TextSearch search, LogView log, boolean agent, int width, int height) {
         List<Element> elements = new ArrayList<>();
         int visible = readerRows(height);
+        Optional<Line> searching = Optional.empty();
         String position = "";
         if (log.lines().isPresent()) {
             LogText.Layout layout = log.layout(readerTextWidth(width));
             List<LogText.Row> rows = layout.rows();
+            if (!TextSearch.searchable(log)) search = TextSearch.NONE;
+            String place = TextSearch.logPlace(log);
+            var plain = search.place().equals(place) ? TextSearch.logRows(rows) : List.<CommentText.Row>of();
+            var matches = TextSearch.marked(plain, search.marks(place, ""));
+            searching = searchLine(search, place, plain, readerTextWidth(width));
             String errors = layout.errors().isEmpty()
                     ? ""
                     : " · " + plural(String.valueOf(layout.errors().size()), "error");
@@ -3317,9 +3337,12 @@ public final class AppView {
                                 .filter(range -> range.cursor() == row.line())
                                 .isPresent()
                         && (index == start || layout.lineStarts().get(row.line()) == index);
-                text.add(Line.from(
-                        Span.raw(cursor ? "›" : " "),
-                        Span.styled(row.text(), selected ? theme.selected() : logStyle(row.kind()))));
+                List<Span> spans = new ArrayList<>();
+                spans.add(Span.raw(cursor ? "›" : " "));
+                spans.addAll(found(
+                        List.of(Span.styled(row.text(), selected ? theme.selected() : logStyle(row.kind()))),
+                        matches.get(index)));
+                text.add(Line.from(spans));
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -3348,7 +3371,9 @@ public final class AppView {
                 .filter(choice -> CharWidth.of(choice) <= room)
                 .findFirst()
                 .orElse(choices.getLast());
-        elements.add(lineElement(line(keys + position, theme.label())));
+        String footer =
+                TextSearch.searchable(log) ? withFind(keys + position, readerTextWidth(width)) : keys + position;
+        elements.add(lineElement(searching.orElseGet(() -> line(footer, theme.label()))));
         return popup(" " + log.title() + " ", elements)
                 .width(readerWidth(width))
                 .length(height - 2);
@@ -7894,6 +7919,7 @@ public final class AppView {
             // Only a pull request opens the diff
             case PullPopup.Diff diff ->
                 diffDialog(
+                        open.work().textSearch(),
                         diff,
                         (PullScreen) detail,
                         open.path().isPresent(),
@@ -7903,6 +7929,7 @@ public final class AppView {
             case PullPopup.Commits commits ->
                 commits.diff().isPresent()
                         ? diffDialog(
+                                open.work().textSearch(),
                                 commits.diff().get(),
                                 (PullScreen) detail,
                                 false,
@@ -7939,6 +7966,7 @@ public final class AppView {
             case PullPopup.Checks checks ->
                 checks.log().isPresent()
                         ? logDialog(
+                                open.work().textSearch(),
                                 checks.log().get(),
                                 open.path().isPresent()
                                         && JobBrief.of(checks, (PullScreen) detail)
@@ -10819,6 +10847,7 @@ public final class AppView {
             String subject = " " + file.path()
                     + diff.commit().map(commit -> " · " + commit.shortSha()).orElse("");
             return diffDialog(
+                    work.textSearch(),
                     diff,
                     subject,
                     title,
@@ -10869,8 +10898,14 @@ public final class AppView {
                                             + language.map(id -> " · " + id).orElse("") + " · read-only",
                                     theme.label())));
             int gutter = String.valueOf(code.size()).length() + 1;
-            int blameColumns = blaming.isPresent() ? BLAME_COLUMNS + 2 : 0;
-            int room = Math.max(1, readerTextWidth(width) - gutter - 1 - blameColumns);
+            int room = codeRoom(width, code.size(), blaming.isPresent());
+            TextSearch search = work.textSearch();
+            String place = TextSearch.filePlace(file);
+            var plain = search.place().equals(place)
+                    ? TextSearch.fileRows(file.text().get())
+                    : List.<CommentText.Row>of();
+            var matches = TextSearch.marked(plain, search.marks(place, ""));
+            searching = searchLine(search, place, plain, readerTextWidth(width));
             int start = startWith(
                     blaming.map(RepoPopup.Blaming::cursor).orElse(file.scroll()), file.scroll(), code.size(), visible);
             int end = Math.min(code.size(), start + visible);
@@ -10881,8 +10916,9 @@ public final class AppView {
                     spans.addAll(blameSpans(blaming.get(), index, index == start, now));
                 }
                 spans.add(Span.styled(padLeft(String.valueOf(index + 1), gutter) + " ", theme.label()));
-                spans.addAll(
-                        CodeView.slice(code.get(index), file.column(), room).spans());
+                spans.addAll(CodeView.slice(
+                                Line.from(found(code.get(index).spans(), matches.get(index))), file.column(), room)
+                        .spans());
                 boolean chosen = blaming.isPresent()
                         ? blaming.get().cursor() == index
                         : file.line().isPresent() && file.line().getAsInt() == index;
@@ -10899,9 +10935,8 @@ public final class AppView {
                 : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
-        String shownKeys = file.laidOut() && file.text().isPresent()
-                ? withFind(keys + position, readerTextWidth(width))
-                : keys + position;
+        String shownKeys =
+                file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
         elements.add(lineElement(searching.orElseGet(() -> line(shownKeys, theme.label()))));
         return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)
                 .width(readerWidth(width))
@@ -10909,6 +10944,11 @@ public final class AppView {
     }
 
     /** Columns of the blame beside each line: the short sha, the author and the age, with a space between. */
+    static int codeRoom(int width, int lines, boolean blame) {
+        return Math.max(
+                1, readerTextWidth(width) - String.valueOf(lines).length() - 2 - (blame ? BLAME_COLUMNS + 2 : 0));
+    }
+
     private static final int BLAME_COLUMNS = 7 + 1 + 12 + 1 + 4;
 
     /** The commit of the line under the cursor, or why the blame is not there yet. */
@@ -11159,7 +11199,13 @@ public final class AppView {
      * thread} whether a asks about the review thread under the cursor.
      */
     private Element diffDialog(
-            PullPopup.Diff diff, PullScreen pull, boolean agent, boolean thread, int width, int height) {
+            TextSearch search,
+            PullPopup.Diff diff,
+            PullScreen pull,
+            boolean agent,
+            boolean thread,
+            int width,
+            int height) {
         String subject = diff.commit()
                 .map(commit -> " #" + pull.number() + " · " + commit.shortSha() + signedWord(commit))
                 .orElse(" #" + pull.number());
@@ -11179,12 +11225,13 @@ public final class AppView {
                 .map(commit -> " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ")
                 .orElse(" Diff ");
         return diffDialog(
-                diff, subject, title, keys, true, thread, "Asking GitHub for the changed files", width, height);
+                search, diff, subject, title, keys, true, thread, "Asking GitHub for the changed files", width, height);
     }
 
     /** The changes of the clone against its last commit, in the pull request's diff popup. */
-    private Element localDiffDialog(RepoPopup.Changes changes, int width, int height) {
+    private Element localDiffDialog(TextSearch search, RepoPopup.Changes changes, int width, int height) {
         return diffDialog(
+                search,
                 changes.diff(),
                 " Against the last commit",
                 " Local changes ",
@@ -11196,6 +11243,7 @@ public final class AppView {
     }
 
     Element diffDialog(
+            TextSearch search,
             PullPopup.Diff diff,
             String subject,
             String title,
@@ -11204,7 +11252,7 @@ public final class AppView {
             String asking,
             int width,
             int height) {
-        return diffDialog(diff, subject, title, keys, onGitHub, false, asking, width, height);
+        return diffDialog(search, diff, subject, title, keys, onGitHub, false, asking, width, height);
     }
 
     /**
@@ -11213,6 +11261,7 @@ public final class AppView {
      * @param thread whether a asks a coding agent about the review thread under the cursor
      */
     private Element diffDialog(
+            TextSearch search,
             PullPopup.Diff diff,
             String subject,
             String title,
@@ -11224,6 +11273,7 @@ public final class AppView {
             int height) {
         List<Element> elements = new ArrayList<>();
         int visible = diffRows(height, diff);
+        Optional<Line> searching = Optional.empty();
         String position = "";
         if (diff.files().isPresent()) {
             List<FileDiff> files = diff.files().get();
@@ -11253,6 +11303,11 @@ public final class AppView {
                     Span.styled(heading, theme.label()),
                     diffPlace(layout, diff, readerTextWidth(width) - CharWidth.of(heading)))));
             List<DiffText.Row> rows = layout.rows();
+            if (!TextSearch.searchable(diff)) search = TextSearch.NONE;
+            String place = TextSearch.diffPlace(diff);
+            var plain = search.place().equals(place) ? TextSearch.patchRows(rows) : List.<CommentText.Row>of();
+            var matches = TextSearch.marked(plain, search.marks(place, ""));
+            searching = searchLine(search, place, plain, readerTextWidth(width));
             int start = startWith(diff.cursor(), diff.scroll(), rows.size(), visible);
             int end = Math.min(rows.size(), start + visible);
             int from = Math.min(diff.cursor(), diff.mark().orElse(diff.cursor()));
@@ -11260,7 +11315,10 @@ public final class AppView {
             List<Line> text = new ArrayList<>();
             for (int index = start; index < end; index++) {
                 DiffText.Row row = rows.get(index);
-                text.add(selectable(diffSpans(row), index >= from && index <= to, readerTextWidth(width) + 1));
+                text.add(selectable(
+                        found(diffSpans(row), matches.get(index)),
+                        index >= from && index <= to,
+                        readerTextWidth(width) + 1));
             }
             elements.add(lines(text));
             position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
@@ -11278,9 +11336,9 @@ public final class AppView {
         KeyMap.DiffSpot spot = diff.files().isPresent() && onGitHub
                 ? diffSpot(diff, DiffText.layout(diff, readerTextWidth(width), onGitHub), thread)
                 : KeyMap.DiffSpot.NONE;
-        elements.add(lineElement(line(
-                diffKeys(keys, diff, own, spot, readerTextWidth(width) - CharWidth.of(position)) + position,
-                theme.label())));
+        String footer = diffKeys(keys, diff, own, spot, readerTextWidth(width) - CharWidth.of(position)) + position;
+        elements.add(lineElement(searching.orElseGet(() ->
+                line(TextSearch.searchable(diff) ? withFind(footer, readerTextWidth(width)) : footer, theme.label()))));
         return popup(title, elements).width(readerWidth(width)).length(height - 2);
     }
 
@@ -11838,7 +11896,7 @@ public final class AppView {
      * The commits of a branch, newest first, or the diff of one. The list says when GitHub has more, which a move onto
      * the last commit reads.
      */
-    private Element historyDialog(RepoPopup.History history, boolean cloned, int width, int height) {
+    private Element historyDialog(TextSearch search, RepoPopup.History history, boolean cloned, int width, int height) {
         PullPopup.Commits popup = history.shown();
         if (popup.diff().isPresent()) {
             PullPopup.Diff diff = popup.diff().get();
@@ -11850,6 +11908,7 @@ public final class AppView {
                             .map(commit -> " · " + commit.shortSha() + signedWord(commit))
                             .orElse("");
             return diffDialog(
+                    search,
                     diff,
                     subject,
                     title,
@@ -11986,7 +12045,8 @@ public final class AppView {
     }
 
     /** The commits of the clone, with the names on them: every branch and tag together, or one of them. */
-    private Element cloneGraphDialog(RepoPopup.CloneGraph clone, boolean onGitHub, int width, int height) {
+    private Element cloneGraphDialog(
+            TextSearch search, RepoPopup.CloneGraph clone, boolean onGitHub, int width, int height) {
         PullPopup.Commits popup = clone.shown();
         String subject = clone.only()
                 .map(ref -> ref.kind() == GitLog.Kind.TAG ? "tag " + ref.name() : ref.name())
@@ -11994,6 +12054,7 @@ public final class AppView {
         if (popup.diff().isPresent()) {
             PullPopup.Diff diff = popup.diff().get();
             return diffDialog(
+                    search,
                     diff,
                     " this clone"
                             + diff.commit()
@@ -12589,7 +12650,7 @@ public final class AppView {
      * Two refs compared: the commits of the head that the base lacks, newest first, under how the head stands against the
      * base. Over them, the diff of one commit, or of the whole comparison.
      */
-    private Element compareDialog(RepoPopup.Compare compare, int width, int height) {
+    private Element compareDialog(TextSearch search, RepoPopup.Compare compare, int width, int height) {
         PullPopup.Commits popup = compare.commits();
         String refs = " " + compare.base() + "..." + compare.head();
         if (popup.diff().isPresent()) {
@@ -12606,6 +12667,7 @@ public final class AppView {
                                             " · GitHub lists no more than " + Comparison.FILE_LIMIT + " files")
                                     .orElse(""));
             return diffDialog(
+                    search,
                     diff,
                     subject,
                     title,

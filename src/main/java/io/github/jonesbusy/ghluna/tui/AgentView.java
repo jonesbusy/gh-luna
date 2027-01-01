@@ -1117,6 +1117,7 @@ final class AgentView {
         if (one.isPresent()) {
             Commit commit = one.get().commit().orElseThrow();
             return view.diffDialog(
+                    work.search(),
                     one.get(),
                     " this worktree · " + commit.shortSha(),
                     " " + fit(commit.headline(), Math.max(8, readerWidth(width) - 8)) + " ",
@@ -1131,7 +1132,15 @@ final class AgentView {
         String between = work.read().map(AgentView::between).orElse(" this worktree");
         if (!work.onCommits()) {
             return view.diffDialog(
-                    work.diff(), between, title, keys, false, "Asking git for the changes", width, height);
+                    work.search(),
+                    work.diff(),
+                    between,
+                    title,
+                    keys,
+                    false,
+                    "Asking git for the changes",
+                    width,
+                    height);
         }
         Optional<Line> last = work.read()
                 .filter(read -> read.commits().more())

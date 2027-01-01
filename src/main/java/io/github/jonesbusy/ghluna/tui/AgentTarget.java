@@ -107,17 +107,9 @@ record AgentTarget(String context, OptionalInt row) {
             case null, default -> Optional.empty();
         };
         return diff.filter(_ -> open.work().pull().flatMap(PullScreen::head).isPresent())
-                .filter(shown -> shown.files().isPresent() && !proposing(shown))
+                .filter(shown -> shown.files().isPresent() && !shown.proposing())
                 .flatMap(shown ->
                         AppModel.threadAt(shown, DiffText.layout(shown, AppView.readerTextWidth(width), true)));
-    }
-
-    private static boolean proposing(PullPopup.Diff diff) {
-        return diff.threads()
-                        .filter(threads -> threads.deletion().isPresent()
-                                || threads.resolution().isPresent())
-                        .isPresent()
-                || diff.viewed().flatMap(PullPopup.Viewed::toggle).isPresent();
     }
 
     private static Optional<AgentTarget> opened(String context) {

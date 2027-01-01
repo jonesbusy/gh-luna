@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │ M src/Parser.java +1 -1                                                  │ │
 │ │                                                                          │ │
-╰─│ ↑↓ line · space range · c comment · esc back  lines 1–18 of 22           │─╯
+╰─│ ↑↓ line · space range · c comment · / find · esc back  lines 1–18 of 22  │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  line  space  range  c  comment  o  browser  esc  back  q  quit    ✓ 13:00

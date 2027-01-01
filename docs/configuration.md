@@ -89,6 +89,9 @@ made for a dark background.
 
 ## Filtering and sorting
 
+In a diff, file viewer or loaded job log, `/` [finds text](features.md#find-in-a-text) locally. It leaves
+all rows visible and ignores case. List qualifiers and sorting do not apply there.
+
 `/` takes a filter in the manner of GitHub's search box. Each word must appear somewhere in the item, `-` in front of
 a word or qualifier excludes what it matches, and double quotes keep spaces together (`label:"good first issue"`). A
 qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the

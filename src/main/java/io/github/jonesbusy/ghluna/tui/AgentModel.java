@@ -1478,7 +1478,7 @@ final class AgentModel {
         };
     }
 
-    private Effect setWork(AgentPopup.Work work) {
+    Effect setWork(AgentPopup.Work work) {
         setAgentPopup(work);
         return Effect.NONE;
     }

@@ -19,6 +19,6 @@
   │                                                                          │
   │                                                                          │
   │                                                                          │
-  │ ↑↓ line · enter open file · space range · ←→ file · esc close            │
+  │ ↑↓ line · enter open file · space range · ←→ file · / find · esc close   │
   ╰──────────────────────────────────────────────────────────────────────────╯
   ↑↓  line  space  range  ←→  file  esc  close  q  quit                 ✓ 13:00

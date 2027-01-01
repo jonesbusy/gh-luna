@@ -11,10 +11,11 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * The text {@code /} finds in what people wrote: the conversation of a pull request, an issue or a discussion with its
- * comment popup, a release's notes, an alert's text and a Markdown file. It holds only in its {@code place}, as a {@link
+ * comment popup, a release's notes, an alert's text files, diffs and job logs. It holds only in its {@code place}, as a {@link
  * ChosenLink} does. The current match is named by its entry and its number there, not by its number in the whole text, so
  * comments that arrive meanwhile do not move it.
  *
@@ -47,7 +48,40 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
     }
 
     /** One text of the place, at the width it is laid out. A folded comment has an empty body: nothing of it shows. */
-    record Source(String key, String body, int width) {}
+    record Source(String key, String body, int width, Optional<List<CommentText.Row>> rows) {
+        Source(String key, String body, int width) {
+            this(key, body, width, Optional.empty());
+        }
+
+        Source(List<CommentText.Row> rows) {
+            this("", "", 0, Optional.of(rows));
+        }
+    }
+
+    private static Object lastInput;
+    private static List<CommentText.Row> lastRows;
+
+    private static synchronized List<CommentText.Row> plain(Object input, Supplier<Stream<String>> lines) {
+        if (input != lastInput) {
+            lastRows = lines.get()
+                    .map(line -> new CommentText.Row(line, CommentText.Kind.CODE))
+                    .toList();
+            lastInput = input;
+        }
+        return lastRows;
+    }
+
+    static List<CommentText.Row> patchRows(List<DiffText.Row> rows) {
+        return plain(rows, () -> rows.stream().map(row -> " " + row.text()));
+    }
+
+    static List<CommentText.Row> logRows(List<LogText.Row> rows) {
+        return plain(rows, () -> rows.stream().map(LogText.Row::text));
+    }
+
+    static List<CommentText.Row> fileRows(String text) {
+        return plain(text, () -> CodeView.plain(text).lines());
+    }
 
     /** Where a match is: its entry, its number in it, and where it begins. */
     record Spot(int entry, int match, int row, int column) {
@@ -91,8 +125,59 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
         return comment.id() + ":" + comment.createdAt() + ":" + comment.author();
     }
 
+    static Optional<PullPopup.Diff> diff(AppState state) {
+        return switch (state.repoPopup().orElse(null)) {
+            case RepoPopup.Changes changes -> Optional.of(changes.diff());
+            case RepoPopup.Stashes stashes -> stashes.diff();
+            case RepoPopup.CommitLog history -> history.commits().diff();
+            case RepoPopup.Compare compare -> compare.commits().diff();
+            case RepoPopup.File file -> file.blaming().flatMap(RepoPopup.Blaming::diff);
+            case null ->
+                switch (state.detailPopup().orElse(null)) {
+                    case PullPopup.Diff whole -> Optional.of(whole);
+                    case PullPopup.Commits commits -> commits.diff();
+                    case null, default -> Optional.empty();
+                };
+            default -> Optional.empty();
+        };
+    }
+
+    static Optional<LogView> log(AppState state) {
+        return switch (state.repoPopup().orElse(null)) {
+            case RepoPopup.Run run -> run.log();
+            case null ->
+                state.detailPopup().orElse(null) instanceof PullPopup.Checks checks ? checks.log() : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
+    static boolean searchable(PullPopup.Diff diff) {
+        return diff.files().isPresent() && !diff.proposing();
+    }
+
+    static boolean searchable(LogView log) {
+        return log.lines().isPresent() && log.selection().isEmpty();
+    }
+
+    static String filePlace(RepoPopup.File file) {
+        return file.laidOut() ? LinkedText.filePlace(file) : "source:" + file.requestId();
+    }
+
+    static String diffPlace(PullPopup.Diff diff) {
+        return "diff:" + diff.requestId();
+    }
+
+    static String logPlace(LogView log) {
+        return "log:" + log.requestId();
+    }
+
     /** The text {@code /} searches on the screen of {@code state}, or empty where nothing takes it. */
     static Optional<String> place(AppState state) {
+        if (state.agents().popup().orElse(null) instanceof AgentPopup.Work task
+                && state.doctor().isEmpty()
+                && !state.quitAsked()) {
+            return task.shownDiff().filter(TextSearch::searchable).map(TextSearch::diffPlace);
+        }
         AppState.OpenRepo open = state.open();
         if (state.screen() != AppState.Screen.REPOSITORY
                 || open == null
@@ -110,6 +195,14 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
         if ((work.detailOpen() || work.discussion().isPresent())
                 && state.repoPopup().isPresent()) {
             return Optional.empty();
+        }
+        Optional<PullPopup.Diff> patch = diff(state);
+        if (patch.isPresent()) {
+            return patch.filter(TextSearch::searchable).map(TextSearch::diffPlace);
+        }
+        Optional<LogView> job = log(state);
+        if (job.isPresent()) {
+            return job.filter(TextSearch::searchable).map(TextSearch::logPlace);
         }
         if (work.detailOpen()) {
             DetailScreen detail = work.detail().orElseThrow();
@@ -129,14 +222,16 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
             case SecurityPopup security
             when security.readOnly() && security.page().isPresent() ->
                 Optional.of(LinkedText.alertPlace(security.page().get().alert()));
-            case RepoPopup.File file
-            when file.laidOut() && file.text().isPresent() -> Optional.of(LinkedText.filePlace(file));
+            case RepoPopup.File file when file.text().isPresent() -> Optional.of(filePlace(file));
             case null, default -> Optional.empty();
         };
     }
 
     /** The search of the text on screen, if one is typed or set there. */
     static Optional<TextSearch> shown(AppState state) {
+        if (state.agents().popup().orElse(null) instanceof AgentPopup.Work task) {
+            return place(state).filter(task.search().place()::equals).map(_ -> task.search());
+        }
         if (state.open() == null) {
             return Optional.empty();
         }
@@ -181,7 +276,21 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
      * The matches of {@code keyword} in {@code rows}, in reading order, case ignored. A phrase is found over the rows
      * its paragraph wraps on; code and tables are searched row by row.
      */
-    static List<Match> matches(List<CommentText.Row> rows, String keyword) {
+    static synchronized List<Match> matches(List<CommentText.Row> rows, String keyword) {
+        if (keyword.isBlank()) return List.of();
+        if (lastMatches == null
+                || lastMatches.rows() != rows
+                || !lastMatches.keyword().equals(keyword)) {
+            lastMatches = new Matches(rows, keyword, scan(rows, keyword));
+        }
+        return lastMatches.matches();
+    }
+
+    private record Matches(List<CommentText.Row> rows, String keyword, List<Match> matches) {}
+
+    private static Matches lastMatches;
+
+    private static List<Match> scan(List<CommentText.Row> rows, String keyword) {
         String wanted = keyword.strip().replaceAll("\\s+", " ");
         if (wanted.isEmpty()) {
             return List.of();
@@ -243,7 +352,21 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
     }
 
     /** The pieces to mark on each row of {@code rows}. */
-    static Map<Integer, List<Piece>> marked(List<CommentText.Row> rows, Marks marks) {
+    static synchronized Map<Integer, List<Piece>> marked(List<CommentText.Row> rows, Marks marks) {
+        if (marks.keyword().isBlank()) return Map.of();
+        if (lastMarked == null
+                || lastMarked.rows() != rows
+                || !lastMarked.marks().equals(marks)) {
+            lastMarked = new Marked(rows, marks, byRow(rows, marks));
+        }
+        return lastMarked.pieces();
+    }
+
+    private record Marked(List<CommentText.Row> rows, Marks marks, Map<Integer, List<Piece>> pieces) {}
+
+    private static Marked lastMarked;
+
+    private static Map<Integer, List<Piece>> byRow(List<CommentText.Row> rows, Marks marks) {
         Map<Integer, List<Piece>> byRow = new HashMap<>();
         List<Match> matches = matches(rows, marks.keyword());
         for (int index = 0; index < matches.size(); index++) {
@@ -296,7 +419,8 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
                     LAID,
                     texts,
                     () -> sources.stream()
-                            .map(source -> CommentText.layoutUncached(source.body(), source.width(), links))
+                            .map(source -> source.rows()
+                                    .orElseGet(() -> CommentText.layoutUncached(source.body(), source.width(), links)))
                             .toList());
             List<Spot> spots = new ArrayList<>();
             for (int entry = 0; entry < laid.size(); entry++) {

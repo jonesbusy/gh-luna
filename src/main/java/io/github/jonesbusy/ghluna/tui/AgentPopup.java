@@ -41,7 +41,8 @@ public sealed interface AgentPopup {
             PullPopup.Diff diff,
             PullPopup.Commits commits,
             Optional<TaskWork> read,
-            boolean onCommits)
+            boolean onCommits,
+            TextSearch search)
             implements AgentPopup {
 
         static Work loading(long requestId, Optional<Showing> back, String title, Path folder, boolean onCommits) {
@@ -53,7 +54,8 @@ public sealed interface AgentPopup {
                     // No checks are read for a commit GitHub may not have: no request has that id
                     PullPopup.Commits.loading(requestId, 0),
                     Optional.empty(),
-                    onCommits);
+                    onCommits,
+                    TextSearch.NONE);
         }
 
         /** The same work read again: it stays on screen until the answer replaces it. */
@@ -75,24 +77,40 @@ public sealed interface AgentPopup {
                     files,
                     listed.moved(Math.max(0, at) - listed.cursor()),
                     Optional.of(work),
-                    onCommits);
+                    onCommits,
+                    search);
         }
 
         Work failed(String message) {
             return new Work(
-                    back, title, folder, diff.withFailure(message), commits.withFailure(message), read, onCommits);
+                    back,
+                    title,
+                    folder,
+                    diff.withFailure(message),
+                    commits.withFailure(message),
+                    read,
+                    onCommits,
+                    search);
         }
 
         Work with(PullPopup.Diff value) {
-            return new Work(back, title, folder, value, commits, read, onCommits);
+            return new Work(back, title, folder, value, commits, read, onCommits, search);
         }
 
         Work with(PullPopup.Commits value) {
-            return new Work(back, title, folder, diff, value, read, onCommits);
+            return new Work(back, title, folder, diff, value, read, onCommits, search);
+        }
+
+        Work with(TextSearch value) {
+            return new Work(back, title, folder, diff, commits, read, onCommits, value);
+        }
+
+        Optional<PullPopup.Diff> shownDiff() {
+            return onCommits ? commits.diff() : Optional.of(diff);
         }
 
         Work showing(boolean commitsShown) {
-            return new Work(back, title, folder, diff, commits, read, commitsShown);
+            return new Work(back, title, folder, diff, commits, read, commitsShown, search);
         }
     }
 

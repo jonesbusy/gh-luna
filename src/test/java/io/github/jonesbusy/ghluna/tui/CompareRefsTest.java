@@ -224,10 +224,10 @@ class CompareRefsTest {
                 Optional.of(List.of(FILE)),
                 ((RepoPopup.Compare) popup(model)).commits().diff().flatMap(PullPopup.Diff::files));
         assertEquals(
-                KeyMap.withCopyLink(KeyMap.diffHints(
+                KeyMap.withCopyLink(KeyMap.withFind(KeyMap.diffHints(
                         KeyMap.COMMIT_DIFF_HINTS,
                         ((RepoPopup.Compare) popup(model)).commits().diff(),
-                        false)),
+                        false))),
                 AppView.hintsFor(model.state()));
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("c", "comment")));
     }
@@ -333,7 +333,7 @@ class CompareRefsTest {
     void escGoesBackStepByStepToTheOverview() {
         AppModel model = compared(2, 2);
         model.update(Command.VIEW_DIFF);
-        assertEquals(KeyMap.withCopyLink(KeyMap.COMMIT_DIFF_HINTS), AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withCopyLink(KeyMap.withFind(KeyMap.COMMIT_DIFF_HINTS)), AppView.hintsFor(model.state()));
 
         model.update(Command.CLOSE_OVERLAY);
         assertInstanceOf(RepoPopup.Compare.class, popup(model));
