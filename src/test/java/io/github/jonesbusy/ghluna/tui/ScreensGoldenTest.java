@@ -1648,6 +1648,22 @@ class ScreensGoldenTest {
         assertTrue(frame.contains("sub-issue of #31 · blocked by 1 open issue"), frame);
     }
 
+    @Test
+    void issuesShowTheirAssignees() throws IOException {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        model.update(Command.TAB_ISSUES);
+        WorkItem one = familyItem(31, "Better repository screen", Family.NONE).withAssignees(List.of("octocat"));
+        WorkItem several = familyItem(106, "Block a remote to avoid an accidental push", Family.NONE)
+                .withAssignees(List.of("a-very-long-login", "bob", "carol"));
+        model.onIssues(model.state().open().listsId(), new Items.Ready(List.of(one, several, IssueFixtures.item())));
+        model.update(Command.HOME);
+        model.update(Command.MOVE_DOWN);
+        assertGolden("issues-assignees-120x24.txt", model, 120, 24);
+        assertGolden("issues-assignees-80x24.txt", model, 80, 24);
+        // Too narrow for the column: the title keeps its cells, and the selected item still names them
+        assertGolden("issues-assignees-60x16.txt", model, 60, 16);
+    }
+
     private static WorkItem familyItem(int number, String title, Family family) {
         return new WorkItem(
                 WorkItem.Kind.ISSUE,

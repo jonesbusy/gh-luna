@@ -283,8 +283,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   nothing says how far back it looked, and `↓` reads older ones. `Enter` while typing the filter asks GitHub's search
   for the same keyword over the whole list, and shows what it finds beside the loaded matches (see
   [Searching GitHub](configuration.md#searching-github)). A pull request row shows its
-  [checks](#pull-request-checks), labels, author, [review decision](#review-decision) and branch in their own columns, an issue row its labels; the *Selected* tile
-  under the list names every label. `c` on
+  [checks](#pull-request-checks), labels, author, [review decision](#review-decision) and branch in their own columns, an issue row its labels
+  and its assignee (`@alice`, or `@alice +2` with two more; the column shows only when a listed issue is assigned and the
+  terminal is wide enough, from about 80 columns); the *Selected* tile under the list names every label, and every
+  assignee of an issue. `c` on
   the pull requests tab lists closed and merged ones too, and on the issues tab closed issues too, its saved copy and
   first page at once (each tab on its
   own); `c` again goes back to open ones only.

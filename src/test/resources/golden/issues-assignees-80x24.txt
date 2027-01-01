@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 3  Actions  Releases  Agents
+╭ Issues 3 ────────────────────────────────────────────────────────────────────╮
+│   ● #31    Better repository screen                @octocat    open      11d │
+│ › ● #106   Block a remote to avoid ...             @a-ve... +2 open      11d │
+│   ● #7     Crash on start              bug                     open      11d │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ Selected ────────────────────────────────────────────────────────────────────╮
+│ #106  Block a remote to avoid an accidental push                             │
+│ open · issue · assigned to a-very-long-login, bob, carol · octocat/gh-lun... │
+│ https://github.com/octocat/gh-luna/issues/106                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  :  ask agent  r  refresh  ?  help  q  quit   ✓ 13:00
