@@ -1760,14 +1760,18 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        forgetProfiles();
         if (profiles.page != null) {
+            Optional<Effect> over = overProfile(action, pageRows);
+            if (over.isPresent()) {
+                return over.get();
+            }
             if (profiles.page.packages() != null || action == Command.PUSH) {
                 return profiles.packages(
                         action, pageRows, nextId(), state.picker().login());
             }
             if (action == Command.CLOSE_OVERLAY && profiles.returnsFrom(Screen.PROFILE)) {
-                state = profiles.restore();
-                return Effect.NONE;
+                return backToProfile();
             }
             if (action == Command.WITHDRAW_REVIEW && profiles.page.data() != null) {
                 var profile = profiles.page.data();
@@ -1802,7 +1806,9 @@ public final class AppModel {
         Screen home = state.home();
         // A finished stack merge was on screen: the key read it, so it goes
         Optional<StackMerge> seen = stackMerge.filter(StackMerge::done);
-        Effect effect = withFeedFilterSaved(act(action, pageRows));
+        Effect acted = act(action, pageRows);
+        forgetProfiles();
+        Effect effect = withFeedFilterSaved(acted);
         if (seen.isPresent() && stackMerge.equals(seen)) {
             stackMerge = Optional.empty();
         }
@@ -1815,6 +1821,71 @@ public final class AppModel {
         }
         offerTracking();
         return withCommitsShown(withFeedShown(before.screen(), home, effect));
+    }
+
+    /**
+     * The keys that do the same on a profile as on every screen: quit, the help and the doctor. Each opens over the
+     * profile and takes the keys until it closes. Empty for a key of the profile itself.
+     */
+    private Optional<Effect> overProfile(Action action, int pageRows) {
+        if (action == Command.EXIT) {
+            return Optional.of(Effect.QUIT);
+        }
+        if (state.quitAsked() || state.doctor().isPresent() || state.helpVisible() || action == Command.DOCTOR) {
+            return Optional.of(act(action, pageRows));
+        }
+        if (action == Command.QUIT || action == Command.REVIEWERS) {
+            state = state.withQuitAsked(true);
+            return Optional.of(Effect.NONE);
+        }
+        if (action == Command.TOGGLE_HELP) {
+            state = state.withHelp(KeyHelp.opened());
+            return Optional.of(Effect.NONE);
+        }
+        return Optional.empty();
+    }
+
+    /** Drops the way back to a profile once the user went to another home; its activity gives the feed back. */
+    private void forgetProfiles() {
+        profiles.leftBehind(state).ifPresent(feed -> setFeed(feed.interrupted()));
+    }
+
+    /**
+     * Esc from what a profile opened: the profile again, over the screen it was opened from. Only what the profile
+     * replaced comes back as it was. The dashboard, the inbox and the search stay as they are now, since a change may
+     * have moved their rows meanwhile, and what waited for an answer then is read again, since the answer was dropped.
+     */
+    private Effect backToProfile() {
+        ProfileModel.Step step = profiles.restore();
+        // A profile opened from another one replaced nothing under it
+        if (step.destination() == Screen.PROFILE) {
+            return Effect.NONE;
+        }
+        AppState now = state;
+        AppState left = step.state();
+        boolean scoped = step.destination() == Screen.PICKER;
+        state = left.withDashboard(now.dashboard())
+                .withInbox(now.inbox())
+                .withSearch(now.search())
+                .withFeed(step.destination() == Screen.FEED ? left.feed().interrupted() : now.feed())
+                .withPicker(
+                        scoped
+                                ? left.picker()
+                                : now.picker().withContext(left.picker().context()));
+        List<Effect> effects = new ArrayList<>();
+        if (scoped) {
+            // An id after those of the other scope, whose answers may still come; the scope dialog stays open
+            setPicker(left.picker()
+                    .withReload(now.picker().requestId() + 1)
+                    .withContext(left.picker().context()));
+            PickerState picker = state.picker();
+            effects.add(new Effect.Load(picker.requestId(), picker.root(), picker.scope()));
+        }
+        if (state.screen() == Screen.REPOSITORY) {
+            effects.add(reloadRepo());
+            effects.add(backTo(state.open().work().popup()));
+        }
+        return Effect.all(effects);
     }
 
     /**
@@ -17654,8 +17725,7 @@ public final class AppModel {
             return reloadRepo();
         }
         if (profiles.returnsFrom(state.screen())) {
-            state = profiles.restore();
-            return Effect.NONE;
+            return backToProfile();
         }
         if (state.screen() == Screen.REPOSITORY) {
             state = new AppState(
@@ -18093,8 +18163,7 @@ public final class AppModel {
         } else if (feed.filter().active()) {
             setFeed(feed.withFilter(feed.filter().withKeyword("", false)));
         } else if (profiles.returnsFrom(Screen.FEED)) {
-            state = profiles.restore();
-            return Effect.NONE;
+            return backToProfile();
         } else if (feedOverRepository()) {
             return backFromFeed();
         }

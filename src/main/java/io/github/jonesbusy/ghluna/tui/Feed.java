@@ -382,6 +382,13 @@ public record Feed(
         return waiting(0, interval);
     }
 
+    /** The feed put back after another source took its place: its read and its wait were dropped, so the next is due. */
+    Feed interrupted() {
+        return new Feed(
+                requestId, groups, events, titles, titled, failure, signIn, false, cursor, note, doneAt, fresh, 0,
+                interval, filter, source, choosing);
+    }
+
     /** The user has seen the new events: none is marked any more. */
     Feed seen() {
         return new Feed(

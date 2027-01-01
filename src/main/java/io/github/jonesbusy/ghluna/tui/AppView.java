@@ -264,9 +264,12 @@ public final class AppView {
         // their result is read
         List<Line> running = new ArrayList<>();
         if (state.profile() != null) {
-            return column(
+            Element profile = column(
                     profileView.screen(state.profile(), width, height),
                     statusBar(state, width, hintsFor(state, width)));
+            boolean covered =
+                    state.quitAsked() || state.helpVisible() || state.doctor().isPresent();
+            return covered ? overlays(state, profile, width, height, Instant.now(clock)) : profile;
         }
         state.stackMerge().ifPresent(merge -> running.add(stackMergeLine(merge, width)));
         Instant now = Instant.now(clock);

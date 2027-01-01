@@ -186,6 +186,132 @@ class NavigationRefreshTest {
                 "Pushed with lease", model.state().open().note().orElseThrow().text());
     }
 
+    // Profiles
+
+    @Test
+    void refreshingAProfileKeepsTheCursor() {
+        AppModel model = onProfile(home());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MOVE_DOWN);
+        ProfileModel.Destination chosen = model.state().profile().selected();
+        assertEquals("Alice/other", chosen.name());
+        Effect.LoadProfile read = Effects.find(model.update(Command.REFRESH), Effect.LoadProfile.class);
+        assertEquals(chosen, model.state().profile().selected());
+        model.profiles.answer(read.requestId(), Optional.of(alice()), "");
+        assertEquals(chosen, model.state().profile().selected());
+        model.update(Command.END);
+        assertEquals("Org", model.state().profile().selected().name());
+        model.update(Command.HOME);
+        assertEquals(0, model.state().profile().cursor());
+    }
+
+    @Test
+    void refreshingThePackagesKeepsTheRows() {
+        AppModel model = onProfile(home());
+        Effect.LoadPackages load = assertInstanceOf(Effect.LoadPackages.class, model.update(Command.PUSH));
+        PackageEntry first = new PackageEntry("a", "maven", "", "");
+        PackageEntry second = new PackageEntry("b", "maven", "", "");
+        model.profiles.listed(load.requestId(), List.of(first, second), "");
+        model.update(Command.END);
+        Effect.LoadPackages again = assertInstanceOf(Effect.LoadPackages.class, model.update(Command.REFRESH));
+        assertEquals(second, model.state().profile().packages().list().selected());
+        model.profiles.listed(again.requestId(), List.of(new PackageEntry("0", "maven", "", ""), first, second), "");
+        assertEquals(second, model.state().profile().packages().list().selected());
+        Effect.LoadPackages failing = assertInstanceOf(Effect.LoadPackages.class, model.update(Command.REFRESH));
+        model.profiles.listed(failing.requestId(), List.of(), "No network");
+        assertEquals(second, model.state().profile().packages().list().selected());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("No network"));
+    }
+
+    @Test
+    void quitHelpAndDoctorWorkOnAProfile() {
+        AppModel model = onProfile(home());
+        assertEquals(Effect.QUIT, model.update(Command.EXIT));
+        model.update(Command.QUIT);
+        assertTrue(model.state().quitAsked());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("Quit gh-luna?"));
+        assertEquals(KeyMap.QUIT_HINTS, AppView.hintsFor(model.state()));
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().quitAsked());
+        assertEquals("Alice", model.state().profile().login());
+
+        model.update(Command.TOGGLE_HELP);
+        assertTrue(model.state().helpVisible());
+        model.update(Command.CLOSE_OVERLAY);
+        assertFalse(model.state().helpVisible());
+        assertEquals("Alice", model.state().profile().login());
+
+        model.update(Command.DOCTOR);
+        assertTrue(model.state().doctor().isPresent());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().doctor().isEmpty());
+        assertEquals("Alice", model.state().profile().login());
+        model.update(Command.QUIT);
+        assertEquals(Effect.QUIT, model.update(Command.OPEN));
+    }
+
+    @Test
+    void escBackToAProfileKeepsWhatChangedMeanwhile() {
+        AppModel model = onProfile(searched());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        long id = model.state().dashboard().requestId();
+        model.onDashboard(id, Dashboard.Group.ASSIGNED, new Items.Ready(List.of(PullFixtures.item(7))));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals("Alice", model.state().profile().login());
+        assertEquals(
+                new Items.Ready(List.of(PullFixtures.item(7))),
+                model.state().dashboard().items(Dashboard.Group.ASSIGNED));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.SEARCH, model.state().screen());
+        assertEquals(2, model.state().search().rows().size());
+    }
+
+    @Test
+    void escBackToAProfileReadsTheRepositoryUnderItAgain() {
+        AppModel model =
+                onProfile(PullFixtures.openPull(PullFixtures.withComments(PullFixtures.clean(), List.of(), List.of())));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals("Alice/demo", model.state().open().repo().fullName());
+        Effect back = model.update(Command.CLOSE_OVERLAY);
+        assertEquals(
+                PullFixtures.GH_LUNA, Effects.find(back, Effect.LoadRepo.class).repo());
+        assertEquals(42, Effects.find(back, Effect.LoadPull.class).number());
+    }
+
+    @Test
+    void leavingForAnotherHomeForgetsTheProfile() {
+        AppModel model = onProfile(home());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        assertEquals(Optional.of("back to @Alice"), hint(model, "esc"));
+        model.update(Command.SHOW_DASHBOARD);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertEquals("", model.state().profileBack());
+        long id = model.state().dashboard().requestId();
+        model.onDashboard(id, model.state().dashboard().focus(), new Items.Ready(List.of(PullFixtures.item(42))));
+        model.update(Command.OPEN);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        // From the pull request to the tabs of its repository, which Esc leaves for the dashboard
+        model.update(Command.NEXT_TAB);
+        assertEquals(Optional.of("back to dashboard"), hint(model, "esc"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertNull(model.state().profile());
+    }
+
+    @Test
+    void leavingAProfilesActivityGivesTheFeedBack() {
+        AppModel model = onProfile(home());
+        FeedSource usual = model.state().feed().source();
+        model.update(Command.WITHDRAW_REVIEW);
+        assertInstanceOf(FeedSource.PublicProfile.class, model.state().feed().source());
+        model.update(Command.SHOW_DASHBOARD);
+        assertEquals(usual, model.state().feed().source());
+    }
+
     // Hints
 
     @Test

@@ -310,6 +310,6 @@ Press `@` on a description, a comment or a discussion reply, or while reading it
 
 `J` on an issue, pull request or open comment lists linked GitHub repositories and files before mentioned users. Enter opens a repository in gh-luna or a file in the browser at the linked revision and section. Press Esc to return from a repository. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
-On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
+On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry and `O` copies its URL. Esc retraces up to 16 profile jumps, restoring the previous repository and scope, and reads them again. Going to another screen, such as the dashboard with `d`, forgets the jumps.
 
 Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

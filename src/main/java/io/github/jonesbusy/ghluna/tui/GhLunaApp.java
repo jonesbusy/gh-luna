@@ -659,7 +659,8 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
-        if (state.profile() != null) return KeyMap.Mode.BROWSE;
+        // A profile has no text to type, but the help over it has its keyword
+        if (state.profile() != null && !state.helpVisible()) return KeyMap.Mode.BROWSE;
         // The doctor only reads: no key under it is text while it is open
         if (state.doctor().isPresent()) {
             return KeyMap.Mode.BROWSE;
