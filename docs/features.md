@@ -812,17 +812,21 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   browser, `O` copies it, and `Esc` lets the link go before it closes the page. The release, the alert, the file or the
   README stays behind the item, and `Esc` comes back to it as it was, scroll and chosen link included (`back to
   v1.2.0`), even from another repository; a release opened from the inbox then goes back to the releases tab, then to
-  the inbox. A commit, or any other link, still opens in the browser.
+  the inbox. GitHub file links open read-only at the linked revision, including line ranges and Markdown headings.
+  A missing anchor leaves the file open with a notice. A standalone 7–40 character hexadecimal SHA, including
+  an all-digit prefix such as `4329584`, names a commit in the repository containing the text. GitHub resolves
+  the prefix when you open it. A missing or ambiguous commit shows an error and `o` still opens GitHub.
+  Neither viewer changes the active repository or checkout.
   `J` in any of these texts, and in the comment popup, lists the issues and pull requests the text links to
-  (`#12`, `GH-12`, `owner/name#12`, or a link to one), each once in reading order, without the item on screen; a
-  commit or any other link stays with `]` and `[`. The list opens at once with the references, and their state and
+  (`#12`, `GH-12`, `owner/name#12`, or a link to one), each once in reading order, without the item on screen.
+  GitHub files and commits follow these rows. The list opens at once with the references, and their state and
   title fill in as GitHub answers, with the same read-only GraphQL read as the mentions, 50 at a time: a text with more
   reads the next ones as the cursor nears them. In the `J` list, `●` marks an issue and `⎇` a pull request.
   A preceding `✓` means closed and `◆` means merged. A reference GitHub does not return (a private
   repository, a wrong number) keeps its row without a title. `Enter` opens the item in gh-luna, in this repository or
   another, and `Esc` then comes back to the text; `o` opens it in the browser, `O` copies its link,
   and `Esc` closes the list onto the text, at the same scroll and with the link `]` chose. A text that links to one
-  item of this repository opens it at once; one that links to none says `No issue or pull request is linked here`.
+  item of this repository opens it at once; one that links to none says `No GitHub links or mentions here`.
 - **Diff:** `v` shows the files it changes: an index with added and removed line counts, then the patch of each file.
   It shows the first 100 files, and the first 300 of a commit; a binary file, or one too large for GitHub to send, says
   so. The files that conflict with the base branch are looked for among all of them.
@@ -2286,7 +2290,9 @@ To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Ta
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
-`J` on an issue, pull request or open comment lists linked GitHub repositories and files before mentioned users. Enter opens a repository in gh-luna or a file in the browser at the linked revision and section. Press Esc to return from a repository. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
+`J` on an issue, pull request or open comment lists linked GitHub repositories, files and commits before mentioned users.
+Press `Enter` in the list or on a selected reader link to view a file or commit diff. Use `o` for the original GitHub URL, including its fragment.
+Press `Esc` to return to the same selection and scroll position. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
 A profile has a section for the person or organisation, one for repositories (pinned ones first), one for organisations and one for contributions. The highlighted border shows where the cursor is. It starts on the profile itself, where `o` opens its GitHub page. Below 80 columns the organisations come under the repositories.
 

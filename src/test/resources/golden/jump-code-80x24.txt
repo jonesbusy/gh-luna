@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 0  Issues 1  Actions  Releases  Agents
+╭ ╭ Description ─────────────────────────────────────────────────────────────╮─╮
+│ │ bob · description                                                        │ │
+│ │ Go urls oras-java 4329584                                                │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+╭ │                                                                          │─╮
+│ │ ╭ Links in the description ────────────────────────────────────────────╮ │ │
+│ │ │›  · opencontainers/image-spec/main/specs-go/v1/descriptor.go#L2-L3   │ │ │
+│ │ │   · opencontainers/image-spec/main/descriptor.md#properties          │ │ │
+│ │ │   · octocat/gh-luna@4329584                                          │ │ │
+│ │ │                                                                      │ │ │
+╰─│ │  enter  open    o  browser    esc  close                             │ │─╯
+  │ ╰──────────────────────────────────────────────────────────────────────╯ │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │                                                                          │
+  │ ↑↓ scroll · tab link · e edit · R reply · + react · / find · esc close   │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

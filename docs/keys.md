@@ -193,11 +193,11 @@ browser either: `o` does.
   `Home` `End` scroll; `e` edits the description or your own comment, `R` replies, `c` comments, `H` hides or deletes,
   `+` reacts; `Esc` or `Enter` closes). `Tab`
   and `Shift+Tab` (or `]` and `[`) choose a link or a reference such as `#12` in the text: `o` opens it in the
-  browser, `O` copies it, and `Enter` opens an issue or a pull request in gh-luna, of this repository or another
+  browser, `O` copies it, and `Enter` opens an issue, pull request, GitHub file or commit diff in gh-luna, of this repository or another
   (`Esc` comes back).
 - **A link chosen with `]` or `[`** in release notes, an alert's text, a Markdown file, the README tile or a coding
   agent's answer: open an issue or a pull request in gh-luna, in this repository or another, in place of the page;
-  `Esc` comes back to the release, the alert, the file, the README or the answer as it was. On any other link, Enter does nothing: `o` opens it. While a
+  `Esc` comes back to the release, the alert, the file, the README or the answer as it was. In repository texts, `Enter` also opens GitHub files and commit diffs. Use `o` for other links. While a
   link is chosen, Enter acts on it rather than on the page (the fixing pull request, the alert's file, closing the
   file viewer, reading the README whole).
 - **The links of a text (`J`)** in release notes, an alert's text, a Markdown file, the README tile once `R` gave it
@@ -279,7 +279,9 @@ To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Ta
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
-`J` on an issue, pull request or open comment lists linked GitHub repositories and files before mentioned users. Enter opens a repository in gh-luna or a file in the browser at the linked revision and section. Press Esc to return from a repository. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
+`J` on an issue, pull request or open comment lists linked GitHub repositories, files and commits before mentioned users.
+Press `Enter` in the list or on a selected reader link to view a file or commit diff. Use `o` for the original GitHub URL, including its fragment.
+Press `Esc` to return to the same selection and scroll position. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
 On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry and `O` copies its URL. Esc retraces up to 16 profile jumps, restoring the previous repository and scope, and reads them again. Going to another screen, such as the dashboard with `d`, forgets the jumps.
 

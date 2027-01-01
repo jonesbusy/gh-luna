@@ -1295,6 +1295,9 @@ public final class AppModel {
         /** The changed files of commit {@code sha}, read with git in the clone, reported through {@link #onDiff}. */
         record LoadLocalCommitDiff(long requestId, Path checkout, String sha) implements Effect {}
 
+        /** Resolve the ref and path of a GitHub blob link, then read the pinned file. */
+        record ReadBlob(long requestId, RepoRef repo, String target) implements Effect {}
+
         /** Reads one file at {@code commit} on GitHub for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadRemoteFile(long requestId, RepoRef repo, String path, String commit) implements Effect {}
 
@@ -1761,6 +1764,8 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        if (state.jump().isPresent())
+            return action instanceof Command command ? jumpCommand(state.jump().get(), command) : Effect.NONE;
         forgetProfiles();
         if (profiles.page != null) {
             Optional<Effect> over = overProfile(action, pageRows);
@@ -2163,13 +2168,66 @@ public final class AppModel {
                                 || discussions.shownDiscussion().isPresent()));
     }
 
-    private Effect openLink(String url) {
-        if (url.isBlank()) {
+    private Effect codeJump(String url, TextLinks.Destination target) {
+        long id = nextId();
+        state = state.withJump(Optional.of(new CodeJump.Loading(url, id, target)));
+        if (target.sha().isPresent())
+            return new Effect.LoadCommitDiff(id, target.repo(), target.sha().get());
+        return new Effect.ReadBlob(id, target.repo(), target.file().orElseThrow());
+    }
+
+    private Effect showJump(CodeJump jump) {
+        state = state.withJump(Optional.of(jump));
+        return Effect.NONE;
+    }
+
+    void onBlob(long id, ContentClient.Blob blob) {
+        if (state.jump().orElse(null) instanceof CodeJump.Loading read && read.id() == id)
+            showJump(CodeJump.File.open(read, blob, width, height));
+    }
+
+    private Effect jumpCommand(CodeJump jump, Command command) {
+        if (command == Command.OPEN_BROWSER) return new Effect.OpenUrl(jump.url());
+        if (command == Command.QUIT || command == Command.EXIT) return Effect.QUIT;
+        if (command == Command.CLOSE_OVERLAY) {
+            state = state.withJump(Optional.empty());
             return Effect.NONE;
         }
-        Optional<TextLinks.Destination> destination = discussionDestination(url);
-        if (destination.isPresent()) return jump(destination.get());
-        return referenceOnScreen(url).map(this::openReference).orElseGet(() -> new Effect.OpenUrl(url));
+        if (jump instanceof CodeJump.Diff d)
+            return switch (command) {
+                case MOVE_UP, MOVE_DOWN, PAGE_UP, PAGE_DOWN, HOME, END, FOLD, UNFOLD, MARK, COPY_SHA, OPEN ->
+                    diffCommand(
+                            d.diff(),
+                            command,
+                            true,
+                            value -> showJump(new CodeJump.Diff(d.url(), d.repo(), value)),
+                            () -> Effect.NONE);
+                default -> Effect.NONE;
+            };
+        if (jump instanceof CodeJump.File f) {
+            var file = f.file();
+            if (command == Command.FOLD || command == Command.UNFOLD)
+                return showJump(f.moved(file.shifted(command == Command.FOLD ? -SHIFT : SHIFT)));
+            int visible = AppView.readerRows(height);
+            var step = scrollStep(command, Math.max(1, visible - 1));
+            if (step.isPresent()) {
+                int rows = file.laidOut()
+                        ? CommentText.layout(file.text().orElseThrow(), AppView.readerTextWidth(width), f.links())
+                                .size()
+                        : file.lineCount();
+                return showJump(f.moved(file.scrolledTo(file.scroll() + step.getAsInt(), rows - visible)));
+            }
+        }
+        return Effect.NONE;
+    }
+
+    private Optional<Effect> openLink(CommentText.Link link) {
+        String url = link.target();
+        if (link.mention()) return Optional.of(openPerson(url));
+        return TextLinks.Destination.codeLink(url)
+                .map(target -> codeJump(url, target))
+                .or(() -> discussionDestination(url).map(this::jump))
+                .or(() -> referenceOnScreen(url).map(this::openReference));
     }
 
     /** The issue or pull request {@code url} leads to, in any repository, when a repository is on screen. */
@@ -2451,14 +2509,7 @@ public final class AppModel {
                 setLink(new ChosenLink(text.get().place(), next));
                 yield Optional.of(scrollTo.apply(inSight(links.get(next).row(), scroll, visible)));
             }
-            case OPEN ->
-                chosen.map(link -> discussionDestination(link.target()).isPresent()
-                        ? openLink(link.target())
-                        : link.mention()
-                                ? openPerson(link.target())
-                                : referenceOnScreen(link.target())
-                                        .map(this::openReference)
-                                        .orElse(Effect.NONE));
+            case OPEN -> chosen.map(link -> openLink(link).orElse(Effect.NONE));
             case OPEN_BROWSER -> chosen.map(link -> browse(link.target()));
             case CLOSE_OVERLAY -> chosen.map(link -> setLink(ChosenLink.NONE));
             case LINKED ->
@@ -2539,8 +2590,9 @@ public final class AppModel {
      */
     private Effect openTextLink(TextLinks.Row row) {
         if (row.destination().isPresent()) {
-            if (row.destination().get().file().isPresent()) return new Effect.OpenUrl(row.url());
             setTextLinks(Optional.empty());
+            if (row.destination().get().code())
+                return codeJump(row.url(), row.destination().get());
             if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing)
                 return agents.openDiscussionFromConversation(row.destination().get());
             return jump(row.destination().get());
@@ -3276,16 +3328,7 @@ public final class AppModel {
             }
             case OPEN_BROWSER ->
                 chosen.<Effect>map(link -> new Effect.OpenUrl(link.target())).orElse(Effect.NONE);
-            case OPEN -> {
-                Optional<TextLinks.Destination> destination =
-                        chosen.flatMap(link -> discussionDestination(link.target()));
-                if (destination.isPresent()) yield jump(destination.get());
-                yield chosen.filter(CommentText.Link::mention)
-                        .map(link -> openPerson(link.target()))
-                        .orElseGet(() -> chosen.flatMap(link -> referenceOnScreen(link.target()))
-                                .map(this::openReference)
-                                .orElseGet(() -> setReader(Optional.empty())));
-            }
+            case OPEN -> chosen.flatMap(this::openLink).orElseGet(() -> setReader(Optional.empty()));
             case CLOSE_OVERLAY -> setReader(Optional.empty());
             // e on the description, or on the user's own comment, edits it: the reader closes, the editor opens on
             // the same text
@@ -6603,6 +6646,25 @@ public final class AppModel {
 
     /** One commit's files, and what GitHub says about the commit, for the diff that asked for them. */
     public void onCommitDiff(long requestId, CommitClient.CommitRead read) {
+        if (state.jump().orElse(null) instanceof CodeJump.Loading loading && loading.id() == requestId) {
+            var detail = read.detail();
+            String prefix = loading.target().sha().orElseThrow();
+            if (!detail.sha().matches("[a-fA-F0-9]{40}")
+                    || !detail.sha().regionMatches(true, 0, prefix, 0, prefix.length())) {
+                showJump(new CodeJump.Failed(loading.url(), "GitHub did not return a matching commit"));
+                return;
+            }
+            var commit = new Commit(
+                    detail.sha(),
+                    detail.headline(),
+                    detail.author().name(),
+                    detail.author().at());
+            showJump(new CodeJump.Diff(
+                    loading.url(),
+                    loading.target().repo().fullName(),
+                    PullPopup.Diff.loading(requestId, commit).withFiles(read.files())));
+            return;
+        }
         updateDiff(requestId, diff -> {
             PullPopup.Diff filled = diff.withFiles(read.files());
             return diff.about()
@@ -6622,6 +6684,10 @@ public final class AppModel {
     }
 
     public void onDiffFailure(long requestId, String message) {
+        if (state.jump().orElse(null) instanceof CodeJump.Loading loading && loading.id() == requestId) {
+            showJump(new CodeJump.Failed(loading.url(), message));
+            return;
+        }
         updateDiff(requestId, diff -> diff.withFailure(message));
     }
 

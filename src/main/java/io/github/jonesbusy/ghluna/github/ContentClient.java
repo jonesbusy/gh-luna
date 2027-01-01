@@ -199,6 +199,27 @@ public class ContentClient {
 
     /** The ref is read as a commit: GitHub's tree call takes a sha, and a name with a {@code /} is safest as a query. */
     private Head head(RepoRef repo, Optional<String> ref) throws IOException {
+        return findHead(repo, ref).orElseThrow(() -> new IOException("No branch or tag named " + ref.orElse("HEAD")));
+    }
+
+    public record Blob(String path, String commit, String text) {}
+
+    /** A slash may belong to the branch. Only a missing ref warrants extending it by another segment. */
+    public Blob blob(RepoRef repo, String target) throws IOException {
+        for (int slash = target.indexOf('/'); slash > 0; slash = target.indexOf('/', slash + 1)) {
+            String ref = target.substring(0, slash);
+            if (ref.length() > 1024) break;
+            var found = findHead(repo, Optional.of(ref));
+            if (found.isEmpty()) continue;
+            String sha = found.get().commit();
+            if (!sha.matches("[0-9a-fA-F]{40}")) throw new IOException("Invalid commit for " + ref);
+            String path = target.substring(slash + 1);
+            return new Blob(path, sha, file(repo, path, sha));
+        }
+        throw new IOException("No branch or tag found for " + target);
+    }
+
+    private Optional<Head> findHead(RepoRef repo, Optional<String> ref) throws IOException {
         String path = "/repos/" + repo.fullName() + "/commits?per_page=1"
                 + ref.map(name -> "&sha=" + URLEncoder.encode(name, StandardCharsets.UTF_8))
                         .orElse("");
@@ -207,7 +228,7 @@ public class ContentClient {
             throw new IOException("The repository is empty: it has no files yet");
         }
         if (ref.isPresent() && (response.status() == 404 || response.status() == 422)) {
-            throw new IOException("No branch or tag named " + ref.get());
+            return Optional.empty();
         }
         if (!response.ok()) {
             throw GitHubHttp.failure(response, path);
@@ -218,7 +239,7 @@ public class ContentClient {
         if (commit.isEmpty() || tree.isEmpty()) {
             throw new IOException("GitHub gave no commit for " + ref.orElse("the default branch"));
         }
-        return new Head(commit, tree);
+        return Optional.of(new Head(commit, tree));
     }
 
     /** One tree call: what {@code folder} holds itself, or with everything under it when {@code recursive}. */

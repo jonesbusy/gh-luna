@@ -181,6 +181,20 @@ class CommitClientTest extends FakeGitHub {
     }
 
     @Test
+    void numericPrefixReadsOneCommitWithoutSearchingHistory() throws IOException {
+        String path = "/repos/octocat/gh-luna/commits/4329584";
+        String sha = "4329584c1eb9d26844361a36020da1c71c41c47f";
+        reply("GET", path, 200, "{\"sha\":\"" + sha + "\"}");
+        var commits = client(Optional.of(TOKEN));
+        assertEquals(sha, commits.commit(REPO, "4329584").detail().sha());
+        assertEquals(List.of("GET " + path), requests);
+        for (int status : List.of(404, 422)) {
+            reply("GET", path, status, "{}");
+            assertThrows(IOException.class, () -> commits.commit(REPO, "4329584"));
+        }
+    }
+
+    @Test
     void commitFilesListsTheFilesOfOneCommit() throws IOException {
         reply("GET", "/repos/octocat/gh-luna/commits/0123456789abcdef", 200, """
                 {"sha":"0123456789abcdef","files":[{"filename":"a.txt","status":"added","additions":1,"deletions":0,

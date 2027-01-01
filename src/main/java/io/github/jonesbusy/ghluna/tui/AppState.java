@@ -36,7 +36,8 @@ public record AppState(
         Optional<StackMerge> stackMerge,
         AgentState agents,
         ProfileModel.Page profile,
-        String profileBack) {
+        String profileBack,
+        Optional<CodeJump> jump) {
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
@@ -71,7 +72,8 @@ public record AppState(
                 Optional.empty(),
                 AgentState.NONE,
                 null,
-                "");
+                "",
+                Optional.empty());
     }
 
     /**
@@ -182,6 +184,7 @@ public record AppState(
         AgentState agents = AppState.this.agents;
         ProfileModel.Page profile = AppState.this.profile;
         String profileBack = AppState.this.profileBack;
+        Optional<CodeJump> jump = AppState.this.jump;
 
         AppState made() {
             return new AppState(
@@ -203,7 +206,8 @@ public record AppState(
                     stackMerge,
                     agents,
                     profile,
-                    profileBack);
+                    profileBack,
+                    jump);
         }
     }
 
@@ -300,6 +304,10 @@ public record AppState(
                     next.profileBack = back;
                     if (page != null) next.screen = Screen.PROFILE;
                 });
+    }
+
+    AppState withJump(Optional<CodeJump> value) {
+        return copy(next -> next.jump = value);
     }
 
     public enum Screen {

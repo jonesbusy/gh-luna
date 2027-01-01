@@ -315,6 +315,35 @@ public final class AppView {
 
     /** The popups and dialogs over {@code screen}, at most one of each kind, in the order they cover each other. */
     private Element overlays(AppState state, Element screen, int width, int height, Instant now) {
+        if (state.jump().isPresent()) {
+            Element viewer = switch (state.jump().get()) {
+                case CodeJump.File f ->
+                    fileDialog(f.file(), f.links(), state.open().work(), width, height, now, f);
+                case CodeJump.Diff d ->
+                    diffDialog(
+                            TextSearch.NONE,
+                            d.diff(),
+                            " " + d.repo() + " · " + d.diff().commit().get().shortSha(),
+                            " " + fit(d.diff().commit().get().headline(), Math.max(8, readerWidth(width) - 8)) + " ",
+                            List.of("↑↓ line", "space range", "o browser", "y copy sha", "←→ file", "esc back"),
+                            true,
+                            "Reading commit",
+                            width,
+                            height);
+                case CodeJump jump ->
+                    popup(
+                                    " GitHub ",
+                                    List.of(
+                                            lineElement(
+                                                    jump instanceof CodeJump.Failed failed
+                                                            ? failure(failed.message())
+                                                            : pending("Reading from GitHub")),
+                                            lineElement(line(" o browser · esc back", theme.label()))))
+                            .width(readerWidth(width))
+                            .length(4);
+            };
+            return stack(screen, viewer);
+        }
         // The doctor opens over anything, even the help: only the quit question goes over it
         if (state.doctor().isPresent()) {
             Element doctor = doctorDialog(state.doctor().get(), width, height, now);
@@ -572,11 +601,7 @@ public final class AppView {
         }
         List<Line> notes = new ArrayList<>();
         if (rows.isEmpty()) {
-            notes.add(line(
-                    list.place().startsWith("discussion:")
-                            ? " No GitHub links or mentions here"
-                            : " No issue or pull request is linked here and no user is mentioned",
-                    theme.label()));
+            notes.add(line(" No GitHub links or mentions here", theme.label()));
         } else if (list.requestId() != 0) {
             notes.add(padded(pending("Asking GitHub for the titles")));
         } else if (list.failure().isPresent()) {
@@ -6325,6 +6350,9 @@ public final class AppView {
 
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
+        if (state.jump().isPresent())
+            return List.of(
+                    new KeyMap.Hint("o", "browser"), new KeyMap.Hint("esc", "back"), new KeyMap.Hint("q", "quit"));
         if (state.profile() != null && state.quitAsked()) return KeyMap.QUIT_HINTS;
         if (state.profile() != null && state.doctor().isPresent()) return KeyMap.DOCTOR_HINTS;
         if (state.profile() != null && state.profile().packages() != null) {
@@ -6377,6 +6405,7 @@ public final class AppView {
             boolean here = (open.work().discussion().isPresent()
                             && TextLinks.Destination.parse(target).isPresent())
                     || links.get(reader.link()).mention()
+                    || TextLinks.Destination.codeLink(target).isPresent()
                     || CommentText.numbered(target).isPresent();
             if (here) {
                 added.add(new KeyMap.Hint("enter", "open"));
@@ -6444,6 +6473,7 @@ public final class AppView {
         List<KeyMap.Hint> hints = new ArrayList<>(List.of(KeyMap.LINK_HINT));
         if (chosen.isPresent()) {
             if (chosen.get().mention()
+                    || TextLinks.Destination.codeLink(chosen.get().target()).isPresent()
                     || CommentText.numbered(chosen.get().target()).isPresent()) {
                 hints.add(new KeyMap.Hint("enter", "open"));
             }
@@ -6454,8 +6484,9 @@ public final class AppView {
 
     private static boolean linksToItem(List<CommentText.Link> links) {
         return links.stream()
-                .anyMatch(link ->
-                        link.mention() || CommentText.numbered(link.target()).isPresent());
+                .anyMatch(link -> link.mention()
+                        || TextLinks.Destination.codeLink(link.target()).isPresent()
+                        || CommentText.numbered(link.target()).isPresent());
     }
 
     static List<KeyMap.Hint> textLinksHints(TextLinks list) {
@@ -10870,6 +10901,18 @@ public final class AppView {
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
     private Element fileDialog(
             RepoPopup.File file, CommentText.Links links, RepoWork work, int width, int height, Instant now) {
+        return fileDialog(file, links, work, width, height, now, null);
+    }
+
+    private Element fileDialog(
+            RepoPopup.File file,
+            CommentText.Links links,
+            RepoWork work,
+            int width,
+            int height,
+            Instant now,
+            CodeJump.File jump) {
+        TextSearch search = jump == null ? work.textSearch() : TextSearch.NONE;
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
             PullPopup.Diff diff = commitDiff.get();
@@ -10879,7 +10922,7 @@ public final class AppView {
             String subject = " " + file.path()
                     + diff.commit().map(commit -> " · " + commit.shortSha()).orElse("");
             return diffDialog(
-                    work.textSearch(),
+                    search,
                     diff,
                     subject,
                     title,
@@ -10904,8 +10947,8 @@ public final class AppView {
             elements.add(lines(List.of(pending("Reading the file"))));
         } else if (file.laidOut()) {
             List<CommentText.Row> rows = CommentText.layout(file.text().get(), readerTextWidth(width), links);
-            Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows).chosen(work.link());
-            TextSearch search = work.textSearch();
+            Optional<CommentText.Link> chosen = new LinkedText(LinkedText.filePlace(file), rows)
+                    .chosen(jump == null ? work.link() : ChosenLink.NONE);
             String place = LinkedText.filePlace(file);
             Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search.marks(place, ""));
             searching = searchLine(search, place, rows, readerTextWidth(width));
@@ -10931,7 +10974,6 @@ public final class AppView {
                                     theme.label())));
             int gutter = String.valueOf(code.size()).length() + 1;
             int room = codeRoom(width, code.size(), blaming.isPresent());
-            TextSearch search = work.textSearch();
             String place = TextSearch.filePlace(file);
             var plain = search.place().equals(place)
                     ? TextSearch.fileRows(file.text().get())
@@ -10953,7 +10995,9 @@ public final class AppView {
                         .spans());
                 boolean chosen = blaming.isPresent()
                         ? blaming.get().cursor() == index
-                        : file.line().isPresent() && file.line().getAsInt() == index;
+                        : file.line().isPresent()
+                                && file.line().getAsInt() <= index
+                                && index <= (jump == null ? file.line().getAsInt() : jump.end());
                 shown.add(chosen ? selectable(spans, true, readerTextWidth(width)) : Line.from(spans));
             }
             elements.add(lines(shown));
@@ -10967,8 +11011,9 @@ public final class AppView {
                 : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
-        String shownKeys =
-                file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
+        String shownKeys = jump != null
+                ? " " + (jump.notice().isEmpty() ? "↑↓ scroll" : jump.notice()) + " · o github · esc back" + position
+                : file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
         elements.add(lineElement(searching.orElseGet(() -> line(shownKeys, theme.label()))));
         return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)
                 .width(readerWidth(width))

@@ -272,7 +272,8 @@ public final class CommentText {
             + "@(?<person>[a-zA-Z0-9](?:-?[a-zA-Z0-9]){0,38})(?!/)"
             + "|(?:(?<owner>[A-Za-z0-9][A-Za-z0-9-]*)/(?<name>[\\w.-]+))?#(?<number>[0-9]{1,9})"
             + "|GH-(?<gh>[0-9]{1,9})"
-            + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-f]{7,64})"
+            + "|(?<commitOwner>[A-Za-z0-9][A-Za-z0-9-]*)(?:/(?<commitName>[\\w.-]+))?@(?<sha>[0-9a-fA-F]{7,40})"
+            + "|(?<![:=+%\\p{L}\\p{N}])(?<bareSha>[0-9a-fA-F]{7,40})(?![/@=\\p{L}\\p{N}])"
             + ")(?![\\w-]|\\.\\w)");
 
     private static final Pattern HTML_LINKED_IMAGE = Pattern.compile(
@@ -1298,7 +1299,9 @@ public final class CommentText {
         int at = from;
         while (matcher.find()) {
             boolean linked = code.get(matcher.start(), matcher.end()).isEmpty()
-                    || links.inCode() && isCodeSpan(code, matcher.start(), matcher.end());
+                    || matcher.group("bareSha") == null
+                            && links.inCode()
+                            && isCodeSpan(code, matcher.start(), matcher.end());
             String target = linked ? reference(matcher, links) : "";
             if (target.isEmpty()) {
                 continue;
@@ -1322,6 +1325,10 @@ public final class CommentText {
     private static String reference(Matcher matcher, Links links) {
         if (matcher.group("person") != null)
             return !links.inCode() && links.repo().isPresent() ? Browser.GITHUB + matcher.group("person") : "";
+        if (matcher.group("bareSha") != null)
+            return links.repo()
+                    .map(name -> Browser.GITHUB + name + "/commit/" + matcher.group("bareSha"))
+                    .orElse("");
         if (matcher.group("sha") != null) {
             Optional<String> repo = matcher.group("commitName") != null
                     ? Optional.of(matcher.group("commitOwner") + "/" + matcher.group("commitName"))
