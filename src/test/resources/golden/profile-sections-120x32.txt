@@ -29,4 +29,4 @@
 
 
 
-  esc  back  enter  open  P  packages  A  activity  ↑↓  move  r  refresh  o  browser  O  copy
+  esc  back  enter  open  P  packages  A  activity  r  refresh  o  browser  O  copy  ↑↓  move  ?  help  q  quit

@@ -185,4 +185,69 @@ class NavigationRefreshTest {
         assertEquals(
                 "Pushed with lease", model.state().open().note().orElseThrow().text());
     }
+
+    // Hints
+
+    @Test
+    void tabHintsNameTheNextScreen() {
+        AppModel model = home();
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+        assertEquals(Optional.of("search"), hint(model, "tab"));
+        assertEquals(Optional.of("refresh"), hint(model, "r"));
+        model.update(Command.NEXT_TAB);
+        assertEquals(Optional.of("inbox"), hint(model, "tab"));
+        model.update(Command.NEXT_TAB);
+        assertEquals(Screen.INBOX, model.state().screen());
+        assertEquals(Optional.of("feed"), hint(model, "tab"));
+        assertEquals(Optional.of("refresh"), hint(model, "r"));
+        model.update(Command.SHOW_PICKER);
+        assertEquals(Optional.of("refresh"), hint(model, "r"));
+    }
+
+    @Test
+    void searchOffersTheBrowserTheHelpAndQuit() {
+        AppModel model = searched();
+        for (String key : List.of("o", "r", "?", "q")) {
+            assertTrue(hint(model, key).isPresent(), key);
+        }
+    }
+
+    @Test
+    void escSaysItClearsTheFilterFirst() {
+        AppModel model = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        model.update(Command.CLOSE_OVERLAY);
+        String before = hint(model, "esc").orElseThrow();
+        type(model, "add");
+        model.update(Command.OPEN);
+        while (model.state().open().work().detailOpen()) {
+            model.update(Command.CLOSE_OVERLAY);
+        }
+        assertEquals(Optional.of("clear filter"), hint(model, "esc"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(Optional.of(before), hint(model, "esc"));
+    }
+
+    @Test
+    void homeScreensSayEscClearsTheirFilter() {
+        for (Command screen : List.of(Command.SHOW_DASHBOARD, Command.SHOW_INBOX, Command.SHOW_PICKER)) {
+            AppModel model = home();
+            model.update(screen);
+            assertEquals(Optional.empty(), hint(model, "esc"), screen.name());
+            type(model, "x");
+            model.update(Command.MOVE_DOWN);
+            assertEquals(Optional.of("clear filter"), hint(model, "esc"), screen.name());
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals(Optional.empty(), hint(model, "esc"), screen.name());
+        }
+    }
+
+    @Test
+    void aProfileBehindLeavesTheEscOfAQuestionAlone() {
+        AppModel model = onProfile(home());
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.OPEN);
+        model.update(Command.QUIT);
+        assertEquals(KeyMap.QUIT_HINTS, AppView.hintsFor(model.state()));
+    }
 }

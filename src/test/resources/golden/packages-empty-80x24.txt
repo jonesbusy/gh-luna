@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to profile
+  esc  back to profile  r  refresh  ?  help  q  quit

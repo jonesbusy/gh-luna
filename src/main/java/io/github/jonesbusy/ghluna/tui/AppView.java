@@ -6265,28 +6265,23 @@ public final class AppView {
 
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
-        if (!state.profileBack().isEmpty()
-                && state.profile() == null
-                && !state.helpVisible()
-                && state.repoPopup().isEmpty()
-                && !state.picker().context().open()
-                && !state.filtering()
-                && (state.screen() != Screen.REPOSITORY || !state.open().work().detailOpen())) {
-            var hints = new ArrayList<>(KeyMap.withCopyLink(screenHints(state, width)));
-            hints.removeIf(h -> h.key().equals("esc"));
-            hints.addFirst(new KeyMap.Hint("esc", "back to @" + state.profileBack()));
-            return List.copyOf(hints);
-        }
+        if (state.profile() != null && state.quitAsked()) return KeyMap.QUIT_HINTS;
+        if (state.profile() != null && state.doctor().isPresent()) return KeyMap.DOCTOR_HINTS;
         if (state.profile() != null && state.profile().packages() != null) {
             var p = state.profile().packages();
             var hints = new ArrayList<KeyMap.Hint>();
             hints.add(new KeyMap.Hint("esc", p.versions() == null ? "back to profile" : "back to packages"));
             if (p.list().selected() != null) {
                 if (p.versions() == null) hints.add(new KeyMap.Hint("enter", "versions"));
+                hints.add(new KeyMap.Hint("r", "refresh"));
                 if (!p.list().selected().url().isBlank()) hints.add(new KeyMap.Hint("o", "browser"));
+            } else {
+                hints.add(new KeyMap.Hint("r", "refresh"));
             }
             if (!p.shown().items().isEmpty()) hints.add(new KeyMap.Hint("↑↓", "move"));
-            return hints;
+            hints.add(new KeyMap.Hint("?", "help"));
+            hints.add(new KeyMap.Hint("q", "quit"));
+            return KeyMap.withCopyLink(hints);
         }
         if (state.profile() != null)
             return List.of(
@@ -6294,10 +6289,12 @@ public final class AppView {
                     new KeyMap.Hint("enter", "open"),
                     new KeyMap.Hint("P", "packages"),
                     new KeyMap.Hint("A", "activity"),
-                    new KeyMap.Hint("↑↓", "move"),
                     new KeyMap.Hint("r", "refresh"),
                     new KeyMap.Hint("o", "browser"),
-                    new KeyMap.Hint("O", "copy"));
+                    new KeyMap.Hint("O", "copy"),
+                    new KeyMap.Hint("↑↓", "move"),
+                    new KeyMap.Hint("?", "help"),
+                    new KeyMap.Hint("q", "quit"));
         return KeyMap.withCopyLink(screenHints(state, width));
     }
 
@@ -6860,15 +6857,21 @@ public final class AppView {
                         new KeyMap.Hint("esc", "cancel"));
             List<KeyMap.Hint> keys = new ArrayList<>();
             keys.add(new KeyMap.Hint("/", "query"));
-            if (state.search().selected().isPresent()) {
-                keys.add(new KeyMap.Hint("↑↓", "pick"));
+            boolean found = state.search().selected().isPresent();
+            if (found) {
                 keys.add(new KeyMap.Hint("enter", "open"));
             }
             if (!state.search().query().isEmpty()) {
                 keys.add(new KeyMap.Hint("r", "refresh"));
                 keys.add(new KeyMap.Hint("esc", "clear"));
             }
-            keys.add(new KeyMap.Hint("tab", "next"));
+            keys.add(new KeyMap.Hint("tab", "inbox"));
+            if (found) {
+                keys.add(new KeyMap.Hint("o", "browser"));
+                keys.add(new KeyMap.Hint("↑↓", "pick"));
+            }
+            keys.add(new KeyMap.Hint("?", "help"));
+            keys.add(new KeyMap.Hint("q", "quit"));
             return keys;
         }
         if (state.screen() == Screen.DASHBOARD) {
@@ -6880,12 +6883,14 @@ public final class AppView {
             if (bulk.proposed().isPresent()) {
                 return bulkConfirmHints(bulk.proposed().get());
             }
-            return KeyMap.dashboardHints(
-                    !bulk.marked().isEmpty(),
-                    bulk.proposed().isPresent(),
-                    dashboard.focus() == Dashboard.Group.ASSIGNED,
-                    dashboard.filter(dashboard.focus()).hideStale(),
-                    dashboard.focus() == Dashboard.Group.REVIEWED);
+            return clearsFilter(
+                    dashboard.filter(dashboard.focus()).active() && !bulk.escapable(),
+                    KeyMap.dashboardHints(
+                            !bulk.marked().isEmpty(),
+                            bulk.proposed().isPresent(),
+                            dashboard.focus() == Dashboard.Group.ASSIGNED,
+                            dashboard.filter(dashboard.focus()).hideStale(),
+                            dashboard.focus() == Dashboard.Group.REVIEWED));
         }
         if (state.screen() == Screen.AGENTS) {
             return AgentView.screenHints(state, width);
@@ -6898,11 +6903,13 @@ public final class AppView {
             if (inbox.triage().proposed().isPresent()) {
                 return KeyMap.CONFIRM_HINTS;
             }
-            return KeyMap.inboxHints(
-                    !inbox.triage().marked().isEmpty(),
-                    inbox.selected().map(Notification::openable).orElse(true),
-                    inbox.unreadOnly(),
-                    inbox.triage().escapable());
+            return clearsFilter(
+                    inbox.filter().active() && !inbox.triage().escapable(),
+                    KeyMap.inboxHints(
+                            !inbox.triage().marked().isEmpty(),
+                            inbox.selected().map(Notification::openable).orElse(true),
+                            inbox.unreadOnly(),
+                            inbox.triage().escapable()));
         }
         if (state.screen() == Screen.FEED) {
             Feed feed = state.feed();
@@ -6918,12 +6925,9 @@ public final class AppView {
                     feed.note().isPresent(),
                     feed.filter().active());
             // A over a repository's overview: Esc goes back to it, once the note and the filter are cleared
-            return KeyMap.withFeedSources(
-                    hints,
-                    feed.note().isEmpty()
-                            && !feed.filter().active()
-                            && state.home() != Screen.FEED
-                            && state.open() != null);
+            boolean leaves = feed.note().isEmpty() && !feed.filter().active();
+            hints = KeyMap.withFeedSources(hints, leaves && state.home() != Screen.FEED && state.open() != null);
+            return leaves ? backToProfile(state, hints) : hints;
         }
         if (state.screen() == Screen.REPOSITORY) {
             AppState.OpenRepo open = state.open();
@@ -7067,6 +7071,13 @@ public final class AppView {
                             .isPresent()) {
                 hints = KeyMap.withSession(hints);
             }
+            boolean clearsFirst = open.work().onItemList() && open.work().bulk().holdsEscape();
+            if (!clearsFirst && open.work().filter().filter(ListFilter::active).isPresent()) {
+                hints = KeyMap.withEscape(hints, "clear filter");
+            } else if (open.work().section() == Section.ACTIONS
+                    && open.work().actions().workflow().isPresent()) {
+                hints = KeyMap.withEscape(hints, "all workflows");
+            }
             if (open.work().section() == Section.DISCUSSIONS) {
                 hints = DiscussionView.escape(open.work().discussions(), hints);
             }
@@ -7112,7 +7123,30 @@ public final class AppView {
         keys.forEach((key, letter) -> ListPlan.offer(picker, key)
                 .ifPresent(plan -> changes.add(new KeyMap.Hint(
                         letter, plan.change().label(plan.targets().size())))));
-        return KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
+        List<KeyMap.Hint> hints =
+                KeyMap.pickerHints(fork, selected.isPresent() && known && !mine, selected.isPresent(), changes);
+        return picker.filter().isEmpty() ? backToProfile(state, hints) : clearsFilter(true, hints);
+    }
+
+    /** {@code hints} of a home screen with Esc, which clears its filter before anything else, after Enter. */
+    private static List<KeyMap.Hint> clearsFilter(boolean filtered, List<KeyMap.Hint> hints) {
+        if (!filtered) {
+            return hints;
+        }
+        List<KeyMap.Hint> next = new ArrayList<>(hints);
+        int enter = next.stream().map(KeyMap.Hint::key).toList().indexOf("enter");
+        next.add(enter + 1, new KeyMap.Hint("esc", "clear filter"));
+        return List.copyOf(next);
+    }
+
+    /** {@code hints} of a screen a profile opened, where Esc goes back to it. */
+    private static List<KeyMap.Hint> backToProfile(AppState state, List<KeyMap.Hint> hints) {
+        if (state.profileBack().isEmpty()) {
+            return hints;
+        }
+        List<KeyMap.Hint> next = new ArrayList<>(hints);
+        next.addFirst(new KeyMap.Hint("esc", "back to @" + state.profileBack()));
+        return List.copyOf(next);
     }
 
     /** Where Esc goes from a tab of the open repository, as its hint names it. */
@@ -7120,6 +7154,9 @@ public final class AppView {
         Optional<AppState.OpenRepo> left = state.open().work().returnRepo();
         if (left.isPresent()) {
             return returnLabel(left.get());
+        }
+        if (!state.profileBack().isEmpty()) {
+            return "@" + state.profileBack();
         }
         return switch (state.home()) {
             case DASHBOARD -> "dashboard";

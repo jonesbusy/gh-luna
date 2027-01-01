@@ -13,4 +13,4 @@
 │ › @quarkusio                                             │
 ╰──────────────────────────────────────────────────────────╯
   4,105 visible contributions in the last year · private ...
-  esc  back  enter  open  P  packages  o  browser  O  copy
+  esc  back  enter  open  P  packages  ?  help  q  quit
