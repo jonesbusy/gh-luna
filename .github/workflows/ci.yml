@@ -146,17 +146,24 @@ jobs:
           fi
 
       # Smoke only renders headless: this starts the real TUI in a pseudo-terminal, so a backend that does not
-      # load in the native image fails the build. The app keeps running, so the timeout ends it.
+      # load in the native image fails the build. The app keeps running, so the timeout ends it (status 124).
+      # Only the output from before the timeout counts: ending the app can interrupt the stty call JLine has in
+      # progress, which prints a harmless "Exception in thread".
       - name: Start the TUI in a pseudo-terminal
         if: runner.os == 'Linux'
         shell: bash
         run: |
           bin=$(find target -maxdepth 1 -name 'gh-luna-*' -type f -perm -u+x | head -1)
           log="$RUNNER_TEMP/tui.log"
-          # stdin stays open for the 6 seconds: closing it closes the terminal and the TUI fails for another reason
-          (sleep 6) | script -qfec "timeout 5 $bin" "$log" || true
+          running="$RUNNER_TEMP/tui-running.log"
+          # stdin outlives the timeout: closing it closes the terminal and the TUI fails for another reason
+          (sleep 9) | script -qfec "timeout --foreground 8 $bin" "$log" > /dev/null &
+          sleep 5
+          cp "$log" "$running"
+          status=0
+          wait $! || status=$?
           cat "$log"
-          if grep -qE "BackendException|Exception in thread" "$log"; then
-            echo "::error::The TUI failed to start in the native image"
+          if [ "$status" -ne 124 ] || grep -qE "BackendException|Exception in thread" "$running"; then
+            echo "::error::The TUI failed to start in the native image (exit status $status)"
             exit 1
           fi
