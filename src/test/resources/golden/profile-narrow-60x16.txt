@@ -13,4 +13,4 @@
 
 
 
-  esc  back  enter  open  P  packages  o  browser  O  copy
+  esc  back  enter  open  P  packages  ?  help  q  quit

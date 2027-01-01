@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to profile  enter  versions  o  browser  ↑↓  move
+  esc  back  enter  versions  r  refresh  o  browser  ?  help  q  quit

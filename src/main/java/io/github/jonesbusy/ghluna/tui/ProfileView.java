@@ -87,10 +87,18 @@ final class ProfileView {
         String title = "@" + p.owner().login() + " · Packages";
         if (versions) title += " · " + clean(p.list().selected().name());
         if (!shown.note().isEmpty()) {
-            content.addAll(wrap(line(clean(shown.note()), theme.label()), inner));
-        } else if (shown.items().isEmpty()) {
+            // Over rows, it says why a refresh did not replace them
+            boolean stale = !shown.items().isEmpty();
+            content.addAll(wrap(
+                    line(
+                            (stale ? "! " : "") + clean(shown.note()),
+                            stale ? Style.EMPTY.fg(theme.warning()) : theme.label()),
+                    inner));
+        }
+        if (shown.items().isEmpty() && shown.note().isEmpty()) {
             content.add(line(versions ? "No versions" : "No visible packages", theme.label()));
-        } else {
+        } else if (!shown.items().isEmpty()) {
+            int above = content.size();
             int name = inner / 2 - 2;
             int middle = inner - name - 14;
             content.add(line(
@@ -107,7 +115,7 @@ final class ProfileView {
                 if (CharWidth.of(selected.name()) > name) packageDetail(detail, selected.name(), inner);
                 if (CharWidth.of(selected.repository()) > middle) packageDetail(detail, selected.repository(), inner);
             }
-            int room = Math.max(1, height - TILE_ROWS - 2 - Math.min(detail.size(), height / 3));
+            int room = Math.max(1, height - TILE_ROWS - 2 - above - Math.min(detail.size(), height / 3));
             int start = AppView.windowStart(shown.items().size(), shown.cursor(), room);
             for (int i = start; i < Math.min(start + room, shown.items().size()); i++) {
                 boolean selected = i == shown.cursor();
@@ -134,7 +142,8 @@ final class ProfileView {
             }
             content.addAll(detail);
         }
-        return view.tile(title, "", true, lines(content)).fill();
+        return view.tile(title, shown.reading() ? "⋯" : "", true, lines(content))
+                .fill();
     }
 
     Element screen(ProfileModel.Page page, int width, int height) {

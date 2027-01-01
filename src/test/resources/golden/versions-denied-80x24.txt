@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  esc  back to packages  o  browser
+  esc  back to packages  r  refresh  o  browser  O  copy  ?  help  q  quit

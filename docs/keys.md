@@ -27,7 +27,7 @@ keys to the help, `Esc` clears the word and then closes the help, and `?` closes
 | `-` | Overview: close every folder of the file tree |
 | `1` – `6` | Repository overview, pull requests, issues, actions, releases, discussions (`6` only where the repository has [discussions](features.md#discussions)). The [agents tab](features.md#agents-tab-of-a-repository), after the releases, has no number: `Tab` opens it |
 | `d` | Dashboard |
-| `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` refreshes. |
+| `/` on Search | Edit a [GitHub query](features.md#search). `Enter` searches, then opens the selected result. `Esc` cancels an edit or clears results. `r` searches again and keeps the results and the cursor until the answer comes. `o` opens the result in the browser, `O` copies its link. |
 | `/` in a text | [Find a word or a phrase](features.md#find-in-a-text) in the conversation of a pull request, an issue or a discussion, in the comment popup, a release's notes, a security alert or advisory, a diff, a file (including blame) or a loaded job log. `Enter` ends typing, `n` and `N` go to the next and the previous match, `Esc` clears the search, then goes back |
 | `N` | Inbox |
 | `F` | Dashboard, Search and Inbox open the [feed](features.md#feed). On a repository or the repository list, `F` lists forks |
@@ -273,7 +273,7 @@ and most terminals have it on), or paste only into an editor.
 
 ## Profiles
 
-On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓ to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return.
+On the repository list, press `J` for the owner. In the scope dialog (`c`), press Tab for the selected or typed login. Use ↑ and ↓, Page Up and Page Down, Home and End to move, `r` to refresh, `o` to browse, `O` to copy the URL and Esc to return. `q`, `?`, `!` and Ctrl+C work as on every screen.
 
 To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Tab, then Enter, `o` or `O`. Esc restores the reader. Team names, code and agent conversations stay plain.
 
@@ -281,10 +281,10 @@ Press `@` on a description, a comment or a discussion reply, or while reading it
 
 `J` on an issue, pull request or open comment lists linked GitHub repositories and files before mentioned users. Enter opens a repository in gh-luna or a file in the browser at the linked revision and section. Press Esc to return from a repository. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 
-On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
+On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry and `O` copies its URL. Esc retraces up to 16 profile jumps, restoring the previous repository and scope, and reads them again. Going to another screen, such as the dashboard with `d`, forgets the jumps.
 
 The same mention keys work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 
-Press `P` on a profile for GitHub Packages. Move with `↑` and `↓` or Page Up and Page Down. Enter loads versions and tags. Press `o` to open the package on GitHub. Esc returns to the package list, then to the profile.
+Press `P` on a profile for GitHub Packages. Move with `↑` and `↓` or Page Up and Page Down. Enter loads versions and tags. Press `r` to refresh, `o` to open the package on GitHub and `O` to copy its URL. Esc returns to the package list, then to the profile.
 
 Press `A` on a profile for its public activity in the feed (up to 300 events from the last 30 days). Esc returns to the profile and restores your usual feed.

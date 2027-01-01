@@ -659,7 +659,8 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     private static KeyMap.Mode modeOf(AppState state) {
-        if (state.profile() != null) return KeyMap.Mode.BROWSE;
+        // A profile has no text to type, but the help over it has its keyword
+        if (state.profile() != null && !state.helpVisible()) return KeyMap.Mode.BROWSE;
         // The doctor only reads: no key under it is text while it is open
         if (state.doctor().isPresent()) {
             return KeyMap.Mode.BROWSE;
@@ -713,7 +714,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadMoreWork load -> background("gh-luna-more-work", () -> loadMoreWork(load));
             case AppModel.Effect.GlobalQuery query ->
                 background("gh-luna-search", () -> {
-                    Items answer = findWork(query.terms(), query.page(), 1);
+                    Items answer = findWork(query.terms(), query.page(), query.pages());
                     post(() -> model.onGlobalSearch(query.requestId(), answer));
                 });
             case AppModel.Effect.SearchWork search -> background("gh-luna-search", () -> searchWork(search));

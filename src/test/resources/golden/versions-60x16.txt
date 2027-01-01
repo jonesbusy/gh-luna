@@ -13,4 +13,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  esc  back to packages  o  browser  ↑↓  move
+  esc  back  r  refresh  o  browser  ?  help  q  quit

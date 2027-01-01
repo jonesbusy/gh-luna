@@ -68,6 +68,7 @@ public final class KeyMap {
         hints.add(new Hint("c", "scope"));
         hints.add(new Hint("J", "profile"));
         hints.add(new Hint("S", "sort"));
+        hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
         return List.copyOf(hints);
@@ -1302,7 +1303,8 @@ public final class KeyMap {
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("h", hidingStale ? "show stale" : "hide stale"));
         hints.add(new Hint("o", "browser"));
-        hints.add(new Hint("tab", "inbox"));
+        hints.add(new Hint("r", "refresh"));
+        hints.add(new Hint("tab", "search"));
         hints.add(new Hint("pgup/dn", "tile"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));
@@ -1336,6 +1338,7 @@ public final class KeyMap {
         hints.add(new Hint("/", "filter"));
         hints.add(new Hint("S", "sort"));
         hints.add(new Hint("o", "browser"));
+        hints.add(new Hint("r", "refresh"));
         hints.add(new Hint("tab", "feed"));
         hints.add(new Hint("?", "help"));
         hints.add(new Hint("q", "quit"));

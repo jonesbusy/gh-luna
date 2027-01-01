@@ -96,6 +96,8 @@ Press `Tab` from Dashboard, then `/` to enter a GitHub query such as `is:pr auth
 Press `Enter` to search across repositories. Add `repo:owner/name` to search one repository.
 Use the arrow keys to select an issue or pull request and `Enter` to open it. `Esc` returns to the same result.
 On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and `r` refreshes them.
+A refresh keeps the results and the cursor until the answer comes. A change you make to a result, such as closing,
+labelling or merging it, shows in the list at once, even when the query no longer matches it.
 
 ## Find in a text
 
@@ -2286,7 +2288,7 @@ Press `@` on a description, a comment or a discussion reply, or while reading it
 
 A profile has a section for the person or organisation, one for repositories (pinned ones first), one for organisations and one for contributions. The highlighted border shows where the cursor is. It starts on the profile itself, where `o` opens its GitHub page. Below 80 columns the organisations come under the repositories.
 
-On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry. Esc retraces up to 16 profile jumps, restoring the previous repository and scope.
+On profiles, move to a pin, All repositories or an organisation and press Enter. Existing clones open locally. `o` browses the selected entry and `O` copies its URL. Esc retraces up to 16 profile jumps, restoring the previous repository and scope, and reads them again. Going to another screen, such as the dashboard with `d`, forgets the jumps.
 
 The same mention keys work in release notes, alerts and advisories, Markdown files and the README tile. An unquoted annotation like `@Override` can look like a login.
 

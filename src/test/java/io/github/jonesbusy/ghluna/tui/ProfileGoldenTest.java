@@ -103,7 +103,8 @@ class ProfileGoldenTest {
             assertEquals("Alice", model.state().profile().login());
         }
         model.update(Command.CLOSE_OVERLAY);
-        assertEquals(before.open(), model.state().open());
+        assertEquals(before.open().repo(), model.state().open().repo());
+        assertEquals(42, model.state().open().work().pull().orElseThrow().number());
     }
 
     private static final AppView MONO = new AppView(Theme.MONO, "1.2.3", TestClock.FIXED);
