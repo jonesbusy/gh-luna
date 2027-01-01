@@ -806,8 +806,13 @@ public sealed interface RepoPopup
      * adding.
      *
      * @param named the remote that names the repository, which is never removed
+     * @param renamed the remote the line typed renames, empty while it adds one
      */
-    record Remotes(ListState<GitRemote> list, List<RemoteSuggestion> suggestions, Optional<String> named)
+    record Remotes(
+            ListState<GitRemote> list,
+            List<RemoteSuggestion> suggestions,
+            Optional<String> named,
+            Optional<String> renamed)
             implements RepoPopup {
 
         public Remotes {
@@ -815,11 +820,44 @@ public sealed interface RepoPopup
         }
 
         static Remotes loading(long requestId, List<RemoteSuggestion> suggestions, Optional<String> named) {
-            return new Remotes(ListState.loading(requestId), suggestions, named);
+            return new Remotes(ListState.loading(requestId), suggestions, named, Optional.empty());
         }
 
         Remotes with(ListState<GitRemote> value) {
-            return new Remotes(value, suggestions, named);
+            return new Remotes(value, suggestions, named, renamed);
+        }
+
+        /** The remotes git listed: a rename may have changed the name of the one that names {@code repo}. */
+        Remotes arrived(List<GitRemote> remotes, RepoRef repo) {
+            return new Remotes(
+                    list.withItems(remotes),
+                    suggestions,
+                    GitHubRemotes.remoteFor(
+                            remotes.stream()
+                                    .map(remote -> new Remote(remote.name(), remote.url()))
+                                    .toList(),
+                            repo),
+                    renamed);
+        }
+
+        /** The form of a new remote. */
+        Remotes adding(String name, String url) {
+            return new Remotes(
+                    list.withInput(Optional.of(LineInput.of(List.of("Name", "Address"), List.of(name, url)))),
+                    suggestions,
+                    named,
+                    Optional.empty());
+        }
+
+        /** The new name of {@code remote}, filled with {@code origin} when no remote has it, else with its own. */
+        Remotes renaming(GitRemote remote) {
+            boolean taken = list.list().stream().anyMatch(other -> other.name().equals("origin"));
+            return new Remotes(
+                    list.withInput(
+                            Optional.of(LineInput.of(List.of("New name"), List.of(taken ? remote.name() : "origin")))),
+                    suggestions,
+                    named,
+                    Optional.of(remote.name()));
         }
 
         /** The suggestions no remote has yet, by name or by address. */

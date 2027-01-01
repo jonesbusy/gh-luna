@@ -677,7 +677,10 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   and the parent of a fork as `upstream`, in the address form the clone already uses (SSH or HTTPS). `a` types a
   name and an address, `Enter` on a suggestion fills them in, and once confirmed gh-luna runs `git remote add`, then
   fetches the new remote so the branch picker lists its branches. `Delete` removes a remote (`git remote remove`),
-  never the one that names the repository nor the only one. `x` blocks pushes to a remote, or unblocks it: the
+  never the one that names the repository nor the only one. `e` renames a remote (`git remote rename`): its remote
+  branches, the local branches that track them and a block against pushes follow. The new name starts as `origin` when
+  no remote has it, otherwise as the current one. After a clone of the parent got your fork as a remote, remove `origin`
+  or rename it to `upstream`, then press `e` and `Enter` on your fork to make it `origin`. `x` blocks pushes to a remote, or unblocks it: the
   block lives in the clone's own git config (see [blocked remotes](configuration.md#blocked-remotes)), so a `git
   push` from a terminal is refused too, while fetches still work. gh-luna refuses early, saying how to unblock it, a
   push (`P`), a tag's push and a branch deletion on a blocked remote.
@@ -2142,7 +2145,7 @@ The full list of writes:
   amend the last commit (`git commit --amend`), push the branch (to the remote you pick when there are several),
   replace a rewritten branch on its upstream (`git push --force-with-lease` with the reviewed remote tip),
   stash the changes, apply, pop or drop a stash (`git stash push`, `apply`, `pop`, `drop`), add a remote and fetch
-  it, remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
+  it, rename a remote (`git remote rename`), remove a remote, block or unblock pushes to a remote (in the clone's `.git/config`, see
   [blocked remotes](configuration.md#blocked-remotes)), add a worktree in [gh-luna's own folder](configuration.md#worktrees) (with a new branch when the
   name has none), remove worktrees with their uncommitted changes (`git worktree remove --force`), prune worktrees whose folder is gone, create a tag (annotated or lightweight) and push
   one tag to the remote (never forced), delete tags locally (`git tag --delete`), on the remote

@@ -21,4 +21,4 @@
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  main is up to date with origin/main
-  a  add  x  block  del  remove  o  GitHub  esc  close  q  quit         ✓ 13:00
+  a  add  e  rename  x  block  del  remove  esc  close  q  quit         ✓ 13:00

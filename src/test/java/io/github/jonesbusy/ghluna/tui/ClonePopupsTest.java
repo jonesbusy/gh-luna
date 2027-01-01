@@ -254,6 +254,80 @@ class ClonePopupsTest {
     }
 
     @Test
+    void eRenamesARemoteToOriginOnceOriginIsGone() {
+        AppModel model = CloneFixtures.insideAClone(remotes(CloneFixtures.clean(), Set.of(), ORIGIN));
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.REMOTES));
+        model.onRemotes(read.requestId(), List.of(new GitRemote("fork", ORIGIN.url(), Optional.empty(), false)));
+
+        model.update(Command.EDIT_TITLE);
+        assertTrue(model.state().filtering(), "the new name is typed");
+        assertEquals(
+                List.of("origin"),
+                popup(model, RepoPopup.Remotes.class)
+                        .list()
+                        .input()
+                        .orElseThrow()
+                        .values());
+        assertEquals(KeyMap.inputHints(), AppView.hintsFor(model.state()));
+        model.update(Command.OPEN);
+        assertEquals(KeyMap.CONFIRM_HINTS, AppView.hintsFor(model.state()));
+        Effect.ChangeClone change = assertInstanceOf(Effect.ChangeClone.class, model.update(Command.OPEN));
+        assertEquals(new CloneChange.RenameRemote("fork", "origin"), change.change());
+
+        // The remote that names the repository has another name now: that one is kept from a removal
+        Effect.ReadClone again = flat(model.onCloneChanged(change.requestId(), true, "Renamed")).stream()
+                .filter(Effect.ReadClone.class::isInstance)
+                .map(Effect.ReadClone.class::cast)
+                .findFirst()
+                .orElseThrow();
+        model.onRemotes(again.requestId(), List.of(new GitRemote("origin", ORIGIN.url(), Optional.empty(), false)));
+        assertEquals(
+                Optional.of("origin"), popup(model, RepoPopup.Remotes.class).named());
+    }
+
+    @Test
+    void aRenameNeedsAnotherPlainNameNoRemoteHasAndAddingStillAsksForAnAddress() {
+        AppModel model = CloneFixtures.insideAClone(remotes(CloneFixtures.clean(), Set.of(), ORIGIN, FORK));
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.REMOTES));
+        model.onRemotes(
+                read.requestId(),
+                List.of(
+                        new GitRemote("origin", ORIGIN.url(), Optional.empty(), false),
+                        new GitRemote("me", FORK.url(), Optional.empty(), false)));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.EDIT_TITLE);
+
+        model.update(Command.OPEN);
+        assertRefused(model, "Type another name: it is already me");
+        type(model, " x");
+        model.update(Command.OPEN);
+        assertRefused(model, "Type a name: letters, digits, - _ or .");
+        "me x".chars().forEach(_ -> model.update(Command.BACKSPACE));
+        type(model, "origin");
+        model.update(Command.OPEN);
+        assertRefused(model, "The clone already has origin");
+
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.APPROVE);
+        assertEquals(
+                List.of("Name", "Address"),
+                popup(model, RepoPopup.Remotes.class)
+                        .list()
+                        .input()
+                        .orElseThrow()
+                        .labels());
+        assertTrue(popup(model, RepoPopup.Remotes.class).renamed().isEmpty());
+    }
+
+    private static void assertRefused(AppModel model, String reason) {
+        RepoPopup.ListState<GitRemote> list =
+                popup(model, RepoPopup.Remotes.class).list();
+        assertTrue(list.proposed().isEmpty());
+        assertTrue(list.input().isPresent(), "what was typed stays");
+        assertEquals(reason, list.note().orElseThrow().text());
+    }
+
+    @Test
     void eIsStillEOutsideTheOverviewOfAClone() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         model.update(Command.TAB_PULLS);

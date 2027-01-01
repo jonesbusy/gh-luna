@@ -6522,6 +6522,8 @@ public final class AppView {
                                     "untracked",
                                     KeyMap.stashHints(
                                             stashes.onNew(), stashes.selected().isPresent()));
+                case RepoPopup.Remotes remotes
+                when remotes.list().typed().isPresent() && remotes.renamed().isPresent() -> KeyMap.inputHints();
                 case RepoPopup.Remotes remotes ->
                     listHints(
                             remotes.list(),
