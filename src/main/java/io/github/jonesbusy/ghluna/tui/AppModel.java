@@ -9856,7 +9856,8 @@ public final class AppModel {
         if (!(state.repoPopup().orElse(null) instanceof RepoPopup.Rewrite r) || r.id() != id) return Effect.NONE;
         setRepoPopup(Optional.empty());
         setOpen(state.open().withNote(Optional.of(note)));
-        return note.ok() ? reloadClone() : Effect.NONE;
+        // GitHub has the new commits, as after a plain push: the lists, their checks and the runs are read again too
+        return note.ok() ? reloadRepo(true) : Effect.NONE;
     }
 
     private Effect rewriteCommand(RepoPopup.Rewrite r, Command command) {
