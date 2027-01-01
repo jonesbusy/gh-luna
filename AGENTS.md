@@ -51,6 +51,6 @@ Read the file that matches the task before you start:
 Skills in `.claude/skills/`: `work-on-luna` (the change loop: state, effect, answer, view, test), `bug-hunt` (the
 pass for stale data, flicker and performance before a release), `large-lists` (progressive rendering, growing a list
 as you scroll, and GitHub's paging limits on very large repositories), `update-screencast` (record the README demo
-again) and `open-pr`.
+again), `refresh-screenshots` (refresh one or more README gallery PNGs) and `open-pr`.
 
 `README.md` and the user guides it links in `docs/` are the source of truth for behaviour. Keep it current instead of adding planning documents.
