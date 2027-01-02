@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ ╭ App.java ────────────────────────────────────────────────────────────────╮─╮
+│ │ src/main/java/io/example/App.java · 127 lines · java · read-only         │ │
+│ │  57 filler                                                               │ │
+│ │  58 filler                                                               │ │
+│ │  59 filler                                                               │ │
+│ │  60 filler                                                               │ │
+│ │  61 filler                                                               │ │
+│ │  62 filler                                                               │ │
+│ │  63 filler                                                               │ │
+│ │  64 filler                                                               │ │
+│ │  65 filler                                                               │ │
+│ │  66 go north                                                             │ │
+╰─│  67 filler                                                               │─╯
+╭ │  68 filler                                                               │─╮
+│ │  69 filler                                                               │ │
+│ │  70 filler                                                               │ │
+│ │  71 filler                                                               │ │
+│ │  72 filler                                                               │ │
+│ │  73 filler                                                               │ │
+│ │  74 filler                                                               │ │
+│ │ / go north▏  1 of 2  enter done · esc clear                              │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  type  to find  ↑↓  move  enter  done  esc  clear

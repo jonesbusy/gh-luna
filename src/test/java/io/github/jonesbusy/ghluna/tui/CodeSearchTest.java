@@ -126,6 +126,64 @@ class CodeSearchTest {
         assertTrue(code().shown(), "the tab stays on code");
     }
 
+    private void find(String text) {
+        model.update(Command.START_FILTER);
+        assertEquals(KeyMap.Mode.FILTER, GhLunaApp.modeOf(model.state()));
+        text.codePoints().forEach(c -> model.update(new Action.Type(c)));
+    }
+
+    private int scroll() {
+        return ((CodeJump.File) model.state().jump().orElseThrow()).file().scroll();
+    }
+
+    @Test
+    void slashFindsTextInTheOpenedFileAndEscClearsItBeforeItGoesBack() throws IOException {
+        onCode();
+        model.onCodeSearch(submit("App").requestId(), matches());
+        open(EXCERPT + "\nfiller".repeat(60) + "\ngo north\n" + "filler\n".repeat(60) + "go north\n");
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("/", "find")));
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("g", "repository")));
+
+        // g, o, n and q are text while typed, not the repository, the browser, the next match and quit
+        find("go n");
+        assertEquals(Effect.NONE, model.update(new Action.Paste("orthq")));
+        assertEquals("go northq", model.state().jump().orElseThrow().search().keyword());
+        model.update(Command.BACKSPACE);
+        assertEquals(KeyMap.FIND_HINTS, AppView.hintsFor(model.state(), 80));
+        ScreensGoldenTest.assertGolden("code-search-find-80x24.txt", model, 80, 24);
+        int first = scroll();
+        assertTrue(first > 0, "the match is brought in view");
+
+        model.update(Command.OPEN);
+        assertEquals(KeyMap.Mode.BROWSE, GhLunaApp.modeOf(model.state()));
+        model.update(Command.FORK);
+        assertTrue(scroll() > first);
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("2 of 2"));
+        model.update(Command.SHOW_INBOX);
+        assertEquals(Screen.SEARCH, model.state().screen());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("1 of 2"));
+
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("esc", "clear")));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(TextSearch.NONE, model.state().jump().orElseThrow().search());
+        assertTrue(AppView.hintsFor(model.state(), 80).contains(new KeyMap.Hint("esc", "back")));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().jump().isEmpty());
+        assertEquals("App", code().query());
+    }
+
+    @Test
+    void theRepositoryOpensFromAFileWithASearchSet() {
+        onCode();
+        model.onCodeSearch(submit("App").requestId(), matches());
+        open(EXCERPT);
+        find("app");
+        model.update(Command.OPEN);
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals("octocat/gh-luna", model.state().open().repo().fullName());
+    }
+
     @Test
     void aMatchPastTheRightEdgeIsShiftedIntoViewAndMarkdownShowsItsSource() {
         onCode();

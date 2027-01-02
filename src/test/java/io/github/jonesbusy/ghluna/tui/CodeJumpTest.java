@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import io.github.jonesbusy.ghluna.github.CommitClient;
 import io.github.jonesbusy.ghluna.github.CommitDetail;
 import io.github.jonesbusy.ghluna.github.ContentClient;
+import io.github.jonesbusy.ghluna.github.FileDiff;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.Action.Command;
 import io.github.jonesbusy.ghluna.tui.AppModel.Effect;
@@ -94,6 +95,58 @@ class CodeJumpTest {
                 }
             }
         }
+    }
+
+    private static void find(AppModel model, String text) {
+        model.update(Command.START_FILTER);
+        text.codePoints().forEach(c -> model.update(new Action.Type(c)));
+        model.update(Command.OPEN);
+    }
+
+    @Test
+    void slashFindsTextInACommitOpenedFromALink() {
+        var model = issue(false, "4329584");
+        var load = assertInstanceOf(Effect.LoadCommitDiff.class, model.update(Command.LINKED));
+        assertFalse(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("/", "find")), "nothing read yet");
+        var patch =
+                new FileDiff("App.java", "", "modified", 2, 0, Optional.of("@@ -1,1 +1,3 @@\n one\n+needle\n+needle"));
+        model.onCommitDiff(
+                load.requestId(), new CommitClient.CommitRead(commit(SHA).detail(), List.of(patch)));
+        find(model, "needle");
+        int first = ((CodeJump.Diff) model.state().jump().orElseThrow()).diff().cursor();
+        assertTrue(first > 0);
+        model.update(Command.FORK);
+        assertEquals(
+                first + 1,
+                ((CodeJump.Diff) model.state().jump().orElseThrow()).diff().cursor());
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("2 of 2"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().jump().isPresent(), "esc clears the search first");
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().jump().isEmpty());
+        assertEquals(TextSearch.NONE, model.state().open().work().textSearch());
+    }
+
+    @Test
+    void slashInAMarkdownFileOpenedFromTheCommentPopupLeavesThePopupAlone() {
+        var model = issue(false, MD);
+        model.update(Command.OPEN);
+        var reader = model.state().reader();
+        assertTrue(reader.isPresent());
+        model.update(Command.NEXT_LINK);
+        reader = model.state().reader();
+        var load = assertInstanceOf(Effect.ReadBlob.class, model.update(Command.OPEN));
+        model.onBlob(
+                load.requestId(),
+                new ContentClient.Blob("descriptor.md", SHA, "# Properties\n\n" + "more\n\n".repeat(40) + "needle"));
+        find(model, "needle");
+        assertTrue(ScreensGoldenTest.frame(model, 80, 24).contains("1 of 1"));
+        assertTrue(((CodeJump.File) model.state().jump().orElseThrow()).file().scroll() > 0);
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(TextSearch.NONE, model.state().jump().orElseThrow().search());
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().jump().isEmpty());
+        assertEquals(reader, model.state().reader());
     }
 
     @Test

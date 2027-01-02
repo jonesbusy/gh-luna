@@ -1771,8 +1771,9 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
-        if (state.jump().isPresent())
-            return action instanceof Command command ? jumpCommand(state.jump().get(), command) : Effect.NONE;
+        if (state.jump().isPresent()) {
+            return overJump(action);
+        }
         forgetProfiles();
         if (profiles.page != null) {
             Optional<Effect> over = overProfile(action, pageRows);
@@ -2194,6 +2195,19 @@ public final class AppModel {
             showJump(CodeJump.File.open(read, blob, width, height));
     }
 
+    /** The viewer of a file or a commit covers every screen: it takes the keys, and the text typed to find in it. */
+    private Effect overJump(Action action) {
+        boolean finding = TextSearch.shown(state()).filter(TextSearch::typing).isPresent();
+        return switch (action) {
+            case Command.PASTE -> finding ? pasteClipboard() : Effect.NONE;
+            case Command command ->
+                textSearchCommand(command)
+                        .orElseGet(() -> jumpCommand(state.jump().orElseThrow(), command));
+            case Action.Type typed -> finding ? type(typed.codePoint()) : Effect.NONE;
+            case Action.Paste paste -> finding ? paste(paste.text()) : Effect.NONE;
+        };
+    }
+
     private Effect jumpCommand(CodeJump jump, Command command) {
         if (command == Command.COPILOT && state.screen() == Screen.SEARCH && jump instanceof CodeJump.File file) {
             return openSelectedRepository(file.links().repo().flatMap(RepoRef::parse));
@@ -2207,12 +2221,7 @@ public final class AppModel {
         if (jump instanceof CodeJump.Diff d)
             return switch (command) {
                 case MOVE_UP, MOVE_DOWN, PAGE_UP, PAGE_DOWN, HOME, END, FOLD, UNFOLD, MARK, COPY_SHA, OPEN ->
-                    diffCommand(
-                            d.diff(),
-                            command,
-                            true,
-                            value -> showJump(new CodeJump.Diff(d.url(), d.repo(), value)),
-                            () -> Effect.NONE);
+                    diffCommand(d.diff(), command, true, value -> showJump(d.moved(value)), () -> Effect.NONE);
                 default -> Effect.NONE;
             };
         if (jump instanceof CodeJump.File f) {
@@ -6893,6 +6902,9 @@ public final class AppModel {
     // Text search
 
     private Effect setTextSearch(TextSearch value) {
+        if (state.jump().isPresent()) {
+            return showJump(state.jump().get().withSearch(value));
+        }
         if (agents.state().popup().orElse(null) instanceof AgentPopup.Work task)
             return agents.setWork(task.with(value));
         setOpen(state.open().withWork(state.open().work().withTextSearch(value)));
@@ -6909,9 +6921,10 @@ public final class AppModel {
             return Optional.empty();
         }
         Optional<TextSearch> shown = TextSearch.shown(state());
+        // A file or a commit opened from a comment covers its popup
+        boolean onReader = state.reader().isPresent() && state.jump().isEmpty();
         if (command == Command.START_FILTER) {
-            TextSearch search = shown.orElseGet(
-                    () -> new TextSearch(place.get(), "", true, state.reader().isPresent(), "", -1));
+            TextSearch search = shown.orElseGet(() -> new TextSearch(place.get(), "", true, onReader, "", -1));
             return Optional.of(setTextSearch(search.withTyping(true)));
         }
         if (shown.isEmpty()) {
@@ -6938,9 +6951,7 @@ public final class AppModel {
             case SHOW_INBOX -> Optional.of(findNext(search, false));
             // A search of the conversation outlives the comment popup opened on one of its matches
             case CLOSE_OVERLAY ->
-                state.reader().isPresent() && !search.inReader()
-                        ? Optional.empty()
-                        : Optional.of(setTextSearch(TextSearch.NONE));
+                onReader && !search.inReader() ? Optional.empty() : Optional.of(setTextSearch(TextSearch.NONE));
             default -> Optional.empty();
         };
     }
@@ -6983,8 +6994,45 @@ public final class AppModel {
                 spot -> move.accept(diff.movedTo(spot.row(), AppView.diffRows(height, diff), rows.size())));
     }
 
+    /** A file in the viewer: its source, where a match also brings its column in view, or its Markdown laid out. */
+    private Searched searchedFile(RepoPopup.File file, CommentText.Links links, Consumer<RepoPopup.File> move) {
+        int visible = AppView.readerRows(height);
+        if (file.laidOut()) {
+            return searched(
+                    "",
+                    file.text().orElseThrow(),
+                    links,
+                    visible,
+                    file.scroll(),
+                    (row, last) -> move.accept(file.scrolledTo(row, last)));
+        }
+        var rows = TextSearch.fileRows(file.text().orElseThrow());
+        int cursor = file.blaming().map(RepoPopup.Blaming::cursor).orElse(file.scroll());
+        return new Searched(List.of(new TextSearch.Source(rows)), links, 0, cursor, spot -> {
+            int row = spot.row();
+            int scroll = row < file.scroll() || row >= file.scroll() + visible ? row - visible / 2 : file.scroll();
+            int column = CharWidth.of(rows.get(row).text().substring(0, spot.column()));
+            int room = AppView.codeRoom(width, file.lineCount(), file.blaming().isPresent());
+            int left = column < file.column() || column >= file.column() + room
+                    ? Math.max(0, column - room / 3)
+                    : file.column();
+            move.accept(file.withBlaming(file.blaming().map(blame -> blame.withCursor(row)))
+                    .scrolledTo(scroll, file.lineCount() - visible)
+                    .shifted(left - file.column()));
+        });
+    }
+
     /** Called only where {@link TextSearch#place} names a text. */
     private Searched searched() {
+        switch (state.jump().orElse(null)) {
+            case CodeJump.Diff jump -> {
+                return searchedDiff(jump.diff(), true, moved -> showJump(jump.moved(moved)));
+            }
+            case CodeJump.File jump -> {
+                return searchedFile(jump.file(), jump.links(), moved -> showJump(jump.moved(moved)));
+            }
+            case null, default -> {}
+        }
         if (agents.state().popup().orElse(null) instanceof AgentPopup.Work task) {
             return searchedDiff(
                     task.shownDiff().orElseThrow(),
@@ -7037,22 +7085,8 @@ public final class AppModel {
                             current -> current.scrolledTo(spot.row() - visible / 2, rows.size() - visible));
             });
         }
-        if (popup instanceof RepoPopup.File file && !file.laidOut()) {
-            var rows = TextSearch.fileRows(file.text().orElseThrow());
-            int cursor = file.blaming().map(RepoPopup.Blaming::cursor).orElse(file.scroll());
-            return new Searched(List.of(new TextSearch.Source(rows)), links, 0, cursor, spot -> {
-                int row = spot.row();
-                int scroll = row < file.scroll() || row >= file.scroll() + visible ? row - visible / 2 : file.scroll();
-                int column = CharWidth.of(rows.get(row).text().substring(0, spot.column()));
-                int room =
-                        AppView.codeRoom(width, file.lineCount(), file.blaming().isPresent());
-                int left = column < file.column() || column >= file.column() + room
-                        ? Math.max(0, column - room / 3)
-                        : file.column();
-                setRepoPopup(file.withBlaming(file.blaming().map(blame -> blame.withCursor(row)))
-                        .scrolledTo(scroll, file.lineCount() - visible)
-                        .shifted(left - file.column()));
-            });
+        if (popup instanceof RepoPopup.File file) {
+            return searchedFile(file, open.links(file.path(), file.commit()), this::setRepoPopup);
         }
         int inner = width - AppView.TILE_COLUMNS;
         if (open.work().detailOpen()) {
@@ -7093,14 +7127,6 @@ public final class AppModel {
                         page.scroll(),
                         (row, last) -> setRepoPopup(security.withPage(Optional.of(page.scrolledTo(row, last)))));
             }
-            case RepoPopup.File file ->
-                searched(
-                        "",
-                        file.text().orElseThrow(),
-                        open.links(file.path(), file.commit()),
-                        AppView.readerRows(height),
-                        file.scroll(),
-                        (row, last) -> setRepoPopup(file.scrolledTo(row, last)));
             default -> throw new IllegalStateException("No text to search");
         };
     }

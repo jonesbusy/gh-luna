@@ -173,6 +173,15 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
 
     /** The text {@code /} searches on the screen of {@code state}, or empty where nothing takes it. */
     static Optional<String> place(AppState state) {
+        // A file or a commit opened from a link or the search covers every screen, a repository open or not
+        if (state.jump().isPresent()) {
+            return switch (state.jump().get()) {
+                case CodeJump.File jump -> Optional.of(filePlace(jump.file()));
+                case CodeJump.Diff jump ->
+                    Optional.of(jump.diff()).filter(TextSearch::searchable).map(TextSearch::diffPlace);
+                case CodeJump.Loading _, CodeJump.Failed _ -> Optional.empty();
+            };
+        }
         if (state.agents().popup().orElse(null) instanceof AgentPopup.Work task
                 && state.doctor().isEmpty()
                 && !state.quitAsked()) {
@@ -229,6 +238,13 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
 
     /** The search of the text on screen, if one is typed or set there. */
     static Optional<TextSearch> shown(AppState state) {
+        if (state.jump().isPresent()) {
+            TextSearch search = state.jump().get().search();
+            return search.active()
+                            && place(state).filter(search.place()::equals).isPresent()
+                    ? Optional.of(search)
+                    : Optional.empty();
+        }
         if (state.agents().popup().orElse(null) instanceof AgentPopup.Work task) {
             return place(state).filter(task.search().place()::equals).map(_ -> task.search());
         }

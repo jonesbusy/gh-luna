@@ -658,7 +658,13 @@ public final class GhLunaApp extends ToolkitApp {
         return "Deleted " + delete.folder() + ".";
     }
 
-    private static KeyMap.Mode modeOf(AppState state) {
+    static KeyMap.Mode modeOf(AppState state) {
+        // A file or a commit opened from a link or the search covers every screen: only its search takes text
+        if (state.jump().isPresent()) {
+            return TextSearch.shown(state).filter(TextSearch::typing).isPresent()
+                    ? KeyMap.Mode.FILTER
+                    : KeyMap.Mode.BROWSE;
+        }
         // A profile has no text to type, but the help over it has its keyword
         if (state.profile() != null && !state.helpVisible()) return KeyMap.Mode.BROWSE;
         // The doctor only reads: no key under it is text while it is open

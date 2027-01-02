@@ -21,4 +21,4 @@
 │ │ 47 }                                                                     │ │
 │ │ ↑↓ scroll · g repository · o github · esc back  lines 30–47 of 47        │ │
 ╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
-  g  repository  o  browser  esc  back  q  quit
+  g  repository  o  browser  /  find  esc  back  q  quit

@@ -112,7 +112,8 @@ and `size:`.
 Results are grouped by file, with what matches in the accent colour. `↑` `↓` move from one matching line to the next,
 and from 24 rows a tile below shows the lines around it. `Enter` opens the file at that line, marked, at the commit
 GitHub searched, and `Esc` comes back to the same result. `o` in the file opens GitHub at the line. A file whose path
-alone matches opens at its top. Press `g` on a match or in the open file to see the repository overview.
+alone matches opens at its top. In the open file, `/` [finds text](#find-in-a-text), and `n` and `N` go over the matches.
+Press `g` on a match or in the open file to see the repository overview.
 From there, `Esc` returns to the same match.
 
 On the overview of a repository that is not cloned, `g` searches its code: `repo:owner/name` is typed already, and `Esc`
@@ -136,7 +137,9 @@ GitHub's search API has limits its website does not:
 - the popup that reads one of them in full (`Enter`)
 - a [release](#releases)'s notes
 - the text of a [security alert or advisory](#security-alerts)
-- a file in the viewer, including source code, blame and Markdown
+- a file in the viewer, including source code, blame and Markdown, also one opened from a [code search](#search-code) or
+  from a link
+- a commit opened from a link
 - a diff, including its file index, patches and visible comments, in a repository or an agent worktree
 - a job log once its text has loaded
 
@@ -154,7 +157,7 @@ arrive later join the matches.
 
 `Esc` clears the search before it goes back. Until then `n` and `N` belong to it: `n` writes no sub-issue and `N` does
 not open the inbox. On the overview, `/` [finds a file](#repositories) instead, also while the README tile has the keys:
-`Enter` opens the README in the viewer, where `/` finds text. Source files, diffs and logs have no such search.
+`Enter` opens the README in the viewer, where `/` finds text.
 
 ## Inbox
 
