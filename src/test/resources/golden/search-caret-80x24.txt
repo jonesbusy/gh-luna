@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ Issues and pull requests ────────────────────────────────────────────────────╮
+│ / is:issue is:open▏ author:renovate[bot] org:jonesbusy label:dependencies    │
+│   e.g. is:pr author:@me label:bug                                            │
+│   c searches code instead                                                    │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  search GitHub  tab  complete  esc  cancel

@@ -2796,12 +2796,15 @@ public final class KeyMap {
             return Command.MOVE_DOWN;
         }
         if (event.isKey(KeyCode.LEFT)) {
-            return mode == Mode.CONTEXT ? Command.NONE : Command.FOLD;
+            return Command.FOLD;
         }
         if (event.isKey(KeyCode.RIGHT)) {
-            return mode == Mode.CONTEXT ? Command.NONE : Command.UNFOLD;
+            return Command.UNFOLD;
         }
         if (mode == Mode.CONTEXT) {
+            if (event.isKey(KeyCode.DELETE)) {
+                return Command.DELETE;
+            }
             return textKey(event, true);
         }
         if (mode == Mode.FILTER) {

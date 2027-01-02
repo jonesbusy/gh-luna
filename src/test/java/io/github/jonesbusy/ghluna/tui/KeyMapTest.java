@@ -601,11 +601,14 @@ class KeyMapTest {
     }
 
     @Test
-    void arrowsFoldAndUnfoldWhileBrowsingAndFiltering() {
+    void arrowsFoldAndUnfoldWhileBrowsingAndMoveTheCaretWhileTyping() {
         assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.BROWSE));
         assertEquals(Command.UNFOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.RIGHT), KeyMap.Mode.BROWSE));
         assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.FILTER));
-        assertEquals(Command.NONE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.CONTEXT));
+        // The model moves the caret with them while a text is typed
+        assertEquals(Command.FOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.LEFT), KeyMap.Mode.CONTEXT));
+        assertEquals(Command.UNFOLD, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.RIGHT), KeyMap.Mode.CONTEXT));
+        assertEquals(Command.DELETE, KeyMap.actionFor(KeyEvent.ofKey(KeyCode.DELETE), KeyMap.Mode.CONTEXT));
     }
 
     @Test

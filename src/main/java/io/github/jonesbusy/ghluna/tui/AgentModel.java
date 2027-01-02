@@ -1025,7 +1025,7 @@ final class AgentModel {
             case PAGE_DOWN -> setAgentPopup(picking.moved(pageRows, models));
             case HOME -> setAgentPopup(picking.moved(-FAR, models));
             case END -> setAgentPopup(picking.moved(FAR, models));
-            case BACKSPACE -> setAgentPopup(picking.withFilter(AppModel.withoutLast(picking.filter())));
+            case BACKSPACE -> setAgentPopup(picking.withFilter(host.erasedFrom(picking.filter())));
             case OPEN -> {
                 List<Optional<ModelChoice>> rows = picking.rows(models);
                 if (!rows.isEmpty()) {
@@ -1123,7 +1123,7 @@ final class AgentModel {
             setAgentPopup(asking.with(asking.edit().typed(text)));
         } else if (agents.popup().orElse(null) instanceof AgentPopup.Models picking) {
             setAgentPopup(picking.withFilter(
-                    picking.filter() + TerminalText.clean(text).replaceAll("\\s+", " ")));
+                    host.typedInto(picking.filter(), TerminalText.clean(text).replaceAll("\\s+", " "))));
         }
         return Effect.NONE;
     }

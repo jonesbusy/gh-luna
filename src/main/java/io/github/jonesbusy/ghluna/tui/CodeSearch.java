@@ -84,7 +84,7 @@ public record CodeSearch(
 
     /** The query typed; an edit given up goes back to the query the results are for. */
     CodeSearch editing(ListFilter filter) {
-        return copy(next -> next.draft = filter.typing() ? filter : filter.withKeyword(query, false));
+        return copy(next -> next.draft = filter);
     }
 
     CodeSearch moved(int delta) {

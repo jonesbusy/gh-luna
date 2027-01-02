@@ -144,7 +144,7 @@ final class AgentView {
             }
         }
         if (filter.active()) {
-            lines.add(0, view.filterLine(filter.keyword(), filter.typing(), AgentList.QUALIFIERS));
+            lines.add(0, view.filterLine(filter.keyword(), filter.typing(), AgentList.QUALIFIERS, inner));
         }
         parts.add(view.tile("Agents", agentsNote(agents, rows), true, lines(lines))
                 .fill());
@@ -1652,7 +1652,7 @@ final class AgentView {
                         ? line("type to filter", theme.label())
                         : Line.from(
                                 Span.styled("filter ", theme.label()),
-                                Span.styled(cut(picking.filter(), room - 8), Style.EMPTY.bold())))));
+                                Span.styled(view.typedText(picking.filter(), true, room - 8), Style.EMPTY.bold())))));
         rows.add(lineElement(Line.empty()));
         int visible = Math.max(1, height - 11);
         int start = AppView.windowStart(choices.size(), picking.cursor(), visible);

@@ -129,7 +129,7 @@ final class SecurityView {
         elements.add(lineElement(Line.from(tabs)));
         elements.add(lineElement(
                 filter.active()
-                        ? view.filterLine(filter.keyword(), popup.typing(), SecurityFilter.qualifiers(shown))
+                        ? view.filterLine(filter.keyword(), popup.typing(), SecurityFilter.qualifiers(shown), inner)
                         : Line.empty()));
         List<Line> rows = new ArrayList<>();
         if (popup.alerts().isEmpty()) {
@@ -339,7 +339,8 @@ final class SecurityView {
                     Span.styled("Comment ", theme.label()),
                     typing
                             ? Span.styled(
-                                    shown + "▏", Style.EMPTY.fg(theme.accent()).bold())
+                                    view.typedText(comment, true, room),
+                                    Style.EMPTY.fg(theme.accent()).bold())
                             : comment.isBlank() ? Span.styled("none", theme.label()) : Span.raw(shown)))));
             if (typing) {
                 rows.add(lineElement(Line.empty()));

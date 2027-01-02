@@ -529,12 +529,9 @@ public sealed interface RepoPopup
             return new LineInput(labels, values, 0);
         }
 
-        LineInput typed(int codePoint) {
-            return withValue(values.get(field) + Character.toString(codePoint));
-        }
-
-        LineInput erased() {
-            return withValue(AppModel.withoutLast(values.get(field)));
+        /** The text of the field the keys type into. */
+        String current() {
+            return values.get(field);
         }
 
         LineInput withValue(String value) {

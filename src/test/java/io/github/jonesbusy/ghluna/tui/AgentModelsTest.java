@@ -106,6 +106,16 @@ class AgentModelsTest {
     }
 
     @Test
+    void theArrowsMoveInTheFilter() {
+        AppModel model = listed();
+        type(model, "ops");
+        model.update(Command.FOLD);
+        type(model, "u");
+        assertEquals(
+                "opus", assertInstanceOf(AgentPopup.Models.class, popup(model)).filter());
+    }
+
+    @Test
     void lettersFilterAndEscDropsTheFilterThenGoesBack() {
         AppModel model = listed();
         type(model, "OPUS 5.5");

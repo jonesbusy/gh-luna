@@ -69,7 +69,8 @@ final class DiscussionView {
         tab.notice().ifPresent(note -> lines.add(view.noteLine(note)));
         tab.failure().ifPresent(message -> lines.add(view.failure("Cannot read the discussions: " + message)));
         if (tab.filter().active()) {
-            lines.add(view.filterLine(tab.filter().keyword(), tab.filter().typing(), DiscussionSearch.QUALIFIERS));
+            lines.add(
+                    view.filterLine(tab.filter().keyword(), tab.filter().typing(), DiscussionSearch.QUALIFIERS, inner));
             searchLine(tab).ifPresent(lines::add);
         }
         if (tab.signIn()) {

@@ -39,7 +39,8 @@ public record AppState(
         ProfileModel.Page profile,
         String profileBack,
         Optional<CodeJump> jump,
-        Optional<AuthorCount> authorCount) {
+        Optional<AuthorCount> authorCount,
+        Caret caret) {
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
@@ -76,7 +77,8 @@ public record AppState(
                 null,
                 "",
                 Optional.empty(),
-                Optional.empty());
+                Optional.empty(),
+                Caret.END);
     }
 
     /**
@@ -189,6 +191,7 @@ public record AppState(
         String profileBack = AppState.this.profileBack;
         Optional<CodeJump> jump = AppState.this.jump;
         Optional<AuthorCount> authorCount = AppState.this.authorCount;
+        Caret caret = AppState.this.caret;
 
         AppState made() {
             return new AppState(
@@ -212,7 +215,8 @@ public record AppState(
                     profile,
                     profileBack,
                     jump,
-                    authorCount);
+                    authorCount,
+                    caret);
         }
     }
 
@@ -312,6 +316,10 @@ public record AppState(
     }
 
     /** What the author of the item on screen has open in its repository, once GitHub counted it. */
+    AppState withCaret(Caret value) {
+        return value.equals(caret) ? this : copy(next -> next.caret = value);
+    }
+
     AppState withAuthorCount(Optional<AuthorCount> value) {
         return value.equals(authorCount) ? this : copy(next -> next.authorCount = value);
     }
@@ -337,8 +345,7 @@ public record AppState(
 
     /** Whether Esc on the search leaves for the repository, rather than give up an edit of the query sent. */
     boolean searchLeaves() {
-        return searchOverRepository()
-                && (!search.typed().typing() || search.sent().isEmpty());
+        return searchOverRepository() && (!search.edited() || search.sent().isEmpty());
     }
 
     public enum Screen {

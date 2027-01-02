@@ -1,0 +1,16 @@
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
+╭ Issues and pull requests ────────────────────────────────╮
+│ / is:issue is:open▏ author:renovate[bot] org:jonesbus... │
+│   e.g. is:pr author:@me label:bug                        │
+│   c searches code instead                                │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  enter  search GitHub  tab  complete  esc  cancel

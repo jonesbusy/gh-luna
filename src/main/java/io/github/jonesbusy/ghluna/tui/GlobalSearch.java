@@ -75,19 +75,21 @@ public record GlobalSearch(
         return code.shown() ? withCode(code.cleared()) : EMPTY.withCode(code).withBulk(bulk.dropped());
     }
 
+    /** Whether the query is typed, or was changed and not sent: a move in the results keeps it. */
+    boolean edited() {
+        return typed().typing() || !typed().keyword().equals(sent());
+    }
+
+    /** The query as it was last sent, in place of the one typed. */
+    GlobalSearch withoutEdit() {
+        return editing(typed().withKeyword(sent(), false));
+    }
+
     GlobalSearch editing(ListFilter filter) {
         if (code.shown()) {
             return withCode(code.editing(filter));
         }
-        return new GlobalSearch(
-                filter.typing() ? filter : filter.withKeyword(query, false),
-                query,
-                results,
-                cursor,
-                requestId,
-                growing,
-                bulk,
-                code);
+        return new GlobalSearch(filter, query, results, cursor, requestId, growing, bulk, code);
     }
 
     GlobalSearch moved(int delta) {

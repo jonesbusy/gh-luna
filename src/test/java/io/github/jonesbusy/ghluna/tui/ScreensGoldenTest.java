@@ -178,6 +178,20 @@ class ScreensGoldenTest {
         assertGolden("search-80x24.txt", model, 80, 24);
     }
 
+    @Test
+    void globalSearchEditedInTheMiddle() throws IOException {
+        AppModel model = dashboard();
+        model.update(Command.NEXT_TAB);
+        model.update(Command.START_FILTER);
+        model.update(new Action.Paste("is:issue is:open author:renovate[bot] org:jonesbusy label:dependencies"));
+        for (int step = 0; step < " author:renovate[bot] org:jonesbusy label:dependencies".length(); step++) {
+            model.update(Command.FOLD);
+        }
+        assertGolden("search-caret-80x24.txt", model, 80, 24);
+        // Longer than the line: both ends are cut around the caret
+        assertGolden("search-caret-60x16.txt", model, 60, 16);
+    }
+
     private static AppModel searchWithMarks() {
         RepoRef one = new RepoRef("octocat", "one");
         RepoRef two = new RepoRef("octocat", "two");

@@ -1567,6 +1567,7 @@ public final class AppModel {
     }
 
     final ProfileModel profiles = new ProfileModel();
+    private Caret caret = Caret.END;
     private final AuthorCounts authorCounts = new AuthorCounts();
 
     public AppState state() {
@@ -1577,7 +1578,8 @@ public final class AppModel {
                         profiles.returnsFrom(profiles.page != null ? Screen.PROFILE : state.screen())
                                 ? profiles.back()
                                 : "")
-                .withAuthorCount(author().flatMap(authorCounts::known));
+                .withAuthorCount(author().flatMap(authorCounts::known))
+                .withCaret(caret);
     }
 
     /** Reads what the author of the item on screen has open, when it is not known. Call it after every change. */
@@ -1653,6 +1655,21 @@ public final class AppModel {
         @Override
         public AppState state() {
             return state;
+        }
+
+        @Override
+        public String typedInto(String value, String added) {
+            return AppModel.this.typedInto(value, added);
+        }
+
+        @Override
+        public String erasedFrom(String value) {
+            return AppModel.this.erasedFrom(value);
+        }
+
+        @Override
+        public String completedIn(String value, List<String> vocabulary) {
+            return AppModel.this.completedIn(value, vocabulary);
         }
 
         @Override
@@ -1832,6 +1849,127 @@ public final class AppModel {
     public Effect update(Action action, int pageRows, int width, int height) {
         this.width = width;
         this.height = height;
+        Optional<Action> edited = atCaret(action);
+        if (edited.isEmpty()) {
+            return Effect.NONE;
+        }
+        Effect effect = updated(edited.get(), pageRows);
+        if (typedText().isEmpty()) {
+            caret = Caret.END;
+        }
+        return effect;
+    }
+
+    /**
+     * The keys that act inside the text typed: the arrows move its caret and need nothing else, so the result is then
+     * empty. Delete erases after the caret, as Backspace does one step further. Any other key is given back.
+     */
+    private Optional<Action> atCaret(Action action) {
+        if (action != Command.FOLD && action != Command.UNFOLD && action != Command.DELETE) {
+            return Optional.of(action);
+        }
+        Optional<String> typed = typedText();
+        if (typed.isEmpty()) {
+            return Optional.of(action);
+        }
+        String text = typed.get();
+        if (action == Command.DELETE) {
+            // Delete removes the row under the cursor in these, whatever is typed
+            boolean removesRow = agents.state().popup().isEmpty()
+                    && !state.helpVisible()
+                    && state.repoPopup()
+                            .filter(popup -> popup instanceof RepoPopup.Branches
+                                    || popup instanceof RepoPopup.Tags
+                                    || popup instanceof RepoPopup.Topics)
+                            .isPresent();
+            if (removesRow || caret.atEnd(text)) {
+                return Optional.of(action);
+            }
+            caret = caret.right(text);
+            return Optional.of(Command.BACKSPACE);
+        }
+        caret = action == Command.FOLD ? caret.left(text) : caret.right(text);
+        return Optional.empty();
+    }
+
+    /** The one-line text the keys type into, in the order {@code GhLunaApp.modeOf} looks for it. Empty for an editor. */
+    private Optional<String> typedText() {
+        Optional<String> finding =
+                TextSearch.shown(state()).filter(TextSearch::typing).map(TextSearch::keyword);
+        if (state.jump().isPresent()) {
+            return finding;
+        }
+        if (profiles.page != null && !state.helpVisible() || state.doctor().isPresent() || state.quitAsked()) {
+            return Optional.empty();
+        }
+        if (agents.state().popup().isPresent()) {
+            return agents.state().popup().get() instanceof AgentPopup.Models picking
+                    ? Optional.of(picking.filter())
+                    : finding;
+        }
+        if (state.helpVisible()) {
+            return Optional.of(state.help()).filter(KeyHelp::typing).map(KeyHelp::keyword);
+        }
+        if (state.typingRepoName()) {
+            return state.repoAction().map(action -> switch (action) {
+                case RepoAction.Delete delete -> delete.typed();
+                case RepoAction.Bulk bulk -> bulk.typed();
+                default -> "";
+            });
+        }
+        if (state.choosingContext()) {
+            return state.dashboard().context().chooser().map(DashboardContext.Chooser::login);
+        }
+        if (typingScope()) {
+            return Optional.of(state.picker().context().slug());
+        }
+        if (state.editingText()) {
+            return state.savedReplies().map(SavedReplies::filter);
+        }
+        if (!filtering()) {
+            return Optional.empty();
+        }
+        return finding.or(this::typedInRepoPopup).or(this::typedInDetailPopup).or(() -> {
+            PickerState picker = state.picker();
+            return state.screen() == Screen.PICKER
+                    ? Optional.of(picker.filter())
+                    : focusedFilter().map(ListFilter::keyword);
+        });
+    }
+
+    private Optional<String> typedInRepoPopup() {
+        return state.repoPopup().flatMap(popup -> switch (popup) {
+            case RepoPopup.Branches branches -> Optional.of(branches.filter());
+            case RepoPopup.GitHubBranches branches -> Optional.of(branches.filter());
+            case RepoPopup.Workflows workflows -> Optional.of(workflows.filter());
+            case RepoPopup.Tags tags -> Optional.of(tags.filter());
+            case RepoPopup.Topics topics -> Optional.of(topics.filter());
+            case RepoPopup.GitDetails details -> details.config().map(RepoPopup.Config::filter);
+            case RepoPopup.CloneGraph clone
+            when clone.picking().isPresent() -> clone.picking().map(RepoPopup.RefPicker::filter);
+            case RepoPopup.CommitLog log -> log.search().map(CommitSearch::keyword);
+            case RepoPopup.FindFile find -> Optional.of(find.filter());
+            case RepoPopup.Search search -> Optional.of(search.query());
+            case SecurityPopup security ->
+                security.dismissal()
+                        .filter(SecurityPopup.Dismissal::typing)
+                        .map(SecurityPopup.Dismissal::comment)
+                        .or(() -> Optional.of(security.filter().keyword()));
+            default -> AppState.lineInput(Optional.of(popup)).map(RepoPopup.LineInput::current);
+        });
+    }
+
+    private Optional<String> typedInDetailPopup() {
+        return state.detailPopup().flatMap(popup -> switch (popup) {
+            case PullPopup.Labels labels -> Optional.of(labels.filter());
+            case PullPopup.Transfer transfer -> Optional.of(transfer.filter());
+            case PullPopup.Base base -> Optional.of(base.filter());
+            case PullPopup.LinkBranch branch -> branch.picking().map(PullPopup.Base::filter);
+            default -> Optional.empty();
+        });
+    }
+
+    private Effect updated(Action action, int pageRows) {
         if (state.jump().isPresent()) {
             return overJump(action);
         }
@@ -3731,7 +3869,7 @@ public final class AppModel {
             case HOME -> setPopup(base.moved(-FAR));
             case END -> setPopup(base.moved(FAR));
             case BACKSPACE ->
-                base.filter().isEmpty() ? Effect.NONE : setPopup(base.withFilter(withoutLast(base.filter())));
+                base.filter().isEmpty() ? Effect.NONE : setPopup(base.withFilter(erasedFrom(base.filter())));
             case CLOSE_OVERLAY -> base.filter().isEmpty() ? setPopup(Optional.empty()) : setPopup(base.withFilter(""));
             case OPEN -> proposeBase(base);
             default -> Effect.NONE;
@@ -3967,7 +4105,7 @@ public final class AppModel {
             SavedReplies replies = state.savedReplies().get();
             return setReplies(
                     state.completingEditor().orElseThrow(),
-                    replies.withFilter(replies.filter() + text.replaceAll("\\s+", " ")));
+                    replies.withFilter(typedInto(replies.filter(), text.replaceAll("\\s+", " "))));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.NewIssue issue && issue.writing()) {
             return typeIntoDraft(issue, text);
@@ -4270,7 +4408,7 @@ public final class AppModel {
             case BACKSPACE ->
                 replies.filter().isEmpty()
                         ? Effect.NONE
-                        : setReplies(editor, replies.withFilter(withoutLast(replies.filter())));
+                        : setReplies(editor, replies.withFilter(erasedFrom(replies.filter())));
             case OPEN, NEXT_TAB ->
                 replies.chosen()
                         .map(reply -> apply.apply(editor.completed(
@@ -4485,7 +4623,7 @@ public final class AppModel {
         String filter = labels.filter();
         if (labels.typing()) {
             return switch (command) {
-                case BACKSPACE -> filter.isEmpty() ? Effect.NONE : filterNames(labels, withoutLast(filter));
+                case BACKSPACE -> filter.isEmpty() ? Effect.NONE : filterNames(labels, erasedFrom(filter));
                 case CLOSE_OVERLAY -> setPopup(labels.withFilter("").typing(false));
                 case OPEN -> labels.onNew() ? typedName(labels) : setPopup(labels.typing(false));
                 case MOVE_UP -> setPopup(labels.moved(-1));
@@ -7009,7 +7147,7 @@ public final class AppModel {
                     stopFinding();
                     yield Optional.of(Effect.NONE);
                 }
-                case BACKSPACE -> Optional.of(find(search, withoutLast(search.keyword())));
+                case BACKSPACE -> Optional.of(find(search, erasedFrom(search.keyword())));
                 case COMPLETE, FOLD, UNFOLD, NONE -> Optional.of(Effect.NONE);
                 default -> {
                     stopFinding();
@@ -7652,7 +7790,7 @@ public final class AppModel {
         PickerState picker = state.picker();
         if (state.screen() == Screen.PICKER) {
             if (picker.filtering() && !picker.context().open()) {
-                String completed = FilterQuery.complete(picker.filter(), PickerState.QUALIFIERS);
+                String completed = completedIn(picker.filter(), PickerState.QUALIFIERS);
                 if (!completed.equals(picker.filter())) {
                     setPicker(picker.withFilter(completed, true, 0));
                 }
@@ -7661,8 +7799,8 @@ public final class AppModel {
         }
         focusedFilter()
                 .filter(ListFilter::typing)
-                .ifPresent(filter -> setFocusedFilter(
-                        filter.withKeyword(FilterQuery.complete(filter.keyword(), qualifiers()), true)));
+                .ifPresent(filter ->
+                        setFocusedFilter(filter.withKeyword(completedIn(filter.keyword(), qualifiers()), true)));
         return Effect.NONE;
     }
 
@@ -7674,7 +7812,7 @@ public final class AppModel {
         String text = new String(Character.toChars(codePoint));
         Optional<TextSearch> finding = TextSearch.shown(state()).filter(TextSearch::typing);
         if (finding.isPresent()) {
-            return find(finding.get(), finding.get().keyword() + text);
+            return find(finding.get(), typedInto(finding.get().keyword(), text));
         }
         if (state.typingRepoName()) {
             // A GitHub name has no spaces: the name is typed as letters, digits and - . _ /
@@ -7682,71 +7820,72 @@ public final class AppModel {
             switch (state.repoAction().orElseThrow()) {
                 case RepoAction.Delete delete
                 when nameCharacter ->
-                    state = state.withRepoAction(Optional.of(delete.withTyped(delete.typed() + text)));
+                    state = state.withRepoAction(Optional.of(delete.withTyped(typedInto(delete.typed(), text))));
                 // A phrase such as "delete 3 forks" has spaces
                 case RepoAction.Bulk bulk
                 when nameCharacter || codePoint == ' ' ->
-                    state = state.withRepoAction(Optional.of(bulk.withTyped(bulk.typed() + text)));
+                    state = state.withRepoAction(Optional.of(bulk.withTyped(typedInto(bulk.typed(), text))));
                 default -> {}
             }
             return Effect.NONE;
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitHubBranches branches) {
-            return setRepoPopup(branches.withFilter(branches.filter() + text));
+            return setRepoPopup(branches.withFilter(typedInto(branches.filter(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Workflows workflows && workflows.typing()) {
-            return setRepoPopup(workflows.withFilter(workflows.filter() + text, true));
+            return setRepoPopup(workflows.withFilter(typedInto(workflows.filter(), text), true));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Tags tags && tags.typing()) {
             // A tag name has no space: in a clone, space marks the tag under the cursor for a deletion
             return text.equals(" ") && tags.local()
                     ? setRepoPopup(tags.toggledMark())
-                    : setRepoPopup(tags.withFilter(tags.filter() + text));
+                    : setRepoPopup(tags.withFilter(typedInto(tags.filter(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Topics topics && topics.typing()) {
-            return setRepoPopup(topics.withFilter(topics.filter() + text));
+            return setRepoPopup(topics.withFilter(typedInto(topics.filter(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.GitDetails details && details.typing()) {
             RepoPopup.Config config = details.config().orElseThrow();
-            return setRepoPopup(details.with(config.withFilter(config.filter() + text)));
+            return setRepoPopup(details.with(config.withFilter(typedInto(config.filter(), text))));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CloneGraph clone
                 && clone.picking().isPresent()) {
-            return setRepoPopup(clone.pickerFiltered(clone.picking().get().filter() + text));
+            return setRepoPopup(
+                    clone.pickerFiltered(typedInto(clone.picking().get().filter(), text)));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.CommitLog log && log.typing()) {
-            return setRepoPopup(log.searching(search -> search.withKeyword(search.keyword() + text)));
+            return setRepoPopup(log.searching(search -> search.withKeyword(typedInto(search.keyword(), text))));
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.FindFile find) {
-            return setRepoPopup(find.withFilter(find.filter() + text));
+            return setRepoPopup(find.withFilter(typedInto(find.filter(), text)));
         }
         Optional<RepoPopup.LineInput> input = AppState.lineInput(state.repoPopup());
         if (input.isPresent()) {
-            return setLineInput(input.get().typed(codePoint));
+            return setLineInput(input.get().withValue(typedInto(input.get().current(), text)));
         }
         Optional<Effect> typed = security.type(text);
         if (typed.isPresent()) {
             return typed.get();
         }
         if (state.repoPopup().orElse(null) instanceof RepoPopup.Search search) {
-            return setRepoPopup(search.withQuery(search.query() + text));
+            return setRepoPopup(search.withQuery(typedInto(search.query(), text)));
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Labels labels && labels.typing()) {
-            return filterNames(labels, labels.filter() + text);
+            return filterNames(labels, typedInto(labels.filter(), text));
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.Transfer transfer) {
-            return text.isBlank() ? Effect.NONE : setPopup(transfer.withFilter(transfer.filter() + text));
+            return text.isBlank() ? Effect.NONE : setPopup(transfer.withFilter(typedInto(transfer.filter(), text)));
         }
         // A branch name has no space
         if (state.detailPopup().orElse(null) instanceof PullPopup.Base base) {
-            return text.isBlank() ? Effect.NONE : setPopup(base.withFilter(base.filter() + text));
+            return text.isBlank() ? Effect.NONE : setPopup(base.withFilter(typedInto(base.filter(), text)));
         }
         if (state.detailPopup().orElse(null) instanceof PullPopup.LinkBranch branch
                 && branch.picking().isPresent()) {
             PullPopup.Base base = branch.picking().get();
             return text.isBlank()
                     ? Effect.NONE
-                    : setPopup(branch.withPicking(Optional.of(base.withFilter(base.filter() + text))));
+                    : setPopup(branch.withPicking(Optional.of(base.withFilter(typedInto(base.filter(), text)))));
         }
         if (state.pickingBranch()) {
             RepoPopup.Branches branches = (RepoPopup.Branches) state.repoPopup().orElseThrow();
@@ -7758,7 +7897,7 @@ public final class AppModel {
             // qualifier, where it starts the next word of the filter
             return text.equals(" ") && !branches.afterQualifier()
                     ? markBranch(branches)
-                    : setRepoPopup(branches.withFilter(branches.filter() + text));
+                    : setRepoPopup(branches.withFilter(typedInto(branches.filter(), text)));
         }
         if (state.editingText()) {
             return paste(text);
@@ -7767,18 +7906,19 @@ public final class AppModel {
             if (isLoginCharacter(codePoint)) {
                 Dashboard dashboard = state.dashboard();
                 DashboardContext.Chooser chooser = dashboard.context().chooser().orElseThrow();
-                setDashboard(dashboard.withChooser(Optional.of(chooser.typed(chooser.login() + text))));
+                setDashboard(dashboard.withChooser(Optional.of(chooser.typed(typedInto(chooser.login(), text)))));
             }
         } else if (state.screen() == Screen.PICKER && picker.context().open()) {
             if (isLoginCharacter(codePoint)) {
                 Context context = picker.context();
-                setPicker(picker.withContext(new Context(true, context.cursor(), context.slug() + text, "", false)));
+                setPicker(picker.withContext(
+                        new Context(true, context.cursor(), typedInto(context.slug(), text), "", false)));
             }
         } else if (state.screen() == Screen.PICKER && picker.filtering()) {
-            setPicker(picker.withFilter(picker.filter() + text, true, 0));
+            setPicker(picker.withFilter(typedInto(picker.filter(), text), true, 0));
         } else if (filtering()) {
             ListFilter filter = focusedFilter().orElseThrow();
-            setFocusedFilter(filter.withKeyword(filter.keyword() + text, true));
+            setFocusedFilter(filter.withKeyword(typedInto(filter.keyword(), text), true));
         }
         return Effect.NONE;
     }
@@ -8065,7 +8205,7 @@ public final class AppModel {
             case MOVE_DOWN -> setDashboard(dashboard.withChooser(Optional.of(chooser.moved(contextOptions(), 1))));
             case BACKSPACE -> {
                 if (!chooser.login().isEmpty()) {
-                    setDashboard(dashboard.withChooser(Optional.of(chooser.typed(withoutLast(chooser.login())))));
+                    setDashboard(dashboard.withChooser(Optional.of(chooser.typed(erasedFrom(chooser.login())))));
                 }
             }
             case CLOSE_OVERLAY ->
@@ -10471,7 +10611,9 @@ public final class AppModel {
         if (list.input().isPresent()) {
             RepoPopup.LineInput input = list.input().get();
             return switch (command) {
-                case BACKSPACE -> Optional.of(setList(popup, list.withInput(Optional.of(input.erased()))));
+                case BACKSPACE ->
+                    Optional.of(
+                            setList(popup, list.withInput(Optional.of(input.withValue(erasedFrom(input.current()))))));
                 case CLOSE_OVERLAY -> Optional.of(setList(popup, list.withInput(Optional.empty())));
                 default -> Optional.empty();
             };
@@ -11055,7 +11197,7 @@ public final class AppModel {
             case HOME -> setRepoPopup(find.moved(-FAR));
             case END -> setRepoPopup(find.moved(FAR));
             case BACKSPACE ->
-                find.filter().isEmpty() ? Effect.NONE : setRepoPopup(find.withFilter(withoutLast(find.filter())));
+                find.filter().isEmpty() ? Effect.NONE : setRepoPopup(find.withFilter(erasedFrom(find.filter())));
             case CLOSE_OVERLAY ->
                 find.filter().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(find.withFilter(""));
             case OPEN ->
@@ -11095,7 +11237,7 @@ public final class AppModel {
             case HOME -> setRepoPopup(search.moved(-FAR));
             case END -> setRepoPopup(search.moved(FAR));
             case BACKSPACE ->
-                search.query().isEmpty() ? Effect.NONE : setRepoPopup(search.withQuery(withoutLast(search.query())));
+                search.query().isEmpty() ? Effect.NONE : setRepoPopup(search.withQuery(erasedFrom(search.query())));
             case CLOSE_OVERLAY ->
                 search.query().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(search.cleared());
             case OPEN -> {
@@ -12292,7 +12434,7 @@ public final class AppModel {
                 Optional.of(
                         log.typing()
                                 ? setRepoPopup(
-                                        log.searching(search -> search.withKeyword(withoutLast(search.keyword()))))
+                                        log.searching(search -> search.withKeyword(erasedFrom(search.keyword()))))
                                 : Effect.NONE);
             case OPEN -> log.typing() ? Optional.of(searchOlder(log.typing(false))) : Optional.empty();
             case CLOSE_OVERLAY ->
@@ -12493,7 +12635,7 @@ public final class AppModel {
             case OPEN -> setRepoPopup(details.with(config.typing(false)));
             case BACKSPACE ->
                 config.typing()
-                        ? setRepoPopup(details.with(config.withFilter(withoutLast(config.filter()))))
+                        ? setRepoPopup(details.with(config.withFilter(erasedFrom(config.filter()))))
                         : Effect.NONE;
             case COPY_SHA ->
                 config.selected()
@@ -12707,7 +12849,7 @@ public final class AppModel {
             case BACKSPACE ->
                 picker.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(clone.pickerFiltered(withoutLast(picker.filter())));
+                        : setRepoPopup(clone.pickerFiltered(erasedFrom(picker.filter())));
             case CLOSE_OVERLAY ->
                 setRepoPopup(picker.filter().isEmpty() ? clone.picking(Optional.empty()) : clone.pickerFiltered(""));
             case OPEN -> {
@@ -12772,7 +12914,7 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(branches.withFilter(withoutLast(branches.filter())));
+                        : setRepoPopup(branches.withFilter(erasedFrom(branches.filter())));
             case CLOSE_OVERLAY ->
                 !branches.filter().isEmpty()
                         ? setRepoPopup(branches.withFilter(""))
@@ -13045,7 +13187,7 @@ public final class AppModel {
             case HOME -> setRepoPopup(tags.moved(-FAR));
             case END -> setRepoPopup(tags.moved(FAR));
             case BACKSPACE ->
-                tags.filter().isEmpty() ? Effect.NONE : setRepoPopup(tags.withFilter(withoutLast(tags.filter())));
+                tags.filter().isEmpty() ? Effect.NONE : setRepoPopup(tags.withFilter(erasedFrom(tags.filter())));
             case CLOSE_OVERLAY ->
                 !tags.filter().isEmpty()
                         ? setRepoPopup(tags.withFilter(""))
@@ -13410,7 +13552,7 @@ public final class AppModel {
             case PAGE_DOWN -> setRepoPopup(topics.moved(page));
             case HOME -> setRepoPopup(topics.moved(-FAR));
             case END -> setRepoPopup(topics.moved(FAR));
-            case BACKSPACE -> filter.isEmpty() ? Effect.NONE : setRepoPopup(topics.withFilter(withoutLast(filter)));
+            case BACKSPACE -> filter.isEmpty() ? Effect.NONE : setRepoPopup(topics.withFilter(erasedFrom(filter)));
             case CLOSE_OVERLAY ->
                 filter.isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(topics.withFilter(""));
             case OPEN ->
@@ -13816,7 +13958,7 @@ public final class AppModel {
             case END -> setRepoPopup(workflows.moved(FAR));
             case START_FILTER -> workflows.workflows().isEmpty() ? Effect.NONE : setRepoPopup(workflows.typing(true));
             case BACKSPACE ->
-                filter.isEmpty() ? Effect.NONE : setRepoPopup(workflows.withFilter(withoutLast(filter), true));
+                filter.isEmpty() ? Effect.NONE : setRepoPopup(workflows.withFilter(erasedFrom(filter), true));
             case CLOSE_OVERLAY -> {
                 if (workflows.typing() || !filter.isEmpty()) {
                     yield setRepoPopup(workflows.withFilter("", false));
@@ -15669,13 +15811,13 @@ public final class AppModel {
             case BACKSPACE ->
                 branches.filter().isEmpty()
                         ? Effect.NONE
-                        : setRepoPopup(branches.withFilter(withoutLast(branches.filter())));
+                        : setRepoPopup(branches.withFilter(erasedFrom(branches.filter())));
             case CLOSE_OVERLAY ->
                 branches.filter().isEmpty() ? setRepoPopup(Optional.empty()) : setRepoPopup(branches.withFilter(""));
             case OPEN -> chooseBranch(branches);
             case DELETE -> offerDeletion(branches);
             case COMPLETE -> {
-                String completed = FilterQuery.complete(branches.filter(), branches.qualifiers());
+                String completed = completedIn(branches.filter(), branches.qualifiers());
                 yield completed.equals(branches.filter()) ? Effect.NONE : setRepoPopup(branches.withFilter(completed));
             }
             case MARK_ALL -> markAllBranches(branches);
@@ -17420,7 +17562,7 @@ public final class AppModel {
             case HOME -> setPopup(picker.moved(-FAR));
             case END -> setPopup(picker.moved(FAR));
             case BACKSPACE ->
-                picker.filter().isEmpty() ? Effect.NONE : setPopup(picker.withFilter(withoutLast(picker.filter())));
+                picker.filter().isEmpty() ? Effect.NONE : setPopup(picker.withFilter(erasedFrom(picker.filter())));
             case CLOSE_OVERLAY ->
                 picker.filter().isEmpty() ? setPopup(Optional.empty()) : setPopup(picker.withFilter(""));
             case OPEN -> picker.change().isPresent() ? proposeIssue(PullOperation.TRANSFER) : Effect.NONE;
@@ -17497,7 +17639,7 @@ public final class AppModel {
             case HOME -> show.apply(base.moved(-FAR));
             case END -> show.apply(base.moved(FAR));
             case BACKSPACE ->
-                base.filter().isEmpty() ? Effect.NONE : show.apply(base.withFilter(withoutLast(base.filter())));
+                base.filter().isEmpty() ? Effect.NONE : show.apply(base.withFilter(erasedFrom(base.filter())));
             case CLOSE_OVERLAY ->
                 base.filter().isEmpty()
                         ? setPopup(branch.withPicking(Optional.empty()))
@@ -17883,9 +18025,22 @@ public final class AppModel {
         };
     }
 
-    /** The text without its last character, a whole code point so an emoji goes at once. Empty stays empty. */
-    static String withoutLast(String text) {
-        return text.isEmpty() ? text : text.substring(0, text.offsetByCodePoints(text.length(), -1));
+    /** {@code value} with {@code added} at the caret, which goes after it. */
+    private String typedInto(String value, String added) {
+        caret = caret.typed(value, added);
+        return caret.text();
+    }
+
+    /** {@code value} without the character before the caret. */
+    private String erasedFrom(String value) {
+        caret = caret.erased(value);
+        return caret.text();
+    }
+
+    /** {@code value} with the word at the caret completed, as far as {@code vocabulary} agrees. */
+    private String completedIn(String value, List<String> vocabulary) {
+        caret = caret.completed(value, vocabulary);
+        return caret.text();
     }
 
     /**
@@ -17919,7 +18074,7 @@ public final class AppModel {
             }
             case BACKSPACE -> {
                 if (help.typing() && !help.keyword().isEmpty()) {
-                    state = state.withHelp(help.withKeyword(withoutLast(help.keyword())));
+                    state = state.withHelp(help.withKeyword(erasedFrom(help.keyword())));
                 }
                 yield Effect.NONE;
             }
@@ -17946,7 +18101,7 @@ public final class AppModel {
     private Effect typeHelp(int codePoint) {
         KeyHelp help = state.help();
         if (help.typing()) {
-            state = state.withHelp(help.withKeyword(help.keyword() + new String(Character.toChars(codePoint))));
+            state = state.withHelp(help.withKeyword(typedInto(help.keyword(), Character.toString(codePoint))));
         }
         return Effect.NONE;
     }
@@ -17957,19 +18112,19 @@ public final class AppModel {
             Context context = picker.context();
             if (!context.slug().isEmpty()) {
                 String slug = context.slug();
-                slug = withoutLast(slug);
+                slug = erasedFrom(slug);
                 setPicker(picker.withContext(new Context(true, context.cursor(), slug, "", false)));
             }
         } else if (state.screen() == Screen.PICKER) {
             // The picker keeps its own filter: an empty one has nothing to erase
             if (picker.filtering() && !picker.filter().isEmpty()) {
                 String filter = picker.filter();
-                setPicker(picker.withFilter(withoutLast(filter), true, 0));
+                setPicker(picker.withFilter(erasedFrom(filter), true, 0));
             }
         } else if (filtering()) {
             focusedFilter().filter(filter -> !filter.keyword().isEmpty()).ifPresent(filter -> {
                 String keyword = filter.keyword();
-                keyword = withoutLast(keyword);
+                keyword = erasedFrom(keyword);
                 setFocusedFilter(filter.withKeyword(keyword, true));
             });
         }
@@ -18404,9 +18559,10 @@ public final class AppModel {
             }
             case CLOSE_OVERLAY -> {
                 if (state.searchLeaves()) {
-                    stopTyping();
+                    state = state.withSearch(state.search().withoutEdit());
                     state = state.withScreen(Screen.REPOSITORY, state.home());
-                } else if (state.search().typed().typing()) stopTyping();
+                } else if (state.search().edited())
+                    state = state.withSearch(state.search().withoutEdit());
                 else if (state.search().note().isPresent())
                     state = state.withSearch(state.search().withNote(Optional.empty()));
                 else state = state.withSearch(state.search().cleared());
@@ -19007,7 +19163,7 @@ public final class AppModel {
                     case BACKSPACE ->
                         delete.typed().isEmpty()
                                 ? Effect.NONE
-                                : setRepoAction(Optional.of(delete.withTyped(withoutLast(delete.typed()))));
+                                : setRepoAction(Optional.of(delete.withTyped(erasedFrom(delete.typed()))));
                     case CLOSE_OVERLAY -> setRepoAction(Optional.empty());
                     case OPEN -> {
                         if (!delete.confirmed()) {
@@ -19032,7 +19188,7 @@ public final class AppModel {
         return switch (command) {
             case BACKSPACE ->
                 bulk.typing() && !bulk.typed().isEmpty()
-                        ? setRepoAction(Optional.of(bulk.withTyped(withoutLast(bulk.typed()))))
+                        ? setRepoAction(Optional.of(bulk.withTyped(erasedFrom(bulk.typed()))))
                         : Effect.NONE;
             case COMPLETE, NEXT_TAB ->
                 !bulk.waitingForChecks() && bulk.blockedCount() > 0

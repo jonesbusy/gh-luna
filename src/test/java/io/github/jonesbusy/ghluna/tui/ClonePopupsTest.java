@@ -443,6 +443,33 @@ class ClonePopupsTest {
     }
 
     @Test
+    void theArrowsMoveInALineAndInTheBranchFilterWhereDeleteKeepsToTheRow() {
+        AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
+        Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));
+        model.onWorktrees(read.requestId(), List.of(), List.of("main"));
+        model.update(Command.APPROVE);
+        type(model, "fx");
+        model.update(Command.FOLD);
+        type(model, "i");
+        assertEquals(
+                "fix",
+                popup(model, RepoPopup.Worktrees.class)
+                        .list()
+                        .input()
+                        .orElseThrow()
+                        .value(0));
+
+        AppModel picking = CloneFixtures.insideAClone(CloneFixtures.clean());
+        picking.update(Command.BRANCHES);
+        type(picking, "fx");
+        picking.update(Command.FOLD);
+        picking.update(Command.DELETE);
+        assertEquals("fx", popup(picking, RepoPopup.Branches.class).filter());
+        type(picking, "i");
+        assertEquals("fix", popup(picking, RepoPopup.Branches.class).filter());
+    }
+
+    @Test
     void backspaceInAnEmptyLineOfAClonePopupErasesNothing() {
         AppModel model = CloneFixtures.insideAClone(CloneFixtures.clean());
         Effect.ReadClone read = assertInstanceOf(Effect.ReadClone.class, model.update(Command.WORKTREES));

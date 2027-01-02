@@ -2,6 +2,10 @@
 
 ## Screens
 
+- **Every one-line input shares one caret** (`Caret`, held by `AppModel`, in `AppState.caret`), as one input at most takes
+  the keys. A new input types with `typedInto`, erases with `erasedFrom` (both on `ModelHost` too), joins
+  `AppModel.typedText`, so the arrows find its text, and is drawn with `AppView.typedText` or `filterLine`. An editor
+  (`TextEdit`, `PullPopup.Title`) keeps its own cursor.
 - **A popup shows its keys inside**, on its last row and Esc last, as well as in the status bar. For an agent popup,
   `AgentView.popupKeys` builds that row from the hints of the status bar, so both say the same.
   Its layout follows the popup list of the `work-on-luna` skill (`.claude/skills/work-on-luna/SKILL.md`, Popups).

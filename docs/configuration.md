@@ -96,9 +96,13 @@ all rows visible and ignores case. List qualifiers and sorting do not apply ther
 a word or qualifier excludes what it matches, and double quotes keep spaces together (`label:"good first issue"`). A
 qualifier gh-luna does not know is matched as plain text. While you type, the filter line lists the qualifiers the
 list knows, narrowed to the ones the current word could become (`is:` shows `is:fork is:archived …`). `Tab` completes
-the word as far as those qualifiers agree (`is:f` becomes `is:fork`). A qualifier with no value yet, such as `label:`
+the word at the caret as far as those qualifiers agree (`is:f` becomes `is:fork`). A qualifier with no value yet, such as `label:`
 half typed, is left out, so the list does not empty while you type. Moving the cursor stops typing and keeps the
 keyword: the keys act on the filtered list again (`a` archives the repository under the cursor), and `/` types on.
+
+`←` `→` move the caret in the text, so a word in the middle can change without typing the rest again: letters, a
+paste and `Backspace` act at the caret, and `Delete` erases after it. This holds for every filter, search and name
+typed on one line, popups included. The branch, tag and topic popups keep `Delete` for the row under the cursor.
 
 | List | Qualifiers |
 | --- | --- |
