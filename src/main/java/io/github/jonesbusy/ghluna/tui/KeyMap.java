@@ -2654,7 +2654,7 @@ public final class KeyMap {
                             new Hint("u U b w P", "Pull; default branch; branch, reset, push"),
                             new Hint("z E Y", "Stashes, remotes, worktrees and their agents"),
                             new Hint("J @", "Profile: J in repos, Tab in scope, @ author"),
-                            new Hint("c", "Comment; scope, context, clone, show closed"),
+                            new Hint("c", "Comment; scope, clone, closed; Search: code"),
                             new Hint("r R H +", "Refresh; reply, manage, react; README"),
                             new Hint("s f F", "Sync fork or check out a PR; upstream; a fork"),
                             new Hint("n x", "Fork, new issue or PR; delete forks or clones"),
@@ -2667,7 +2667,7 @@ public final class KeyMap {
             new HelpSection(
                     "Files",
                     List.of(
-                            new Hint("/ g", "Overview: find a file; search text in a clone"),
+                            new Hint("/ g", "Overview: find a file; search the code"),
                             new Hint("-", "Overview: close every folder of the tree"),
                             new Hint("enter", "Diff of a clone: show the file at the line"))),
             new HelpSection(

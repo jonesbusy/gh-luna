@@ -43,6 +43,7 @@ import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
+import io.github.jonesbusy.ghluna.github.CodeMatches;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitClient;
@@ -317,8 +318,7 @@ public final class AppView {
     private Element overlays(AppState state, Element screen, int width, int height, Instant now) {
         if (state.jump().isPresent()) {
             Element viewer = switch (state.jump().get()) {
-                case CodeJump.File f ->
-                    fileDialog(f.file(), f.links(), state.open().work(), width, height, now, f);
+                case CodeJump.File f -> fileDialog(f.file(), f.links(), RepoWork.initial(), width, height, now, f);
                 case CodeJump.Diff d ->
                     diffDialog(
                             TextSearch.NONE,
@@ -3628,6 +3628,9 @@ public final class AppView {
     }
 
     private Element search(GlobalSearch search, int bodyRows, int inner, Instant now) {
+        if (search.code().shown()) {
+            return codeSearch(search.code(), search.note(), bodyRows, inner);
+        }
         List<Line> lines = new ArrayList<>();
         ListFilter draft = search.draft();
         Line field = draft.active()
@@ -3637,6 +3640,7 @@ public final class AppView {
         String count = "";
         if (search.query().isEmpty()) {
             lines.add(line("  e.g. is:pr author:@me label:bug", theme.label()));
+            lines.add(line("  c searches code instead", theme.label()));
         } else if (search.results() instanceof Items.Ready ready) {
             count = ready.items().size()
                     + (ready.total().isPresent() ? " of " + ready.total().getAsInt() : "");
@@ -3667,6 +3671,186 @@ public final class AppView {
                             ? pending("Searching GitHub")
                             : groupNote(search.results()));
         return tile("Issues and pull requests", count, true, lines(lines)).fill();
+    }
+
+    /** Rows of the tile that shows the lines around the match under the cursor. */
+    private static final int EXCERPT_ROWS = 7;
+
+    /** Rows the results keep at least beside that tile. */
+    private static final int EXCERPT_LIST_ROWS = 10;
+
+    /** What GitHub's code search found: each file, then its matching lines, then the lines around the one selected. */
+    private Element codeSearch(CodeSearch search, Optional<AppState.OpenRepo.Note> note, int bodyRows, int inner) {
+        List<Line> lines = new ArrayList<>();
+        ListFilter draft = search.draft();
+        lines.add(
+                draft.active()
+                        ? filterLine(end(draft.keyword(), inner - 3), draft.typing(), CodeSearch.QUALIFIERS)
+                        : line("/ Type words of the code", theme.label()));
+        note.ifPresent(shown -> lines.add(noteLine(shown)));
+        search.failure().ifPresent(message -> lines.add(failure(message)));
+        if (search.found().isEmpty()) {
+            if (search.query().isEmpty()) {
+                lines.add(line("  e.g. HttpClient language:java repo:owner/name", theme.label()));
+                lines.add(line("  c searches issues and pull requests instead", theme.label()));
+            } else if (search.loading()) {
+                lines.add(pending("Searching the code on GitHub"));
+            }
+            return tile("Code", "", true, lines(lines)).fill();
+        }
+        CodeMatches found = search.found().get();
+        if (search.loading()) {
+            lines.add(pending(search.growing() ? "Loading more results" : "Refreshing"));
+        }
+        if (found.incomplete()) {
+            lines.add(warning("GitHub searched only a part: some files may be missing"));
+        }
+        if (search.rows().isEmpty()) {
+            lines.add(line("No matches: GitHub searches default branches only", theme.label()));
+        }
+        int excerptRows = EXCERPT_ROWS + TILE_ROWS;
+        Optional<CodeMatches.Hit> hit = search.selected().flatMap(CodeSearch.Row::hit);
+        // The room is kept for every row, so the list does not jump on a file without a matching line
+        boolean excerpt = !search.rows().isEmpty() && bodyRows - excerptRows >= EXCERPT_LIST_ROWS;
+        int room = Math.max(1, bodyRows - TILE_ROWS - lines.size() - (excerpt ? excerptRows : 0));
+        lines.addAll(codeRows(search, room, inner));
+        int files = found.files().size();
+        String count = (files < found.total() ? files + " of " : "")
+                + plural(String.valueOf(Math.max(files, found.total())), "file");
+        Element list = tile("Code", count, true, lines(lines)).fill();
+        if (!excerpt) {
+            return list;
+        }
+        List<Line> around = hit.map(one -> excerptLines(one, inner))
+                .orElseGet(() -> List.of(line("The path matches. Enter opens the file.", theme.label())));
+        String path = search.selected().orElseThrow().file().path();
+        return column(
+                        list,
+                        tile(cutStart(path, inner - 2), "", false, lines(around))
+                                .length(excerptRows))
+                .fill();
+    }
+
+    /** The rows that fit in {@code room} around the cursor, each file's name above its matching lines. */
+    private List<Line> codeRows(CodeSearch search, int room, int inner) {
+        List<CodeSearch.Row> rows = search.rows();
+        // Each line on screen: the row it selects, or the file named above row -1 - line
+        List<Integer> shown = new ArrayList<>();
+        int cursorLine = 0;
+        for (int index = 0; index < rows.size(); index++) {
+            CodeSearch.Row row = rows.get(index);
+            if (row.hit().isPresent() && (index == 0 || rows.get(index - 1).file() != row.file())) {
+                shown.add(-1 - index);
+            }
+            if (index == search.cursor()) {
+                cursorLine = shown.size();
+            }
+            shown.add(index);
+        }
+        int start = windowStart(shown.size(), cursorLine, room);
+        // The first match keeps its file's name in sight
+        if (start == cursorLine && start > 0 && room > 1 && shown.get(start - 1) < 0) {
+            start--;
+        }
+        List<Line> lines = new ArrayList<>();
+        for (int at : shown.subList(start, Math.min(shown.size(), start + room))) {
+            CodeSearch.Row row = rows.get(at < 0 ? -1 - at : at);
+            boolean selected = at == search.cursor();
+            List<Span> spans = new ArrayList<>(List.of(marker(selected)));
+            if (at < 0 || row.hit().isEmpty()) {
+                String repo = cut(row.file().repo().fullName(), Math.max(12, inner / 3));
+                spans.add(Span.styled(repo + "  ", theme.label()));
+                spans.add(Span.styled(cutStart(row.file().path(), inner - 4 - CharWidth.of(repo)), Style.EMPTY.bold()));
+            } else {
+                CodeMatches.Hit hit = row.hit().get();
+                spans.add(Span.raw("  "));
+                spans.addAll(matchSpans(hit, inner - 4));
+            }
+            lines.add(selectable(spans, selected, inner));
+        }
+        return lines;
+    }
+
+    /** The matching line without its indent, from a little before the match when it would be cut off. */
+    private List<Span> matchSpans(CodeMatches.Hit hit, int room) {
+        String text = hit.line();
+        CodeMatches.Range first = hit.ranges().getFirst();
+        int from = 0;
+        while (from < first.from() && Character.isWhitespace(text.charAt(from))) {
+            from++;
+        }
+        boolean shifted = CharWidth.of(text.substring(from, first.to())) > room;
+        if (shifted) {
+            from = Math.max(from, first.from() - room / 3);
+            if (Character.isLowSurrogate(text.charAt(from))) {
+                from++;
+            }
+        }
+        List<Span> spans = new ArrayList<>();
+        if (shifted) {
+            spans.add(Span.styled("…", theme.label()));
+        }
+        spans.addAll(highlighted(text, from, hit.ranges(), room - (shifted ? 1 : 0)));
+        return spans;
+    }
+
+    /** {@code text} from {@code from}, cut to {@code room}, with what matches in bold accent and tabs as a space. */
+    private List<Span> highlighted(String text, int from, List<CodeMatches.Range> ranges, int room) {
+        List<Span> spans = new ArrayList<>();
+        int at = from;
+        for (CodeMatches.Range range : ranges) {
+            if (range.from() < at) {
+                continue;
+            }
+            spans.add(Span.raw(text.substring(at, range.from()).replace('\t', ' ')));
+            spans.add(Span.styled(
+                    text.substring(range.from(), range.to()).replace('\t', ' '),
+                    Style.EMPTY.fg(theme.accent()).bold()));
+            at = range.to();
+        }
+        spans.add(Span.raw(text.substring(at).replace('\t', ' ')));
+        List<Span> fitted = new ArrayList<>();
+        int left = room;
+        for (Span span : spans) {
+            int cells = CharWidth.of(span.content());
+            if (left <= 0) {
+                break;
+            }
+            if (cells > 0) {
+                fitted.add(cells <= left ? span : Span.styled(cut(span.content(), left), span.style()));
+            }
+            left -= cells;
+        }
+        return fitted;
+    }
+
+    /** The lines around the match, the matching one marked, without the indent they share. */
+    private List<Line> excerptLines(CodeMatches.Hit hit, int inner) {
+        List<String> all = hit.lines();
+        int start = windowStart(all.size(), hit.row(), EXCERPT_ROWS);
+        List<String> visible = all.subList(start, Math.min(all.size(), start + EXCERPT_ROWS));
+        int indent = visible.stream()
+                .filter(text -> !text.isBlank())
+                .mapToInt(text -> text.length() - text.stripLeading().length())
+                .min()
+                .orElse(0);
+        List<Line> lines = new ArrayList<>();
+        for (int index = 0; index < visible.size(); index++) {
+            String text = visible.get(index);
+            boolean matching = start + index == hit.row();
+            List<Span> spans = new ArrayList<>(List.of(marker(matching)));
+            spans.addAll(
+                    highlighted(text, Math.min(indent, text.length()), matching ? hit.ranges() : List.of(), inner - 2));
+            lines.add(Line.from(spans));
+        }
+        return lines;
+    }
+
+    /** A path cut at its start: the file's name is at its end. */
+    private static String cutStart(String path, int width) {
+        return CharWidth.of(path) > width
+                ? CharWidth.truncateWithEllipsis(path, Math.max(1, width), CharWidth.TruncatePosition.START)
+                : path;
     }
 
     // Feed
@@ -6947,15 +7131,28 @@ public final class AppView {
                 return List.of(
                         new KeyMap.Hint("enter", "search GitHub"),
                         new KeyMap.Hint("tab", "complete"),
-                        new KeyMap.Hint("esc", "cancel"));
+                        new KeyMap.Hint(
+                                "esc",
+                                state.searchLeaves()
+                                        ? "back to " + state.open().repo().name()
+                                        : "cancel"));
             List<KeyMap.Hint> keys = new ArrayList<>();
             keys.add(new KeyMap.Hint("/", "query"));
-            boolean found = state.search().selected().isPresent();
+            CodeSearch code = state.search().code();
+            boolean found = code.shown()
+                    ? code.selected().isPresent()
+                    : state.search().selected().isPresent();
             if (found) {
                 keys.add(new KeyMap.Hint("enter", "open"));
             }
-            if (!state.search().query().isEmpty()) {
+            keys.add(new KeyMap.Hint("c", code.shown() ? "issues" : "code"));
+            boolean searched = !state.search().sent().isEmpty();
+            if (searched) {
                 keys.add(new KeyMap.Hint("r", "refresh"));
+            }
+            if (state.searchOverRepository()) {
+                keys.add(new KeyMap.Hint("esc", "back to " + state.open().repo().name()));
+            } else if (searched) {
                 keys.add(new KeyMap.Hint("esc", "clear"));
             }
             keys.add(new KeyMap.Hint("tab", "inbox"));

@@ -1,0 +1,16 @@
+ ◆  Dashboard   Search   Inbox   Feed   Agents   Repos
+╭ Code 2 files ────────────────────────────────────────────╮
+│ / App language:java                                      │
+│   octocat/gh-luna  src/main/java/io/example/App.java     │
+│     App app = new App();                                 │
+│ ›   app.run();                                           │
+│   octo-org/a-repo...  docs/guides/getting-started/App.md │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+  /  query  enter  open  c  issues  ?  help  q  quit

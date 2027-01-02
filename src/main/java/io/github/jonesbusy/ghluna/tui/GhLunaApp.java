@@ -867,6 +867,17 @@ public final class GhLunaApp extends ToolkitApp {
                                 () -> contents.blob(blob.repo(), blob.target()),
                                 value -> model.onBlob(blob.requestId(), value),
                                 message -> model.onDiffFailure(blob.requestId(), message)));
+            case AppModel.Effect.SearchCode search -> background("gh-luna-search", () -> searchCode(search));
+            case AppModel.Effect.ReadFound found ->
+                background(
+                        "gh-luna-found",
+                        () -> read(
+                                () -> new ContentClient.Blob(
+                                        found.path(),
+                                        found.commit(),
+                                        contents.file(found.repo(), found.path(), found.commit())),
+                                value -> model.onBlob(found.requestId(), value),
+                                message -> model.onDiffFailure(found.requestId(), message)));
             case AppModel.Effect.ReadRemoteFile read -> background("gh-luna-remote-file", () -> readRemoteFile(read));
             case AppModel.Effect.LoadBlame load -> background("gh-luna-blame", () -> loadBlame(load));
             case AppModel.Effect.LoadLocalCommitDiff load ->
@@ -1435,6 +1446,22 @@ public final class GhLunaApp extends ToolkitApp {
     private void searchWork(AppModel.Effect.SearchWork search) {
         Items answer = findWork(search.terms(), search.from(), search.count());
         post(() -> model.onSearchWork(search.requestId(), search.pullRequests(), search.from(), answer));
+    }
+
+    private void searchCode(AppModel.Effect.SearchCode search) {
+        read(
+                () -> {
+                    try {
+                        return contents.searchCode(search.terms(), search.page());
+                    } catch (SearchLimited limited) {
+                        throw new IOException(
+                                "GitHub allows 10 code searches a minute: search again after "
+                                        + LIMIT_RESET.format(limited.resetAt()),
+                                limited);
+                    }
+                },
+                found -> model.onCodeSearch(search.requestId(), found),
+                message -> model.onCodeSearchFailure(search.requestId(), message));
     }
 
     private Items findWork(String terms, int from, int count) {

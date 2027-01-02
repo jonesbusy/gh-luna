@@ -2,7 +2,7 @@
 ╭ Issues and pull requests ────────────────────────────────╮
 │ / Type a GitHub query                                    │
 │   e.g. is:pr author:@me label:bug                        │
-│                                                          │
+│   c searches code instead                                │
 │                                                          │
 │                                                          │
 │                                                          │
@@ -13,4 +13,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  /  query  tab  inbox  ?  help  q  quit
+  /  query  c  code  tab  inbox  ?  help  q  quit

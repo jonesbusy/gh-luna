@@ -33,6 +33,7 @@ import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.BranchSource;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
+import io.github.jonesbusy.ghluna.github.CodeMatches;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.Commit;
 import io.github.jonesbusy.ghluna.github.CommitChecks;
@@ -1297,6 +1298,12 @@ public final class AppModel {
 
         /** Resolve the ref and path of a GitHub blob link, then read the pinned file. */
         record ReadBlob(long requestId, RepoRef repo, String target) implements Effect {}
+
+        /** Searches GitHub's code, one page from 1, reported through {@link #onCodeSearch}. Read-only. */
+        record SearchCode(long requestId, String terms, int page) implements Effect {}
+
+        /** Reads a file the code search found, at the commit searched, reported through {@link #onBlob}. Read-only. */
+        record ReadFound(long requestId, RepoRef repo, String path, String commit) implements Effect {}
 
         /** Reads one file at {@code commit} on GitHub for the file viewer, reported through {@link #onFile}. Read-only. */
         record ReadRemoteFile(long requestId, RepoRef repo, String path, String commit) implements Effect {}
@@ -7675,7 +7682,7 @@ public final class AppModel {
             case DASHBOARD ->
                 Optional.of(state.dashboard().filter(state.dashboard().focus()));
             case INBOX -> Optional.of(state.inbox().filter());
-            case SEARCH -> Optional.of(state.search().draft());
+            case SEARCH -> Optional.of(state.search().typed());
             case FEED -> Optional.of(state.feed().filter());
             case REPOSITORY ->
                 state.open().work().detailOpen()
@@ -8570,7 +8577,10 @@ public final class AppModel {
             case INBOX -> state.inbox().selected().map(Notification::url);
             case PROFILE -> throw new IllegalStateException();
             case AGENTS -> agentUrl();
-            case SEARCH -> state.search().selected().map(WorkItem::url);
+            case SEARCH ->
+                state.search().code().shown()
+                        ? state.search().code().selected().map(row -> row.file().url())
+                        : state.search().selected().map(WorkItem::url);
             case FEED -> state.feed().selected().map(group -> group.newest().url());
             case REPOSITORY -> state.agentsTab().isPresent() ? agentUrl() : openedUrl(state.open());
             case PICKER ->
@@ -9499,7 +9509,12 @@ public final class AppModel {
             case AGENTS -> agents.checkAgents();
             case DASHBOARD -> state.dashboard().progress().busy() ? Effect.NONE : loadDashboard(true);
             case INBOX -> state.inbox().loading() ? Effect.NONE : loadInbox();
-            case SEARCH -> state.search().loading() ? Effect.NONE : readSearch(false);
+            case SEARCH -> {
+                if (state.search().code().shown()) {
+                    yield readCode(false);
+                }
+                yield state.search().loading() ? Effect.NONE : readSearch(false);
+            }
             case FEED -> state.feed().loading() ? Effect.NONE : loadFeed();
             case REPOSITORY -> {
                 if (isBusy(state.open())) {
@@ -10919,13 +10934,11 @@ public final class AppModel {
         };
     }
 
-    /** g on the overview: the text search, in a clone only, where git can search the files on disk. */
+    /** g on the overview: git searches the files of a clone on disk, GitHub's code search those of any other repository. */
     private Effect openSearch() {
         OpenRepo open = state.open();
         if (open.path().isEmpty()) {
-            setOpen(open.withNote(
-                    Optional.of(Note.info("Searching the text of the files needs a clone: c clones it"))));
-            return Effect.NONE;
+            return searchCodeOf(open.repo());
         }
         setOpen(open.withNote(Optional.empty()));
         return setRepoPopup(RepoPopup.Search.EMPTY);
@@ -14905,7 +14918,9 @@ public final class AppModel {
 
     /** The qualifiers of the list on screen, suggested while its keyword is typed. */
     private List<String> qualifiers() {
-        if (state.screen() == Screen.SEARCH) return GlobalSearch.QUALIFIERS;
+        if (state.screen() == Screen.SEARCH) {
+            return state.search().code().shown() ? CodeSearch.QUALIFIERS : GlobalSearch.QUALIFIERS;
+        }
         if (state.screen() == Screen.FEED) {
             return Feed.QUALIFIERS;
         }
@@ -18196,12 +18211,20 @@ public final class AppModel {
 
     private Effect searchCommand(Command command, int pageRows) {
         return switch (command) {
-            case OPEN -> state.search().draft().typing() ? submitSearch() : openResult();
+            case OPEN -> state.search().typed().typing() ? submitSearch() : openResult();
+            case CHANGE_SCOPE -> {
+                CodeSearch code = state.search().code();
+                setCode(code.showing(!code.shown()));
+                yield Effect.NONE;
+            }
             case CLOSE_OVERLAY -> {
-                if (state.search().draft().typing()) stopTyping();
+                if (state.searchLeaves()) {
+                    stopTyping();
+                    state = state.withScreen(Screen.REPOSITORY, state.home());
+                } else if (state.search().typed().typing()) stopTyping();
                 else if (state.search().note().isPresent())
                     state = state.withSearch(state.search().withNote(Optional.empty()));
-                else state = state.withSearch(GlobalSearch.EMPTY);
+                else state = state.withSearch(state.search().cleared());
                 yield Effect.NONE;
             }
             case FORKS -> showFeed();
@@ -18209,7 +18232,78 @@ public final class AppModel {
         };
     }
 
+    private void setCode(CodeSearch code) {
+        state = state.withSearch(state.search().withCode(code).withNote(Optional.empty()));
+    }
+
+    /** The code of {@code repo} on the Search tab, its name typed already; a search of it done before is shown again. */
+    private Effect searchCodeOf(RepoRef repo) {
+        String scope = "repo:" + repo.fullName();
+        CodeSearch code = state.search().code().showing(true);
+        boolean searched = List.of(code.query().split("\\s+")).contains(scope);
+        setCode(searched ? code : code.cleared().editing(ListFilter.initial().withKeyword(scope + " ", true)));
+        state = state.withScreen(Screen.SEARCH, state.home());
+        return Effect.NONE;
+    }
+
+    private Effect submitCode() {
+        CodeSearch code = state.search().code();
+        String terms = code.draft().keyword().strip();
+        if (terms.isEmpty()) {
+            setCode(code.cleared());
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setCode(code.searching(terms, id));
+        return new Effect.SearchCode(id, terms, 1);
+    }
+
+    /**
+     * The page after the results, or the first one again: GitHub allows 10 code searches a minute, too few to read
+     * every page on screen again.
+     */
+    private Effect readCode(boolean more) {
+        CodeSearch code = state.search().code();
+        if (code.query().isEmpty() || code.loading()) {
+            return Effect.NONE;
+        }
+        long id = nextId();
+        setCode(code.reading(id, more));
+        return new Effect.SearchCode(id, code.query(), more ? code.pages() + 1 : 1);
+    }
+
+    public void onCodeSearch(long id, CodeMatches answer) {
+        CodeSearch code = state.search().code();
+        if (id != 0 && code.requestId() == id) {
+            state = state.withSearch(state.search().withCode(code.answered(answer)));
+        }
+    }
+
+    public void onCodeSearchFailure(long id, String message) {
+        CodeSearch code = state.search().code();
+        if (id != 0 && code.requestId() == id) {
+            state = state.withSearch(state.search().withCode(code.failed(message)));
+        }
+    }
+
+    /** Shows the file under the cursor at its matching line; Esc comes back to the results. */
+    private Effect openMatch() {
+        Optional<CodeSearch.Row> selected = state.search().code().selected();
+        if (selected.isEmpty()) {
+            return Effect.NONE;
+        }
+        CodeMatches.File file = selected.get().file();
+        long id = nextId();
+        TextLinks.Destination target = new TextLinks.Destination(
+                file.repo(), 0, Optional.empty(), Optional.of(file.commit() + "/" + file.path()), Optional.empty(), 0);
+        showJump(new CodeJump.Loading(file.url(), id, target, selected.get().hit()));
+        return new Effect.ReadFound(id, file.repo(), file.path(), file.commit());
+    }
+
     private Effect openResult() {
+        if (state.search().code().shown()) {
+            return openMatch();
+        }
         Optional<WorkItem> selected = state.search().selected();
         if (selected.isEmpty()) {
             return Effect.NONE;
@@ -18223,9 +18317,12 @@ public final class AppModel {
     }
 
     private Effect submitSearch() {
+        if (state.search().code().shown()) {
+            return submitCode();
+        }
         String terms = state.search().draft().keyword().strip();
         if (terms.isEmpty()) {
-            state = state.withSearch(GlobalSearch.EMPTY);
+            state = state.withSearch(state.search().cleared());
             return Effect.NONE;
         }
         long id = nextId();
@@ -18258,6 +18355,10 @@ public final class AppModel {
     }
 
     private Effect moveSearch(int delta) {
+        if (state.search().code().shown()) {
+            setCode(state.search().code().moved(delta));
+            return delta > 0 && state.search().code().wantsMore() ? readCode(true) : Effect.NONE;
+        }
         GlobalSearch search = state.search().moved(delta).withNote(Optional.empty());
         state = state.withSearch(search);
         return delta > 0

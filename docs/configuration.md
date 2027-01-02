@@ -156,6 +156,7 @@ large repository appears under `oldest` once the list has been read that far bac
 The Search tab sends your query to GitHub on `Enter`. It searches issues and pull requests across repositories
 your token can access, independently of the repository picker. Results load one page at a time as you reach
 the last row, up to GitHub’s 1,000-result limit. If you exhaust the search quota, the error shows the reset time.
+[Code searches](features.md#search-code) have a limit of their own, 10 a minute.
 
 A repository's pull requests and issues tabs hold the newest items first, and read older ones as you scroll. On a
 repository with thousands of them, the filter would only look at the ones read so far. There, while you type the

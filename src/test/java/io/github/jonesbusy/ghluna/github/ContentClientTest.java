@@ -104,6 +104,60 @@ class ContentClientTest {
         assertThrows(IOException.class, () -> client().blob(REPO, "feature/one/docs/a.md"));
     }
 
+    private static String codeFound(String fragment, String matches) throws IOException {
+        return """
+                {"total_count":120,"incomplete_results":false,"items":[
+                  {"path":"src/App.java","url":"https://api.github.com/repositories/1/contents/src/App.java?ref=%s",
+                   "html_url":"https://github.com/octocat/gh-luna/blob/%s/src/App.java",
+                   "repository":{"full_name":"octocat/gh-luna"},
+                   "text_matches":[{"property":"content","fragment":%s,"matches":%s}]},
+                  {"path":"no-commit","url":"https://api.github.com/x","repository":{"full_name":"octocat/gh-luna"}}]}
+                """.formatted(SHA, SHA, GitHubHttp.JSON.writeValueAsString(fragment), matches);
+    }
+
+    @Test
+    void codeSearchGivesTheMatchingLinesAndTheCommitSearched() throws IOException {
+        String path = "GET /search/code?q=App+repo%3Aoctocat%2Fgh-luna&per_page=50&page=";
+        // Two matches on a line make one hit, and the offsets count the bytes of what comes before
+        String fragment = "// é 🌙\r\nApp app = new App();\r\n\r\nApp.run();";
+        String found = codeFound(
+                fragment, "[{\"indices\":[12,15]},{\"indices\":[26,29]},{\"indices\":[36,39]},{\"indices\":[40,900]}]");
+        replies.put(path + 1, new Reply(200, found));
+        replies.put(path + 3, new Reply(200, found));
+
+        CodeMatches matches = client().searchCode("App repo:octocat/gh-luna", 1);
+
+        assertEquals(120, matches.total());
+        assertTrue(matches.more());
+        assertEquals(1, matches.files().size(), "a file without its commit cannot be opened");
+        CodeMatches.File file = matches.files().getFirst();
+        assertEquals(SHA, file.commit());
+        assertEquals(REPO, file.repo());
+        assertEquals(
+                List.of("App app = new App();", "App.run();"),
+                file.hits().stream().map(CodeMatches.Hit::line).toList());
+        assertEquals(
+                List.of(new CodeMatches.Range(0, 3), new CodeMatches.Range(14, 17)),
+                file.hits().getFirst().ranges());
+        assertEquals(
+                5,
+                file.hits()
+                        .getLast()
+                        .lineIn("one\ntwo\n// é 🌙\nApp app = new App();\n\nApp.run();\n")
+                        .orElseThrow());
+        assertTrue(file.hits().getLast().lineIn("something else").isEmpty());
+        assertFalse(client().searchCode("App repo:octocat/gh-luna", 3).more());
+    }
+
+    @Test
+    void aRefusedCodeSearchSaysWhy() {
+        replies.put(
+                "GET /search/code?q=%22&per_page=50&page=1",
+                new Reply(422, "{\"message\":\"Validation Failed\",\"errors\":[{\"message\":\"cannot parse\"}]}"));
+        IOException failure = assertThrows(IOException.class, () -> client().searchCode("\"", 1));
+        assertEquals("GitHub cannot search for this: cannot parse", failure.getMessage());
+    }
+
     /** What a read gave, in order. */
     private static final class Given implements ContentClient.Answers {
         private final List<ContentClient.Tree> trees = Collections.synchronizedList(new ArrayList<>());

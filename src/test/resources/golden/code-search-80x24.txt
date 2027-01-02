@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ Code 2 files ────────────────────────────────────────────────────────────────╮
+│ / App language:java                                                          │
+│   octocat/gh-luna  src/main/java/io/example/App.java                         │
+│     App app = new App();                                                     │
+│ ›   app.run();                                                               │
+│   octo-org/a-repository-...  docs/guides/getting-started/App.md              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+╭ src/main/java/io/example/App.java ───────────────────────────────────────────╮
+│   /** Starts the app. */                                                     │
+│   void start() {                                                             │
+│       App app = new App();                                                   │
+│ ›     app.run();                                                             │
+│   }                                                                          │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  /  query  enter  open  c  issues  r  refresh  esc  clear  ?  help  q  quit

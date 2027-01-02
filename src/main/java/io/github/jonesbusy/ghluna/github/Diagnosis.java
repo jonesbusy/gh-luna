@@ -124,7 +124,7 @@ public record Diagnosis(
         }
     }
 
-    /** One of GitHub's rate limits: {@code core} for REST, {@code search}, {@code graphql}. */
+    /** One of GitHub's rate limits: {@code core} for REST, {@code search}, {@code code_search}, {@code graphql}. */
     public record RateLimit(String name, int remaining, int limit, Instant reset) {
 
         /** Under a tenth left: the next screens may be refused. */
@@ -186,6 +186,7 @@ public record Diagnosis(
         return switch (name) {
             case "core" -> "REST";
             case "graphql" -> "GraphQL";
+            case "code_search" -> "Code search";
             default -> name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
         };
     }
