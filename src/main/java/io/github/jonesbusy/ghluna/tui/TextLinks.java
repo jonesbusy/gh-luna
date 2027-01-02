@@ -53,6 +53,7 @@ public record TextLinks(
         String label(RepoRef open) {
             if (destination.isPresent()) {
                 Destination target = destination.get();
+                if (target.runId() > 0) return target.repo().fullName() + " run " + target.runId();
                 if (target.file().isPresent())
                     return target.repo().fullName() + "/" + target.file().get()
                             + target.focus().map(f -> "#" + f).orElse("");
@@ -77,15 +78,34 @@ public record TextLinks(
     }
 
     record Destination(
-            RepoRef repo, int discussion, Optional<String> focus, Optional<String> file, Optional<String> sha) {
+            RepoRef repo,
+            int discussion,
+            Optional<String> focus,
+            Optional<String> file,
+            Optional<String> sha,
+            long runId) {
         Destination(RepoRef repo, int discussion, Optional<String> focus) {
-            this(repo, discussion, focus, Optional.empty(), Optional.empty());
+            this(repo, discussion, focus, Optional.empty(), Optional.empty(), 0);
         }
 
         private static final Pattern CODE_LINK = Pattern.compile(
                 "https://github[.]com/([^/?#]+/[^/?#]+)/(?:blob/([^/?#]+/[^?#]+)|(?:pull/[0-9]+/commits|commit)/([a-fA-F0-9]{7,40})/?)(?:[?][^#]*)?(?:#(.+))?");
 
-        static Optional<Destination> codeLink(String url) {
+        private static final Pattern RUN_LINK = Pattern.compile(
+                "https://github[.]com/([^/?#]+/[^/?#]+)/actions/runs/([1-9][0-9]{0,18})(?:/job/[1-9][0-9]*)?/?(?:[?#]\\S*)?");
+
+        static Optional<Destination> directLink(String url) {
+            var run = RUN_LINK.matcher(url);
+            if (run.matches()) {
+                try {
+                    long id = Long.parseLong(run.group(2));
+                    return RepoRef.parse(run.group(1))
+                            .map(repo ->
+                                    new Destination(repo, 0, Optional.empty(), Optional.empty(), Optional.empty(), id));
+                } catch (NumberFormatException overflow) {
+                    return Optional.empty();
+                }
+            }
             var match = CODE_LINK.matcher(url);
             if (!match.matches()) return Optional.empty();
             try {
@@ -104,7 +124,8 @@ public record TextLinks(
                                 0,
                                 focus,
                                 file,
-                                Optional.ofNullable(match.group(3)).map(s -> s.toLowerCase(Locale.ROOT))));
+                                Optional.ofNullable(match.group(3)).map(s -> s.toLowerCase(Locale.ROOT)),
+                                0));
             } catch (IllegalArgumentException malformed) {
                 return Optional.empty();
             }
@@ -114,8 +135,8 @@ public record TextLinks(
             return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8);
         }
 
-        boolean code() {
-            return file.isPresent() || sha.isPresent();
+        boolean direct() {
+            return runId > 0 || file.isPresent() || sha.isPresent();
         }
 
         Destination(RepoRef repo, int discussion) {
@@ -200,7 +221,7 @@ public record TextLinks(
         if (includePages || includeCode) {
             for (var link : links) {
                 if (link.mention()) continue;
-                var destination = Destination.codeLink(link.target())
+                var destination = Destination.directLink(link.target())
                         .or(() -> includePages ? Destination.parse(link.target()) : Optional.empty());
                 if (destination.isEmpty() || destination.get().discussion() != 0) continue;
                 var target = destination.get();

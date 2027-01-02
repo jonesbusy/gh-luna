@@ -279,7 +279,8 @@ To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Ta
 
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
-`J` on an issue, pull request or open comment lists linked GitHub repositories, files and commits before mentioned users.
+`J` on an issue, pull request or open comment lists linked GitHub repositories, Actions runs, files and commits before mentioned users.
+A run or job link opens the run in Luna, even for older runs. Press `Esc` to see the Actions tab and `Esc` again to return to the source.
 Press `Enter` in the list or on a selected reader link to view a file or commit diff. Use `o` for the original GitHub URL, including its fragment.
 Press `Esc` to return to the same selection and scroll position. Each mentioned user appears once. A lone mention opens directly. In the list use Enter to open a profile or `o` for GitHub.
 

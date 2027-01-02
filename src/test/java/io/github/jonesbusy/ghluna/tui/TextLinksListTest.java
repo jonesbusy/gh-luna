@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.tamboui.tui.event.KeyEvent;
 import io.github.jonesbusy.ghluna.github.AlertSeverity;
+import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.ContentClient;
 import io.github.jonesbusy.ghluna.github.IssueClient;
 import io.github.jonesbusy.ghluna.github.ItemRef;
@@ -36,6 +37,58 @@ import org.junit.jupiter.api.Test;
  * Markdown file, the README tile and the comment popup list the issues and pull requests the text links to.
  */
 class TextLinksListTest {
+    @Test
+    void selectedRunReportsFailureOverTheSource() {
+        String base = "https://github.com/example/project/actions/runs/";
+        for (String bad : List.of("0", "-1", "9223372036854775808", "12extra", "123/job/invalid"))
+            assertTrue(TextLinks.Destination.directLink(base + bad).isEmpty());
+        var model = onMarkdown("[CI](" + base + "53001898880)");
+        model.update(Command.NEXT_LINK);
+        var before = model.state().open();
+        var read = assertInstanceOf(Effect.LoadRun.class, model.update(Command.OPEN));
+        model.onJobsFailure(read.requestId(), "Run unavailable");
+        assertEquals(
+                "Run unavailable",
+                assertInstanceOf(CodeJump.Failed.class, model.state().jump().orElseThrow())
+                        .message());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(before, model.state().open());
+    }
+
+    @Test
+    void linkedRunsOpenByIdAndReturnToThePull() {
+        String base = "https://github.com/jonesbusy/gh-luna/actions/runs/";
+        String body = base + "53001898880 and [second](" + base + "53182216293) " + base
+                + "53001898880?check_suite_focus=true";
+        var model = PullFixtures.openPull(
+                withComments(clean(), List.of(comment("octocat", body, "2026-12-01T10:00:00Z")), List.of()));
+        model.update(Command.LINKED);
+        model.update(Command.MOVE_DOWN);
+        var read = assertInstanceOf(Effect.LoadRun.class, model.update(Command.OPEN));
+        assertEquals(53182216293L, read.runId());
+        assertEquals("jonesbusy/gh-luna", read.repo().fullName());
+        var run = ActionsTest.run(read.runId(), "CI", "Build", Check.Outcome.FAILING, "failure", 5);
+        model.onRun(read.requestId(), run);
+        assertEquals(
+                run,
+                assertInstanceOf(RepoPopup.Run.class, model.state().repoPopup().orElseThrow())
+                        .run());
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        assertTrue(model.state().open().work().detail().isPresent());
+    }
+
+    @Test
+    void cancellingALinkedRunIgnoresALateAnswer() {
+        var model = onMarkdown("[CI](https://github.com/example/project/actions/runs/123/job/456#step:1:2)");
+        var read = assertInstanceOf(Effect.LoadRun.class, model.update(Command.LINKED));
+        assertEquals(123, read.runId());
+        var before = model.state().open();
+        model.update(Command.CLOSE_OVERLAY);
+        model.onRun(read.requestId(), ActionsTest.run(123, "CI", "Build", Check.Outcome.FAILING, "failure", 5));
+        assertEquals(before, model.state().open());
+    }
+
     @Test
     void repositoryAndFileInCommentAndConversation() {
         String file = "https://github.com/jonesbusy/gh-luna/blob/main/docs/features.md#delegate-work-in-herdr";

@@ -6407,7 +6407,7 @@ public final class AppView {
             boolean here = (open.work().discussion().isPresent()
                             && TextLinks.Destination.parse(target).isPresent())
                     || links.get(reader.link()).mention()
-                    || TextLinks.Destination.codeLink(target).isPresent()
+                    || TextLinks.Destination.directLink(target).isPresent()
                     || CommentText.numbered(target).isPresent();
             if (here) {
                 added.add(new KeyMap.Hint("enter", "open"));
@@ -6475,7 +6475,7 @@ public final class AppView {
         List<KeyMap.Hint> hints = new ArrayList<>(List.of(KeyMap.LINK_HINT));
         if (chosen.isPresent()) {
             if (chosen.get().mention()
-                    || TextLinks.Destination.codeLink(chosen.get().target()).isPresent()
+                    || TextLinks.Destination.directLink(chosen.get().target()).isPresent()
                     || CommentText.numbered(chosen.get().target()).isPresent()) {
                 hints.add(new KeyMap.Hint("enter", "open"));
             }
@@ -6487,7 +6487,7 @@ public final class AppView {
     private static boolean linksToItem(List<CommentText.Link> links) {
         return links.stream()
                 .anyMatch(link -> link.mention()
-                        || TextLinks.Destination.codeLink(link.target()).isPresent()
+                        || TextLinks.Destination.directLink(link.target()).isPresent()
                         || CommentText.numbered(link.target()).isPresent());
     }
 
