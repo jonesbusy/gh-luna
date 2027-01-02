@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ x stop · t go to tab · esc hide, it keeps running                        │─╯
+╰─│ x stop · t go to tab · / find · esc hide, it keeps running               │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   esc  hide  t  go to tab  ↑↓  scroll  q  quit ⋯ 1 agent · 1 needs you  ✓ 13:00

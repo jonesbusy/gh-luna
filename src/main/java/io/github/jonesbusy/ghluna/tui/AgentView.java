@@ -2079,16 +2079,24 @@ final class AgentView {
             elements.add(lineElement(Line.empty()));
         }
         Optional<CommentText.Link> chosen = showing.links().link(CommentText.links(rows));
+        TextSearch search = showing.search();
+        String place = TextSearch.agentPlace(run.id());
+        Map<Integer, List<TextSearch.Piece>> found = TextSearch.marked(rows, search.marks(place, ""));
         List<Line> text = new ArrayList<>();
         for (int index = start; index < end; index++) {
-            text.add(indented(view.markedSpans(rows.get(index), chosen, index)));
+            text.add(indented(view.found(view.markedSpans(rows.get(index), chosen, index), found.get(index))));
         }
         elements.add(lines(text, visible));
+        Optional<Line> searching = view.searchLine(search, place, rows, room);
         Line footer;
-        if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
+        if (search.typing() && searching.isPresent()) {
+            footer = searching.get();
+        } else if (showing.opening() == AgentPopup.Showing.Opening.WAITING) {
             footer = view.warningLine("⋯ Opening " + run.kind().title() + " in a Herdr tab");
         } else if (showing.note().isPresent()) {
             footer = line(" " + TerminalText.clean(showing.note().get()), theme.label());
+        } else if (searching.isPresent()) {
+            footer = searching.get();
         } else {
             String position = rows.size() > visible ? "  lines %d–%d of %d".formatted(start + 1, end, rows.size()) : "";
             if (run.hasWorktree()) {
@@ -2117,7 +2125,7 @@ final class AgentView {
                 if (run.removable()) {
                     keys = " del remove ·" + keys;
                 }
-                footer = line(keys + position, theme.label());
+                footer = line(AppView.withFind(keys + position, room), theme.label());
             }
         }
         elements.add(lineElement(footer));

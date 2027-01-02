@@ -366,9 +366,11 @@ public record AgentState(
                 || popup.orElse(null) instanceof AgentPopup.Assignment assignment && !assignment.proposed();
     }
 
-    /** Whether the keys type a model filter or a search in a worktree diff. */
+    /** Whether the keys type a model filter, or a search in a conversation or a worktree diff. */
     public boolean filtering() {
         return popup.orElse(null) instanceof AgentPopup.Models
+                || popup.orElse(null) instanceof AgentPopup.Showing showing
+                        && showing.search().typing()
                 || popup.orElse(null) instanceof AgentPopup.Work work
                         && work.search().typing()
                         && work.shownDiff()

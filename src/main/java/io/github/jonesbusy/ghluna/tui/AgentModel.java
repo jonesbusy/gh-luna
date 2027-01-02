@@ -2355,6 +2355,19 @@ final class AgentModel {
                         .isPresent()) {
             setAgentPopup(answer.get().withoutNote());
         }
+        // The answer alone becomes a conversation: what is read, and the match the search is on, stay where they are
+        if (answer.isPresent()
+                && !run.earlier().isEmpty()
+                && agents.run(run.id())
+                        .filter(before -> before.earlier().isEmpty())
+                        .isPresent()) {
+            AgentPopup.Showing showing = (AgentPopup.Showing) agents.popup().orElseThrow();
+            List<CommentText.Row> question = AgentAnswerText.question(
+                    run.earlier().getFirst().question(), AgentView.agentTextWidth(host.width()));
+            setAgentPopup(showing.pushedDown(
+                    question.size(),
+                    TextSearch.matches(question, showing.search().keyword()).size()));
+        }
         boolean shown = listed(run) || answer.isPresent();
         agents = agents.with(shown && !run.running() ? run.withSeen() : run);
         AgentList list = list();

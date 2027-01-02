@@ -317,7 +317,7 @@ class AgentsScreenTest {
 
         model.update(Command.OPEN);
         assertEquals(one, ((AgentPopup.Showing) agents(model).popup().orElseThrow()).runId());
-        assertEquals(KeyMap.AGENT_RUNNING_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withFind(KeyMap.AGENT_RUNNING_HINTS), AppView.hintsFor(model.state()));
         model.agents().onAgentEvents(two, List.of(new AgentEvent.Done()));
         assertFalse(run(model, two).running());
 

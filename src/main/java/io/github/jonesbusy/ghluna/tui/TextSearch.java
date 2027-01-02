@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 
 /**
  * The text {@code /} finds in what people wrote: the conversation of a pull request, an issue or a discussion with its
- * comment popup, a release's notes, an alert's text files, diffs and job logs. It holds only in its {@code place}, as a {@link
+ * comment popup, the conversation with a coding agent, a release's notes, an alert's text files, diffs and job logs. It holds only in its {@code place}, as a {@link
  * ChosenLink} does. The current match is named by its entry and its number there, not by its number in the whole text, so
  * comments that arrive meanwhile do not move it.
  *
@@ -159,6 +159,10 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
         return log.lines().isPresent() && log.selection().isEmpty();
     }
 
+    static String agentPlace(long runId) {
+        return "agent:" + runId;
+    }
+
     static String filePlace(RepoPopup.File file) {
         return file.laidOut() ? LinkedText.filePlace(file) : "source:" + file.requestId();
     }
@@ -186,6 +190,17 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
                 && state.doctor().isEmpty()
                 && !state.quitAsked()) {
             return task.shownDiff().filter(TextSearch::searchable).map(TextSearch::diffPlace);
+        }
+        if (state.agents().popup().orElse(null) instanceof AgentPopup.Showing showing
+                && state.doctor().isEmpty()
+                && !state.quitAsked()) {
+            // What is asked or listed over the conversation takes Enter and Esc
+            return showing.removal().isPresent()
+                            || showing.links().list().isPresent()
+                            || showing.opening() == AgentPopup.Showing.Opening.PROPOSED
+                            || state.agents().run(showing.runId()).isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(agentPlace(showing.runId()));
         }
         AppState.OpenRepo open = state.open();
         if (state.screen() != AppState.Screen.REPOSITORY
@@ -247,6 +262,12 @@ public record TextSearch(String place, String keyword, boolean typing, boolean i
         }
         if (state.agents().popup().orElse(null) instanceof AgentPopup.Work task) {
             return place(state).filter(task.search().place()::equals).map(_ -> task.search());
+        }
+        if (state.agents().popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            return Optional.of(showing.search())
+                    .filter(TextSearch::active)
+                    .filter(search ->
+                            place(state).filter(search.place()::equals).isPresent());
         }
         if (state.open() == null) {
             return Optional.empty();

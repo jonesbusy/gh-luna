@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 1  Actions  Releases  Agents
+╭ ╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────╮─╮
+│ │ ✓ Answered in 0:00 · background                                          │ │
+│ │ Q  How does it work?                                                     │ │
+│ │ Step 51.                                                                 │ │
+╰─│                                                                          │─╯
+╭ │ Step 52.                                                                 │─╮
+│ │                                                                          │ │
+│ │ Step 53.                                                                 │ │
+│ │                                                                          │ │
+│ │ Step 54.                                                                 │ │
+│ │                                                                          │ │
+╰─│ Step 55.                                                                 │─╯
+╭ │                                                                          │─╮
+│ │ Step 56.                                                                 │ │
+│ │                                                                          │ │
+│ │ Step 57.                                                                 │ │
+│ │                                                                          │ │
+│ │ Step 58.                                                                 │ │
+│ │                                                                          │ │
+│ │ Step 59: the querying engine.                                            │ │
+╰─│ / engine▏  3 of 3  enter done · esc clear                                │─╯
+ m╰──────────────────────────────────────────────────────────────────────────╯
+  type  to find  ↑↓  move  enter  done  esc  clear                      ✓ 13:00
