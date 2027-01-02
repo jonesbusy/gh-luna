@@ -93,6 +93,19 @@ class DismissAlertTest {
     }
 
     @Test
+    void theArrowsMoveInTheCommentAndAFullOneKeepsItsEnd() {
+        AppModel model = listed();
+        model.update(Command.CLOSE);
+        model.update(Command.OPEN);
+        type(model, "a".repeat(DismissReason.MAX_COMMENT - 2) + "z");
+        model.update(Command.FOLD);
+        type(model, "bcd");
+        String comment = dismissal(model).comment();
+        assertEquals(DismissReason.MAX_COMMENT, comment.length());
+        assertTrue(comment.endsWith("abz"), "what no longer fits is what is typed, not the end");
+    }
+
+    @Test
     void xPicksAReasonThenACommentThenEnterOnTheConfirmationDismisses() {
         AppModel model = listed();
         assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("x", "dismiss")));

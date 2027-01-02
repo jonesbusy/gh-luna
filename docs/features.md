@@ -95,7 +95,8 @@ show theirs before those of the later pages are read. `r` reads them again.
 Press `Tab` from Dashboard, then `/` to enter a GitHub query such as `is:pr author:@me label:bug`.
 Press `Enter` to search across repositories. Add `repo:owner/name` to search one repository.
 Use the arrow keys to select an issue or pull request and `Enter` to open it. `Esc` returns to the same result.
-On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and `r` refreshes them.
+On Search, `/` edits the query, with `←` `→` to change a word in the middle. `Esc` cancels an edit or clears the
+results, and `r` refreshes them. An edit not sent yet stays while you move in the results.
 A refresh keeps the results and the cursor until the answer comes. A change you make to a result, such as closing,
 labelling or merging it, shows in the list at once, even when the query no longer matches it.
 

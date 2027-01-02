@@ -4,7 +4,6 @@ import static io.github.jonesbusy.ghluna.tui.AppModel.DEFAULT_PAGE_ROWS;
 import static io.github.jonesbusy.ghluna.tui.AppModel.FAR;
 import static io.github.jonesbusy.ghluna.tui.AppModel.browse;
 import static io.github.jonesbusy.ghluna.tui.AppModel.scrollStep;
-import static io.github.jonesbusy.ghluna.tui.AppModel.withoutLast;
 
 import io.github.jonesbusy.ghluna.github.AlertClosure;
 import io.github.jonesbusy.ghluna.github.CodeScanningAlert;
@@ -212,10 +211,10 @@ final class SecurityModel {
     private Effect securityFilterCommand(SecurityPopup security, Command command) {
         ListFilter filter = security.filter();
         return switch (command) {
-            case BACKSPACE -> securityKeyword(security, withoutLast(filter.keyword()));
+            case BACKSPACE -> securityKeyword(security, host.erasedFrom(filter.keyword()));
             case COMPLETE ->
                 securityKeyword(
-                        security, FilterQuery.complete(filter.keyword(), SecurityFilter.qualifiers(security.kind())));
+                        security, host.completedIn(filter.keyword(), SecurityFilter.qualifiers(security.kind())));
             case CLOSE_OVERLAY -> host.setRepoPopup(security.withFilter(filter.withKeyword("", false)));
             // Ctrl+A marks what the keyword shows, as in the branch picker
             case MARK_ALL -> markAllSecurity(security);
@@ -431,7 +430,9 @@ final class SecurityModel {
             // The keys are text here: q is a letter of the comment
             case COMMENT ->
                 switch (command) {
-                    case BACKSPACE -> setDismissal(security, Optional.of(dismissal.erased()));
+                    case BACKSPACE ->
+                        setDismissal(
+                                security, Optional.of(dismissal.withComment(host.erasedFrom(dismissal.comment()))));
                     case OPEN ->
                         setDismissal(security, Optional.of(dismissal.at(SecurityPopup.Dismissal.Step.CONFIRM)));
                     case CLOSE_OVERLAY ->
@@ -1038,10 +1039,16 @@ final class SecurityModel {
         Optional<SecurityPopup> dismissing = typingDismissal();
         if (dismissing.isPresent()) {
             return Optional.of(setDismissal(
-                    dismissing.get(), dismissing.get().dismissal().map(dismissal -> dismissal.typed(text))));
+                    dismissing.get(),
+                    dismissing
+                            .get()
+                            .dismissal()
+                            .map(dismissal -> dismissal.withComment(
+                                    host.typedInto(dismissal.comment(), dismissal.fitting(text))))));
         }
         if (host.state().repoPopup().orElse(null) instanceof SecurityPopup security && security.typing()) {
-            return Optional.of(securityKeyword(security, security.filter().keyword() + text));
+            return Optional.of(
+                    securityKeyword(security, host.typedInto(security.filter().keyword(), text)));
         }
         return Optional.empty();
     }

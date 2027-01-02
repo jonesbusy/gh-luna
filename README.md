@@ -91,7 +91,7 @@ or explore the [demo repository](https://github.com/jonesbusy/demo-luna) with `g
 | Review a pull request | `v` diff, `c` on a line to comment, `w` to write a review |
 | Follow a link | `J` for related items, GitHub Actions runs, files and commit diffs, `@` for the author |
 | Open the repository overview | `g` on a dashboard, Search, inbox, feed or Agents row, or in a code search preview |
-| Search GitHub | `Tab` to Search, `/` to type, `space` or `Ctrl+A` to mark results for a bulk change, `c` for code; `g` on a repository searches its code |
+| Search GitHub | `Tab` to Search, `/` to type, `←` `→` to move in the text, `space` or `Ctrl+A` to mark results for a bulk change, `c` for code; `g` on a repository searches its code |
 | Work with agents | `:` ask, `;` see sessions, `Y` on the overview to see worktrees |
 | Find a shortcut or quit | `?` then `/` to search help, `q` to quit |
 

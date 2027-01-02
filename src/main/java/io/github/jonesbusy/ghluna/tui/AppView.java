@@ -218,12 +218,20 @@ public final class AppView {
     private final DiscussionView discussionView;
     private final ProfileView profileView;
 
+    /** Where the keys type in the input on screen: a view draws one frame, so each frame with a caret has its own. */
+    private final Caret caret;
+
     public AppView(Theme theme, String version) {
         this(theme, version, Clock.systemDefaultZone());
     }
 
     /** The clock sets the ages shown next to items, so tests pass a fixed one. */
     public AppView(Theme theme, String version, Clock clock) {
+        this(theme, version, clock, Caret.END);
+    }
+
+    private AppView(Theme theme, String version, Clock clock, Caret caret) {
+        this.caret = caret;
         this.theme = theme;
         this.version = version;
         this.clock = clock;
@@ -258,7 +266,8 @@ public final class AppView {
 
     /** The whole screen for {@code state}, with every control character from outside removed before it is drawn. */
     public Element render(AppState state, int width, int height) {
-        return new Scrubbed(screen(state, width, height));
+        AppView view = state.caret().equals(caret) ? this : new AppView(theme, version, clock, state.caret());
+        return new Scrubbed(view.screen(state, width, height));
     }
 
     private Element screen(AppState state, int width, int height) {
@@ -941,7 +950,7 @@ public final class AppView {
 
         List<Line> list = new ArrayList<>();
         if (picker.filtering() || !picker.filter().isEmpty()) {
-            list.add(filterLine(picker));
+            list.add(filterLine(picker, inner));
         }
         repoSearchLine(picker).ifPresent(list::add);
         List<PickerState.Row> rows = picker.rows();
@@ -1101,33 +1110,50 @@ public final class AppView {
                         theme.label()));
     }
 
-    private Line filterLine(PickerState picker) {
-        return filterLine(picker.filter(), picker.filtering(), PickerState.QUALIFIERS);
+    private Line filterLine(PickerState picker, int inner) {
+        return filterLine(picker.filter(), picker.filtering(), PickerState.QUALIFIERS, inner);
     }
 
-    Line filterLine(ListFilter filter) {
-        return filterLine(filter.keyword(), filter.typing(), ListFilter.QUALIFIERS);
+    Line filterLine(ListFilter filter, int inner) {
+        return filterLine(filter.keyword(), filter.typing(), ListFilter.QUALIFIERS, inner);
     }
 
-    private Line runFilterLine(ListFilter filter) {
-        return filterLine(filter.keyword(), filter.typing(), ActionsTab.QUALIFIERS);
+    private Line runFilterLine(ListFilter filter, int inner) {
+        return filterLine(filter.keyword(), filter.typing(), ActionsTab.QUALIFIERS, inner);
     }
 
     /**
      * The keyword of a list, with a caret while it takes typed text. While typing, the qualifiers the list knows follow
      * it, narrowed to those the word being typed could become, so they can be found without the README.
      */
-    Line filterLine(String keyword, boolean typing, List<String> qualifiers) {
+    Line filterLine(String keyword, boolean typing, List<String> qualifiers, int inner) {
         Style accent = Style.EMPTY.fg(theme.accent()).bold();
-        List<Span> spans = new ArrayList<>(
-                List.of(Span.styled("/ ", accent), Span.raw(keyword), Span.styled(typing ? "▏" : "", accent)));
+        List<Span> spans = new ArrayList<>(List.of(Span.styled("/ ", accent)));
+        spans.addAll(typedSpans(keyword, typing, Style.EMPTY, inner - 3));
         if (typing) {
-            List<String> suggestions = FilterQuery.suggestions(keyword, qualifiers);
+            List<String> suggestions = FilterQuery.suggestions(caret.throughWord(keyword), qualifiers);
             if (!suggestions.isEmpty()) {
                 spans.add(Span.styled("  " + String.join(" ", suggestions), theme.label()));
             }
         }
         return Line.from(spans);
+    }
+
+    /** A text typed on one line: with {@code typing}, the caret in it, and its ends cut to keep the caret in view. */
+    private List<Span> typedSpans(String text, boolean typing, Style style, int room) {
+        if (!typing) {
+            return List.of(Span.styled(text, style));
+        }
+        Caret.Shown shown = caret.shown(text, room);
+        return List.of(
+                Span.styled(shown.before(), style),
+                Span.styled(Caret.MARK, Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(shown.after(), style));
+    }
+
+    /** The text of a popup's input, as {@link #typedSpans} draws it, in one span. */
+    String typedText(String text, boolean typing, int room) {
+        return typing ? caret.shown(text, room).toString() : text;
     }
 
     /**
@@ -1958,7 +1984,7 @@ public final class AppView {
             case Items.Ready ready -> {
                 ListFilter filter = pane.filter();
                 if (filter.active()) {
-                    lines.add(filterLine(filter));
+                    lines.add(filterLine(filter, inner));
                 }
                 Optional<Line> searched = searchLine(pane, ready, noun);
                 searched.ifPresent(lines::add);
@@ -2041,7 +2067,7 @@ public final class AppView {
                                 : line("✓ " + text, Style.EMPTY.fg(theme.success()))));
         actions.failure().ifPresent(message -> lines.add(failure("Cannot read the runs: " + message)));
         if (actions.filter().active()) {
-            lines.add(runFilterLine(actions.filter()));
+            lines.add(runFilterLine(actions.filter(), inner));
         }
         if (actions.signIn()) {
             lines.add(line(
@@ -2136,7 +2162,8 @@ public final class AppView {
         releases.notice().ifPresent(note -> lines.add(noteLine(note)));
         releases.failure().ifPresent(message -> lines.add(failure("Cannot read the releases: " + message)));
         if (releases.filter().active()) {
-            lines.add(filterLine(releases.filter().keyword(), releases.filter().typing(), ReleasesTab.QUALIFIERS));
+            lines.add(
+                    filterLine(releases.filter().keyword(), releases.filter().typing(), ReleasesTab.QUALIFIERS, inner));
         }
         if (releases.signIn()) {
             lines.add(line(
@@ -2467,7 +2494,7 @@ public final class AppView {
             elements.add(lineElement(Line.from(
                     Span.styled("  workflow  ", theme.label()),
                     Span.styled(
-                            popup.filter() + (popup.typing() ? "▏" : ""),
+                            typedText(popup.filter(), popup.typing(), inner - 13),
                             Style.EMPTY.fg(theme.accent()).bold()))));
         }
         shown.forEach(row -> elements.add(lineElement(row)));
@@ -2718,12 +2745,12 @@ public final class AppView {
             String value = input.values().get(index);
             int room = Math.max(4, inner - labelWidth - 3);
             // The end of a long value is where the cursor is, so it is the part shown
-            String shown = CharWidth.of(value) > room ? "…" + end(value, room - 1) : value;
+            String shown = here
+                    ? typedText(value, true, room)
+                    : CharWidth.of(value) > room ? "…" + end(value, room - 1) : value;
             rows.add(lineElement(Line.from(
                     Span.styled(" " + fit(input.labels().get(index), labelWidth), theme.label()),
-                    Span.styled(
-                            shown + (here ? "▏" : ""),
-                            here ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY))));
+                    Span.styled(shown, here ? Style.EMPTY.fg(theme.accent()).bold() : Style.EMPTY))));
         }
         return rows;
     }
@@ -3535,7 +3562,7 @@ public final class AppView {
             lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
         }
         if (filter.active()) {
-            lines.add(0, filterLine(filter.keyword(), filter.typing(), Inbox.QUALIFIERS));
+            lines.add(0, filterLine(filter.keyword(), filter.typing(), Inbox.QUALIFIERS, inner));
         }
         parts.add(tile(inbox.unreadOnly() ? "Unread" : "Inbox", inboxNote(inbox), true, lines(lines))
                 .fill());
@@ -3661,6 +3688,19 @@ public final class AppView {
         return fitted("Selected", "", false, lines);
     }
 
+    /** The query of the Search tab. The results under one changed and not sent are those of the query before it. */
+    private Line queryLine(ListFilter draft, String sent, List<String> qualifiers, int inner) {
+        if (draft.typing()) {
+            return filterLine(draft.keyword(), true, qualifiers, inner);
+        }
+        String note = draft.keyword().equals(sent) ? "" : "  not searched yet";
+        List<Span> spans =
+                new ArrayList<>(filterLine(end(draft.keyword(), inner - 3 - note.length()), false, qualifiers, inner)
+                        .spans());
+        spans.add(Span.styled(note, theme.label()));
+        return Line.from(spans);
+    }
+
     private Element search(GlobalSearch search, int bodyRows, int inner, Instant now) {
         if (search.code().shown()) {
             return codeSearch(search.code(), search.note(), bodyRows, inner);
@@ -3668,7 +3708,7 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         ListFilter draft = search.draft();
         Line field = draft.active()
-                ? filterLine(end(draft.keyword(), inner - 3), draft.typing(), GlobalSearch.QUALIFIERS)
+                ? queryLine(draft, search.query(), GlobalSearch.QUALIFIERS, inner)
                 : line("/ Type a GitHub query", theme.label());
         lines.add(field);
         String count = "";
@@ -3723,7 +3763,7 @@ public final class AppView {
         ListFilter draft = search.draft();
         lines.add(
                 draft.active()
-                        ? filterLine(end(draft.keyword(), inner - 3), draft.typing(), CodeSearch.QUALIFIERS)
+                        ? queryLine(draft, search.query(), CodeSearch.QUALIFIERS, inner)
                         : line("/ Type words of the code", theme.label()));
         note.ifPresent(shown -> lines.add(noteLine(shown)));
         search.failure().ifPresent(message -> lines.add(failure(message)));
@@ -3909,7 +3949,7 @@ public final class AppView {
         List<Line> lines = new ArrayList<>();
         ListFilter filter = feed.filter();
         if (filter.active()) {
-            lines.add(filterLine(filter.keyword(), filter.typing(), Feed.QUALIFIERS));
+            lines.add(filterLine(filter.keyword(), filter.typing(), Feed.QUALIFIERS, inner));
             room = Math.max(1, room - 1);
         }
         if (rows.isEmpty()) {
@@ -5169,11 +5209,12 @@ public final class AppView {
     }
 
     /** The keyword as it is typed, its end kept when it is longer than {@code room}. */
-    private static String searchKeyword(TextSearch search, int room) {
-        String caret = search.typing() ? "▏" : "";
+    private String searchKeyword(TextSearch search, int room) {
+        int columns = Math.max(8, room);
         return "/ "
-                + CharWidth.truncateWithEllipsis(search.keyword(), Math.max(8, room), CharWidth.TruncatePosition.START)
-                + caret;
+                + (search.typing()
+                        ? typedText(search.keyword(), true, columns)
+                        : CharWidth.truncateWithEllipsis(search.keyword(), columns, CharWidth.TruncatePosition.START));
     }
 
     Optional<Line> searchLine(TextSearch search, String place, List<CommentText.Row> rows, int room) {
@@ -5630,7 +5671,7 @@ public final class AppView {
                 lines = new ArrayList<>(window(lines, cursor, Math.max(1, room - (filter.active() ? 1 : 0))));
             }
             if (filter.active()) {
-                lines.add(0, filterLine(filter));
+                lines.add(0, filterLine(filter, inner));
             }
             parts.add(tile(group.label(), note, true, lines(lines)).fill());
         }
@@ -7805,7 +7846,8 @@ public final class AppView {
             rows.add(lineElement(Line.from(
                     Span.styled("login  ", theme.label()),
                     Span.styled(
-                            context.slug() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                            typedText(context.slug(), true, CONTEXT_DIALOG_WIDTH - 12),
+                            Style.EMPTY.fg(theme.accent()).bold()))));
             if (!context.error().isEmpty()) {
                 rows.add(lineElement(line(context.error(), Style.EMPTY.fg(theme.error()))));
             }
@@ -7961,7 +8003,8 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled("  login  ", theme.label()),
                 Span.styled(
-                        chooser.login() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                        typedText(chooser.login(), true, inner - 10),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
         if (!chooser.error().isEmpty()) {
             rows.add(lineElement(line("  " + chooser.error(), Style.EMPTY.fg(theme.error()))));
         }
@@ -8070,10 +8113,10 @@ public final class AppView {
 
     private Line typedLine(String text, boolean confirmed, boolean typing) {
         Style typed = confirmed ? Style.EMPTY.fg(theme.error()).bold() : Style.EMPTY;
-        return Line.from(
-                Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold()),
-                Span.styled(text, typed),
-                Span.styled(typing ? "▏" : "", Style.EMPTY.fg(theme.accent())));
+        List<Span> spans = new ArrayList<>(
+                List.of(Span.styled("> ", Style.EMPTY.fg(theme.accent()).bold())));
+        spans.addAll(typedSpans(text, typing, typed, Integer.MAX_VALUE));
+        return Line.from(spans);
     }
 
     /**
@@ -9291,7 +9334,9 @@ public final class AppView {
         List<Element> rows = new ArrayList<>();
         rows.add(lineElement(Line.from(
                 Span.styled(lead, theme.label()),
-                Span.styled(base.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                Span.styled(
+                        typedText(base.filter(), true, inner - CharWidth.of(lead) - 1),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 3);
         base.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
         List<Branch> shown = base.shown();
@@ -9354,7 +9399,8 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(" Filter  ", theme.label()),
                 Span.styled(
-                        picker.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                        typedText(picker.filter(), true, inner - 10),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
         var shown = picker.shown();
         if (picker.failure().isPresent()) {
             rows.add(lineElement(failure(picker.failure().get())));
@@ -9592,7 +9638,8 @@ public final class AppView {
     /** The saved replies under a rule that shows the filter: each title, then the start of its text. */
     private List<Line> replyLines(SavedReplies replies, int room) {
         List<Line> rows = new ArrayList<>();
-        String heading = "── Saved replies" + (replies.filter().isEmpty() ? "" : " · " + replies.filter()) + " ";
+        String heading = "── Saved replies"
+                + (replies.filter().isEmpty() ? "" : " · " + typedText(replies.filter(), true, room - 21)) + " ";
         rows.add(line(
                 " " + fit(heading, room).stripTrailing() + " " + "─".repeat(Math.max(0, room - CharWidth.of(heading))),
                 theme.label()));
@@ -10268,7 +10315,8 @@ public final class AppView {
         List<Span> filter = new ArrayList<>(List.of(
                 Span.styled(" branch  ", theme.label()),
                 Span.styled(
-                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold())));
+                        typedText(branches.filter(), true, inner - 10),
+                        Style.EMPTY.fg(theme.accent()).bold())));
         // The qualifiers follow the filter, as a list's do, once the branches name their remotes
         if (branches.branches().isPresent()) {
             List<String> suggestions = FilterQuery.suggestions(branches.filter(), branches.qualifiers());
@@ -10373,7 +10421,8 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(comparing.isPresent() ? " ref  " : " branch  ", theme.label()),
                 Span.styled(
-                        branches.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                        typedText(branches.filter(), true, inner - 10),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 2);
         branches.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
         if (branches.branches().isEmpty()) {
@@ -10600,7 +10649,7 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(" tag  ", theme.label()),
                 Span.styled(
-                        tags.filter() + (tags.typing() ? "▏" : ""),
+                        typedText(tags.filter(), tags.typing(), inner - 7),
                         Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 3);
         tags.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
@@ -10690,7 +10739,9 @@ public final class AppView {
                 : found.total() + " of " + plural(String.valueOf(find.paths().size()), "file");
         rows.add(lineElement(Line.from(
                 Span.styled(" file  ", theme.label()),
-                Span.styled(find.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(
+                        typedText(find.filter(), true, inner - 10 - CharWidth.of(count)),
+                        Style.EMPTY.fg(theme.accent()).bold()),
                 Span.styled("  " + count + (find.reading() ? " · reading more" : ""), theme.label()))));
         int visible = Math.max(1, readerRows(height) - 2);
         if (found.matches().isEmpty()) {
@@ -10766,7 +10817,9 @@ public final class AppView {
                 .orElse("");
         rows.add(lineElement(Line.from(
                 Span.styled(" text  ", theme.label()),
-                Span.styled(search.query() + "▏", Style.EMPTY.fg(theme.accent()).bold()),
+                Span.styled(
+                        typedText(search.query(), true, inner - 8 - CharWidth.of(status)),
+                        Style.EMPTY.fg(theme.accent()).bold()),
                 Span.styled(status, theme.label()))));
         int visible = Math.max(1, readerRows(height) - 3);
         if (search.failure().isPresent()) {
@@ -10836,7 +10889,7 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(" topic  ", theme.label()),
                 Span.styled(
-                        topics.filter() + (topics.typing() ? "▏" : ""),
+                        typedText(topics.filter(), topics.typing(), inner - 9),
                         Style.EMPTY.fg(theme.accent()).bold()))));
         int visible = Math.max(1, readerRows(height) - 3);
         topics.failure().ifPresent(message -> rows.add(lineElement(failure(message))));
@@ -11480,7 +11533,7 @@ public final class AppView {
             rows.add(lineElement(Line.from(
                     Span.styled(" " + labels.picking().singular() + "  ", theme.label()),
                     Span.styled(
-                            labels.filter() + (labels.typing() ? "▏" : ""),
+                            typedText(labels.filter(), labels.typing(), inner - 14),
                             Style.EMPTY.fg(theme.accent()).bold()))));
         }
         int visible = Math.max(
@@ -12901,7 +12954,7 @@ public final class AppView {
                         ? Line.from(
                                 Span.styled(" filter  ", theme.label()),
                                 Span.styled(
-                                        config.filter() + (config.typing() ? "▏" : ""),
+                                        typedText(config.filter(), config.typing(), inner - 28),
                                         Style.EMPTY.fg(theme.accent()).bold()),
                                 Span.styled(
                                         "  " + shown.size() + " of "
@@ -13041,7 +13094,8 @@ public final class AppView {
         rows.add(lineElement(Line.from(
                 Span.styled(" ref  ", theme.label()),
                 Span.styled(
-                        picker.filter() + "▏", Style.EMPTY.fg(theme.accent()).bold()))));
+                        typedText(picker.filter(), true, inner - 10),
+                        Style.EMPTY.fg(theme.accent()).bold()))));
         List<Optional<GitLog.Ref>> choices = clone.choices();
         if (choices.isEmpty()) {
             rows.add(lineElement(line(" No branch or tag matches.", theme.label())));
@@ -13208,7 +13262,7 @@ public final class AppView {
             }
             extras.search()
                     .ifPresent(search ->
-                            elements.add(lineElement(filterLine(search.keyword(), search.typing(), List.of()))));
+                            elements.add(lineElement(filterLine(search.keyword(), search.typing(), List.of(), inner))));
             if (commits.isEmpty()) {
                 before.add(
                         line(extras.search().isPresent() ? "No commit read matches." : "No commits.", theme.label()));
@@ -13526,11 +13580,11 @@ public final class AppView {
         int visible = help.visibleRows(height);
         int first = Math.min(help.scroll(), Math.max(0, rows.size() - visible));
         List<Element> elements = new ArrayList<>();
-        if (help.active()) {
-            elements.add(lineElement(helpKeyword(help)));
-        }
         int dialogWidth = Math.min(width, 60);
         int cell = dialogWidth - 2;
+        if (help.active()) {
+            elements.add(lineElement(helpKeyword(help, cell)));
+        }
         if (rows.isEmpty()) {
             elements.add(lineElement(Line.from(Span.styled(
                     fit("No shortcut matches \"" + help.keyword() + "\".", cell - 2),
@@ -13594,14 +13648,13 @@ public final class AppView {
     }
 
     /** The keyword typed after {@code /}, with a caret while it takes text and what Enter and Esc do with it. */
-    private Line helpKeyword(KeyHelp help) {
+    private Line helpKeyword(KeyHelp help, int room) {
         Style accent = Style.EMPTY.fg(theme.accent()).bold();
         String hint = help.typing() ? "  enter keeps it, esc clears it" : "  esc clears it";
-        return Line.from(
-                Span.styled("/ ", accent),
-                Span.raw(help.keyword()),
-                Span.styled(help.typing() ? "▏" : "", accent),
-                Span.styled(hint, theme.label()));
+        List<Span> spans = new ArrayList<>(List.of(Span.styled("/ ", accent)));
+        spans.addAll(typedSpans(help.keyword(), help.typing(), Style.EMPTY, room - 2 - hint.length()));
+        spans.add(Span.styled(hint, theme.label()));
+        return Line.from(spans);
     }
 
     /** A heading across the row, or a key in bold with its description after it. */

@@ -10,8 +10,8 @@ class TextEditTest {
 
     @Test
     void backspaceOnAnEmptyLineOrTitleErasesNothing() {
-        assertEquals("", AppModel.withoutLast(""));
-        assertEquals("a", AppModel.withoutLast("a\uD83D\uDE80"));
+        assertEquals("", Caret.END.erased("").text());
+        assertEquals("a", Caret.END.erased("a\uD83D\uDE80").text());
         assertEquals("", TextEdit.of("").backspace().text());
         PullPopup.Title empty = new PullPopup.Title("", "", 0);
         assertEquals(empty, empty.backspace());

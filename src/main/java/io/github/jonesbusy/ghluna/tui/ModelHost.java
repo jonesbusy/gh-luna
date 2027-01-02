@@ -21,6 +21,14 @@ import java.util.function.UnaryOperator;
  * the few ways to change it. {@link AppModel} is behind it. Keep it small.
  */
 interface ModelHost {
+    /** {@code value} with {@code added} at the caret of the input typed. */
+    String typedInto(String value, String added);
+
+    /** {@code value} without the character before the caret. */
+    String erasedFrom(String value);
+
+    /** {@code value} with the word at the caret completed. */
+    String completedIn(String value, List<String> vocabulary);
 
     /** The state without the agents, which {@link AgentModel} keeps. */
     AppState state();

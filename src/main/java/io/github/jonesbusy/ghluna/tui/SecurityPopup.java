@@ -733,19 +733,17 @@ public record SecurityPopup(
             return new Dismissal(alert, value, cursor, comment, 0, reopen, more, done, failures);
         }
 
-        /** Text typed into the comment, on one line, cut at {@link DismissReason#MAX_COMMENT} characters. */
-        Dismissal typed(String text) {
-            String joined = comment + text.replaceAll("[\\r\\n\\t]", " ");
-            int length = joined.codePointCount(0, joined.length());
-            if (length > DismissReason.MAX_COMMENT) {
-                joined = joined.substring(0, joined.offsetByCodePoints(0, DismissReason.MAX_COMMENT));
-            }
-            return new Dismissal(alert, step, cursor, joined, requestId, reopen, more, done, failures);
+        /** What the comment takes of {@code text}: one line, up to {@link DismissReason#MAX_COMMENT} characters in all. */
+        String fitting(String text) {
+            String line = text.replaceAll("[\\r\\n\\t]", " ");
+            int room = Math.max(0, DismissReason.MAX_COMMENT - comment.codePointCount(0, comment.length()));
+            return line.codePointCount(0, line.length()) <= room
+                    ? line
+                    : line.substring(0, line.offsetByCodePoints(0, room));
         }
 
-        Dismissal erased() {
-            return new Dismissal(
-                    alert, step, cursor, AppModel.withoutLast(comment), requestId, reopen, more, done, failures);
+        Dismissal withComment(String value) {
+            return new Dismissal(alert, step, cursor, value, requestId, reopen, more, done, failures);
         }
 
         Dismissal started(long id) {
