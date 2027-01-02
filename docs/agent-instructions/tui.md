@@ -11,6 +11,9 @@
 - `c` on the dashboard opens the context popup (`DashboardContext.Chooser`, keys in `AppModel.contextCommand`). The
   owner chosen goes in `Effect.LoadDashboard` and in GitHub's searches; it is apart from the tiles' `ListFilter` and
   never saved. A row added to a tile locally goes through `Dashboard.placed`, which leaves out another owner's.
+- The author's open counts (`AuthorCounts`, `AppState.authorCount`) follow the item on screen, not a key: `GhLunaApp`
+  calls `AppModel.followAuthor` after every key and every answer, which returns `Effect.LoadAuthorCount` only for an
+  author not known yet. A write that opens, closes or merges an item calls `AppModel.countAuthorsAgain`.
 - The inbox (`Screen.INBOX`, state in `Inbox`) takes every key in `AppModel.inboxCommand`, so the dashboard's meaning
   of a letter never leaks into it. `e`/`x`, `I` and `M` propose an `InboxOperation` in `Inbox.Triage`, shown by
   `confirmDialog`; Enter runs it. Enter on a thread opens a pull request or an issue with `home` set to the inbox, so

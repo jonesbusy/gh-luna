@@ -287,9 +287,14 @@ public final class GhLunaApp extends ToolkitApp {
 
     /**
      * Hands a result to the render thread. While the editor has the terminal, it waits for the screen to come back. A
-     * call still running when the app quits finds no runner: it is dropped.
+     * call still running when the app quits finds no runner: it is dropped. An answer can put another item under the
+     * cursor, so its author is followed.
      */
-    private void post(Runnable action) {
+    private void post(Runnable answer) {
+        Runnable action = () -> {
+            answer.run();
+            run(model.followAuthor());
+        };
         if (editing != null) {
             held.add(action);
             // The screen may have come back, and run what was held, between the check and the add
@@ -486,6 +491,7 @@ public final class GhLunaApp extends ToolkitApp {
             if (action != Action.Command.NONE) {
                 Size size = runner().tuiRunner().terminal().size();
                 run(model.update(action, AppView.pageRows(size.height()), size.width(), size.height()));
+                run(model.followAuthor());
                 return EventResult.HANDLED;
             }
         }
@@ -497,6 +503,7 @@ public final class GhLunaApp extends ToolkitApp {
         if (modeOf(model.state()) != KeyMap.Mode.BROWSE) {
             Size size = runner().tuiRunner().terminal().size();
             run(model.update(new Action.Paste(text), AppView.pageRows(size.height()), size.width(), size.height()));
+            run(model.followAuthor());
         }
     }
 
@@ -1255,6 +1262,8 @@ public final class GhLunaApp extends ToolkitApp {
                 });
             case AppModel.Effect.LoadJobLog load -> background("gh-luna-log", () -> loadJobLog(load));
             case AppModel.Effect.ReadJob read -> background("gh-luna-job", () -> readJob(read));
+            case AppModel.Effect.LoadAuthorCount load ->
+                background("gh-luna-author-count", () -> loadAuthorCount(load));
             case AppModel.Effect.WaitJob wait -> background("gh-luna-job-wait", () -> waitJob(wait));
             case AppModel.Effect.LoadDispatch load -> background("gh-luna-dispatch-form", () -> loadDispatch(load));
             case AppModel.Effect.Dispatch dispatch -> background("gh-luna-dispatch", () -> dispatch(dispatch));
@@ -3456,6 +3465,24 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> actions.job(read.repo(), read.jobId()),
                 job -> run(model.onJob(read.requestId(), job)),
                 message -> model.onJobLogFailure(read.requestId(), message));
+    }
+
+    /** Waits for the cursor to rest, then counts: nothing is asked for an item only passed over. */
+    private void loadAuthorCount(AppModel.Effect.LoadAuthorCount load) {
+        try {
+            Thread.sleep(load.delay());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        post(() -> {
+            if (model.wantsAuthorCount(load.requestId())) {
+                part(
+                        () -> work.openBy(load.repo(), load.login()),
+                        count -> model.onAuthorCount(load.requestId(), Optional.of(count)),
+                        _ -> model.onAuthorCount(load.requestId(), Optional.empty()));
+            }
+        });
     }
 
     /** Waits before the next read of a followed job: the model decides then whether its log is still open. */
