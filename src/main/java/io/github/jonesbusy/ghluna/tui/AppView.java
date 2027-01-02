@@ -330,7 +330,7 @@ public final class AppView {
                             state.screen() == Screen.SEARCH);
                 case CodeJump.Diff d ->
                     diffDialog(
-                            TextSearch.NONE,
+                            d.search(),
                             d.diff(),
                             " " + d.repo() + " · " + d.diff().commit().get().shortSha(),
                             " " + fit(d.diff().commit().get().headline(), Math.max(8, readerWidth(width) - 8)) + " ",
@@ -6578,12 +6578,14 @@ public final class AppView {
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
         if (state.jump().isPresent())
-            return KeyMap.withRepository(
-                    List.of(
-                            new KeyMap.Hint("o", "browser"),
-                            new KeyMap.Hint("esc", "back"),
-                            new KeyMap.Hint("q", "quit")),
-                    state.screen() == Screen.SEARCH && state.jump().get() instanceof CodeJump.File);
+            return withTextSearch(
+                    KeyMap.withRepository(
+                            List.of(
+                                    new KeyMap.Hint("o", "browser"),
+                                    new KeyMap.Hint("esc", "back"),
+                                    new KeyMap.Hint("q", "quit")),
+                            state.screen() == Screen.SEARCH && state.jump().get() instanceof CodeJump.File),
+                    state);
         if (state.profile() != null && state.quitAsked()) return KeyMap.QUIT_HINTS;
         if (state.profile() != null && state.doctor().isPresent()) return KeyMap.DOCTOR_HINTS;
         if (state.profile() != null && state.profile().packages() != null) {
@@ -6728,7 +6730,12 @@ public final class AppView {
 
     private static List<KeyMap.Hint> screenHints(AppState state, int width) {
         List<KeyMap.Hint> hints = plainHints(state, width);
-        if (TextSearch.place(state).isEmpty() || TextLinks.shown(state, width).isPresent()) {
+        return TextLinks.shown(state, width).isPresent() ? hints : withTextSearch(hints, state);
+    }
+
+    /** {@code hints} with the keys of the search in the text on screen, where {@code /} takes one. */
+    private static List<KeyMap.Hint> withTextSearch(List<KeyMap.Hint> hints, AppState state) {
+        if (TextSearch.place(state).isEmpty()) {
             return hints;
         }
         Optional<TextSearch> search = TextSearch.shown(state);
@@ -6739,7 +6746,9 @@ public final class AppView {
             return KeyMap.FIND_HINTS;
         }
         // The comment popup opened on a match of its conversation closes first, and the search stays
-        boolean clears = state.reader().isEmpty() || search.get().inReader();
+        boolean clears = state.jump().isPresent()
+                || state.reader().isEmpty()
+                || search.get().inReader();
         return KeyMap.withFound(hints, clears);
     }
 
@@ -11163,7 +11172,7 @@ public final class AppView {
             Instant now,
             CodeJump.File jump,
             boolean fromSearch) {
-        TextSearch search = jump == null ? work.textSearch() : TextSearch.NONE;
+        TextSearch search = jump == null ? work.textSearch() : jump.search();
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
             PullPopup.Diff diff = commitDiff.get();
@@ -11262,10 +11271,12 @@ public final class AppView {
                 : (file.laidOut() ? " ↑↓ scroll" : " ↑↓ scroll · ←→ shift")
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
-        String shownKeys = jump != null
-                ? " " + (jump.notice().isEmpty() ? "↑↓ scroll" : jump.notice()) + (fromSearch ? " · g repository" : "")
-                        + " · o github · esc back" + position
-                : file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
+        if (jump != null) {
+            keys = " " + (jump.notice().isEmpty() ? "↑↓ scroll" : jump.notice()) + (fromSearch ? " · g repository" : "")
+                    + " · o github · esc back";
+        }
+        String shownKeys =
+                file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
         elements.add(lineElement(searching.orElseGet(() -> line(shownKeys, theme.label()))));
         return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)
                 .width(readerWidth(width))

@@ -12,6 +12,15 @@ import java.util.regex.Pattern;
 sealed interface CodeJump {
     String url();
 
+    /** What {@code /} finds in the file or the commit: it goes when the viewer closes. */
+    default TextSearch search() {
+        return TextSearch.NONE;
+    }
+
+    default CodeJump withSearch(TextSearch value) {
+        return this;
+    }
+
     /** @param hit the line of a code search to open the file at: its number is known once the file is read */
     record Loading(String url, long id, TextLinks.Destination target, Optional<CodeMatches.Hit> hit)
             implements CodeJump {
@@ -22,13 +31,36 @@ sealed interface CodeJump {
 
     record Failed(String url, String message) implements CodeJump {}
 
-    record Diff(String url, String repo, PullPopup.Diff diff) implements CodeJump {}
+    record Diff(String url, String repo, PullPopup.Diff diff, TextSearch search) implements CodeJump {
+        Diff(String url, String repo, PullPopup.Diff diff) {
+            this(url, repo, diff, TextSearch.NONE);
+        }
 
-    record File(String url, RepoPopup.File file, CommentText.Links links, int end, String notice) implements CodeJump {
+        Diff moved(PullPopup.Diff value) {
+            return new Diff(url, repo, value, search);
+        }
+
+        @Override
+        public Diff withSearch(TextSearch value) {
+            return new Diff(url, repo, diff, value);
+        }
+    }
+
+    record File(String url, RepoPopup.File file, CommentText.Links links, int end, String notice, TextSearch search)
+            implements CodeJump {
         private static final Pattern LINES = Pattern.compile("L([1-9][0-9]{0,8})(?:-L?([1-9][0-9]{0,8}))?");
 
+        File(String url, RepoPopup.File file, CommentText.Links links, int end, String notice) {
+            this(url, file, links, end, notice, TextSearch.NONE);
+        }
+
         File moved(RepoPopup.File value) {
-            return new File(url, value, links, end, notice);
+            return new File(url, value, links, end, notice, search);
+        }
+
+        @Override
+        public File withSearch(TextSearch value) {
+            return new File(url, file, links, end, notice, value);
         }
 
         static File open(Loading read, ContentClient.Blob blob, int width, int height) {
