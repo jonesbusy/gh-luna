@@ -19,6 +19,6 @@
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
-╰─│ R steer · x stop · t go to tab · esc hide, it keeps running              │─╯
+╰─│ R steer · x stop · t go to tab · / find · esc hide, it keeps running     │─╯
  m╰──────────────────────────────────────────────────────────────────────────╯
   R  steer  esc  hide  t  go to tab  ↑↓  scroll  q  quit     ⋯ 1 agent  ✓ 13:00

@@ -47,11 +47,9 @@ final class AgentAnswerText {
      * question above its answer. The view and the model's scroll both count these.
      */
     static synchronized List<CommentText.Row> rows(AgentQuestion run, int width) {
-        if (run.earlier().isEmpty()) {
-            return answer(run, width);
-        }
         if (conversed.filter(kept -> kept.of(run, width)).isEmpty()) {
-            conversed = Optional.of(new Conversed(run, width, conversation(run, width)));
+            conversed = Optional.of(
+                    new Conversed(run, width, run.earlier().isEmpty() ? answer(run, width) : conversation(run, width)));
         }
         return conversed.get().rows();
     }
@@ -84,7 +82,7 @@ final class AgentAnswerText {
     }
 
     /** What the user asked, whole and as typed: it is no Markdown, so nothing in it is a link. */
-    private static List<CommentText.Row> question(String text, int width) {
+    static List<CommentText.Row> question(String text, int width) {
         List<CommentText.Row> rows = new ArrayList<>();
         int room = Math.max(1, width - 3);
         for (String line : TerminalText.clean(text).strip().lines().toList()) {

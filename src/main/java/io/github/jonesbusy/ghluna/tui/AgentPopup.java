@@ -628,6 +628,7 @@ public sealed interface AgentPopup {
      * @param removal the run as it was when Delete opened the confirmation
      * @param worktree what that confirmation does with the worktree of a Write task
      * @param links the links of the conversation, and the one chosen
+     * @param search the text {@code /} finds in the conversation
      */
     record Showing(
             long runId,
@@ -637,7 +638,8 @@ public sealed interface AgentPopup {
             Optional<String> note,
             Optional<AgentQuestion> removal,
             WorktreeChoice worktree,
-            ConversationLinks links)
+            ConversationLinks links,
+            TextSearch search)
             implements AgentPopup {
 
         /** The way to the agent's own interface: asked first, then waited for. */
@@ -656,7 +658,8 @@ public sealed interface AgentPopup {
                     Optional.empty(),
                     Optional.empty(),
                     WorktreeChoice.KEEP,
-                    ConversationLinks.NONE);
+                    ConversationLinks.NONE,
+                    TextSearch.NONE);
         }
 
         /** A copy to change by name, so no two components can be swapped. */
@@ -669,9 +672,10 @@ public sealed interface AgentPopup {
             Optional<AgentQuestion> removal = Showing.this.removal;
             WorktreeChoice worktree = Showing.this.worktree;
             ConversationLinks links = Showing.this.links;
+            TextSearch search = Showing.this.search;
 
             Showing made() {
-                return new Showing(runId, scroll, following, opening, note, removal, worktree, links);
+                return new Showing(runId, scroll, following, opening, note, removal, worktree, links, search);
             }
         }
 
@@ -719,6 +723,21 @@ public sealed interface AgentPopup {
             return copy(next -> {
                 next.links = value;
                 next.note = Optional.empty();
+            });
+        }
+
+        Showing withSearch(TextSearch value) {
+            return copy(next -> {
+                next.search = value;
+                next.note = Optional.empty();
+            });
+        }
+
+        /** As the first question joins the rows above its answer: {@code rows} more, with {@code matches} of the search. */
+        Showing pushedDown(int rows, int matches) {
+            return copy(next -> {
+                next.scroll = scroll + rows;
+                next.search = search.match() < 0 ? search : search.at(search.entry(), search.match() + matches);
             });
         }
 

@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 1   Actions   Releases   Agents              v1.2.3
+╭ Local cl╭ Claude Code · octocat/gh-luna ───────────────────────────────────────────────────────────────────╮ GitHub ─╮
+│ Path    │ ✓ Answered in 0:00 · background                                                                  │         │
+│ Branch  │ Q  How does it work?                                                                             │         │
+│ Changes │ Step 0: the querying engine.                                                                     │         │
+╰─────────│                                                                                                  │         │
+╭ Commits │ Step 1.                                                                                          │         │
+│ asking G│                                                                                                  │         │
+│ Top     │ Step 2.                                                                                          │         │
+│         │                                                                                                  │         │
+╰─────────│ Step 3.                                                                                          │─────────╯
+╭ Files 3 │                                                                                                  │─────────╮
+│ ▶ src/  │ Step 4.                                                                                          │         │
+│ README.m│                                                                                                  │         │
+│ pom.xml │ Step 5.                                                                                          │         │
+│         │                                                                                                  │         │
+│         │ Step 6.                                                                                          │         │
+│         │                                                                                                  │         │
+│         │ Step 7.                                                                                          │         │
+│         │                                                                                                  │         │
+│         │ Step 8.                                                                                          │         │
+╰─────────│ / engine  1 of 3  n next · N previous · esc clear                                                │─────────╯
+ main is u╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+  n  next  N  previous  esc  clear  del  remove  R  reply  t  open in Herdr  y  copy  ↑↓  scroll  q  quit       ✓ 13:00

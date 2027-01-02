@@ -135,6 +135,7 @@ GitHub's search API has limits its website does not:
 - the conversation of a [pull request](#pull-requests), an [issue](#issues) or a [discussion](#discussions): the
   description, the comments and the replies
 - the popup that reads one of them in full (`Enter`)
+- the conversation with a [coding agent](#agents-screen): your questions and its answers, also while it answers
 - a [release](#releases)'s notes
 - the text of a [security alert or advisory](#security-alerts)
 - a file in the viewer, including source code, blame and Markdown, also one opened from a [code search](#search-code) or
@@ -1624,7 +1625,9 @@ On an open issue, `:` also offers [Copilot cloud](#copilot-on-github). The follo
    GitHub's tokens are blanked in the tab. In Herdr App, and with Copilot CLI, the question runs
    hidden behind gh-luna, without a terminal: the confirmation says so, and so does `background` beside its state.
 6. **The answer** shows as it arrives, laid out from Markdown, under a line that says what the agent does (`reading
-   pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows. `x`
+   pom.xml`) and the time spent. `↑` `↓` `PgUp` `PgDn` scroll; at the end, the view follows the answer as it grows.
+   `/` [finds a word or a phrase](#find-in-a-text) in the conversation: the view then stays on the match, and `n` goes to
+   the next one until `Esc` clears the search. `x`
    stops the answer, after which what came stays readable; a conversation in a Herdr tab goes on there, and its tab stays. `y` copies the answer. `Esc` hides the popup and the agent goes
    on: the status bar of every screen counts the runs that go, and once it ended the row above the status bar says so
    until you saw it. `;` opens the [agents screen](#agents-screen), where every answer is. `n` asks a new question about

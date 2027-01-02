@@ -6961,6 +6961,10 @@ public final class AppModel {
         }
         if (agents.state().popup().orElse(null) instanceof AgentPopup.Work task)
             return agents.setWork(task.with(value));
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            agents.setAgentPopup(showing.withSearch(value));
+            return Effect.NONE;
+        }
         setOpen(state.open().withWork(state.open().work().withTextSearch(value)));
         return Effect.NONE;
     }
@@ -7076,6 +7080,19 @@ public final class AppModel {
         });
     }
 
+    /** The conversation with an agent: a match stops the view from following the answer, which may still arrive. */
+    private Searched searchedConversation(AgentPopup.Showing showing) {
+        AgentQuestion run = agents.state().run(showing.runId()).orElseThrow();
+        List<CommentText.Row> rows = AgentAnswerText.rows(run, AgentView.agentTextWidth(width));
+        int visible = AgentView.agentVisibleRows(run, width, height);
+        int last = Math.max(0, rows.size() - visible);
+        int start = showing.following() ? last : Math.min(showing.scroll(), last);
+        return new Searched(List.of(new TextSearch.Source(rows)), CommentText.Links.NONE, 0, start, spot -> {
+            boolean inSight = spot.row() >= start && spot.row() < start + visible;
+            agents.setAgentPopup(showing.scrolled(inSight ? start : Clamp.to(spot.row() - visible / 2, last), false));
+        });
+    }
+
     /** Called only where {@link TextSearch#place} names a text. */
     private Searched searched() {
         switch (state.jump().orElse(null)) {
@@ -7095,6 +7112,9 @@ public final class AppModel {
                             task.onCommits()
                                     ? task.with(task.commits().withDiff(Optional.of(moved)))
                                     : task.with(moved)));
+        }
+        if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing showing) {
+            return searchedConversation(showing);
         }
         OpenRepo open = state.open();
         CommentText.Links links = open.textLinks();

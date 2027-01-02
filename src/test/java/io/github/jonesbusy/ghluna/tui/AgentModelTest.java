@@ -290,7 +290,7 @@ class AgentModelTest {
                         id, List.of(new AgentEvent.TextAdded("A **native** "), new AgentEvent.TextAdded("app.")));
         assertEquals("A **native** app.", run(model, id).answer());
         assertEquals("", run(model, id).doing(), "writing, no longer reading");
-        assertEquals(KeyMap.AGENT_RUNNING_HINTS, AppView.hintsFor(model.state()));
+        assertEquals(KeyMap.withFind(KeyMap.AGENT_RUNNING_HINTS), AppView.hintsFor(model.state()));
     }
 
     @Test
@@ -338,7 +338,8 @@ class AgentModelTest {
         assertTrue(agents(model).reported().isEmpty());
         model.update(Command.OPEN);
         assertEquals(id, ((AgentPopup.Showing) popup(model)).runId());
-        assertEquals(KeyMap.agentEndedHints(false, false, false, true), AppView.hintsFor(model.state()));
+        assertEquals(
+                KeyMap.withFind(KeyMap.agentEndedHints(false, false, false, true)), AppView.hintsFor(model.state()));
         model.update(Command.CLOSE_OVERLAY);
         assertEquals(AppState.Screen.AGENTS, model.state().screen(), "Esc on the answer comes back to the list");
     }

@@ -89,7 +89,8 @@
   The current match is an entry's `TextSearch.key` and its number there, so comments that arrive do not move it. The
   view marks rows with `TextSearch.marked` and `AppView.found`. A new text people wrote joins `place` and `searched`.
   A `CodeJump` (a file or a commit opened from a link or the code search) covers every screen, with no repository open
-  from Search: it keeps its own `CodeJump.search`, and `AppModel.overJump` gives the search its keys first.
+  from Search: it keeps its own `CodeJump.search`, and `AppModel.overJump` gives the search its keys first. The agent
+  popups keep theirs too (`AgentPopup.Work.search`, `AgentPopup.Showing.search`), as they open over any screen.
   `J` there (`LINKED` in `linkCommand`, and `readerCommand` for the comment popup) opens `RepoWork.textLinks`
   (`TextLinks`), not `PullPopup.Links`: the text's issues and pull requests, each once, without the item on screen,
   tied to its `place` as `ChosenLink` is (`TextLinks.readerPlace` for the comment popup), so the text underneath stays
