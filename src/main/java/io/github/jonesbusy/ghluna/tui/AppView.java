@@ -11729,7 +11729,8 @@ public final class AppView {
         Optional<Boolean> thread = AppModel.threadAt(diff, layout).map(ReviewThread::resolved);
         Optional<Boolean> viewed = AppModel.viewedFileAt(diff, layout)
                 .map(path -> diff.viewed().orElseThrow().of(path) == ViewedFiles.State.VIEWED);
-        return new KeyMap.DiffSpot(thread, asksThread && thread.isPresent(), viewed, true);
+        boolean onComment = thread.isPresent() || AppModel.draftAt(diff, layout).isPresent();
+        return new KeyMap.DiffSpot(thread, asksThread && thread.isPresent(), viewed, true, !onComment);
     }
 
     static String diffKeys(
@@ -11748,7 +11749,7 @@ public final class AppView {
                 if (onOwnComment) {
                     parts.add("e edit");
                     parts.add("del delete");
-                } else {
+                } else if (spot.comments()) {
                     parts.add("c comment");
                 }
                 spot.hints().forEach(hint -> parts.add(hint.key() + " " + hint.label()));

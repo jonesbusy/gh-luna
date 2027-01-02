@@ -483,9 +483,11 @@ public final class KeyMap {
      * @param thread whether the thread is resolved, when the cursor is on one
      * @param asks whether {@code a} asks a coding agent about that thread
      * @param viewed whether the file is viewed, when the cursor is on one
+     * @param comments whether {@code c} is offered: not on a review comment, which takes a reply instead
      */
-    public record DiffSpot(Optional<Boolean> thread, boolean asks, Optional<Boolean> viewed, boolean review) {
-        public static final DiffSpot NONE = new DiffSpot(Optional.empty(), false, Optional.empty(), false);
+    public record DiffSpot(
+            Optional<Boolean> thread, boolean asks, Optional<Boolean> viewed, boolean review, boolean comments) {
+        public static final DiffSpot NONE = new DiffSpot(Optional.empty(), false, Optional.empty(), false, true);
 
         /** The keys of the spot, in words: ask about, reply and resolve on a thread, viewed on a file, review anywhere. */
         public List<Hint> hints() {
@@ -553,7 +555,9 @@ public final class KeyMap {
                 result.add(ASK_THREAD_HINT);
             }
             if (comments && hint.key().equals("space")) {
-                result.add(new Hint("c", "comment"));
+                if (spot.comments()) {
+                    result.add(new Hint("c", "comment"));
+                }
                 if (onOwnComment) {
                     result.add(new Hint("e", "edit"));
                     result.add(new Hint("del", "delete"));

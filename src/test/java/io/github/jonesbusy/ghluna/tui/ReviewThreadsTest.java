@@ -214,6 +214,32 @@ class ReviewThreadsTest {
     }
 
     @Test
+    void cIsNotOfferedOnAReviewCommentWhichTakesAReply() {
+        AppModel model = openDiff();
+        KeyMap.Hint comment = new KeyMap.Hint("c", "comment");
+        int line = rowOf(model, Side.RIGHT, 12);
+        moveTo(model, line);
+        assertTrue(AppView.hintsFor(model.state()).contains(comment));
+        assertTrue(frame(model).contains("c comment"), frame(model));
+
+        for (int row = line + 1; row <= line + 4; row++) {
+            moveTo(model, row);
+            assertFalse(AppView.hintsFor(model.state()).contains(comment), "row " + row);
+            assertTrue(AppView.hintsFor(model.state()).contains(new KeyMap.Hint("R", "reply")));
+            assertFalse(frame(model).contains("c comment"), frame(model));
+            assertTrue(frame(model).contains("R reply"), frame(model));
+            assertEquals(Effect.NONE, model.update(Command.CHANGE_SCOPE, 10, 80, 24));
+            assertInstanceOf(PullPopup.Diff.class, shown(model));
+        }
+
+        model.onOwners(model.state().picker().requestId(), new Owners("alice", "GH_TOKEN", List.of()));
+        assertFalse(AppView.hintsFor(model.state()).contains(comment), "nor on your own comment");
+
+        moveTo(model, line + 5);
+        assertTrue(AppView.hintsFor(model.state()).contains(comment), "back on a line of code");
+    }
+
+    @Test
     void cOnARangeSendsItsFirstAndLastLines() {
         AppModel model = openDiff();
         moveTo(model, rowOf(model, Side.LEFT, 11));
