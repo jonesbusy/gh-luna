@@ -383,16 +383,21 @@
   `PullChange.Lock`, or proposes `UNLOCK` at once on a locked conversation (`DetailScreen.lock`,
   `PullPlan.lockToggle`). `t` proposes `MARK_READY` or
   `CONVERT_TO_DRAFT` from the items' `draft` flag, refused when the marks mix drafts and ready pull requests. `l` opens the bulk label picker
-  (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): the ticked labels are what each
-  item ends with, Enter proposes `RELABEL` with them in `Proposal.labels`, and the picker waits behind the confirmation
+  (`BulkLabels`, held in `Dashboard.Bulk.labels` and shown by `AppState.bulkLabels()`): `chosen` is what every
+  item gets and `dropped` what comes off, a label only some have being in neither until chosen; Enter proposes `RELABEL` with a `BulkLabels.Change` in `Proposal.names`, and the picker waits behind the confirmation
   so Esc goes back to it. `I` (`Command.ASSIGNEES`) opens the same picker for the assignees: `BulkLabels` and
   `PullPopup.Labels` carry a `Picking` (labels or assignees), whose `operation()` is `RELABEL` or `REASSIGN`; the
-  assignees' logins travel in `Proposal.labels` too, and `WorkItem.assignees` says what each item has. On a pull
+  assignees' logins travel in `Proposal.names` too, and `WorkItem.assignees` says what each item has. On a pull
   request only, `Q` (`Command.REVIEWERS`) opens `PullPopup.Labels` with `Picking.REVIEWERS`: ticked are
   `PullRequest.reviewRequests`, read with the head; `Effect.LoadReviewers` reads the assignable users and the teams
   (`Reviewers` names a team `org/slug`), and Enter proposes `REQUEST_REVIEWS` with a `PullChange.Reviewers`.
   `AppModel.reviewersKey` turns `Q` into `QUIT` wherever the picker cannot open, so `Q` quits as `q` everywhere else.
   Keep the same confirm-first rule for any new change.
+- Marked items of several repositories open the label picker on the labels they all have (`Effect.LoadCommonLabels`,
+  `BulkLabels.common`); the assignee picker refuses them.
+- The results of an issue and pull request search take the same changes: `GlobalSearch.bulk`, whose keys
+  `AppModel.searchBulkCommand` takes first. `listBulk`, `setListBulk`, `listMarks` and `listSelected` answer for the
+  list on screen, so a new bulk change goes through them. Code search has no marks.
 - The Search tab is `GlobalSearch`, on issues and pull requests, or on code while `CodeSearch.shown`; `typed`, `sent` and
   `cleared` act on the one shown. A row of `CodeSearch` is a matching line (`CodeMatches.Hit`). Enter runs
   `Effect.ReadFound`, and `CodeJump.File` finds the line by looking for the hit's excerpt in the file read. `g` on an

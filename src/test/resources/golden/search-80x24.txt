@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  /  query  enter  open  g  repository  c  code  r  refresh  ?  help  q  quit
+  /  query  enter  open  space  mark  ctrl+a  mark all  ?  help  q  quit

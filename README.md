@@ -21,8 +21,8 @@ GitHub is still at the centre of my workflow. These days I barely open the GitHu
 
 I also built Luna to manage [multiple repositories](docs/features.md#repositories). I can clone a project,
 update local branches and sync forks from the same list. When reviews pile up, I can select several pull
-requests and [approve or merge them in a batch](docs/features.md#bulk-changes). Within one repository,
-I can also add labels to several pull requests at once.
+requests and [approve, merge or label them in a batch](docs/features.md#bulk-changes), from the
+dashboard, a repository or the results of a [search](docs/features.md#search) across GitHub.
 
 I can give an agent its own Git worktree and keep reviewing another pull request.
 When the agent needs me, I can jump straight back to its session. I use [Herdr](https://herdr.dev), a terminal
@@ -91,7 +91,7 @@ or explore the [demo repository](https://github.com/jonesbusy/demo-luna) with `g
 | Review a pull request | `v` diff, `c` on a line to comment, `w` to write a review |
 | Follow a link | `J` for related items, GitHub Actions runs, files and commit diffs, `@` for the author |
 | Open the repository overview | `g` on a dashboard, Search, inbox, feed or Agents row, or in a code search preview |
-| Search GitHub | `Tab` to Search, `/` to type, `c` for code; `g` on a repository searches its code |
+| Search GitHub | `Tab` to Search, `/` to type, `space` or `Ctrl+A` to mark results for a bulk change, `c` for code; `g` on a repository searches its code |
 | Work with agents | `:` ask, `;` see sessions, `Y` on the overview to see worktrees |
 | Find a shortcut or quit | `?` then `/` to search help, `q` to quit |
 

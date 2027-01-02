@@ -325,6 +325,16 @@ public record AppState(
         return screen == Screen.SEARCH && home != Screen.SEARCH && open != null;
     }
 
+    /**
+     * Whether Esc on the search acts on the marks, the proposal or the note before anything else. A summary with no
+     * failure does not hold the way back to a repository.
+     */
+    boolean searchHoldsEscape() {
+        return !search.code().shown()
+                && !search.draft().typing()
+                && (searchLeaves() ? search.bulk().holdsEscape() : search.bulk().escapable());
+    }
+
     /** Whether Esc on the search leaves for the repository, rather than give up an edit of the query sent. */
     boolean searchLeaves() {
         return searchOverRepository()
@@ -439,7 +449,7 @@ public record AppState(
         return held;
     }
 
-    /** The bulk label picker over the dashboard or a repository's pull requests or issues tab, while it takes the keys. */
+    /** The bulk label picker over the dashboard, the search or a repository's pull requests or issues tab, while it takes the keys. */
     public Optional<BulkLabels> bulkLabels() {
         return switch (screen) {
             case DASHBOARD -> dashboard.bulk().shownLabels();
@@ -447,7 +457,9 @@ public record AppState(
                 open == null || !open.work().onItemList() || open.work().detailOpen()
                         ? Optional.empty()
                         : open.work().bulk().shownLabels();
-            case SEARCH, INBOX, FEED, PICKER, PROFILE, AGENTS -> Optional.empty();
+            case SEARCH ->
+                search.code().shown() ? Optional.empty() : search.bulk().shownLabels();
+            case INBOX, FEED, PICKER, PROFILE, AGENTS -> Optional.empty();
         };
     }
 

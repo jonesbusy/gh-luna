@@ -134,7 +134,7 @@
   parent or on the blocked issue. A security alert is dismissed or reopened (`SecurityClient.dismiss` and `reopen`, below): `PATCH`
   on a Dependabot, code scanning or secret scanning alert, never on an advisory.
   Each is
-  reached only after the user confirms it on a screen. The dashboard's bulk change calls the same endpoints,
+  reached only after the user confirms it on a screen. The bulk change of the dashboard, the search and the repository tabs calls the same endpoints,
   once per marked item, after its confirmation popup. Clone, branch update, branch switch, checking out a pull request, reset, and creating and pushing a tag in a clone are local `git` commands,
   not API writes. Without a clone, a tag is made on GitHub (`BranchClient.createTag`): `POST .../git/refs` with
   `refs/tags/<name>` for a lightweight one, or `POST .../git/tags` (no `tagger`: GitHub signs it with the token's

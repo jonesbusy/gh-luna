@@ -1,5 +1,6 @@
 package io.github.jonesbusy.ghluna.tui;
 
+import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.ReviewDecision;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.repo.RepoRef;
@@ -13,8 +14,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * The start page outside a clone: the signed-in user's pull requests, the pull requests waiting for their review, the
@@ -75,17 +78,16 @@ public record Dashboard(
 
         /**
          * A change waiting for Enter, and the items it names: the marked ones, or the one under the cursor. For a label
-         * change, {@code labels} is what each item ends with; for an assignee change, the logins each one ends with.
+         * or an assignee change, {@code names} is what the items gain and lose.
          */
-        public record Proposal(PullOperation operation, List<WorkItem> items, List<String> labels) {
+        public record Proposal(PullOperation operation, List<WorkItem> items, BulkLabels.Change names) {
 
             public Proposal {
                 items = List.copyOf(items);
-                labels = List.copyOf(labels);
             }
 
             public Proposal(PullOperation operation, List<WorkItem> items) {
-                this(operation, items, List.of());
+                this(operation, items, BulkLabels.Change.NONE);
             }
         }
 
@@ -130,7 +132,7 @@ public record Dashboard(
             Optional<Proposal> left = proposed.map(proposal -> new Proposal(
                             proposal.operation(),
                             proposal.items().stream().filter(keep).toList(),
-                            proposal.labels()))
+                            proposal.names()))
                     .filter(proposal -> !proposal.items().isEmpty());
             return new Bulk(
                     next, left, running, note, left.isPresent() || proposed.isEmpty() ? labels : Optional.empty());
@@ -145,16 +147,35 @@ public record Dashboard(
             return new Bulk(next, Optional.empty(), running, Optional.empty(), Optional.empty());
         }
 
+        /** Marks every item {@code shown}, or unmarks them when all are marked; the marks on other items stay. */
+        Bulk toggledAll(List<WorkItem> shown) {
+            List<WorkItem> missing =
+                    shown.stream().filter(item -> !isMarked(item)).toList();
+            List<WorkItem> next = new ArrayList<>(marked);
+            if (missing.isEmpty()) {
+                Set<ItemRef> refs = shown.stream().map(ItemRef::of).collect(Collectors.toSet());
+                next.removeIf(item -> refs.contains(ItemRef.of(item)));
+            } else {
+                next.addAll(missing);
+            }
+            return new Bulk(next, Optional.empty(), running, Optional.empty(), Optional.empty());
+        }
+
+        /** No marks and nothing proposed, for a list that starts over. A change still running reports all the same. */
+        Bulk dropped() {
+            return new Bulk(List.of(), Optional.empty(), running, Optional.empty());
+        }
+
         public Bulk proposing(PullOperation operation, List<WorkItem> items) {
             return new Bulk(
                     marked, Optional.of(new Proposal(operation, items)), running, Optional.empty(), Optional.empty());
         }
 
         /** A label or assignee change chosen in its picker, which waits behind the confirmation as above. */
-        public Bulk proposingLabels(Picking picking, List<WorkItem> items, List<String> target) {
+        public Bulk proposingLabels(Picking picking, List<WorkItem> items, BulkLabels.Change change) {
             return new Bulk(
                     marked,
-                    Optional.of(new Proposal(picking.operation(), items, target)),
+                    Optional.of(new Proposal(picking.operation(), items, change)),
                     running,
                     Optional.empty(),
                     labels);
@@ -555,7 +576,7 @@ public record Dashboard(
                 focus,
                 Collections.nCopies(groups, 0),
                 chosen,
-                new Bulk(List.of(), Optional.empty(), bulk.running(), Optional.empty()),
+                bulk.dropped(),
                 filters,
                 progress,
                 context.withOwner(owner));

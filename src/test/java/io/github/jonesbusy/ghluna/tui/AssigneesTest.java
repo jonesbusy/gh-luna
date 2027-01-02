@@ -179,15 +179,14 @@ class AssigneesTest {
 
     @Test
     void theBulkPickerTicksWhoEveryItemHasAndCountsTheOthers() {
-        BulkLabels picker =
-                BulkLabels.loading(Picking.ASSIGNEES, 1, GH_LUNA, List.of(item(1, "bob", "carol"), item(2, "bob")));
+        BulkLabels picker = BulkLabels.loading(Picking.ASSIGNEES, 1, List.of(item(1, "bob", "carol"), item(2, "bob")));
 
         assertEquals(Set.of("bob"), picker.chosen());
         assertEquals(1, picker.count("carol"));
         assertEquals(
                 "add alice to 2, remove carol from 1",
-                BulkLabels.summary(
-                        Picking.ASSIGNEES, List.of(item(1, "bob", "carol"), item(2, "bob")), List.of("alice", "bob")));
+                new BulkLabels.Change(List.of("alice"), List.of("carol"))
+                        .summary(Picking.ASSIGNEES, List.of(item(1, "bob", "carol"), item(2, "bob"))));
     }
 
     @Test
@@ -205,7 +204,7 @@ class AssigneesTest {
         Dashboard.Bulk.Proposal proposal =
                 model.state().dashboard().bulk().proposed().orElseThrow();
         assertEquals(PullOperation.REASSIGN, proposal.operation());
-        assertEquals(List.of("bob"), proposal.labels());
+        assertEquals(List.of("bob"), proposal.names().add());
         assertEquals(List.of(8), proposal.items().stream().map(WorkItem::number).toList());
 
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
@@ -215,7 +214,7 @@ class AssigneesTest {
                         run.requestId(),
                         PullOperation.REASSIGN,
                         List.of(new BulkResult.Outcome(GH_LUNA, 8, true, "Changed the assignees of #8"))),
-                run.labels());
+                run.names());
 
         List<WorkItem> rows = model.state().dashboard().rows(Dashboard.Group.MINE);
         assertTrue(rows.stream().allMatch(row -> row.assignees().equals(List.of("bob"))));
@@ -234,8 +233,8 @@ class AssigneesTest {
         model.update(Command.MARK);
         model.update(Command.OPEN);
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
-        assertEquals(List.of("alice"), run.labels());
-        assertEquals("add alice to 2", BulkLabels.summary(Picking.ASSIGNEES, picker.items(), run.labels()));
+        assertEquals(List.of("alice"), run.names().add());
+        assertEquals("add alice to 2", run.names().summary(Picking.ASSIGNEES, picker.items()));
 
         model.onBulkDone(
                 new BulkResult(
@@ -244,7 +243,7 @@ class AssigneesTest {
                         List.of(
                                 new BulkResult.Outcome(GH_LUNA, 7, true, "Changed #7"),
                                 new BulkResult.Outcome(GH_LUNA, 8, true, "Changed #8"))),
-                run.labels());
+                run.names());
         List<WorkItem> rows = model.state().dashboard().rows(Dashboard.Group.MINE);
         for (WorkItem row : rows) {
             assertTrue(row.assigned("alice"));

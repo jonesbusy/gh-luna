@@ -99,6 +99,14 @@ On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and
 A refresh keeps the results and the cursor until the answer comes. A change you make to a result, such as closing,
 labelling or merging it, shows in the list at once, even when the query no longer matches it.
 
+`space` marks a result and `Ctrl+A` every result loaded, or unmarks them when all are marked. The dashboard's keys then
+change them together: `l` labels, `a` approve, `m` merge, `x` close, `t` draft or ready, `i` and `u` assign, `I`
+assignees and `A` withdraw a review (see [Bulk changes](#bulk-changes)). For example, search
+`is:issue is:open author:renovate[bot] org:octocat`, then press `Ctrl+A` and `l` to label them all. GitHub gives 100
+results at a time: the title counts them (`100 of 412`), and the last row loads more. Another query drops the marks, and
+a refresh those of the results that are gone. `Esc` cancels a proposal, then drops the marks, before it clears the
+results. A code search has no marks.
+
 Press `g` on a search result to open its repository overview. The same key works on the dashboard, in the inbox,
 on the feed and on the Agents screen. `Esc` returns to the list.
 
@@ -1514,8 +1522,8 @@ inbox, agents, repository list, pull requests and issues tabs), an `*` before th
 popup (branches, tags, worktrees, security alerts), `[x]` when marked and `[ ]` when not. In those popups the boxes appear
 with the first mark, and a row that cannot be marked has none.
 
-Mark items with `space` on the dashboard or on a repository's pull requests and issues tabs. Each tab acts on its own
-marks.
+Mark items with `space` on the dashboard, on the results of a [search](#search), or on a repository's pull requests and
+issues tabs. Each screen and tab acts on its own marks.
 
 - **Approve, withdraw your review, merge and close pull requests:** each one is read again and checked before its change, five at a time.
   A bulk merge is never an admin merge; each merges with a merge commit where its repository allows one, otherwise
@@ -1528,19 +1536,24 @@ marks.
 - **Reopen:** `x` reopens the marked items when every one is closed without a merge (show them with `c` on the pull
   requests or issues tab), and closes them otherwise. Each is read again first, so one already open or merged is
   reported instead.
-- **Labels:** `l` opens the label picker for the marked items, all of one repository. The labels every item has start
-  ticked, and a label only some have shows how many (`2/5`). Each item then ends with exactly the ticked labels, sent
-  as adds and removes per item, so a label added on GitHub since the list was read stays.
+- **Labels:** `l` opens the label picker for the marked items. The labels every item has start ticked, and a
+  label only some have shows how many (`2/5`). `space` ticks a label, to give it to every item (`+`), or unticks it, to
+  take it off those that have it (`-`). One only some items have goes back to being left alone with a third `space`.
+  Labels you do not touch stay as they are on each item.
+- **Labels across repositories:** when the marked items are of several repositories, the picker lists only the labels
+  all of them have. For a label one of them lacks, open `l` on one item of that repository, mark nothing else, and the
+  labels of that repository show; on the item's own screen, `l` then `/` creates one.
 - **Assignees:** `I` opens the assignee picker for the marked items, all of one repository, and works as the label
-  picker does. Each item gets the ticked users. Existing Copilot cloud assignments stay on their original issues.
-- **The dashboard follows:** a change made from the dashboard, a repository tab, or a pull request or issue screen shows
+  picker does. Existing Copilot cloud assignments stay on their original issues.
+- **The dashboard follows:** a change made from the dashboard, the search, a repository tab, or a pull request or issue screen shows
   on the dashboard at once. A merged or closed item leaves it, an assigned one moves to the assigned tile, an approved
   pull request moves to the reviewed tile, and new labels, titles and draft states show on its row. GitHub's search
   takes a while to see a change, so `r` can briefly show the old rows again.
 - **Marks after a change:** once a change ends, the items it succeeded on are unmarked. A failed one stays marked, so
   the same key tries again on just those. Cancelling a proposal with `Esc` keeps the marks.
 - **The summary:** the line above the list counts what a change did once it ends. It stays until `Esc` or until you
-  leave the screen (open an item, switch tab, or go to another screen). On a repository tab, `Esc` leaves at once when
+  leave the screen (open an item, switch tab, or go to another screen). On Search, one with no failure also goes when
+  the cursor moves. On a repository tab, `Esc` leaves at once when
   nothing failed and nothing is marked. A change still running when you leave reports
   there when you come back.
 

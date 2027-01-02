@@ -896,6 +896,7 @@ public final class GhLunaApp extends ToolkitApp {
             case AppModel.Effect.LoadLocalCommitDiff load ->
                 background("gh-luna-local-commit", () -> loadLocalCommitDiff(load));
             case AppModel.Effect.LoadLabels load -> background("gh-luna-labels", () -> loadLabels(load));
+            case AppModel.Effect.LoadCommonLabels load -> background("gh-luna-labels", () -> loadCommonLabels(load));
             case AppModel.Effect.LoadStacks load -> background("gh-luna-stacks", () -> loadStacks(load));
             case AppModel.Effect.LoadStack load -> background("gh-luna-stack", () -> loadStack(load));
             case AppModel.Effect.MergeStack merge -> background("gh-luna-merge-stack", () -> mergeStack(merge));
@@ -2401,6 +2402,29 @@ public final class GhLunaApp extends ToolkitApp {
                 () -> labels.labels(load.repo()),
                 labels -> model.onLabels(load.requestId(), labels.names(), labels.colors()),
                 message -> model.onLabelsFailure(load.requestId(), message));
+    }
+
+    /** The labels every repository has. One that cannot be read fails them all: what it has in common is unknown. */
+    private void loadCommonLabels(AppModel.Effect.LoadCommonLabels load) {
+        record Read(Optional<LabelClient.RepoLabels> labels, String failure) {}
+        List<Read> reads = throttledAll(load.repos(), BULK_PARALLELISM, repo -> {
+            try {
+                return new Read(Optional.of(labels.labels(repo)), "");
+            } catch (IOException | RuntimeException failure) {
+                return new Read(Optional.empty(), repo.fullName() + ": " + messageOf(failure));
+            }
+        });
+        Optional<Read> failed =
+                reads.stream().filter(read -> read.labels().isEmpty()).findFirst();
+        if (failed.isPresent()) {
+            post(() -> model.onLabelsFailure(load.requestId(), failed.get().failure()));
+            return;
+        }
+        List<LabelClient.RepoLabels> all =
+                reads.stream().map(read -> read.labels().orElseThrow()).toList();
+        List<String> common = BulkLabels.common(
+                all.stream().map(LabelClient.RepoLabels::names).toList());
+        post(() -> model.onLabels(load.requestId(), common, all.getFirst().colors()));
     }
 
     private void countLabelUses(AppModel.Effect.CountLabelUses count) {
@@ -3989,22 +4013,23 @@ public final class GhLunaApp extends ToolkitApp {
                         .map(item -> bulkOutcome(run.operation(), item))
                         .toList()
                 : throttledAll(run.items(), BULK_PARALLELISM, item -> switch (run.operation()) {
-                    case RELABEL -> relabelOutcome(item, run.labels());
-                    case REASSIGN -> reassignOutcome(item, run.labels());
+                    case RELABEL -> relabelOutcome(item, run.names());
+                    case REASSIGN -> reassignOutcome(item, run.names());
                     default -> bulkOutcome(run.operation(), item);
                 });
         BulkResult done =
                 new BulkResult(run.requestId(), run.operation(), outcomes, Dashboard.Bulk.noun(run.items()) + "s");
-        post(() -> run(model.onBulkDone(done, run.labels())));
+        post(() -> run(model.onBulkDone(done, run.names())));
     }
 
     /**
-     * Gives the item the chosen labels: adds the ones it lacks and removes the others it has, as the list showed them.
-     * A label added on GitHub since the list was read stays.
+     * Adds the labels chosen that the item lacks and removes those taken off that it has, as the list showed them. Any
+     * other label stays.
      */
-    private BulkResult.Outcome relabelOutcome(WorkItem item, List<String> labels) {
+    private BulkResult.Outcome relabelOutcome(WorkItem item, BulkLabels.Change names) {
         try {
-            pulls.relabel(item.repo(), item.number(), BulkLabels.added(item, labels), BulkLabels.removed(item, labels));
+            pulls.relabel(
+                    item.repo(), item.number(), names.added(Picking.LABELS, item), names.removed(Picking.LABELS, item));
             return done(item, "Changed the labels of #" + item.number());
         } catch (IOException | RuntimeException failure) {
             return refused(item, PullOperation.RELABEL.label() + " failed: " + messageOf(failure));
@@ -4012,16 +4037,16 @@ public final class GhLunaApp extends ToolkitApp {
     }
 
     /**
-     * Gives the item the chosen assignees: adds the logins it lacks and removes the others it has, as the list showed
-     * them. An assignee added on GitHub since the list was read stays.
+     * Adds the logins chosen that the item lacks and removes those taken off that it has, as the list showed them. Any
+     * other assignee stays.
      */
-    private BulkResult.Outcome reassignOutcome(WorkItem item, List<String> logins) {
+    private BulkResult.Outcome reassignOutcome(WorkItem item, BulkLabels.Change names) {
         try {
             pulls.reassign(
                     item.repo(),
                     item.number(),
-                    BulkLabels.added(Picking.ASSIGNEES, item, logins),
-                    BulkLabels.removed(Picking.ASSIGNEES, item, logins));
+                    names.added(Picking.ASSIGNEES, item),
+                    names.removed(Picking.ASSIGNEES, item));
             return done(item, "Changed the assignees of #" + item.number());
         } catch (IOException | RuntimeException failure) {
             return refused(item, PullOperation.REASSIGN.label() + " failed: " + messageOf(failure));

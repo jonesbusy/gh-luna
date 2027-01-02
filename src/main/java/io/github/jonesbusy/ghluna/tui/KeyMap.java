@@ -1252,6 +1252,26 @@ public final class KeyMap {
         return List.copyOf(keys);
     }
 
+    /** The keys that change the results of a search: on the marked ones, or the one under the cursor. */
+    static List<Hint> searchChangeHints(boolean marked) {
+        List<Hint> hints = new ArrayList<>();
+        hints.add(new Hint("space", "mark"));
+        if (marked) {
+            hints.add(new Hint("l", "labels"));
+            hints.add(new Hint("a", "approve"));
+            hints.add(new Hint("m", "merge"));
+            hints.add(new Hint("ctrl+a", "mark all"));
+        } else {
+            hints.add(new Hint("ctrl+a", "mark all"));
+            hints.add(new Hint("l", "labels"));
+            hints.add(new Hint("a", "approve"));
+            hints.add(new Hint("m", "merge"));
+        }
+        hints.add(new Hint("x", "close"));
+        hints.add(new Hint("i", "assign me"));
+        return List.copyOf(hints);
+    }
+
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
      * proposed on the marked items. a, m, x, i and u act on the marked items, or on the one under the cursor: a and m come
@@ -2701,7 +2721,7 @@ public final class KeyMap {
                     "Inbox and feed",
                     List.of(
                             new Hint("e I M W *", "Inbox: done, read, unsubscribe; watch, star"),
-                            new Hint("ctrl+a", "Inbox: mark or unmark every thread shown"),
+                            new Hint("ctrl+a", "Inbox, Search: mark or unmark every row"),
                             new Hint("c A", "Feed: choose a source; overview: its feed"))));
 
     /** The number of shortcuts in {@code sections}. */
@@ -2833,7 +2853,8 @@ public final class KeyMap {
         if (event.isKey(KeyCode.DELETE)) {
             return Command.DELETE;
         }
-        // Ctrl+A marks every row that can be marked: the branch picker, the inbox and others; the rest ignore it
+        // Ctrl+A marks every row that can be marked: the branch picker, the inbox, the search and others; the rest
+        // ignore it
         if (event.hasCtrl() && !event.hasAlt() && event.isCharIgnoreCase('a')) {
             return Command.MARK_ALL;
         }
