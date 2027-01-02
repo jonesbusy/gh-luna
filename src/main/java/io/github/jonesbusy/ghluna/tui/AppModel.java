@@ -369,6 +369,14 @@ public final class AppModel {
         /** The repository's labels for the label picker, reported through {@link #onLabels}. Read-only. */
         record LoadLabels(long requestId, RepoRef repo) implements Effect {}
 
+        /** The labels every one of {@code repos} has, reported as {@link LoadLabels} is. Read-only. */
+        record LoadCommonLabels(long requestId, List<RepoRef> repos) implements Effect {
+
+            public LoadCommonLabels {
+                repos = List.copyOf(repos);
+            }
+        }
+
         /** The stacks of the repository, for the stacks popup: {@link #onStacks}. Read-only. */
         record LoadStacks(long requestId, RepoRef repo) implements Effect {}
 
@@ -1124,12 +1132,11 @@ public final class AppModel {
          * Runs a confirmed change on each item: the marked ones, or the one under the cursor. Reported through
          * {@link #onBulkDone}.
          */
-        record RunBulk(long requestId, PullOperation operation, List<WorkItem> items, List<String> labels)
+        record RunBulk(long requestId, PullOperation operation, List<WorkItem> items, BulkLabels.Change names)
                 implements Effect {
 
             public RunBulk {
                 items = List.copyOf(items);
-                labels = List.copyOf(labels);
             }
         }
 
@@ -3188,7 +3195,7 @@ public final class AppModel {
                     yield proposeList(ListPlan.Key.DELETE);
                 }
                 if (state.screen() == Screen.DASHBOARD) {
-                    yield proposeDashboardClose();
+                    yield proposeClose();
                 }
                 // x on the actions tab cancels the run under the cursor
                 if (onActions()) {
@@ -6684,7 +6691,7 @@ public final class AppModel {
         updateBulkLabels(requestId, picker -> picker.withFailure("Cannot read the labels: " + message));
     }
 
-    /** The answer goes to the bulk label picker that asked, on the dashboard or on a repository tab. */
+    /** The answer goes to the bulk label picker that asked, on the dashboard, the search or a repository tab. */
     private void updateBulkLabels(long requestId, UnaryOperator<BulkLabels> change) {
         Dashboard dashboard = state.dashboard();
         dashboard
@@ -6693,6 +6700,12 @@ public final class AppModel {
                 .filter(picker -> picker.requestId() == requestId)
                 .ifPresent(picker -> setDashboard(
                         dashboard.withBulk(dashboard.bulk().withLabels(Optional.of(change.apply(picker))))));
+        GlobalSearch search = state.search();
+        search.bulk()
+                .labels()
+                .filter(picker -> picker.requestId() == requestId)
+                .ifPresent(picker -> state =
+                        state.withSearch(search.withBulk(search.bulk().withLabels(Optional.of(change.apply(picker))))));
         if (state.open() == null) {
             return;
         }
@@ -8760,21 +8773,8 @@ public final class AppModel {
             pickedRepository().ifPresent(entry -> setPicker(picker.toggled(entry.repo())));
             return Effect.NONE;
         }
-        if (state.screen() == Screen.DASHBOARD) {
-            Dashboard dashboard = state.dashboard();
-            dashboard
-                    .selected()
-                    .ifPresent(row ->
-                            setDashboard(dashboard.withBulk(dashboard.bulk().toggled(row.item()))));
-            return Effect.NONE;
-        }
-        if (repoPullList() || repoIssueList()) {
-            OpenRepo open = state.open();
-            RepoWork work = open.work();
-            work.pane()
-                    .flatMap(Pane::selected)
-                    .ifPresent(item ->
-                            setOpen(open.withWork(work.withBulk(work.bulk().toggled(item)))));
+        if (onItemList()) {
+            listSelected().ifPresent(item -> setListBulk(listBulk().toggled(item)));
         }
         return Effect.NONE;
     }
@@ -8784,10 +8784,9 @@ public final class AppModel {
      * round. A proposal that names no issue has no reason to change, so x proposes the close afresh as before.
      */
     private boolean switchCloseReason() {
-        if (state.screen() == Screen.DASHBOARD) {
-            Dashboard dashboard = state.dashboard();
-            Optional<Dashboard.Bulk> next = switchedReason(dashboard.bulk());
-            next.ifPresent(bulk -> setDashboard(dashboard.withBulk(bulk)));
+        if (onHomeItemList()) {
+            Optional<Dashboard.Bulk> next = switchedReason(listBulk());
+            next.ifPresent(this::setListBulk);
             return next.isPresent();
         }
         if (state.screen() != Screen.REPOSITORY) {
@@ -8914,24 +8913,19 @@ public final class AppModel {
     }
 
     /**
-     * x on the dashboard: closes the marked pull requests and issues, or the item under the cursor when nothing is
+     * x on the dashboard or the search: closes the marked pull requests and issues, or the item under the cursor when nothing is
      * marked. A pull request closes without merging, an issue as completed, or as not planned after x again.
      */
-    private Effect proposeDashboardClose() {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+    private Effect proposeClose() {
+        Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(closeOrReopen(bulk.marked()), bulk.marked());
         }
-        Optional<Dashboard.Row> row = dashboard.selected();
-        if (row.isEmpty()) {
-            return refuseBulk("Nothing selected");
-        }
-        return proposeOn(
-                closeOrReopen(List.of(row.get().item())), List.of(row.get().item()));
+        List<WorkItem> item = listSelected().stream().toList();
+        return item.isEmpty() ? refuseBulk("Nothing selected") : proposeOn(closeOrReopen(item), item);
     }
 
     private boolean repoPullList() {
@@ -8941,16 +8935,16 @@ public final class AppModel {
     }
 
     /**
-     * a, m or A on the dashboard: proposes the change on every marked pull request, or on the one under the cursor when
+     * a, m or A on the dashboard or the search: proposes the change on every marked pull request, or on the one under the cursor when
      * nothing is marked, for Enter to confirm.
      */
     private Effect proposeBulk(PullOperation operation) {
-        Dashboard.Bulk bulk = state.dashboard().bulk();
+        Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (bulk.marked().isEmpty()) {
-            Optional<WorkItem> item = state.dashboard().selected().map(Dashboard.Row::item);
+            Optional<WorkItem> item = listSelected();
             if (item.isEmpty()) {
                 return refuseBulk("Nothing selected");
             }
@@ -8964,23 +8958,22 @@ public final class AppModel {
     }
 
     /**
-     * A on the dashboard: withdraws the user's approval or change request on the marked pull requests, or on the one
+     * A on the dashboard or the search: withdraws the user's approval or change request on the marked pull requests, or on the one
      * under the cursor when nothing is marked. Enter confirms.
      */
     private Effect proposeWithdrawReview() {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+        Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeBulk(PullOperation.WITHDRAW_REVIEW);
         }
-        Optional<Dashboard.Row> row = dashboard.selected();
-        if (row.isEmpty()) {
+        Optional<WorkItem> selected = listSelected();
+        if (selected.isEmpty()) {
             return refuseBulk("Nothing selected");
         }
-        WorkItem item = row.get().item();
+        WorkItem item = selected.get();
         if (item.kind() != WorkItem.Kind.PULL_REQUEST) {
             return refuseBulk("#" + item.number() + " is an issue: only a pull request has a review");
         }
@@ -8988,25 +8981,31 @@ public final class AppModel {
     }
 
     /**
-     * i or u on the dashboard: assigns or unassigns the signed-in user on the marked items, or on the one under the cursor
+     * i or u on the dashboard or the search: assigns or unassigns the signed-in user on the marked items, or on the one under the cursor
      * when nothing is marked. Pull requests and issues alike. Enter confirms.
      */
     private Effect proposeAssignment(PullOperation operation) {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+        Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
             return refuseBulk(WAIT);
         }
         if (!bulk.marked().isEmpty()) {
             return proposeOn(operation, bulk.marked());
         }
-        Optional<Dashboard.Row> row = dashboard.selected();
-        if (row.isEmpty()) {
+        Optional<WorkItem> selected = listSelected();
+        if (selected.isEmpty()) {
             return refuseBulk("Nothing selected");
         }
-        WorkItem item = row.get().item();
-        boolean assigned = dashboard.contains(Dashboard.Group.ASSIGNED, item);
-        boolean known = dashboard.items(Dashboard.Group.ASSIGNED) instanceof Items.Ready;
+        WorkItem item = selected.get();
+        // A search result says who is assigned; on the dashboard, its tile does
+        boolean onDashboard = state.screen() == Screen.DASHBOARD;
+        Dashboard dashboard = state.dashboard();
+        Optional<String> login = state.picker().login();
+        boolean assigned = onDashboard
+                ? dashboard.contains(Dashboard.Group.ASSIGNED, item)
+                : login.filter(item::assigned).isPresent();
+        boolean known =
+                onDashboard ? dashboard.items(Dashboard.Group.ASSIGNED) instanceof Items.Ready : login.isPresent();
         if (operation == PullOperation.ASSIGN && assigned) {
             return refuseBulk("#" + item.number() + " is already assigned to you");
         }
@@ -9017,32 +9016,43 @@ public final class AppModel {
     }
 
     private Effect proposeOn(PullOperation operation, List<WorkItem> items) {
-        Dashboard dashboard = state.dashboard();
-        setDashboard(dashboard.withBulk(dashboard.bulk().proposing(operation, items)));
-        return Effect.NONE;
+        return setListBulk(listBulk().proposing(operation, items));
     }
 
     private Effect refuseBulk(String reason) {
-        Dashboard dashboard = state.dashboard();
-        setDashboard(dashboard.withBulk(dashboard.bulk().withNote(Optional.of(Note.refused(reason)))));
-        return Effect.NONE;
+        return setListBulk(listBulk().withNote(Optional.of(Note.refused(reason))));
     }
 
     /** Whether the screen is a list of pull requests or issues that bulk changes act on. */
     private boolean onItemList() {
-        return state.screen() == Screen.DASHBOARD || repoPullList() || repoIssueList();
+        return onHomeItemList() || repoPullList() || repoIssueList();
     }
 
-    /** The marks and the change of the list on screen: the dashboard's, or the repository tab's. */
-    private Dashboard.Bulk listBulk() {
+    /** The lists of every repository that bulk changes act on: the dashboard, and the search but for code. */
+    private boolean onHomeItemList() {
         return state.screen() == Screen.DASHBOARD
-                ? state.dashboard().bulk()
-                : state.open().work().bulk();
+                || state.screen() == Screen.SEARCH && !state.search().code().shown();
+    }
+
+    /** The marks and the change of the list on screen: the dashboard's, the search's or the repository tab's. */
+    private Dashboard.Bulk listBulk() {
+        return switch (state.screen()) {
+            case DASHBOARD -> state.dashboard().bulk();
+            case SEARCH -> state.search().bulk();
+            default -> state.open().work().bulk();
+        };
+    }
+
+    /** The marks a change on the list on screen acts on. */
+    private List<WorkItem> listMarks() {
+        return onHomeItemList() ? listBulk().marked() : repoMarks();
     }
 
     private Effect setListBulk(Dashboard.Bulk bulk) {
         if (state.screen() == Screen.DASHBOARD) {
             setDashboard(state.dashboard().withBulk(bulk));
+        } else if (state.screen() == Screen.SEARCH) {
+            state = state.withSearch(state.search().withBulk(bulk));
         } else {
             OpenRepo open = state.open();
             setOpen(open.withWork(open.work().withBulk(bulk)));
@@ -9051,16 +9061,16 @@ public final class AppModel {
     }
 
     /**
-     * l or I on the dashboard or a repository tab: the label or assignee picker for the marked items, or the one under
-     * the cursor when nothing is marked. The items must be of one repository, since each has its own labels and users.
+     * l or I on the dashboard, the search or a repository tab: the label or assignee picker for the marked items, or the
+     * one under the cursor when nothing is marked. Labels of several repositories are those all of them have; assignees
+     * are of one repository, since each has its own users.
      */
     private Effect openBulkLabels(Picking picking) {
-        boolean dashboard = state.screen() == Screen.DASHBOARD;
         Dashboard.Bulk bulk = listBulk();
         if (bulk.running().isPresent()) {
             return setListBulk(bulk.withNote(Optional.of(Note.refused(WAIT))));
         }
-        List<WorkItem> items = dashboard ? bulk.marked() : repoMarks();
+        List<WorkItem> items = listMarks();
         if (items.isEmpty()) {
             Optional<WorkItem> selected = listSelected();
             if (selected.isEmpty()) {
@@ -9068,28 +9078,34 @@ public final class AppModel {
             }
             items = List.of(selected.get());
         }
-        RepoRef repo = items.getFirst().repo();
-        if (items.stream().anyMatch(item -> !item.repo().equals(repo))) {
-            String what = picking == Picking.LABELS ? "Labels" : "Assignees";
+        List<RepoRef> repos = BulkLabels.repos(items);
+        if (repos.size() > 1 && picking != Picking.LABELS) {
             return setListBulk(bulk.withNote(Optional.of(
-                    Note.refused(what + " change in one repository at a time: mark items of one repository"))));
+                    Note.refused("Assignees change in one repository at a time: mark items of one repository"))));
         }
         long id = nextId();
         setListBulk(new Dashboard.Bulk(
                         bulk.marked(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty())
-                .withLabels(Optional.of(BulkLabels.loading(picking, id, repo, items))));
-        return picking == Picking.LABELS ? new Effect.LoadLabels(id, repo) : new Effect.LoadAssignees(id, repo);
+                .withLabels(Optional.of(BulkLabels.loading(picking, id, items))));
+        if (repos.size() > 1) {
+            return new Effect.LoadCommonLabels(id, repos);
+        }
+        return picking == Picking.LABELS
+                ? new Effect.LoadLabels(id, repos.getFirst())
+                : new Effect.LoadAssignees(id, repos.getFirst());
     }
 
-    /** The item under the cursor of the list on screen: the dashboard's focused tile, or the repository tab. */
+    /** The item under the cursor of the list on screen: the dashboard's focused tile, the search or the repository tab. */
     private Optional<WorkItem> listSelected() {
-        return state.screen() == Screen.DASHBOARD
-                ? state.dashboard().selected().map(Dashboard.Row::item)
-                : state.open().work().pane().flatMap(Pane::selected);
+        return switch (state.screen()) {
+            case DASHBOARD -> state.dashboard().selected().map(Dashboard.Row::item);
+            case SEARCH -> state.search().selected();
+            default -> state.open().work().pane().flatMap(Pane::selected);
+        };
     }
 
     /**
-     * t on the dashboard or the pull requests tab: marks drafts ready for review, or converts pull requests to drafts.
+     * t on the dashboard, the search or the pull requests tab: marks drafts ready for review, or converts pull requests to drafts.
      * It acts on the marked pull requests, or on the one under the cursor when nothing is marked. One proposal makes one
      * change, so the marks must be all drafts or all ready.
      */
@@ -9098,7 +9114,7 @@ public final class AppModel {
         if (bulk.running().isPresent()) {
             return setListBulk(bulk.withNote(Optional.of(Note.refused(WAIT))));
         }
-        List<WorkItem> items = state.screen() == Screen.DASHBOARD ? bulk.marked() : repoMarks();
+        List<WorkItem> items = listMarks();
         if (items.isEmpty()) {
             Optional<WorkItem> selected = listSelected();
             if (selected.isEmpty()) {
@@ -9141,7 +9157,7 @@ public final class AppModel {
     }
 
     /**
-     * The bulk label picker takes the keys while it is open. Enter proposes giving every item the ticked labels, which a
+     * The bulk label picker takes the keys while it is open. Enter proposes the labels ticked and taken off, which a
      * second Enter confirms; Esc on that proposal comes back here.
      */
     private Effect bulkLabelsCommand(BulkLabels labels, Command command) {
@@ -9167,7 +9183,7 @@ public final class AppModel {
                             .withNote(Optional.of(
                                     Note.refused("The " + labels.picking().plural() + " are unchanged"))));
                 }
-                yield setListBulk(bulk.proposingLabels(labels.picking(), changed, labels.target()));
+                yield setListBulk(bulk.proposingLabels(labels.picking(), changed, labels.change()));
             }
             default -> Effect.NONE;
         };
@@ -9267,16 +9283,15 @@ public final class AppModel {
         Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
         long id = nextId();
         setOpen(open.withWork(work.withBulk(bulk.started(id, proposal))));
-        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.labels());
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.names());
     }
 
     private Effect confirmBulk() {
-        Dashboard dashboard = state.dashboard();
-        Dashboard.Bulk bulk = dashboard.bulk();
+        Dashboard.Bulk bulk = listBulk();
         Dashboard.Bulk.Proposal proposal = bulk.proposed().orElseThrow();
         long id = nextId();
-        setDashboard(dashboard.withBulk(bulk.started(id, proposal)));
-        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.labels());
+        setListBulk(bulk.started(id, proposal));
+        return new Effect.RunBulk(id, proposal.operation(), proposal.items(), proposal.names());
     }
 
     /**
@@ -9286,35 +9301,44 @@ public final class AppModel {
      * would put them back.
      */
     public Effect onBulkDone(BulkResult result) {
-        return onBulkDone(result, List.of());
+        return onBulkDone(result, BulkLabels.Change.NONE);
     }
 
     /**
-     * {@code labels} is what a label change gave each item: the lists show it at once, since GitHub's search takes a
+     * {@code names} is what a label or assignee change gave and took off: the lists show it at once, since GitHub's search takes a
      * while to see it.
      */
-    public Effect onBulkDone(BulkResult result, List<String> labels) {
+    public Effect onBulkDone(BulkResult result, BulkLabels.Change names) {
         countAuthorsAgain();
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
-            bulkInSearch(result, labels);
-            return withOpenItem(onDashboardBulkDone(result, labels), result);
+            bulkInSearch(result, names);
+            Effect effect = onHomeBulkDone(result, names);
+            setDashboard(state.dashboard().withBulk(state.dashboard().bulk().finished(result)));
+            return withOpenItem(effect, result);
+        }
+        if (runs(state.search().bulk(), result)) {
+            bulkInSearch(result, names);
+            Effect effect = onHomeBulkDone(result, names);
+            state = state.withSearch(
+                    state.search().withBulk(state.search().bulk().finished(result)));
+            return withOpenItem(effect, result);
         }
         if (state.open() != null && runs(state.open().work().bulk(), result)) {
-            bulkInSearch(result, labels);
-            return withOpenItem(onRepoBulkDone(result, labels), result);
+            bulkInSearch(result, names);
+            return withOpenItem(onRepoBulkDone(result, names), result);
         }
         return Effect.NONE;
     }
 
     /** What a bulk change made of the search results; the assignments go through {@link #showAssignment}. */
-    private void bulkInSearch(BulkResult result, List<String> labels) {
+    private void bulkInSearch(BulkResult result, BulkLabels.Change names) {
         Predicate<WorkItem> changed = item -> result.succeeded(item.repo(), item.number());
         PullOperation operation = result.operation();
         if (operation == PullOperation.RELABEL) {
-            showInSearch(relabelled(result, labels));
+            showInSearch(relabelled(result, names));
         } else if (operation == PullOperation.REASSIGN) {
-            showInSearch(reassigned(result, labels));
+            showInSearch(reassigned(result, names));
         } else if (isDraftChange(operation)) {
             showInSearch(redrafted(result));
         } else if (operation == PullOperation.REOPEN) {
@@ -9341,26 +9365,22 @@ public final class AppModel {
     }
 
     /** Gives each item the label change succeeded on the labels it now has on GitHub. */
-    private static UnaryOperator<WorkItem> relabelled(BulkResult result, List<String> labels) {
+    private static UnaryOperator<WorkItem> relabelled(BulkResult result, BulkLabels.Change names) {
         return item -> {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            return item.withShown(item.title(), item.draft(), labels, item.labelColors());
+            return item.withShown(item.title(), item.draft(), names.applied(Picking.LABELS, item), item.labelColors());
         };
     }
 
     /** Gives each item the assignee change succeeded on the logins it now has on GitHub. */
-    private static UnaryOperator<WorkItem> reassigned(BulkResult result, List<String> logins) {
+    private static UnaryOperator<WorkItem> reassigned(BulkResult result, BulkLabels.Change names) {
         return item -> {
             if (!result.succeeded(item.repo(), item.number())) {
                 return item;
             }
-            List<String> next = new ArrayList<>(logins);
-            item.assignees().stream()
-                    .filter(login -> !Picking.ASSIGNEES.editable(login))
-                    .forEach(next::add);
-            return item.withAssignees(next);
+            return item.withAssignees(names.applied(Picking.ASSIGNEES, item));
         };
     }
 
@@ -9429,16 +9449,16 @@ public final class AppModel {
                 .isPresent();
     }
 
-    private Effect onRepoBulkDone(BulkResult result, List<String> labels) {
+    private Effect onRepoBulkDone(BulkResult result, BulkLabels.Change names) {
         showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
         // The dashboard lists the same items: it follows as it does after a change on the dashboard
         setDashboard(changedOnDashboard(
-                state.dashboard(), result, labels, state.picker().login()));
+                state.dashboard(), result, names, state.picker().login()));
         OpenRepo open = state.open();
         RepoWork work = open.work();
         Dashboard.Bulk finished = work.bulk().finished(result);
         if (result.operation() == PullOperation.RELABEL) {
-            UnaryOperator<WorkItem> change = relabelled(result, labels);
+            UnaryOperator<WorkItem> change = relabelled(result, names);
             setOpen(open.withWork(work.withPanes(
                             work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
                     .withBulk(finished)));
@@ -9449,7 +9469,7 @@ public final class AppModel {
             return Effect.NONE;
         }
         if (result.operation() == PullOperation.REASSIGN) {
-            UnaryOperator<WorkItem> change = reassigned(result, labels);
+            UnaryOperator<WorkItem> change = reassigned(result, names);
             setOpen(open.withWork(work.withPanes(
                             work.pulls().mapped(change, now()), work.issues().mapped(change, now()))
                     .withBulk(finished)));
@@ -9498,11 +9518,11 @@ public final class AppModel {
         showInSearch(shut, item -> item.withState(closedBy(operation)));
     }
 
-    private Effect onDashboardBulkDone(BulkResult result, List<String> labels) {
+    /** A change run from the dashboard or the search: the dashboard and the repository kept open follow it. */
+    private Effect onHomeBulkDone(BulkResult result, BulkLabels.Change names) {
         showAssignment(item -> result.succeeded(item.repo(), item.number()), result.operation());
-        Dashboard changed = changedOnDashboard(
-                state.dashboard(), result, labels, state.picker().login());
-        setDashboard(changed.withBulk(changed.bulk().finished(result)));
+        setDashboard(changedOnDashboard(
+                state.dashboard(), result, names, state.picker().login()));
         // The repository left for the dashboard keeps its lists: they show the change once it is back on screen
         OpenRepo open = state.open();
         if (open == null
@@ -9529,17 +9549,20 @@ public final class AppModel {
      * search read now would bring the old rows back, so the tiles change here instead.
      */
     private Dashboard changedOnDashboard(
-            Dashboard dashboard, BulkResult result, List<String> labels, Optional<String> login) {
+            Dashboard dashboard, BulkResult result, BulkLabels.Change names, Optional<String> login) {
         if (result.operation() == PullOperation.RELABEL) {
-            return dashboard.withRelabelled(relabelled(result, labels));
+            return dashboard.withRelabelled(relabelled(result, names));
         }
         if (result.operation() == PullOperation.REASSIGN) {
             Dashboard changed = dashboard;
-            if (login.isEmpty()) {
-                return changed.withRelabelled(reassigned(result, labels));
-            }
             // The user's own place in the assigned tile follows the logins chosen, as i and u move it
-            boolean mine = labels.stream().anyMatch(login.get()::equalsIgnoreCase);
+            boolean mine = login.filter(me -> names.add().stream().anyMatch(me::equalsIgnoreCase))
+                    .isPresent();
+            boolean gone = login.filter(me -> names.remove().stream().anyMatch(me::equalsIgnoreCase))
+                    .isPresent();
+            if (!mine && !gone) {
+                return changed.withRelabelled(reassigned(result, names));
+            }
             for (BulkResult.Outcome outcome : result.outcomes()) {
                 if (outcome.ok()) {
                     changed = changedOnDashboard(
@@ -9550,7 +9573,7 @@ public final class AppModel {
                 }
             }
             // Include rows that just joined from the repository.
-            return changed.withRelabelled(reassigned(result, labels));
+            return changed.withRelabelled(reassigned(result, names));
         }
         if (isDraftChange(result.operation())) {
             return dashboard.withRelabelled(redrafted(result));
@@ -9577,7 +9600,7 @@ public final class AppModel {
         if (leavesTheLists(operation)) {
             return dashboard.withoutItems(same);
         }
-        // An item no tile shows yet joins with its row of the repository's lists
+        // An item no tile shows yet joins with its row of the repository's lists, or of the search
         Optional<WorkItem> item = Stream.concat(
                         Arrays.stream(Dashboard.Group.values()).flatMap(group -> dashboard.allRows(group).stream()),
                         listedRows().filter(row -> row.state() == WorkItem.State.OPEN))
@@ -9593,13 +9616,16 @@ public final class AppModel {
         };
     }
 
-    /** The pull requests and issues the open repository lists. */
+    /** The pull requests and issues the open repository lists, then those the search found. */
     private Stream<WorkItem> listedRows() {
+        Stream<WorkItem> found = state.search().rows().stream();
         return state.open() == null
-                ? Stream.empty()
-                : Stream.concat(
-                        state.open().work().pulls().allRows().stream(),
-                        state.open().work().issues().allRows().stream());
+                ? found
+                : Stream.of(
+                                state.open().work().pulls().allRows().stream(),
+                                state.open().work().issues().allRows().stream(),
+                                found)
+                        .flatMap(rows -> rows);
     }
 
     private static boolean isAssignment(PullOperation operation) {
@@ -18324,7 +18350,43 @@ public final class AppModel {
         return Effect.NONE;
     }
 
+    /** The keys that mark results and change them, as on the dashboard. Empty for a key of the search itself. */
+    private Optional<Effect> searchBulkCommand(Command command) {
+        if (!onHomeItemList() || state.search().draft().typing()) {
+            return Optional.empty();
+        }
+        Dashboard.Bulk bulk = state.search().bulk();
+        boolean proposed = bulk.proposed().isPresent();
+        return switch (command) {
+            case MARK -> Optional.of(toggleMark());
+            case MARK_ALL ->
+                Optional.of(
+                        state.search().rows().isEmpty()
+                                ? Effect.NONE
+                                : setListBulk(bulk.toggledAll(state.search().rows())));
+            case APPROVE -> Optional.of(proposeBulk(PullOperation.APPROVE));
+            case MERGE -> Optional.of(proposeBulk(PullOperation.MERGE));
+            case WITHDRAW_REVIEW -> Optional.of(proposeWithdrawReview());
+            case CLOSE -> Optional.of(switchCloseReason() ? Effect.NONE : proposeClose());
+            case ASSIGN -> Optional.of(proposeAssignment(PullOperation.ASSIGN));
+            case UPDATE, UPDATE_DEFAULT -> Optional.of(proposeAssignment(PullOperation.UNASSIGN));
+            case DRAFT, TAGS -> Optional.of(proposeListDraft());
+            case EDIT_LABELS, HISTORY -> Optional.of(openBulkLabels(Picking.LABELS));
+            case ASSIGNEES -> Optional.of(openBulkLabels(Picking.ASSIGNEES));
+            case OPEN -> proposed ? Optional.of(confirmBulk()) : Optional.empty();
+            // Under the confirmation, no key opens or types something else
+            case START_FILTER, CHANGE_SCOPE, COPILOT -> proposed ? Optional.of(Effect.NONE) : Optional.empty();
+            case CLOSE_OVERLAY ->
+                state.searchHoldsEscape() ? Optional.of(setListBulk(bulk.escaped())) : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
     private Effect searchCommand(Command command, int pageRows) {
+        Optional<Effect> bulk = searchBulkCommand(command);
+        if (bulk.isPresent()) {
+            return bulk.get();
+        }
         return switch (command) {
             case COPILOT ->
                 openSelectedRepository(
@@ -18482,7 +18544,9 @@ public final class AppModel {
             setCode(state.search().code().moved(delta));
             return delta > 0 && state.search().code().wantsMore() ? readCode(true) : Effect.NONE;
         }
-        GlobalSearch search = state.search().moved(delta).withNote(Optional.empty());
+        // What a copy or a change did goes with the next move; what failed stays until Esc
+        GlobalSearch moved = state.search().moved(delta);
+        GlobalSearch search = moved.withNote(moved.note().filter(note -> !note.ok()));
         state = state.withSearch(search);
         return delta > 0
                         && search.requestId() == 0

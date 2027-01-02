@@ -468,7 +468,7 @@ class AssignmentTest {
                         run.requestId(),
                         run.operation(),
                         List.of(new BulkResult.Outcome(GH_LUNA, 43, true, "Assigned"))),
-                run.labels());
+                run.names());
         assertEquals(List.of("octocat"), assignees(model, Dashboard.Group.ASSIGNED, 43));
     }
 

@@ -48,14 +48,14 @@ class BulkLabelsTest {
 
     @Test
     void opensWithTheLabelsEveryItemHasTicked() {
-        BulkLabels labels = BulkLabels.loading(1, GH_LUNA, List.of(pull(1, "bug", "ui"), pull(2, "bug")));
+        BulkLabels labels = BulkLabels.loading(Picking.LABELS, 1, List.of(pull(1, "bug", "ui"), pull(2, "bug")));
 
         assertEquals(Set.of("bug"), labels.chosen());
     }
 
     @Test
     void listsTheRepositoryLabelsAndTheItemsOwnSorted() {
-        BulkLabels labels = BulkLabels.loading(1, GH_LUNA, List.of(pull(1, "legacy")))
+        BulkLabels labels = BulkLabels.loading(Picking.LABELS, 1, List.of(pull(1, "legacy")))
                 .withAvailable(List.of("ui", "Bug"), Map.of());
 
         assertEquals(Optional.of(List.of("Bug", "legacy", "ui")), labels.available());
@@ -63,7 +63,8 @@ class BulkLabelsTest {
 
     @Test
     void countsTheItemsThatHaveALabel() {
-        BulkLabels labels = BulkLabels.loading(1, GH_LUNA, List.of(pull(1, "bug", "ui"), pull(2, "bug"), pull(3)));
+        BulkLabels labels =
+                BulkLabels.loading(Picking.LABELS, 1, List.of(pull(1, "bug", "ui"), pull(2, "bug"), pull(3)));
 
         assertEquals(2, labels.count("bug"));
         assertEquals(1, labels.count("ui"));
@@ -71,31 +72,56 @@ class BulkLabelsTest {
     }
 
     @Test
-    void everyItemEndsWithTheTickedLabels() {
-        WorkItem first = pull(1, "bug", "ui");
-        WorkItem second = pull(2, "wontfix");
-        List<String> target = List.of("bug", "docs");
+    void aLabelOnlySomeItemsHaveStaysUntilItIsChosen() {
+        WorkItem first = pull(1, "ui");
+        WorkItem second = pull(2);
+        BulkLabels labels = BulkLabels.loading(Picking.LABELS, 1, List.of(first, second))
+                .withAvailable(List.of("bug", "ui"), Map.of());
 
-        assertEquals(List.of("docs"), BulkLabels.added(first, target));
-        assertEquals(List.of("ui"), BulkLabels.removed(first, target));
-        assertEquals(List.of("bug", "docs"), BulkLabels.added(second, target));
-        assertEquals(List.of("wontfix"), BulkLabels.removed(second, target));
+        BulkLabels bug = labels.toggled();
+        assertEquals(new BulkLabels.Change(List.of("bug"), List.of()), bug.change());
+        assertEquals(List.of("ui", "bug"), bug.change().applied(Picking.LABELS, first));
+        assertEquals(List.of("bug"), bug.change().applied(Picking.LABELS, second));
+
+        BulkLabels ui = labels.moved(1).toggled();
+        assertEquals(new BulkLabels.Change(List.of("ui"), List.of()), ui.change());
+        assertEquals(List.of(second), ui.changed());
+        ui = ui.toggled();
+        assertEquals(new BulkLabels.Change(List.of(), List.of("ui")), ui.change());
+        assertEquals(List.of(first), ui.changed());
+        assertEquals(BulkLabels.Change.NONE, ui.toggled().change());
     }
 
     @Test
-    void onlyTheItemsThatChangeAreProposed() {
-        BulkLabels labels = BulkLabels.loading(1, GH_LUNA, List.of(pull(1, "bug"), pull(2)))
-                .withAvailable(List.of("bug", "ui"), Map.of());
+    void aLabelEveryItemHasComesOffOnceUnticked() {
+        BulkLabels labels = BulkLabels.loading(Picking.LABELS, 1, List.of(pull(1, "bug"), pull(2, "bug")))
+                .withAvailable(List.of("bug"), Map.of());
 
-        // Nothing ticked: bug comes off #1, and #2 already has no label
-        assertEquals(List.of(1), labels.changed().stream().map(WorkItem::number).toList());
+        assertEquals(BulkLabels.Change.NONE, labels.change());
+        assertEquals(List.of("bug"), labels.toggled().change().remove());
+        assertEquals(labels, labels.toggled().toggled());
     }
 
     @Test
     void theSummaryCountsTheItemsEachLabelChanges() {
         List<WorkItem> items = List.of(pull(1, "bug", "ui"), pull(2, "ui"), pull(3));
 
-        assertEquals("add bug to 2, remove ui from 2", BulkLabels.summary(items, List.of("bug")));
+        assertEquals(
+                "add bug to 2, remove ui from 2",
+                new BulkLabels.Change(List.of("bug"), List.of("ui")).summary(Picking.LABELS, items));
+    }
+
+    @Test
+    void severalRepositoriesOfferOnlyTheLabelsTheyShare() {
+        assertEquals(
+                List.of("bug", "docs"),
+                BulkLabels.common(List.of(List.of("bug", "chore", "docs"), List.of("docs", "bug", "java"))));
+
+        BulkLabels labels = BulkLabels.loading(
+                        Picking.LABELS, 1, List.of(pull(1, "chore"), item(OTHER, WorkItem.Kind.ISSUE, 9)))
+                .withAvailable(List.of("bug", "docs"), Map.of());
+        assertEquals(List.of("bug", "docs"), labels.available().orElseThrow(), "chore is unknown to the other");
+        assertEquals(List.of("chore", "bug"), labels.toggled().change().applied(Picking.LABELS, pull(1, "chore")));
     }
 
     // The dashboard
@@ -160,11 +186,24 @@ class BulkLabelsTest {
     }
 
     @Test
-    void itemsOfSeveralRepositoriesAreRefused() {
+    void itemsOfSeveralRepositoriesAskForTheLabelsOfEach() {
         AppModel model = dashboard(List.of(pull(42), item(OTHER, WorkItem.Kind.PULL_REQUEST, 9)));
         markAll(model, 2);
 
-        assertEquals(Effect.NONE, model.update(Command.EDIT_LABELS));
+        Effect.LoadCommonLabels load =
+                assertInstanceOf(Effect.LoadCommonLabels.class, model.update(Command.EDIT_LABELS));
+
+        assertEquals(List.of(GH_LUNA, OTHER), load.repos());
+        model.onLabelsFailure(load.requestId(), "octocat/other: not found");
+        assertTrue(picker(model).failure().orElseThrow().contains("octocat/other"));
+    }
+
+    @Test
+    void assigneesOfSeveralRepositoriesAreRefused() {
+        AppModel model = dashboard(List.of(pull(42), item(OTHER, WorkItem.Kind.PULL_REQUEST, 9)));
+        markAll(model, 2);
+
+        assertEquals(Effect.NONE, model.update(Command.ASSIGNEES));
 
         assertTrue(model.state().bulkLabels().isEmpty());
         assertTrue(model.state().dashboard().bulk().note().orElseThrow().text().contains("one repository"));
@@ -184,14 +223,14 @@ class BulkLabelsTest {
         Dashboard.Bulk.Proposal proposal =
                 model.state().dashboard().bulk().proposed().orElseThrow();
         assertEquals(PullOperation.RELABEL, proposal.operation());
-        assertEquals(List.of("bug"), proposal.labels());
+        assertEquals(new BulkLabels.Change(List.of("bug"), List.of()), proposal.names());
         assertEquals(
                 List.of(43), proposal.items().stream().map(WorkItem::number).toList());
         assertTrue(model.state().bulkLabels().isEmpty());
 
         Effect.RunBulk run = assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));
         assertEquals(PullOperation.RELABEL, run.operation());
-        assertEquals(List.of("bug"), run.labels());
+        assertEquals(List.of("bug"), run.names().add());
     }
 
     @Test
@@ -232,12 +271,14 @@ class BulkLabelsTest {
         markAll(model, 2);
         Effect.LoadLabels load = (Effect.LoadLabels) model.update(Command.EDIT_LABELS);
         model.onLabels(load.requestId(), List.of("bug", "ui"), Map.of());
-        // Ticks ui, so both end with ui only: bug comes off 42
+        // bug comes off 42, and 42 gets ui
+        model.update(Command.MARK);
+        model.update(Command.MARK);
         model.update(Command.MOVE_DOWN);
         model.update(Command.MARK);
         model.update(Command.OPEN);
         Effect.RunBulk run = (Effect.RunBulk) model.update(Command.OPEN);
-        assertEquals(List.of("ui"), run.labels());
+        assertEquals(new BulkLabels.Change(List.of("ui"), List.of("bug")), run.names());
 
         model.onBulkDone(
                 new BulkResult(
@@ -246,7 +287,7 @@ class BulkLabelsTest {
                         List.of(
                                 new BulkResult.Outcome(GH_LUNA, 42, true, "Changed the labels of #42"),
                                 new BulkResult.Outcome(GH_LUNA, 43, true, "Changed the labels of #43"))),
-                run.labels());
+                run.names());
 
         List<WorkItem> rows = model.state().dashboard().rows(Dashboard.Group.MINE);
         assertTrue(rows.stream().allMatch(row -> row.labels().equals(List.of("ui"))));
@@ -274,7 +315,7 @@ class BulkLabelsTest {
 
         Dashboard.Bulk.Proposal proposal =
                 model.state().open().work().bulk().proposed().orElseThrow();
-        assertEquals(List.of(), proposal.labels());
+        assertEquals(new BulkLabels.Change(List.of(), List.of("bug")), proposal.names());
         assertEquals(
                 List.of(7, 8), proposal.items().stream().map(WorkItem::number).toList());
         assertInstanceOf(Effect.RunBulk.class, model.update(Command.OPEN));

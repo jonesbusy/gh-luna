@@ -260,7 +260,7 @@ class RepoBulkTest {
                         List.of(
                                 new BulkResult.Outcome(GH_LUNA, 42, true, "Changed the labels of #42"),
                                 new BulkResult.Outcome(GH_LUNA, 43, secondOk, "Not Found"))),
-                run.labels());
+                run.names());
         return model;
     }
 

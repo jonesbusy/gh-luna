@@ -3678,9 +3678,13 @@ public final class AppView {
         } else if (search.results() instanceof Items.Ready ready) {
             count = ready.items().size()
                     + (ready.total().isPresent() ? " of " + ready.total().getAsInt() : "");
-            if (search.note().isPresent()) lines.add(noteLine(search.note().get()));
+            Optional<Line> status = bulkStatus(search.bulk());
+            if (status.isPresent()) lines.add(status.get());
             else if (search.loading()) lines.add(pending(search.growing() ? "Loading more results" : "Refreshing"));
-            else ready.notice().ifPresent(message -> lines.add(failure(message)));
+            else if (ready.notice().isPresent())
+                lines.add(failure(ready.notice().get()));
+            else if (!search.bulk().marked().isEmpty())
+                lines.add(markedStatus(search.bulk().marked()));
             if (ready.items().isEmpty()) lines.add(line("No matches", theme.label()));
             int room = Math.max(1, bodyRows - TILE_ROWS - lines.size());
             int start = windowStart(ready.items().size(), search.cursor(), room);
@@ -3692,7 +3696,7 @@ public final class AppView {
                 lines.add(crossRepoRow(
                         item,
                         index == search.cursor(),
-                        false,
+                        search.bulk().isMarked(item),
                         item.kind() == WorkItem.Kind.PULL_REQUEST ? "PR    " : "Issue ",
                         facts,
                         inner,
@@ -5761,10 +5765,11 @@ public final class AppView {
             case UNASSIGN -> "Remove you from the assignees of " + pulls + "?";
             case RENAME -> "Rename " + pulls + "?";
             case RELABEL ->
-                "Change the labels of " + pulls + ": " + BulkLabels.summary(proposal.items(), proposal.labels()) + "?";
+                "Change the labels of " + pulls + inRepos(proposal.items()) + ": "
+                        + proposal.names().summary(Picking.LABELS, proposal.items()) + "?";
             case REASSIGN ->
                 "Change the assignees of " + pulls + ": "
-                        + BulkLabels.summary(Picking.ASSIGNEES, proposal.items(), proposal.labels()) + "?";
+                        + proposal.names().summary(Picking.ASSIGNEES, proposal.items()) + "?";
             case EDIT_BODY -> "Edit the description of " + pulls + "?";
             case COMMENT -> "Comment on " + pulls + "?";
             case EDIT_COMMENT,
@@ -5823,6 +5828,12 @@ public final class AppView {
         return List.of(
                 Span.styled(" x ", theme.keyChip()),
                 Span.styled(proposed == PullOperation.CLOSE ? " not planned   " : " completed   ", theme.keyLabel()));
+    }
+
+    /** " in 3 repositories" when the items are of several, else nothing. */
+    private static String inRepos(List<WorkItem> items) {
+        int repos = BulkLabels.repos(items).size();
+        return repos > 1 ? " in " + repos + " repositories" : "";
     }
 
     /** "#42" for one item, otherwise a count with the right noun: pull requests, issues, or items when mixed. */
@@ -7266,14 +7277,21 @@ public final class AppView {
                                 state.searchLeaves()
                                         ? "back to " + state.open().repo().name()
                                         : "cancel"));
+            CodeSearch code = state.search().code();
+            Dashboard.Bulk bulk = state.search().bulk();
+            if (!code.shown() && bulk.proposed().isPresent()) {
+                return bulkConfirmHints(bulk.proposed().get());
+            }
             List<KeyMap.Hint> keys = new ArrayList<>();
             keys.add(new KeyMap.Hint("/", "query"));
-            CodeSearch code = state.search().code();
             boolean found = code.shown()
                     ? code.selected().isPresent()
                     : state.search().selected().isPresent();
             if (found) {
                 keys.add(new KeyMap.Hint("enter", "open"));
+                if (!code.shown()) {
+                    keys.addAll(KeyMap.searchChangeHints(!bulk.marked().isEmpty()));
+                }
                 keys.add(new KeyMap.Hint("g", "repository"));
             }
             keys.add(new KeyMap.Hint("c", code.shown() ? "issues" : "code"));
@@ -7281,7 +7299,9 @@ public final class AppView {
             if (searched) {
                 keys.add(new KeyMap.Hint("r", "refresh"));
             }
-            if (state.searchOverRepository()) {
+            if (state.searchHoldsEscape()) {
+                keys.add(new KeyMap.Hint("esc", bulk.marked().isEmpty() ? "dismiss" : "clear marks"));
+            } else if (state.searchOverRepository()) {
                 keys.add(new KeyMap.Hint("esc", "back to " + state.open().repo().name()));
             } else if (searched) {
                 keys.add(new KeyMap.Hint("esc", "clear"));
@@ -8410,9 +8430,11 @@ public final class AppView {
         // Esc on the cancel of a run leaves the run alone: "cancel" there would read as the opposite
         String esc = "cancel";
         boolean danger = false;
-        if (state.screen() == Screen.DASHBOARD) {
+        boolean searchItems =
+                state.screen() == Screen.SEARCH && !state.search().code().shown();
+        if (state.screen() == Screen.DASHBOARD || searchItems) {
             Optional<Dashboard.Bulk.Proposal> proposal =
-                    state.dashboard().bulk().proposed();
+                    (searchItems ? state.search().bulk() : state.dashboard().bulk()).proposed();
             if (proposal.isEmpty()) {
                 return Optional.empty();
             }
@@ -11558,7 +11580,7 @@ public final class AppView {
 
     /**
      * The label or assignee picker for the marked items: every name, the ticked ones marked, and beside a name some of
-     * the items have, how many have it. Each item ends with the ticked names.
+     * the items have, how many have it. + is a name some item gains, - one that comes off those that have it.
      */
     private Element bulkLabelDialog(BulkLabels labels, int width, int height) {
         List<Element> rows = new ArrayList<>();
@@ -11568,17 +11590,23 @@ public final class AppView {
                 ? "#" + labels.items().getFirst().number()
                 : plural(String.valueOf(total), Dashboard.Bulk.noun(labels.items()));
         rows.add(lineElement(line(
-                " " + pickerHeading(labels.picking()) + " of " + named + " · "
+                " " + pickerHeading(labels.picking()) + " of " + named + inRepos(labels.items()) + " · "
                         + labels.chosen().size() + " ticked",
                 theme.label())));
-        int visible = readerRows(height);
+        boolean severalRepos = labels.repos().size() > 1;
+        int visible = readerRows(height) - (severalRepos ? 1 : 0);
         if (labels.failure().isPresent()) {
             rows.add(lineElement(failure(labels.failure().get())));
         } else if (labels.available().isEmpty()) {
             rows.add(lineElement(pending(pickerAsking(labels.picking()))));
         } else if (labels.available().get().isEmpty()) {
-            rows.add(lineElement(line(pickerEmpty(labels.picking()), theme.label())));
+            rows.add(lineElement(line(
+                    severalRepos ? " These repositories have no label in common." : pickerEmpty(labels.picking()),
+                    theme.label())));
         } else {
+            if (severalRepos) {
+                rows.add(lineElement(line(" Only the labels they all have", theme.label())));
+            }
             List<Line> lines = new ArrayList<>();
             List<String> names = labels.available().get();
             int cursor = Math.min(labels.cursor(), names.size() - 1);
@@ -11586,8 +11614,7 @@ public final class AppView {
                 String name = names.get(index);
                 boolean ticked = labels.chosen().contains(name);
                 int count = labels.count(name);
-                // + when some item gains it, - when some item loses it
-                String change = ticked ? (count < total ? " +" : "") : (count > 0 ? " -" : "");
+                String change = labels.dropped().contains(name) ? " -" : ticked && count < total ? " +" : "";
                 String some = total > 1 && count > 0 && count < total ? " " + count + "/" + total : "";
                 lines.add(selectable(
                         List.of(

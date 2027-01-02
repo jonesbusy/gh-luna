@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ Issues and pull requests 3 ──────────────────────────────────────────────────╮
+│ / is:open                                                                    │
+│  * 2 issues marked                                                           │
+│  *● Issue #7     Item 7        bug         renova... octocat/one         now │
+│ ›*● Issue #12    Item 12                   renova... octocat/two         now │
+│   ● PR    #13    Item 13                   renova... octocat/two         now │
+│                                                                              │
+│                                                                              │
+│       ╭ Confirm ─────────────────────────────────────────────────────╮       │
+│       │ ? Change the labels of 2 issues in 2 repositories: add docs  │       │
+│       │ to 2?                                                        │       │
+│       │                                                              │       │
+│       │  enter  confirm    esc  cancel                               │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  enter  confirm  esc  cancel  q  quit

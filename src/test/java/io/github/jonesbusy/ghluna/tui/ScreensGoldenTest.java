@@ -178,6 +178,38 @@ class ScreensGoldenTest {
         assertGolden("search-80x24.txt", model, 80, 24);
     }
 
+    private static AppModel searchWithMarks() {
+        RepoRef one = new RepoRef("octocat", "one");
+        RepoRef two = new RepoRef("octocat", "two");
+        AppModel model = SearchBulkTest.found(
+                SearchBulkTest.item(one, WorkItem.Kind.ISSUE, 7, "bug"),
+                SearchBulkTest.item(two, WorkItem.Kind.ISSUE, 12),
+                SearchBulkTest.item(two, WorkItem.Kind.PULL_REQUEST, 13));
+        model.update(Command.MARK);
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        return model;
+    }
+
+    @Test
+    void searchWithMarkedResults() throws IOException {
+        assertGolden("search-marked-80x24.txt", searchWithMarks(), 80, 24);
+    }
+
+    @Test
+    void searchLabelsOfSeveralRepositories() throws IOException {
+        AppModel model = searchWithMarks();
+        Effect.LoadCommonLabels load = (Effect.LoadCommonLabels) model.update(Command.EDIT_LABELS);
+        assertGolden("search-labels-loading-80x24.txt", model, 80, 24);
+        model.onLabels(load.requestId(), List.of("bug", "docs", "enhancement"));
+        model.update(Command.MOVE_DOWN);
+        model.update(Command.MARK);
+        assertGolden("search-labels-60x16.txt", model, 60, 16);
+        assertGolden("search-labels-80x24.txt", model, 80, 24);
+        model.update(Command.OPEN);
+        assertGolden("search-labels-confirm-80x24.txt", model, 80, 24);
+    }
+
     @Test
     void dashboard80x24() throws IOException {
         assertGolden("dashboard-80x24.txt", dashboard(), 80, 24);

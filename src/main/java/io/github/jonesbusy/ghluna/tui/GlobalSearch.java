@@ -3,7 +3,9 @@ package io.github.jonesbusy.ghluna.tui;
 import io.github.jonesbusy.ghluna.github.ItemRef;
 import io.github.jonesbusy.ghluna.github.WorkItem;
 import io.github.jonesbusy.ghluna.tui.AppState.OpenRepo.Note;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -13,7 +15,8 @@ import java.util.function.UnaryOperator;
  *
  * @param requestId id of the search on its way, 0 when none is
  * @param growing whether that search reads the page after the results, rather than replacing them
- * @param note what a copy or the browser reported, until the next key
+ * @param bulk the results marked with space, the change proposed or running on them, and what the last one, a copy or
+ *     the browser reported
  * @param code the same tab on code, with a query and results of its own
  */
 public record GlobalSearch(
@@ -23,7 +26,7 @@ public record GlobalSearch(
         int cursor,
         long requestId,
         boolean growing,
-        Optional<Note> note,
+        Dashboard.Bulk bulk,
         CodeSearch code) {
     static final List<String> QUALIFIERS = List.of(
             "is:pr",
@@ -39,7 +42,7 @@ public record GlobalSearch(
             "in:title",
             "sort:");
     static final GlobalSearch EMPTY = new GlobalSearch(
-            ListFilter.initial(), "", new Items.Ready(List.of()), 0, 0, false, Optional.empty(), CodeSearch.EMPTY);
+            ListFilter.initial(), "", new Items.Ready(List.of()), 0, 0, false, Dashboard.Bulk.none(), CodeSearch.EMPTY);
 
     List<WorkItem> rows() {
         return results instanceof Items.Ready ready ? ready.items() : List.of();
@@ -54,7 +57,7 @@ public record GlobalSearch(
     }
 
     GlobalSearch withCode(CodeSearch value) {
-        return new GlobalSearch(draft, query, results, cursor, requestId, growing, note, value);
+        return new GlobalSearch(draft, query, results, cursor, requestId, growing, bulk, value);
     }
 
     /** The query of what the tab is on: code, or issues and pull requests. */
@@ -69,7 +72,7 @@ public record GlobalSearch(
 
     /** Nothing typed and nothing found, in what the tab is on. */
     GlobalSearch cleared() {
-        return code.shown() ? withCode(code.cleared()) : EMPTY.withCode(code);
+        return code.shown() ? withCode(code.cleared()) : EMPTY.withCode(code).withBulk(bulk.dropped());
     }
 
     GlobalSearch editing(ListFilter filter) {
@@ -83,7 +86,7 @@ public record GlobalSearch(
                 cursor,
                 requestId,
                 growing,
-                note,
+                bulk,
                 code);
     }
 
@@ -91,24 +94,34 @@ public record GlobalSearch(
         return withRows(results, Math.clamp((long) cursor + delta, 0, Math.max(0, rows().size() - 1)));
     }
 
-    GlobalSearch withNote(Optional<Note> value) {
+    Optional<Note> note() {
+        return bulk.note();
+    }
+
+    GlobalSearch withBulk(Dashboard.Bulk value) {
         return new GlobalSearch(draft, query, results, cursor, requestId, growing, value, code);
+    }
+
+    GlobalSearch withNote(Optional<Note> value) {
+        return new GlobalSearch(draft, query, results, cursor, requestId, growing, bulk.withNote(value), code);
     }
 
     /** A new search: nothing found before answers it. */
     GlobalSearch searching(String terms, long id) {
         return new GlobalSearch(
-                draft.withKeyword(terms, false), terms, new Items.Loading(), 0, id, false, Optional.empty(), code);
+                draft.withKeyword(terms, false), terms, new Items.Loading(), 0, id, false, bulk.dropped(), code);
     }
 
     /** The page after the results, or the same search again: the results stay until the answer comes. */
     GlobalSearch reading(long id, boolean more) {
-        return new GlobalSearch(draft, query, results, cursor, id, more, Optional.empty(), code);
+        return new GlobalSearch(
+                draft, query, results, cursor, id, more, more ? bulk : bulk.withNote(Optional.empty()), code);
     }
 
     GlobalSearch answered(Items answer) {
         Items next = answer;
         int row = 0;
+        Dashboard.Bulk marks = bulk;
         if (results instanceof Items.Ready previous) {
             row = cursor;
             if (!(answer instanceof Items.Ready found)) {
@@ -124,9 +137,18 @@ public record GlobalSearch(
                 next = previous.extendedBy(found);
             } else {
                 row = rowOf(found.items());
+                marks = refreshed(found.items());
             }
         }
-        return new GlobalSearch(draft, query, next, row, 0, false, note, code);
+        return new GlobalSearch(draft, query, next, row, 0, false, marks, code);
+    }
+
+    /** The marks on the results a refresh still found, each as GitHub has it now. */
+    private Dashboard.Bulk refreshed(List<WorkItem> found) {
+        Map<ItemRef, WorkItem> byRef = new HashMap<>();
+        found.forEach(item -> byRef.put(ItemRef.of(item), item));
+        return bulk.retaining(item -> byRef.containsKey(ItemRef.of(item)))
+                .relabelled(item -> byRef.getOrDefault(ItemRef.of(item), item));
     }
 
     /** Where {@code items} has the result under the cursor; its row, kept inside the list, when it is gone. */
@@ -142,16 +164,17 @@ public record GlobalSearch(
 
     /** The results after a change made here: GitHub's search takes a while to see it. */
     GlobalSearch mapped(UnaryOperator<WorkItem> change) {
-        return withRows(Items.mapped(results, change), cursor);
+        return withRows(Items.mapped(results, change), cursor).withBulk(bulk.relabelled(change));
     }
 
     /** The results without those of {@code gone}, the cursor on its result while it stays. */
     GlobalSearch without(Predicate<WorkItem> gone) {
         Items kept = Items.filtered(results, gone.negate());
-        return withRows(kept, kept instanceof Items.Ready ready ? rowOf(ready.items()) : cursor);
+        return withRows(kept, kept instanceof Items.Ready ready ? rowOf(ready.items()) : cursor)
+                .withBulk(bulk.retaining(gone.negate()));
     }
 
     private GlobalSearch withRows(Items items, int row) {
-        return new GlobalSearch(draft, query, items, row, requestId, growing, note, code);
+        return new GlobalSearch(draft, query, items, row, requestId, growing, bulk, code);
     }
 }
