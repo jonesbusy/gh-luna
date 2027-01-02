@@ -1,0 +1,24 @@
+ ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories  v1.2.3
+╭ ╭ App.java ────────────────────────────────────────────────────────────────╮─╮
+│ │ src/main/java/io/example/App.java · 47 lines · java · read-only          │ │
+│ │ 30                                                                       │ │
+│ │ 31 package io.example;                                                   │ │
+│ │ 32                                                                       │ │
+│ │ 33 package io.example;                                                   │ │
+│ │ 34                                                                       │ │
+│ │ 35 package io.example;                                                   │ │
+│ │ 36                                                                       │ │
+│ │ 37 package io.example;                                                   │ │
+│ │ 38                                                                       │ │
+│ │ 39 package io.example;                                                   │ │
+╰─│ 40                                                                       │─╯
+╭ │ 41 class App {                                                           │─╮
+│ │ 42     /** Starts the app. */                                            │ │
+│ │ 43     void start() {                                                    │ │
+│ │ 44         App app = new App();                                          │ │
+│ │ 45         app.run();                                                    │ │
+│ │ 46     }                                                                 │ │
+│ │ 47 }                                                                     │ │
+│ │ ↑↓ scroll · o github · esc back  lines 30–47 of 47                       │ │
+╰─╰──────────────────────────────────────────────────────────────────────────╯─╯
+  o  browser  esc  back  q  quit

@@ -177,11 +177,30 @@ class FileNavigationTest {
     }
 
     @Test
-    void withoutACloneTheSearchSaysItNeedsOne() {
+    void withoutACloneTheSearchAsksGitHubForTheRepository() {
         AppModel model = notCloned();
+        AppState.Screen home = model.state().home();
         assertEquals(Effect.NONE, model.update(Command.COPILOT));
-        assertTrue(popup(model).isEmpty());
-        assertTrue(model.state().open().note().orElseThrow().text().contains("needs a clone"));
+        assertEquals(AppState.Screen.SEARCH, model.state().screen());
+        assertEquals(List.of("enter search GitHub", "tab complete", "esc back to gh-luna"), keys(model));
+        type(model, "App");
+        Effect.SearchCode search = assertInstanceOf(Effect.SearchCode.class, model.update(Command.OPEN));
+        assertEquals("repo:octocat/gh-luna App", search.terms());
+        model.onCodeSearch(search.requestId(), CodeSearchTest.matches());
+        assertTrue(keys(model).contains("esc back to gh-luna"), keys(model).toString());
+
+        model.update(Command.START_FILTER);
+        type(model, "x");
+        assertTrue(keys(model).contains("esc cancel"));
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(AppState.Screen.SEARCH, model.state().screen(), "the edit is given up first");
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(AppState.Screen.REPOSITORY, model.state().screen());
+        assertEquals(home, model.state().home());
+
+        model.update(Command.COPILOT);
+        assertEquals(3, model.state().search().code().rows().size(), "the results are shown again");
+        assertFalse(model.state().filtering());
     }
 
     @Test

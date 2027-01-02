@@ -310,6 +310,17 @@ public record AppState(
         return copy(next -> next.jump = value);
     }
 
+    /** Whether the search was opened over the open repository: Esc goes back to it then. */
+    boolean searchOverRepository() {
+        return screen == Screen.SEARCH && home != Screen.SEARCH && open != null;
+    }
+
+    /** Whether Esc on the search leaves for the repository, rather than give up an edit of the query sent. */
+    boolean searchLeaves() {
+        return searchOverRepository()
+                && (!search.typed().typing() || search.sent().isEmpty());
+    }
+
     public enum Screen {
         PROFILE,
         DASHBOARD,
@@ -614,7 +625,7 @@ public record AppState(
             case PICKER -> picker.filtering();
             case DASHBOARD -> dashboard.typing();
             case INBOX -> inbox.typing();
-            case SEARCH -> search.draft().typing();
+            case SEARCH -> search.typed().typing();
             case FEED -> feed.typing();
             case PROFILE, AGENTS -> false;
             case REPOSITORY ->

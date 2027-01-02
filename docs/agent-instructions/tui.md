@@ -388,6 +388,10 @@
   (`Reviewers` names a team `org/slug`), and Enter proposes `REQUEST_REVIEWS` with a `PullChange.Reviewers`.
   `AppModel.reviewersKey` turns `Q` into `QUIT` wherever the picker cannot open, so `Q` quits as `q` everywhere else.
   Keep the same confirm-first rule for any new change.
+- The Search tab is `GlobalSearch`, on issues and pull requests, or on code while `CodeSearch.shown`; `typed`, `sent` and
+  `cleared` act on the one shown. A row of `CodeSearch` is a matching line (`CodeMatches.Hit`). Enter runs
+  `Effect.ReadFound`, and `CodeJump.File` finds the line by looking for the hit's excerpt in the file read. `g` on an
+  overview without a clone keeps `home`, so `AppState.searchOverRepository` tells Esc to go back there.
 - On the repository list, Enter while the filter is typed (`PickerState.wantsSearch`) asks GitHub's repository search
   (`Effect.SearchRepos`, `RepoLister.search`) instead of opening; `PickerState.search` (`PickerSearch`) holds the answer
   for that keyword only, and `PickerState.visible` adds what it found under `PickerSearch.GROUP`. A found repository

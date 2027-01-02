@@ -17,17 +17,21 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The files of a branch on GitHub, for a repository that is not cloned: its tree, one file's text, its README and the
- * blame of a file. Read-only: it makes no change.
+ * blame of a file; and the files GitHub's code search finds. Read-only: it makes no change.
  */
 @Singleton
 public class ContentClient {
@@ -397,6 +401,88 @@ public class ContentClient {
                             Json.instant(node, "authoredDate"))));
         });
         return new Blame(ranges);
+    }
+
+    /** Files a page of the code search: 100 take GitHub several seconds. */
+    static final int CODE_PAGE = 50;
+
+    /** GitHub lists no more of what a search finds. */
+    private static final int CODE_LIMIT = 1000;
+
+    /** Without it GitHub names the files alone, not the lines that match. */
+    private static final Map<String, String> TEXT_MATCHES = Map.of("Accept", "application/vnd.github.text-match+json");
+
+    private static final Pattern COMMIT = Pattern.compile("[?&]ref=([0-9a-fA-F]{40})(?:&|$)");
+
+    /**
+     * Blocking. Page {@code page}, from 1, of the files GitHub's code search finds for {@code terms}, sent as they are.
+     * One request against the code search rate limit, 10 a minute.
+     *
+     * @throws SearchLimited when that limit is spent
+     */
+    public CodeMatches searchCode(String terms, int page) throws IOException {
+        String path = "/search/code?q=" + URLEncoder.encode(terms, StandardCharsets.UTF_8) + "&per_page=" + CODE_PAGE
+                + "&page=" + page;
+        GitHubHttp.Response response =
+                http.exchange(http.token(), "GET", path, Optional.empty(), TEXT_MATCHES, GitHubHttp.TIMEOUT);
+        if (!response.ok()) {
+            String detail = GitHubHttp.validationDetail(response);
+            throw response.status() == 422 && !detail.isEmpty()
+                    ? new IOException("GitHub cannot search for this: " + detail)
+                    : GitHubHttp.searchFailure(response, path);
+        }
+        JsonNode body = response.json();
+        List<CodeMatches.File> files = new ArrayList<>();
+        body.path("items").forEach(item -> codeFile(item).ifPresent(files::add));
+        int total = body.path("total_count").asInt(0);
+        return new CodeMatches(
+                files,
+                total,
+                page * CODE_PAGE < Math.min(total, CODE_LIMIT),
+                body.path("incomplete_results").asBoolean(false));
+    }
+
+    private static Optional<CodeMatches.File> codeFile(JsonNode item) {
+        String path = text(item, "path");
+        Matcher commit = COMMIT.matcher(text(item, "url"));
+        Optional<RepoRef> repo = RepoRef.parse(text(item.path("repository"), "full_name"));
+        if (path.isEmpty() || repo.isEmpty() || !commit.find()) {
+            return Optional.empty();
+        }
+        List<CodeMatches.Hit> hits = new ArrayList<>();
+        item.path("text_matches").forEach(match -> {
+            if ("content".equals(text(match, "property"))) {
+                hits.addAll(hits(text(match, "fragment"), match.path("matches")));
+            }
+        });
+        return Optional.of(new CodeMatches.File(repo.get(), path, commit.group(1), text(item, "html_url"), hits));
+    }
+
+    /** The lines of {@code fragment} that hold a match, in order. GitHub counts the indices in bytes of UTF-8. */
+    private static List<CodeMatches.Hit> hits(String fragment, JsonNode matches) {
+        String excerpt = fragment.replace("\r\n", "\n");
+        List<String> lines = List.of(excerpt.split("\n", -1));
+        byte[] bytes = fragment.getBytes(StandardCharsets.UTF_8);
+        TreeMap<Integer, List<CodeMatches.Range>> ranges = new TreeMap<>();
+        for (JsonNode match : matches) {
+            int from = match.path("indices").path(0).asInt(-1);
+            int to = match.path("indices").path(1).asInt(-1);
+            if (from < 0 || from >= to || to > bytes.length) {
+                continue;
+            }
+            String before = new String(bytes, 0, from, StandardCharsets.UTF_8).replace("\r\n", "\n");
+            int row = (int) before.chars().filter(c -> c == '\n').count();
+            int column = before.length() - before.lastIndexOf('\n') - 1;
+            // A match over several lines is marked on its first
+            int length = new String(bytes, from, to - from, StandardCharsets.UTF_8).length();
+            int end = Math.min(column + length, lines.get(row).length());
+            if (end > column) {
+                ranges.computeIfAbsent(row, _ -> new ArrayList<>()).add(new CodeMatches.Range(column, end));
+            }
+        }
+        return ranges.entrySet().stream()
+                .map(line -> new CodeMatches.Hit(excerpt, line.getKey(), line.getValue()))
+                .toList();
     }
 
     private GitHubHttp.Response get(String path) throws IOException {

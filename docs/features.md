@@ -99,6 +99,30 @@ On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and
 A refresh keeps the results and the cursor until the answer comes. A change you make to a result, such as closing,
 labelling or merging it, shows in the list at once, even when the query no longer matches it.
 
+### Search code
+
+On Search, `c` switches between issues and pull requests and code. Each keeps its own query and results. Type words of
+the code after `/`, with GitHub's qualifiers if you like, such as `HttpClient language:java repo:owner/name`, and press
+`Enter`. `Tab` completes `repo:`, `org:`, `user:`, `language:`, `path:`, `filename:`, `extension:`, `in:file`, `in:path`
+and `size:`.
+
+Results are grouped by file, with what matches in the accent colour. `↑` `↓` move from one matching line to the next,
+and from 24 rows a tile below shows the lines around it. `Enter` opens the file at that line, marked, at the commit
+GitHub searched, and `Esc` comes back to the same result. `o` in the file opens GitHub at the line. A file whose path
+alone matches opens at its top.
+
+On the overview of a repository that is not cloned, `g` searches its code: `repo:owner/name` is typed already, and `Esc`
+goes back to the repository. In a clone, `g` [searches the files on disk](#local-clones).
+
+GitHub's search API has limits its website does not:
+
+- It searches the default branch only, in files under 384 KB. It leaves out a fork unless it has more stars than its
+  parent and the query holds `fork:true`.
+- It takes no regular expression, `symbol:` or wildcard in `path:`.
+- It gives no line number, so the list shows none: gh-luna finds the line when it opens the file.
+- It allows 10 searches a minute. Results come 50 files at a time, up to 1,000, as you reach the last row, and `r` reads
+  the first 50 again. Once the limit is spent, the results stay and the tab says when to search again.
+
 ## Find in a text
 
 `/` finds a word or a phrase in the following places.
@@ -433,8 +457,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   on a Markdown file, laid out (see Markdown under [Local clones](#local-clones)). Files over 1 MB, binary files and files that are not UTF-8 are not shown, as
   in a clone. The tree, the files and the README are read at one commit, so a file opened later matches the tree. `o`
   in the viewer opens the file on GitHub; `r` reads the branch again, its files only if it has moved. `/` finds a file of the branch by name and `-`
-  closes every folder, as in a clone (see the file navigator under [Local clones](#local-clones)); the text search
-  needs a clone.
+  closes every folder, as in a clone (see the file navigator under [Local clones](#local-clones)); `g`
+  [searches its code](#search-code) on GitHub.
 - **Blame:** `b` in the file viewer, of a clone or of a branch on GitHub, shows who last changed each line: the
   commit's short hash, its author and its age, on the first line of each run of lines from one commit (and on the
   first line in view). The arrows move a cursor along the lines, and the line above the file names the commit under
@@ -510,8 +534,7 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   pattern, ignoring case unless it holds a capital. Each match shows its file, its line number and the line, with the
   text in the accent colour; at most 1000 are listed, and the popup says when git found more. Enter on a match shows
   the file at its line, marked, with the tree on it, and `Esc` comes back to the matches; a changed text is searched
-  again on Enter. Without a clone, `g` says it needs one: GitHub's code search covers only the default branch, without
-  line numbers.
+  again on Enter. Without a clone, `g` [searches the code on GitHub](#search-code).
 - **Folders:** `←` `→` close and open the folder under the cursor, and `-` closes every folder, the cursor going to the
   top-level row that held it. The folders open stay open while the overview is read again (`r`, after `e`, a switch
   or a pull), for as long as the repository stays open; nothing is saved to disk.
@@ -2128,7 +2151,7 @@ the token:
   a note, not a failure, and `security_events` is never listed as missing beside `repo`. For a fine-grained token, it
   names the repository permissions to grant (`Dependabot alerts`, `Code scanning alerts`, `Secret scanning alerts`,
   `Repository security advisories`) without trying them.
-- **Rate limits:** what is left of GitHub's REST, search and GraphQL limits, and when each is full again. Reading them
+- **Rate limits:** what is left of GitHub's REST, search, code search and GraphQL limits, and when each is full again. Reading them
   does not count against them.
 - **Tools:** where `git` and `gh` are on the `PATH`, and their version: the program gh-luna runs, found in the absolute
   folders of the `PATH` only (see [requirements](configuration.md#requirements)).

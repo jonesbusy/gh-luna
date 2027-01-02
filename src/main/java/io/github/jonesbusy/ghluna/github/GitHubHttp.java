@@ -298,7 +298,7 @@ final class GitHubHttp {
     }
 
     /** The first reason GitHub gives under "Validation Failed", which says nothing by itself. */
-    private static String validationDetail(Response response) {
+    static String validationDetail(Response response) {
         try {
             for (JsonNode error : response.json().path("errors")) {
                 String message = error.path("message").asText("");

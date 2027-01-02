@@ -40,6 +40,7 @@ class DoctorClientTest {
             {"resources":{
               "core":{"limit":5000,"remaining":4990,"reset":1800000000},
               "search":{"limit":30,"remaining":2,"reset":1800000060},
+              "code_search":{"limit":10,"remaining":9,"reset":1800000060},
               "graphql":{"limit":5000,"remaining":5000,"reset":1800000000}}}
             """;
 
@@ -109,6 +110,7 @@ class DoctorClientTest {
                 List.of(
                         new Diagnosis.RateLimit("core", 4990, 5000, Instant.ofEpochSecond(1800000000)),
                         new Diagnosis.RateLimit("search", 2, 30, Instant.ofEpochSecond(1800000060)),
+                        new Diagnosis.RateLimit("code_search", 9, 10, Instant.ofEpochSecond(1800000060)),
                         new Diagnosis.RateLimit("graphql", 5000, 5000, Instant.ofEpochSecond(1800000000))),
                 diagnosis.limits());
         assertTrue(diagnosis.limits().get(1).low());

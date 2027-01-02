@@ -90,6 +90,7 @@ or explore the [demo repository](https://github.com/jonesbusy/demo-luna) with `g
 | Browse a repository | `1` overview, `2` pull requests, `3` issues, `4` Actions, `5` releases, `6` discussions |
 | Review a pull request | `v` diff, `c` on a line to comment, `w` to write a review |
 | Follow a link | `J` for related items, GitHub Actions runs, files and commit diffs, `@` for the author |
+| Search GitHub | `Tab` to Search, `/` to type, `c` for code; `g` on a repository searches its code |
 | Work with agents | `:` ask, `;` see sessions, `Y` on the overview to see worktrees |
 | Find a shortcut or quit | `?` then `/` to search help, `q` to quit |
 

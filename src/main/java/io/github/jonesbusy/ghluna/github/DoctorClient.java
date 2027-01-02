@@ -136,7 +136,7 @@ public class DoctorClient {
         }
         JsonNode resources = answer.json().path("resources");
         List<Diagnosis.RateLimit> limits = new ArrayList<>();
-        for (String name : List.of("core", "search", "graphql")) {
+        for (String name : List.of("core", "search", "code_search", "graphql")) {
             JsonNode limit = resources.path(name);
             if (limit.isObject()) {
                 limits.add(new Diagnosis.RateLimit(
