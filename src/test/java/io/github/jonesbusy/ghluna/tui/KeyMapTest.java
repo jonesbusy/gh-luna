@@ -16,6 +16,13 @@ import org.junit.jupiter.api.Test;
 
 class KeyMapTest {
     @Test
+    void repositoryShortcutNeedsASelectedRow() {
+        var hints = KeyMap.feedHints(false, false, false);
+        assertEquals(hints, KeyMap.withRepository(hints, false));
+        assertTrue(KeyMap.withRepository(hints, true).contains(new KeyMap.Hint("g", "repository")));
+    }
+
+    @Test
     void jobLogsOfferFindAndGiveEscapeBackAfterClearing() {
         AppModel model = ActionsTest.onLog();
         var before = AppView.hintsFor(model.state());

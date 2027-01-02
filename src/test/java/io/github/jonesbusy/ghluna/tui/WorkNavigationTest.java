@@ -98,6 +98,18 @@ class WorkNavigationTest {
     }
 
     @Test
+    void gOpensTheRepositoryAndEscReturnsToTheList() {
+        AppModel model = outsideAClone();
+        model.onDashboard(dashboardRequest(model), Dashboard.Group.MINE, new Items.Ready(List.of(pull(GH_LUNA, 42))));
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.DASHBOARD, model.state().screen());
+    }
+
+    @Test
     void tabCyclesThroughTheStartPagesAndMakesEachOneHome() {
         AppModel model = outsideAClone();
         dashboardRequest(model);

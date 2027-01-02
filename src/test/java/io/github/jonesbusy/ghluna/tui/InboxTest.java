@@ -91,6 +91,17 @@ class InboxTest {
     }
 
     @Test
+    void gOpensTheRepositoryAndEscReturnsToTheList() {
+        AppModel model = inbox();
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.INBOX, model.state().screen());
+    }
+
+    @Test
     void theInboxIsReadAtStartWithTheDashboardAndCountedInTheHeader() throws IOException {
         AppModel model = started();
         assertEquals(Screen.DASHBOARD, model.state().screen());

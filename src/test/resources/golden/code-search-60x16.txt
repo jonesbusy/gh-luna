@@ -13,4 +13,4 @@
 │                                                          │
 │                                                          │
 ╰──────────────────────────────────────────────────────────╯
-  /  query  enter  open  c  issues  ?  help  q  quit
+  /  query  enter  open  g  repository  ?  help  q  quit

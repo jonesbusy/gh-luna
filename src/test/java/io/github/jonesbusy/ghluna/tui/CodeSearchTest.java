@@ -77,6 +77,29 @@ class CodeSearchTest {
     }
 
     @Test
+    void repositoryOpensFromTheResultAndItsFileAndEscReturnsToTheMatch() {
+        onCode();
+        model.update(Command.COPILOT);
+        assertEquals(Screen.SEARCH, model.state().screen());
+        model.onCodeSearch(submit("App").requestId(), matches());
+        model.update(Command.END);
+        for (boolean preview : List.of(false, true)) {
+            if (preview) open("# App");
+            model.update(Command.COPILOT);
+            assertEquals(Screen.REPOSITORY, model.state().screen());
+            assertEquals(
+                    "octo-org/a-repository-with-a-long-name",
+                    model.state().open().repo().fullName());
+            assertEquals(Section.OVERVIEW, model.state().open().work().section());
+            assertTrue(model.state().jump().isEmpty());
+            model.update(Command.CLOSE_OVERLAY);
+            assertEquals(Screen.SEARCH, model.state().screen());
+            assertEquals("App", code().query());
+            assertEquals(2, code().cursor());
+        }
+    }
+
+    @Test
     void enterOpensTheFileAtTheMatchAndEscComesBackToIt() throws IOException {
         onCode();
         ScreensGoldenTest.assertGolden("code-search-empty-80x24.txt", model, 80, 24);

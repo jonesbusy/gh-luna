@@ -97,6 +97,17 @@ class FeedTest {
     }
 
     @Test
+    void gOpensTheRepositoryAndEscReturnsToTheList() {
+        AppModel model = on(MERGED);
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(GH_LUNA, model.state().open().repo());
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.FEED, model.state().screen());
+    }
+
+    @Test
     void theFeedIsReadTheFirstTimeItIsShownAndAgainWithR() {
         AppModel model = feed(EVENTS);
         assertEquals(Screen.FEED, model.state().screen());

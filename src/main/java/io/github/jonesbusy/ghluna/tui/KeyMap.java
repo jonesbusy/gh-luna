@@ -1241,6 +1241,13 @@ public final class KeyMap {
     public static final List<Hint> UPSTREAM_HINTS = List.of(
             new Hint("↑↓", "choose"), new Hint("pgup/dn", "page"), new Hint("enter", "open"), new Hint("esc", "close"));
 
+    static List<Hint> withRepository(List<Hint> hints, boolean selected) {
+        if (!selected) return hints;
+        List<Hint> keys = new ArrayList<>(hints);
+        keys.add(keys.indexOf(new Hint("enter", "open")) + 1, new Hint("g", "repository"));
+        return List.copyOf(keys);
+    }
+
     /**
      * Status bar of the start page outside a clone, most useful first. Enter opens the item, or confirms a change
      * proposed on the marked items. a, m, x, i and u act on the marked items, or on the one under the cursor: a and m come

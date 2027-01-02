@@ -21,4 +21,4 @@
 │ open · pull request · approved · octocat/gh-luna · by octocat · 3h ago                                               │
 │ https://github.com/octocat/gh-luna/pull/42                                                                           │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  space  mark  i  assign me  enter  open  a  approve  m  merge  x  close  ?  help  q  quit            ✓ 13:00
+  ↑↓  move  space  mark  i  assign me  enter  open  g  repository  a  approve  m  merge  ?  help  q  quit       ✓ 13:00

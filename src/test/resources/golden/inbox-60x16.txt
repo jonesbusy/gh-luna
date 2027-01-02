@@ -13,4 +13,4 @@
 │ ● unread · review requested · pull request · octocat/... │
 │ https://github.com/octocat/gh-luna/pull/42               │
 ╰──────────────────────────────────────────────────────────╯
-  enter  open  e  done  I  read  ?  help  q  quit          ✓
+  enter  open  g  repository  e  done  ?  help  q  quit    ✓
