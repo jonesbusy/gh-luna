@@ -884,7 +884,8 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
   `Enter` in the confirmation does; another person's comment offers neither.
 - **Replies and resolving:** with the cursor on a review thread, its heading or any of its comments, `R` writes a reply
   (Markdown; `Ctrl+S` proposes it, `Enter` posts it at once in the thread), and `x` proposes resolving the thread, or
-  unresolving a resolved one, which `Enter` does. The threads are read again after each, the cursor on its line.
+  unresolving a resolved one, which `Enter` does. The threads are read again after each, the cursor on its line. `c`
+  is not offered there: it comments on a line of code.
 - **Viewed files:** the whole diff reads which files you marked as viewed, as GitHub's files tab ticks them: the index
   and each file's header say `✓ viewed`, or `viewed, changed since` when a later commit changed a file you had
   marked, and the heading counts them (`2/5 viewed`). `v` on a file, in the index or anywhere in its patch, proposes
