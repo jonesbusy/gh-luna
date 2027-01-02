@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls  Issues 1  Actions  Releases  Agents
+╭ Issues 1 ────────────────────────────────────────────────╮
+│ › ● #7     Crash on start        bug       open      11d │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+╰──────────────────────────────────────────────────────────╯
+╭ Selected · bob has 2 PRs and 5 issues open here ─────────╮
+│ #7  Crash on start  bug                                  │
+│ open · issue · octocat/gh-luna · by bob · 11d ago        │
+│ https://github.com/octocat/gh-luna/issues/7              │
+╰──────────────────────────────────────────────────────────╯
+  tab  actions  esc  back  :  ask agent  ?  help  q  quit  ✓

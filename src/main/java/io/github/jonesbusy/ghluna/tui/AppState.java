@@ -1,6 +1,7 @@
 package io.github.jonesbusy.ghluna.tui;
 
 import io.github.jonesbusy.ghluna.git.GitStatus;
+import io.github.jonesbusy.ghluna.github.AuthorCount;
 import io.github.jonesbusy.ghluna.github.Comment;
 import io.github.jonesbusy.ghluna.github.RepoInfo;
 import io.github.jonesbusy.ghluna.github.WorkItem;
@@ -37,7 +38,8 @@ public record AppState(
         AgentState agents,
         ProfileModel.Page profile,
         String profileBack,
-        Optional<CodeJump> jump) {
+        Optional<CodeJump> jump,
+        Optional<AuthorCount> authorCount) {
 
     /**
      * A state with nothing over the screen. {@link AppModel#state()} sets what the model follows across screens: the
@@ -73,6 +75,7 @@ public record AppState(
                 AgentState.NONE,
                 null,
                 "",
+                Optional.empty(),
                 Optional.empty());
     }
 
@@ -185,6 +188,7 @@ public record AppState(
         ProfileModel.Page profile = AppState.this.profile;
         String profileBack = AppState.this.profileBack;
         Optional<CodeJump> jump = AppState.this.jump;
+        Optional<AuthorCount> authorCount = AppState.this.authorCount;
 
         AppState made() {
             return new AppState(
@@ -207,7 +211,8 @@ public record AppState(
                     agents,
                     profile,
                     profileBack,
-                    jump);
+                    jump,
+                    authorCount);
         }
     }
 
@@ -304,6 +309,11 @@ public record AppState(
                     next.profileBack = back;
                     if (page != null) next.screen = Screen.PROFILE;
                 });
+    }
+
+    /** What the author of the item on screen has open in its repository, once GitHub counted it. */
+    AppState withAuthorCount(Optional<AuthorCount> value) {
+        return value.equals(authorCount) ? this : copy(next -> next.authorCount = value);
     }
 
     AppState withJump(Optional<CodeJump> value) {

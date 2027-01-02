@@ -288,6 +288,12 @@ Each read sends the `ETag` of the last one, so a feed with no new event costs no
 - **Find any repository:** `Enter` while typing the repository list's filter asks GitHub's repository search for the
   keyword, so a repository of any owner can be found by name, its forks included, and opened on its repository screens
   without cloning it (see [Repositories of any owner](configuration.md#repositories-of-any-owner)).
+- **What the author has open:** on the dashboard and in a repository's pull requests and issues tabs, the title of the
+  *Selected* tile says how many pull requests and issues the author of the selected item has open in its repository
+  (`Selected · alice has 2 PRs and 5 issues open here`). An open pull request or issue says it in the title of its first
+  tile. GitHub counts them, drafts included, once the cursor rests on an item, and gh-luna keeps the answer for the
+  other items of that author: `r` asks again, as does a change you make. Nothing shows while GitHub has not answered,
+  when it cannot, or for a deleted account.
 - **Filter and sort every list:** `/` filters with GitHub-style qualifiers (`label:bug -is:draft`), and `S` sorts by
   last update, age, title, author, assignee, labels, draft or ready for review, repository or last push. See
   [Filtering and sorting](configuration.md#filtering-and-sorting).

@@ -856,6 +856,30 @@ public class WorkClient {
         return itemsOf(response.json(), Optional.of(repo), Listing.SEARCH);
     }
 
+    private static final String AUTHOR_QUERY = """
+            query($pulls: String!, $issues: String!) {
+              pulls: search(query: $pulls, type: ISSUE, first: 1) { issueCount }
+              issues: search(query: $issues, type: ISSUE, first: 1) { issueCount }
+            }""";
+
+    /**
+     * Blocking. What {@code login} has open in {@code repo}, as GitHub counts it. One GraphQL query, which does not
+     * count against the search rate limit.
+     */
+    public AuthorCount openBy(RepoRef repo, String login) throws IOException {
+        // The listings call the coding agent Copilot, a name GitHub's search finds nothing for
+        String author = CopilotTarget.isAgent(login) ? "app/" + CopilotTarget.LOGIN : login;
+        String terms = "repo:" + repo.fullName() + " is:open author:" + author;
+        JsonNode data = http.graphql(AUTHOR_QUERY, Map.of("pulls", terms + " is:pr", "issues", terms + " is:issue"))
+                .path("data");
+        JsonNode pulls = data.path("pulls").path("issueCount");
+        JsonNode issues = data.path("issues").path("issueCount");
+        if (!pulls.canConvertToInt() || !issues.canConvertToInt()) {
+            throw new IOException("GitHub gave no count for " + login);
+        }
+        return new AuthorCount(pulls.asInt(), issues.asInt());
+    }
+
     /** Blocking. The first page of what GitHub's search finds for {@code terms}: {@code find(terms, 1, 1)}. */
     public Listed find(String terms) throws IOException {
         return find(terms, 1, 1);

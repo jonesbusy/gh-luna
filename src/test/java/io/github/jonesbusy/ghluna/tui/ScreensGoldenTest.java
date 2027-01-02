@@ -12,6 +12,7 @@ import io.github.jonesbusy.ghluna.git.GitWorktree;
 import io.github.jonesbusy.ghluna.git.GrepMatch;
 import io.github.jonesbusy.ghluna.git.MergeConflicts.Report;
 import io.github.jonesbusy.ghluna.github.Association;
+import io.github.jonesbusy.ghluna.github.AuthorCount;
 import io.github.jonesbusy.ghluna.github.BranchPull;
 import io.github.jonesbusy.ghluna.github.Check;
 import io.github.jonesbusy.ghluna.github.CheckRollup;
@@ -1662,6 +1663,26 @@ class ScreensGoldenTest {
         assertGolden("issues-assignees-80x24.txt", model, 80, 24);
         // Too narrow for the column: the title keeps its cells, and the selected item still names them
         assertGolden("issues-assignees-60x16.txt", model, 60, 16);
+    }
+
+    @Test
+    void theSelectedTileAndTheOpenPullRequestCountWhatTheAuthorHasOpen() throws IOException {
+        AppModel list = CloneFixtures.insideAClone(CloneFixtures.clean());
+        list.update(Command.TAB_ISSUES);
+        list.onIssues(list.state().open().listsId(), new Items.Ready(List.of(IssueFixtures.item())));
+        countAuthor(list);
+        assertGolden("issues-author-count-80x24.txt", list, 80, 24);
+        assertGolden("issues-author-count-60x16.txt", list, 60, 16);
+
+        AppModel pull = PullFixtures.openPull(PullFixtures.detail(PullFixtures.clean()));
+        countAuthor(pull);
+        assertGolden("pull-author-count-80x24.txt", pull, 80, 24);
+    }
+
+    private static void countAuthor(AppModel model) {
+        long id = Effects.find(model.followAuthor(), AppModel.Effect.LoadAuthorCount.class)
+                .requestId();
+        model.onAuthorCount(id, Optional.of(new AuthorCount(2, 5)));
     }
 
     private static WorkItem familyItem(int number, String title, Family family) {

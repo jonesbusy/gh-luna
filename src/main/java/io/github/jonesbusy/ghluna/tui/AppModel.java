@@ -27,6 +27,7 @@ import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.git.WorktreeFolders;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.AsyncMerge;
+import io.github.jonesbusy.ghluna.github.AuthorCount;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.BranchClient;
 import io.github.jonesbusy.ghluna.github.BranchPull;
@@ -861,6 +862,12 @@ public final class AppModel {
         record WaitJob(long requestId, long jobId, Duration delay) implements Effect {}
 
         /**
+         * What an author has open in a repository, asked after {@code delay} if {@link #wantsAuthorCount} still says so,
+         * and reported through {@link #onAuthorCount}. Read-only.
+         */
+        record LoadAuthorCount(long requestId, RepoRef repo, String login, Duration delay) implements Effect {}
+
+        /**
          * The latest releases of a repository, reported through {@link #onReleases} as their pages arrive. {@code pages}
          * is how many pages to read: as many as the tab already holds, so a refresh does not drop the releases read by
          * scrolling. Read-only.
@@ -1553,6 +1560,7 @@ public final class AppModel {
     }
 
     final ProfileModel profiles = new ProfileModel();
+    private final AuthorCounts authorCounts = new AuthorCounts();
 
     public AppState state() {
         return state.withStackMerge(stackMerge)
@@ -1561,7 +1569,53 @@ public final class AppModel {
                         profiles.page,
                         profiles.returnsFrom(profiles.page != null ? Screen.PROFILE : state.screen())
                                 ? profiles.back()
-                                : "");
+                                : "")
+                .withAuthorCount(author().flatMap(authorCounts::known));
+    }
+
+    /** Reads what the author of the item on screen has open, when it is not known. Call it after every change. */
+    Effect followAuthor() {
+        return authorCounts.follow(author(), this::nextId, now());
+    }
+
+    boolean wantsAuthorCount(long requestId) {
+        return authorCounts.wants(requestId);
+    }
+
+    /** {@code count} is empty when GitHub could not answer: the title of the tile then goes without it. */
+    void onAuthorCount(long requestId, Optional<AuthorCount> count) {
+        authorCounts.answered(requestId, count, now());
+    }
+
+    /** A change made on GitHub moves the counts, which its search sees a little later. */
+    private void countAuthorsAgain() {
+        authorCounts.expire(now().plus(DISPATCH_DELAY));
+    }
+
+    /** The author of the open pull request or issue, else of the item under the cursor of the list on screen. */
+    private Optional<AuthorCounts.Author> author() {
+        Optional<AuthorCounts.Author> author = switch (state.screen()) {
+            case DASHBOARD -> listSelected().map(AppModel::authorOf);
+            case REPOSITORY ->
+                state.open() == null
+                        ? Optional.empty()
+                        : shownAuthor(state.open().work());
+            default -> Optional.empty();
+        };
+        return author.filter(found -> !found.login().isBlank() && !found.login().equalsIgnoreCase("ghost"));
+    }
+
+    private Optional<AuthorCounts.Author> shownAuthor(RepoWork work) {
+        Optional<AuthorCounts.Author> pull =
+                work.pull().flatMap(PullScreen::head).map(head -> new AuthorCounts.Author(head.repo(), head.author()));
+        return pull.or(() -> work.issue()
+                        .flatMap(IssueScreen::head)
+                        .map(head -> new AuthorCounts.Author(head.repo(), head.author())))
+                .or(() -> listSelected().map(AppModel::authorOf));
+    }
+
+    private static AuthorCounts.Author authorOf(WorkItem item) {
+        return new AuthorCounts.Author(item.repo(), item.author());
     }
 
     /** The coding agents: their answers go there. */
@@ -9220,6 +9274,7 @@ public final class AppModel {
      * while to see it.
      */
     public Effect onBulkDone(BulkResult result, List<String> labels) {
+        countAuthorsAgain();
         // Matched by id, not by the screen: the user may have left the screen the change was started from
         if (runs(state.dashboard().bulk(), result)) {
             bulkInSearch(result, labels);
@@ -9536,6 +9591,7 @@ public final class AppModel {
      * already says it is refreshing, and a second read would only repeat the first.
      */
     private Effect refresh() {
+        authorCounts.expire(now());
         return switch (state.screen()) {
             // The repository list starts over: a long listing of every repository can be cut short this way
             case PICKER -> load();
@@ -11524,6 +11580,7 @@ public final class AppModel {
                 || pull.running().filter(id -> id == requestId).isEmpty()) {
             return Effect.NONE;
         }
+        countAuthorsAgain();
         state.picker()
                 .login()
                 .ifPresent(login -> setDashboard(state.dashboard()
@@ -15475,6 +15532,7 @@ public final class AppModel {
         if (issue.isEmpty()) {
             return Effect.NONE;
         }
+        countAuthorsAgain();
         OpenRepo open = state.open();
         issue.get()
                 .draft()
@@ -17000,6 +17058,7 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
+        countAuthorsAgain();
         boolean followUp = result.operation() == PullOperation.COMMENT
                 && state.open().work().pull().flatMap(PullScreen::popup).orElse(null)
                         instanceof PullPopup.Compose compose
@@ -17603,6 +17662,7 @@ public final class AppModel {
         if (!isCurrentAction(result.requestId())) {
             return Effect.NONE;
         }
+        countAuthorsAgain();
         boolean duplicated = state.open()
                                 .work()
                                 .issue()

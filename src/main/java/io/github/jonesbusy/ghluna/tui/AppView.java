@@ -37,6 +37,7 @@ import io.github.jonesbusy.ghluna.git.TagDeletion;
 import io.github.jonesbusy.ghluna.github.ActionsClient;
 import io.github.jonesbusy.ghluna.github.ActivityClient;
 import io.github.jonesbusy.ghluna.github.Association;
+import io.github.jonesbusy.ghluna.github.AuthorCount;
 import io.github.jonesbusy.ghluna.github.Blame;
 import io.github.jonesbusy.ghluna.github.Branch;
 import io.github.jonesbusy.ghluna.github.BranchClient;
@@ -287,7 +288,7 @@ public final class AppView {
         int inner = width - TILE_COLUMNS;
         Element body = switch (state.screen()) {
             case SEARCH -> search(state.search(), bodyRows, inner, now);
-            case DASHBOARD -> dashboard(state.dashboard(), bodyRows, inner, now);
+            case DASHBOARD -> dashboard(state.dashboard(), state.authorCount(), bodyRows, inner, now);
             case INBOX -> inbox(state.inbox(), bodyRows, inner, now);
             case FEED -> feed(state.feed(), bodyRows, inner, now);
             case PICKER -> picker(state.picker(), bodyRows, inner);
@@ -1288,17 +1289,35 @@ public final class AppView {
         RepoWork work = open.work();
         int inner = width - TILE_COLUMNS;
         if (work.pull().isPresent()) {
-            return pullScreen(open, work.pull().get(), login, bodyRows, inner, now);
+            return pullScreen(open, work.pull().get(), state.authorCount(), login, bodyRows, inner, now);
         }
         if (work.issue().isPresent()) {
-            return issueScreen(open, work.issue().get(), login, bodyRows, inner, now);
+            return issueScreen(open, work.issue().get(), state.authorCount(), login, bodyRows, inner, now);
         }
         return switch (work.section()) {
             case OVERVIEW -> overview(open, login, width, bodyRows);
             case PULLS ->
-                itemList(work.pulls(), work.bulk(), agents, bodyRows, inner, Section.PULLS, now, work.closedPulls());
+                itemList(
+                        work.pulls(),
+                        work.bulk(),
+                        agents,
+                        state.authorCount(),
+                        bodyRows,
+                        inner,
+                        Section.PULLS,
+                        now,
+                        work.closedPulls());
             case ISSUES ->
-                itemList(work.issues(), work.bulk(), agents, bodyRows, inner, Section.ISSUES, now, work.closedIssues());
+                itemList(
+                        work.issues(),
+                        work.bulk(),
+                        agents,
+                        state.authorCount(),
+                        bodyRows,
+                        inner,
+                        Section.ISSUES,
+                        now,
+                        work.closedIssues());
             case ACTIONS -> runList(work.actions(), bodyRows, inner, now);
             case RELEASES -> releaseList(work.releases(), bodyRows, inner, now);
             case AGENTS -> agentView.agentsScreen(state.agentRuns(), bodyRows, inner, now);
@@ -1920,6 +1939,7 @@ public final class AppView {
             Pane pane,
             Dashboard.Bulk bulk,
             AgentState agents,
+            Optional<AuthorCount> count,
             int bodyRows,
             int inner,
             Section section,
@@ -2004,7 +2024,7 @@ public final class AppView {
                 + hiddenNote(pane.staleHidden())
                 + sortNote(pane.filter());
         Element list = tile(section.label(), note, true, lines(lines)).fill();
-        return (selected.isPresent() ? column(list, detail(selected.get(), now)) : column(list)).fill();
+        return (selected.isPresent() ? column(list, detail(selected.get(), count, inner, now)) : column(list)).fill();
     }
 
     // Actions
@@ -4061,7 +4081,13 @@ public final class AppView {
      * one line under the comments, only while there is something to say.
      */
     private Column pullScreen(
-            AppState.OpenRepo open, PullScreen pull, Optional<String> login, int bodyRows, int inner, Instant now) {
+            AppState.OpenRepo open,
+            PullScreen pull,
+            Optional<AuthorCount> count,
+            Optional<String> login,
+            int bodyRows,
+            int inner,
+            Instant now) {
         List<Line> summary = new ArrayList<>(pullHead(pull));
         if (pull.head().isPresent()) {
             summary.add(mergeLine(pull.head().get()));
@@ -4089,13 +4115,17 @@ public final class AppView {
         // The tiles above the comments, each with its border: the comments keep what is left, and at least one row
         int room = squeezed(summary, activity, bodyRows - checks.size() - (ownTile ? tiles : tiles - TILE_ROWS));
         // The texts of the reviews count as comments, as they read as comments
-        int count = pull.conversation().size() - (pull.head().isPresent() ? 1 : 0);
+        int written = pull.conversation().size() - (pull.head().isPresent() ? 1 : 0);
         String commentNote =
-                refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(count) : "");
+                refreshing(pull, PullScreen.Part.COMMENTS, pull.comments().isPresent() ? comments(written) : "");
         List<Element> conversation = conversationTiles(
                 pull, pull.comments(), pull.failure(PullScreen.Part.COMMENTS), commentNote, room, inner, open, now);
         List<Element> parts = new ArrayList<>();
-        parts.add(fitted("Pull request", refreshing(pull, PullScreen.Part.HEAD, ""), false, summary));
+        String title = "Pull request";
+        String headNote = pull.head()
+                .map(head -> authorNote(title, head.author(), WorkItem.Kind.PULL_REQUEST, head.state(), count, inner))
+                .orElse("");
+        parts.add(fitted(title, refreshing(pull, PullScreen.Part.HEAD, headNote), false, summary));
         if (ownTile) {
             parts.add(fitted("Checks", checkNote, false, checks));
         }
@@ -4649,17 +4679,28 @@ public final class AppView {
      * view. What runs and what the last change reported take one line under them.
      */
     private Column issueScreen(
-            AppState.OpenRepo open, IssueScreen issue, Optional<String> login, int bodyRows, int inner, Instant now) {
+            AppState.OpenRepo open,
+            IssueScreen issue,
+            Optional<AuthorCount> count,
+            Optional<String> login,
+            int bodyRows,
+            int inner,
+            Instant now) {
         List<Line> summary = new ArrayList<>(issueHead(issue, now));
         List<Line> activity =
                 issue.shownPopup().isPresent() ? new ArrayList<>() : activity(issue.running(), issue.note());
         int room = squeezed(summary, activity, bodyRows - TILE_ROWS * 2);
-        String count = issue.comments().map(list -> comments(list.size())).orElse("");
+        String written = issue.comments().map(list -> comments(list.size())).orElse("");
         String commentNote =
-                issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? count + " ⋯" : count;
-        String headNote = issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? "⋯" : "";
+                issue.comments().isPresent() && issue.loading(IssueScreen.Part.COMMENTS) ? written + " ⋯" : written;
+        String title = "Issue";
+        String author = issue.head()
+                .map(head -> authorNote(title, head.author(), WorkItem.Kind.ISSUE, head.state(), count, inner))
+                .orElse("");
+        String headNote =
+                issue.head().isPresent() && issue.loading(IssueScreen.Part.HEAD) ? (author + " ⋯").strip() : author;
         List<Element> parts = new ArrayList<>();
-        parts.add(fitted("Issue", headNote, false, summary));
+        parts.add(fitted(title, headNote, false, summary));
         parts.addAll(conversationTiles(
                 issue,
                 issue.comments(),
@@ -5517,7 +5558,7 @@ public final class AppView {
      * One tile per group. The group holding the selection takes the room and scrolls; the others show their first few
      * items, so the whole of the user's work stays in view. The selected item is shown in full underneath.
      */
-    private Column dashboard(Dashboard dashboard, int bodyRows, int inner, Instant now) {
+    private Column dashboard(Dashboard dashboard, Optional<AuthorCount> count, int bodyRows, int inner, Instant now) {
         List<Element> parts = new ArrayList<>();
         Line status = bulkStatus(dashboard).orElseGet(() -> dashboardStatus(dashboard));
         if (status.isEmpty() && !dashboard.bulk().marked().isEmpty()) {
@@ -5590,7 +5631,7 @@ public final class AppView {
             parts.add(tile(group.label(), note, true, lines(lines)).fill());
         }
         if (showDetail) {
-            parts.add(detail(selected.get().item(), now));
+            parts.add(detail(selected.get().item(), count, inner, now));
         }
         return column(parts.toArray(Element[]::new)).fill();
     }
@@ -6126,7 +6167,7 @@ public final class AppView {
     }
 
     /** Title, facts and link of the selected item: the whole record, since the rows cut it short. */
-    private Element detail(WorkItem item, Instant now) {
+    private Element detail(WorkItem item, Optional<AuthorCount> count, int inner, Instant now) {
         String kind =
                 item.kind() == WorkItem.Kind.PULL_REQUEST ? "pull request" : item.pinned() ? "pinned issue" : "issue";
         String updated = ago(item.updatedAt(), now);
@@ -6160,7 +6201,42 @@ public final class AppView {
                         Span.styled(statusWord(item), statusStyle(item).bold()),
                         Span.styled(" · " + String.join(" · ", facts), theme.label())),
                 link(item.url()));
-        return fitted("Selected", "", false, lines);
+        String title = "Selected";
+        return fitted(title, authorNote(title, item.author(), item.kind(), item.state(), count, inner), false, lines);
+    }
+
+    /**
+     * What the author has open in the repository, for the title of a tile: a long login is cut so the counts stay. Empty
+     * until GitHub counted them, and when its count leaves out the open item itself: that count is wrong.
+     */
+    private static String authorNote(
+            String title,
+            String login,
+            WorkItem.Kind kind,
+            WorkItem.State itemState,
+            Optional<AuthorCount> count,
+            int inner) {
+        boolean open = itemState == WorkItem.State.OPEN;
+        return count.filter(known -> !open || (kind == WorkItem.Kind.PULL_REQUEST ? known.pulls() : known.issues()) > 0)
+                .map(known -> {
+                    String has = " has " + openWords(known) + " open here";
+                    // The space around the title, the dot before the login, and a mark while the tile is read again
+                    int room = Math.max(1, inner - title.length() - has.length() - 6);
+                    return "· "
+                            + (CharWidth.of(login) <= room
+                                    ? login
+                                    : fit(login, room).strip()) + has;
+                })
+                .orElse("");
+    }
+
+    private static String openWords(AuthorCount count) {
+        String pulls = plural(String.valueOf(count.pulls()), "PR");
+        String issues = plural(String.valueOf(count.issues()), "issue");
+        if (count.pulls() == 0 && count.issues() == 0) {
+            return "nothing";
+        }
+        return count.issues() == 0 ? pulls : count.pulls() == 0 ? issues : pulls + " and " + issues;
     }
 
     private static String statusWord(WorkItem item) {
