@@ -53,7 +53,7 @@ public record TextLinks(
         String label(RepoRef open) {
             if (destination.isPresent()) {
                 Destination target = destination.get();
-                if (target.runId() > 0) return target.repo().fullName() + " run " + target.runId();
+                if (target.runId() > 0) return target.repo().fullName() + " #" + target.runId();
                 if (target.file().isPresent())
                     return target.repo().fullName() + "/" + target.file().get()
                             + target.focus().map(f -> "#" + f).orElse("");
@@ -61,10 +61,9 @@ public record TextLinks(
                     return target.repo().fullName() + "@"
                             + Commit.shortSha(target.sha().get())
                             + target.focus().map(f -> "#" + f).orElse("");
-                return target.repo().fullName()
-                        + (target.discussion() == 0 ? "" : " discussion #" + target.discussion());
+                return target.repo().fullName() + (target.discussion() == 0 ? "" : " #" + target.discussion());
             }
-            if (person()) return "mentions  @" + url.substring(url.lastIndexOf("/") + 1);
+            if (person()) return "@" + url.substring(url.lastIndexOf("/") + 1);
             return (reference.repo().equals(open) ? "" : reference.repo().fullName()) + "#" + reference.number();
         }
 

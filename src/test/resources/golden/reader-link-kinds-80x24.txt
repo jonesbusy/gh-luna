@@ -1,0 +1,24 @@
+ ◆ octocat/gh-luna    Overview  Pulls 1  Issues 0  Actions  Releases  Agents
+╭ ╭ Comment ─────────────────────────────────────────────────────────────────╮─╮
+│ │ octocat · 11d ago                                                        │ │
+│ │ commit repo file CI @Alice                                               │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│ ╭ Links in octocat's comment ──────────────────────────────────────────╮ │─╯
+╭ │ │› ─●─ commit     jenkins-infra/plugin-modernizer-tool@190af23         │ │─╮
+│ │ │   ▣  repository octocat/tools                                        │ │ │
+╰─│ │   ▤  file       octocat/tools/main/build.xml                         │ │─╯
+╭ │ │   ▶  run        octocat/tools #123                                   │ │─╮
+│ │ │   @  mentions   @Alice                                               │ │ │
+│ │ │                                                                      │ │ │
+│ │ │  enter  open    o  browser    esc  close                             │ │ │
+│ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+│ │                                                                          │ │
+╰─│                                                                          │─╯
+  │                                                                          │
+  │ ↑↓ scroll · tab link · R reply · H manage · + react · esc close          │
+  ╰──────────────────────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit     ✓ 13:00

@@ -2,9 +2,9 @@
 ╭ ╭ History ─────────────────────────────────────────────────────────────────╮─╮
 │ │ main · 3 commits found · 4 read so far                                   │ │
 │ │/ crash                                                                   │ │
-│ │› 0000000 tag:nightly Fix the crash on start        alice           now   │ │
-╰─│  0000001 Update the docs                           alice            1d   │─╯
-╭ │  0000040 Avoid a crash in the parser               alice           1mo   │─╮
+│ │› ─●─ 0000000 tag:nightly Fix the crash on start    alice           now   │ │
+╰─│  ─●─ 0000001 Update the docs                       alice            1d   │─╯
+╭ │  ─●─ 0000040 Avoid a crash in the parser           alice           1mo   │─╮
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

@@ -583,13 +583,18 @@ public final class AppView {
     Element textLinksDialog(TextLinks list, RepoRef open, int width, int height) {
         int dialogWidth = Math.min(readerWidth(width), Math.max(confirmWidth(width), 72));
         int inner = dialogWidth - 4;
-        List<String> references =
-                list.rows().stream().map(row -> row.label(open)).toList();
+        List<String> references = list.rows().stream()
+                .map(row -> row.reference() == null ? "" : row.label(open))
+                .toList();
         int referenceWidth = references.stream().mapToInt(CharWidth::of).max().orElse(0);
         List<Line> rows = new ArrayList<>();
         for (int index = 0; index < list.rows().size(); index++) {
             TextLinks.Row row = list.rows().get(index);
             boolean selected = index == list.cursor();
+            if (row.reference() == null) {
+                rows.add(linkRow(row, open, selected, inner, RELATION_WIDTH));
+                continue;
+            }
             List<Span> spans = new ArrayList<>();
             spans.add(marker(selected));
             spans.add(row.item()
@@ -4383,8 +4388,35 @@ public final class AppView {
         return Optional.of(Line.from(spans));
     }
 
+    private static final String COMMIT_ICON = "─" + CommitGraph.COMMIT + "─ ";
+
+    private Line linkRow(TextLinks.Row row, RepoRef open, boolean selected, int inner, int relationWidth) {
+        String prefix = pad(row.destination().map(AppView::destinationLabel).orElse(" @  mentions"), 4 + relationWidth);
+        int room = Math.max(1, inner - 2 - CharWidth.of(prefix));
+        String label = row.label(open);
+        if (CharWidth.of(label) > room) {
+            label = CharWidth.truncateWithEllipsis(label, room, CharWidth.TruncatePosition.START);
+        }
+        return selectable(
+                List.of(marker(selected), Span.styled(prefix, theme.label()), Span.styled(label, referenceStyle())),
+                selected,
+                inner);
+    }
+
+    private static String destinationLabel(TextLinks.Destination target) {
+        if (target.runId() > 0) return " ▶  run";
+        if (target.file().isPresent()) return " ▤  file";
+        if (target.sha().isPresent()) return COMMIT_ICON + "commit";
+        if (target.discussion() > 0) return " ≡  discussion";
+        return " ▣  repository";
+    }
+
     private static String pickerIcon(Linked item) {
-        String kind = item.kind() == WorkItem.Kind.ISSUE ? "● " : "⎇ ";
+        String kind = switch (item.kind()) {
+            case ISSUE -> "● ";
+            case PULL_REQUEST -> "⎇ ";
+            case DISCUSSION -> "≡ ";
+        };
         return switch (item.state()) {
             case OPEN -> " " + kind;
             case CLOSED -> "✓" + kind;
@@ -11729,11 +11761,14 @@ public final class AppView {
                 && links.sessions().isEmpty()
                 && links.branches().isEmpty()
                 && links.items().stream().allMatch(item -> item.relation() == Linked.Relation.CLOSES);
-        int relationWidth = links.items().stream()
-                        .mapToInt(item -> relationWord(item.relation()).length())
-                        .max()
-                        .orElse(0)
-                + 1;
+        String gap = links.others().isEmpty() ? "" : " ";
+        int relationWidth = Math.max(
+                RELATION_WIDTH,
+                links.items().stream()
+                                .mapToInt(item -> relationWord(item.relation()).length())
+                                .max()
+                                .orElse(0)
+                        + 1);
         List<Line> rows = new ArrayList<>();
         for (long id : links.sessions()) {
             boolean selected = rows.size() == links.cursor();
@@ -11745,7 +11780,7 @@ public final class AppView {
                     row.map(value -> Span.styled(
                                     " " + value.status().symbol() + " ", agentView.agentStyle(value.status())))
                             .orElseGet(() -> Span.styled(" · ", theme.label())),
-                    Span.styled(pad("session", Math.max(RELATION_WIDTH, relationWidth)), theme.label())));
+                    Span.styled(gap + pad("session", relationWidth), theme.label())));
             if (row.isPresent()) {
                 String agent = task.map(CloudRow::place)
                         .orElseGet(() -> run.orElseThrow().kind().title());
@@ -11764,8 +11799,7 @@ public final class AppView {
             List<Span> spans =
                     new ArrayList<>(List.of(marker(selected), Span.styled(pickerIcon(item), linkedStyle(item))));
             if (!closesOnly) {
-                spans.add(Span.styled(
-                        pad(relationWord(item.relation()), Math.max(RELATION_WIDTH, relationWidth)), theme.label()));
+                spans.add(Span.styled(gap + pad(relationWord(item.relation()), relationWidth), theme.label()));
             }
             spans.add(Span.styled(reference, referenceStyle()));
             spans.add(Span.raw(" " + item.title()));
@@ -11777,14 +11811,14 @@ public final class AppView {
                     List.of(
                             marker(selected),
                             Span.styled(" ⎇ ", theme.label()),
-                            Span.styled(pad("branch", Math.max(RELATION_WIDTH, relationWidth)), theme.label()),
+                            Span.styled(gap + pad("branch", relationWidth), theme.label()),
                             Span.styled(from == null ? branch.name() : branch.reference(from), referenceStyle())),
                     selected,
                     inner));
         }
         for (var row : links.others()) {
             boolean selected = rows.size() == links.cursor();
-            rows.add(selectable(List.of(marker(selected), Span.raw(row.label(from))), selected, inner));
+            rows.add(linkRow(row, from, selected, inner, relationWidth));
         }
         int noteRows = links.unread().isPresent() ? 1 : 0;
         int room = Math.max(1, height - 2 - 2 - 2 - noteRows);
@@ -13062,7 +13096,7 @@ public final class AppView {
                     8,
                     inner
                             - 2
-                            - lanes * 2
+                            - (lanes > 0 ? lanes * 2 : CharWidth.of(COMMIT_ICON))
                             - 8
                             - checksWidth
                             - signWidth
@@ -13078,6 +13112,8 @@ public final class AppView {
                 spans.add(marker(selected));
                 if (lanes > 0) {
                     spans.addAll(graphSpans(graph.get().rows().get(index), lanes));
+                } else {
+                    spans.add(Span.styled(COMMIT_ICON, theme.label()));
                 }
                 spans.addAll(List.of(
                         Span.styled(pad(commit.shortSha(), 8), referenceStyle()),

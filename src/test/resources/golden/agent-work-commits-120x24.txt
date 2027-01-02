@@ -1,8 +1,8 @@
  ◆ gh-luna    Dashboard   Search   Inbox   Feed   Agents   Repositories                                          v1.2.3
 ╭ Agents 1╭ Commits · Write issue #7 · octocat/gh-luna ──────────────────────────────────────────────────────╮─────────╮
 │ › ✓ done│ aaaaaaa → ccccccc · 2 commits                                                                    │         │
-│         │› ccccccc Test the parser                                                 octocat            1h   │         │
-│         │  bbbbbbb Parse the header                                                octocat            2h   │         │
+│         │› ─●─ ccccccc Test the parser                                             octocat            1h   │         │
+│         │  ─●─ bbbbbbb Parse the header                                            octocat            2h   │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │

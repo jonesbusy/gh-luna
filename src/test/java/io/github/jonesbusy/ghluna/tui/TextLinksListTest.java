@@ -90,6 +90,23 @@ class TextLinksListTest {
     }
 
     @Test
+    void linkKindsInTheReaderAndOnThePull() throws IOException {
+        String body =
+                "[commit](https://github.com/jenkins-infra/plugin-modernizer-tool/commit/190af23) [repo](https://github.com/octocat/tools) "
+                        + "[file](https://github.com/octocat/tools/blob/main/build.xml) "
+                        + "[CI](https://github.com/octocat/tools/actions/runs/123) @Alice";
+        var model = reading(PullFixtures.openPull(
+                withComments(clean(), List.of(comment("octocat", body, "2026-12-01T10:00:00Z")), List.of())));
+        model.update(Command.LINKED);
+        ProfileGoldenTest.assertFrame("reader-link-kinds-80x24.txt", model.state(), 80, 24);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.CLOSE_OVERLAY);
+        model.update(Command.LINKED);
+        ProfileGoldenTest.assertFrame("pull-link-kinds-60x16.txt", model.state(), 60, 16);
+        ProfileGoldenTest.assertFrame("pull-link-kinds-120x24.txt", model.state(), 120, 24);
+    }
+
+    @Test
     void repositoryAndFileInCommentAndConversation() {
         String file = "https://github.com/jonesbusy/gh-luna/blob/main/docs/features.md#delegate-work-in-herdr";
         String body =
@@ -145,7 +162,7 @@ class TextLinksListTest {
         model.update(Command.LINKED);
         ProfileGoldenTest.assertFrame("profile-item-links-80x24.txt", model.state(), 80, 24);
         assertEquals(
-                List.of("mentions  @Alice", "mentions  @Bob"),
+                List.of("@Alice", "@Bob"),
                 ((PullPopup.Links) model.state().detailPopup().orElseThrow())
                         .others().stream().map(row -> row.label(null)).toList());
     }

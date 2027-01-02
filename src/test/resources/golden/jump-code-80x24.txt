@@ -7,9 +7,9 @@
 ╰─│                                                                          │─╯
 ╭ │                                                                          │─╮
 │ │ ╭ Links in the description ────────────────────────────────────────────╮ │ │
-│ │ │›  · opencontainers/image-spec/main/specs-go/v1/descriptor.go#L2-L3   │ │ │
-│ │ │   · opencontainers/image-spec/main/descriptor.md#properties          │ │ │
-│ │ │   · octocat/gh-luna@4329584                                          │ │ │
+│ │ │›  ▤  file       .../image-spec/main/specs-go/v1/descriptor.go#L2-L3  │ │ │
+│ │ │   ▤  file       ...tainers/image-spec/main/descriptor.md#properties  │ │ │
+│ │ │  ─●─ commit     octocat/gh-luna@4329584                              │ │ │
 │ │ │                                                                      │ │ │
 ╰─│ │  enter  open    o  browser    esc  close                             │ │─╯
   │ ╰──────────────────────────────────────────────────────────────────────╯ │

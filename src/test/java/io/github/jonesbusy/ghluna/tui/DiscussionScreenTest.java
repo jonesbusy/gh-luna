@@ -434,7 +434,7 @@ class DiscussionScreenTest {
             if (reader) model.update(Command.OPEN);
             var ask = assertInstanceOf(Effect.ResolveMentions.class, model.update(Command.LINKED));
             assertEquals(7, ask.references().getFirst().number());
-            assertTrue(frame(model).contains("mentions  @hubot"), frame(model));
+            assertTrue(frame(model).contains("@  mentions   @hubot"), frame(model));
             if (!reader) model.update(Command.CLOSE_OVERLAY);
         }
         model.update(Command.MOVE_DOWN);
@@ -490,7 +490,7 @@ class DiscussionScreenTest {
         var ask = assertInstanceOf(Effect.ResolveMentions.class, model.update(Command.LINKED));
         assertEquals(1, ask.references().size());
         assertEquals(42, ask.references().getFirst().number());
-        assertTrue(frame(model).contains("discussion #3"), frame(model));
+        assertTrue(frame(model).contains("≡  discussion o/r #3"), frame(model));
         model.update(Command.MOVE_DOWN);
         var resolve = assertInstanceOf(Effect.ResolveReference.class, model.update(Command.OPEN));
         model.onReference(resolve.requestId(), WorkItem.Kind.PULL_REQUEST);

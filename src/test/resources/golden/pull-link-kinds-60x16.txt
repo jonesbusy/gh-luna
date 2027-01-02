@@ -1,0 +1,16 @@
+ ◆  Overview  Pulls 1  Issues  Actions  Releases  Agents
+╭ Pull request ────────────────────────────────────────────╮
+│ #42  Add the thing                                       │
+│ ╭ Linked to #42 ───────────────────────────────────────╮ │
+│ │› ─●─ commit     ...a/plugin-modernizer-tool@190af23  │ │
+│ │   ▣  repository octocat/tools                        │ │
+│ │   ▤  file       octocat/tools/main/build.xml         │ │
+╰─│   ▶  run        octocat/tools #123                   │─╯
+╭ │   @  mentions   @Alice                               │─╮
+│ │                                                      │ │
+╰─│  enter  open    o  browser    esc  close             │─╯
+╭ ╰──────────────────────────────────────────────────────╯─╮
+│ › octocat · 11d ago ──────────────────────────────────── │
+│   │ commit repo file CI @Alice                           │
+╰──────────────────────────────────────────────────────────╯
+  ↑↓  choose  enter  open  o  browser  esc  close  q  quit ✓
