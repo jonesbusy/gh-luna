@@ -107,6 +107,42 @@ class TextLinksListTest {
     }
 
     @Test
+    void aTreeLinkOpensItsRepositoryAndReturnsToThePull() {
+        String tree = "https://github.com/jenkinsci/bulk-builder-plugin/tree/f61fa27b80f93dc69c5e13d01ae94342a2c46991";
+        var model = PullFixtures.openPull(withComments(
+                clean(),
+                List.of(comment("octocat", "[bulk-builder-plugin](" + tree + ")", "2026-12-01T10:00:00Z")),
+                List.of()));
+        var source = model.state().open().repo();
+        model.update(Command.LINKED);
+        assertEquals(
+                "jenkinsci/bulk-builder-plugin", model.state().open().repo().fullName());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(source, model.state().open().repo());
+        assertTrue(model.state().open().work().detail().isPresent());
+    }
+
+    @Test
+    void treeLinksAreListedOncePerRepository() {
+        String base = "https://github.com/jenkinsci/archetypes";
+        var model = reading(PullFixtures.openPull(withComments(
+                clean(),
+                List.of(comment(
+                        "octocat",
+                        "[folder](" + base + "/tree/feat/topic/src?tab=readme#usage) [repo](" + base + ") "
+                                + "[none](https://github.com/octocat/tools/tree/) @Alice",
+                        "2026-12-01T10:00:00Z")),
+                List.of())));
+        model.update(Command.LINKED);
+        var rows = model.state().open().work().textLinks().orElseThrow().rows();
+        assertEquals(
+                List.of("jenkinsci/archetypes", "@Alice"),
+                rows.stream().map(row -> row.label(model.state().open().repo())).toList());
+        assertEquals(
+                new Effect.OpenUrl(base + "/tree/feat/topic/src?tab=readme#usage"), model.update(Command.OPEN_BROWSER));
+    }
+
+    @Test
     void repositoryAndFileInCommentAndConversation() {
         String file = "https://github.com/jonesbusy/gh-luna/blob/main/docs/features.md#delegate-work-in-herdr";
         String body =
