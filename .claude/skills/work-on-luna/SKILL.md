@@ -63,6 +63,26 @@ Check how Esc gets back before adding a screen, a popup or a jump from one scree
   apart from the list (`ReleasesTab.including`).
 - **Test the whole way back:** in the model, press Esc down to home and check `AppView.hintsFor(state)` at each step.
 
+### `/` and `g` on every new screen
+
+Both are easy to miss, as nothing fails without them. Decide them for each new screen, tile, popup or viewer, and for a
+new way to open an existing one: a viewer opened from Search does not get the keys it has inside a repository.
+
+| What is new | `/` | `g` |
+| --- | --- | --- |
+| A text to read (file, diff, log, notes, comment) | Finds text, with `n` and `N`: add it to `TextSearch.place` and `AppModel.searched`, draw it with `TextSearch.marked` and `AppView.searchLine` | Opens the repository of the text when it is shown outside that repository (`AppModel.openSelectedRepository`) |
+| A list that can outgrow the screen | Filters the rows: a `ListFilter`, or the `typing` of the popup as `RepoPopup.Workflows` has | Opens the repository of the selected row when the rows come from several repositories |
+
+- **Where `g` or `/` has another meaning** (`g` searches the files of a clone, copies a group of a log, asks Copilot for
+  a review; `/` finds a file on the overview), keep that meaning and do not add a second key.
+- **While `/` is typed, every letter is text**, `g`, `n`, `o` and `q` included: `GhLunaApp.modeOf` must answer `FILTER`.
+- **Esc clears the search first**, then goes back. After `g`, Esc returns to the same row.
+- **Show both keys** in the status bar (`KeyMap.withFind`, `KeyMap.withRepository`) and in the keys of the popup, and list
+  them in `docs/keys.md`.
+- **Test both**, from each way in: type a word that holds `g`, `n` and `q`, go to the next match, press Esc twice; open
+  the repository with `g` and come back. `CodeSearchTest` and `CodeJumpTest` are the examples.
+- **When one is left out on purpose**, say so and why in the pull request.
+
 ### Marks and checkboxes
 
 What `space` selected looks the same everywhere. Where the list is drawn decides, not what it lists:
