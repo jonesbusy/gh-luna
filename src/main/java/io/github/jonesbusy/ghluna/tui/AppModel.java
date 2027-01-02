@@ -2168,9 +2168,10 @@ public final class AppModel {
                                 || discussions.shownDiscussion().isPresent()));
     }
 
-    private Effect codeJump(String url, TextLinks.Destination target) {
+    private Effect directJump(String url, TextLinks.Destination target) {
         long id = nextId();
         state = state.withJump(Optional.of(new CodeJump.Loading(url, id, target)));
+        if (target.runId() > 0) return new Effect.LoadRun(id, target.repo(), target.runId());
         if (target.sha().isPresent())
             return new Effect.LoadCommitDiff(id, target.repo(), target.sha().get());
         return new Effect.ReadBlob(id, target.repo(), target.file().orElseThrow());
@@ -2224,8 +2225,8 @@ public final class AppModel {
     private Optional<Effect> openLink(CommentText.Link link) {
         String url = link.target();
         if (link.mention()) return Optional.of(openPerson(url));
-        return TextLinks.Destination.codeLink(url)
-                .map(target -> codeJump(url, target))
+        return TextLinks.Destination.directLink(url)
+                .map(target -> directJump(url, target))
                 .or(() -> discussionDestination(url).map(this::jump))
                 .or(() -> referenceOnScreen(url).map(this::openReference));
     }
@@ -2591,8 +2592,8 @@ public final class AppModel {
     private Effect openTextLink(TextLinks.Row row) {
         if (row.destination().isPresent()) {
             setTextLinks(Optional.empty());
-            if (row.destination().get().code())
-                return codeJump(row.url(), row.destination().get());
+            if (row.destination().get().direct())
+                return directJump(row.url(), row.destination().get());
             if (agents.state().popup().orElse(null) instanceof AgentPopup.Showing)
                 return agents.openDiscussionFromConversation(row.destination().get());
             return jump(row.destination().get());
@@ -13638,11 +13639,15 @@ public final class AppModel {
         if (run.isEmpty()) {
             return Effect.NONE;
         }
+        return openRun(run.get());
+    }
+
+    private Effect openRun(WorkflowRun run) {
         long id = nextId();
-        setRepoPopup(RepoPopup.Run.loading(id, run.get()));
+        setRepoPopup(RepoPopup.Run.loading(id, run));
         return new Effect.Batch(List.of(
-                new Effect.LoadJobs(id, state.open().repo(), run.get().id()),
-                new Effect.LoadArtifacts(id, state.open().repo(), run.get().id(), Duration.ZERO)));
+                new Effect.LoadJobs(id, state.open().repo(), run.id()),
+                new Effect.LoadArtifacts(id, state.open().repo(), run.id(), Duration.ZERO)));
     }
 
     /**
@@ -14716,6 +14721,14 @@ public final class AppModel {
 
     /** A run read again with its jobs: the popup and the tab under it show it as it is now. */
     public Effect onRun(long requestId, WorkflowRun run) {
+        if (state.jump().orElse(null) instanceof CodeJump.Loading read
+                && read.id() == requestId
+                && read.target().runId() == run.id()) {
+            state = state.withJump(Optional.empty());
+            Effect repo = jump(read.target());
+            if (repo == Effect.NONE) return Effect.NONE;
+            return new Effect.Batch(List.of(repo, selectTab(Section.ACTIONS), openRun(run)));
+        }
         Optional<RepoPopup.Run> before = shownRun().filter(popup -> popup.requestId() == requestId);
         updateRun(requestId, popup -> {
             setActions(state.open().work().actions().withRun(run));
@@ -14770,6 +14783,12 @@ public final class AppModel {
     }
 
     public void onJobsFailure(long requestId, String message) {
+        if (state.jump().orElse(null) instanceof CodeJump.Loading read
+                && read.id() == requestId
+                && read.target().runId() > 0) {
+            showJump(new CodeJump.Failed(read.url(), message));
+            return;
+        }
         updateRun(requestId, run -> run.withFailure(message));
     }
 

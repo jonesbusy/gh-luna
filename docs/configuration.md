@@ -173,7 +173,7 @@ GitHub decides whether you can manage a discussion. It exposes no permission fla
 
 Discussion notifications open without marking them read. A missing or ambiguous title becomes the Discussions filter.
 
-On issues, pull requests and open comments, `J` opens GitHub repositories, files and commits in gh-luna. File and commit links use GitHub even if you have a clone. No checkout or extra configuration is needed.
+On issues, pull requests and open comments, `J` opens GitHub repositories, Actions runs, files and commits in gh-luna. File and commit links use GitHub even if you have a clone. No checkout or extra configuration is needed.
 
 Discussion links in agent answers open in gh-luna with Enter or `J` without any extra configuration.
 
