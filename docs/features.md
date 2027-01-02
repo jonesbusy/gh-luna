@@ -99,6 +99,9 @@ On Search, `/` edits the query, `Esc` cancels an edit or clears the results, and
 A refresh keeps the results and the cursor until the answer comes. A change you make to a result, such as closing,
 labelling or merging it, shows in the list at once, even when the query no longer matches it.
 
+Press `g` on a search result to open its repository overview. The same key works on the dashboard, in the inbox,
+on the feed and on the Agents screen. `Esc` returns to the list.
+
 ### Search code
 
 On Search, `c` switches between issues and pull requests and code. Each keeps its own query and results. Type words of
@@ -109,7 +112,8 @@ and `size:`.
 Results are grouped by file, with what matches in the accent colour. `↑` `↓` move from one matching line to the next,
 and from 24 rows a tile below shows the lines around it. `Enter` opens the file at that line, marked, at the commit
 GitHub searched, and `Esc` comes back to the same result. `o` in the file opens GitHub at the line. A file whose path
-alone matches opens at its top.
+alone matches opens at its top. Press `g` on a match or in the open file to see the repository overview.
+From there, `Esc` returns to the same match.
 
 On the overview of a repository that is not cloned, `g` searches its code: `repo:owner/name` is typed already, and `Esc`
 goes back to the repository. In a clone, `g` [searches the files on disk](#local-clones).

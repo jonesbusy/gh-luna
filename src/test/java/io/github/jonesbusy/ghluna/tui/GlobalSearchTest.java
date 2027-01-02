@@ -23,6 +23,18 @@ class GlobalSearchTest {
     }
 
     @Test
+    void gOpensTheRepositoryAndEscReturnsToTheList() {
+        model.update(Command.NEXT_TAB);
+        model.onGlobalSearch(submit(model, "is:issue").requestId(), new Items.Ready(List.of(IssueFixtures.item())));
+        model.update(Command.COPILOT);
+        assertEquals(Screen.REPOSITORY, model.state().screen());
+        assertEquals(IssueFixtures.item().repo(), model.state().open().repo());
+        assertEquals(Section.OVERVIEW, model.state().open().work().section());
+        model.update(Command.CLOSE_OVERLAY);
+        assertEquals(Screen.SEARCH, model.state().screen());
+    }
+
+    @Test
     void searchesAndReturnsToTheSelectedResult() {
         model.update(Command.NEXT_TAB);
         assertEquals(Screen.SEARCH, model.state().screen());

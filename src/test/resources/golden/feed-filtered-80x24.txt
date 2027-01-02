@@ -21,4 +21,4 @@
 │ hubot merged · octocat/gh-luna · 5m ago                                      │
 │ https://github.com/octocat/gh-luna/events/1                                  │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-  ↑↓  move  enter  open  esc  clear filter  /  filter  ?  help  q  quit ✓ 13:00
+  ↑↓  move  enter  open  g  repository  ?  help  q  quit                ✓ 13:00

@@ -318,7 +318,16 @@ public final class AppView {
     private Element overlays(AppState state, Element screen, int width, int height, Instant now) {
         if (state.jump().isPresent()) {
             Element viewer = switch (state.jump().get()) {
-                case CodeJump.File f -> fileDialog(f.file(), f.links(), RepoWork.initial(), width, height, now, f);
+                case CodeJump.File f ->
+                    fileDialog(
+                            f.file(),
+                            f.links(),
+                            RepoWork.initial(),
+                            width,
+                            height,
+                            now,
+                            f,
+                            state.screen() == Screen.SEARCH);
                 case CodeJump.Diff d ->
                     diffDialog(
                             TextSearch.NONE,
@@ -6569,8 +6578,12 @@ public final class AppView {
     /** The keys of the screen on view at {@code width}: from {@link #WIDE} the overview has a README tile to focus. */
     static List<KeyMap.Hint> hintsFor(AppState state, int width) {
         if (state.jump().isPresent())
-            return List.of(
-                    new KeyMap.Hint("o", "browser"), new KeyMap.Hint("esc", "back"), new KeyMap.Hint("q", "quit"));
+            return KeyMap.withRepository(
+                    List.of(
+                            new KeyMap.Hint("o", "browser"),
+                            new KeyMap.Hint("esc", "back"),
+                            new KeyMap.Hint("q", "quit")),
+                    state.screen() == Screen.SEARCH && state.jump().get() instanceof CodeJump.File);
         if (state.profile() != null && state.quitAsked()) return KeyMap.QUIT_HINTS;
         if (state.profile() != null && state.doctor().isPresent()) return KeyMap.DOCTOR_HINTS;
         if (state.profile() != null && state.profile().packages() != null) {
@@ -7176,6 +7189,7 @@ public final class AppView {
                     : state.search().selected().isPresent();
             if (found) {
                 keys.add(new KeyMap.Hint("enter", "open"));
+                keys.add(new KeyMap.Hint("g", "repository"));
             }
             keys.add(new KeyMap.Hint("c", code.shown() ? "issues" : "code"));
             boolean searched = !state.search().sent().isEmpty();
@@ -7207,12 +7221,14 @@ public final class AppView {
             }
             return clearsFilter(
                     dashboard.filter(dashboard.focus()).active() && !bulk.escapable(),
-                    KeyMap.dashboardHints(
-                            !bulk.marked().isEmpty(),
-                            bulk.proposed().isPresent(),
-                            dashboard.focus() == Dashboard.Group.ASSIGNED,
-                            dashboard.filter(dashboard.focus()).hideStale(),
-                            dashboard.focus() == Dashboard.Group.REVIEWED));
+                    KeyMap.withRepository(
+                            KeyMap.dashboardHints(
+                                    !bulk.marked().isEmpty(),
+                                    bulk.proposed().isPresent(),
+                                    dashboard.focus() == Dashboard.Group.ASSIGNED,
+                                    dashboard.filter(dashboard.focus()).hideStale(),
+                                    dashboard.focus() == Dashboard.Group.REVIEWED),
+                            dashboard.selected().isPresent()));
         }
         if (state.screen() == Screen.AGENTS) {
             return AgentView.screenHints(state, width);
@@ -7227,11 +7243,13 @@ public final class AppView {
             }
             return clearsFilter(
                     inbox.filter().active() && !inbox.triage().escapable(),
-                    KeyMap.inboxHints(
-                            !inbox.triage().marked().isEmpty(),
-                            inbox.selected().map(Notification::openable).orElse(true),
-                            inbox.unreadOnly(),
-                            inbox.triage().escapable()));
+                    KeyMap.withRepository(
+                            KeyMap.inboxHints(
+                                    !inbox.triage().marked().isEmpty(),
+                                    inbox.selected().map(Notification::openable).orElse(true),
+                                    inbox.unreadOnly(),
+                                    inbox.triage().escapable()),
+                            inbox.selected().isPresent()));
         }
         if (state.screen() == Screen.FEED) {
             Feed feed = state.feed();
@@ -7248,6 +7266,7 @@ public final class AppView {
                     feed.filter().active());
             // A over a repository's overview: Esc goes back to it, once the note and the filter are cleared
             boolean leaves = feed.note().isEmpty() && !feed.filter().active();
+            hints = KeyMap.withRepository(hints, feed.selected().isPresent());
             hints = KeyMap.withFeedSources(hints, leaves && state.home() != Screen.FEED && state.open() != null);
             return leaves ? backToProfile(state, hints) : hints;
         }
@@ -11132,7 +11151,7 @@ public final class AppView {
     /** One file of the clone, read-only: line numbers, then the text in syntax colours, shifted by ← and →. */
     private Element fileDialog(
             RepoPopup.File file, CommentText.Links links, RepoWork work, int width, int height, Instant now) {
-        return fileDialog(file, links, work, width, height, now, null);
+        return fileDialog(file, links, work, width, height, now, null, false);
     }
 
     private Element fileDialog(
@@ -11142,7 +11161,8 @@ public final class AppView {
             int width,
             int height,
             Instant now,
-            CodeJump.File jump) {
+            CodeJump.File jump,
+            boolean fromSearch) {
         TextSearch search = jump == null ? work.textSearch() : TextSearch.NONE;
         Optional<PullPopup.Diff> commitDiff = file.blaming().flatMap(RepoPopup.Blaming::diff);
         if (commitDiff.isPresent()) {
@@ -11243,7 +11263,8 @@ public final class AppView {
                         + (file.commit().isPresent() ? " · o github" : " · e edit") + " · b blame · esc "
                         + (file.back().isPresent() ? "back" : "close");
         String shownKeys = jump != null
-                ? " " + (jump.notice().isEmpty() ? "↑↓ scroll" : jump.notice()) + " · o github · esc back" + position
+                ? " " + (jump.notice().isEmpty() ? "↑↓ scroll" : jump.notice()) + (fromSearch ? " · g repository" : "")
+                        + " · o github · esc back" + position
                 : file.text().isPresent() ? withFind(keys + position, readerTextWidth(width)) : keys + position;
         elements.add(lineElement(searching.orElseGet(() -> line(shownKeys, theme.label()))));
         return popup(" " + file.path().substring(file.path().lastIndexOf('/') + 1) + " ", elements)

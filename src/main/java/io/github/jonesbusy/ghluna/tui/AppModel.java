@@ -2195,6 +2195,9 @@ public final class AppModel {
     }
 
     private Effect jumpCommand(CodeJump jump, Command command) {
+        if (command == Command.COPILOT && state.screen() == Screen.SEARCH && jump instanceof CodeJump.File file) {
+            return openSelectedRepository(file.links().repo().flatMap(RepoRef::parse));
+        }
         if (command == Command.OPEN_BROWSER) return new Effect.OpenUrl(jump.url());
         if (command == Command.QUIT || command == Command.EXIT) return Effect.QUIT;
         if (command == Command.CLOSE_OVERLAY) {
@@ -3208,10 +3211,15 @@ public final class AppModel {
                 }
                 yield state.screen() == Screen.REPOSITORY ? proposePush() : showPicker();
             }
-            case COPILOT ->
-                popupAllowed() && pullOpen()
+            case COPILOT -> {
+                if (state.screen() == Screen.DASHBOARD
+                        && state.dashboard().bulk().proposed().isEmpty())
+                    yield openSelectedRepository(
+                            state.dashboard().selected().map(row -> row.item().repo()));
+                yield popupAllowed() && pullOpen()
                         ? openCopilot()
                         : onFiles() && !state.helpVisible() ? openSearch() : Effect.NONE;
+            }
             case LOCK ->
                 popupAllowed() && detailOpen()
                         ? lockOrUnlock()
@@ -17963,6 +17971,7 @@ public final class AppModel {
             case PAGE_DOWN -> move(pageRows);
             case HOME -> move(-FAR);
             case END -> move(FAR);
+            case COPILOT -> openSelectedRepository(inbox.selected().map(Notification::repo));
             case OPEN -> open();
             case OPEN_BROWSER -> openInBrowser();
             case MARK -> {
@@ -18211,6 +18220,14 @@ public final class AppModel {
 
     private Effect searchCommand(Command command, int pageRows) {
         return switch (command) {
+            case COPILOT ->
+                openSelectedRepository(
+                        state.search().code().shown()
+                                ? state.search()
+                                        .code()
+                                        .selected()
+                                        .map(row -> row.file().repo())
+                                : state.search().selected().map(WorkItem::repo));
             case OPEN -> state.search().typed().typing() ? submitSearch() : openResult();
             case CHANGE_SCOPE -> {
                 CodeSearch code = state.search().code();
@@ -18380,6 +18397,9 @@ public final class AppModel {
     /** Every key on the feed: it only moves, filters, opens and reads, so any other key does nothing. */
     private Effect feedCommand(Command command, int pageRows) {
         return switch (command) {
+            case COPILOT ->
+                openSelectedRepository(
+                        state.feed().selected().map(group -> group.newest().repo()));
             case CLOSE_OVERLAY -> closeFeedOverlay();
             case CHANGE_SCOPE -> openSources();
             default -> homeListCommand(command, pageRows);
@@ -18576,6 +18596,15 @@ public final class AppModel {
     private Effect feedNote(Note note) {
         setFeed(state.feed().withNote(Optional.of(note)));
         return Effect.NONE;
+    }
+
+    private Effect openSelectedRepository(Optional<RepoRef> repo) {
+        if (repo.isEmpty()) return Effect.NONE;
+        if (changeRunsInOpenRepo()) {
+            showNote(Note.refused(WAIT));
+            return Effect.NONE;
+        }
+        return openOverview(repo.get(), state.screen());
     }
 
     /** Opens the overview of {@code repo}, in place of the open repository. Esc goes back to {@code from}. */
