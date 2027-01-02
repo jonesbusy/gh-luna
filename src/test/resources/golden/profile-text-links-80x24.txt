@@ -8,8 +8,8 @@
 ╰─│                                                                          │─╯
 ╭ │ ╭ Links in octocat's comment ──────────────────────────────────────────╮ │─╮
 │ │ │›  · #3                                                               │ │ │
-╰─│ │   · mentions  @Alice                                                 │ │─╯
-╭ │ │   · mentions  @Bob                                                   │ │─╮
+╰─│ │   @  mentions   @Alice                                               │ │─╯
+╭ │ │   @  mentions   @Bob                                                 │ │─╮
 │ │ │ ⋯ Asking GitHub for the titles                                       │ │ │
 │ │ │                                                                      │ │ │
 │ │ │  enter  open    o  browser    esc  close                             │ │ │

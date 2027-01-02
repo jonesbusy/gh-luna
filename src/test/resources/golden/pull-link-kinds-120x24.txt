@@ -1,0 +1,24 @@
+ ◆ gh-luna   octocat/gh-luna    Overview   Pull requests 1   Issues 0   Actions   Releases   Agents              v1.2.3
+╭ Pull request ────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ #42  Add the thing                                                                                                   │
+│ octocat/gh-luna · by alice · feature into main                                                                       │
+│ https://github.com/octocat/gh-luna/pull/42                                                                           │
+│ Merge     ✓ Ready to merge                                                                                           │
+│ Reviews   none yet                                                                                                   │
+╰───────────────────────╭ Linked to #42 ───────────────────────────────────────────────────────╮───────────────────────╯
+╭ Checks 0 ─────────────│› ─●─ commit     jenkins-infra/plugin-modernizer-tool@190af23         │───────────────────────╮
+│ No checks reported for│   ▣  repository octocat/tools                                        │                       │
+╰───────────────────────│   ▤  file       octocat/tools/main/build.xml                         │───────────────────────╯
+╭ Conversation 1 comment│   ▶  run        octocat/tools #123                                   │───────────────────────╮
+│   alice · description │   @  mentions   @Alice                                               │────────────────────── │
+│   │                   │                                                                      │                       │
+│   │ (no description)  │  enter  open    o  browser    esc  close                             │                       │
+│                       ╰──────────────────────────────────────────────────────────────────────╯                       │
+│ › octocat · 11d ago ──────────────────────────────────────────────────────────────────────────────────────────────── │
+│   │                                                                                                                  │
+│   │ commit repo file CI @Alice                                                                                       │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
+  ↑↓  choose  enter  open  o  browser  O  copy  esc  close  q  quit                                             ✓ 13:00

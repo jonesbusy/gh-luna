@@ -7,10 +7,10 @@
 │ │ • Change 4                                                               │ │
 │ │ • Change 5                                                               │ │
 │ │ ╭ Links in v2.0.0 ─────────────────────────────────────────────────────╮ │ │
-│ │ │   ● #7                       Crash on start                          │ │ │
-│ │ │›  ⎇ tamboui/tamboui#659      Wide characters in a table cell         │ │ │
+│ │ │   ● #7                   Crash on start                              │ │ │
+│ │ │›  ⎇ tamboui/tamboui#659  Wide characters in a table cell             │ │ │
 │ │ │   · #12                                                              │ │ │
-│ │ │   · octocat/gh-luna@f14d7de                                          │ │ │
+│ │ │  ─●─ commit     octocat/gh-luna@f14d7de                              │ │ │
 │ │ │                                                                      │ │ │
 │ │ │  enter  open    o  browser    esc  close                             │ │ │
 │ │ ╰──────────────────────────────────────────────────────────────────────╯ │ │
