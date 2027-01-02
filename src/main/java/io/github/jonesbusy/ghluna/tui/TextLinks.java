@@ -151,7 +151,7 @@ public record TextLinks(
         }
 
         private static final Pattern PAGE = Pattern.compile(
-                "https://github\\.com/([^/?#]+/[^/?#]+)(?:/discussions/([1-9][0-9]{0,8}))?/?(?:[?#]\\S*)?");
+                "https://github\\.com/([^/?#]+/[^/?#]+)(?:/discussions/([1-9][0-9]{0,8})|/tree/[^?#\\s]+)?/?(?:[?#]\\S*)?");
 
         static Optional<Destination> parse(String url) {
             var match = PAGE.matcher(url);

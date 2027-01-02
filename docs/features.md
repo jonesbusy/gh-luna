@@ -2345,6 +2345,7 @@ To select an @mention in the comment reader, use `[` and `]` or Tab and Shift+Ta
 Press `@` on a description, a comment or a discussion reply, or while reading it in full, to open the profile of its author. Esc returns to the same entry or reader. Bots and deleted accounts have no profile.
 
 `J` on an issue, pull request or open comment lists linked GitHub repositories, Actions runs, files and commits before mentioned users.
+A link to a branch, a commit's tree or a folder (`/tree/...`) opens the overview of its repository; `o` opens the exact page on GitHub.
 Each row pairs a symbol with its link type, so you can spot a commit (`─●─`) even without colour.
 A run or job link opens the run in Luna, even for older runs. Press `Esc` to see the Actions tab and `Esc` again to return to the source.
 Press `Enter` in the list or on a selected reader link to view a file or commit diff. Use `o` for the original GitHub URL, including its fragment.
